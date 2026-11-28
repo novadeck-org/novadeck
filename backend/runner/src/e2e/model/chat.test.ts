@@ -43,6 +43,15 @@ describe("the chat completions dialect", () => {
     ])
   })
 
+  it("reads Novadeck's notices steered in after a tool's result as part of it, never a delivery", () => {
+    const notice = "Novadeck · Messages\n@fox sent you a message while this turn runs."
+    const delivery = "<novadeck-messages>\n<message>Hi.</message>\n</novadeck-messages>"
+    const turns = (content: string) =>
+      parse({ ...request, messages: [...request.messages, { role: "user", content }] }).turns
+    expect(turns(notice).at(-1)).toEqual({ role: "tool", id: "c1", text: `Described.\n${notice}` })
+    expect(turns(delivery).at(-1)).toEqual({ role: "user", text: delivery })
+  })
+
   it("takes the title call for a side call", () => {
     const call = parse({
       model: "m",
