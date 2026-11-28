@@ -673,7 +673,7 @@ describe("the teammates' task", () => {
   it("has teammates talk to each other, ask the person once, and look at the page", () => {
     expect(task).toContain("`send` each teammate your part touches one line")
     expect(task).toContain("`ask` the person one question that decides what your part becomes")
-    expect(task).toContain("never a colour, a number or a small tweak")
+    expect(task).toContain("never its setting or story again, a colour, a number or")
     expect(task).toContain("Don't wait")
     expect(task).toContain('`look` with page {"url": "http://127.0.0.1:5180/"}')
     expect(mateTask("@fox", undefined)).not.toContain("`look` with page")

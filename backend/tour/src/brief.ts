@@ -235,9 +235,9 @@ If Novadeck's tools (\`describe\`, \`open_worktree\`, \`show\`, \`look\`, \`ask\
    }
 6. \`ask\` the person one question that decides what your part becomes, with a short subject, a
    one-line body and shape {"type":"options","options":[{"label":"..."},{"label":"..."}]}: two or
-   three options that each make a different game (what happens when you're caught, what you
-   chase, where it all happens), never a colour, a number or a small tweak. Don't wait: go on
-   working, and make their choice when the answer comes as a message.
+   three options that each take the game they picked a different way (what happens when you're
+   caught, what you chase, how you win), never its setting or story again, a colour, a number or
+   a small tweak. Don't wait: go on working, and make their choice when the answer comes.
 7. When your first version works, call \`show\` (\`changes\` with your worktree's folder, or \`file\`
    with a model you made) and \`send\` ${lead} "[[role]]: first version in".
 ${
