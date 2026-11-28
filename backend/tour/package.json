@@ -60,7 +60,6 @@
     "@novadeck/harness-nova": "workspace:*",
     "@novadeck/harness-pi": "workspace:*",
     "@novadeck/protocol": "workspace:*",
-    "phaser": "3.90.0",
     "three": "0.187.0",
     "zod": "catalog:"
   },

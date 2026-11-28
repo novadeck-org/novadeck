@@ -167,36 +167,28 @@ describe("readying the tour", () => {
         "dev.mjs",
         "dev.py",
         "index.html",
-        "models/README.md",
-        "models/placeholder.gltf",
-        "models/shapes.bin",
+        "kit/README.md",
         "src/main.js",
-        "src/models.js",
-        "vendor/phaser/phaser.min.js",
-        "vendor/phaser/LICENSE.md",
+        "src/rules.js",
+        "src/arena.js",
         "vendor/three/build/three.module.js",
         "vendor/three/build/three.core.js",
-        "vendor/three/examples/jsm/loaders/GLTFLoader.js",
-        "vendor/three/examples/jsm/utils/BufferGeometryUtils.js",
-        "vendor/three/examples/jsm/utils/SkeletonUtils.js",
         "vendor/three/LICENSE",
       ]),
     )
-    // The tour's own maker of the model's shapes isn't part of the project.
-    expect(files).not.toContain("make-shapes.mjs")
     expect(await readFile(join(directory, "AGENTS.md"), "utf8")).toBe(sandboxNote("pi"))
     expect(await readFile(join(directory, "CLAUDE.md"), "utf8")).toBe("@AGENTS.md\n")
     expect(JSON.parse(await readFile(join(directory, ".claude", "settings.json"), "utf8"))).toEqual(
       { permissions: { defaultMode: "acceptEdits" } },
     )
-    // The model's binary is written as it is.
+    // The library is written as it is.
     const assets = await repositoryAssets()
-    expect(await readFile(join(directory, "models", "shapes.bin"))).toEqual(
-      await readFile(join(assets.seed, "models", "shapes.bin")),
+    expect(await readFile(join(directory, "vendor", "three", "build", "three.module.js"))).toEqual(
+      await readFile(join(assets.three, "build", "three.module.js")),
     )
-    expect((await stat(join(directory, "vendor", "phaser", "phaser.min.js"))).size).toBeGreaterThan(
-      100_000,
-    )
+    expect(
+      (await stat(join(directory, "vendor", "three", "build", "three.core.js"))).size,
+    ).toBeGreaterThan(100_000)
   })
 
   it("says there is no page where the dev server can't run here", async ({ resources }) => {
@@ -445,7 +437,7 @@ describe("the sandbox repo", () => {
         "CLAUDE.md",
         "README.md",
         "dev.mjs",
-        "models/shapes.bin",
+        "kit/game.js",
         "src/main.js",
       ]),
     )
@@ -719,7 +711,9 @@ describe("the person keeping the project", () => {
     expect(await readdir(directory)).not.toContain(".claude")
     expect(await readFile(join(directory, "AGENTS.md"), "utf8")).toBe(projectNote)
     // The project itself is whole.
-    expect(files).toEqual(expect.arrayContaining(["src/main.js", "vendor/phaser/phaser.min.js"]))
+    expect(files).toEqual(
+      expect.arrayContaining(["src/main.js", "vendor/three/build/three.module.js"]),
+    )
   })
 
   it("leaves git as the person's own: clean, nothing of the tour's tracked or excluded", async ({

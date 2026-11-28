@@ -5,8 +5,8 @@ export const databaseArgumentPrefix = "--novadeck-database="
 /** The relay agents start for Novadeck's MCP server and hooks, as the app ships it. */
 export const relayArgumentPrefix = "--novadeck-relay="
 /**
- * Where the tour's seed project and libraries are, as the app ships or finds them: JSON, the
- * folders `seed`, `phaser` and `three` (the runner's `TourAssets`).
+ * Where the tour's seed project and its library are, as the app ships or finds them: JSON, the
+ * folders `seed` and `three` (the runner's `TourAssets`).
  */
 export const tourArgumentPrefix = "--novadeck-tour="
 /** The manifest of the voice engine voice input installs: a file shipped with the app. */

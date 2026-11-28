@@ -11,8 +11,7 @@ two-minute round, scores, sound. The game in it now (Data Heist) is a placeholde
   recipes (king of the hill, capture points, tag, waves, a blaster, a race, power-ups). Read it;
   don't change `kit/`.
 - `src/main.js`: starts the kit with the two files. Leave it.
-- `models/` and `src/models.js`: glTF models, if a game wants one (`models/README.md`).
-- `vendor/`: three.js r187 as files, kept out of git.
+- `vendor/`: three.js r187 as files, which the kit runs on; kept out of git.
 
 Plain JavaScript modules, no build step and nothing to install: save a file and the page shows it.
 
