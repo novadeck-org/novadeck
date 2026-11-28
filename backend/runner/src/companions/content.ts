@@ -757,7 +757,12 @@ export const readMarkdownPicture = async (
     document.path === null ||
     !isMarkdownPath(document.path) ||
     !isPictureFile(name) ||
-    name.includes("\0")
+    name.includes("\0") ||
+    // Another computer's share (`\\host\…`, `//host/…`) or a device (`\\?\…`): opening one
+    // makes Windows hand the person's sign-in to whoever answers. And a drive's own current
+    // folder (`C:a.png`), which names no folder the document knows.
+    /^[\\/]{2}/.test(name) ||
+    /^[a-z]:(?![\\/])/i.test(name)
   )
     return gone
   let folder: string

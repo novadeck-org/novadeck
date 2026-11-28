@@ -43,9 +43,13 @@ export type Address =
 
 export const addressOf = (address: string): Address => {
   if (/^data:image\//i.test(address)) return { kind: "inline" }
-  if (address.startsWith("//")) return { kind: "external" }
+  // Another host's (`//host/…`, `\\host\…`), which the runner never reads.
+  if (/^[\\/]{2}/.test(address)) return { kind: "external" }
   let path = address
   if (/^file:/i.test(address)) {
+    // A file on another host (`file://host/…`, `file:////host/…`) is that host's, however a
+    // browser reads the address.
+    if (/^file:(?:\/\/[^/]|\/{4}|[\\/]*\\)/i.test(address)) return { kind: "external" }
     try {
       path = new URL(address).pathname
     } catch {
@@ -62,7 +66,8 @@ export const addressOf = (address: string): Address => {
   } catch {
     // Written with a bare `%`, as a file's name may be.
   }
-  return path === "" ? { kind: "external" } : { kind: "file", name: path }
+  // A file address on another host (`file:////host/…`) is another host's too.
+  return path === "" || /^[\\/]{2}/.test(path) ? { kind: "external" } : { kind: "file", name: path }
 }
 
 const markdown = parser.configure(GFM)

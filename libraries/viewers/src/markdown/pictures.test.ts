@@ -53,7 +53,15 @@ describe("an address", () => {
   })
 
   it("on the web, or of another scheme, is never read; one written in is drawn as it is", () => {
-    for (const address of ["https://x.test/a.png", "http://x.test/a.png", "//x.test/a.png"])
+    for (const address of [
+      "https://x.test/a.png",
+      "http://x.test/a.png",
+      "//x.test/a.png",
+      "\\\\x.test\\share\\a.png",
+      "/\\x.test\\a.png",
+      "file:////x.test/share/a.png",
+      "file://x.test/share/a.png",
+    ])
       expect(addressOf(address), address).toEqual({ kind: "external" })
     expect(addressOf("javascript:alert(1)")).toEqual({ kind: "external" })
     expect(addressOf("data:image/png;base64,AAAA")).toEqual({ kind: "inline" })

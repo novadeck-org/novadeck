@@ -1414,6 +1414,25 @@ describe("a picture a Markdown document shows", () => {
       expect(await read(directory, name), name).toEqual({ state: "unavailable", reason: "missing" })
   })
 
+  it("is never on another computer's share, a device, or a drive's own folder", async ({
+    directory,
+  }) => {
+    setUp(directory)
+    const names = [
+      "//evil.test/share/a.png",
+      "\\\\evil.test\\share\\a.png",
+      "/\\evil.test\\share\\a.png",
+      "\\/evil.test/share/a.png",
+      "\\\\?\\C:\\a.png",
+      "C:a.png",
+    ]
+    for (const name of names)
+      // eslint-disable-next-line no-await-in-loop -- One name after another.
+      expect(await readMarkdownPicture(document(directory), name, 0), name).toEqual({
+        part: { state: "unavailable", reason: "missing" },
+      })
+  })
+
   it("is never a file that may hold secrets, through a link either", async ({ directory }) => {
     setUp(directory)
     mkdirSync(join(directory, "notes", ".aws"))

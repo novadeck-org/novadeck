@@ -223,9 +223,14 @@ const decorate = (view: EditorView): Rendered => {
             ranges.push(line("cm-md-fence").range(doc.lineAt(node.from).from))
           if (!editing(node.to)) ranges.push(line("cm-md-fence").range(doc.lineAt(node.to).from))
           return false
-        } else if (name === "Image" && pictures?.shown && !editing(node.from)) {
+        } else if (
+          name === "Image" &&
+          pictures?.shown &&
+          (view.state.readOnly || !editing(node.from))
+        ) {
           // Drawn in place of its text, except on the line being edited, where it reads as
-          // written. A picture past a line's end, as one whose text wraps, stays text.
+          // written: a document that takes no edits keeps it drawn where it's clicked. A
+          // picture past a line's end, as one whose text wraps, stays text.
           if (doc.lineAt(node.from).number !== doc.lineAt(node.to).number) return false
           references ??= referencesIn(syntaxTree(view.state), doc)
           const picture = pictureOf(node.node, doc, references)

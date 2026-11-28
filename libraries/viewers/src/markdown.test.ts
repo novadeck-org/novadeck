@@ -429,6 +429,13 @@ describe("the pictures a markdown document shows", () => {
     expect(second.src).not.toBe(first.src)
   })
 
+  it("stays drawn where it's clicked in a document that takes no edits", () => {
+    const { pane, view } = mount({ text, pictures }, { editable: false })
+    view.focus()
+    view.dispatch({ selection: { anchor: text.indexOf("X1/load") } })
+    expect(pane.querySelector(".cm-md-picture img")).not.toBeNull()
+  })
+
   it("reads as written where it's given none, and on the line being edited", () => {
     const plain = mount({ text })
     expect(plain.pane.querySelector(".cm-md-picture")).toBeNull()
