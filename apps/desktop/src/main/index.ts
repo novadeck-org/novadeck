@@ -9,6 +9,7 @@ import { homedir, release } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { createKeepAwake } from "@novadeck/core/desktop/keep-awake"
 import { consoleLogger, logPath, openSession, type Logger, type Session } from "@novadeck/log"
 import type { DesktopBadge, DesktopFeedbackAbout } from "@novadeck/protocol/bridge"
 import { startHttpServer, type HttpServer } from "@novadeck/runner/http"
@@ -55,7 +56,6 @@ import {
 import { openProcessLog, saltFileIn, type LogSetup } from "../logging.js"
 import { systemHold } from "./awake/holds.js"
 import {
-  createKeepAwake,
   registerKeepAwakeHoldingIpc,
   registerKeepAwakeIpc,
   tellKeepAwake,

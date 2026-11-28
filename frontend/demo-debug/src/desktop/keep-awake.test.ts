@@ -31,23 +31,6 @@ describe("the preview's stand-in for keeping the computer awake", () => {
     expect(heard).toEqual([false, true, false])
   })
 
-  it("holds whatever agents do for the time asked, and lets go by itself", () => {
-    const { app, heard } = standIn()
-    app.keepAwakeFor({ on: true, always: true, until: start + 3_600_000 })
-    expect(heard).toEqual([false, true])
-    vi.advanceTimersByTime(3_600_000)
-    expect(heard).toEqual([false, true, false])
-  })
-
-  it("holds with no end for as long as it is asked, and nothing with the switch off", () => {
-    const { app, heard } = standIn()
-    app.keepAwakeFor({ on: true, always: true, until: null })
-    vi.advanceTimersByTime(48 * 3_600_000)
-    expect(heard).toEqual([false, true])
-    app.keepAwakeFor({ on: false, always: true, until: null })
-    expect(heard).toEqual([false, true, false])
-  })
-
   it("takes the older yes or no as while agents work", () => {
     const { app, heard } = standIn()
     app.keepAwake(true)

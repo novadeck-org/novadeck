@@ -1,8 +1,7 @@
 import type { ChildProcess, SpawnOptions } from "node:child_process"
 
+import type { Hold } from "@novadeck/core/desktop/keep-awake"
 import type { Log } from "@novadeck/log"
-
-import type { Hold } from "./keep-awake.js"
 
 /** Electron's `powerSaveBlocker`, as much of it as a hold uses. */
 export type Blocker = {
