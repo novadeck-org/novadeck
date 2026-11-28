@@ -35,5 +35,4 @@ End the file with `}` as it ends now.
 What makes a good model: 6 to 14 parts; it stands on the ground (y = 0) and is about 2 units
 tall; parts touch or overlap, none floats apart; clear colours; it reads at a glance.
 
-`src/models.js` loads a model by its name: `loadModel("name")` for a 3D scene,
-`modelPicture("name")` for a 2D game.
+`src/models.js` loads a model by its name: `loadModel("name")`.

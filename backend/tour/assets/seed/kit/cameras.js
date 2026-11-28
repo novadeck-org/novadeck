@@ -1,6 +1,7 @@
 // The camera rig: orbit, follow, top, side, first and fixed, all with damped motion, written
 // by hand (no OrbitControls). Used by stage.js; stage.cam holds the live state to tweak:
-//   cam.target (orbit centre), cam.yaw, cam.pitch, cam.distance, cam.height, cam.lag, cam.object
+//   cam.target (orbit centre), cam.yaw, cam.pitch, cam.distance, cam.height, cam.lag, cam.object,
+//   cam.tilt (top: how far behind it sits per unit of height, 0.38 by default)
 import * as THREE from "three"
 
 const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt))
@@ -126,9 +127,10 @@ export const createCameraRig = (camera, dom, mode = "orbit") => {
       lookNow.set(damp(lookNow.x, look.x, k * 1.5, dt), damp(lookNow.y, look.y + 1, k * 1.5, dt), damp(lookNow.z, look.z, k * 1.5, dt))
       camera.lookAt(lookNow)
     } else if (m === "top") {
-      want.set(look.x, cam.height, look.z + cam.height * 0.38)
+      const tilt = cam.tilt ?? 0.38 // how far behind the camera sits, per unit of height
+      want.set(look.x, cam.height, look.z + cam.height * tilt)
       camera.position.set(damp(camera.position.x, want.x, k, dt), damp(camera.position.y, want.y, k, dt), damp(camera.position.z, want.z, k, dt))
-      lookNow.set(camera.position.x, 0, camera.position.z - cam.height * 0.38)
+      lookNow.set(camera.position.x, 0, camera.position.z - cam.height * tilt)
       camera.lookAt(lookNow)
     } else if (m === "side") {
       want.set(look.x, look.y + cam.height, look.z + cam.distance)

@@ -1,185 +1,311 @@
 # The kit
 
-Ready parts for a game that looks and sounds finished from its first minute. Plain JavaScript
-modules on three.js, nothing to build or install: import what you need from `../kit/<file>.js`
-(from `src/`). Every part works alone, and every function has defaults, so the shortest call
-already looks good. Read this file, not the kit's code.
+A neon arena game that already runs: a 3D arena on a plane, a camera that follows you from above,
+you on WASD with acceleration, friction and a dash, five named bots that play as rivals, a round
+(title → 3-2-1 → about 2 minutes → end screen with the scores → play again), a HUD, sound and juice.
+
+**You change two files. The kit runs them; leave `kit/` and `src/main.js` as they are.**
+
+- `src/rules.js`: what the game is. The objective, what the bots want, scoring, abilities, how
+  a round ends.
+- `src/arena.js`: where it's played. The layout, what lies in it, colours, the HUD's words,
+  sounds, music.
+
+Both are plain objects (`export default { ... }`). Every field is optional: a missing one keeps
+the kit's default. An error in either shows in red at the bottom of the page.
+`?play` in the page's address skips the title; `?seed=3` makes a round repeatable.
+In the browser console, `game` is the running game (`game.player`, `game.bots`, `game.phase`).
+
+## Rules (`src/rules.js`)
 
 ```js
-import { createStage } from "../kit/stage.js"
-import { createSky } from "../kit/sky.js"
-import { createGround } from "../kit/ground.js"
-import { createParticles } from "../kit/particles.js"
-import { createJuice } from "../kit/juice.js"
-import { createAudio } from "../kit/audio.js"
-import { createUI } from "../kit/ui.js"
-import { createInput } from "../kit/input.js"
-import * as shapes from "../kit/shapes.js"
-import * as materials from "../kit/materials.js"
+export default {
+  name: "Data Heist", tagline: "Grab the data · bank it", controls: ["WASD move", "Space dash"],
+  roundSeconds: 120,  // the round's length
+  bots: 5,            // rivals (0–12)
+  moves: { speed: 9 },   // how every runner moves (see Moves); player: {...} for yours only
+  init(game) {},                 // once, when the page loads: HUD pieces that stay (game.ui.bar)
+  setup(game) {},                // each round's start: spawn things, set actor.data, start timers
+  start(game) {},                // the moment of GO
+  update(game, dt) {},           // every step, 60 a second
+  touch(actor, thing, game) {},  // an actor stands on a thing (every step while it does)
+  enter(actor, zone, game) {}, leave(actor, zone, game) {},
+  bump(hitter, hit, game) {},    // two actors collide; hitter is the one going harder into the other
+  use(actor, game) {},           // E / click / J (the player), or a bot's goal says use
+  dash(actor, game) {},          // an actor just dashed
+  down(actor, by, game) {},      // hp hit 0; return false to stop the default (blown up, back in 2.5 s)
+  bot(bot, game) { return { go: ... } },  // what a bot wants now (see Bots); asked ~5 times a second
+  winner(game) {},               // who won when time runs out (default: the top score)
+  endText(game, winner, won) { return { title, subtitle } },
+}
 ```
 
-## Looks
+`this` in these functions is the rules object, so `init` can keep things on it (`this.bar = ...`).
 
-Every part that has colours takes a `look`, one of: `"neon"` (night city, magenta and cyan),
-`"dusk"` (warm orange sky, purple shadows), `"day"` (bright, soft, saturated), `"frost"` (pale
-blue, white, cold light), `"ember"` (dark red, lava glow), `"void"` (black, deep space, violet),
-`"meadow"` (greens, golden light), `"toxic"` (acid green on dark). `looks[name]` in
-`kit/looks.js` holds each one's colours (`sky`, `horizon`, `fog`, `ground`, `accent`, `accent2`,
-`light`, `shadow`) as hex numbers, for your own materials.
+## The game
 
-## stage.js — the scene, camera, lights and post-processing
+Every function above gets `game`:
+
+- `game.player`, `game.bots`, `game.actors` (player first); `game.ranked()` the ones on the board.
+- `game.phase` (`"title"`, `"countdown"`, `"play"`, `"end"`), `game.time` (seconds into the round),
+  `game.timeLeft`, `game.round`.
+- `game.state`: an empty object each round, for the rules' own state.
+- `game.spawn(kind, at, { value, data, radius })` → a thing on the floor, drawn as
+  `arena.things[kind]`. `at` is anything with `x` and `z` (a spot, an actor, a zone).
+  A thing has `kind`, `x`, `z`, `value`, `data`, `remove()`, `move(x, z)`.
+- `game.things(kind)`: the things lying there. `game.zones(kind)`: the zones (see Arena).
+- `game.spots(kind)`: the places the layout marks with `{ spot: kind }`. `game.randomSpot()`.
+- `game.nearest(from, list, filter?)`, `game.dist(a, b)`, `game.pick(list)`, `game.random()`.
+- `game.score(actor, n, why?)`: adds to the score with a floating number; `why` also goes to the
+  feed. Changing `actor.score` by hand works too (no number floats).
+- `game.leader()`: the top scorer. `game.end(winner?)` ends the round now (`game.end(null)`: nobody won).
+- `game.after(seconds, fn)`, `game.every(seconds, fn)`: on the game's clock, gone at the round's end.
+- `game.shoot(from, at, { speed: 32, damage: 25, range: 26, knock: 8, color, onHit(target, shot) })`:
+  a glowing shot from an actor towards `at` (an angle, or anything with `x`/`z`). It stops at walls,
+  flies over cover, and hits the first actor: `onHit`, or by default `knock` and `damage`.
+- `game.addBot({ name, color, hp, moves, data, at, ranked: false })`: a bot joining mid-round
+  (enemies, waves), off the board with `ranked: false`; gone at the round's end.
+- `game.say(...parts)`: a line in the feed; actors in it show as their names in their colours
+  (`game.say(a, " stole from ", b)`). `game.toast(text)`, `game.banner(text, sub)`.
+- `game.mark(target, { label, color })`: a marker on it, at the screen's edge when it's off screen;
+  `.set({ label, hidden })`, `.remove()`. Zones with a `label` get one by themselves.
+- `game.sound(name, { at, volume })`: plays `arena.sounds[name]` (or a kit sound of that name),
+  quieter the further `at` is from the player.
+- `game.words`: `arena.words`. `game.arena`: the arena object. `game.world`: the grid (below).
+- `game.ui`, `game.fx`, `game.juice`, `game.audio`, `game.stage`: the kit's parts (end of this file).
+
+## Actors
+
+The player and every bot. Fields: `name`, `color`, `isPlayer`, `isBot`, `x`, `z`, `vx`, `vz`,
+`facing` and `aim` (angles), `score`, `hp`, `maxHp`, `alive`, `dashing`, `dashReady`, `stunT`,
+`safeT` (seconds of spawn protection left), `persona` (bots: `skill`, `aggro` and `nerve` from 0
+to 1, `greed` from 2 to 6), `data` (an empty object each round, for the rules), `tag` (a short text
+over its head, such as `"◆ 3"` or `"IT"`), and the moves below.
+
+- `actor.knock(from, power)`: shoved away from `from` (sparks, a shake if it's you).
+- `actor.stun(seconds)`: can't move or dash. `actor.damage(n, by)`: loses hp; at 0, `rules.down`.
+- `actor.kill(by, respawnSeconds | false)`, `actor.respawn(at?)`, `actor.remove()` (bots from addBot).
+- `actor.boost(field, factor, seconds)`: e.g. `boost("speed", 1.5, 4)`; back to normal after.
+
+**Moves** (`rules.moves`, all actors; `rules.player`, yours; `rules.botMoves`, the bots'; or set
+them on an actor at any time, with `actor.base` holding the round's start values):
+`speed` 9, `accel` 12, `friction` 7, `dashSpeed` 28 (0: no dash), `dashTime` 0.16,
+`dashCooldown` 1.2, `radius` 0.55, `maxHp` 100.
+
+## Bots
+
+`rules.bot(bot, game)` returns a goal; the kit finds the way (paths round walls, steering round
+the others, getting unstuck) and plays it with the bot's skill. A goal is one of:
+
+- `{ go: target, stop: 0.5 }`: go to an actor, a thing, a zone or any `{ x, z }`, until `stop` away.
+  `circle: true` keeps moving round it once there (holding a zone). `dash: true` dashes in when
+  close (`dashRange`, 6). `pace: 0.5` walks slower.
+- `{ flee: target }`: run from it, out of its sight where it can.
+- `{ wander: true }` (or nothing): roam the arena.
+- Add `aim: target, use: true` to any of them: turns towards it with a human's aim and reaction,
+  then calls `rules.use` once lined up and in sight (`lead: shotSpeed` aims ahead of a mover,
+  `cone` the angle it fires within, 0.25). `use: "always"` uses every step.
+
+## Arena (`src/arena.js`)
 
 ```js
-const stage = createStage({ look: "neon", camera: "orbit" })   // into <div id="game">
-stage.scene, stage.camera, stage.renderer                       // three.js objects
-stage.onFrame((dt, time) => { ... })                            // dt in seconds, capped at 0.05
-stage.follow(object, { distance: 14, height: 9, lag: 0.12 })    // camera follows an object
+export default {
+  look: "neon", accent: 0xff2bd6, accent2: 0x19e6ff,  // a kit look, and its two neon colours
+  layout: ["#####", "#P.B#", "#####"],   // the map from above, one character a 2-unit cell
+  legend: { U: { zone: "uplink", radius: 3.2 }, D: { spot: "data" } },
+  zones: { uplink: { color: 0x29ffa8, label: "Uplink", column: 4 } },
+  things: { data: { shape: "gem", color: 0xffe14d, size: 1, mark: false } },
+  walls: { height: 2.4, outer: 3.4, cover: 1.1 },
+  player: { name: "You", color: 0x19e6ff },
+  bots: { names: ["Kestrel", ...], colors: [0xff2bd6, ...] },
+  words: { score: "Score", time: "Time", standings: "Standings", unit: "pts" },
+  sounds: { pickup: "pickup", score: "coin", bank: "levelup" },
+  music: "synthwave", weather: "rain", camera: { height: 24, tilt: 0.62 },
+}
 ```
 
-- `camera`: `"orbit"` (drag to turn, wheel to zoom; the default), `"follow"` (behind and above
-  whatever `follow` names, behind the way it moves), `"top"` (top-down, tilted), `"side"` (side-on, for a platformer),
-  `"first"` (first person; `stage.lockPointer()` on a click), or `"fixed"`.
-- Post-processing on by default: bloom (anything brighter than ~0.8 glows: use emissive
-  colours or `materials.glow`), vignette, a little film grain, chromatic aberration at the
-  edges, tone mapping. `stage.post.bloom = 1.2`, `.vignette`, `.grain`, `.aberration`,
-  `.saturation` change them; `stage.post.pulse(strength)` flashes the bloom once.
-- Lights for the look: a sun with soft shadows, a sky fill. `stage.sun` is the directional light.
-  Add your own lights at the start and keep them in the scene: adding, removing or hiding one
-  (or a group holding one) makes three.js recompile every shader, a freeze of up to a second.
-  Turn a light off with `light.intensity = 0`; to take away a pickup, hide its meshes, not the
-  group that holds its light.
-- `stage.screenToGround(x, y)` → the point on the ground (y = 0) under a screen pixel, for
-  aiming and clicking; `stage.worldToScreen(vector)` → `{ x, y, visible }` in CSS pixels.
-- `stage.setLook("ember")` and `stage.setCamera("top")` switch at any time; `stage.timeScale`
-  slows or speeds the game's time (`juice` uses it); `stage.post.flash(color, amount)`.
-- Resizes itself and pauses while the page is hidden. A frame callback that throws is logged and
-  skipped, never stops the game.
+- **Layout**: rows of the same length. `#` wall (stops running, sight and shots), `=` cover (stops
+  running, not sight or shots), `.` floor, `P` the player's start, `B` a bot's start (several:
+  they spread out; `P` and `B` are taken, use other letters for your own). The kit adds a wall
+  round the edge. Any other character is what `legend` says: `{ spot: kind }` marks a place
+  (`game.spots(kind)`), `{ zone: kind, radius, label, color, ...anything }` makes a zone there,
+  and the extra fields stay on it (`{ zone: "gate", order: 1 }` → `zone.order`).
+- **Zones**: a glowing ring on the floor with a light column. A zone has `kind`, `x`, `z`, `radius`,
+  `label`, `inside` (the actors in it now), `owner` and `data` (yours to set), `setColor(c)`
+  (none: back to its own), `fill(0..1)` (an arc round the ring, for progress), `pulse()`,
+  `marker` (its label's marker, `marker.set({ hidden: true })`).
+- **Things**: `shape` is `gem`, `cube`, `orb`, `coin`, `ring`, `crystal`, `shard` or `star`; they
+  spin and bob over a glow. `mark: "Boost"` puts a marker on each one.
+- **Sounds**: the game's moments to the kit's sounds. The kit plays `pickup`, `score`, `dash`, `bump`,
+  `hit`, `hurt`, `explode`, `shoot`, `countdown`, `go`, `tick` (last 10 s), `win`, `lose`; your rules
+  can play any name you add here. `false` silences one. Kit sounds: `shoot`, `laser`, `hit`, `hurt`,
+  `explode`, `jump`, `land`, `pickup`, `coin`, `powerup`, `heal`, `magic`, `step`, `dash`, `click`,
+  `select`, `error`, `alarm`, `win`, `lose`, `levelup`.
+- **Looks**: `neon`, `dusk`, `day`, `frost`, `ember`, `void`, `meadow`, `toxic`; `fog` changes its
+  haze. **Music**: `action`, `calm`, `spooky`, `heroic`, `chiptune`, `synthwave`, `ambient`.
+  **Weather**: `rain`, `snow`, `embers`, `dust`, `fireflies`, or `null`.
 
-## sky.js, ground.js — the world around it
+## Recipes
+
+Each is a whole `src/rules.js` (or the part to add), tested on the default arena.
+
+**King of the hill.** Arena: `legend: { H: { zone: "hill", radius: 4 } }`, an `H` mid-map,
+`zones: { hill: { color: 0xffe14d, label: "Hill" } }`.
 
 ```js
-stage.scene.add(createSky({ look: "neon", stars: true, aurora: false, clouds: false }))
-stage.scene.add(createGround({ look: "neon", kind: "grid", size: 200 }))
+update(game, dt) {
+  const hill = game.zones("hill")[0]
+  const holder = hill.inside.length === 1 ? hill.inside[0] : null
+  if (holder !== hill.owner) { hill.owner = holder; hill.setColor(holder?.color); if (holder) game.say(holder, " holds the hill") }
+  if (holder) holder.score += dt // a point a second
+},
+bump(hitter, hit) { if (hitter.dashing) hit.knock(hitter, 16) },
+bot(bot, game) {
+  const hill = game.zones("hill")[0], rival = game.nearest(bot, hill.inside)
+  return rival && game.dist(bot, rival) < 6 ? { go: rival, stop: 0, dash: true } : { go: hill, stop: 2, circle: true }
+},
 ```
 
-- Skies are shaders: a gradient, stars that twinkle, an optional aurora or drifting clouds, a
-  sun or moon disc (`sun: true`). Night looks get stars and a moon by default, day looks clouds
-  and a sun.
-- Ground `kind`: `"grid"` (glowing lines that pulse out from the centre), `"terrain"` (rolling
-  hills, `height: 6`; `ground.heightAt(x, z)` to stand things on it), `"water"` (waves and
-  glints), `"sand"`, `"snow"`, `"lava"` (flowing, glowing), `"tiles"` (a board, `tiles: 12`, for
-  strategy and puzzle games; `ground.tileAt(x, z)` → `{ i, j }` or null off the board,
-  `ground.tileCentre(i, j)` → a Vector3; tiles are 2 units, `tileSize` to change).
-
-## particles.js — sparks, smoke, magic
+**Capture points.** Arena: three zones, `X: { zone: "node", label: "Node X" }` and so on.
 
 ```js
-const fx = createParticles(stage)                 // one for the whole game
-fx.burst("explosion", position)                   // a THREE.Vector3 or {x, y, z}
-fx.burst("hit", position, { color: 0xff3366, count: 30 })
-const trail = fx.emitter("trail", object)         // follows object until trail.stop()
-fx.weather("rain")                                // "rain", "snow", "embers", "dust", "fireflies"
-fx.weather(null)                                  // stops the weather; fx.clear() clears everything
+update(game, dt) {
+  for (const z of game.zones("node")) {
+    const alone = z.inside.length === 1 ? z.inside[0] : null
+    if (alone && alone !== z.owner) {
+      if (alone !== z.data.taker) { z.data.taker = alone; z.data.p = 0 }
+      z.data.p += dt / 1.5 // 1.5 s alone takes it; a rival in it pauses that
+      if (z.data.p >= 1) { z.owner = alone; z.data.p = 0; z.setColor(alone.color); z.pulse(); game.say(alone, ` took ${z.label}`) }
+    } else if (!z.inside.length) z.data.p = Math.max(0, (z.data.p ?? 0) - dt / 4)
+    z.fill(z.data.p ?? 0)
+    if (z.owner) z.owner.score += dt // a point a second for each node held
+  }
+},
+bump(hitter, hit) { if (hitter.dashing) { hit.knock(hitter, 22); hit.stun(0.7) } },
+bot(bot, game) {
+  const cost = (z) => game.dist(bot, z) + z.inside.filter((a) => a !== bot).length * 12 // crowded = further
+  const node = game.zones("node").filter((z) => z.owner !== bot).sort((a, b) => cost(a) - cost(b))[0]
+  if (!node) return { wander: true }
+  const rival = game.nearest(bot, node.inside)
+  if (rival && bot.persona.aggro > 0.35 && game.dist(bot, node) < node.radius + 2) return { go: rival, stop: 0, dash: true }
+  return { go: node, stop: 1.5, circle: true }
+},
 ```
 
-Presets for `burst`: `"explosion"` (fireball, smoke, sparks and a shockwave ring), `"hit"`,
-`"sparks"`, `"smoke"`, `"magic"` (swirling motes), `"heal"` (rising green), `"pickup"` (a ring
-of glitter that rises), `"confetti"`, `"dust"` (a puff at the feet), `"portal"`, `"lightning"`
-(a bolt from `position` to `{ to }`, or down from the sky without one). Emitters: `"trail"`, `"fire"`, `"smoke"`, `"thruster"`,
-`"aura"`. Each takes `color`, `count` (per second for an emitter), `size`, `speed`. They glow under the stage's bloom.
-Thousands at once are fine.
-
-## juice.js — what makes a hit feel like a hit
+**Tag.** Everyone but "it" scores a point a second; "it" tags by running into someone.
 
 ```js
-const juice = createJuice(stage)  // right after createStage, before your own onFrame
-juice.shake(0.6)                  // camera shake, 0..1
-juice.hitstop(0.08)               // freeze the game this many seconds (stage.onFrame gets dt 0)
-juice.flash(0xffffff, 0.3)        // the screen flashes a colour
-juice.slowmo(0.3, 1.5)            // time at 30% for 1.5 s
-juice.punch(object, 1.3)          // squash and stretch an object's scale, springing back
-juice.tween(object.position, { y: 2 }, { duration: 0.4, ease: "backOut" }) // → a promise
-juice.float("+10", position, { color: 0xffd34d })  // a number that rises and fades
+setup(game) { tagIt(game, game.pick(game.bots)) },
+update(game, dt) { for (const a of game.ranked()) if (a !== game.state.it) a.score += dt },
+bump(hitter, hit, game) {
+  if (hitter !== game.state.it || game.time < game.state.since + 1) return
+  tagIt(game, hit); hit.stun(1); hitter.knock(hit, 10)
+},
+bot(bot, game) {
+  const it = game.state.it
+  if (bot === it) return { go: game.nearest(bot, game.actors), stop: 0, dash: true }
+  return game.dist(bot, it) < 9 ? { flee: it } : { wander: true }
+},
+// below the rules object:
+function tagIt(game, actor) {
+  const old = game.state.it
+  if (old) { old.tag = ""; old.speed = old.base.speed }
+  game.state.it = actor; game.state.since = game.time
+  actor.tag = "IT"; actor.speed = actor.base.speed * 1.1
+  game.say(actor, " is it")
+}
 ```
 
-Eases: `linear`, `quadIn`, `quadOut`, `cubicOut`, `cubicInOut`, `sineInOut`, `backOut`,
-`elasticOut`, `bounceOut`. A tween's promise has `.cancel()`.
-`juice.time` is the game's own clock (scaled by `slowmo`, stopped by `hitstop`).
-
-## shapes.js — models made in code
-
-Each returns a `THREE.Group` standing on y = 0, about 1 unit tall unless said, facing +z,
-coloured for the look: pass `{ look }` to each (or call `shapes.setLook(name)` once). Use them where a glTF model in `models/` isn't made yet, or for scenery.
-
-- Characters: `shapes.hero({ color, look })`, `shapes.robot()`, `shapes.slime()`,
-  `shapes.knight()`, `shapes.ghost()`, `shapes.alien()`, `shapes.critter()`; each has
-  `.userData.animate(time, speed)` for a walk or bob, called each frame.
-- Vehicles: `shapes.ship()`, `shapes.car()`, `shapes.tank()`, `shapes.drone()`.
-- `shapes.tank()` has `.userData.turret` to aim; `shapes.chest()` has `.userData.open(0..1)`.
-- World: `shapes.tree({ kind: "pine" })` (or `"round"`), `shapes.rock()`, `shapes.crystal()`, `shapes.building({ floors })`
-  (lit windows), `shapes.tower()`, `shapes.wall()`, `shapes.crate()`, `shapes.chest()`,
-  `shapes.coin()`, `shapes.gem()`, `shapes.heart()`, `shapes.portal()`, `shapes.flag()`.
-- `shapes.city({ blocks: 8, look, seed })` and `shapes.forest({ count: 60, radius: 40, clear: 4 })`
-  scatter a whole scene, with an open space in the middle.
-
-## materials.js — shaders for things
-
-`materials.toon({ color })` (cel shading with an outline: `materials.outline(mesh)`),
-`materials.glow({ color, intensity })` (blooms), `materials.hologram({ color })` (scan lines,
-flicker), `materials.forcefield({ color })` (a fresnel bubble with ripples:
-`material.hit(point)` makes a ripple), `materials.dissolve({ color })` (`material.amount = 0..1`
-burns it away with glowing edges), `materials.rim({ color, rim })` (a lit edge). Each animates
-itself once it's on a mesh in a stage.
-
-## audio.js — sound effects and music made in code
+**Waves (survive).** `bots: 0`; drones come in growing waves; dash through them.
 
 ```js
-const audio = createAudio()          // starts on the first click or key (browsers ask that)
-audio.play("shoot")                  // each play varies a little
-audio.play("explode", { volume: 0.8, pitch: 0.7 })
-audio.music("action")                // a looping track made from a seed; audio.music(null) stops
-audio.mute(true)                     // audio.mute(false) unmutes; audio.muted says which
+init(game) { this.shield = game.ui.bar("Shield", { color: 0x19e6ff, max: 100 }) },
+setup(game) { game.state.wave = 0; nextWave(game); game.every(20, () => nextWave(game)) },
+update(game) { this.shield.set(game.player.hp) },
+bot(bot, game) { return { go: game.player, stop: 0 } },
+bump(hitter, hit, game) {
+  const drone = [hitter, hit].find((a) => a.data.drone), you = [hitter, hit].find((a) => a.isPlayer)
+  if (!drone || !you) return
+  if (you.dashing) drone.damage(100, you)
+  else { you.damage(15, drone); you.knock(drone, 12) }
+},
+down(actor, by, game) {
+  if (actor.isPlayer) { game.end(null); return false } // nobody won: you lost
+  game.score(game.player, 10); actor.kill(by, false); actor.remove(); return false
+},
+winner(game) { return game.player }, // still up when time ran out
+endText(game, winner, won) { return { title: won ? "You survived" : "Signal lost", subtitle: `Wave ${game.state.wave}` } },
+// below the rules object:
+function nextWave(game) {
+  game.state.wave++
+  game.banner(`Wave ${game.state.wave}`)
+  for (let i = 0; i < 2 + game.state.wave * 2; i++)
+    game.addBot({ name: "Drone", color: 0xff3b3b, ranked: false, hp: 1, data: { drone: true },
+      moves: { speed: 5 + game.state.wave * 0.6, dashSpeed: 0 }, at: game.pick(game.spots("bot")) })
+}
 ```
 
-Sounds: `shoot`, `laser`, `hit`, `hurt`, `explode`, `jump`, `land`, `pickup`, `coin`, `powerup`,
-`heal`, `magic`, `step`, `dash`, `click`, `select`, `error`, `alarm`, `win`, `lose`, `levelup`.
-Music moods: `"action"`, `"calm"`, `"spooky"`, `"heroic"`, `"chiptune"`, `"synthwave"`,
-`"ambient"`; `audio.music("action", { seed: 7, tempo: 132 })` makes a different track.
-`audio.intensity = 0..1` thickens the music as the game heats up.
-
-## ui.js — title, HUD, banners, end screens
+**A blaster.** E or a click fires where the mouse points; bots shoot rivals they can see.
 
 ```js
-const ui = createUI({ look: "neon" })
-await ui.title({ name: "Neon Drift", tagline: "Outrun the dark", controls: ["WASD move", "Click shoot"] })
-const hp = ui.bar("Health", { color: 0xff3366, max: 100 })    // hp.set(70), hp.add(-10), hp.value
-const score = ui.counter("Score")                             // score.add(10), score.set(0)
-const clock = ui.timer("Time", 90, () => ui.end({ won: false }))  // counts down; clock.left, .stop()
-await ui.banner("Wave 2", { sub: "Faster now" })              // big text that sweeps in and out
-ui.toast("Shield up")                                         // a small line that fades
-ui.prompt("Press E to open")                                  // a line at the bottom; ui.prompt(null)
-await ui.end({ won: true, title: "You escaped", stats: { Score: 1200 } })  // resolves on Play again
-ui.pause(true)                                                // the pause screen (Esc does it too)
-if (ui.paused) return                                         // in your frame loop: freeze while paused
+use(actor, game) {
+  if (game.time < (actor.data.reload ?? 0)) return
+  actor.data.reload = game.time + 0.3
+  game.shoot(actor, actor.aim, { speed: 34, damage: 34, range: 24 })
+},
+down(actor, by, game) { if (by) game.score(by, 5) }, // then the default: blown up, back in 2.5 s
+bot(bot, game) {
+  const foe = game.nearest(bot, game.actors, (a) => game.dist(bot, a) < 16 && game.world.sight(bot, a))
+  if (foe && bot.persona.aggro > 0.3) return { go: foe, stop: 8, circle: true, aim: foe, use: true, lead: 34 }
+  return { wander: true } // or the game's own goals
+},
 ```
 
-`ui.title` resolves when the player presses Play (a click, so audio can start then). `ui.end`
-shows a loss unless `won: true`. Timers stop while paused, and the HUD hides behind the title and
-end screens. Everything is styled for the look, animated in, and clear of the game's own mouse
-input. Each element has `.remove()`.
-
-## input.js — keys, mouse, touch and gamepad as one
+**A race.** Arena: gates `1`–`4` round the map, `legend: { 1: { zone: "gate", order: 1, radius: 2.5, label: "1" }, ... }`.
 
 ```js
-const input = createInput(stage)
-input.move          // { x, y } from WASD, arrows, a gamepad stick or a touch stick, length ≤ 1;
-                    // x right is +1, up (W) is y = -1: on a ground plane, move z by input.move.y
-input.aim           // the ground point under the mouse (stage.screenToGround)
-input.held("fire")  // actions: "fire" (mouse, Space, gamepad A), "alt" (right mouse, E),
-input.pressed("jump") // "jump" (Space, gamepad A), "dash" (Shift), "use" (E), "pause" (Esc)
-input.on("fire", () => { ... })
+setup(game) { for (const a of game.actors) { a.data.next = 1; a.data.lap = 0 } },
+enter(actor, zone, game) {
+  if (zone.kind !== "gate" || zone.order !== actor.data.next) return
+  const gates = game.zones("gate").length
+  actor.data.next = (zone.order % gates) + 1
+  game.score(actor, 1)
+  if (zone.order === gates) { actor.data.lap++; game.say(actor, ` finished lap ${actor.data.lap}`); if (actor.data.lap === 3) game.end(actor) }
+  actor.tag = `Lap ${actor.data.lap + 1}`
+},
+bot(bot, game) { return { go: game.zones("gate").find((z) => z.order === bot.data.next), stop: 0.5, dash: true, dashRange: 12 } },
 ```
 
-`pressed` is true for one frame only. `input.bind("build", ["KeyB"])` adds an action of your own
-(or replaces an action's keys). On a touch screen a stick appears on the left and a tap on the
-right fires.
+**Power-ups.** Arena: `things: { boost: { shape: "star", color: 0x29ffa8, mark: "Boost" } }`.
+
+```js
+setup(game) { game.every(8, () => game.spawn("boost", game.randomSpot())) },
+touch(actor, thing, game) {
+  if (thing.kind !== "boost") return
+  thing.remove()
+  actor.boost("speed", 1.5, 4)
+  game.sound("powerup", { at: actor })
+  if (actor.isPlayer) game.toast("Overdrive!")
+},
+```
+
+## The world (`game.world`)
+
+`world.sight(a, b)` (walls block it), `world.clear(a, b, radius)` (a straight walk),
+`world.path(a, b)` → waypoints or null, `world.solid(x, z)`, `world.circleFree(x, z, r)`,
+`world.width`, `world.height` (the arena is centred on 0, 0; x along a row, z down the rows).
+
+## The kit's parts
+
+For effects beyond the defaults:
+
+- `game.fx.burst(name, { x, y, z }, { color, count })`: `explosion`, `hit`, `sparks`, `smoke`,
+  `magic`, `heal`, `pickup`, `confetti`, `dust`, `portal`, `lightning`.
+- `game.juice.shake(0..1)`, `.hitstop(seconds)`, `.slowmo(0.3, seconds)`, `.punch(object, 1.3)`,
+  `.float(text, { x, y, z }, { color })`, `.flash(color, amount)`.
+- `game.ui.bar(label, { color, max })` → `.set(v)`; `game.ui.counter(label)` → `.set(n)`;
+  `game.ui.toast(text)`, `game.ui.banner(text, { sub })`, `game.ui.prompt(text)` (`null` hides it).
+- `game.audio.play(sound, { volume, pitch })`, `game.audio.music(mood)`, `game.audio.intensity = 0..1`.
+- `game.stage.post.bloom`, `.vignette`, `.saturation`; `game.stage.post.flash(color, amount)`.
+- `game.THREE` and `game.stage.scene` for meshes of your own. Add no lights while it runs (every
+  shader recompiles: a freeze of up to a second); glow comes from colours brighter than 1.
