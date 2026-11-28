@@ -220,3 +220,21 @@ export const workspaceContent = (): HTMLElement | null =>
   workspaceArea()?.querySelector<HTMLElement>("[data-terminal], [data-workspace-empty]") ?? null
 export const terminalSurface = (terminal: HTMLElement): HTMLElement | null =>
   terminal.querySelector<HTMLElement>("[data-terminal-content]")
+
+/**
+ * What a sheet beside a sidebar's row sits within: the whole workspace, the sidebar with it, so
+ * the sheet starts over the sidebar's gutter, clear of a window's border beside it; from the
+ * views' top down, as on macOS the panels run to the window's top, with the header over the
+ * views alone.
+ */
+export const workspaceBox = ():
+  | HTMLElement
+  | { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+  | null => {
+  const panels = document.querySelector<HTMLElement>(".workspace-panels")
+  const views = panels?.querySelector<HTMLElement>(".main-area")
+  if (!panels || !views) return panels ?? null
+  const box = panels.getBoundingClientRect()
+  const top = Math.max(box.top, views.getBoundingClientRect().top)
+  return { x: box.left, y: top, width: box.width, height: Math.max(0, box.bottom - top) }
+}

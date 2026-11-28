@@ -1,9 +1,10 @@
 import type { FolderListing, FilesProject, RepoSync } from "@novadeck/core/files"
-import { Popover } from "@novadeck/toolkit/Popover"
+import { Sheet } from "@novadeck/toolkit/Sheet"
 import { Tooltip } from "@novadeck/toolkit/Tooltip"
 import { ChevronsDownUp } from "lucide-react"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, memo } from "react"
 
+import { workspaceBox } from "../interaction/dom"
 import {
   keptWorking,
   litSet,
@@ -58,6 +59,14 @@ const noFolders: ReadonlySet<string> = new Set()
 const noListings: Listings = new Map()
 
 const parentOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf("/")))
+
+// A repository's row as the tree draws it now, or, for the project's own, the line over the tree.
+const rowOf = (path: string): HTMLElement | null =>
+  path === ""
+    ? document.querySelector<HTMLElement>(".files-sync-line")
+    : (document
+        .querySelector<HTMLElement>(`.files-row-select[data-path="${CSS.escape(path)}"]`)
+        ?.closest<HTMLElement>(".files-row") ?? null)
 
 // A line's key among the slots, and its slot's data-line.
 const lineKey = (line: FilesRow | FilesNote): string =>
@@ -215,9 +224,10 @@ const FilesPanelView = ({
     [repos],
   )
   // The card a mark opened: what landed as it was when the person opened it, or what is behind as
-  // it stands. `rect` is where the mark was.
+  // it stands. `row` is the row it points at: the repository's in the tree, or the line over a
+  // tree that starts inside one.
   const [card, setCard] = useState<
-    { readonly kind: SyncCardKind; readonly repo: RepoSync; readonly rect: DOMRect } | undefined
+    { readonly kind: SyncCardKind; readonly repo: RepoSync; readonly row: HTMLElement } | undefined
   >()
   // What Run did to each repository's main (the git command the card shows): under way, a refusal
   // (which stands while that repository stands as it did when it was refused) or a move (until the
@@ -409,12 +419,15 @@ const FilesPanelView = ({
   } = usePulses(project?.changes, viewRows, open, showing)
   // A mark opens its card; opening what landed pulses the files that came in once in the tree.
   const openCard = (repo: RepoSync, kind: SyncCardKind, anchor: HTMLElement): void => {
-    const rect = anchor.getBoundingClientRect()
-    // Another card open is closed first, which has what it showed seen.
+    const same = card?.repo.path === repo.path && card.kind === kind
+    // Another card open is closed first, which has what it showed seen; the open one's mark
+    // closes it.
     closeCard()
+    if (same) return
+    const row = anchor.closest<HTMLElement>(".files-row, .files-sync-line") ?? anchor
     // Only where the checkout's files changed: a main that moved as a branch alone changed none.
     if (kind === "new" && repo.landing && repo.landing.ref !== true) pulse(repo.landing.files)
-    setCard({ kind, repo, rect })
+    setCard({ kind, repo, row })
   }
   // Closing the card of what landed is seeing it: the mark goes, for every window. A landing newer
   // than the one the card showed stays.
@@ -583,16 +596,21 @@ const FilesPanelView = ({
         onOpen={openCard}
       />
       {card && (
-        <Popover
+        <Sheet
           label={cardLabel(card.kind, card.repo)}
           open={cardOpen}
-          onOpenChange={(next) => {
-            if (!next) closeCard()
+          // Its row as drawn now: the tree draws a row again as it scrolls back into view.
+          anchor={() => (card.row.isConnected ? card.row : rowOf(card.repo.path))}
+          boundary={workspaceBox}
+          anchorKey={`${card.kind}:${card.repo.path}`}
+          placeKey={String(rows.findIndex((row) => row.node.path === card.repo.path))}
+          // A mark's press is the mark's own: it opens its card, or closes the open one.
+          onInteractOutside={(event) => {
+            if (event.target instanceof Element && event.target.closest("[data-sync-mark]"))
+              event.preventDefault()
           }}
-          anchorRect={() => card.rect}
-          placement="right-start"
+          onDismiss={closeCard}
           className="files-card"
-          restoreFocus={false}
         >
           {cardRepo && (
             <SyncCard
@@ -604,6 +622,14 @@ const FilesPanelView = ({
               dependency={dependencyOf(cardRepo)}
               follow={terminals?.follow}
               onRunDependency={() => runDependency(cardRepo)}
+              onClose={() => {
+                // Focus goes back to the row the card pointed at.
+                const select = (
+                  card.row.isConnected ? card.row : rowOf(card.repo.path)
+                )?.querySelector<HTMLElement>(".files-row-select")
+                closeCard()
+                select?.focus()
+              }}
               onShowTerminal={(id) => {
                 // The terminal comes forward, so the card gives way; the run is kept and the card
                 // shows it again where it is opened.
@@ -612,7 +638,7 @@ const FilesPanelView = ({
               }}
             />
           )}
-        </Popover>
+        </Sheet>
       )}
       {slots.length > 0 && (
         <FilesStrip

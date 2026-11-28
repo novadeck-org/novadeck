@@ -2,7 +2,7 @@ import type { RepoSync, SyncLanding } from "@novadeck/core/files"
 import { HandleChip } from "@novadeck/toolkit/HandleChip"
 import { PhaseGlyph, type GlyphPhase } from "@novadeck/toolkit/PhaseGlyph"
 import { Tooltip } from "@novadeck/toolkit/Tooltip"
-import { Check, Copy, ExternalLink, SquareTerminal } from "lucide-react"
+import { Check, Copy, ExternalLink, SquareTerminal, X } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import {
@@ -346,41 +346,81 @@ const CommandLine = ({
   )
 }
 
-// The card: a head strip (the phase, the repository, where main stands against its origin), a
-// log on the terminal's own ground and a muted foot. `said` is what a screen reader is told, politely,
-// as it changes: what the card shows of a run.
+// How a card's tag reads: caught up, waiting, or refused.
+type Tone = "success" | "warning" | "danger"
+
+// The card: the sheet's head (a tag with how main stands, the repository, where main stands
+// against its origin, and close), a log on the terminal's own ground and a muted foot. `said` is
+// what a screen reader is told, politely, as it changes: what the card shows of a run.
 const Readout = ({
   repo,
-  phase,
-  failed = false,
-  label,
+  tone,
+  tag,
   route,
   said,
   foot,
+  onClose,
   children,
 }: {
   repo: RepoSync
-  phase: GlyphPhase
-  failed?: boolean
-  label: string
+  tone: Tone
+  tag: string
   route: string
   said?: string | undefined
   foot?: React.ReactNode
+  onClose: () => void
   children: React.ReactNode
-}): React.JSX.Element => (
-  <>
-    <div className="files-readout-head">
-      <Glyph phase={phase} failed={failed} label={label} className="" />
-      <b>{repo.name}</b>
-      <span className="files-route">{route}</span>
+}): React.JSX.Element => {
+  // Focus goes to its title as it opens, so Escape and Tab are the card's from the start.
+  const title = useRef<HTMLHeadingElement>(null)
+  useEffect(() => title.current?.focus(), [])
+  // Where a nested repository is, as the Inbox's sheet says a message's project.
+  const folder = repo.path.includes("/") ? repo.path.slice(0, repo.path.lastIndexOf("/")) : ""
+  return (
+    <div
+      className="files-sheet"
+      data-tint={tone}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return
+        event.stopPropagation()
+        onClose()
+      }}
+    >
+      <header className="sheet-head files-readout-head">
+        <span className="sheet-tag">{tag}</span>
+        <span className="sheet-crumb">
+          {folder !== "" && (
+            <>
+              <span className="files-crumb-folder">{folder}</span>
+              <span className="sheet-sep" aria-hidden="true">
+                /
+              </span>
+            </>
+          )}
+          <h2 ref={title} className="sheet-title" tabIndex={-1}>
+            {repo.name}
+          </h2>
+        </span>
+        <span className="files-route">{route}</span>
+        <Tooltip content="Close">
+          <button
+            type="button"
+            className="icon-button dim size-7"
+            aria-label="Close"
+            onClick={onClose}
+          >
+            <X size={14} strokeWidth={1.6} />
+          </button>
+        </Tooltip>
+      </header>
+      <div className="files-readout-log">{children}</div>
+      {foot !== undefined && <div className="files-readout-foot">{foot}</div>}
+      <div className="sr-only" role="status" aria-live="polite">
+        {said}
+      </div>
     </div>
-    <div className="files-readout-log">{children}</div>
-    {foot !== undefined && <div className="files-readout-foot">{foot}</div>}
-    <div className="sr-only" role="status" aria-live="polite">
-      {said}
-    </div>
-  </>
-)
+  )
+}
 
 // What a card with no terminal followed subscribes to.
 const ignore = (): (() => void) => () => undefined
@@ -491,6 +531,7 @@ const LandingCard = ({
   follow,
   onRunDependency,
   onShowTerminal,
+  onClose,
 }: {
   repo: RepoSync
   landing: SyncLanding
@@ -498,6 +539,7 @@ const LandingCard = ({
   follow: SyncTerminals["follow"] | undefined
   onRunDependency: () => void
   onShowTerminal: (id: string) => void
+  onClose: () => void
 }): React.JSX.Element => {
   const [now] = useState(Date.now)
   const followed = useMemo(
@@ -514,9 +556,10 @@ const LandingCard = ({
   return (
     <Readout
       repo={repo}
-      phase="done"
-      label="Caught up"
+      tone="success"
+      tag="Caught up"
       route={`${repo.branch} ‹ origin`}
+      onClose={onClose}
       said={
         landing.dependencies ? dependencySaid(landing.dependencies.command, progress) : undefined
       }
@@ -572,10 +615,12 @@ const BehindCard = ({
   repo,
   run,
   onUpdate,
+  onClose,
 }: {
   repo: RepoSync
   run: UpdateRun | undefined
   onUpdate: () => void
+  onClose: () => void
 }): React.JSX.Element | null => {
   const { behind } = repo
   if (!behind) return null
@@ -589,9 +634,9 @@ const BehindCard = ({
   return (
     <Readout
       repo={repo}
-      phase={refused ? "done" : "waiting"}
-      failed={refused !== undefined}
-      label={refused ? "Refused" : "Waiting"}
+      tone={refused ? "danger" : "warning"}
+      tag={refused ? "Refused" : "Behind"}
+      onClose={onClose}
       route={`${repo.branch} · ${behind.count} behind origin`}
       said={
         run?.state === "running"
@@ -654,17 +699,26 @@ const BehindCard = ({
 
 // A move that went through here: what was waiting, and the command with its check, which is all
 // there is to say; the card stays until it is closed, and focus is on the check.
-const MovedCard = ({ repo, command }: { repo: RepoSync; command: string }): React.JSX.Element => {
+const MovedCard = ({
+  repo,
+  command,
+  onClose,
+}: {
+  repo: RepoSync
+  command: string
+  onClose: () => void
+}): React.JSX.Element => {
   const merges = repo.behind?.merges ?? []
   const line = useRef<HTMLDivElement>(null)
   useEffect(() => line.current?.focus(), [])
   return (
     <Readout
       repo={repo}
-      phase="done"
-      label="Caught up"
+      tone="success"
+      tag="Caught up"
       route={`${repo.branch} ‹ origin`}
       said={`${command} moved main`}
+      onClose={onClose}
     >
       <MergeLog repo={repo} merges={merges} />
       <Line
@@ -693,6 +747,7 @@ export const SyncCard = ({
   follow,
   onRunDependency,
   onShowTerminal,
+  onClose,
 }: {
   kind: SyncCardKind
   repo: RepoSync
@@ -703,6 +758,8 @@ export const SyncCard = ({
   follow: SyncTerminals["follow"] | undefined
   onRunDependency: () => void
   onShowTerminal: (id: string) => void
+  // Its close button, and Escape inside it.
+  onClose: () => void
 }): React.JSX.Element | null => {
   if (kind === "new")
     return repo.landing ? (
@@ -713,12 +770,13 @@ export const SyncCard = ({
         follow={follow}
         onRunDependency={onRunDependency}
         onShowTerminal={onShowTerminal}
+        onClose={onClose}
       />
     ) : null
   return run?.run.state === "ok" && repo.behind ? (
-    <MovedCard repo={repo} command={run.command} />
+    <MovedCard repo={repo} command={run.command} onClose={onClose} />
   ) : (
-    <BehindCard repo={repo} run={run?.run} onUpdate={onUpdate} />
+    <BehindCard repo={repo} run={run?.run} onUpdate={onUpdate} onClose={onClose} />
   )
 }
 
@@ -728,18 +786,3 @@ export const cardLabel = (kind: SyncCardKind, repo: RepoSync): string =>
 
 // Keeps `agoOf` and `newCount` where the card's words are, for the notices that say the same.
 export { agoOf, newCount }
-
-// Remembers the element a mark was when its card opened (the mark itself may go once seen).
-export const useAnchor = (): {
-  readonly rect: () => DOMRect | null
-  readonly hold: (element: HTMLElement) => void
-} => {
-  const held = useRef<DOMRect | null>(null)
-  useEffect(() => () => void (held.current = null), [])
-  return {
-    rect: () => held.current,
-    hold: (element) => {
-      held.current = element.getBoundingClientRect()
-    },
-  }
-}

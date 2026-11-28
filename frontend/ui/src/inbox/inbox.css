@@ -28,8 +28,9 @@
 
    The sheet is the sheet recipe's card holding an `.inbox-sheet` (data-type, data-tint as the
    row's, data-state="asking" | "answered" | "settled"): its
-   `.inbox-sheet-head` (a `.console-tag` with the kind's word, data-tint; `.console-crumb` with
-   the project and the `.inbox-sheet-title`; the handle chip; Show terminal and close), the
+   `.inbox-sheet-head` (the sheet recipe's head: a `.console-tag` with the kind's word, data-tint;
+   `.console-crumb` with the project and the `.inbox-sheet-title`; the handle chip; Show terminal
+   and close), the
    `.console-receipt` of the answer it moved on from (data-failed where that didn't arrive),
    and a scrolling `.inbox-sheet-scroll.console-page`. On a phone it is an `.inbox-fullscreen`
    of its own. The page is the chat's (`.chat-inline`, chat.css, sets its tokens and type, its
@@ -289,6 +290,7 @@
 
 .inbox-sheet {
   --_tone: var(--inbox-attention-fg, var(--color-warning-fg));
+  --sheet-tone: var(--_tone);
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -314,19 +316,6 @@
 .inbox-sheet[data-tint="muted"] {
   --_tone: var(--inbox-muted-fg, var(--color-muted));
 }
-.inbox-sheet-head {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 8px;
-  height: 42px;
-  padding: 0 10px 0 16px;
-  border-bottom: var(--border-width) solid var(--color-line);
-  background-color: var(--color-shell);
-  border-radius: inherit;
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-}
 .inbox-sheet-scroll {
   flex: 0 1 auto;
   min-height: 0;
@@ -350,59 +339,14 @@
 }
 
 /* The head: the kind tag, `project / title`, the handle, Show terminal and close. */
-.console-tag {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 5px;
-  height: 20px;
-  padding: 0 7px 0 6px;
-  border-radius: var(--radius-control);
-  background-color: color-mix(in oklch, var(--_tone) 16%, var(--color-paper));
-  color: var(--_tone);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
 .console-tag[data-tint="muted"] {
   background-color: var(--color-soft);
-}
-.console-crumb {
-  display: flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  margin-left: 2px;
-  color: var(--color-muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-caption);
-  white-space: nowrap;
 }
 .console-project {
   flex: 0 0 auto;
   max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.console-sep {
-  opacity: 0.6;
-}
-.inbox-sheet-title {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  color: var(--color-ink);
-  font: inherit;
-  font-weight: 600;
-  text-overflow: ellipsis;
-}
-.inbox-sheet-title:focus-visible {
-  outline: var(--focus-ring-width) solid var(--color-strong);
-  outline-offset: 2px;
 }
 .console-grow {
   flex: 1;

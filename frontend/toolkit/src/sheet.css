@@ -8,7 +8,12 @@
    --sheet-bg (paper), --sheet-fg (ink), --sheet-border-color (line-strong),
    --sheet-shadow (shadow-modal), --sheet-radius (radius-panel): the card.
    --sheet-arrow-border-color (the card's border): the arrow's two ruled sides, for a theme
-   whose card edge is more than its border, as a glow ring is. */
+   whose card edge is more than its border, as a glow ring is.
+
+   Its head, for a sheet that names what it is: a `.sheet-head` strip on the shell's ground,
+   a `.sheet-tag` with the kind's word in its tone (--sheet-tone, ink), a `.sheet-crumb` that
+   holds the `.sheet-title` (after where it is and a `.sheet-sep`), and the head's own buttons
+   at its end. */
 .sheet {
   --_bg: var(--sheet-bg, var(--color-paper));
   --_border-color: var(--sheet-border-color, var(--color-line-strong));
@@ -42,6 +47,66 @@
 .sheet-arrow > div {
   border-top: var(--border-width) solid var(--sheet-arrow-border-color, var(--_border-color));
   border-left: var(--border-width) solid var(--sheet-arrow-border-color, var(--_border-color));
+}
+/* The head: a strip that keeps the card's top corners. */
+.sheet-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 10px 0 16px;
+  border-bottom: var(--border-width) solid var(--color-line);
+  background-color: var(--color-shell);
+  border-radius: inherit;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.sheet-tag {
+  --_tone: var(--sheet-tone, var(--color-ink));
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px 0 6px;
+  border-radius: var(--radius-control);
+  background-color: color-mix(in oklch, var(--_tone) 16%, var(--color-paper));
+  color: var(--_tone);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sheet-crumb {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-left: 2px;
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  white-space: nowrap;
+}
+.sheet-sep {
+  opacity: 0.6;
+}
+.sheet-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.sheet-title:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-strong);
+  outline-offset: 2px;
 }
 @keyframes sheet-in {
   from {

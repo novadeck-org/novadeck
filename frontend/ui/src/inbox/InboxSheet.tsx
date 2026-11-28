@@ -1,10 +1,11 @@
 import { inboxType, entryKey, type InboxEntry } from "@novadeck/core/inbox"
 import { HandleChip } from "@novadeck/toolkit/HandleChip"
-import { Sheet, type SheetBounds } from "@novadeck/toolkit/Sheet"
+import { Sheet } from "@novadeck/toolkit/Sheet"
 import { Tooltip } from "@novadeck/toolkit/Tooltip"
 import { ArrowLeft, Bell, BellOff, Check, Terminal, X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
+import { workspaceBox } from "../interaction/dom"
 import { ConsoleSheet, type SheetContentProps } from "./ConsoleSheet"
 import { nextRowButton, rowOf, sheetControls } from "./inbox-dom"
 import { iconKey, icons, tintOf } from "./inbox-icons"
@@ -12,18 +13,6 @@ import { asks } from "./inbox-state"
 import { tagOf } from "./inbox-tag"
 import { useInboxContext, type Receipt } from "./InboxProvider"
 import { Text } from "./sheet-parts"
-
-// What the sheet sits within: the whole workspace, the sidebar with it, so the sheet starts
-// over the sidebar's gutter, clear of a window's border beside it; from the views' top down,
-// as on macOS the panels run to the window's top, with the header over the views alone.
-const workspace = (): HTMLElement | SheetBounds | null => {
-  const panels = document.querySelector<HTMLElement>(".workspace-panels")
-  const views = panels?.querySelector<HTMLElement>(".main-area")
-  if (!panels || !views) return panels ?? null
-  const box = panels.getBoundingClientRect()
-  const top = Math.max(box.top, views.getBoundingClientRect().top)
-  return { x: box.left, y: top, width: box.width, height: Math.max(0, box.bottom - top) }
-}
 
 // What the workspace behind the sheet is, which steps back while it is read.
 const behind = (): HTMLElement | null => document.querySelector<HTMLElement>(".workspace-main-pane")
@@ -33,7 +22,7 @@ const KindTag = ({ entry }: { readonly entry: InboxEntry }): React.JSX.Element =
   const tag = tagOf(entry)
   const Icon = icons[iconKey(entry)]
   return (
-    <span className="console-tag" data-tint={tag.tint}>
+    <span className="sheet-tag console-tag" data-tint={tag.tint}>
       <Icon size={12} strokeWidth={2} aria-hidden />
       {tag.word}
     </span>
@@ -120,14 +109,14 @@ const SheetBody = ({ entry }: { readonly entry: InboxEntry }): React.JSX.Element
         }
       }}
     >
-      <header className="inbox-sheet-head console-head">
+      <header className="sheet-head inbox-sheet-head console-head">
         <KindTag entry={entry} />
-        <span className="console-crumb">
+        <span className="sheet-crumb console-crumb">
           <span className="console-project">{source.projectName}</span>
-          <span className="console-sep" aria-hidden="true">
+          <span className="sheet-sep console-sep" aria-hidden="true">
             /
           </span>
-          <h2 className="inbox-sheet-title" tabIndex={-1}>
+          <h2 className="sheet-title inbox-sheet-title" tabIndex={-1}>
             {source.title}
           </h2>
         </span>
@@ -227,7 +216,7 @@ export const InboxSheet = ({ active }: { readonly active: boolean }): React.JSX.
       label={entry.source.title}
       open={open}
       anchor={() => rowOf(entry.id)}
-      boundary={workspace}
+      boundary={workspaceBox}
       anchorKey={entry.id}
       placeKey={String(shown.findIndex(({ id }) => id === entry.id))}
       onDismiss={close}

@@ -12,8 +12,8 @@
 
    Hooks: on a row, data-kind="modified" | "added" | "deleted" (absent: untouched),
    data-folder, data-ignored, data-dim (an agent is lit and did not touch it), data-pulse="a" |
-   "b" (a write just landed; the two names restart the animation) and, being an item,
-   data-selected. On a chip, data-writing (it is writing that row now) and data-lit. On the
+   "b" (a write just landed; the two names restart the animation), data-pointed (a mark's card
+   points at it) and, being an item, data-selected. On a chip, data-writing (it is writing that row now) and data-lit. On the
    tree, data-lit="<handle>" while an agent is lit.
 
    Tokens, each optional (its fallback in brackets):
@@ -41,8 +41,11 @@
    no fill); data-open while its card shows. A closed folder that hides news wears a `.files-dot`.
    A tree that starts inside a repository has a `.files-sync-line` over it instead
    (data-state="new" | "behind", data-open), its `.files-sync-branch`, `.files-sync-said` and
-   `.files-sync-marks`. A mark's card is a `.files-card` (the floating surface), a terminal's
-   readout: a `.files-readout-head` (the phase glyph, the repository, `.files-route`), a
+   `.files-sync-marks`. A mark's card is a `.files-card`, the sheet recipe's card pointing at its
+   repository's row (or that line), holding a `.files-sheet` (data-tint="success" | "warning" |
+   "danger", the tag's) that reads as a terminal's readout: a `.files-readout-head`, the sheet's
+   head (the tag; the crumb, a nested repository's `.files-crumb-folder` and its `.sheet-title`;
+   `.files-route`; close), a
    `.files-readout-log` on the terminal's ground with `.files-line`s (a `.files-merge` with its
    `.files-sha`, `.files-pr`, `.files-t` and `.files-end`; a `.files-comment`; a `.files-command`
    with `.files-ib` Copy and `.files-run` Run; git's own words in `.files-err`) and a
@@ -98,6 +101,11 @@
 }
 .files-row[data-ignored="true"] {
   opacity: var(--files-ignored-opacity, 0.5);
+}
+/* The row a card points at, highlighted as the line over the tree is while its card shows. */
+.files-row[data-pointed="true"] {
+  --_bg: var(--item-highlighted-bg, var(--color-shell));
+  --_border-color: var(--item-highlighted-border-color, var(--color-line));
 }
 .files-row[data-dim="true"] {
   opacity: var(--files-dim-opacity, 0.3);
@@ -370,28 +378,29 @@ button.files-mark {
 /* The card a mark opens, a terminal's readout: a head strip, a log on the terminal's own ground and
    a muted foot (FilesSync.tsx). */
 .files-card {
-  width: 380px;
+  width: 400px;
   max-width: calc(100vw - 24px);
-  padding: 0;
-  overflow: hidden;
-  color: var(--color-ink);
   font-size: var(--text-body);
 }
-.files-readout-head {
+/* Inside the sheet, which holds its arrow outside its edge: the card clips to its corners. */
+.files-sheet {
+  --sheet-tone: var(--color-success-fg);
   display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 12px;
-  border-bottom: var(--border-width) solid var(--color-line);
-  background-color: var(--color-shell);
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: inherit;
 }
-.files-readout-head b {
+.files-sheet[data-tint="warning"] {
+  --sheet-tone: var(--color-warning-fg);
+}
+.files-sheet[data-tint="danger"] {
+  --sheet-tone: var(--color-danger-fg);
+}
+.files-crumb-folder {
   min-width: 0;
   overflow: hidden;
-  font-weight: 600;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .files-route {
   margin-left: auto;

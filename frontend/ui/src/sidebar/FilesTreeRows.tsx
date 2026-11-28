@@ -248,6 +248,7 @@ export const TreeRow = ({
       data-dim={dimmedBy(node, lit)}
       data-pulse={pulse === undefined ? undefined : pulse % 2 === 1 ? "a" : "b"}
       data-selected={selected}
+      data-pointed={syncOpen !== undefined || undefined}
       // Focus anywhere in the row, the pane button too, keeps the row drawn.
       onFocus={() => onFocus(node.path)}
     >
