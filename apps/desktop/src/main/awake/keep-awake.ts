@@ -30,10 +30,10 @@ const noWish: KeepAwakeWish = { on: false, always: false, until: null }
 
 /**
  * Keeps the computer awake as the person wishes (Preferences and the footer's cup, which the
- * page reports) and an agent is at work (which the runner reports): `hold` takes a hold while
- * the wish is on and not over, and either it holds whatever agents do (`always`) or an agent is
- * at work. The hold is released as soon as that stops being so, at the wish's `until` by the
- * app's own timer, or at `end`. `changed` hears each change of whether a hold is taken. The
+ * page reports): `hold` takes a hold while the wish is on and an agent is at work (which the
+ * runner reports), or it holds whatever agents do (`always`) and its `until` hasn't come. The
+ * hold is released as soon as neither is so: when the last agent rests, at `until` by the app's
+ * own timer, or at `end`. `changed` hears each change of whether a hold is taken. The
  * screen still dims, turns off and locks as it would; only the computer's own sleep waits.
  */
 export const createKeepAwake = (
@@ -47,8 +47,9 @@ export const createKeepAwake = (
   const settle = (): void => {
     if (timer !== undefined) clock.cancel(timer)
     timer = undefined
-    const left = wished.until === null ? Infinity : wished.until - clock.now()
-    const should = wished.on && left > 0 && (wished.always || working)
+    // The time `always` has left; it ends that alone, never what agents at work hold.
+    const left = !wished.always || wished.until === null ? Infinity : wished.until - clock.now()
+    const should = wished.on && (working || (wished.always && left > 0))
     const was = held !== undefined
     if (should) held ??= hold()
     else {

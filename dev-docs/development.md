@@ -1611,12 +1611,12 @@ the main process over the runner's parent port (`RunnerOptions.working`, the `wo
 the page tells it what the person wishes, a `KeepAwakeWish` (`{ on, always, until }`, in
 `@novadeck/protocol/bridge`) through `keepAwakeFor` on the bridge, and hears whether a hold is
 taken right now through `onKeepAwake`, which is what the cup's colour and tooltip show. The main
-process (`apps/desktop/src/main/awake/`) holds while `on`, `until` has not passed, and either
-`always` or an agent is at work, and keeps the wish's end itself with a timer, so it lets go on
-time with every window closed (macOS) and when the runner exits. It sends the state to every app
-window on each change, and answers a page's request for it, as for `onWindowFocus`. `always` is
-there for a later "Even when no agent works" switch under a timed choice: with it off, `until`
-would end a hold that still follows the agents. An app that came before the wish has only
+process (`apps/desktop/src/main/awake/`) holds while `on` and an agent is at work, or while
+`always` and `until` has not passed. `until` ends only `always`: agents still at work keep the
+computer awake after it, as While agents work does. Main keeps that end itself with a timer, so
+it lets go on time with every window closed (macOS) and when the runner exits. It sends the
+state to every app window on each change, and answers a page's request for it, as for
+`onWindowFocus`. An app that came before the wish has only
 `keepAwake(on)`, which the page uses then and which main takes as While agents work, and the
 footer has no cup there. The bridge isn't part of the wire contract (`contract.json`), so these
 members need no `revision`. Its hold is Electron's

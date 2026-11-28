@@ -5,8 +5,9 @@
 // (null where this is kept) is "While agents work".
 export type AwakeFor = { readonly until: number | null; readonly hours?: 1 | 3 }
 
-// What the desktop app is told: Preferences' switch (`on`), whether to hold whatever agents do
-// (`always`) or only while one is at work, and when the wish ends (`until`, null for never).
+// What the desktop app is told: Preferences' switch (`on`, which holds while an agent is at
+// work), whether to hold whatever agents do as well (`always`), and when that ends (`until`,
+// null for never); agents at work keep the computer awake after it.
 // The core can't import the protocol's wire contracts, so this mirrors its `KeepAwakeWish`,
 // which frontend/runner-adapter/src/desktop/app.test.ts checks it fits.
 export type KeepAwakeWish = {

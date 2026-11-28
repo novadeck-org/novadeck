@@ -160,13 +160,32 @@ describe("keeping the computer awake", () => {
     })
   })
 
-  it("ends a timed wish that only holds while agents work, at its time too", () => {
+  it("keeps holding past a time while an agent still works, and lets go as it rests", () => {
+    const { keepAwake, time } = counted()
+    keepAwake.working(true)
+    keepAwake.wish({ on: true, always: true, until: time.at() + 1000 })
+    time.tick(1000)
+    expect(keepAwake.holding()).toBe(true)
+    expect(time.pending()).toBe(0)
+    keepAwake.working(false)
+    expect(keepAwake.holding()).toBe(false)
+  })
+
+  it("holds a time that's already past only while an agent works", () => {
+    const { keepAwake, time } = counted()
+    keepAwake.wish({ on: true, always: true, until: time.at() - 1 })
+    expect(keepAwake.holding()).toBe(false)
+    keepAwake.working(true)
+    expect(keepAwake.holding()).toBe(true)
+  })
+
+  it("never ends what agents hold at a time without always", () => {
     const { keepAwake, time } = counted()
     keepAwake.working(true)
     keepAwake.wish({ on: true, always: false, until: time.at() + 1000 })
+    expect(time.pending()).toBe(0)
+    time.tick(5000)
     expect(keepAwake.holding()).toBe(true)
-    time.tick(1000)
-    expect(keepAwake.holding()).toBe(false)
   })
 
   it("lets go as the app quits, and takes no hold after", () => {

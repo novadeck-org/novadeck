@@ -21,8 +21,9 @@ export const isWindowControlsSide = (value: unknown): value is WindowControlsSid
 
 /**
  * What the person wants of keeping the computer awake. `on` is Preferences' switch; with it off
- * nothing is held. `always` holds whatever agents do, and without it the app holds only while
- * an agent is at work. `until` is when the wish ends, in ms since the epoch, or null for no end.
+ * nothing is held, and with it on the app holds while an agent is at work. `always` holds on top
+ * of that whatever agents do, until `until`, in ms since the epoch, or with no end for null.
+ * `until` ends only that: an agent still at work keeps the computer awake after it.
  */
 export type KeepAwakeWish = {
   readonly on: boolean
@@ -79,7 +80,7 @@ export type DesktopBridge = {
   /**
    * What the person wants of keeping the computer from sleeping on its own, as Preferences and
    * the footer's cup say, in place of `keepAwake`'s yes or no: see `KeepAwakeWish`. The app
-   * ends a wish at its `until` itself, with every window closed. Absent from apps that came
+   * ends an `always` at its `until` itself, with every window closed. Absent from apps that came
    * before it, which take `keepAwake` alone.
    */
   keepAwakeFor?(wish: KeepAwakeWish): void

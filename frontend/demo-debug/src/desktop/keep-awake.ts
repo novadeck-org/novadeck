@@ -5,8 +5,8 @@ import type { DemoActionGroup } from "../types"
 
 // The preview page's stand-in for the desktop app's keeping the computer awake, so Preferences'
 // Keep awake rows and the footer's coffee cup show and work there. It holds as the app does: the
-// wish is on and not over, and either holds whatever agents do or an agent is at work, which
-// the panel stands in for (`working`, as the runner reports it). What the app would be told, and
+// wish is on and an agent is at work, which the panel stands in for (`working`, as the runner
+// reports it), or it holds whatever agents do (`always`) and its `until` hasn't come. What the app would be told, and
 // whether it holds, is marked on the page's root for a look in the inspector: `data-keep-awake`
 // (the switch), `data-keep-awake-always` and `data-keep-awake-until` (the wish), and
 // `data-keep-awake-holding`.
@@ -25,8 +25,9 @@ export const createDemoKeepAwake = (now: () => number = Date.now) => {
   }
   const settle = (): void => {
     clearTimeout(timer)
-    const left = wish.until === null ? Infinity : wish.until - now()
-    const next = wish.on && left > 0 && (wish.always || working)
+    // The time `always` has left; it ends that alone, never what agents at work hold.
+    const left = !wish.always || wish.until === null ? Infinity : wish.until - now()
+    const next = wish.on && (working || (wish.always && left > 0))
     if (wish.on && left > 0 && left !== Infinity)
       timer = setTimeout(settle, Math.min(left, 2 ** 31 - 1))
     const changed = next !== holding
