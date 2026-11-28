@@ -39,20 +39,20 @@ the box (what to press, and where) stays text.
 
 - [x] `start`: `[smug, offhand] That's your agent. It does the work. [smug] I talk.` ★
 - [x] `ask`: `[curious] Your call. What game? [teasing] Make it a good one.`
-- [x] `run`: `[flat] It wants to run the game. [sighs] Fine. Say yes.` ★
-- [x] `team.cue`: `[suspicious] New agents? Go find them.`
-- [x] `team`: `[impressed] Look. It hired its own help. [offended] Without asking me?` ★
+- [x] `run`: `[flat] It wants to run the game. [pointed] The yes is yours.`
+- [x] `team.cue`: `[curious] New agents just opened. Take a look.`
+- [x] `team`: `[proud] It hired its own team. [smug] One agent per part.`
 - [x] `page.cue`: `[impatient] Your game's running. Go look.`
-- [x] `page`: `[deadpan] There. Just a showcase. [dismissive] Wait for yours.`
+- [x] `page`: `[casual] Just the kit's showcase for now. [smug] Your game replaces it.`
 - [x] `talk.cue`: `[suspicious] They're talking. Go listen.`
-- [x] `talk`: `[smug] Agent to agent. [pointed] Not through me.` ★
+- [x] `talk`: `[impressed] They're talking to each other. [smug] No meeting needed.` ★
 - [x] `mate-ask`: `[curious] One of them waits on you. [smug] The rest keep working.`
 - [x] `shape.cue`: `[casual] Its first model's done. Have a look.`
 - [x] `shape`: `[proud] A model, made from nothing. [bossy] Go on. Spin it.`
 - [x] `first`: `[proud] First versions are in. [smug] Watch your page change.`
 - [x] `steer`: `[smug] It plays. [teasing] Now say what it becomes.`
 - [x] `polish`: `[proud] Your call's in. [smug] Watch it grow.`
-- [x] `finish`: `[relaxed] They're finishing it. [smug] Relax.`
+- [x] `finish`: `[casual] They're finishing it. [smug] Almost yours.`
 - [x] `play.cue`: `[excited, hiding it] Your game's done. Go open it.`
 - [x] `play`: `[proud] A whole team, one game. [warm] Go play.`
 - [x] `play-model.cue`: `[excited, hiding it] Your model's done. Go open it.`
@@ -68,7 +68,7 @@ What she says while something outside the story holds the tour up.
 
 - [x] `screen`: `[impatient] It wants an answer first. [pointed] From you.`
 - [x] `team-screen`: `[impatient] A teammate wants an answer first. [pointed] From you.`
-- [x] `question`: `[flat] A teammate has a question. [mock offended] Huh? For you, not me.` ★
+- [x] `question`: `[curious] A teammate has a question for you.`
 - [x] `permission`: `[serious for once] It's asking your permission. Read it first.`
 - [x] `ended`: `[flat] Your agent stopped. [offended] Ugh. Rude.` ★
 - [x] `left`: `[puzzled] What? It didn't even start.`
@@ -85,6 +85,13 @@ Recorded for beats the tour no longer plays, removed from `src/voice/` with the 
 - `files`: `[quietly impressed] See the files blink? That's an agent, writing.`
 - `diff.cue`: `[teasing] The code's in. Want to read it?`
 - `diff`: `[smug] Every line it wrote. Nothing hidden.`
+- `run`, as it was: `[flat] It wants to run the game. [sighs] Fine. Say yes.`
+- `team.cue`, as it was: `[suspicious] New agents? Go find them.`
+- `team`, as it was: `[impressed] Look. It hired its own help. [offended] Without asking me?`
+- `page`, as it was: `[deadpan] There. Just a showcase. [dismissive] Wait for yours.`
+- `talk`, as it was: `[smug] Agent to agent. [pointed] Not through me.`
+- `finish`, as it was: `[relaxed] They're finishing it. [smug] Relax.`
+- `question`, as it was: `[flat] A teammate has a question. [mock offended] Huh? For you, not me.` (rewritten with the owner, 11-28: she never grants the person's yes, never sounds surprised that Novadeck works, never guesses their mood, and adds no aside that says nothing)
 - `polish`, as it was: `[smug] Polishing now. [proud] See it change again.` (the team now builds
   the person's direction, not a polish of its own)
 - `play`, as it was: `[proud] Three agents, one game. [warm] Go play.` (the team is four now)

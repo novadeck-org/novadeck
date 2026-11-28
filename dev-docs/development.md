@@ -894,11 +894,9 @@ App:
   was done on screen is given up on, and the hold counts from then. Its
   steps (`frontend/tour/src/steps.ts`), spoken by Nyx as each box shows (her takes in `frontend/tour/src/voice/`, the script in `frontend/tour/NARRATION.md`, Narration beside End tour turns her off): "That's your agent. It does the work. I talk."
   (`start`, the lead describes itself); "Your call. What game? Make it a good one." (`ask`, the Inbox's button,
-  then the lead's pitch in it, until it is answered); "It wants to run the game. Fine. Say yes." (`run`, the
+  then the lead's pitch in it, until it is answered); "It wants to run the game. The yes is yours." (`run`, the
   approval's Run command is marked, and the step waits on the person: the lead hires no one
-  before they answer, so the approval has the screen to itself); "Look. It hired its own help.
-  Without asking me?" (`team`, every teammate there and named); a page step ("There. Just a
-  showcase. Wait for yours.", `page`, the lead's page tab); "Agent to agent. Not through me."
+  before they answer, so the approval has the screen to itself); "It hired its own team. One agent per part." (`team`, every teammate there and named); a page step ("Just the kit's showcase for now. Your game replaces it.", `page`, the lead's page tab); "They're talking to each other. No meeting needed."
   (`talk`, once a teammate has written to another teammate, not the lead: the sender's Messages
   tab); "One of them waits on you. The rest keep working." (`mate-ask`, while a teammate's
   question is in the Inbox: the team's windows to look at, the Inbox to press); "A model, made
@@ -908,12 +906,11 @@ App:
   the Inbox, where the game goes next, until it is answered); and "Your call's in. Watch it
   grow." (`polish`, as the first teammate says its part of that is built). `first` and `polish`
   wait for the person to look at the page, as the steps that show them something do, but a
-  later beat that has come meanwhile takes an untouched one's place (`TourStep.skip`); "They're finishing it.
-  Relax." (`finish`, every teammate polished, at most 8 min); and "A whole team, one game. Go
+  later beat that has come meanwhile takes an untouched one's place (`TourStep.skip`); "They're finishing it. Almost yours." (`finish`, every teammate polished, at most 8 min); and "A whole team, one game. Go
   play." (`play`, the lead's page, a while, then the closing card: "It's yours now. Don't
   break it."). A teammate's own question outside the `mate-ask` step is no step: while one
   waits in the Inbox the coach says
-  "A teammate has a question. Huh? For you, not me." and points at it (or the Inbox's button) until it is
+  "A teammate has a question for you." and points at it (or the Inbox's button) until it is
   answered or dismissed, and no step makes its moves meanwhile (the camera would take the person
   away from the Inbox). The
   UI calls `Tour.keep` itself, once, as the story ends; the card's Keep building only goes back

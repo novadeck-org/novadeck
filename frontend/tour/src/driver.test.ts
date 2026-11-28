@@ -536,7 +536,7 @@ describe("The tour's story", () => {
     it("moves on once they touch what it shows, its own caption on screen", () => {
       expect(idAt(touch(done(), all, 5_000).run!)).toBe("talk")
       // A touch under another caption (a teammate's question) isn't its.
-      const other = touch(done(), all, 5_000, "A teammate has a question. Huh? For you, not me.")
+      const other = touch(done(), all, 5_000, "A teammate has a question for you.")
       expect(other.run).toMatchObject({ touched: null })
       expect(idAt(other.run!)).toBe("page")
     })
@@ -653,7 +653,7 @@ describe("The tour's story", () => {
       coachNow(atStep(id), tourSteps, world(story))
     expect(silent("page", {})).toBeNull()
     expect(silent("page", { shown: { ...world().shown, page: item("p1") } })?.line).toBe(
-      "There. Just a showcase. Wait for yours.",
+      "Just the kit's showcase for now. Your game replaces it.",
     )
     expect(silent("team", {})).toBeNull()
     expect(silent("talk", { roles: { lead: "t1" } })).toBeNull()
@@ -670,7 +670,7 @@ describe("The tour's story", () => {
     expect(cued).toEqual(["team", "page", "talk", "shape", "play"])
     expect(tourSteps.find(({ id }) => id === "talk")!.coach).toMatchObject({
       cue: { line: "They're talking. Go listen." },
-      line: "Agent to agent. Not through me.",
+      line: "They're talking to each other. No meeting needed.",
     })
   })
 
@@ -898,7 +898,7 @@ describe("The tour's story", () => {
       for (const id of ["team", "talk", "shape", "first"])
         expect(coachNow(atStep(id), tourSteps, asking)).toMatchObject({
           click: ["answers", "asking-row", "inbox-button"],
-          line: "A teammate has a question. Huh? For you, not me.",
+          line: "A teammate has a question for you.",
         })
       expect(
         coachNow(
@@ -917,17 +917,15 @@ describe("The tour's story", () => {
 
     it("lets a step that holds a while, done, show its own caption first", () => {
       const held = { ...atStep("finish"), doneAt: 100 }
-      expect(coachNow(held, tourSteps, asking)?.line).toBe("They're finishing it. Relax.")
+      expect(coachNow(held, tourSteps, asking)?.line).toBe("They're finishing it. Almost yours.")
       expect(coachNow({ ...held, doneAt: null }, tourSteps, asking)?.line).toBe(
-        "A teammate has a question. Huh? For you, not me.",
+        "A teammate has a question for you.",
       )
     })
 
     it("comes before a step waiting on the person's touch, which may wait long", () => {
       const waiting = { ...atStep("shape"), doneAt: 100 }
-      expect(coachNow(waiting, tourSteps, asking)?.line).toBe(
-        "A teammate has a question. Huh? For you, not me.",
-      )
+      expect(coachNow(waiting, tourSteps, asking)?.line).toBe("A teammate has a question for you.")
     })
 
     it("lets a permission come first", () => {

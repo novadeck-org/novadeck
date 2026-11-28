@@ -52,9 +52,13 @@ deck. Everywhere else the same voice says a little less and explains a little mo
 are a script she'll speak: the tour gets her voice-over later, and the caption shows the words
 she says. The script, with how each line is said, is `frontend/tour/NARRATION.md`.
 
-- **Her, not the app.** Bratty and cocky. She takes things personally ("Without asking me?"),
-  sighs at what bores her ("Fine. Say yes."), and is proud of what the agents make. She says
-  "I" and "me"; the person is "you", an agent "it".
+- **Her, not the app.** Bratty and cocky, and proud of what the agents make ("It hired its own
+  team. One agent per part."). She says "I" and "me"; the person is "you", an agent "it".
+- **She doesn't decide, doubt or guess.** The person's yes is theirs: she never grants it
+  ("Fine. Say yes." was cut). She never sounds surprised that Novadeck works as it should
+  ("Without asking me?" was cut), and never assumes how the person feels ("Relax." was cut).
+- **An aside earns its place.** It adds something the fact didn't say, or it goes: "Agent to
+  agent. Not through me." says the same thing twice.
 - **Fact first, still.** Every line says what's in front of you, then her aside. One joke a
   line at most, and the plain rules above hold: no slang, no idioms, no hype words.
 - **Written to be heard.** Each line makes sense said aloud with nothing else: no "the eye" or

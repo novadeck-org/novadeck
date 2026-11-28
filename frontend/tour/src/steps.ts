@@ -178,7 +178,7 @@ export const runStep: TourStep = {
   show: [],
   coach: {
     click: ["approve"],
-    line: "It wants to run the game. Fine. Say yes.",
+    line: "It wants to run the game. The yes is yours.",
     note: "An agent asks before its command runs in a new terminal.",
     overWindows: true,
   },
@@ -199,10 +199,10 @@ export const teamStep: TourStep = {
   coach: {
     click: ["team"],
     cue: {
-      line: "New agents? Go find them.",
+      line: "New agents just opened. Take a look.",
       note: "They're off screen: the eye shows them.",
     },
-    line: "Look. It hired its own help. Without asking me?",
+    line: "It hired its own team. One agent per part.",
     note: "Click one.",
   },
   done: ({ team, lead }) =>
@@ -226,7 +226,7 @@ export const pageStep: TourStep = {
     click: ["lead-pane", "lead"],
     tab: "page",
     cue: { line: "Your game's running. Go look.", note: "Open it: the eye, or its window." },
-    line: "There. Just a showcase. Wait for yours.",
+    line: "Just the kit's showcase for now. Your game replaces it.",
     note: "Click into it.",
   },
   done: ({ shown }) => shown.page !== null,
@@ -249,7 +249,7 @@ export const talkStep: TourStep = {
       line: "They're talking. Go listen.",
       note: "Open its Messages: the eye, or its window.",
     },
-    line: "Agent to agent. Not through me.",
+    line: "They're talking to each other. No meeting needed.",
     note: "Click a thread to read it.",
   },
   done: ({ roles }) => roles.talker !== undefined,
@@ -385,7 +385,7 @@ export const finishStep: TourStep = {
   show: [{ kind: "fit-all" }],
   holdMs: lineMs,
   capMs: 8 * 60_000,
-  coach: { look: "team", line: "They're finishing it. Relax." },
+  coach: { look: "team", line: "They're finishing it. Almost yours." },
   done: ({ team, askingRow, permission }) =>
     team.count > 0 &&
     team.polished >= team.count &&
@@ -503,7 +503,7 @@ export const teamScreenLine = "A teammate wants an answer first. From you."
 // part of the story, and the tour points at it until they answer or dismiss it.
 export const questionCoach: Coach = {
   click: ["answers", "asking-row", "inbox-button"],
-  line: "A teammate has a question. Huh? For you, not me.",
+  line: "A teammate has a question for you.",
   note: "Answer it in the Inbox, or dismiss it and it decides itself.",
   overWindows: true,
 }
