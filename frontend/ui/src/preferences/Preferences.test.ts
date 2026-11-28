@@ -1152,12 +1152,13 @@ describe("searching Preferences", () => {
       tab: "appearance",
       experimental: experimental(true),
       murmurSwitch: { enabled: false, onChange: () => {} },
+      shippingGate: { enabled: false, onChange: () => {} },
     })
     await type("murmur")
     expect(results()).toContain("Murmur")
-    await type("agent avatars")
-    expect(results()).toEqual(["Agent avatars"])
-    expect(document.querySelector(".preferences-result")?.textContent).toContain("Appearance")
+    await type("shipping gate")
+    expect(results()).toEqual(["Shipping gate"])
+    expect(document.querySelector(".preferences-result")?.textContent).toContain("Agents")
   })
 
   it("reads the pages again as a setting changes under the results", async () => {
