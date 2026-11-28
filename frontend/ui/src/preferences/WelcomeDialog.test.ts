@@ -185,6 +185,7 @@ describe("leaving the welcome dialog", () => {
       chatView: { enabled: false, onChange: (on) => chat.push(on) },
       onDone: done,
     })
+    document.querySelector<HTMLInputElement>('input[name="chat-view"]')!.click()
     start().click()
     expect(connected).toEqual([
       ["claude", true],
@@ -279,19 +280,27 @@ describe("the chat view, in the welcome dialog", () => {
     expect(chatView()).toBeNull()
   })
 
-  it("starts chosen, and turns the chat view on as the person starts", () => {
+  it("starts unchosen, and leaves the chat view off as the person starts", () => {
     const changes: boolean[] = []
     show({ chatView: { enabled: false, onChange: (on) => changes.push(on) } })
+    expect(chatView()?.checked).toBe(false)
+    button("Let’s build something")!.click()
+    expect(changes).toEqual([])
+  })
+
+  it("turns the chat view on when the person ticks it", () => {
+    const changes: boolean[] = []
+    show({ chatView: { enabled: false, onChange: (on) => changes.push(on) } })
+    chatView()!.click()
     expect(chatView()?.checked).toBe(true)
     button("Let’s build something")!.click()
     expect(changes).toEqual([true])
   })
 
-  it("leaves it off when the person unchecks it", () => {
+  it("starts chosen where the chat view is on already, and keeps it on", () => {
     const changes: boolean[] = []
-    show({ chatView: { enabled: false, onChange: (on) => changes.push(on) } })
-    chatView()!.click()
-    expect(chatView()?.checked).toBe(false)
+    show({ chatView: { enabled: true, onChange: (on) => changes.push(on) } })
+    expect(chatView()?.checked).toBe(true)
     button("Let’s build something")!.click()
     expect(changes).toEqual([])
   })
@@ -303,11 +312,11 @@ describe("the chat view's preview, in the welcome dialog", () => {
   const card = (): HTMLElement =>
     document.querySelector('input[name="chat-view"]')!.closest<HTMLElement>(".choice-card")!
 
-  it("shows the agents as a chat while the choice is checked, and terminals once it isn't", () => {
+  it("shows the agents as terminals while the choice is unchecked, and a chat once it is", () => {
     show({ chatView: { enabled: false, onChange: () => {} } })
-    expect(document.querySelector(".welcome-chat")).not.toBeNull()
-    act(() => document.querySelector<HTMLInputElement>('input[name="chat-view"]')!.click())
     expect(document.querySelector(".welcome-chat")).toBeNull()
+    act(() => document.querySelector<HTMLInputElement>('input[name="chat-view"]')!.click())
+    expect(document.querySelector(".welcome-chat")).not.toBeNull()
   })
 
   it("marks what the choice changes while it has focus, though the pointer leaves it", () => {

@@ -283,7 +283,7 @@ reload or the app booting again after a reconnect counts as a new run) and comes
 (`novadeck.agent-chat-offer-answered`, `frontend/core/src/agents/chat-offer.ts`), not in the
 preferences, so preferences saved earlier load as before.
 
-With **Agent Chat** on (Preferences → Appearance → Layout, or the welcome dialog), a terminal
+Agent Chat is off by default. With **Agent Chat** on (Preferences → Appearance → Layout, or the welcome dialog), a terminal
 running an agent (Claude Code, Codex, Antigravity, OpenCode or Pi) has a **Chat** button in
 its window header wherever the backend reads the agents' transcripts
 (`backend.conversations`). Chat shows the agent's own conversation as it records it,
@@ -669,7 +669,7 @@ agent.
 - **Connecting agents.** The first-run welcome dialog includes an interactive preview
   of Focus, Grid, and Canvas, which shows each layout once until you pick one (never with
   reduced motion), plus a choice of agents, with every installed one chosen, of Agent
-  Chat, on, and of transcripts, on. A chosen agent's preview terminal shows it connected,
+  Chat, off unless it is on already, and of transcripts, on. A chosen agent's preview terminal shows it connected,
   and with Agent Chat chosen the agents' preview terminals show as their chat, while a
   plain terminal stays as it is. “Let’s build something” applies those choices and is the only way out:
   there is no skip, and Escape or clicking outside leaves the dialog open. If the app quits

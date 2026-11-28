@@ -158,7 +158,9 @@ describe("Agent Chat's offer", () => {
     it("is answered by finishing the welcome dialog with Agent Chat ticked, so it is never offered", async () => {
       await openWorkspace("/?demo=welcome")
       const welcome = page.getByRole("dialog", { name: "Welcome to Novadeck" })
-      await expect.element(welcome.getByRole("checkbox", { name: "Agent Chat" })).toBeChecked()
+      const chat = welcome.getByRole("checkbox", { name: "Agent Chat" })
+      await chat.click()
+      await expect.element(chat).toBeChecked()
       await welcome.getByRole("button", { name: "Let’s build something" }).click()
       await expect.element(welcome).not.toBeInTheDocument()
       expect(localStorage.getItem(answeredKey)).toBe("true")
@@ -166,10 +168,10 @@ describe("Agent Chat's offer", () => {
       await expectStaysAbsent(card())
     })
 
-    it("is not answered by finishing the welcome dialog with Agent Chat unticked: held back for that run, offered at the next launch", async () => {
+    it("is not answered by finishing the welcome dialog with Agent Chat left unticked: held back for that run, offered at the next launch", async () => {
       await openWorkspace("/?demo=welcome")
       const welcome = page.getByRole("dialog", { name: "Welcome to Novadeck" })
-      await welcome.getByRole("checkbox", { name: "Agent Chat" }).click()
+      await expect.element(welcome.getByRole("checkbox", { name: "Agent Chat" })).not.toBeChecked()
       await welcome.getByRole("button", { name: "Let’s build something" }).click()
       await expect.element(welcome).not.toBeInTheDocument()
       expect(localStorage.getItem(answeredKey)).not.toBe("true")
@@ -188,7 +190,9 @@ describe("Agent Chat's offer", () => {
       localStorage.setItem("novadeck.preferences", JSON.stringify({ chatView: true }))
       await openWorkspace("/?demo=welcome")
       const welcome = page.getByRole("dialog", { name: "Welcome to Novadeck" })
-      await welcome.getByRole("checkbox", { name: "Agent Chat" }).click()
+      const chat = welcome.getByRole("checkbox", { name: "Agent Chat" })
+      await expect.element(chat).toBeChecked()
+      await chat.click()
       await welcome.getByRole("button", { name: "Let’s build something" }).click()
       await expect.element(welcome).not.toBeInTheDocument()
       expect(localStorage.getItem(answeredKey)).not.toBe("true")

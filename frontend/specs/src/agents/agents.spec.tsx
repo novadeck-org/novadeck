@@ -495,9 +495,22 @@ describe("Connecting agents", () => {
         .toHaveAttribute("aria-checked", "false")
     })
 
-    it("turns the chat view on as it starts, unless unchecked", async () => {
+    it("leaves the chat view off as it starts, unless ticked", async () => {
       await openWorkspace("/?demo=welcome")
       const choice = welcome().getByRole("checkbox", { name: "Agent Chat" })
+      await expect.element(choice).not.toBeChecked()
+      await welcome().getByRole("button", { name: "Let’s build something" }).click()
+      await expect.element(welcome()).not.toBeInTheDocument()
+      await openPreferencesOn("Appearance")
+      await expect
+        .element(preferencesDialog().getByRole("radio", { name: "Terminal" }))
+        .toBeChecked()
+    })
+
+    it("turns the chat view on as it starts, once ticked", async () => {
+      await openWorkspace("/?demo=welcome")
+      const choice = welcome().getByRole("checkbox", { name: "Agent Chat" })
+      await choice.click()
       await expect.element(choice).toBeChecked()
       await expect
         .element(choice)
@@ -506,20 +519,6 @@ describe("Connecting agents", () => {
       await expect.element(welcome()).not.toBeInTheDocument()
       await openPreferencesOn("Appearance")
       await expect.element(preferencesDialog().getByRole("radio", { name: "Chat" })).toBeChecked()
-    })
-
-    it("leaves the chat view off when unchecked, as its preview says", async () => {
-      await openWorkspace("/?demo=welcome")
-      await welcome().getByRole("checkbox", { name: "Agent Chat" }).click()
-      await expect
-        .element(welcome().getByText("Agents keep their own terminal screens."))
-        .toBeVisible()
-      await welcome().getByRole("button", { name: "Let’s build something" }).click()
-      await expect.element(welcome()).not.toBeInTheDocument()
-      await openPreferencesOn("Appearance")
-      await expect
-        .element(preferencesDialog().getByRole("radio", { name: "Terminal" }))
-        .toBeChecked()
     })
 
     it("changes the scheme at once, and keeps it as the dialog finishes", async () => {
