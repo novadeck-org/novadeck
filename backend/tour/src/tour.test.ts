@@ -670,10 +670,18 @@ describe("the teammates' task", () => {
 
   it("has teammates talk to each other, ask the person once, and look at the page", () => {
     expect(task).toContain("`send` each teammate your part touches one line")
-    expect(task).toContain("`ask` the person one question about your part")
+    expect(task).toContain("`ask` the person one question that decides what your part becomes")
+    expect(task).toContain("never a colour, a number or a small tweak")
     expect(task).toContain("Don't wait")
     expect(task).toContain('`look` with page {"url": "http://127.0.0.1:5180/"}')
     expect(mateTask("@fox", undefined)).not.toContain("`look` with page")
+  })
+
+  it("waits for the person's direction where there is a page, and polishes alone where there's none", () => {
+    expect(task).toContain("picks where the game goes next")
+    const alone = mateTask("@fox", undefined)
+    expect(alone).not.toContain("picks where the game goes next")
+    expect(alone).toContain('`send` @fox "[[role]]: polished"')
   })
 
   it("builds on the seed's kit", () => {
@@ -854,6 +862,19 @@ describe("the brief's wording", () => {
     expect(text).toContain("Never answer their questions to the")
     expect(text).toContain('subject "Which game shall we build?"')
     expect(text).toContain('shape {"type":"options","options":[...]}')
+  })
+
+  it("has the lead ask where the game goes next once every first version is in, where there's a page", () => {
+    const mate = { agent: "pi", model: "m" } as const
+    const served = tourBrief({
+      lead: "@fox",
+      mate,
+      serving: { command: "node dev.mjs", url: "http://127.0.0.1:5180/" },
+    })
+    expect(served).toContain('subject "Where should it go next?"')
+    expect(served).toContain("its part of that direction")
+    const unserved = tourBrief({ lead: "@fox", mate, serving: null })
+    expect(unserved).not.toContain("Where should it go next?")
   })
 })
 

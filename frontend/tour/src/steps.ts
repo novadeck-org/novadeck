@@ -108,7 +108,8 @@ export type TourStep = {
   // for a step that waits on agents at work, which no nudge counts.
   readonly capMs?: number
   // Whether the step's subject will never come, so the run moves on at once, as at its cap: for a
-  // beat the agents may leave out.
+  // beat the agents may leave out. For one that waits on the person (`person`), also while it is
+  // done and they haven't touched it yet: a later beat that has come since takes its place.
   readonly skip?: (signals: TourSignals) => boolean
   readonly coach: Coach
   readonly done: (signals: TourSignals, memory: TourMemory) => boolean
@@ -304,13 +305,15 @@ export const shapeStep: TourStep = {
 
 // Still act 3: the first versions land, and the lead's page changes under the person's eyes.
 // Silent until a teammate has told the lead its first version is in; the page is the subject, its
-// pane or the lead's window marked where it isn't on top.
+// pane or the lead's window marked where it isn't on top, and the beat waits for the person to
+// look, unless the lead's next question has come meanwhile, which takes its place.
 export const firstStep: TourStep = {
   id: "first",
   act: 3,
   show: [{ kind: "travel" }],
   open: { role: "lead", tab: "page" },
   ready: ({ team }) => team.firstIn > 0,
+  person: true,
   holdMs: 5_000,
   coach: {
     click: ["lead-pane", "lead"],
@@ -318,23 +321,46 @@ export const firstStep: TourStep = {
     line: "First versions are in. Watch your page change.",
   },
   done: ({ team }) => team.firstIn > 0,
+  skip: ({ steer, team }) => steer.asking || steer.answered || team.polished > 0,
   wait: "nudge",
   nudges: "mate",
 }
 
-// Still act 3: the polishing round, as the first teammate says its part is polished: the page
-// changes again.
+// Still act 3, the person's say in what the game becomes: once every first version is in, the
+// lead asks them, in the Inbox, where the game goes next (three directions, or their own words),
+// and the team builds that. It waits on the lead until the question shows, then on the person.
+// A team that finished without the question has nothing left to steer: the beat goes.
+export const steerStep: TourStep = {
+  id: "steer",
+  act: 3,
+  show: [],
+  ready: ({ steer }) => steer.asking || steer.answered,
+  coach: {
+    click: ["answers", "asking-row", "inbox-button"],
+    line: "It plays. Now say what it becomes.",
+    note: "Open your Inbox: pick where it goes, or write your own.",
+    overWindows: true,
+  },
+  done: ({ steer }) => steer.answered,
+  skip: ({ team }) => team.count > 0 && team.polished >= team.count,
+  // The lead asks once every first version is in: it is rung only then, if it hasn't.
+  wait: (_, { steer, team }) => (steer.asking || team.firstIn < team.count ? "patient" : "nudge"),
+}
+
+// Still act 3: the person's direction lands, as the first teammate says its part of it is built:
+// the page changes again, and the beat waits for the person to look.
 export const polishStep: TourStep = {
   id: "polish",
   act: 3,
   show: [{ kind: "travel" }],
   open: { role: "lead", tab: "page" },
   ready: ({ team }) => team.polished > 0,
+  person: true,
   holdMs: 5_000,
   coach: {
     click: ["lead-pane", "lead"],
     tab: "page",
-    line: "Polishing now. See it change again.",
+    line: "Your call's in. Watch it grow.",
   },
   done: ({ team }) => team.polished > 0,
   wait: "nudge",
@@ -419,6 +445,7 @@ const played = {
     mateAskStep,
     shapeStep,
     firstStep,
+    steerStep,
     polishStep,
     finishStep,
     playStep,
@@ -439,7 +466,7 @@ const played = {
 export const tourSteps: readonly TourStep[] = played.page
 
 // The steps a run plays: without a page (no Node or Python 3 here, or the person declined the
-// run) the run, page and page-change steps are left out and the story ends on the model.
+// run) the run, page, page-change and steer steps are left out and the story ends on the model.
 export const stepsOf = (page: boolean): readonly TourStep[] => played[page ? "page" : "noPage"]
 
 // The closing card's line, the last thing the tour says.

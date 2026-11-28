@@ -395,11 +395,13 @@ const follow = (
   // backend refused is tried again first.
   if (!step)
     return brief || !run.briefed ? { ...still(briefed), brief } : { ...still(null), end: "done" }
-  // Waited its longest, or its subject will never come: on to the next step, done or not, held
-  // or not.
+  // Waited its longest, or its subject will never come (or, for one done and waiting on the
+  // person's touch, a later beat has overtaken it): on to the next step, done or not, held or not.
+  const untouched =
+    !(typeof run.doneAt === "number") || (step.person === true && run.touched === null)
   if (
     (step.capMs !== undefined && now - run.stepAt >= step.capMs) ||
-    (!(typeof run.doneAt === "number") && step.skip?.(signals) === true)
+    (untouched && step.skip?.(signals) === true)
   ) {
     const next = nextStep(brief ? seen : briefed, steps, now)
     const following = next.run && { ...next.run, briefed: briefed.briefed }

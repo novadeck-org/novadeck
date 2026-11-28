@@ -50,7 +50,8 @@ the box (what to press, and where) stays text.
 - [x] `shape.cue`: `[casual] Its first model's done. Have a look.`
 - [x] `shape`: `[proud] A model, made from nothing. [bossy] Go on. Spin it.`
 - [x] `first`: `[proud] First versions are in. [smug] Watch your page change.`
-- [x] `polish`: `[smug] Polishing now. [proud] See it change again.`
+- [ ] `steer`: `[smug] It plays. [teasing] Now say what it becomes.`
+- [ ] `polish`: `[proud] Your call's in. [smug] Watch it grow.`
 - [x] `finish`: `[relaxed] They're finishing it. [smug] Relax.`
 - [x] `play.cue`: `[excited, hiding it] Your game's done. Go open it.`
 - [x] `play`: `[proud] A whole team, one game. [warm] Go play.`
@@ -84,6 +85,8 @@ Recorded for beats the tour no longer plays, removed from `src/voice/` with the 
 - `files`: `[quietly impressed] See the files blink? That's an agent, writing.`
 - `diff.cue`: `[teasing] The code's in. Want to read it?`
 - `diff`: `[smug] Every line it wrote. Nothing hidden.`
+- `polish`, as it was: `[smug] Polishing now. [proud] See it change again.` (the team now builds
+  the person's direction, not a polish of its own)
 - `play`, as it was: `[proud] Three agents, one game. [warm] Go play.` (the team is four now)
 - `play-model`, as it was: `[proud] Three agents, one model. [warm] Yours.`
 - `page`, as it was: `[deadpan] There. Nothing in it yet. [dismissive] Give it time.` (the seed page

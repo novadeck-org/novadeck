@@ -88,6 +88,14 @@ export type TourSignals = {
     readonly row: string | null
     readonly answered: boolean
   }
+  // The lead's second question to the person, once its team's first versions are in: where the
+  // game goes next. Whether it waits in the Inbox now, its row there, and whether the person
+  // answered or dismissed it.
+  readonly steer: {
+    readonly asking: boolean
+    readonly row: string | null
+    readonly answered: boolean
+  }
   // The Inbox row of a teammate's own question to the person, asked through Novadeck or its
   // harness's own question tool, which the tour points at until it is answered, whatever the
   // step; null while none waits.
@@ -138,6 +146,7 @@ export const noTeam: Pick<
   | "approving"
   | "served"
   | "sheet"
+  | "steer"
   | "askingRow"
   | "teamScreen"
   | "teamLeft"
@@ -151,6 +160,7 @@ export const noTeam: Pick<
   approving: false,
   served: false,
   sheet: { asking: false, row: null, answered: false },
+  steer: { asking: false, row: null, answered: false },
   askingRow: null,
   teamScreen: null,
   teamLeft: null,
@@ -287,6 +297,26 @@ const answeredOf = (
     ({ inbox: kind, to }) => kind === "answer" && to.kind === "agent" && from.has(to.terminalId),
   ) || questionsOf(inbox, from).some((entry) => entry.settled && byThePerson.has(entry.settled.how))
 
+// The lead's second question, where the game goes next: the person answered or dismissed its
+// entry, or the lead has had a second answer in its messages (the Inbox may have let the entry
+// go by then).
+const steerOf = (
+  messages: MessagesState | undefined,
+  inbox: InboxState | undefined,
+  leads: ReadonlySet<string>,
+): TourSignals["steer"] => {
+  const entry = questionsOf(inbox, leads).toSorted((a, b) => a.at - b.at)[1]
+  const answers = everyMessage(messages).filter(
+    ({ inbox: kind, to }) => kind === "answer" && to.kind === "agent" && leads.has(to.terminalId),
+  ).length
+  const asking = entry !== undefined && !entry.settled
+  return {
+    asking,
+    row: asking ? entry.id : null,
+    answered: (entry?.settled !== undefined && byThePerson.has(entry.settled.how)) || answers >= 2,
+  }
+}
+
 // The Inbox entry of a question from `from` that waits there, not one already settled.
 const askingRowOf = (inbox: InboxState | undefined, from: ReadonlySet<string>): string | null =>
   questionsOf(inbox, from).find((entry) => !entry.settled)?.id ?? null
@@ -420,6 +450,7 @@ export const tourSignals = (
           row: sheetRow,
           answered: answeredOf(sources.messages, sources.inbox, leads),
         },
+        steer: steerOf(sources.messages, sources.inbox, leads),
         askingRow: askingRowOf(sources.inbox, mates),
         teamScreen: heldOf(teammates),
         teamLeft: leftOf(teammates),

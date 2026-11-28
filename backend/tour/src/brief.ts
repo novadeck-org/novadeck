@@ -233,15 +233,24 @@ If Novadeck's tools (\`describe\`, \`open_worktree\`, \`show\`, \`look\`, \`ask\
    page drew no frame in time, that's slow drawing here, not your bug: \`node --check\` and go on.`
        : ""
    }
-6. \`ask\` the person one question about your part, a real choice, with a short subject, a one-line
-   body and shape {"type":"options","options":[{"label":"..."},{"label":"..."}]}. Don't wait:
-   go on working, and make their choice when the answer comes as a message.
+6. \`ask\` the person one question that decides what your part becomes, with a short subject, a
+   one-line body and shape {"type":"options","options":[{"label":"..."},{"label":"..."}]}: two or
+   three options that each make a different game (what happens when you're caught, what you
+   chase, where it all happens), never a colour, a number or a small tweak. Don't wait: go on
+   working, and make their choice when the answer comes as a message.
 7. When your first version works, call \`show\` (\`changes\` with your worktree's folder, or \`file\`
    with a model you made) and \`send\` ${lead} "[[role]]: first version in".
-8. Play it${url ? " with `look`" : ""}, then make the one change that makes it best: the game beatable in about two
-   minutes but not trivial, the effects, the sound. Then \`send\` ${lead} "[[role]]: polished",
-   say one short sentence, and end your turn. After that, act on each message: answer a
-   teammate's line, or make the person's choice if it comes late and tell ${lead} in one line.`
+${
+  url
+    ? `8. Fix what \`look\` shows broken, say one short sentence, and end your turn: the person plays
+   it now and picks where the game goes next. ${lead} sends you your part of that: build it,
+   the game still beatable in about two minutes, \`look\` and \`show\` your changes, then
+   \`send\` ${lead} "[[role]]: polished" and end your turn.`
+    : `8. Make the one change that makes it best: the game beatable in about two minutes but not
+   trivial, the effects, the sound. Then \`send\` ${lead} "[[role]]: polished", say one short
+   sentence, and end your turn.`
+} After that, act on each message: answer a teammate's line, or make the person's choice if it
+   comes late and tell ${lead} in one line.`
 
 /** The lead's script for a run. */
 export const tourBrief = ({
@@ -309,7 +318,17 @@ After that, whenever a message arrives, do what fits it, then end your turn:
   owner one line on what.`
     : " one short sentence at most."
 }
-- Once all three have said "polished", say in one sentence that the game is ready to play.
+${
+  serving
+    ? `- Once all three first versions are in: call \`ask\` with subject "Where should it go next?", body
+  "Play it, then pick: the team builds it." and shape {"type":"options","options":[...]} with
+  three directions that grow this game into something bigger (a new mechanic, a twist, a boss,
+  a mode), each {"label": "<a few words>", "summary": "<what changes>"}, and end your turn.
+- The answer comes as a message (dismissed: take the first): \`send\` each teammate one line,
+  its part of that direction.
+`
+    : ""
+}- Once all three have said "polished", say in one sentence that the game is ready to play.
 `
 
 const indent = (text: string): string =>
