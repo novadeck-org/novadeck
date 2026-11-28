@@ -651,7 +651,7 @@ const BehindCard = ({
       <MergeLog repo={repo} merges={behind.merges} />
       {!refused && behind.why !== keepMainOffWhy && (
         <Line at={at} className="files-comment" data-gap="true">
-          # {behind.why === null ? "main hasn't moved yet" : `left as it is: ${whyBehind(behind)}`}
+          # {behind.why === null ? "main hasn't moved yet" : whyBehind(behind)}
         </Line>
       )}
       {command !== undefined && (

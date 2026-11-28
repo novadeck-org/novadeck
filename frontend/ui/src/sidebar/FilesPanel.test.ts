@@ -2163,7 +2163,7 @@ describe("The Files panel", () => {
       const panel = await mountWith(held.feed)
       const card = await openMark(panel, "behind")
       expect(card.querySelector(".files-merge")).not.toBeNull()
-      expect(card.querySelector(".files-comment")?.textContent).toContain("left as it is")
+      expect(card.querySelector(".files-comment")?.textContent).toBe("# you have edits in src/a.ts")
       expect(card.querySelector(".files-command")).toBeNull()
       await nextFrame()
       panel.view.unmount()
