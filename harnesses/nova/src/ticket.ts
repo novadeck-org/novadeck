@@ -24,17 +24,25 @@ export type TicketAnswer =
   | { readonly ok: true; readonly ticket: Ticket }
   | { readonly ok: false; readonly said?: string | undefined }
 
-/** Asks `<endpoint>/tickets` for a ticket. Never throws. */
+/**
+ * What a ticket is asked for: a run of the tour, or Nova started in a terminal. The service sizes
+ * a tour's for one run of its agents, and its stats count tours started and how far they got
+ * from the tour's tickets, as nothing else of the tour reaches it.
+ */
+export type TicketKind = "tour" | "nova"
+
+/** Asks `<endpoint>/tickets` for a ticket of that kind. Never throws. */
 export const requestTicket = async (
   endpoint: string,
   request: typeof fetch = fetch,
+  kind: TicketKind = "nova",
 ): Promise<TicketAnswer> => {
   let response: Response
   try {
     response = await request(`${endpoint}/tickets`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: "{}",
+      body: JSON.stringify({ kind }),
       signal: AbortSignal.timeout(10_000),
     })
   } catch {
@@ -86,11 +94,11 @@ export const unreachable = "Novadeck's model service didn't answer. Check your c
  * those after it until it is near its end, so starting Nova again spends none of the day's
  * tickets. Asks made at once share one request. A refusal isn't kept: the next start asks again.
  * The runner never learns that a ticket's calls are spent (the model's 402 reaches only the
- * agent), so a tour run asks for a `fresh` one, which every Nova then shares.
+ * agent), so a tour run asks for a new one of its own (`tour`), which every Nova then shares.
  */
 export class NovaTickets {
   private kept: { readonly ticket: string; readonly until: number } | undefined
-  private asking: Promise<NovaService> | undefined
+  private readonly asking = new Map<TicketKind, Promise<NovaService>>()
 
   constructor(
     private readonly options: {
@@ -101,16 +109,20 @@ export class NovaTickets {
   ) {}
 
   /**
-   * The service's variables for a Nova starting now, with the ticket kept or a new one; `fresh`
-   * asks for a new one whatever is kept, which replaces it once given.
+   * The service's variables for a Nova starting now, with the ticket kept or a new one; `tour`
+   * asks for a new tour's ticket whatever is kept, which replaces it once given. Asks of one kind
+   * at once share one request; a tour's never shares a Nova's.
    */
-  service(options: { readonly fresh?: boolean } = {}): Promise<NovaService> {
+  service(options: { readonly tour?: boolean } = {}): Promise<NovaService> {
     const now = (this.options.now ?? Date.now)()
     const endpoint = this.options.endpoint ?? serviceEndpoint()
-    if (!options.fresh && this.kept && this.kept.until > now)
+    const kind: TicketKind = options.tour ? "tour" : "nova"
+    if (kind === "nova" && this.kept && this.kept.until > now)
       return Promise.resolve({ ok: true, env: serviceEnv(endpoint, this.kept.ticket) })
-    this.asking ??= (async (): Promise<NovaService> => {
-      const answer = await requestTicket(endpoint, this.options.request)
+    const asked = this.asking.get(kind)
+    if (asked) return asked
+    const asking = (async (): Promise<NovaService> => {
+      const answer = await requestTicket(endpoint, this.options.request, kind)
       if (!answer.ok) return { ok: false, reason: answer.said ?? unreachable }
       const ends = Date.parse(answer.ticket.expiresAt ?? "")
       this.kept = {
@@ -119,8 +131,9 @@ export class NovaTickets {
       }
       return { ok: true, env: serviceEnv(endpoint, answer.ticket.ticket) }
     })().finally(() => {
-      this.asking = undefined
+      this.asking.delete(kind)
     })
-    return this.asking
+    this.asking.set(kind, asking)
+    return asking
   }
 }

@@ -59,20 +59,41 @@ describe("the ticket the runner's Novas share", () => {
     expect(asked).toHaveLength(2)
   })
 
-  it("is replaced by a fresh one where asked, which the Novas after it share", async () => {
+  it("is replaced by a tour's where a tour asks, which the Novas after it share", async () => {
     let nth = 0
-    const request = (() =>
-      Promise.resolve(
+    const kinds: unknown[] = []
+    const request = ((_: string, init: RequestInit) => {
+      kinds.push(JSON.parse(String(init.body)))
+      return Promise.resolve(
         new Response(JSON.stringify({ ticket: `T${(nth += 1)}`, expiresAt: ends })),
-      )) as unknown as typeof fetch
+      )
+    }) as unknown as typeof fetch
     const tickets = new NovaTickets({ endpoint: "http://x", request, now: () => before(120) })
-    const key = async (fresh?: boolean) => {
-      const given = await tickets.service(fresh === undefined ? {} : { fresh })
+    const key = async (tour?: boolean) => {
+      const given = await tickets.service(tour === undefined ? {} : { tour })
       return given.ok ? given.env.NOVADECK_NOVA_KEY : undefined
     }
     expect(await key()).toBe("T1")
     expect(await key(true)).toBe("T2")
     expect(await key()).toBe("T2")
+    expect(kinds).toEqual([{ kind: "nova" }, { kind: "tour" }])
+  })
+
+  it("never hands a tour the Nova ticket still being asked for", async () => {
+    let nth = 0
+    const request = ((_: string, init: RequestInit) =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            ticket: `${(JSON.parse(String(init.body)) as { kind: string }).kind}${(nth += 1)}`,
+            expiresAt: ends,
+          }),
+        ),
+      )) as unknown as typeof fetch
+    const tickets = new NovaTickets({ endpoint: "http://x", request, now: () => before(120) })
+    const [nova, tour] = await Promise.all([tickets.service(), tickets.service({ tour: true })])
+    expect(nova.ok && nova.env.NOVADECK_NOVA_KEY).toBe("nova1")
+    expect(tour.ok && tour.env.NOVADECK_NOVA_KEY).toBe("tour2")
   })
 
   it("shares one request between Novas starting at once", async () => {
