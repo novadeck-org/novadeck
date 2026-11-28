@@ -31,7 +31,8 @@ export const mutedKey = "novadeck.tour.voice-off"
 const volume = 0.85
 
 // How long a take may hold the box she says it for at most, where its end never comes (a page
-// that stopped it unasked): longer than her longest take, about 4.3 s.
+// that stopped it unasked): longer than her longest take, about 4.3 s. Past it the take may still
+// sound, and stop still reaches it; only the box no longer waits.
 export const takeCapMs = 6_000
 
 // The part of an audio element the voice drives, so a test can stand in for one.
@@ -142,7 +143,9 @@ export const createVoice = ({
       now.addEventListener("error", () => ended(now))
       playing = now
       speaking = line
-      cap = setTimeout(() => ended(now), takeCapMs)
+      cap = setTimeout(() => {
+        if (playing === now) quiet()
+      }, takeCapMs)
       tell()
       // Played at once, never a tick later: a take stopped in the same tick (StrictMode's second
       // effect, a newer line) would start all the same, and no longer be the one stop reaches. A

@@ -162,12 +162,15 @@ describe("Nyx's voice-over", () => {
   it("holds no box past her longest take, where a take's end never comes", () => {
     vi.useFakeTimers()
     try {
-      const { voice } = rig()
+      const { voice, played } = rig()
       voice.say("Your game's done. Go open it.")
       vi.advanceTimersByTime(takeCapMs - 1)
       expect(voice.speaking()).toBe("Your game's done. Go open it.")
       vi.advanceTimersByTime(1)
       expect(voice.speaking()).toBeNull()
+      // The take may still sound: a newer line, or turning her off, still stops it.
+      voice.say("Your model's done. Go open it.")
+      expect(played[0]!.paused).toBe(true)
     } finally {
       vi.useRealTimers()
     }

@@ -83,7 +83,8 @@ describe("The tour's driver", () => {
       const line = "That's your agent. It does the work. I talk."
       await coachSays(line)
       // The lead names itself and its step's hold passes: the story is at act 2, but she's still
-      // saying the first line, so its box stays.
+      // saying the first line, so its box stays. (The demo's lead names itself before the box
+      // shows, so act 2 comes 4 s after the box, well before the take's 6 s cap lets it go.)
       await expect.element(page.getByText(/^Act 2, Your call\./), leadNamed).toBeInTheDocument()
       expect(coach().query()?.textContent).toContain(line)
       // Her take ends: the box goes with it, as act 2 marks nothing yet.

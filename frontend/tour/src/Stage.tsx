@@ -492,7 +492,12 @@ export const TourStage = ({
   const speaking = useSyncExternalStore(tourVoice.subscribe, tourVoice.speaking)
   const [kept, setKept] = useState<Boxed | null>(null)
   const talking = kept !== null && speaking === kept.said.line
+  // Held for her, the box marks, and takes touches on, what the step before marked: a touch on the
+  // new step's subject in those few seconds (a take's length at most) isn't counted, and is
+  // pressed again once its box has come.
   const coach = talking && kept ? kept.coach : given
+  // A box held past its step offers nothing to bring: its button would move to the new step's.
+  const holding = talking && kept !== null && kept.coach !== given
   const marked = useRef<Marked>(noneMarked)
   const scene = useMarks(coach, where, !away, marked)
   const line = coach?.line
@@ -561,6 +566,7 @@ export const TourStage = ({
           tilt={act % 2 === 0 ? "right" : "left"}
           clear={clear}
           onShown={boxed.said.cue ? noCaption : onCaption}
+          offers={!holding}
           onShow={onShow}
         />
       )}
@@ -661,6 +667,7 @@ const CaptionBox = ({
   clear,
   onShown,
   onShow,
+  offers,
 }: {
   readonly coach: Coach
   // What it says now: the coach's line and note, or its cue's.
@@ -674,6 +681,8 @@ const CaptionBox = ({
   readonly clear: readonly Box[]
   readonly onShown: (line: string) => void
   readonly onShow: () => void
+  // Whether its button may show: not on a box kept on screen past its own step.
+  readonly offers: boolean
 }): React.JSX.Element => {
   const box = useRef<HTMLElement>(null)
   // Shown a moment after what the step marks first shows on the page (a moment after it comes,
@@ -739,7 +748,7 @@ const CaptionBox = ({
         <div className="tour-caption-panel" data-tilt={tilt}>
           <p className="tour-caption-line">{said.line}</p>
         </div>
-        {(bring || lostLong) && (
+        {offers && (bring || lostLong) && (
           <Tooltip content="Show me">
             <button
               type="button"
