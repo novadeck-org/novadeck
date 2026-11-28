@@ -150,11 +150,11 @@ describe("readying the tour", () => {
     expect(prepared).toMatchObject({
       directory,
       brief: "doorbell",
-      model: "nova/gpt-6-luna",
+      model: "nova/gpt-6.1-terra",
       removed: [],
       page: true,
     })
-    expect(prepared.command).toBe("novadeck-nova --model nova/gpt-6-luna --thinking medium")
+    expect(prepared.command).toBe("novadeck-nova --model nova/gpt-6.1-terra --thinking medium")
     const files = await filesOf(directory)
     expect(files).toEqual(
       expect.arrayContaining([

@@ -13,11 +13,11 @@ export const tourHeading = "Take the tour"
 const facts = [
   {
     icon: Clock,
-    text: "Runs three Nova agents on GPT-6 Luna, free and paid by Novadeck, for about 5 minutes.",
+    text: "Runs four Nova agents, a lead on GPT-6.1 Terra and its team on GPT-6 Luna, free and paid by Novadeck, for about 8 minutes.",
   },
   {
     icon: Globe,
-    text: "What the agents read and write goes through novadeck.dev to OpenRouter and Microsoft Azure, which runs OpenAI's model.",
+    text: "What the agents read and write goes through novadeck.dev to OpenRouter and Microsoft Azure, which runs OpenAI's models.",
   },
   {
     icon: FolderLock,

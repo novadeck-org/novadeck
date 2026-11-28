@@ -1,18 +1,22 @@
 import type { Effort } from "@novadeck/harness-core/harness"
 import { commandLine } from "@novadeck/harness-core/prompts"
 import { novaProgram } from "@novadeck/harness-nova/launcher"
-import { novaDefaultModel } from "@novadeck/harness-nova/model"
+import { novaDefaultModel, novaModel } from "@novadeck/harness-nova/model"
 import { pi } from "@novadeck/harness-pi/index"
 import type { AgentName } from "@novadeck/protocol"
 
 /**
  * The agent the tour always runs: Nova (the owner's decision, 2026-11-25, after
- * opencode from 2026-11-23), which Novadeck downloads itself (the runner's harnesses/nova.ts), on GPT-6
- * Luna at medium effort through Novadeck's model service, paid for by Novadeck. The person's own
- * agents, accounts and model lists play no part, so nothing of the tour is spent from them, and
- * nothing need be installed or connected.
+ * opencode from 2026-11-23), which Novadeck downloads itself (the runner's harnesses/nova.ts), at
+ * medium effort through Novadeck's model service, paid for by Novadeck: its lead on GPT-6.1 Terra,
+ * which plans the game and steers the team (the owner's pick, 2026-11-28), and the teammates it
+ * opens on GPT-6 Luna, which build the parts. The person's own agents, accounts and model lists
+ * play no part, so nothing of the tour is spent from them, and nothing need be installed or
+ * connected. One run spends one ticket of the service, about 1,100 to 1,300 of its 1,500 Luna
+ * calls (a Terra call weighs 10).
  */
 export const tourAgent = "pi" satisfies AgentName
+export const tourLeadModel = novaModel("gpt-6.1-terra")
 export const tourModel = novaDefaultModel
 export const tourEffort: Effort = "medium"
 
@@ -43,9 +47,9 @@ export const tourLaunch = (): TourLaunch => {
   // Its options right after the program, as `open_agent` puts them.
   const command = commandLine([
     novaProgram,
-    ...launch.choose({ model: tourModel, effort: tourEffort }),
+    ...launch.choose({ model: tourLeadModel, effort: tourEffort }),
     ...tourWrites,
     ...rest,
   ])
-  return { command, brief: "doorbell", model: tourModel }
+  return { command, brief: "doorbell", model: tourLeadModel }
 }

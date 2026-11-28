@@ -86,10 +86,10 @@ describe("The tour", () => {
         "You answer a question or two, approve one command, and play the game at the end.",
       )
       await consentSays(
-        "Runs three Nova agents on GPT-6 Luna, free and paid by Novadeck, for about 5 minutes.",
+        "Runs four Nova agents, a lead on GPT-6.1 Terra and its team on GPT-6 Luna, free and paid by Novadeck, for about 8 minutes.",
       )
       await consentSays(
-        "What the agents read and write goes through novadeck.dev to OpenRouter and Microsoft Azure, which runs OpenAI's model.",
+        "What the agents read and write goes through novadeck.dev to OpenRouter and Microsoft Azure, which runs OpenAI's models.",
       )
       await consentSays(
         "Works in a sandbox repo under ~/.novadeck, made fresh each time. A game you finish is yours to keep.",
@@ -107,7 +107,7 @@ describe("The tour", () => {
       await expect.element(codex).toHaveAttribute("aria-checked", "true")
       await closePreferences()
       await offerFromHelp()
-      await consentSays("Runs three Nova agents")
+      await consentSays("Runs four Nova agents")
       expect(consent().getByRole("radiogroup").query()).toBeNull()
       expect(consent().getByRole("radio").query()).toBeNull()
     })

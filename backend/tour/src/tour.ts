@@ -149,8 +149,8 @@ export class Tour {
   }
 
   /**
-   * Readies a run of the tour, always on Nova, GPT-6 Luna at medium effort, paid for
-   * by Novadeck (`launch.ts`): waits for Nova to be in place (`host.nova`, refused while it is
+   * Readies a run of the tour, always on Nova at medium effort, its lead on GPT-6.1 Terra and its
+   * teammates on GPT-6 Luna, paid for by Novadeck (`launch.ts`): waits for Nova to be in place (`host.nova`, refused while it is
    * switched off), then picks its folder (`chooseTourFolder`: the first of
    * `tour`, `tour-2`, ... that is missing, empty or the tour's own, passing over any the person
    * kept), asks Nova's model service for its ticket (`host.service`: the one thing that can
@@ -158,7 +158,7 @@ export class Tour {
    * removes any project open there, closing its terminals, so nothing runs there; then
    * empties the folder and writes the seed project there (`seedFiles`) with the brief's files;
    * then builds the agent's launch line. The brief never names the person; it names the one
-   * teammate the lead opens, on the same agent and model. It also says how the game's
+   * teammate the lead opens, on the same agent, on Luna. It also says how the game's
    * dev server is run here (`findServing`), if it can be. The folder is a git repo of its own
    * (`commitSandbox`), so git is needed (`requireGit`, asked first of all). Nova, where it
    * can't be had (a runner without shell files, a download that failed, in its own words) is a

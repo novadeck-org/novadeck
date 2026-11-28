@@ -1156,7 +1156,8 @@ export const contract = {
   },
   // Novadeck's tour, a live run of Novadeck's own agent in a folder of Novadeck's.
   tour: {
-    // Readies a run, always on Nova with GPT-6 Luna at medium effort, paid for by Novadeck
+    // Readies a run, always on Nova at medium effort (its lead on GPT-6.1 Terra, its team on GPT-6
+    // Luna), paid for by Novadeck
     // (revision 21; from 12 to 20 on opencode, and before 12 on the person's own agent, named in
     // `agent`, which is now ignored, so an older UI still works against a newer runner): waits
     // for Nova to be in place, and refuses while Nova is switched off (revision 26), checks that

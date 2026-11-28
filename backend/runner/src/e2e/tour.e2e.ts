@@ -59,7 +59,7 @@ afterAll(async () => {
 describe.skipIf(!supported)(nova.name, () => {
   const it = e2e.seeded({ trustedInHome: [folder] }, nova)
 
-  it("readies the tour's folder with a ticket, and a launch line on GPT-6 Luna, with the service and ticket in its folder's shells only", async ({
+  it("readies the tour's folder with a ticket, and a launch line on GPT-6.1 Terra, with the service and ticket in its folder's shells only", async ({
     e2e: run,
   }) => {
     await seedTour(run)
@@ -72,9 +72,9 @@ describe.skipIf(!supported)(nova.name, () => {
     expect(prepared.removed).toEqual([])
     // No prompt on the line: its brief is rung to it once it is up.
     expect(prepared.brief).toBe("doorbell")
-    expect(prepared.model).toBe("nova/gpt-6-luna")
+    expect(prepared.model).toBe("nova/gpt-6.1-terra")
     // Nova by its word, which the shell turns into its launcher: no flag for edits.
-    expect(prepared.command).toBe("novadeck-nova --model nova/gpt-6-luna --thinking medium")
+    expect(prepared.command).toBe("novadeck-nova --model nova/gpt-6.1-terra --thinking medium")
     expect(typeof prepared.page).toBe("boolean")
     // The folder's own files hold no script, and no ticket: it reaches the lead as a notice.
     for (const name of ["AGENTS.md", "CLAUDE.md"]) {

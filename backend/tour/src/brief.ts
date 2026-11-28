@@ -22,7 +22,8 @@ import { tourBriefMark } from "./notices.js"
  * lead. Each writes in a worktree of its own, and the dev server lays them all over the page;
  * once the person keeps the project, the runner brings the work home (`bringHome`).
  *
- * Tuned on Nova (pi, GPT-6 Luna, medium effort), the tour's only agent.
+ * Tuned on Nova (pi, medium effort), the tour's only agent: the lead on GPT-6.1 Terra, its teammates
+ * on GPT-6 Luna.
  */
 
 /** What the tour rings its agent where it has gone quiet at a step (`tour.nudge`). */

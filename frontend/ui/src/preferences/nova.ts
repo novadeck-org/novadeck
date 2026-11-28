@@ -7,7 +7,7 @@ export const novaDescription = (tour: boolean): string =>
   [
     "Type nova in a Novadeck terminal to start Nova, Novadeck's own agent. It runs on GPT-6 Luna, Terra or Sol, which Novadeck pays for, a few sessions a day.",
     tour &&
-      "It also adds a Help menu to the footer, with a short tour: three Nova agents at work in a sandbox repo.",
+      "It also adds a Help menu to the footer, with a short tour: four Nova agents at work in a sandbox repo.",
     `It downloads Pi once, about 50–60 MB. Off: the download stays, and nova doesn't start${tour ? ", nor the tour" : ""}.`,
   ]
     .filter(Boolean)
