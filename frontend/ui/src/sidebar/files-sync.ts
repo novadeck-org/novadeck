@@ -138,6 +138,9 @@ export const syncFeedOf = (
 // News is what the person has yet to look at: a landing they haven't opened, or main left behind.
 export const hasNews = (repo: RepoSync): boolean => repo.landing !== null || repo.behind !== null
 
+// Whether main has commits to push, as the backend tells them.
+export const hasOutgoing = (repo: RepoSync): boolean => Boolean(repo.outgoing?.commits.length)
+
 // Whether a closed folder hides a repository with news.
 export const hidesNews = (folder: string, repos: readonly RepoSync[]): boolean =>
   repos.some((repo) => repo.path.startsWith(`${folder}/`) && hasNews(repo))
@@ -145,7 +148,8 @@ export const hidesNews = (folder: string, repos: readonly RepoSync[]): boolean =
 // What a landing counts: its merges, or its commits where git named none.
 export const newCount = (landing: SyncLanding): number => landing.merges.length || landing.commits
 
-const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`
+export const plural = (count: number, word: string): string =>
+  `${count} ${word}${count === 1 ? "" : "s"}`
 
 // "merge" while any commit of the landing was a pull request, "commit" for plain ones alone.
 const kindOf = (merges: readonly { readonly pr: number | null }[]): string =>
@@ -157,9 +161,11 @@ type MarkWords = {
   // The mark in words, for its tooltip and its row's name.
   readonly tip: string
 }
+// An ahead mark opens its card where the backend says what a push would send (`outgoing`), and is
+// words in a tooltip where it doesn't (a runner before revision 27).
 export type SyncMark =
   | (MarkWords & { readonly kind: "new" | "behind" })
-  | (MarkWords & { readonly kind: "ahead" })
+  | (MarkWords & { readonly kind: "ahead"; readonly opens: boolean })
 
 const lowered = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1)
 
@@ -193,6 +199,7 @@ export const marksOf = (repo: RepoSync): readonly SyncMark[] => [
           kind: "ahead" as const,
           text: `↑${repo.ahead}`,
           tip: `${plural(repo.ahead, "commit")} not on origin yet`,
+          opens: hasOutgoing(repo),
         },
       ]
     : []),

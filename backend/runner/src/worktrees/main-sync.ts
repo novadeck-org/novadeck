@@ -59,6 +59,12 @@ type Status = {
   readonly ahead: number
   readonly why: string | null
   readonly waiting: readonly Merge[]
+  /** Main's commits origin lacks, newest first, and the command that pushes them. */
+  readonly outgoing: {
+    readonly commits: readonly Merge[]
+    readonly count: number
+    readonly command: string
+  } | null
   readonly head: string | null
   /** The command that moves main by hand, as the runner would. */
   readonly command: string
@@ -75,6 +81,9 @@ export const pullUrlOf = (repository: Repository): string | null =>
   repository.forge === "github"
     ? `https://${repository.host}/${repository.owner}/${repository.name}/pull/{number}`
     : null
+
+/** A branch name a shell reads as it is, which a command typed into one may carry. */
+const plainBranch = /^[\w./-]+$/
 
 /** How long a repository's standing is kept before git is asked again. */
 const keptMs = 5000
@@ -354,6 +363,27 @@ export class MainSync {
       behind > 0 && local !== undefined
         ? ((await mergesOf(home, `${local}..${main.commit}`, mergesWaiting)) ?? [])
         : []
+    // The push is typed into a shell when the person runs it, so it is offered only for a branch
+    // whose name a shell reads as it is (origin's default branch names it, and git allows `;` or
+    // `$(…)` in a name).
+    const outgoing =
+      (ahead ?? 0) > 0 && local !== undefined && plainBranch.test(branch)
+        ? {
+            commits: (await mergesOf(home, `${main.commit}..${local}`, mergesWaiting)) ?? [],
+            // Counted as the commits are listed, first parents only: a merge's own commits are in it.
+            count:
+              Number(
+                line(
+                  await git(
+                    home,
+                    ["rev-list", "--first-parent", "--count", `${main.commit}..${local}`],
+                    small,
+                  ),
+                ),
+              ) || 0,
+            command: `git push origin ${branch}`,
+          }
+        : null
     return {
       branch: branch.slice(0, 200),
       remote: main.name.slice(0, 200),
@@ -361,6 +391,7 @@ export class MainSync {
       ahead: ahead ?? 0,
       why,
       waiting,
+      outgoing,
       head,
       command: onBranch ? `git merge --ff-only ${main.name}` : `git fetch . ${main.name}:${branch}`,
       local,
@@ -403,6 +434,17 @@ export class MainSync {
               }
             : null,
         ahead: status.ahead,
+        outgoing: status.outgoing && {
+          commits: status.outgoing.commits.map(({ subject, pr, commit }) => ({
+            subject: subject.slice(0, 300),
+            pr,
+            commit,
+            own: false,
+            latest: false,
+          })),
+          count: status.outgoing.count,
+          command: status.outgoing.command.slice(0, 300),
+        },
         landing: landing
           ? shownLanding(
               landing,

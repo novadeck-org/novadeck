@@ -2,6 +2,7 @@ import type { FileChange, RepoSync } from "@novadeck/core/files"
 import { ContextMenu } from "@novadeck/toolkit/ContextMenu"
 import { HandleChip } from "@novadeck/toolkit/HandleChip"
 import {
+  ArrowUpFromLine,
   ChevronRight,
   File,
   FileCode,
@@ -321,13 +322,23 @@ export const TreeRow = ({
       : []),
     ...(sync && onSync
       ? marksOf(sync).flatMap((mark) =>
-          mark.kind === "ahead"
+          mark.kind === "ahead" && !mark.opens
             ? []
             : [
                 {
                   value: `sync-${mark.kind}`,
-                  label: mark.kind === "new" ? "See what came in" : "See what is behind",
-                  icon: <GitMerge size={14} strokeWidth={1.75} aria-hidden />,
+                  label:
+                    mark.kind === "new"
+                      ? "See what came in"
+                      : mark.kind === "behind"
+                        ? "See what is behind"
+                        : "See what isn't on origin",
+                  icon:
+                    mark.kind === "ahead" ? (
+                      <ArrowUpFromLine size={14} strokeWidth={1.75} aria-hidden />
+                    ) : (
+                      <GitMerge size={14} strokeWidth={1.75} aria-hidden />
+                    ),
                   onSelect: () =>
                     onSync(
                       sync,

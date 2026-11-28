@@ -1647,6 +1647,15 @@ describe("The Files panel", () => {
       head: "h1",
       ...parts,
     })
+    // What a push would send, newest first.
+    const outgoing = {
+      commits: [
+        { subject: "Tidy the totals", pr: null, commit: "f1f1f1f1", own: false, latest: false },
+        { subject: "Name the fields", pr: null, commit: "f2f2f2f2", own: false, latest: false },
+      ],
+      count: 2,
+      command: "git push origin main",
+    }
     const behind = {
       remote: "origin/main",
       count: 2,
@@ -1772,7 +1781,7 @@ describe("The Files panel", () => {
       )
     const openMark = async (
       panel: Awaited<ReturnType<typeof mountWith>>,
-      kind: "new" | "behind",
+      kind: "new" | "behind" | "ahead",
     ): Promise<Element> => {
       if (!panel.row("api")) await panel.click("packages")
       act(() => panel.row("api").querySelector<HTMLElement>(`[data-kind=${kind}]`)!.click())
@@ -2270,6 +2279,121 @@ describe("The Files panel", () => {
       panel.view.unmount()
     })
 
+    it("opens what main has to push, runs the push in a terminal of its own and reads the repositories again once it ends", async () => {
+      const held = stand([repo({ ahead: 2, outgoing, home: "/work/packages/api" })])
+      const { terminals, tell } = terminalsFor()
+      const panel = await mountWithTerminals(held.feed, terminals)
+      const card = await openMark(panel, "ahead")
+      expect(card.querySelector(".sheet-tag")?.textContent).toBe("Ahead")
+      expect(card.querySelector(".files-sheet")?.getAttribute("data-tint")).toBe("note")
+      expect(card.querySelector(".files-route")?.textContent).toBe("main · 2 ahead of origin")
+      expect(Array.from(card.querySelectorAll(".files-merge")).map((el) => el.textContent)).toEqual(
+        ["f1f1f1fTidy the totals", "f2f2f2fName the fields"],
+      )
+      expect(card.querySelector(".files-command .files-t")?.textContent).toBe(
+        "git push origin main",
+      )
+      expect(card.querySelector(".files-readout-foot")?.textContent).toBe(
+        "Runs in its own terminal, where git can ask you to sign in",
+      )
+      // Nothing runs but by Run, and then in a terminal in the repository's checkout.
+      expect(terminals.run).not.toHaveBeenCalled()
+      act(() => button(card, "Run git push origin main").click())
+      expect(terminals.run).toHaveBeenCalledWith({
+        directory: "/work/packages/api",
+        command: "git push origin main",
+      })
+      tell({ phase: "running" })
+      const running = document.querySelector(".files-card")!
+      expect(running.querySelector(".files-command .files-dim")?.textContent).toBe("in a terminal")
+      expect(running.querySelector(".files-readout-foot")?.textContent).toBe(
+        "Runs in its own terminal, in packages/apiShow it",
+      )
+      // It ended: how main stands is asked again, and the mark goes where origin has the commits.
+      held.set([repo({ ahead: 0, outgoing: null, home: "/work/packages/api" })])
+      tell({ phase: "finished", ms: 4000 })
+      await panel.settle()
+      await vi.waitFor(() => expect(marks(panel, "api")).toEqual([]))
+      const done = document.querySelector(".files-card")!
+      expect(done.querySelector(".files-command .files-dim")?.textContent).toBe("finished · 4 s")
+      expect(done.querySelector(".files-readout-foot")?.textContent).toBe(
+        "Its terminal says how it wentShow it",
+      )
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("keeps Run on a push that finished, as its terminal can't say whether git refused it", async () => {
+      const held = stand([repo({ ahead: 2, outgoing, home: "/work/packages/api" })])
+      const { terminals, tell } = terminalsFor()
+      const panel = await mountWithTerminals(held.feed, terminals)
+      const card = await openMark(panel, "ahead")
+      act(() => button(card, "Run git push origin main").click())
+      tell({ phase: "running" })
+      expect(button(document.querySelector(".files-card")!, "Run git push origin main")).toBeNull()
+      // Git refused (a sign-in, a hook): origin still lacks the commits, and Run is there again.
+      tell({ phase: "finished", ms: 2000 })
+      await panel.settle()
+      expect(marks(panel, "api")).toEqual(["↑2"])
+      const again = document.querySelector(".files-card")!
+      expect(button(again, "Copy git push origin main")).not.toBeNull()
+      act(() => button(again, "Run git push origin main").click())
+      expect(terminals.run).toHaveBeenCalledTimes(2)
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("reads the repositories again when a push ends with its card closed, as Show it closes it", async () => {
+      const held = stand([repo({ ahead: 2, outgoing, home: "/work/packages/api" })])
+      const { terminals, tell } = terminalsFor()
+      const panel = await mountWithTerminals(held.feed, terminals)
+      const card = await openMark(panel, "ahead")
+      act(() => button(card, "Run git push origin main").click())
+      tell({ phase: "running" })
+      act(() => document.querySelector<HTMLButtonElement>(".files-card .files-show")!.click())
+      await panel.settle()
+      await vi.waitFor(() => expect(document.querySelector(".files-card")).toBeNull())
+      held.set([repo({ ahead: 0, outgoing: null, home: "/work/packages/api" })])
+      tell({ phase: "finished", ms: 9000 })
+      await panel.settle()
+      await vi.waitFor(() => expect(marks(panel, "api")).toEqual([]))
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("counts the commits it doesn't list as they are listed, first parents only", async () => {
+      const panel = await mountWith(
+        stand([repo({ ahead: 6, outgoing: { ...outgoing, count: 3 }, home: "/work/packages/api" })])
+          .feed,
+      )
+      const card = await openMark(panel, "ahead")
+      expect(card.querySelector(".files-comment")?.textContent).toBe("# … 1 more commit")
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("offers no push where origin moved too, as git would refuse it", async () => {
+      const held = stand([repo({ ahead: 2, behind, outgoing, home: "/work/packages/api" })])
+      const { terminals } = terminalsFor()
+      const panel = await mountWithTerminals(held.feed, terminals)
+      const card = await openMark(panel, "ahead")
+      expect(card.querySelector(".files-sheet")?.getAttribute("data-tint")).toBe("warning")
+      expect(card.querySelector(".files-command")).toBeNull()
+      expect(card.querySelector(".files-comment")?.textContent).toBe(
+        "# origin moved too: bring its commits in first",
+      )
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("keeps the ahead mark as words where the backend tells no commits to push", async () => {
+      const panel = await mountWith(stand([repo({ ahead: 2 })]).feed)
+      if (!panel.row("api")) await panel.click("packages")
+      expect(panel.row("api").querySelector("[data-kind=ahead]")?.tagName).toBe("SPAN")
+      await nextFrame()
+      panel.view.unmount()
+    })
+
     it("says a nested lockfile by its path from the repository and runs its command in the lockfile's own folder", async () => {
       const held = stand([
         repo({
@@ -2418,9 +2542,21 @@ describe("The Files panel", () => {
       panel.view.unmount()
     })
 
-    it("has no line for a repository that is only ahead", async () => {
+    it("has no line for a repository that is only ahead, where the backend tells no commits to push", async () => {
       const panel = await mountWith(stand([repo({ path: "", name: "storefront", ahead: 2 })]).feed)
       expect(panel.view.container.querySelector(".files-sync-line")).toBeNull()
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("says main is ahead over a tree that starts inside a repository with commits to push", async () => {
+      const panel = await mountWith(
+        stand([repo({ path: "", name: "storefront", ahead: 2, outgoing })]).feed,
+      )
+      const line = panel.view.container.querySelector(".files-sync-line")!
+      expect(line.getAttribute("data-state")).toBe("ahead")
+      expect(line.textContent).toBe("mainis ahead↑2")
+      expect(line.querySelector("button[data-kind=ahead]")).not.toBeNull()
       await nextFrame()
       panel.view.unmount()
     })

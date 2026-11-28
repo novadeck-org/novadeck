@@ -92,8 +92,15 @@ describe("the words a repository's marks say", () => {
 
   it("says commits not on origin, which are no news", () => {
     expect(marksOf(repo({ ahead: 2 }))).toEqual([
-      { kind: "ahead", text: "↑2", tip: "2 commits not on origin yet" },
+      { kind: "ahead", text: "↑2", tip: "2 commits not on origin yet", opens: false },
     ])
+    // Where the backend tells what a push would send, the mark opens its card.
+    const outgoing = {
+      commits: [{ subject: "Mine", pr: null, commit: "f1", own: false, latest: false }],
+      count: 1,
+      command: "git push origin main",
+    }
+    expect(marksOf(repo({ ahead: 1, outgoing }))[0]).toMatchObject({ kind: "ahead", opens: true })
     expect(marksOf(repo({ ahead: 1 }))[0]?.tip).toBe("1 commit not on origin yet")
     expect(hasNews(repo({ ahead: 2 }))).toBe(false)
   })

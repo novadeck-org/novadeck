@@ -76,6 +76,8 @@ const returnOf = (row: HTMLElement, path: string, kind: SyncCardKind): HTMLEleme
     at?.querySelector<HTMLElement>(".files-row-select") ??
     at?.querySelector<HTMLElement>(`[data-sync-mark="${CSS.escape(`${kind}:${path}`)}"]`) ??
     at?.querySelector<HTMLElement>("button") ??
+    // The line went with what it said (a push that landed): the tree's Tab stop.
+    document.querySelector<HTMLElement>(".files-row-select[tabindex='0']") ??
     null
   )
 }
@@ -85,6 +87,14 @@ const tabbablesIn = (root: HTMLElement): HTMLElement[] =>
   Array.from(
     root.querySelectorAll<HTMLElement>("button:not([disabled]), [href], [tabindex='0']"),
   ).filter((each) => each.tabIndex >= 0)
+
+// How long after a push's terminal ends the repositories are read again: past the runner's few
+// seconds of keeping how each stands, so the second read is newer than the push.
+const pushReadAgainMs = 6000
+
+// What a push was run on: the commits main had to send, by its newest, and the command.
+const pushKey = (repo: RepoSync): string | undefined =>
+  repo.outgoing ? `${repo.outgoing.commits[0]?.commit ?? ""}\0${repo.outgoing.command}` : undefined
 
 // A line's key among the slots, and its slot's data-line.
 const lineKey = (line: FilesRow | FilesNote): string =>
@@ -270,7 +280,9 @@ const FilesPanelView = ({
   // was opened on, with the move done.
   const cardRepo = card?.kind === "behind" && !moved ? live : card?.repo
   const cardOpen =
-    card !== undefined && cardRepo !== undefined && (card.kind === "new" || moved || !!live?.behind)
+    card !== undefined &&
+    cardRepo !== undefined &&
+    (card.kind !== "behind" || moved || !!live?.behind)
   const update = (repo: RepoSync): void => {
     const command = repo.behind?.command
     if (!sync || command === undefined || runs.get(repo.path)?.run.state === "running") return
@@ -312,6 +324,41 @@ const FilesPanelView = ({
         startedAt: Date.now(),
       }),
     )
+  }
+  // The terminal each repository's push was run in, for the commits it was run on: what its
+  // card follows.
+  const [pushRuns, setPushRuns] = useState<ReadonlyMap<string, DependencyRun>>(new Map())
+  const push = (repo: RepoSync): void => {
+    const key = pushKey(repo)
+    if (!terminals || !repo.outgoing || key === undefined) return
+    const id = terminals.run({ directory: repo.home, command: repo.outgoing.command })
+    setPushRuns((known) => new Map(known).set(repo.path, { key, id, startedAt: Date.now() }))
+  }
+  // When a push's terminal ends, how main stands is asked at once, whether or not its card shows,
+  // and again once the runner's own word of it (kept a few seconds) is newer than the push.
+  useEffect(() => {
+    if (!terminals || !sync || pushRuns.size === 0) return undefined
+    const timers: ReturnType<typeof setTimeout>[] = []
+    const stops = [...pushRuns.values()].map((run) => {
+      const followed = terminals.follow(run.id, run.startedAt)
+      let ended = followed.get().phase !== "running"
+      return followed.subscribe(() => {
+        const now = followed.get().phase !== "running"
+        if (now && !ended) {
+          sync.refresh()
+          timers.push(setTimeout(() => sync.refresh(), pushReadAgainMs))
+        }
+        ended = now
+      })
+    })
+    return () => {
+      stops.forEach((stop) => stop())
+      timers.forEach(clearTimeout)
+    }
+  }, [pushRuns, terminals, sync])
+  const pushOf = (repo: RepoSync): DependencyRun | undefined => {
+    const known = pushRuns.get(repo.path)
+    return known && known.key === pushKey(repo) ? known : undefined
   }
   const dependencyOf = (repo: RepoSync): DependencyRun | undefined => {
     const known = dependencyRuns.get(repo.path)
@@ -670,6 +717,8 @@ const FilesPanelView = ({
               dependency={dependencyOf(cardRepo)}
               follow={terminals?.follow}
               onRunDependency={() => runDependency(cardRepo)}
+              push={pushOf(cardRepo)}
+              onPush={() => push(cardRepo)}
               onClose={leaveCard}
               onShowTerminal={(id) => {
                 // The terminal comes forward, so the card gives way; the run is kept and the card

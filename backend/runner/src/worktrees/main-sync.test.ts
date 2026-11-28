@@ -282,7 +282,43 @@ describe("how far a repository is from origin", () => {
     gitIn(s.origin.repo, "add", "-A")
     gitIn(s.origin.repo, "commit", "--quiet", "-m", "local")
     gitIn(s.origin.repo, "commit", "--quiet", "--allow-empty", "-m", "local again")
-    expect((await s.sync.sync(s.origin.repo)).repos[0]).toMatchObject({ ahead: 2, behind: null })
+    const [repo] = (await s.sync.sync(s.origin.repo)).repos
+    expect(repo).toMatchObject({ ahead: 2, behind: null })
+    // What a push would send, newest first, and the command that sends it.
+    expect(repo?.outgoing).toMatchObject({
+      commits: [{ subject: "local again" }, { subject: "local" }],
+      command: "git push origin main",
+    })
+  })
+
+  it("counts what a push would send by first parents, as it lists them: a merge holds its own", async ({
+    setup: s,
+  }) => {
+    gitIn(s.origin.repo, "checkout", "--quiet", "-b", "side")
+    gitIn(s.origin.repo, "commit", "--quiet", "--allow-empty", "-m", "side one")
+    gitIn(s.origin.repo, "commit", "--quiet", "--allow-empty", "-m", "side two")
+    gitIn(s.origin.repo, "checkout", "--quiet", "main")
+    gitIn(s.origin.repo, "merge", "--quiet", "--no-ff", "-m", "Merge side", "side")
+    const [repo] = (await s.sync.sync(s.origin.repo)).repos
+    expect(repo?.ahead).toBe(3)
+    expect(repo?.outgoing).toMatchObject({ count: 1, commits: [{ subject: "Merge side" }] })
+  })
+
+  it("offers no push for a default branch whose name a shell would read as more than a name", async ({
+    setup: s,
+  }) => {
+    const odd = "main;touch${IFS}x"
+    gitIn(s.origin.repo, "update-ref", `refs/remotes/origin/${odd}`, "HEAD")
+    gitIn(s.origin.repo, "symbolic-ref", "refs/remotes/origin/HEAD", `refs/remotes/origin/${odd}`)
+    gitIn(s.origin.repo, "branch", "--quiet", odd, "HEAD")
+    gitIn(s.origin.repo, "checkout", "--quiet", odd)
+    gitIn(s.origin.repo, "commit", "--quiet", "--allow-empty", "-m", "local")
+    const [repo] = (await s.sync.sync(s.origin.repo)).repos
+    expect(repo).toMatchObject({ ahead: 1, outgoing: null })
+  })
+
+  it("has nothing outgoing where main is level with origin", async ({ setup: s }) => {
+    expect((await s.sync.sync(s.origin.repo)).repos[0]).toMatchObject({ ahead: 0, outgoing: null })
   })
 
   it("says why main was left behind: edits in a file git would overwrite, and refuses an update of it", async ({

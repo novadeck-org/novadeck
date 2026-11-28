@@ -108,7 +108,7 @@ export const filesGroups = (files: DemoFiles | undefined): readonly DemoActionGr
             },
             {
               label: "Checkout is ahead of origin",
-              hint: 'Open Files: "↑2" sits on the folder\'s row or the line over the tree (a repository nested at src/api shows it on its row); hovering it says "2 commits not on origin yet"',
+              hint: 'Open Files: the line over the tree says "main is ahead" with "↑2"; its card lists the two commits and git push origin main with Copy and Run (Run opens a terminal); with "Checkout is behind main" too, the card says origin moved and offers no push',
               run: () => files.ahead(2),
             },
             {
