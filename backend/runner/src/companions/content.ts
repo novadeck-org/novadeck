@@ -9,7 +9,10 @@ import {
   companionLimits,
   isDataPath,
   isHtmlPath,
+  isMarkdownPath,
   isPageFile,
+  isPictureFile,
+  markdownLimits,
   pageLimits,
   type AgentName,
   type ItemContent,
@@ -733,6 +736,60 @@ export const readPageFile = async (
     env,
   )
   return { part, path: found.path }
+}
+
+/**
+ * A part of a picture a Markdown document shows, by the address it writes for it (already
+ * decoded): a path from the document's folder, `..` too, or an absolute one, which is how
+ * documents name their pictures. Only a picture (`isPictureFile`), by its name and by the file it
+ * leads to, never one that may hold secrets (whatever the person revealed). `path` is where the
+ * address leads, the picture there or not, which the document's live stamp follows, so a picture
+ * saved later, or saved again, shows. Read against the stamp it has now, as a page's file is.
+ */
+export const readMarkdownPicture = async (
+  document: Pick<ItemRecord, "path">,
+  name: string,
+  offset: number,
+  env?: NodeJS.ProcessEnv,
+): Promise<{ readonly part: FilePart; readonly path?: string }> => {
+  const gone = { part: { state: "unavailable", reason: "missing" } } as const
+  if (
+    document.path === null ||
+    !isMarkdownPath(document.path) ||
+    !isPictureFile(name) ||
+    name.includes("\0")
+  )
+    return gone
+  let folder: string
+  try {
+    folder = dirname(await realpath(document.path))
+  } catch {
+    return gone
+  }
+  // Either slash parts a name on Windows, and a name is the same one on every system.
+  const target = isAbsolute(name) ? resolve(name) : resolve(folder, ...name.split(/[\\/]/))
+  if (secret(target, env)) return { part: { state: "unavailable", reason: "secret" } }
+  let path: string
+  let stats: Stats
+  try {
+    path = await realpath(target)
+    stats = await stat(path)
+  } catch (error) {
+    const reason = reasonOf(error) === "missing" ? "missing" : "unreadable"
+    return { part: { state: "unavailable", reason }, path: target }
+  }
+  if (!stats.isFile()) return { part: { state: "unavailable", reason: "not-a-file" }, path }
+  // A link named as a picture that leads to something else is no picture.
+  if (!isPictureFile(path)) return gone
+  if (secret(path, env)) return { part: { state: "unavailable", reason: "secret" } }
+  const part = await readPart(
+    { path, secret: false },
+    { stamp: stampOf(stats), offset },
+    false,
+    markdownLimits.picture,
+    env,
+  )
+  return { part, path }
 }
 
 /** The stamps of the files a page drew with, as they are now, in order: none for one gone. */

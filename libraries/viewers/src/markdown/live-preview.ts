@@ -1,5 +1,5 @@
 import { syntaxTree } from "@codemirror/language"
-import { type Range } from "@codemirror/state"
+import { StateEffect, type Range } from "@codemirror/state"
 import {
   Decoration,
   EditorView,
@@ -9,6 +9,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view"
 
+import { PictureUrls, pictureOf, referencesIn, type Pictures } from "./pictures.js"
 import { rangedLines } from "./ranges.js"
 import { tables } from "./table-widget.js"
 
@@ -53,6 +54,81 @@ class CheckboxWidget extends WidgetType {
   }
 }
 
+// Each view's pictures, as the app last gave them, and the URLs they draw from.
+const picturesOf = new WeakMap<EditorView, PictureUrls>()
+
+// Says a view's pictures changed, so they're drawn again.
+const picturesChanged = StateEffect.define<null>()
+
+/**
+ * Gives the view the pictures its document shows, as the app read them; `undefined` leaves
+ * them as the text writes them, as where the app reads none. Only what changed draws again.
+ */
+export const showPictures = (view: EditorView, pictures: Pictures | undefined): void => {
+  const urls = picturesOf.get(view) ?? new PictureUrls()
+  picturesOf.set(view, urls)
+  if (urls.set(pictures)) view.dispatch({ effects: picturesChanged.of(null) })
+}
+
+/** Lets the view's pictures go, as it closes. */
+export const dropPictures = (view: EditorView): void => {
+  picturesOf.get(view)?.drop()
+  picturesOf.delete(view)
+}
+
+// A picture the document shows, in its place in the text, as wide as it is up to the text's
+// width; its words where it can't be had, and faintly while it's read.
+class PictureWidget extends WidgetType {
+  constructor(
+    readonly alt: string,
+    readonly title: string | undefined,
+    readonly address: string,
+    readonly at: ReturnType<PictureUrls["at"]>,
+  ) {
+    super()
+  }
+  override eq(other: PictureWidget): boolean {
+    return (
+      other.alt === this.alt &&
+      other.title === this.title &&
+      other.address === this.address &&
+      ("url" in other.at ? other.at.url : other.at.state) ===
+        ("url" in this.at ? this.at.url : this.at.state)
+    )
+  }
+  override toDOM(view: EditorView): HTMLElement {
+    const holder = document.createElement("span")
+    holder.className = "cm-md-picture"
+    const words = (state: string): void => {
+      holder.replaceChildren(this.alt || this.address.split(/[\\/]/).pop() || this.address)
+      holder.dataset.state = state
+      holder.title = this.title ?? this.address
+    }
+    if (!("url" in this.at)) {
+      words(this.at.state)
+      return holder
+    }
+    const picture = document.createElement("img")
+    picture.src = this.at.url
+    picture.alt = this.alt
+    picture.draggable = false
+    if (this.title) picture.title = this.title
+    // Its height is known once it's drawn: the editor measures its lines again.
+    picture.addEventListener("load", () => view.requestMeasure(), { once: true })
+    // Bytes that draw no picture read as its words.
+    picture.addEventListener(
+      "error",
+      () => {
+        words("missing")
+        view.requestMeasure()
+      },
+      { once: true },
+    )
+    holder.append(picture)
+    return holder
+  }
+}
+
 const hide = Decoration.replace({})
 const line = (className: string) => Decoration.line({ class: className })
 const mark = (className: string) => Decoration.mark({ class: className })
@@ -83,6 +159,9 @@ const decorate = (view: EditorView): Rendered => {
       if (at.to >= to || at.number === doc.lines) break
     }
   }
+  const pictures = picturesOf.get(view)
+  // The addresses the document's labels stand for, read only once a picture asks.
+  let references: ReturnType<typeof referencesIn> | undefined
   for (const { from, to } of view.visibleRanges) {
     syntaxTree(view.state).iterate({
       from,
@@ -143,6 +222,25 @@ const decorate = (view: EditorView): Rendered => {
           if (!editing(node.from))
             ranges.push(line("cm-md-fence").range(doc.lineAt(node.from).from))
           if (!editing(node.to)) ranges.push(line("cm-md-fence").range(doc.lineAt(node.to).from))
+          return false
+        } else if (name === "Image" && pictures?.shown && !editing(node.from)) {
+          // Drawn in place of its text, except on the line being edited, where it reads as
+          // written. A picture past a line's end, as one whose text wraps, stays text.
+          if (doc.lineAt(node.from).number !== doc.lineAt(node.to).number) return false
+          references ??= referencesIn(syntaxTree(view.state), doc)
+          const picture = pictureOf(node.node, doc, references)
+          if (!picture) return false
+          ranges.push(
+            Decoration.replace({
+              widget: new PictureWidget(
+                picture.alt,
+                picture.title,
+                picture.address,
+                pictures.at(picture.address),
+              ),
+            }).range(node.from, node.to),
+          )
+          atomic.push(hide.range(node.from, node.to))
           return false
         } else if (name === "Table") return false
         else if (name === "StrongEmphasis")
@@ -206,6 +304,9 @@ const preview = ViewPlugin.fromClass(
         update.viewportChanged ||
         update.selectionSet ||
         update.focusChanged ||
+        update.transactions.some((transaction) =>
+          transaction.effects.some((effect) => effect.is(picturesChanged)),
+        ) ||
         // The parse goes on in the background where its first slice ran out of time, as on a
         // busy machine: what it reaches later is drawn as it arrives, not at the next keypress.
         syntaxTree(update.startState) !== syntaxTree(update.state)

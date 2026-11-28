@@ -817,7 +817,11 @@ export const contract = {
     // page's folder (`/` between names, decoded): a style, picture or font of the page's folder or
     // under it, never one outside it (`..`, a link out), nor one that may hold secrets, which
     // is `missing`; read with the stamp it has now, so no part of it is `changed`, and the `stamp`
-    // given is not read.
+    // given is not read. With `file`, a Markdown file's (`isMarkdownPath`), it is a picture the
+    // document shows, by the address it writes (decoded): a path from the document's folder,
+    // `..` too, or an absolute one, of a picture's type (`isPictureFile`) by its name and by the
+    // file it leads to, up to `markdownLimits.picture` bytes, never one that may hold secrets
+    // (`secret`), whatever `reveal`; read with the stamp it has now, as a page's file is.
     part: procedure
       .input(
         z.strictObject({

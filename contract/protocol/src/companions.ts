@@ -75,6 +75,23 @@ export const pageLimits = { file: 16 * 1024 * 1024, files: 64, bytes: 32 * 1024 
 export const isPageFile = (name: string): boolean =>
   /\.(css|png|jpe?g|gif|webp|avif|svg|ico|bmp|woff2?|ttf|otf)$/i.test(name)
 
+/** Whether a file is a Markdown document, which the pane reads formatted, by extension. */
+export const isMarkdownPath = (path: string): boolean => /\.(md|markdown)$/i.test(path)
+
+/**
+ * The pictures a Markdown document shows that the pane reads for it (`companions.part` with
+ * `file`): the most of one, how many, and all told, in bytes. Only pictures (`isPictureFile`).
+ */
+export const markdownLimits = {
+  picture: 16 * 1024 * 1024,
+  pictures: 64,
+  bytes: 32 * 1024 * 1024,
+} as const
+
+/** Whether a file is a picture a Markdown document shows, by its name's extension. */
+export const isPictureFile = (name: string): boolean =>
+  /\.(png|apng|jpe?g|jfif|gif|webp|avif|svg|ico|bmp)$/i.test(name)
+
 /**
  * A 3D model the pane previews: the most it takes, its file and the files beside it it names
  * (a glTF's buffers and textures, an OBJ's materials and theirs) all told, in bytes, which it

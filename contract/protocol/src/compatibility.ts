@@ -73,7 +73,9 @@ export const compatibility: Compatibility = {
   // 27: `projects.sync` adds a repository's `outgoing`: the commits main has that origin lacks and
   // the command that pushes them, for the Files card that offers it. Optional, so a UI reads a
   // runner before it without the card.
-  revision: 27,
+  // 28: `companions.part` with `file` reads the pictures a Markdown file shows, as it does a web
+  // page's files; a runner before it refuses them (NOT_FOUND), so a UI shows their alt text.
+  revision: 28,
   oldestClient: 11,
   oldestRunner: 12,
 }

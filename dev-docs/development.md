@@ -544,6 +544,14 @@ Agents:
   "Rewrite the page's stylesheet" writes `strip.css` again with another ground (a new stamp each
   time), and the pane draws the strip again on it; "Stop the page viewer" sends the open page's
   frame to another page, and the pane says "The page viewer stopped.".
+- **Markdown document:** only in the `showcase` variant, on the selected terminal's bar. The
+  sample is a file in code (`frontend/demo/src/showcase/markdown-samples.ts`), its pictures read by
+  the name the file writes, as the runner reads them: "Show a Markdown file with pictures" is
+  `sheet.md`, three panels side by side under X1, a sun read by an absolute path, and a picture on
+  the web and one not saved, which show their words in a dashed frame; "Show a Markdown file whose
+  pictures load slowly" reads each 0.9 s apart, its words faint till it's in; "Save the sheet's
+  first picture again" writes `X1/load.svg` again with another sky (a new stamp each time), and
+  the pane draws that picture again in place.
 - **3D model:** only in the `showcase` variant, on the selected terminal's bar. The models are
   bytes made in code (`frontend/demo/src/showcase/model.ts`), drawn by the pane's 3D viewer:
   "Show an STL bracket" is an L-bracket as a CAD loop writes it, 60 × 40 × 40 mm; "Show an

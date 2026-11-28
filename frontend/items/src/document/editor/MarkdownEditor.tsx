@@ -1,12 +1,15 @@
 import { createKept, type Kept, type ViewerState } from "@novadeck/viewers"
 import {
+  loadPictures,
   mountMarkdown,
+  samePictures,
   type ClassedRange,
   type MarkdownContent,
   type MarkdownOptions,
+  type Pictures,
 } from "@novadeck/viewers/markdown"
 import { useViewer } from "@novadeck/viewers/react"
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 // What the reader can ask of the editor.
 export type MarkdownEditorHandle = { readonly jumpTo: (at: number) => void }
@@ -20,6 +23,39 @@ const savedEditors = createKept<ViewerState>(12)
 const none: readonly ClassedRange[] = []
 const plain: NonNullable<MarkdownOptions["extensions"]> = []
 const ignore = (): void => {}
+
+// Where a document's pictures come from: `read` gives one by its name (a path from the
+// document's folder, or absolute), undefined where it can't, and each new `loaded`, as the file
+// loaded again, reads them again, as one may have been saved since.
+export type PictureSource = {
+  readonly read: (name: string, signal: AbortSignal) => Promise<Uint8Array<ArrayBuffer> | undefined>
+  readonly loaded: object
+}
+
+// The pictures before the first reading is in: each shows faintly, as one still read.
+const unread: Pictures = new Map()
+
+// The pictures `text` shows, read from `source` as the text and the source change: none to show
+// without a source, and none read yet until the first reading is in. A reading that comes out
+// the same as the one before keeps it, so nothing draws again.
+const usePictures = (text: string, source: PictureSource | undefined): Pictures | undefined => {
+  const [read, setRead] = useState<Pictures>()
+  useEffect(() => {
+    if (!source) return
+    const stop = new AbortController()
+    void loadPictures({
+      text,
+      read: (name) => source.read(name, stop.signal),
+      signal: stop.signal,
+    }).then((pictures) => {
+      if (!pictures || stop.signal.aborted) return
+      setRead((now) => (samePictures(now, pictures) ? now : pictures))
+    })
+    return () => stop.abort()
+  }, [text, source])
+  if (!source) return undefined
+  return read ?? unread
+}
 
 // What a document's editor is given. `text` is the document; the person's edits go out
 // through `onEdit`, and outside changes come in as changes to it. `id` names the document,
@@ -41,6 +77,8 @@ export type MarkdownEditorProps = {
   readOnly?: boolean
   // Where its editor is kept as it closes, by `id`: the plans' store unless given.
   kept?: Kept<ViewerState>
+  // Where the pictures it shows are read from: without it, they read as the text writes them.
+  pictures?: PictureSource | undefined
 }
 
 // A Markdown document, formatted where it's read: edited there, or read-only. It loads
@@ -56,13 +94,18 @@ export const MarkdownEditor = ({
   onClose = ignore,
   readOnly = false,
   kept = savedEditors,
+  pictures: source,
 }: MarkdownEditorProps): React.JSX.Element => {
   // The latest props, for the viewer's callbacks, which outlive a render.
   const latest = useRef({ onEdit, onReady, onClose })
   useLayoutEffect(() => {
     latest.current = { onEdit, onReady, onClose }
   })
-  const content = useMemo((): MarkdownContent => ({ text, ranges }), [text, ranges])
+  const pictures = usePictures(text, source)
+  const content = useMemo(
+    (): MarkdownContent => ({ text, ranges, ...(pictures && { pictures }) }),
+    [text, ranges, pictures],
+  )
   const edited = useCallback(
     (next: string, moved: readonly ClassedRange[]) => latest.current.onEdit(next, moved),
     [],
