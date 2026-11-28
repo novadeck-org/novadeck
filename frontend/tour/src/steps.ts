@@ -324,9 +324,11 @@ export const testStep: TourStep = {
   },
   done: ({ roles }) => roles.tester !== undefined,
   skip: ({ steer, team }) => steer.asking || steer.answered || team.polished > 0,
-  // Quiet, it rings the lead, which opens the playtester once both first versions are in.
-  wait: "nudge",
-  nudges: "lead",
+  // Never while a builder whose first version isn't in is at work. Quiet, it rings that builder,
+  // then the lead, which opens the playtester once both are in.
+  wait: (_, { team }) => (team.working && team.firstIn < team.count ? "patient" : "nudge"),
+  nudges: ({ team, roles }) =>
+    roles.tester === undefined && team.firstIn < team.count ? "mate" : "lead",
 }
 
 // Still act 3, the person's say in what the game becomes: once every first version is in, the

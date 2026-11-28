@@ -866,6 +866,15 @@ describe("The tour's story", () => {
       const waiting = { ...atStep("test"), waitingSince: 0 }
       expect(tick(waiting, world(allIn), patience).nudge).toBe("t1")
     })
+
+    it("waits as long as a builder whose first version isn't in is at work, then rings it", () => {
+      const waiting = { ...atStep("test"), waitingSince: 0 }
+      const oneIn = { team: crew({ asked: true, firstIn: 1, working: true }) }
+      expect(tick(waiting, world(oneIn), 10 * patience).nudge).toBeNull()
+      expect(idAt(tick(waiting, world(oneIn), 10 * patience).run!)).toBe("test")
+      const quietOneIn = { team: crew({ asked: true, firstIn: 1 }) }
+      expect(tick(waiting, world(quietOneIn), patience).nudge).toBe("t2")
+    })
   })
 
   context("at the first versions and the polish", () => {
