@@ -310,7 +310,7 @@ describe("a nudge", () => {
       "With a lead, use ask, tell and done all the same, and send your lead your report and questions too",
       "Approvals of actions are still only the user's",
       "What you put in the Inbox is an extra copy, never the thing itself",
-      "never mentions the Inbox or what you put there",
+      "put it there before your reply, which says it all as fully as it would without Novadeck and never mentions the Inbox",
       "is an ask with the action shape",
       "Never ask for a secret value",
       "report it with done, your own short report",
