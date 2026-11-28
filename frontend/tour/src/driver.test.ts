@@ -866,6 +866,13 @@ describe("The tour's story", () => {
       expect(waiting(allIn, { asking: true, row: "s1", answered: false }).nudge).toBeNull()
     })
 
+    it("takes no question of the lead's before a first version is in for the person's say", () => {
+      const early = world({ team: crew(), steer: { asking: true, row: "s1", answered: false } })
+      expect(coachNow(atStep("steer"), tourSteps, early)).toBeNull()
+      const settled = world({ team: crew(), steer: { asking: false, row: null, answered: true } })
+      expect(idAt(feed(atStep("steer"), settled, 1).run!)).toBe("steer")
+    })
+
     it("goes where the team finished without the question", () => {
       const finished = world({ team: crew({ firstIn: 3, polished: 3 }) })
       expect(idAt(feed(atStep("steer"), finished, 1).run!)).not.toBe("steer")

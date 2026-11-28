@@ -342,10 +342,16 @@ export class Tour {
     // only where they start in it: one it opens elsewhere gets none.
     return this.leads(terminalId, cwd)
       ? {
+          // Its teammates start in the folder, where the tour's rules hold: one asked for
+          // elsewhere (a worktree of its own, say) would be the person's own Pi, not Nova.
           refuseAgent: (agent, at) =>
-            agent !== tourAgent && this.inTour(at)
-              ? 'The tour runs Nova only: open your teammates with agent "pi".'
-              : undefined,
+            agent === tourAgent
+              ? this.inTour(at)
+                ? undefined
+                : "Open your teammates in the tour's folder, where you started: leave out cwd."
+              : this.inTour(at)
+                ? 'The tour runs Nova only: open your teammates with agent "pi".'
+                : undefined,
           flags: (agent, at) => (agent === tourAgent && this.inTour(at) ? tourWrites : []),
           program: (agent, at) =>
             agent === tourAgent && this.inTour(at) ? novaProgram : undefined,

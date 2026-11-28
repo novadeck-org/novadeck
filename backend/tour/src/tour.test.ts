@@ -562,7 +562,9 @@ describe("the brief's facts", () => {
     const home = await scratchHome(resources)
     const { tour, brief } = tourIn(home)
     await tour.prepare()
-    expect(opened(brief())?.with).toBe('agent "pi", model "nova/gpt-6-luna", effort "medium"')
+    expect(opened(brief())?.with).toBe(
+      'agent "pi", model "nova/gpt-6-luna", effort "medium" and no `cwd`',
+    )
   })
 
   it("pitches games on the run's sparks, three different ones each time", () => {
@@ -936,6 +938,16 @@ describe("what an agent's open_agent is subject to in the tour", () => {
     expect(policy.refuseAgent?.("opencode", tourFolder(home))).toBeDefined()
     expect(policy.refuseAgent?.("pi", tourFolder(home))).toBeUndefined()
     expect(policy.refuseAgent?.("claude", "/h/code")).toBeUndefined()
+  })
+
+  it("refuses a teammate outside the tour's folder, as in a worktree of the lead's own", async ({
+    resources,
+  }) => {
+    const { tour, brief } = await readied(resources)
+    brief()
+    expect(tour.openPolicy("lead").refuseAgent?.("pi", "/h/worktrees/plan/tour")).toBe(
+      "Open your teammates in the tour's folder, where you started: leave out cwd.",
+    )
   })
 
   it("pins a teammate on the run's model and effort whatever the lead names, in the tour's folder only", async ({

@@ -290,12 +290,13 @@ ${sparks.map((spark) => `   - ${spark}`).join("\n")}
    in the same turn:`
     : ""
 }
-4. Write ${planFile} in your folder, under 50 lines: the game in three lines; controls; how to win
+4. Write ${planFile} in the folder you started in, not in a worktree: your teammates read it
+   there. Under 50 lines: the game in three lines; controls; how to win
    or lose, beatable in about two minutes; the kit look and camera; sounds and music. Then the
    three parts, each with its owner, branch, files and the functions it exports and calls, so
    they fit. Parts:
 ${parts.map((part) => `   - ${part.role} (branch "${part.branch}", ${part.owns}): ${part.does}.`).join("\n")}
-5. Call \`open_agent\` three times, with ${openArguments(mate)}, one per part, and as
+5. Call \`open_agent\` three times, with ${openArguments(mate)} and no \`cwd\`, one per part, and as
    \`message\` this text with [[role]], [[branch]] and [[part]] (two lines from PLAN.md) filled in:
 
 ${indent(mateTask(lead, serving?.url))}

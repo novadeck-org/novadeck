@@ -297,15 +297,16 @@ const answeredOf = (
     ({ inbox: kind, to }) => kind === "answer" && to.kind === "agent" && from.has(to.terminalId),
   ) || questionsOf(inbox, from).some((entry) => entry.settled && byThePerson.has(entry.settled.how))
 
-// The lead's second question, where the game goes next: the person answered or dismissed its
-// entry, or the lead has had a second answer in its messages (the Inbox may have let the entry
-// go by then).
+// The lead's latest question after its sheet, where the game goes next: the person answered or
+// dismissed its entry, or the lead has had an answer in its messages for each of its questions
+// (the Inbox may have let the entry go by then).
 const steerOf = (
   messages: MessagesState | undefined,
   inbox: InboxState | undefined,
   leads: ReadonlySet<string>,
 ): TourSignals["steer"] => {
-  const entry = questionsOf(inbox, leads).toSorted((a, b) => a.at - b.at)[1]
+  const questions = questionsOf(inbox, leads).toSorted((a, b) => a.at - b.at)
+  const entry = questions.length > 1 ? questions.at(-1) : undefined
   const answers = everyMessage(messages).filter(
     ({ inbox: kind, to }) => kind === "answer" && to.kind === "agent" && leads.has(to.terminalId),
   ).length
@@ -313,7 +314,9 @@ const steerOf = (
   return {
     asking,
     row: asking ? entry.id : null,
-    answered: (entry?.settled !== undefined && byThePerson.has(entry.settled.how)) || answers >= 2,
+    answered:
+      (entry?.settled !== undefined && byThePerson.has(entry.settled.how)) ||
+      (answers >= 2 && answers >= questions.length),
   }
 }
 

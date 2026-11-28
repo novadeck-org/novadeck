@@ -335,14 +335,16 @@ export const steerStep: TourStep = {
   id: "steer",
   act: 3,
   show: [],
-  ready: ({ steer }) => steer.asking || steer.answered,
+  // Only once a first version is in: a question of the lead's before that (a trouble of its own)
+  // is none of the person's say.
+  ready: ({ steer, team }) => team.firstIn > 0 && (steer.asking || steer.answered),
   coach: {
     click: ["answers", "asking-row", "inbox-button"],
     line: "It plays. Now say what it becomes.",
     note: "Open your Inbox: pick where it goes, or write your own.",
     overWindows: true,
   },
-  done: ({ steer }) => steer.answered,
+  done: ({ steer, team }) => team.firstIn > 0 && steer.answered,
   skip: ({ team }) => team.count > 0 && team.polished >= team.count,
   // The lead asks once every first version is in: it is rung only then, if it hasn't.
   wait: (_, { steer, team }) => (steer.asking || team.firstIn < team.count ? "patient" : "nudge"),
