@@ -802,6 +802,7 @@ export const Preferences = ({
   const hasAgentsTab =
     hasAgents ||
     hibernation !== undefined ||
+    awake ||
     worktrees !== undefined ||
     keepMain !== undefined ||
     showForges ||
@@ -827,18 +828,6 @@ export const Preferences = ({
   // that page, badged; the others' page shows what they turn on (the mode picker, Murmur), and
   // the Experimental page lists them all.
   const experimentalToggles: readonly ExperimentalToggle[] = [
-    {
-      id: "agent-avatars",
-      icon: PawPrint,
-      page: "appearance",
-      onPage: true,
-      label: "Agent avatars",
-      description:
-        "Each terminal's critter from Messages shows in its tab and window header. Zoom out on Canvas and it grows, so you can still tell windows apart.",
-      checked: value.agentAvatars,
-      onToggle: (agentAvatars: boolean) => onChange({ ...value, agentAvatars }),
-      disabled: false,
-    },
     {
       id: "agent-modes",
       icon: Network,
@@ -882,20 +871,6 @@ export const Preferences = ({
       retry: () => nova?.onChange(true),
     },
     {
-      id: "keep-awake",
-      icon: Coffee,
-      page: "agents",
-      onPage: false,
-      label: "Keep awake",
-      description:
-        "Adds a Keep awake switch to the Agents page. It keeps this computer from going to sleep on its own while an agent works.",
-      checked: value.keepAwakeOffered,
-      onToggle: (keepAwakeOffered: boolean) => onChange({ ...value, keepAwakeOffered }),
-      disabled: false,
-      // Only where the app can: a browser has no say in the computer's sleep.
-      hidden: !awake,
-    },
-    {
       id: "murmur",
       icon: Tag,
       page: "addons",
@@ -931,10 +906,8 @@ export const Preferences = ({
   const { soundChoice } = value
   // The shipping gate goes with the worktrees and pull requests it guards.
   const gitToggles = pageToggles("agents", ["shipping-gate"])
-  // Keep awake is an Experimental feature: its switch on the Agents page shows only while its
-  // Experimental row is on, and only where the app can keep the computer awake.
-  const showKeepAwake = awake && hasExperimental && value.keepAwakeOffered
-  const agentsRunning = hibernation !== undefined || showAgentMode || showKeepAwake
+  // Keep awake stands only where the app can keep the computer awake: a browser has no say in it.
+  const agentsRunning = hibernation !== undefined || showAgentMode || awake
   const agentsGit =
     worktrees !== undefined || keepMain !== undefined || showForges || gitToggles.length > 0
   const pageTitle = pageLabel(shown) ?? ""
@@ -1108,7 +1081,7 @@ export const Preferences = ({
                       badge={<ExperimentalBadge />}
                     />
                   )}
-                  {(hibernation || showKeepAwake) && (
+                  {(hibernation || awake) && (
                     <div className={settingsStackClasses}>
                       {hibernation && (
                         // A switch, and the wait beside it while it's on.
@@ -1150,25 +1123,15 @@ export const Preferences = ({
                           </span>
                         </div>
                       )}
-                      {showKeepAwake && (
+                      {awake && (
                         <div className={`preference-row ${settingRowClasses}`}>
-                          <span className="flex min-w-0 items-center gap-3">
-                            <SettingTile icon={Coffee} />
-                            <span className="flex min-w-0 flex-col gap-1">
-                              <span className="flex flex-wrap items-center gap-2">
-                                <span id="awake-label" className="settings-label">
-                                  Keep awake while agents work
-                                </span>
-                                <ExperimentalBadge />
-                              </span>
-                              <span id="awake-description" className={descriptionClasses}>
-                                Agents' long tasks finish while you're away: this computer doesn't
-                                go to sleep on its own while an agent works, which uses more
-                                battery. The screen still turns off and locks, and closing a
-                                laptop's lid still puts it to sleep. On Linux, it works on GNOME.
-                              </span>
-                            </span>
-                          </span>
+                          <SettingText
+                            id="awake-label"
+                            icon={Coffee}
+                            label="Keep awake while agents work"
+                            description="Agents' long tasks finish while you're away: this computer doesn't go to sleep on its own while an agent works, which uses more battery. The screen still turns off and locks, and closing a laptop's lid still puts it to sleep. On Linux, it works on GNOME."
+                            descriptionId="awake-description"
+                          />
                           <Switch
                             checked={value.keepAwake}
                             onChange={(keepAwake) => onChange({ ...value, keepAwake })}
@@ -1404,6 +1367,23 @@ export const Preferences = ({
                     </div>
                   </fieldset>
                 )}
+                <div className={`mt-2.5 ${settingsStackClasses}`}>
+                  <div className={`preference-row ${settingRowClasses}`}>
+                    <SettingText
+                      id="agent-avatars-label"
+                      icon={PawPrint}
+                      label="Agent avatars"
+                      description="Each terminal's critter from Messages shows in its tab and window header, in place of its program's icon."
+                      descriptionId="agent-avatars-description"
+                    />
+                    <Switch
+                      checked={value.agentAvatars}
+                      onChange={(agentAvatars) => onChange({ ...value, agentAvatars })}
+                      labelledBy="agent-avatars-label"
+                      describedBy="agent-avatars-description"
+                    />
+                  </div>
+                </div>
                 {pageToggles("appearance").length > 0 && (
                   <div className="mt-2.5">
                     <ExperimentalRows toggles={pageToggles("appearance")} />

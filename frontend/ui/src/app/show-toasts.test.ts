@@ -42,7 +42,6 @@ const setup = () => {
         screenReader: "auto",
         chatView: false,
         agentAvatars: false,
-        keepAwakeOffered: false,
         keepAwake: true,
         appScale: 100,
       },

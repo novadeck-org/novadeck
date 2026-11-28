@@ -54,7 +54,6 @@ export const preferencesFrom = (
     screenReader: "auto",
     chatView: false,
     agentAvatars: false,
-    keepAwakeOffered: false,
     keepAwake: true,
     appScale: 100,
   }
@@ -83,10 +82,6 @@ export const preferencesFrom = (
     chatView: typeof saved?.chatView === "boolean" ? saved.chatView : defaults.chatView,
     agentAvatars:
       typeof saved?.agentAvatars === "boolean" ? saved.agentAvatars : defaults.agentAvatars,
-    keepAwakeOffered:
-      typeof saved?.keepAwakeOffered === "boolean"
-        ? saved.keepAwakeOffered
-        : defaults.keepAwakeOffered,
     keepAwake: typeof saved?.keepAwake === "boolean" ? saved.keepAwake : defaults.keepAwake,
     // A saved scale the app doesn't offer is the normal one.
     appScale: appScales.find((scale) => scale === saved?.appScale) ?? defaults.appScale,

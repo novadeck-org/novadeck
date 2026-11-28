@@ -280,7 +280,7 @@ export const WorkspaceTerminal = memo(
     const onInputFocused = useCallback(() => setKeyboardFocus(null), [setKeyboardFocus])
     const { bar, items, fresh } = useTerminalBar(terminalId)
     const { icon: Icon } = terminalProfile(terminal)
-    // Agent avatars (experimental): the handle's critter in the program's place.
+    // Agent avatars: the handle's critter in the program's place.
     const avatar = useUiState(agentAvatarsOn) ? terminal.handle : undefined
     const processWindow = presentedProgram(terminal)
     const mic = useMicButton(terminal, terminalKey)

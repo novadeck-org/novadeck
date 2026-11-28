@@ -269,14 +269,14 @@ describe("the Experimental switch in Preferences", () => {
     await expect.element(experimental()).toHaveAttribute("aria-checked", "false")
   })
 
-  it("shows the Experimental tab, with agent avatars, while it is on", async () => {
+  it("shows the Experimental tab, with the shipping gate, while it is on", async () => {
     await openWorkspace("/?update=ready")
     await openExperimental()
     expect(experimentalTab().query()).toBeNull()
     await experimental().click()
     await experimentalTab().click()
     await expect
-      .element(preferencesDialog().getByRole("switch", { name: "Agent avatars" }))
+      .element(preferencesDialog().getByRole("switch", { name: "Shipping gate" }))
       .toBeVisible()
     await preferencesDialog().getByRole("tab", { name: "About" }).click()
     await experimental().click()

@@ -61,7 +61,6 @@ const initial = (): UiState =>
       screenReader: "auto",
       chatView: false,
       agentAvatars: false,
-      keepAwakeOffered: false,
       keepAwake: true,
       appScale: 100,
     },
@@ -442,10 +441,6 @@ describe("the IS_EXPERIMENTAL flag", () => {
 
   it("turns on and off, and leaves the state as it was when it doesn't change", () => {
     const ui = createUiStore(initial())
-    // Set at all, even to what the store starts with, it is known.
-    expect(ui.getSnapshot().experimentalKnown).toBe(false)
-    setFeatureFlag(ui, "IS_EXPERIMENTAL", false)
-    expect(ui.getSnapshot().experimentalKnown).toBe(true)
     const before = ui.getSnapshot()
     setFeatureFlag(ui, "IS_EXPERIMENTAL", false)
     expect(ui.getSnapshot()).toBe(before)
@@ -469,12 +464,10 @@ describe("the IS_EXPERIMENTAL flag", () => {
     expect(chatViewOn({ preferences })).toBe(false)
   })
 
-  it("holds agent avatars back while it is off", () => {
+  it("shows agent avatars as their preference says, whatever Experimental says", () => {
     const { preferences } = initial()
-    const on = { ...preferences, agentAvatars: true }
-    expect(agentAvatarsOn({ preferences: on, flags: { IS_EXPERIMENTAL: false } })).toBe(false)
-    expect(agentAvatarsOn({ preferences: on, flags: { IS_EXPERIMENTAL: true } })).toBe(true)
-    expect(agentAvatarsOn({ preferences, flags: { IS_EXPERIMENTAL: true } })).toBe(false)
+    expect(agentAvatarsOn({ preferences: { ...preferences, agentAvatars: true } })).toBe(true)
+    expect(agentAvatarsOn({ preferences })).toBe(false)
   })
 })
 

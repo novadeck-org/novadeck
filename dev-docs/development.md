@@ -1585,9 +1585,8 @@ browser's own zoom does it; the previews demo scales by CSS `zoom` instead.
 
 ### Keeping the computer awake
 
-Preferences > Experimental > Keep awake adds Agents > Running > "Keep awake while agents work"
-(`keepAwakeOffered` and `keepAwake` in the preferences, this device's own; the switch is on by
-default). While both are on and IS_EXPERIMENTAL is, the desktop app keeps the computer from
+Preferences > Agents > Running > "Keep awake while agents work" (`keepAwake` in the
+preferences, this device's own; on by default) has the desktop app keep the computer from
 sleeping on its own as long as an agent is at work. The runner decides what counts
 (`agentAtWork` in `backend/runner/src/terminals/working.ts`: a turn not held on the person's
 answer, subagents running on after a turn, or jobs or a wake-up the agent waits on) and tells

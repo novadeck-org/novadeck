@@ -107,7 +107,7 @@ export const TerminalTab = ({
   terminal: Tile
   // What it presents as: its program, or what the window shows.
   icon: LucideIcon
-  // The critter that stands in the icon's place (Agent avatars, experimental): its handle,
+  // The critter that stands in the icon's place (Agent avatars): its handle,
   // and whether its agent works, rests or has gone, as Messages draws it.
   avatar?: { readonly handle: string; readonly live: AvatarLive } | undefined
   index: number

@@ -2,17 +2,15 @@ import { clickBackground, settled } from "../support/canvas"
 import { chooseView, openWorkspace, press, terminal, terminalTab } from "../support/workspace"
 import { context, describe, expect, it } from "../test"
 
-// Agent avatars, an experimental feature: each terminal's critter, the avatar Messages
-// draws, in its program's place in its tab and window header, growing past the window's
-// corner on a zoomed-out Canvas.
+// Agent avatars: each terminal's critter, the avatar Messages draws, in its program's place in
+// its tab and window header, Canvas's included.
 
 const name = "Checkout implementation"
 
-/** Opens the agents demo with Agent avatars switched on, in an app that follows experimental
- * builds unless `experimental` is false. */
-const openWithAvatars = async ({ experimental = true } = {}): Promise<void> => {
+/** Opens the agents demo, at `address`, with Agent avatars switched on. */
+const openWithAvatars = async (address = "/?demo=agents"): Promise<void> => {
   localStorage.setItem("novadeck.preferences", JSON.stringify({ agentAvatars: true }))
-  await openWorkspace(`/?demo=agents${experimental ? "&channel=experimental" : ""}`)
+  await openWorkspace(address)
   await expect.element(terminalTab(name)).toBeVisible()
 }
 
@@ -40,7 +38,7 @@ const zoomPast = async (key: "+" | "-", target: number): Promise<void> => {
 }
 
 describe("agent avatars", () => {
-  context("when switched on in an app that follows experimental builds", () => {
+  context("when switched on", () => {
     it("puts the terminal's critter in its tab and window header", async () => {
       await openWithAvatars()
 
@@ -56,9 +54,18 @@ describe("agent avatars", () => {
     })
   })
 
-  context("when switched on but the app doesn't follow experimental builds", () => {
+  context("in an app that follows experimental builds", () => {
+    it("shows them all the same", async () => {
+      await openWithAvatars("/?demo=agents&channel=experimental")
+
+      await expect.poll(() => avatarIn(terminalTab(name).element())).not.toBeNull()
+    })
+  })
+
+  context("when switched off", () => {
     it("keeps the program's icon", async () => {
-      await openWithAvatars({ experimental: false })
+      await openWorkspace("/?demo=agents")
+      await expect.element(terminalTab(name)).toBeVisible()
 
       expect(avatarIn(terminalTab(name).element())).toBeNull()
       expect(avatarIn(terminal(name).element(), ".terminal-switch .message-av")).toBeNull()

@@ -472,57 +472,55 @@ describe("the Murmur row", () => {
 })
 
 describe("Keep awake", () => {
-  it("has no Experimental row where the app can't keep the computer awake, as in a browser", async () => {
-    await show({ tab: "experimental", experimental: experimental(true) })
-    expect(document.getElementById("keep-awake-label")).toBeNull()
-  })
-
-  it("is offered in the Experimental tab, and turning it on adds its switch to the Agents page", async () => {
-    const changes: boolean[] = []
-    await show({
-      tab: "experimental",
-      experimental: experimental(true),
-      awake: true,
-      onChange: (next) => changes.push(next.keepAwakeOffered),
-    })
-    expect(document.getElementById("keep-awake-label")?.textContent).toBe("Keep awake")
-    expect(document.getElementById("keep-awake-description")?.textContent).toContain("Agents page")
-    document
-      .querySelector<HTMLElement>('[role="switch"][aria-labelledby="keep-awake-label"]')
-      ?.click()
-    expect(changes).toEqual([true])
-  })
-
-  it("shows its switch on the Agents page, on by default and badged, only while the Experimental row is on", async () => {
-    const changes: boolean[] = []
-    await show({
-      tab: "agents",
-      experimental: experimental(true),
-      awake: true,
-      value: { ...readPreferences(), keepAwakeOffered: true },
-      onChange: (next) => changes.push(next.keepAwake),
-    })
-    const general = document.querySelector<HTMLElement>(
-      '[role="switch"][aria-labelledby="awake-label"]',
-    )
-    expect(document.getElementById("awake-label")?.textContent).toBe("Keep awake while agents work")
-    expect(general?.getAttribute("aria-checked")).toBe("true")
-    expect(general?.closest(".preference-row")?.textContent).toContain("Experimental")
-    general?.click()
-    expect(changes).toEqual([false])
-  })
-
-  it("has no switch on the Agents page while the Experimental row is off, or Experimental itself is", async () => {
-    await show({ tab: "agents", experimental: experimental(true), awake: true })
+  it("has no switch where the app can't keep the computer awake, as in a browser", async () => {
+    await show({ tab: "agents", experimental: experimental(true) })
     expect(document.getElementById("awake-label")).toBeNull()
-    for (const page of mounted.splice(0)) page.unmount()
+  })
+
+  it("shows its switch on the Agents page, on by default and unbadged, with Experimental off", async () => {
+    const changes: boolean[] = []
     await show({
       tab: "agents",
       experimental: experimental(false),
       awake: true,
-      value: { ...readPreferences(), keepAwakeOffered: true },
+      onChange: (next) => changes.push(next.keepAwake),
     })
-    expect(document.getElementById("awake-label")).toBeNull()
+    const awake = document.querySelector<HTMLElement>(
+      '[role="switch"][aria-labelledby="awake-label"]',
+    )
+    expect(document.getElementById("awake-label")?.textContent).toBe("Keep awake while agents work")
+    expect(awake?.getAttribute("aria-checked")).toBe("true")
+    expect(awake?.closest(".preference-row")?.textContent).not.toContain("Experimental")
+    awake?.click()
+    expect(changes).toEqual([false])
+  })
+
+  it("has no row on the Experimental page", async () => {
+    await show({ tab: "experimental", experimental: experimental(true), awake: true })
+    expect(document.getElementById("keep-awake-label")).toBeNull()
+  })
+})
+
+describe("Agent avatars", () => {
+  it("stands on the Appearance page, off by default and unbadged, with Experimental off", async () => {
+    const changes: boolean[] = []
+    await show({
+      tab: "appearance",
+      experimental: experimental(false),
+      onChange: (next) => changes.push(next.agentAvatars),
+    })
+    const avatars = document.querySelector<HTMLElement>(
+      '[role="switch"][aria-labelledby="agent-avatars-label"]',
+    )
+    expect(avatars?.getAttribute("aria-checked")).toBe("false")
+    expect(avatars?.closest(".preference-row")?.textContent).not.toContain("Experimental")
+    avatars?.click()
+    expect(changes).toEqual([true])
+  })
+
+  it("has no row on the Experimental page", async () => {
+    await show({ tab: "experimental", experimental: experimental(true) })
+    expect(document.getElementById("index-agent-avatars-label")).toBeNull()
   })
 })
 
@@ -714,15 +712,20 @@ describe("the Experimental tab", () => {
     expect(tabs()).not.toContain("Experimental")
   })
 
-  it("shows, last, while the switch is on, with agent avatars but not the chat view", async () => {
-    await show({ tab: "experimental", chat: true, experimental: experimental(true) })
+  it("shows, last, while the switch is on, with the shipping gate but not the chat view", async () => {
+    await show({
+      tab: "experimental",
+      chat: true,
+      experimental: experimental(true),
+      shippingGate: { enabled: false, onChange: () => {} },
+    })
 
     expect(tabs().at(-1)).toBe("Experimental")
     expect(selected()).toBe("Experimental")
     const panel = document.querySelector('[role="tabpanel"][aria-labelledby$="experimental"]')
     expect(panel?.querySelector('input[name="agent-presentation"]')).toBeNull()
     expect(
-      panel?.querySelector('[role="switch"][aria-labelledby$="agent-avatars-label"]'),
+      panel?.querySelector('[role="switch"][aria-labelledby$="shipping-gate-label"]'),
     ).not.toBeNull()
   })
 
@@ -1206,10 +1209,14 @@ describe("an Experimental feature, while Experimental is on", () => {
     document.querySelector(`[role="tabpanel"][aria-labelledby$="${page}"]`)
 
   it("stands on its own page, marked Experimental", async () => {
-    await show({ tab: "appearance", experimental: experimental(true) })
+    await show({
+      tab: "agents",
+      experimental: experimental(true),
+      shippingGate: { enabled: false, onChange: () => {} },
+    })
 
-    const row = panel("appearance")
-      ?.querySelector('[role="switch"][aria-labelledby="agent-avatars-label"]')
+    const row = panel("agents")
+      ?.querySelector('[role="switch"][aria-labelledby="shipping-gate-label"]')
       ?.closest(".settings-row")
     expect(row?.querySelector(".settings-badge")?.textContent).toBe("Experimental")
   })
@@ -1219,17 +1226,18 @@ describe("an Experimental feature, while Experimental is on", () => {
     await show({
       tab: "experimental",
       experimental: experimental(true),
+      shippingGate: { enabled: false, onChange: () => {} },
       onTabChange: (tab) => opened.push(tab),
     })
 
     const row = panel("experimental")
-      ?.querySelector('[role="switch"][aria-labelledby="index-agent-avatars-label"]')
+      ?.querySelector('[role="switch"][aria-labelledby="index-shipping-gate-label"]')
       ?.closest(".settings-row")
     const goTo = [...(row?.querySelectorAll("button") ?? [])].find(
-      (button) => button.textContent === "On Appearance",
+      (button) => button.textContent === "On Agents",
     )
     goTo?.click()
-    expect(opened).toEqual(["appearance"])
+    expect(opened).toEqual(["agents"])
   })
 
   it("leaves focus on the switch on the page it opens", async () => {
@@ -1237,6 +1245,7 @@ describe("an Experimental feature, while Experimental is on", () => {
       open: true,
       tab,
       experimental: experimental(true),
+      shippingGate: { enabled: false, onChange: () => {} },
       value: readPreferences(),
       onChange: () => {},
       onClose: () => {},
@@ -1246,13 +1255,16 @@ describe("an Experimental feature, while Experimental is on", () => {
     const page = render(createElement(Preferences, props("experimental")))
     mounted.push(page)
     await nextFrame()
-    const goTo = [...document.querySelectorAll<HTMLElement>("button")].find(
-      (button) => button.textContent === "On Appearance",
+    const row = document
+      .querySelector('[role="switch"][aria-labelledby="index-shipping-gate-label"]')
+      ?.closest(".settings-row")
+    const goTo = [...(row?.querySelectorAll<HTMLElement>("button") ?? [])].find(
+      (button) => button.textContent === "On Agents",
     )
     await act(async () => goTo?.click())
     await nextFrame()
 
-    expect(document.activeElement?.getAttribute("aria-labelledby")).toBe("agent-avatars-label")
+    expect(document.activeElement?.getAttribute("aria-labelledby")).toBe("shipping-gate-label")
   })
 
   it("offers no way to a page Preferences doesn't show", async () => {
@@ -1269,8 +1281,12 @@ describe("an Experimental feature, while Experimental is on", () => {
   })
 
   it("is on no page while Experimental is off", async () => {
-    await show({ tab: "appearance", experimental: experimental(false) })
+    await show({
+      tab: "agents",
+      experimental: experimental(false),
+      shippingGate: { enabled: false, onChange: () => {} },
+    })
 
-    expect(document.querySelector('[aria-labelledby$="agent-avatars-label"]')).toBeNull()
+    expect(document.querySelector('[aria-labelledby$="shipping-gate-label"]')).toBeNull()
   })
 })
