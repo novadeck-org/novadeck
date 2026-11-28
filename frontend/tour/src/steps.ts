@@ -480,7 +480,7 @@ export const tourSteps: readonly TourStep[] = played.page
 export const stepsOf = (page: boolean): readonly TourStep[] => played[page ? "page" : "noPage"]
 
 // The closing card's line, the last thing the tour says.
-export const closingLine = "It's yours now. Don't break it."
+export const closingLine = "It's yours now, choomie. Don't break it."
 
 // What the tour says while the lead's agent holds at a screen of its own, whatever the step:
 // the person answers it in the agent's terminal, and the tour waits as long as that takes.

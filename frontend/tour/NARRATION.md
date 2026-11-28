@@ -57,7 +57,7 @@ the box (what to press, and where) stays text.
 - [x] `play`: `[proud] A whole team, one game. [warm] Go play.`
 - [x] `play-model.cue`: `[excited, hiding it] Your model's done. Go open it.`
 - [x] `play-model`: `[proud] A whole team, one model. [warm] Yours.`
-- [x] `closing`: `[warm] It's yours now. [teasing] Don't break it.` ★
+- [x] `closing`: `[warm] It's yours now, choomie. [teasing] Don't break it.` ★
 
 A line marked `[ ]` has no take yet and shows as text until one is recorded. Once a take is in
 `src/voice/`, tick the box and take its key out of `awaiting` in `src/voice.test.ts`.
@@ -92,6 +92,7 @@ Recorded for beats the tour no longer plays, removed from `src/voice/` with the 
 - `talk`, as it was: `[smug] Agent to agent. [pointed] Not through me.`
 - `finish`, as it was: `[relaxed] They're finishing it. [smug] Relax.`
 - `question`, as it was: `[flat] A teammate has a question. [mock offended] Huh? For you, not me.` (rewritten with the owner, 11-28: she never grants the person's yes, never sounds surprised that Novadeck works, never guesses their mood, and adds no aside that says nothing)
+- `closing`, as it was: `[warm] It's yours now. [teasing] Don't break it.` (the owner's one cyberpunk word, 11-28)
 - `polish`, as it was: `[smug] Polishing now. [proud] See it change again.` (the team now builds
   the person's direction, not a polish of its own)
 - `play`, as it was: `[proud] Three agents, one game. [warm] Go play.` (the team is four now)

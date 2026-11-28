@@ -47,9 +47,9 @@ describe("Nyx's voice-over", () => {
 
   it("never starts a take stopped in the same tick, as StrictMode's second effect does", async () => {
     const { voice, played } = rig()
-    voice.say("It's yours now. Don't break it.")
+    voice.say("It's yours now, choomie. Don't break it.")
     voice.stop()
-    voice.say("It's yours now. Don't break it.")
+    voice.say("It's yours now, choomie. Don't break it.")
     await Promise.resolve()
     expect(played.map(({ paused }) => paused)).toEqual([true, false])
     voice.set(false)

@@ -57,10 +57,12 @@ she says. The script, with how each line is said, is `frontend/tour/NARRATION.md
 - **She doesn't decide, doubt or guess.** The person's yes is theirs: she never grants it
   ("Fine. Say yes." was cut). She never sounds surprised that Novadeck works as it should
   ("Without asking me?" was cut), and never assumes how the person feels ("Relax." was cut).
+- **One cyberpunk word, once.** The closing card calls the person "choomie": the tour's only
+  slang, the owner's pick. It goes in an aside, never in the fact, and nowhere else in the app.
 - **An aside earns its place.** It adds something the fact didn't say, or it goes: "Agent to
   agent. Not through me." says the same thing twice.
 - **Fact first, still.** Every line says what's in front of you, then her aside. One joke a
-  line at most, and the plain rules above hold: no slang, no idioms, no hype words.
+  line at most, and the plain rules above hold: no slang (bar that one word), no idioms, no hype words.
 - **Written to be heard.** Each line makes sense said aloud with nothing else: no "the eye" or
   other things only the screen shows. What to press goes in the note under the box, which
   stays text and isn't spoken.

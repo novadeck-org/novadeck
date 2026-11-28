@@ -294,7 +294,7 @@ const playToClosing = async (address?: string): Promise<void> => {
   await expect.element(coach()).not.toBeInTheDocument()
   await expect
     .poll(() => closing().query()?.textContent ?? "")
-    .toContain("It's yours now. Don't break it.")
+    .toContain("It's yours now, choomie. Don't break it.")
 }
 
 describe("The tour's story", () => {
