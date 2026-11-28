@@ -266,6 +266,20 @@ once (`terminals/teams.ts`):
   caller's old lead are told, and the new lead is told each member's name; what the old leads sent the
   caller, `to` and the members that hadn't arrived is gone, as when the person releases them.
 
+Three notices and one answer tell agents how work stands (`terminals/team-notices.ts`,
+`terminals/context-notice.ts`):
+
+- **A member's done.** In every mode, when an agent with a lead calls `done`, its lead is told in a
+  `Team` notice, once the report is saved: `@fox · title reported its task done: "subject".`
+  It is a fact, with no action; an agent with no lead tells no one.
+- **A member ends itself.** In a swarm, a member's `done` answer also tells it to close its own
+  terminal once its lead has its report, giving a worktree whose work isn't merged to its lead first.
+  A `send` just before that close still reaches the lead: a message from a closed terminal stays
+  queued and arrives marked as from one (see "Message states"), which `messaging.test.ts` checks.
+- **How full the context is.** In every mode, once a bound agent's context reaches 70% of a known
+  capacity, a `Context` notice says `Your context is 72% full.`, once; it is told again only after the
+  context fell below 50% (`Nudges.contextTold`).
+
 The rules that keep this safe:
 
 - **Only Novadeck's markings give authority.** A delivery marks a lead's message with
@@ -2395,6 +2409,7 @@ under `Show`) instead of adding a kind.
 | `Messages`      | A message held long (`messaging/holds.ts`); the hook's lines on a doorbell or a reply line whose messages wait or came already (`messaging/hook-answers.ts`); the heading of a delivery's rules.            |
 | `Terminals`     | The outcome of a request to close a terminal (`terminals/closes.ts`) or to run a command in a new one (`terminals/runs.ts`).                                                                                |
 | `Team`          | Who leads whom and who sees whom: a lead beginning or ending (`terminals/leads.ts`); a team joined, left or handed over (`terminals/teams.ts`); a terminal moved to another session (`terminals/moves.ts`). |
+| `Context`       | An agent's context filling (`terminals/context-notice.ts`).                                                                                                                                                 |
 | `Inbox answers` | The heading of the delivery rules for the person's Inbox responses.                                                                                                                                         |
 | `Notices`       | The heading of the delivery rules for Novadeck's own notices.                                                                                                                                               |
 

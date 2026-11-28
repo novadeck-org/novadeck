@@ -9,11 +9,11 @@ import { freshNonce } from "@novadeck/tui-input"
 import { agents, harnesses } from "../harnesses/registry.js"
 import type { Feedback } from "../messaging/feedback.js"
 import type { Inbox } from "../messaging/inbox.js"
-import { agentLabel, agentLabelOf } from "../messaging/messages.js"
+import { agentLabel, agentLabelOf, cleanInboxText } from "../messaging/messages.js"
 import type { AgentsAnswer, SendAnswer, TeamAnswer } from "../messaging/sending.js"
 import { openCallMs, unansweredCalls, type Call } from "../shell/reports.js"
 import type { Shipping } from "../shipping/service.js"
-import { list } from "../text.js"
+import { list, shorten } from "../text.js"
 import { WorktreeCalls, type WorktreeCallsHost } from "../worktrees/calls.js"
 import { closeWay, type ApprovalOutcome } from "./approvals.js"
 import { callerOf } from "./callers.js"
@@ -58,6 +58,7 @@ import { folderFor, launchFor, resumeRefusal, transcriptFor, type Claims } from 
 import { nobodyToRun, runNotice, waitingToRun } from "./runs.js"
 import { shellBusy } from "./sampling.js"
 import type { Sleeper, Sleepers } from "./sleepers.js"
+import { memberDone } from "./team-notices.js"
 import { Teams } from "./teams.js"
 import { cleanSummary, described, summaryRefusal, titleRefusal } from "./titles.js"
 
@@ -880,10 +881,10 @@ export class Calls {
         return this.worktrees.give(call)
       case "ask":
       case "tell":
-      case "done": {
         if (!callerOf(this.host.records(), call)) return Promise.resolve(unansweredCalls[call.type])
         return Promise.resolve(this.host.inbox().call(call.terminalId, call.type, call.request))
-      }
+      case "done":
+        return Promise.resolve(this.done(call))
       case "feedback":
         if (!callerOf(this.host.records(), call)) return Promise.resolve(unansweredCalls.feedback)
         return Promise.resolve(this.host.feedback().call(call.terminalId, call.request))
@@ -898,6 +899,33 @@ export class Calls {
       case "models":
         return this.listModels(call)
     }
+  }
+
+  /**
+   * A report that the caller's task is finished, saved in the Inbox. A caller with a lead
+   * has the lead told, in every mode, once it is saved; in a swarm the answer also says the
+   * member ends itself (`ends`).
+   */
+  private done(call: Call): unknown {
+    const caller = callerOf(this.host.records(), call)
+    if (!caller) return unansweredCalls.done
+    const answer = this.host.inbox().call(call.terminalId, "done", call.request)
+    if (!answer.ok) return answer
+    const lead = this.host.messaging().leadOf(call.terminalId)
+    if (lead === undefined) return answer
+    const { subject } = call.request
+    this.host
+      .messaging()
+      .notice(
+        lead.terminalId,
+        memberDone(
+          caller.summary.handle,
+          caller.summary.title,
+          typeof subject === "string" ? shorten(cleanInboxText(subject), 160) : "",
+        ),
+        { always: true },
+      )
+    return this.host.agentMode() === "swarm" ? { ...answer, ends: true } : answer
   }
 
   /**

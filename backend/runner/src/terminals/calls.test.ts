@@ -901,3 +901,77 @@ describe("the permit call", () => {
     expect(on.declared).toEqual([])
   })
 })
+
+describe("the done call", () => {
+  // A lead `moth` (t1) and its member `fox` (t2), in the mode given; `fox` has no lead where
+  // `led` is false.
+  const setup = (mode: AgentMode, led = true) => {
+    const summary = (id: string, handle: string) => ({
+      id,
+      handle,
+      title: `${handle}'s work`,
+      sessionId: "s",
+    })
+    const records = new Map<string, unknown>([
+      ["t1", { terminal: { exiting: false }, token, summary: summary("t1", "moth") }],
+      ["t2", { terminal: { exiting: false }, token, summary: summary("t2", "fox") }],
+    ])
+    const notices: { to: string; text: string }[] = []
+    const saved: unknown[] = []
+    const host = {
+      agentMode: () => mode,
+      records: () => records,
+      inbox: () => ({
+        call: (_id: string, kind: string, request: unknown) => {
+          saved.push([kind, request])
+          return { ok: true, id: "r-1" }
+        },
+      }),
+      messaging: () => ({
+        leadOf: (id: string) =>
+          led && id === "t2" ? { terminalId: "t1", handle: "moth" } : undefined,
+        notice: (to: string, text: string) => notices.push({ to, text }),
+      }),
+    } as unknown as CallsHost
+    const runner = new Calls(1000, host)
+    const as = (terminalId: string) =>
+      runner.call({
+        type: "done",
+        terminalId,
+        token,
+        request: { subject: "Server built", body: "It runs." },
+      })
+    return { as, notices, saved }
+  }
+
+  it("tells a member's lead, in every mode, once the report is saved: the fact alone", async () => {
+    for (const mode of ["herd", "solo", "swarm"] as const) {
+      const run = setup(mode)
+      // eslint-disable-next-line no-await-in-loop -- In turn.
+      await run.as("t2")
+      expect(run.saved).toHaveLength(1)
+      expect(run.notices).toEqual([
+        {
+          to: "t1",
+          text: 'Novadeck · Team\n@fox · fox\'s work reported its task done: "Server built".',
+        },
+      ])
+    }
+  })
+
+  it("tells nobody where the caller has no lead", async () => {
+    const run = setup("swarm", false)
+    expect(await run.as("t2")).toEqual({ ok: true, id: "r-1" })
+    expect(run.notices).toEqual([])
+  })
+
+  it("says a member ends itself in a swarm only", async () => {
+    expect(await setup("swarm").as("t2")).toEqual({ ok: true, id: "r-1", ends: true })
+    expect(await setup("herd").as("t2")).toEqual({ ok: true, id: "r-1" })
+    expect(await setup("solo").as("t2")).toEqual({ ok: true, id: "r-1" })
+  })
+
+  it("answers a caller that isn't a terminal here with nothing", async () => {
+    expect(await setup("swarm").as("t9")).toMatchObject({ ok: false })
+  })
+})

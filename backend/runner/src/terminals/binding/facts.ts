@@ -23,6 +23,7 @@ import { limitOf, observeTelemetry, telemetrySummary } from "../../harnesses/tel
 import type { Messaging } from "../../messaging/messaging.js"
 import { standingDone } from "../../messaging/peers.js"
 import type { Companion } from "../companion.js"
+import { contextCheck, contextNotice } from "../context-notice.js"
 import { conversationOf } from "../conversation.js"
 import { afterTyped } from "../exits.js"
 import { failed } from "../failures.js"
@@ -621,6 +622,7 @@ export class Bindings {
       if (versioned !== binding || next)
         record.bound = { ...bound, binding: versioned, ...(next && { telemetry: next }) }
       if (next) this.latchLimit(record)
+      if (next) this.watchContext(record)
       // Limits of its own say the session is a subscription's: what only its harness tells
       // when asked, its model windows, are asked of it too, every few minutes at most.
       const own = fact.limitsCover !== harnesses[binding.agent].limitsReading?.cover
@@ -697,6 +699,24 @@ export class Bindings {
     const limit = limitOf(activity.lastTurn, telemetry.limits, telemetry.at, telemetry.model)
     const next = limit && withLimit(activity, limit)
     if (next) record.bound = { ...bound, activity: next }
+  }
+
+  /**
+   * An agent whose context fills past 70% is told once how full it is (`contextNotice`), and
+   * again only once the context fell below 50%. Nothing is told where the harness doesn't say
+   * the context's capacity.
+   */
+  private watchContext(record: Record): void {
+    const context = record.bound?.telemetry?.context ?? null
+    const before = record.nudges.contextTold === true
+    const { told, fire } = contextCheck(before, context)
+    if (told !== before) record.nudges = { ...record.nudges, contextTold: told }
+    if (fire && context?.capacity)
+      this.host
+        .messaging()
+        .notice(record.summary.id, contextNotice({ ...context, capacity: context.capacity }), {
+          always: true,
+        })
   }
 
   unwatch(record: Record): void {

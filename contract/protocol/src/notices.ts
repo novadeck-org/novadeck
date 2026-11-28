@@ -85,6 +85,7 @@ const seen: Readonly<Record<string, string>> = {
   Restart: "You notice a restart.",
   Terminals: "You notice terminals open and close.",
   Team: "You notice news about the team.",
+  Context: "You notice the context filling.",
   Worktrees: "You notice news about a worktree.",
   Main: "You notice main moved on.",
   Inbox: "You notice an ask leave the Inbox.",

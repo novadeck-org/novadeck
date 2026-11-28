@@ -51,6 +51,11 @@ export type Nudges = {
    * the session came back (`sessionResumed`): its baseline went with the runner before.
    */
   readonly reseed?: boolean
+  /**
+   * Whether an agent was told its context is filling, which it is again only after the
+   * context fell below half (`contextCheck`).
+   */
+  readonly contextTold?: boolean
 }
 
 /** How many of the person's prompts since the last `describe` nudge as a backstop. */

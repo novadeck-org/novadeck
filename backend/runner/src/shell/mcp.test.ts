@@ -1352,6 +1352,33 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
     expect(await said()).toBe("Described this terminal.")
   })
 
+  it("tells a member done, in a swarm, to end itself once its lead has its report", async () => {
+    const reported = async () => {
+      const [, answered] = await session(terminal(), [
+        initialize,
+        {
+          id: 3,
+          method: "tools/call",
+          params: { name: "done", arguments: { subject: "Built", body: "It runs." } },
+        },
+      ])
+      return (answered!.result as { content: { text: string }[] }).content[0]?.text
+    }
+    answer = { ok: true, id: "r-1" }
+    const plain = await reported()
+    answer = { ok: true, id: "r-1", ends: true }
+    const text = await reported()
+    expect(text!.startsWith(plain!)).toBe(true)
+    expect(plain).not.toContain("close_terminal")
+    expect(text).toContain(
+      "Once your lead has your report (send it now if you haven't), close your own terminal with close_terminal: in a swarm, an agent whose work is done ends itself.",
+    )
+    expect(text).toContain(
+      "give a worktree whose work isn't merged to your lead with give_worktree, and keep your terminal only while it holds something others still use, such as a server they need.",
+    )
+    answer = { ok: true }
+  })
+
   it("describes only its own terminal, with a title and a summary, and says it did", async () => {
     calls.length = 0
     answer = { ok: true }

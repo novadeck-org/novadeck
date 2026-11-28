@@ -33,6 +33,7 @@ export const noticeKinds = [
   "Notices",
   "Terminals",
   "Team",
+  "Context",
   "Shipping",
 ] as const
 

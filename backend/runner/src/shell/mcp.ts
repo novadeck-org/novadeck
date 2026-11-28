@@ -1727,7 +1727,11 @@ const tell: Tool<{ readonly id: string }> = {
   failed: "Novadeck couldn't save the update.",
 }
 
-const done: Tool<{ readonly id: string }> = {
+const done: Tool<{
+  readonly id: string
+  /** In a swarm, a member with a lead: its work done, it ends itself. */
+  readonly ends?: true
+}> = {
   name: "done",
   description: (mode) =>
     "Report to the user through Novadeck's Inbox that the task you were given is finished: " +
@@ -1747,7 +1751,10 @@ const done: Tool<{ readonly id: string }> = {
   call: "done",
   request: (args) => args,
   said: (answer) =>
-    `Report ${answer.id} is in the user's Inbox, as an extra copy: your reply still reports in full, and doesn't mention the Inbox.`,
+    `Report ${answer.id} is in the user's Inbox, as an extra copy: your reply still reports in full, and doesn't mention the Inbox.` +
+    (answer.ends
+      ? " Once your lead has your report (send it now if you haven't), close your own terminal with close_terminal: in a swarm, an agent whose work is done ends itself. Before that, give a worktree whose work isn't merged to your lead with give_worktree, and keep your terminal only while it holds something others still use, such as a server they need."
+      : ""),
   failed: "Novadeck couldn't save the report.",
 }
 

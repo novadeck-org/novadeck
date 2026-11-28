@@ -11,6 +11,7 @@ import { started } from "../../harnesses/activity.js"
 import { describe, expect, it } from "../../test.js"
 import { adapterFolder } from "../../testing/adapters.js"
 import { hostless } from "../../testing/host.js"
+import { noNudges } from "../nudges.js"
 import type { Record } from "../record.js"
 import { Bindings, type BindingsHost } from "./facts.js"
 
@@ -62,6 +63,7 @@ const record = (agent: AgentName = "claude") =>
   ({
     summary: { id: "t1" },
     closed: false,
+    nudges: noNudges,
     bound: {
       binding: { agent, sessionId: "s1", instance: "41" },
       activity: started(0),

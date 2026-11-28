@@ -102,6 +102,7 @@ describe("noticeSeen", () => {
     expect(of("Restart")).toBe("You notice a restart.")
     expect(of("Terminals")).toBe("You notice terminals open and close.")
     expect(of("Team")).toBe("You notice news about the team.")
+    expect(of("Context")).toBe("You notice the context filling.")
     expect(of("Worktrees")).toBe("You notice news about a worktree.")
     expect(of("Inbox")).toBe("You notice an ask leave the Inbox.")
     expect(of("Inbox answers")).toBe("You notice answers from the Inbox.")

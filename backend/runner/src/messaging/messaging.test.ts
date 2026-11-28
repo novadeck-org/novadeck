@@ -5081,6 +5081,16 @@ describe.each(["claude", "codex", "agy"] as const)(
       expect(text).toContain(">#605 is green, ready for you to merge.</message>")
     })
 
+    it("keeps a report its sender sent just before it closed itself, queued for its lead", () => {
+      const { messaging, handle, send, delivered } = lead()
+      const report = sent(send("W", handle, "Server done, tests green: ready for review."))
+      // The member closes its own terminal right after its send: what it sent isn't its to lose.
+      messaging.unregister("W", true)
+      expect(messaging.stateOf(report.id)).toBe("queued")
+      expect(delivered()).toContain("Server done, tests green: ready for review.")
+      expect(messaging.stateOf(report.id)).not.toBe("gone")
+    })
+
     it("says nothing of a sender still open, or only exited, which may run again", () => {
       const { messaging, handle, send, delivered } = lead()
       sent(send("W", handle, "Still on it."))
