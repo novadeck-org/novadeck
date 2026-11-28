@@ -466,7 +466,7 @@ export const keepAwakeOn = (state: Pick<UiState, "preferences">): boolean =>
   state.preferences.stayAwake
 
 // How long the footer's cup keeps the computer awake at `now`, whatever agents do: null while the
-// switch is off, no choice is made, or the time chosen has passed, which is "While agents work".
+// switch is off, no choice is made, or the time chosen has passed: agents at work alone hold it then.
 export const awakeChoice = (state: Pick<UiState, "preferences">, now: number): AwakeFor | null => {
   const { stayAwake, stayAwakeFor } = state.preferences
   return stayAwake && stayAwakeFor && (stayAwakeFor.until === null || stayAwakeFor.until > now)

@@ -70,37 +70,50 @@ describe("the footer's coffee cup", () => {
     const svg = cup().querySelector("svg")!
     expect(svg.getAttribute("width")).toBe("12")
     expect(svg.getAttribute("viewBox")).toBe("0 0 24 24")
-    expect(svg.querySelectorAll(".awake-steam")).toHaveLength(3)
   })
 
-  context("by what it holds", () => {
-    it("is quiet while nothing is held, and marked while the computer is kept awake", () => {
+  context("by the choice", () => {
+    it("is as quiet as its neighbours, with no steam, while agents alone keep it awake", () => {
       vi.useFakeTimers()
       vi.setSystemTime(at)
-      const idle = show(null, false)
-      expect(idle.cup().hasAttribute("data-holding")).toBe(false)
-      idle.again(null, true)
-      expect(idle.cup().hasAttribute("data-holding")).toBe(true)
+      const shown = show(null, false)
+      shown.again(null, true)
+      expect(shown.cup().hasAttribute("data-chosen")).toBe(false)
+      expect(shown.cup().querySelectorAll(".awake-steam")).toHaveLength(0)
+    })
+
+    it.each([
+      ["a timed one", { until: at + 42 * minute, hours: 1 as const }],
+      ["one with no end", { until: null }],
+    ])("is marked, with its steam, while %s holds", (_name, choice) => {
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+      vi.setSystemTime(at)
+      const { cup } = show(choice, true)
+      expect(cup().hasAttribute("data-chosen")).toBe(true)
+      expect(cup().querySelectorAll(".awake-steam")).toHaveLength(3)
     })
   })
 
   describe("its menu", () => {
-    it("has a title and four radios, While agents work checked by default", async () => {
+    it("has a title and three choices, none checked by default, as agents need none", async () => {
       const { open, rows } = show(null)
       await open()
       const menu = document.querySelector('[data-scope="menu"][data-part="content"]')!
       expect(menu.textContent).toContain("Keep this computer awake")
       expect(rows().map((each) => each.textContent)).toEqual([
-        "While agents work",
         "For 1 hour",
         "For 3 hours",
         "Until you turn it off",
       ])
       expect(rows().map((each) => each.getAttribute("aria-checked"))).toEqual([
-        "true",
         "false",
         "false",
         "false",
+      ])
+      expect(rows().map((each) => each.getAttribute("role"))).toEqual([
+        "menuitemcheckbox",
+        "menuitemcheckbox",
+        "menuitemcheckbox",
       ])
     })
 
@@ -118,12 +131,11 @@ describe("the footer's coffee cup", () => {
       const { open, rows } = show({ until: at + 42 * minute, hours: 1 })
       await open()
       expect(rows().map((each) => each.getAttribute("aria-checked"))).toEqual([
-        "false",
         "true",
         "false",
         "false",
       ])
-      expect(rows()[1]?.textContent).toBe("For 1 hour42 min left")
+      expect(rows()[0]?.textContent).toBe("For 1 hour42 min left")
     })
 
     it("says a long time left in hours and minutes", async () => {
@@ -140,22 +152,16 @@ describe("the footer's coffee cup", () => {
       expect(rows().map((each) => each.getAttribute("aria-checked"))).toEqual([
         "false",
         "false",
-        "false",
         "true",
       ])
-      expect(rows()[3]?.textContent).toBe("Until you turn it off")
+      expect(rows()[2]?.textContent).toBe("Until you turn it off")
     })
 
-    it("chooses each row: an hour and three from now, no end, and back to agents", async () => {
+    it("chooses each row: an hour and three from now, and no end", async () => {
       vi.useFakeTimers({ toFake: ["Date"] })
       vi.setSystemTime(at)
-      const shown = show({ until: null })
-      for (const label of [
-        "For 1 hour",
-        "For 3 hours",
-        "Until you turn it off",
-        "While agents work",
-      ]) {
+      const shown = show(null)
+      for (const label of ["For 1 hour", "For 3 hours", "Until you turn it off"]) {
         // oxlint-disable-next-line no-await-in-loop -- One menu at a time.
         await shown.open()
         act(() => shown.row(label)!.click())
@@ -166,8 +172,21 @@ describe("the footer's coffee cup", () => {
         { until: at + 3_600_000, hours: 1 },
         { until: at + 3 * 3_600_000, hours: 3 },
         { until: null },
-        null,
       ])
+    })
+
+    it.each([
+      ["For 1 hour", { until: at + 42 * minute, hours: 1 as const }],
+      ["For 3 hours", { until: at + 125 * minute, hours: 3 as const }],
+      ["Until you turn it off", { until: null }],
+    ])("clears %s when it is picked again, back to agents alone", async (label, choice) => {
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+      vi.setSystemTime(at)
+      const shown = show(choice)
+      await shown.open()
+      act(() => shown.row(label)!.click())
+      await settle()
+      expect(shown.chosen).toEqual([null])
     })
   })
 
@@ -186,7 +205,7 @@ describe("the footer's coffee cup", () => {
 
     it.each([
       ["agents work and one does", null, true, "Keeping this computer awake while agents work."],
-      ["agents work and none does", null, false, "Not keeping awake: no agent is working."],
+      ["agents work and none does", null, false, "Awake while agents work. None is working now."],
       [
         "a timer runs",
         { until: at + 42 * minute, hours: 1 as const },
@@ -222,19 +241,18 @@ describe("the footer's coffee cup", () => {
       expect(row("For 1 hour")?.textContent).toContain("37 min left")
     })
 
-    it("falls back to While agents work as its time runs out, by itself", async () => {
+    it("clears its choice as its time runs out, by itself", async () => {
       vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
       vi.setSystemTime(at)
       const { open, rows } = show({ until: at + 2 * minute, hours: 1 })
       await act(() => vi.advanceTimersByTimeAsync(2 * minute + 100))
       await open()
       expect(rows().map((each) => each.getAttribute("aria-checked"))).toEqual([
-        "true",
         "false",
         "false",
         "false",
       ])
-      expect(rows()[1]?.textContent).toBe("For 1 hour")
+      expect(rows()[0]?.textContent).toBe("For 1 hour")
     })
   })
 })

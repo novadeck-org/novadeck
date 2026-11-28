@@ -1134,7 +1134,7 @@ export const Preferences = ({
                           />
                           <Switch
                             checked={value.stayAwake}
-                            // The cup's choice goes with the switch: back on, it starts at "While agents work".
+                            // The cup's choice goes with the switch: back on, it starts with none.
                             onChange={(stayAwake) =>
                               onChange({ ...value, stayAwake, stayAwakeFor: null })
                             }

@@ -495,7 +495,7 @@ describe("Keep awake", () => {
     expect(changes).toEqual([true])
   })
 
-  it("forgets the cup's choice as its switch changes, so turning it on starts at While agents work", async () => {
+  it("forgets the cup's choice as its switch changes, so turning it on starts with none", async () => {
     const changes: unknown[] = []
     await show({
       tab: "agents",

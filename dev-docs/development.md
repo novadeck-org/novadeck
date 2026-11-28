@@ -945,10 +945,10 @@ App:
   offers On and Off alone.
 - **Keep awake:** the page always stands in for the desktop app that keeps the computer awake, so
   with Preferences > Agents > Running > Keep awake on, the footer's coffee cup shows before the
-  Feedback button. Its menu chooses While agents work, For 1 hour, For 3 hours or Until you turn it
-  off. "An agent works" and "No agent works" stand in for the runner's word: on While agents work
-  the cup turns to the page's ink with its steam breathing while one works, and goes quiet while
-  none does; a timed choice and Until you turn it off hold either way. The page's root marks
+  Feedback button. Its menu chooses For 1 hour, For 3 hours or Until you turn it off, or none
+  (picking the checked one again). "An agent works" and "No agent works" stand in for the
+  runner's word: with no choice the computer is held while one works, the cup quiet throughout;
+  a choice holds either way, the cup in the page's ink with its steam breathing. The page's root marks
   what the app was told, as `data-keep-awake`, `-always` and `-until`, and `data-keep-awake-holding`.
 - **Window controls:** boot as the macOS desktop app, whose window sets its close, minimise and
   zoom buttons into the page (drawn in the page as stand-ins): the rail and the sidebar run to the
@@ -1601,9 +1601,11 @@ preferences, this device's own; off by default) has the desktop app keep the com
 sleeping on its own as long as an agent is at work. It was `keepAwake` behind an Experimental
 row (`keepAwakeOffered`); since that switch defaulted on, a page saved before reads as on only
 where the row was on too. While it is on, a coffee cup in the footer, before the Feedback button
-(`shell/FooterAwake.tsx`), chooses how long: While agents work (the default), For 1 hour, For 3
-hours, or Until you turn it off. The last three keep the computer awake whatever agents do, like
-Caffeine, until the time runs out, and then it is While agents work again. The choice is
+(`shell/FooterAwake.tsx`), offers For 1 hour, For 3 hours, or Until you turn it off. Agents at
+work need no choice, so none is checked by default, and picking the checked one again clears it.
+A choice keeps the computer awake whatever agents do, like Caffeine, until the time runs out,
+and then there is none again. The cup is as quiet as Feedback and Help with no choice, and in
+the page's ink with its steam breathing while one holds. The choice is
 `stayAwakeFor` in the preferences, `null` or `{ until, hours? }` (`until` in ms since the epoch, or
 `null` for no end; `hours` is the 1 or 3 the menu checks). It is read as `null` once `until` has
 passed, and with `stayAwake` off, and turning the switch off or on clears it.
@@ -1614,14 +1616,14 @@ answer, subagents running on after a turn, or jobs or a wake-up the agent waits 
 the main process over the runner's parent port (`RunnerOptions.working`, the `working` report);
 the page tells it what the person wishes, a `KeepAwakeWish` (`{ on, always, until }`, in
 `@novadeck/protocol/bridge`) through `keepAwakeFor` on the bridge, and hears whether a hold is
-taken right now through `onKeepAwake`, which is what the cup's colour and tooltip show. The main
+taken right now through `onKeepAwake`, which the cup's tooltip says. The main
 process (`apps/desktop/src/main/awake/`) holds while `on` and an agent is at work, or while
 `always` and `until` has not passed. `until` ends only `always`: agents still at work keep the
-computer awake after it, as While agents work does. Main keeps that end itself with a timer, so
+computer awake after it, as with no choice. Main keeps that end itself with a timer, so
 it lets go on time with every window closed (macOS) and when the runner exits. It sends the
 state to every app window on each change, and answers a page's request for it, as for
 `onWindowFocus`. An app that came before the wish has only
-`keepAwake(on)`, which the page uses then and which main takes as While agents work, and the
+`keepAwake(on)`, which the page uses then and which main takes as no choice, and the
 footer has no cup there. The bridge isn't part of the wire contract (`contract.json`), so these
 members need no `revision`. Its hold is Electron's
 `powerSaveBlocker` `prevent-app-suspension` on every OS, and on Linux also

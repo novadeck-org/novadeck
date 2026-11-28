@@ -19,12 +19,12 @@ export const timeLeft = (ms: number): string => {
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`
 }
 
-// The tooltip, by what the cup says: held right now or not, and the choice.
+// The tooltip, by what the cup says: the choice, else whether agents at work hold it now.
 const tooltip = (choice: AwakeFor | null, holding: boolean, left: number): string => {
   if (choice === null)
     return holding
       ? "Keeping this computer awake while agents work."
-      : "Not keeping awake: no agent is working."
+      : "Awake while agents work. None is working now."
   if (choice.until === null) return "Awake until you turn it off."
   const minutes = Math.max(1, Math.ceil(left / 60_000))
   if (minutes < 60) return `Awake for ${minutes} more ${minutes === 1 ? "minute" : "minutes"}.`
@@ -54,9 +54,9 @@ const useNow = (until: number | null): number => {
 }
 
 // The cup, drawn to sit as the feedback bubble does: its body fills the same box, its steam rises
-// above it and its handle reaches the right. The steam strokes breathe while the computer is held
-// (footer-awake.css); nothing moves position.
-const Cup = (): React.JSX.Element => (
+// above it and its handle reaches the right. Steam shows only while a choice holds the computer
+// awake, breathing (footer-awake.css); nothing moves position.
+const Cup = ({ steam }: { readonly steam: boolean }): React.JSX.Element => (
   <svg
     width={12}
     height={12}
@@ -68,9 +68,13 @@ const Cup = (): React.JSX.Element => (
     strokeLinejoin="round"
     aria-hidden="true"
   >
-    <path className="awake-steam" d="M7 1.25v1.75" />
-    <path className="awake-steam" d="M10.5 1.25v1.75" />
-    <path className="awake-steam" d="M14 1.25v1.75" />
+    {steam && (
+      <>
+        <path className="awake-steam" d="M7 1.25v1.75" />
+        <path className="awake-steam" d="M10.5 1.25v1.75" />
+        <path className="awake-steam" d="M14 1.25v1.75" />
+      </>
+    )}
     <path d="M2.5 5.5h15.5v10a5 5 0 0 1-5 5h-5.5a5 5 0 0 1-5-5z" />
     <path d="M18 8h.75a3.75 3.75 0 0 1 0 7.5H18" />
   </svg>
@@ -78,12 +82,13 @@ const Cup = (): React.JSX.Element => (
 
 /**
  * The footer's coffee cup, before the feedback button, shown while Keep awake is on: a chip like
- * it, pressed while its menu is open. It is quiet while nothing is held and in the page's ink
- * with its steam breathing while the computer is being kept awake. Its menu opens above it, to
- * choose how long: while agents work (`choice` null), or whatever agents do, for an hour, three,
- * or until the person turns it off. `choice` is what the person chose, and `holding` whether the
- * app keeps the computer awake right now, as the app says. A timed choice that has run out reads
- * as "While agents work" at once; `onChoose` hears each pick.
+ * it, pressed while its menu is open. Agents at work always keep the computer awake, which needs
+ * no choice: with none (`choice` null) the cup is as quiet as its neighbours, with no steam. Its
+ * menu opens above it to keep the computer awake whatever agents do, for an hour, three, or
+ * until the person turns it off; while one of those holds, the cup is in the page's ink with its
+ * steam breathing. Picking the checked one again clears it. `holding` is whether the app keeps the
+ * computer awake right now, as the app says, which the tooltip tells. A timed choice that has run
+ * out reads as none at once; `onChoose` hears each pick.
  */
 export const FooterAwake = ({
   choice,
@@ -104,28 +109,28 @@ export const FooterAwake = ({
       ? 0
       : Math.min(current.until - now, current.hours === undefined ? Infinity : current.hours * hour)
   const items: readonly ContextMenuAction[] = [
-    {
-      value: "agents",
-      label: "While agents work",
-      checked: current === null,
-      onSelect: () => onChoose(null),
-    },
     ...timed.map((each): ContextMenuAction => {
       const checked = current?.hours === each.hours
       return {
         value: `${each.hours}h`,
         label: each.label,
         checked,
+        clears: true,
         ...(checked ? { detail: `${timeLeft(left)} left` } : {}),
-        onSelect: () => onChoose({ until: Date.now() + each.hours * hour, hours: each.hours }),
+        onSelect: () =>
+          onChoose(checked ? null : { until: Date.now() + each.hours * hour, hours: each.hours }),
       }
     }),
-    {
-      value: "always",
-      label: "Until you turn it off",
-      checked: current !== null && current.until === null,
-      onSelect: () => onChoose({ until: null }),
-    },
+    (() => {
+      const checked = current !== null && current.until === null
+      return {
+        value: "always",
+        label: "Until you turn it off",
+        checked,
+        clears: true,
+        onSelect: () => onChoose(checked ? null : { until: null }),
+      }
+    })(),
   ]
   return (
     <ContextMenu
@@ -138,10 +143,10 @@ export const FooterAwake = ({
         <button
           type="button"
           className="footer-update footer-awake cursor-pointer"
-          data-holding={holding ? "" : undefined}
+          data-chosen={current === null ? undefined : ""}
           aria-label="Keep awake"
         >
-          <Cup />
+          <Cup steam={current !== null} />
         </button>
       }
     />

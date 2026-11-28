@@ -25,6 +25,9 @@ export type ContextMenuAction = {
   // Makes it one of a set to pick one from, a radio: a check mark before it while it is the
   // one picked (`true`), a blank of the same width otherwise (`false`).
   readonly checked?: boolean
+  // With `checked`, one of a set where none may be picked: picking the checked one again clears
+  // it, so it is a checkbox to assistive tech rather than a radio.
+  readonly clears?: boolean
   // A hairline above it, setting it apart from the items before.
   readonly separated?: boolean
   // Runs once the menu has closed and focus has settled, so an item that moves focus,
@@ -105,7 +108,10 @@ const MenuEntries = ({
             className={itemClasses}
             {...(item.checked === undefined
               ? {}
-              : { role: "menuitemradio", "aria-checked": item.checked })}
+              : {
+                  role: item.clears ? "menuitemcheckbox" : "menuitemradio",
+                  "aria-checked": item.checked,
+                })}
           >
             {item.checked !== undefined && (
               <span className="flex w-3 shrink-0 items-center" aria-hidden="true">

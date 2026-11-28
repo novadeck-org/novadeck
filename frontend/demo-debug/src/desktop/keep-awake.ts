@@ -48,12 +48,12 @@ export const keepAwakeGroup: DemoActionGroup = {
   actions: [
     {
       label: "An agent works",
-      hint: "With Keep awake on and the cup on While agents work, the footer's cup turns to the page's ink and its steam breathes: the computer is being kept awake; on a timed choice or Until you turn it off it did already",
+      hint: "With Keep awake on and no choice in the cup's menu, the computer is kept awake (data-keep-awake-holding on the root, and the cup's tooltip says so); the cup stays quiet, as it does until a choice is made",
       run: () => demoKeepAwake.setWorking(true),
     },
     {
       label: "No agent works",
-      hint: "On While agents work, the cup goes quiet, its tooltip says no agent is working; a timed choice or Until you turn it off keeps holding",
+      hint: "With no choice, nothing is held and the cup's tooltip says no agent is working; a timed choice or Until you turn it off keeps holding",
       run: () => demoKeepAwake.setWorking(false),
     },
   ],
