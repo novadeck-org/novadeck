@@ -379,13 +379,13 @@ button.files-mark {
    a muted foot (FilesSync.tsx). */
 .files-card {
   width: 400px;
-  max-width: calc(100vw - 24px);
   font-size: var(--text-body);
 }
 /* Inside the sheet, which holds its arrow outside its edge: the card clips to its corners. */
 .files-sheet {
   --sheet-tone: var(--color-success-fg);
   display: flex;
+  flex: 1 1 auto;
   min-height: 0;
   flex-direction: column;
   overflow: hidden;
@@ -409,8 +409,12 @@ button.files-mark {
   font-size: var(--text-caption);
   white-space: nowrap;
 }
+/* The log scrolls where the card would be taller than the window has room for. */
 .files-readout-log {
   display: grid;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   padding: 8px 6px 10px;
   background-color: var(--terminal-bg);
   color: var(--terminal-fg);

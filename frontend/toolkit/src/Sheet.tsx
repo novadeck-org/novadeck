@@ -30,6 +30,8 @@ export type SheetProps = {
   }) => void
   // The sheet asks to close, as a click outside it does.
   readonly onDismiss: () => void
+  // A key pressed anywhere in the sheet, its own surface too: Escape and Tab are the owner's.
+  readonly onKeyDown?: ((event: React.KeyboardEvent<HTMLDivElement>) => void) | undefined
   readonly children: ReactNode
   readonly className?: string
 }
@@ -47,6 +49,7 @@ export const Sheet = ({
   placeKey,
   onInteractOutside,
   onDismiss,
+  onKeyDown,
   children,
   className,
 }: SheetProps): React.JSX.Element => {
@@ -67,6 +70,7 @@ export const Sheet = ({
       placeKey={placeKey}
       onInteractOutside={onInteractOutside}
       onDismiss={onDismiss}
+      onKeyDown={onKeyDown}
       className={className}
     >
       {children}
@@ -93,9 +97,13 @@ const Placed = ({
   placeKey,
   onInteractOutside,
   onDismiss,
+  onKeyDown,
   children,
   className,
-}: Pick<SheetProps, "label" | "open" | "onInteractOutside" | "onDismiss" | "children"> & {
+}: Pick<
+  SheetProps,
+  "label" | "open" | "onInteractOutside" | "onDismiss" | "onKeyDown" | "children"
+> & {
   readonly reads: RefObject<Pick<SheetProps, "anchor" | "boundary">>
   readonly placeKey: string | undefined
   readonly className: string | undefined
@@ -149,7 +157,11 @@ const Placed = ({
       </ArkPopover.Anchor>
       <Portal>
         <ArkPopover.Positioner className="z-40">
-          <ArkPopover.Content aria-label={label} className={`sheet ${className ?? ""}`}>
+          <ArkPopover.Content
+            aria-label={label}
+            className={`sheet ${className ?? ""}`}
+            {...(onKeyDown && { onKeyDown })}
+          >
             <ArkPopover.Arrow className="sheet-arrow">
               <ArkPopover.ArrowTip />
             </ArkPopover.Arrow>

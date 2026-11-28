@@ -371,21 +371,14 @@ const Readout = ({
   onClose: () => void
   children: React.ReactNode
 }): React.JSX.Element => {
-  // Focus goes to its title as it opens, so Escape and Tab are the card's from the start.
+  // Focus goes to its title as it opens, so Escape and Tab are the card's from the start (the
+  // sheet's owner handles them).
   const title = useRef<HTMLHeadingElement>(null)
   useEffect(() => title.current?.focus(), [])
   // Where a nested repository is, as the Inbox's sheet says a message's project.
   const folder = repo.path.includes("/") ? repo.path.slice(0, repo.path.lastIndexOf("/")) : ""
   return (
-    <div
-      className="files-sheet"
-      data-tint={tone}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return
-        event.stopPropagation()
-        onClose()
-      }}
-    >
+    <div className="files-sheet" data-tint={tone}>
       <header className="sheet-head files-readout-head">
         <span className="sheet-tag">{tag}</span>
         <span className="sheet-crumb">

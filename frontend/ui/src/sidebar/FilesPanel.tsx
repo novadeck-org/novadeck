@@ -68,6 +68,24 @@ const rowOf = (path: string): HTMLElement | null =>
         .querySelector<HTMLElement>(`.files-row-select[data-path="${CSS.escape(path)}"]`)
         ?.closest<HTMLElement>(".files-row") ?? null)
 
+// Where focus goes back to from a repository's card: its row's button in the tree, or, for the
+// project's own repository, the mark on the line over the tree that opened it.
+const returnOf = (row: HTMLElement, path: string, kind: SyncCardKind): HTMLElement | null => {
+  const at = row.isConnected ? row : rowOf(path)
+  return (
+    at?.querySelector<HTMLElement>(".files-row-select") ??
+    at?.querySelector<HTMLElement>(`[data-sync-mark="${CSS.escape(`${kind}:${path}`)}"]`) ??
+    at?.querySelector<HTMLElement>("button") ??
+    null
+  )
+}
+
+// What Tab moves between in a card, in order.
+const tabbablesIn = (root: HTMLElement): HTMLElement[] =>
+  Array.from(
+    root.querySelectorAll<HTMLElement>("button:not([disabled]), [href], [tabindex='0']"),
+  ).filter((each) => each.tabIndex >= 0)
+
 // A line's key among the slots, and its slot's data-line.
 const lineKey = (line: FilesRow | FilesNote): string =>
   isNote(line) ? `${line.path}\0${line.note}` : line.node.path
@@ -429,6 +447,13 @@ const FilesPanelView = ({
     if (kind === "new" && repo.landing && repo.landing.ref !== true) pulse(repo.landing.files)
     setCard({ kind, repo, row })
   }
+  // Closing the card from inside it (Escape, close, Tab past its end) gives focus back to where it
+  // was opened from.
+  const leaveCard = (): void => {
+    const back = card && returnOf(card.row, card.repo.path, card.kind)
+    closeCard()
+    back?.focus()
+  }
   // Closing the card of what landed is seeing it: the mark goes, for every window. A landing newer
   // than the one the card showed stays.
   const closeCard = (): void => {
@@ -592,7 +617,7 @@ const FilesPanelView = ({
     >
       <SyncLine
         repo={rootRepo(repos)}
-        open={card?.repo.path === "" ? card.kind : undefined}
+        open={cardOpen && card.repo.path === "" ? card.kind : undefined}
         onOpen={openCard}
       />
       {card && (
@@ -603,13 +628,36 @@ const FilesPanelView = ({
           anchor={() => (card.row.isConnected ? card.row : rowOf(card.repo.path))}
           boundary={workspaceBox}
           anchorKey={`${card.kind}:${card.repo.path}`}
-          placeKey={String(rows.findIndex((row) => row.node.path === card.repo.path))}
+          // Its row moves as the tree scrolls, or as rows come and go above it.
+          placeKey={`${rows.findIndex((row) => row.node.path === card.repo.path)}:${scroll.top}`}
           // A mark's press is the mark's own: it opens its card, or closes the open one.
           onInteractOutside={(event) => {
             if (event.target instanceof Element && event.target.closest("[data-sync-mark]"))
               event.preventDefault()
           }}
           onDismiss={closeCard}
+          // Escape anywhere in the card goes back to its row; so does Tab past its last control,
+          // and Shift+Tab before its first, which leaves it open, as the Inbox's sheet does.
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault()
+              event.stopPropagation()
+              leaveCard()
+              return
+            }
+            if (event.key !== "Tab") return
+            const stops = tabbablesIn(event.currentTarget)
+            const focused = document.activeElement
+            const first = stops[0]
+            const inStops = stops.includes(focused as HTMLElement)
+            if (event.shiftKey && (focused === first || !inStops)) {
+              event.preventDefault()
+              returnOf(card.row, card.repo.path, card.kind)?.focus()
+            } else if (!event.shiftKey && focused === stops.at(-1)) {
+              event.preventDefault()
+              leaveCard()
+            }
+          }}
           className="files-card"
         >
           {cardRepo && (
@@ -622,14 +670,7 @@ const FilesPanelView = ({
               dependency={dependencyOf(cardRepo)}
               follow={terminals?.follow}
               onRunDependency={() => runDependency(cardRepo)}
-              onClose={() => {
-                // Focus goes back to the row the card pointed at.
-                const select = (
-                  card.row.isConnected ? card.row : rowOf(card.repo.path)
-                )?.querySelector<HTMLElement>(".files-row-select")
-                closeCard()
-                select?.focus()
-              }}
+              onClose={leaveCard}
               onShowTerminal={(id) => {
                 // The terminal comes forward, so the card gives way; the run is kept and the card
                 // shows it again where it is opened.
@@ -710,7 +751,9 @@ const FilesPanelView = ({
                       onFocus={setStop}
                       onLight={setHovered}
                       sync={line.node.folder ? repoAt.get(line.node.path) : undefined}
-                      syncOpen={card?.repo.path === line.node.path ? card.kind : undefined}
+                      syncOpen={
+                        cardOpen && card.repo.path === line.node.path ? card.kind : undefined
+                      }
                       hidesNews={line.node.folder && !line.open && hidesNews(line.node.path, repos)}
                       onSync={openCard}
                     />
