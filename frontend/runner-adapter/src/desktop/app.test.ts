@@ -1,3 +1,4 @@
+import type { KeepAwakeWish } from "@novadeck/core/desktop/keep-awake"
 import type { PortableState } from "@novadeck/core/desktop/portable"
 import type {
   ProjectWindowsState,
@@ -9,6 +10,7 @@ import type { UpdateOffer, WhatsNew } from "@novadeck/core/desktop/update"
 import type {
   DesktopApp,
   DesktopNotice,
+  KeepAwakeWish as BridgeWish,
   UpdateOffer as BridgeOffer,
   WhatsNew as BridgeWhatsNew,
   PortableState as BridgePortable,
@@ -23,6 +25,8 @@ import { context, describe, expect, it } from "../test"
 import {
   desktopBadge,
   desktopFeedback,
+  desktopKeepAwakeFor,
+  desktopKeepAwakeHolding,
   desktopNotices,
   desktopOptions,
   desktopPortable,
@@ -208,6 +212,66 @@ describe("the desktop badge", () => {
   it("is absent in a browser, or an app that came before it", () => {
     expect(desktopBadge(undefined)).toBeUndefined()
     expect(desktopBadge({} as DesktopApp)).toBeUndefined()
+  })
+})
+
+describe("the desktop app's keeping the computer awake", () => {
+  it("fits the protocol's wish, which the page's own copy must keep to", () => {
+    const wishes: KeepAwakeWish[] = [
+      { on: true, always: false, until: null },
+      { on: true, always: true, until: 1_700_000_000_000 },
+    ]
+    const theirs: BridgeWish[] = wishes
+    const back: KeepAwakeWish[] = theirs
+    expect(back).toEqual(wishes)
+  })
+
+  it("passes a wish the contract allows to the app, and drops any other", () => {
+    const told: unknown[] = []
+    const bridge = {
+      keepAwakeFor: (wish: unknown) => void told.push(wish),
+    } as unknown as DesktopApp
+    const tell = desktopKeepAwakeFor(bridge)!
+    tell({ on: true, always: true, until: 5 })
+    tell({ on: true, always: true, until: "5" } as never)
+    tell({ on: true } as never)
+    expect(told).toEqual([{ on: true, always: true, until: 5 }])
+  })
+
+  it("passes the app's booleans on whether it holds to the page until it stops", () => {
+    let report: ((holding: unknown) => void) | undefined
+    const bridge = {
+      onKeepAwake: (listener: (holding: unknown) => void) => {
+        report = listener
+        return () => {
+          report = undefined
+        }
+      },
+    } as unknown as DesktopApp
+    const states: boolean[] = []
+    const stop = desktopKeepAwakeHolding(bridge)!((holding) => states.push(holding))
+    report?.(true)
+    report?.("yes")
+    report?.(false)
+    stop()
+    expect(states).toEqual([true, false])
+    expect(report).toBeUndefined()
+  })
+
+  it("is absent in a browser, or an app that came before it", () => {
+    for (const absent of [undefined, {} as DesktopApp]) {
+      expect(desktopKeepAwakeFor(absent)).toBeUndefined()
+      expect(desktopKeepAwakeHolding(absent)).toBeUndefined()
+    }
+  })
+
+  it("joins the page's options where the app has it", () => {
+    const options = desktopOptions({
+      keepAwakeFor: () => {},
+      onKeepAwake: () => () => {},
+    } as unknown as DesktopApp)
+    expect(options.keepAwakeFor).toBeTypeOf("function")
+    expect(options.keepAwakeHolding).toBeTypeOf("function")
   })
 })
 

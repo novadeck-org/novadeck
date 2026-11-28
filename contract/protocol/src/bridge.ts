@@ -19,6 +19,27 @@ export type WindowControlsSide = "start" | "end"
 export const isWindowControlsSide = (value: unknown): value is WindowControlsSide =>
   value === "start" || value === "end"
 
+/**
+ * What the person wants of keeping the computer awake. `on` is Preferences' switch; with it off
+ * nothing is held. `always` holds whatever agents do, and without it the app holds only while
+ * an agent is at work. `until` is when the wish ends, in ms since the epoch, or null for no end.
+ */
+export type KeepAwakeWish = {
+  readonly on: boolean
+  readonly always: boolean
+  readonly until: number | null
+}
+
+/** A `KeepAwakeWish` when `value` is one the contract allows; otherwise undefined. */
+export const parseKeepAwakeWish = (value: unknown): KeepAwakeWish | undefined => {
+  if (typeof value !== "object" || value === null) return undefined
+  const { on, always, until } = value as Record<string, unknown>
+  if (typeof on !== "boolean" || typeof always !== "boolean") return undefined
+  if (until !== null && !(typeof until === "number" && Number.isSafeInteger(until) && until >= 0))
+    return undefined
+  return { on, always, until }
+}
+
 export type DesktopBridge = {
   requestRunner(id: string): void
   /** Asks the person to choose a folder; resolves its absolute path, or null when cancelled. */
@@ -55,6 +76,19 @@ export type DesktopBridge = {
    * screen still turns off and locks. Absent from apps that came before it.
    */
   keepAwake?(on: boolean): void
+  /**
+   * What the person wants of keeping the computer from sleeping on its own, as Preferences and
+   * the footer's cup say, in place of `keepAwake`'s yes or no: see `KeepAwakeWish`. The app
+   * ends a wish at its `until` itself, with every window closed. Absent from apps that came
+   * before it, which take `keepAwake` alone.
+   */
+  keepAwakeFor?(wish: KeepAwakeWish): void
+  /**
+   * Calls `listener` with whether the app is keeping the computer awake right now: at once with
+   * the current state, and again on each change, as a wish ends or an agent starts or stops
+   * working. Returns a function that stops listening. Absent from apps that came before it.
+   */
+  onKeepAwake?(listener: (holding: boolean) => void): () => void
   /**
    * The path on this machine of a file the person pasted, such as one copied
    * in a file manager, or "" for one that is no file there, as a copied image's bytes.

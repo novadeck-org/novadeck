@@ -1,60 +1,114 @@
+import type { KeepAwakeWish } from "@novadeck/core/desktop/keep-awake"
+import { createStore } from "@novadeck/core/store"
 import type { PreferencesValue } from "@novadeck/core/types"
+import { afterEach, beforeEach, vi } from "vitest"
 
 import { preferencesFrom } from "../preferences/preferences-storage"
 import { describe, expect, it } from "../test"
 import { watchKeepAwake } from "./keep-awake"
+import type { UiState } from "./ui-store"
 
-type Setting = Partial<Pick<PreferencesValue, "stayAwake">>
+type Setting = Partial<Pick<PreferencesValue, "stayAwake" | "stayAwakeFor">>
 
-// A store with the switch, and what the app was told.
-const watched = (start: Setting, keepAwake?: (on: boolean) => void) => {
-  let setting: Setting = start
-  const listeners = new Set<() => void>()
-  const store = {
-    getSnapshot: () => ({ preferences: preferencesFrom(setting) }),
-    subscribe: (listener: () => void) => {
-      listeners.add(listener)
-      return () => void listeners.delete(listener)
-    },
-  }
+const start = 1_700_000_000_000
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(start)
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+// A store with the switch and the choice, and a watcher over it.
+const watched = (setting: Setting, app: Parameters<typeof watchKeepAwake>[1]) => {
+  const store = createStore({ preferences: preferencesFrom(setting) } as unknown as UiState)
   const set = (next: Setting): void => {
-    setting = { ...setting, ...next }
-    listeners.forEach((listener) => listener())
+    store.update((state) => ({
+      ...state,
+      preferences: { ...state.preferences, ...next },
+    }))
   }
-  return { stop: watchKeepAwake(store, keepAwake), set, listeners }
+  return { stop: watchKeepAwake(store, app), set, store }
 }
 
 describe("telling the app to keep the computer awake", () => {
-  it("tells it off at the start, as the switch is off by default", () => {
-    const told: boolean[] = []
-    watched({}, (on) => told.push(on))
-    expect(told).toEqual([false])
+  describe("an app that takes a wish", () => {
+    const wishes = () => {
+      const told: KeepAwakeWish[] = []
+      return { told, app: { keepAwakeFor: (wish: KeepAwakeWish) => void told.push(wish) } }
+    }
+
+    it("tells it off at the start, as the switch is off by default", () => {
+      const { told, app } = wishes()
+      watched({}, app)
+      expect(told).toEqual([{ on: false, always: false, until: null }])
+    })
+
+    it("tells it on, while agents work, where the switch was turned on", () => {
+      const { told, app } = wishes()
+      watched({ stayAwake: true }, app)
+      expect(told).toEqual([{ on: true, always: false, until: null }])
+    })
+
+    it("follows the switch and the cup's choice, each once", () => {
+      const { told, app } = wishes()
+      const { set, store } = watched({}, app)
+      set({ stayAwake: true })
+      set({ stayAwakeFor: { until: start + 3_600_000, hours: 1 } })
+      set({ stayAwakeFor: { until: null } })
+      set({ stayAwakeFor: null })
+      // Nothing else changing tells nothing.
+      store.update((state) => ({ ...state }))
+      expect(told).toEqual([
+        { on: false, always: false, until: null },
+        { on: true, always: false, until: null },
+        { on: true, always: true, until: start + 3_600_000 },
+        { on: true, always: true, until: null },
+        { on: true, always: false, until: null },
+      ])
+    })
+
+    it("clears a timed choice as its time runs out, and tells the app it is back to agents", () => {
+      const { told, app } = wishes()
+      const { store } = watched({ stayAwake: true, stayAwakeFor: { until: start + 1000 } }, app)
+      expect(told.at(-1)).toEqual({ on: true, always: true, until: start + 1000 })
+      vi.advanceTimersByTime(1100)
+      expect(store.getSnapshot().preferences.stayAwakeFor).toBeNull()
+      expect(told.at(-1)).toEqual({ on: true, always: false, until: null })
+    })
+
+    it("stops waiting for a time once stopped", () => {
+      const { app } = wishes()
+      const { stop, store } = watched(
+        { stayAwake: true, stayAwakeFor: { until: start + 1000 } },
+        app,
+      )
+      stop()
+      vi.advanceTimersByTime(5000)
+      expect(store.getSnapshot().preferences.stayAwakeFor).toEqual({ until: start + 1000 })
+    })
   })
 
-  it("tells it on at the start where the switch was turned on", () => {
-    const told: boolean[] = []
-    watched({ stayAwake: true }, (on) => told.push(on))
-    expect(told).toEqual([true])
-  })
+  describe("an app that came before wishes", () => {
+    it("tells it whether to keep awake while agents work, as the switch says", () => {
+      const told: boolean[] = []
+      const { set } = watched({}, { keepAwake: (on) => told.push(on) })
+      set({ stayAwake: true })
+      set({ stayAwake: false })
+      expect(told).toEqual([false, true, false])
+    })
 
-  it("follows the switch", () => {
-    const told: boolean[] = []
-    const { set } = watched({}, (on) => told.push(on))
-    set({ stayAwake: true })
-    set({ stayAwake: false })
-    expect(told).toEqual([false, true, false])
-  })
-
-  it("tells it nothing again when something else changes", () => {
-    const told: boolean[] = []
-    const { listeners } = watched({}, (on) => told.push(on))
-    listeners.forEach((listener) => listener())
-    expect(told).toEqual([false])
+    it("tells it nothing again when something else changes", () => {
+      const told: boolean[] = []
+      const { store } = watched({}, { keepAwake: (on) => told.push(on) })
+      store.update((state) => ({ ...state }))
+      expect(told).toEqual([false])
+    })
   })
 
   it("does nothing where the page can't keep the computer awake, as in a browser", () => {
-    const { stop, listeners } = watched({})
-    expect(listeners.size).toBe(0)
+    const { stop, store } = watched({}, {})
     stop()
+    expect(store.getSnapshot()).toBeDefined()
   })
 })

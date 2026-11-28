@@ -11,10 +11,12 @@ import { projectArrangementStorageKey } from "../projects/project-arrangement-st
 import { context, describe, expect, it } from "../test"
 import {
   agentAvatarsOn,
+  awakeChoice,
   chatViewOn,
   createUiStore,
   dismissWhatsNew,
   initialUi,
+  keepAwakeWish,
   keepProjectArrangement,
   notePortableCardShown,
   persist,
@@ -62,6 +64,7 @@ const initial = (): UiState =>
       chatView: false,
       agentAvatars: false,
       stayAwake: false,
+      stayAwakeFor: null,
       appScale: 100,
     },
   })
@@ -468,6 +471,51 @@ describe("the IS_EXPERIMENTAL flag", () => {
     const { preferences } = initial()
     expect(agentAvatarsOn({ preferences: { ...preferences, agentAvatars: true } })).toBe(true)
     expect(agentAvatarsOn({ preferences })).toBe(false)
+  })
+})
+
+describe("Keep awake's wish", () => {
+  const now = 1_700_000_000_000
+  const stated = (stayAwake: boolean, stayAwakeFor: { until: number | null } | null) => ({
+    preferences: { ...initial().preferences, stayAwake, stayAwakeFor },
+  })
+
+  it("holds only while agents work, with the switch alone", () => {
+    expect(keepAwakeWish(stated(true, null), now)).toEqual({
+      on: true,
+      always: false,
+      until: null,
+    })
+  })
+
+  it("holds whatever agents do, until the time chosen, or with no end", () => {
+    expect(keepAwakeWish(stated(true, { until: now + 1000 }), now)).toEqual({
+      on: true,
+      always: true,
+      until: now + 1000,
+    })
+    expect(keepAwakeWish(stated(true, { until: null }), now)).toEqual({
+      on: true,
+      always: true,
+      until: null,
+    })
+  })
+
+  it("is back to agents once the time chosen has passed", () => {
+    expect(awakeChoice(stated(true, { until: now }), now)).toBeNull()
+    expect(keepAwakeWish(stated(true, { until: now - 1 }), now)).toEqual({
+      on: true,
+      always: false,
+      until: null,
+    })
+  })
+
+  it("holds nothing with the switch off, whatever was chosen", () => {
+    expect(keepAwakeWish(stated(false, { until: null }), now)).toEqual({
+      on: false,
+      always: false,
+      until: null,
+    })
   })
 })
 

@@ -20,6 +20,7 @@ import {
   crashReporter,
   dialog,
   ipcMain,
+  type IpcMainEvent,
   Menu,
   nativeImage,
   nativeTheme,
@@ -53,7 +54,12 @@ import {
 } from "../bridge.js"
 import { openProcessLog, saltFileIn, type LogSetup } from "../logging.js"
 import { systemHold } from "./awake/holds.js"
-import { createKeepAwake, registerKeepAwakeIpc } from "./awake/keep-awake.js"
+import {
+  createKeepAwake,
+  registerKeepAwakeHoldingIpc,
+  registerKeepAwakeIpc,
+  tellKeepAwake,
+} from "./awake/keep-awake.js"
 import { dataFolderName, logsFolder } from "./data-folder.js"
 import { feedbackAbout, feedbackOrigin, registerFeedbackIpc, sendFeedback } from "./feedback.js"
 import { detectSoftwareGraphics } from "./graphics/software.js"
@@ -315,6 +321,9 @@ const run = randomUUID()
 // The live pages of the companion pane, and the agents' looks at pages out of sight.
 const pages = livePages()
 const { looker } = pages
+
+// Whether an event comes from the main frame of an app window's own UI.
+const fromApp = (event: IpcMainEvent): boolean => appWindow(event) !== undefined
 
 // The app's own windows: a look's is out of sight and no one's to save, show or count.
 const appWindows = (): BrowserWindow[] =>
@@ -603,9 +612,10 @@ const launch = async (): Promise<void> => {
   // Settled before the runner makes its database, which marks a data folder as used: a
   // launch that dies in between must not make the next one look like an update.
   await news.settleLaunch()
-  // The computer stays awake while an agent works, where the person wants it (Preferences): the
-  // runner says when agents work, the page what the person wants. GNOME's hold is started
-  // outside an AppImage's mount, as the system's programs expect.
+  // The computer stays awake as the person wishes (Preferences, the footer's cup) while an agent
+  // works, or for as long as they say: the runner says when agents work, the page what the
+  // person wishes, and every window hears when a hold is taken or let go. GNOME's hold is
+  // started outside an AppImage's mount, as the system's programs expect.
   const keepAwake = createKeepAwake(
     systemHold({
       platform: process.platform,
@@ -614,8 +624,10 @@ const launch = async (): Promise<void> => {
       env: installedEnvironment(process.env, appImageMounts()),
       log: logger.for("awake"),
     }),
+    { changed: tellKeepAwake(() => appPages(appWindows())) },
   )
-  registerKeepAwakeIpc(ipcMain, (event) => appWindow(event) !== undefined, keepAwake.wanted)
+  registerKeepAwakeIpc(ipcMain, fromApp, keepAwake.wish)
+  registerKeepAwakeHoldingIpc(ipcMain, fromApp, keepAwake.holding)
   process.once("exit", keepAwake.end)
   runner = startRunner({
     transcriptKey,

@@ -85,6 +85,7 @@ const uiWith = (appearance: PreferencesValue["appearance"]): UiStore =>
         chatView: false,
         agentAvatars: false,
         stayAwake: false,
+        stayAwakeFor: null,
         appScale: 100,
       },
     }),

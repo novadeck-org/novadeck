@@ -1,4 +1,5 @@
 import { writeChatOfferAnswered } from "@novadeck/core/agents/chat-offer"
+import type { AwakeFor, KeepAwakeWish } from "@novadeck/core/desktop/keep-awake"
 import type { PortableState } from "@novadeck/core/desktop/portable"
 import {
   readPortableCardRaised,
@@ -463,6 +464,21 @@ export const agentAvatarsOn = (state: Pick<UiState, "preferences">): boolean =>
 // Whether the desktop app keeps the computer awake while agents work: Agents > Running's switch.
 export const keepAwakeOn = (state: Pick<UiState, "preferences">): boolean =>
   state.preferences.stayAwake
+
+// How long the footer's cup keeps the computer awake at `now`, whatever agents do: null while the
+// switch is off, no choice is made, or the time chosen has passed, which is "While agents work".
+export const awakeChoice = (state: Pick<UiState, "preferences">, now: number): AwakeFor | null => {
+  const { stayAwake, stayAwakeFor } = state.preferences
+  return stayAwake && stayAwakeFor && (stayAwakeFor.until === null || stayAwakeFor.until > now)
+    ? stayAwakeFor
+    : null
+}
+
+// What the desktop app is told of it: the switch, and the choice that holds whatever agents do.
+export const keepAwakeWish = (state: Pick<UiState, "preferences">, now: number): KeepAwakeWish => {
+  const choice = awakeChoice(state, now)
+  return { on: keepAwakeOn(state), always: choice !== null, until: choice?.until ?? null }
+}
 
 // Turns one feature flag on or off, as is: `setFeatureFlag` of the workspace's commands also
 // starts terminals afresh on the chat view where the flag turns it on or off.

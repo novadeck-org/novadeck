@@ -1,3 +1,4 @@
+import type { AwakeFor } from "@novadeck/core/desktop/keep-awake"
 import { viewModes } from "@novadeck/core/state"
 import { appScales, screenReaderPreferences, type PreferencesValue } from "@novadeck/core/types"
 
@@ -50,9 +51,22 @@ const stayAwakeOf = (saved: SavedPreferences): boolean =>
     ? saved.stayAwake
     : saved.keepAwakeOffered === true && saved.keepAwake !== false
 
+// A saved cup choice is a time to keep awake until (ms since the epoch, still ahead) or none
+// (`until: null`, until the person turns it off). One already past, or anything else, is no
+// choice: the computer is kept awake while agents work, as with the switch alone. It is kept
+// only while the switch is on.
+export const stayAwakeForOf = (saved: unknown, on: boolean, now: number): AwakeFor | null => {
+  if (!on || typeof saved !== "object" || saved === null) return null
+  const { until, hours } = saved as { readonly until?: unknown; readonly hours?: unknown }
+  if (until === null) return { until: null }
+  if (typeof until !== "number" || !Number.isSafeInteger(until) || until <= now) return null
+  return hours === 1 || hours === 3 ? { until, hours } : { until }
+}
+
 // Saved preferences as the app takes them: each it can read, the default for the rest.
 export const preferencesFrom = (
   saved: Partial<PreferencesValue> | null | undefined,
+  now: number = Date.now(),
 ): PreferencesValue => {
   const defaults: PreferencesValue = {
     fontSize: fontSizeRange.fallback,
@@ -69,12 +83,14 @@ export const preferencesFrom = (
     chatView: false,
     agentAvatars: false,
     stayAwake: false,
+    stayAwakeFor: null,
     appScale: 100,
   }
   if (typeof saved !== "object" || saved === null) return defaults
   const enabledViews = Array.isArray(saved?.enabledViews)
     ? viewModes.filter((mode) => saved.enabledViews!.includes(mode))
     : defaults.enabledViews
+  const stayAwake = stayAwakeOf(saved)
   return {
     enabledViews: enabledViews.length ? enabledViews : defaults.enabledViews,
     fontSize: fontSizeOf(saved?.fontSize),
@@ -96,7 +112,8 @@ export const preferencesFrom = (
     chatView: typeof saved?.chatView === "boolean" ? saved.chatView : defaults.chatView,
     agentAvatars:
       typeof saved?.agentAvatars === "boolean" ? saved.agentAvatars : defaults.agentAvatars,
-    stayAwake: stayAwakeOf(saved),
+    stayAwake,
+    stayAwakeFor: stayAwakeForOf(saved?.stayAwakeFor, stayAwake, now),
     // A saved scale the app doesn't offer is the normal one.
     appScale: appScales.find((scale) => scale === saved?.appScale) ?? defaults.appScale,
   }

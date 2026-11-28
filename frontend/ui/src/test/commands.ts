@@ -73,6 +73,7 @@ export const openCommands = ({
     chatView: false,
     agentAvatars: false,
     stayAwake: false,
+    stayAwakeFor: null,
     appScale: 100,
   },
   desktop = true,

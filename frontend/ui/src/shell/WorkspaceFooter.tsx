@@ -47,6 +47,7 @@ export const WorkspaceFooter = ({
   origin,
   murmur,
   usage,
+  awake,
   feedback,
   help,
 }: {
@@ -88,6 +89,8 @@ export const WorkspaceFooter = ({
   readonly murmur?: FooterMurmurProps | undefined
   // The account's subscriptions, at the right end before its buttons.
   readonly usage?: ReactNode
+  // The coffee cup, before the feedback button, while Keep awake is on (FooterAwake.tsx).
+  readonly awake?: ReactNode
   // The feedback button, at the end before Help; only a backend that takes feedback has one.
   readonly feedback?: ReactNode
   // The Help button, after the feedback button, in the corner.
@@ -199,6 +202,7 @@ export const WorkspaceFooter = ({
             dismissed={restartShown}
             onActive={setBarActive}
           />
+          {awake}
           {feedback}
           {help}
         </span>

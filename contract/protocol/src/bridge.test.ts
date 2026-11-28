@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   desktopBadgeOf,
+  parseKeepAwakeWish,
   parseProjectWindowShown,
   windowKeyOf,
   parseProjectWindowsState,
@@ -193,5 +194,35 @@ describe("a window's key", () => {
     expect(windowKeyOf("main")).toBeUndefined()
     expect(windowKeyOf(`${key}/..`)).toBeUndefined()
     expect(windowKeyOf(3)).toBeUndefined()
+  })
+})
+
+describe("a keep-awake wish", () => {
+  it("is the switch, whether it holds whatever agents do, and when it ends", () => {
+    expect(
+      parseKeepAwakeWish({ on: true, always: true, until: 1_700_000_000_000, extra: 1 }),
+    ).toEqual({ on: true, always: true, until: 1_700_000_000_000 })
+    expect(parseKeepAwakeWish({ on: false, always: false, until: null })).toEqual({
+      on: false,
+      always: false,
+      until: null,
+    })
+  })
+
+  it.each([
+    ["nothing", undefined],
+    ["null", null],
+    ["a boolean", true],
+    ["no fields", {}],
+    ["a switch that isn't a boolean", { on: 1, always: false, until: null }],
+    ["a hold that isn't a boolean", { on: true, always: "yes", until: null }],
+    ["no end given", { on: true, always: true }],
+    ["an end as text", { on: true, always: true, until: "1" }],
+    ["a negative end", { on: true, always: true, until: -1 }],
+    ["a fractional end", { on: true, always: true, until: 1.5 }],
+    ["an end past the safe integers", { on: true, always: true, until: 2 ** 53 }],
+    ["an end that isn't a number", { on: true, always: true, until: Number.NaN }],
+  ])("is dropped for %s", (_name, value) => {
+    expect(parseKeepAwakeWish(value)).toBeUndefined()
   })
 })

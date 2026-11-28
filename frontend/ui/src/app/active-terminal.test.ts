@@ -37,6 +37,7 @@ const setup = (clock: () => number = () => 0) => {
         chatView: false,
         agentAvatars: false,
         stayAwake: false,
+        stayAwakeFor: null,
         appScale: 100,
         sound: true,
         soundVolume: 0.6,

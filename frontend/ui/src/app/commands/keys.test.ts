@@ -364,6 +364,7 @@ describe("key commands", () => {
           chatView: false,
           agentAvatars: false,
           stayAwake: false,
+          stayAwakeFor: null,
           appScale: 100,
         },
         workspace: workspaceFixture({ view: "canvas" }),
@@ -515,6 +516,7 @@ describe("key commands", () => {
           chatView: false,
           agentAvatars: false,
           stayAwake: false,
+          stayAwakeFor: null,
           appScale: 100,
         },
       })

@@ -8,6 +8,7 @@
   "exports": {
     "./boot-rehearsal": "./src/boot-rehearsal.ts",
     "./connect": "./src/connect.ts",
+    "./desktop/keep-awake": "./src/desktop/keep-awake.ts",
     "./desktop/portable": "./src/desktop/portable.ts",
     "./desktop/project-windows": "./src/desktop/project-windows.ts",
     "./desktop/sandbox": "./src/desktop/sandbox.ts",

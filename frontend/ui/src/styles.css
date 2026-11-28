@@ -87,6 +87,7 @@
 @import "./app/visitor.css" layer(components);
 @import "./shell/region.css" layer(components);
 @import "./shell/footer-murmur.css" layer(components);
+@import "./shell/footer-awake.css" layer(components);
 @import "./terminals/name-chip.css" layer(components);
 @import "./terminals/approval.css" layer(components);
 @import "./shell/panels.css" layer(components);

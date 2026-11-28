@@ -168,6 +168,10 @@ export type RunnerBackendOptions = {
   readonly showScale?: Backend["showScale"]
   // Where the app keeps the computer awake while agents work.
   readonly keepAwake?: Backend["keepAwake"]
+  // Where the app takes what the person wishes of it (how long, whatever agents do), and says
+  // whether it holds now.
+  readonly keepAwakeFor?: Backend["keepAwakeFor"]
+  readonly keepAwakeHolding?: Backend["keepAwakeHolding"]
   // Where the app shows desktop notifications.
   readonly notices?: Backend["notices"]
   // Where the app shows the Inbox count on the app icon.
@@ -2483,6 +2487,8 @@ export const runnerBackend = (
     ...(options.showAppearance ? { showAppearance: options.showAppearance } : {}),
     ...(options.showScale ? { showScale: options.showScale } : {}),
     ...(options.keepAwake ? { keepAwake: options.keepAwake } : {}),
+    ...(options.keepAwakeFor ? { keepAwakeFor: options.keepAwakeFor } : {}),
+    ...(options.keepAwakeHolding ? { keepAwakeHolding: options.keepAwakeHolding } : {}),
     ...(options.notices ? { notices: options.notices } : {}),
     ...(options.badge ? { badge: options.badge } : {}),
     ...(options.windowFocus ? { windowFocus: options.windowFocus } : {}),

@@ -21,7 +21,7 @@ export const gnomeInhibit = [
   "--inhibit",
   "suspend",
   "--reason",
-  "Agents are working",
+  "Keeping the computer awake",
   "--app-id",
   "dev.mzpk.novadeck",
   "cat",
@@ -76,7 +76,7 @@ export const systemHold =
   (): Hold => {
     const id = blocker.start("prevent-app-suspension")
     const gnome = platform === "linux" ? holdOnGnome(spawn, env, log) : undefined
-    log.info("awake.hold", "Keeping the computer awake while agents work.")
+    log.info("awake.hold", "Keeping the computer awake.")
     return {
       release() {
         blocker.stop(id)

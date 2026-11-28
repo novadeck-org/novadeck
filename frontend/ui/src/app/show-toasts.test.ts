@@ -43,6 +43,7 @@ const setup = () => {
         chatView: false,
         agentAvatars: false,
         stayAwake: false,
+        stayAwakeFor: null,
         appScale: 100,
       },
     }),

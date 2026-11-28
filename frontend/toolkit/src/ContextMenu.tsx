@@ -1,6 +1,6 @@
 import { Menu as ArkMenu } from "@ark-ui/react/menu"
 import { Portal } from "@ark-ui/react/portal"
-import { ChevronRight } from "lucide-react"
+import { Check, ChevronRight } from "lucide-react"
 import {
   Fragment,
   useEffect,
@@ -22,6 +22,9 @@ export type ContextMenuAction = {
   readonly disabled?: boolean
   // What it says at its end, muted, as a count.
   readonly detail?: ReactNode
+  // Makes it one of a set to pick one from, a radio: a check mark before it while it is the
+  // one picked (`true`), a blank of the same width otherwise (`false`).
+  readonly checked?: boolean
   // A hairline above it, setting it apart from the items before.
   readonly separated?: boolean
   // Runs once the menu has closed and focus has settled, so an item that moves focus,
@@ -100,7 +103,15 @@ const MenuEntries = ({
             disabled={item.disabled}
             onSelect={() => choose(item.onSelect)}
             className={itemClasses}
+            {...(item.checked === undefined
+              ? {}
+              : { role: "menuitemradio", "aria-checked": item.checked })}
           >
+            {item.checked !== undefined && (
+              <span className="flex w-3 shrink-0 items-center" aria-hidden="true">
+                {item.checked && <Check size={12} strokeWidth={2} />}
+              </span>
+            )}
             {item.icon}
             <ArkMenu.ItemText className={item.detail === undefined ? undefined : "flex-1"}>
               {item.label}
@@ -142,6 +153,9 @@ export type MenuPoint = { readonly x: number; readonly y: number }
 type MenuCommon = {
   readonly label: string
   readonly items: readonly ContextMenuItem[]
+  // A muted line above the entries that says what the menu is about, as "Keep this computer
+  // awake"; not an entry, and no focus stops there.
+  readonly title?: string
   // Told when the menu opens and when it has closed.
   readonly onOpenChange?: (open: boolean) => void
 }
@@ -184,6 +198,7 @@ export const ContextMenu = (props: ContextMenuProps): React.JSX.Element =>
 // The menu at a point while one is set, focus going back where it was once it closes.
 const MenuAt = ({
   label,
+  title,
   items,
   at,
   onOpenChange,
@@ -229,6 +244,7 @@ const MenuAt = ({
       <MenuBody
         labelId={labelId}
         label={label}
+        title={title}
         items={items}
         open={open}
         choose={(run) => {
@@ -249,6 +265,7 @@ const MenuAt = ({
 const MenuBody = ({
   labelId,
   label,
+  title,
   items,
   open,
   choose,
@@ -256,6 +273,7 @@ const MenuBody = ({
 }: {
   readonly labelId: string
   readonly label: string
+  readonly title: string | undefined
   readonly items: readonly ContextMenuItem[]
   readonly open: boolean
   readonly choose: (run: () => void) => void
@@ -267,6 +285,11 @@ const MenuBody = ({
         <span id={labelId} className="sr-only">
           {label}
         </span>
+        {title !== undefined && (
+          <div className="menu-title px-2 py-1.5 text-caption" role="presentation">
+            {title}
+          </div>
+        )}
         <MenuEntries items={items} open={open} choose={choose} chooseNested={chooseNested} />
       </ArkMenu.Content>
     </ArkMenu.Positioner>
@@ -275,6 +298,7 @@ const MenuBody = ({
 
 const TriggeredMenu = ({
   label,
+  title,
   trigger,
   items,
   opensOn = "context",
@@ -341,6 +365,7 @@ const TriggeredMenu = ({
       <MenuBody
         labelId={labelId}
         label={label}
+        title={title}
         items={items}
         open={open}
         choose={(run) => {

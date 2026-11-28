@@ -27,6 +27,7 @@ const preferences: PreferencesValue = {
   chatView: false,
   agentAvatars: false,
   stayAwake: false,
+  stayAwakeFor: null,
   appScale: 100,
 }
 const target = { projectId: "project", workspaceSessionId: "initial" }

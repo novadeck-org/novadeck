@@ -1,3 +1,4 @@
+import type { AwakeFor } from "./desktop/keep-awake"
 import type { AgentName } from "./harnesses"
 import type { Item, ItemId } from "./items"
 import type { Bar } from "./items/companion-bar"
@@ -74,6 +75,9 @@ export type PreferencesValue = {
   // Whether the desktop app keeps this computer from sleeping on its own while an agent works.
   // Off by default. Saved before as `keepAwake`, which defaulted on (preferences-storage.ts).
   stayAwake: boolean
+  // How long the footer's coffee cup keeps it awake, whatever agents do: null for "While agents
+  // work". Kept only while `stayAwake` is on, and an `until` already past reads as null.
+  stayAwakeFor: AwakeFor | null
   // How large the whole app is drawn, as a percent of its normal size: its text, terminals and
   // dialogs together. The desktop app scales its windows by it; a browser has its own zoom.
   appScale: AppScale

@@ -939,6 +939,13 @@ App:
   Preferences > Terminal's Screen reader support on Automatic: the terminal in focus keeps a
   reader's text only while one runs. "As in a browser" boots back to a page nothing tells, which
   offers On and Off alone.
+- **Keep awake:** the page always stands in for the desktop app that keeps the computer awake, so
+  with Preferences > Agents > Running > Keep awake on, the footer's coffee cup shows before the
+  Feedback button. Its menu chooses While agents work, For 1 hour, For 3 hours or Until you turn it
+  off. "An agent works" and "No agent works" stand in for the runner's word: on While agents work
+  the cup turns to the page's ink with its steam breathing while one works, and goes quiet while
+  none does; a timed choice and Until you turn it off hold either way. The page's root marks
+  what the app was told, as `data-keep-awake`, `-always` and `-until`, and `data-keep-awake-holding`.
 - **Window controls:** boot as the macOS desktop app, whose window sets its close, minimise and
   zoom buttons into the page (drawn in the page as stand-ins): the rail and the sidebar run to the
   window's top, their top 52px a strip of the title bar the buttons sit on, and the header heads
@@ -1589,18 +1596,37 @@ Preferences > Agents > Running > "Keep awake while agents work" (`stayAwake` in 
 preferences, this device's own; off by default) has the desktop app keep the computer from
 sleeping on its own as long as an agent is at work. It was `keepAwake` behind an Experimental
 row (`keepAwakeOffered`); since that switch defaulted on, a page saved before reads as on only
-where the row was on too. The runner decides what counts
+where the row was on too. While it is on, a coffee cup in the footer, before the Feedback button
+(`shell/FooterAwake.tsx`), chooses how long: While agents work (the default), For 1 hour, For 3
+hours, or Until you turn it off. The last three keep the computer awake whatever agents do, like
+Caffeine, until the time runs out, and then it is While agents work again. The choice is
+`stayAwakeFor` in the preferences, `null` or `{ until, hours? }` (`until` in ms since the epoch, or
+`null` for no end; `hours` is the 1 or 3 the menu checks). It is read as `null` once `until` has
+passed, and with `stayAwake` off, and turning the switch off or on clears it.
+
+The runner decides what counts
 (`agentAtWork` in `backend/runner/src/terminals/working.ts`: a turn not held on the person's
 answer, subagents running on after a turn, or jobs or a wake-up the agent waits on) and tells
 the main process over the runner's parent port (`RunnerOptions.working`, the `working` report);
-the page tells it what the person wants (`keepAwake` on the bridge). The main process
-(`apps/desktop/src/main/awake/`) holds only while both are true, so it keeps holding with every
-window closed on macOS, and lets go when the runner exits. Its hold is Electron's
+the page tells it what the person wishes, a `KeepAwakeWish` (`{ on, always, until }`, in
+`@novadeck/protocol/bridge`) through `keepAwakeFor` on the bridge, and hears whether a hold is
+taken right now through `onKeepAwake`, which is what the cup's colour and tooltip show. The main
+process (`apps/desktop/src/main/awake/`) holds while `on`, `until` has not passed, and either
+`always` or an agent is at work, and keeps the wish's end itself with a timer, so it lets go on
+time with every window closed (macOS) and when the runner exits. It sends the state to every app
+window on each change, and answers a page's request for it, as for `onWindowFocus`. `always` is
+there for a later "Even when no agent works" switch under a timed choice: with it off, `until`
+would end a hold that still follows the agents. An app that came before the wish has only
+`keepAwake(on)`, which the page uses then and which main takes as While agents work, and the
+footer has no cup there. The bridge isn't part of the wire contract (`contract.json`), so these
+members need no `revision`. Its hold is Electron's
 `powerSaveBlocker` `prevent-app-suspension` on every OS, and on Linux also
 `gnome-session-inhibit --inhibit suspend`, as GNOME takes no hold from Electron's: it runs `cat`
 on a pipe from the app, so a crashed app leaves no hold behind. The screen still dims, turns off
 and locks; a laptop's lid still sleeps it. A browser has no `keepAwake`, so the rows are hidden
-there; the previews demo marks what it would tell the app as `data-keep-awake` on the page's root.
+there; the previews demo stands in for the app (`demo-debug/src/desktop/keep-awake.ts`, the debug
+panel's "Keep awake" group) and marks what it would tell the app on the page's root, as
+`data-keep-awake`, `data-keep-awake-always`, `data-keep-awake-until` and `data-keep-awake-holding`.
 
 ### Observing a terminal another client controls
 

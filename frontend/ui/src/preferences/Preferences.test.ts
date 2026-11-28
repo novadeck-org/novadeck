@@ -495,6 +495,18 @@ describe("Keep awake", () => {
     expect(changes).toEqual([true])
   })
 
+  it("forgets the cup's choice as its switch changes, so turning it on starts at While agents work", async () => {
+    const changes: unknown[] = []
+    await show({
+      tab: "agents",
+      awake: true,
+      value: { ...readPreferences(), stayAwake: true, stayAwakeFor: { until: null } },
+      onChange: (next) => changes.push([next.stayAwake, next.stayAwakeFor]),
+    })
+    document.querySelector<HTMLElement>('[role="switch"][aria-labelledby="awake-label"]')?.click()
+    expect(changes).toEqual([[false, null]])
+  })
+
   it("has no row on the Experimental page", async () => {
     await show({ tab: "experimental", experimental: experimental(true), awake: true })
     expect(document.getElementById("keep-awake-label")).toBeNull()

@@ -1,0 +1,31 @@
+/* The footer's coffee cup (FooterAwake.tsx), the feedback button's sibling: it reuses
+   `.footer-update`. It is the bar's own text colour while nothing is held, and the page's ink
+   while the computer is being kept awake (data-holding on the button), the three steam strokes
+   breathing by opacity, each .4 s after the one before. Nothing moves; under reduced motion the
+   steam stands still, in full. */
+.footer-awake {
+  color: inherit;
+}
+.footer-awake[data-holding] {
+  color: var(--color-ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .footer-awake[data-holding] .awake-steam {
+    animation: awake-steam 2.4s ease-in-out infinite;
+  }
+  .footer-awake[data-holding] .awake-steam:nth-of-type(2) {
+    animation-delay: 0.4s;
+  }
+  .footer-awake[data-holding] .awake-steam:nth-of-type(3) {
+    animation-delay: 0.8s;
+  }
+}
+@keyframes awake-steam {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}

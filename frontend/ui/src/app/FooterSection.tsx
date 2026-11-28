@@ -35,9 +35,10 @@ import { programIcon } from "../terminals/processes/profiles"
 import { chatOfferDue, selectedAgentCanChat } from "./chat-offer"
 import { useUiState, useWorkspaceServices, useWorkspaceState } from "./controller/context"
 import { useAccounts } from "./controller/footer-accounts"
+import { FooterAwakeCup } from "./FooterAwakeCup"
 import { useShownMurmur } from "./murmur-shown"
 import { crashLoopQuestion, currentState, shallowEqual } from "./selectors"
-import { chatViewOn, dismissWhatsNew } from "./ui-store"
+import { chatViewOn, dismissWhatsNew, keepAwakeOn } from "./ui-store"
 import { useBusyTerminals } from "./use-busy-terminals"
 import { useFailingOrigins } from "./use-failing-origins"
 import { useOfferNews } from "./use-offer-news"
@@ -70,6 +71,9 @@ export const FooterSection = memo((): React.JSX.Element => {
     [store],
   )
   const crashes = useUiState((state) => state.crashLoop)
+  // The coffee cup shows while Keep awake is on, where the app takes a wish and says whether it holds.
+  const awakeOn = useUiState(keepAwakeOn)
+  const { keepAwakeFor, keepAwakeHolding } = backend
   // The Help menu offers the onboarding tour, which runs on Nova, an experimental feature: it
   // shows only while IS_EXPERIMENTAL and Nova's switch are on, and where the backend has a tour,
   // which its one item offers.
@@ -375,6 +379,9 @@ export const FooterSection = memo((): React.JSX.Element => {
       }
       origin={origin}
       usage={<SubscriptionUsage accounts={accounts} onMove={move} />}
+      awake={
+        awakeOn && keepAwakeFor && keepAwakeHolding && <FooterAwakeCup holding={keepAwakeHolding} />
+      }
       feedback={
         backend.feedback && (
           <FeedbackButton feedback={backend.feedback} titleOf={titleOf} iconOf={programIcon} />

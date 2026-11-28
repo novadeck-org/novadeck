@@ -1129,12 +1129,15 @@ export const Preferences = ({
                             id="awake-label"
                             icon={Coffee}
                             label="Keep awake while agents work"
-                            description="Agents' long tasks finish while you're away: this computer doesn't go to sleep on its own while an agent works, which uses more battery. The screen still turns off and locks, and closing a laptop's lid still puts it to sleep. On Linux, it works on GNOME."
+                            description="Agents' long tasks finish while you're away: this computer doesn't go to sleep on its own while an agent works, which uses more battery. The screen still turns off and locks, and closing a laptop's lid still puts it to sleep. On Linux, it works on GNOME. The coffee cup in the footer sets how long."
                             descriptionId="awake-description"
                           />
                           <Switch
                             checked={value.stayAwake}
-                            onChange={(stayAwake) => onChange({ ...value, stayAwake })}
+                            // The cup's choice goes with the switch: back on, it starts at "While agents work".
+                            onChange={(stayAwake) =>
+                              onChange({ ...value, stayAwake, stayAwakeFor: null })
+                            }
                             labelledBy="awake-label"
                             describedBy="awake-description"
                           />

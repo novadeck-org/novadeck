@@ -192,7 +192,7 @@ export const WorkspaceProvider = ({
   }, [services])
   useEffect(() => watchAppearance(services.ui, window, services.backend.showAppearance), [services])
   useEffect(() => watchScale(services.ui, services.backend.showScale), [services])
-  useEffect(() => watchKeepAwake(services.ui, services.backend.keepAwake), [services])
+  useEffect(() => watchKeepAwake(services.ui, services.backend), [services])
   useEffect(
     () =>
       followSavedPreferences(services.ui, window, (next) =>

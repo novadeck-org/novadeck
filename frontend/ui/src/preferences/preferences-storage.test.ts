@@ -1,7 +1,12 @@
 import { afterEach } from "vitest"
 
 import { describe, expect, it } from "../test"
-import { preferencesStorageKey, readPreferences, writePreferences } from "./preferences-storage"
+import {
+  preferencesFrom,
+  preferencesStorageKey,
+  readPreferences,
+  writePreferences,
+} from "./preferences-storage"
 
 afterEach(() => localStorage.removeItem(preferencesStorageKey))
 
@@ -126,6 +131,66 @@ describe("readPreferences", () => {
     expect(readPreferences().stayAwake).toBe(false)
     localStorage.setItem(preferencesStorageKey, JSON.stringify({ stayAwake: true }))
     expect(readPreferences().stayAwake).toBe(true)
+  })
+
+  describe("the cup's choice", () => {
+    const now = 1_700_000_000_000
+    const read = (saved: unknown, stayAwake = true) =>
+      preferencesFrom({ stayAwake, stayAwakeFor: saved } as never, now).stayAwakeFor
+
+    it("is none by default, that is, while agents work", () => {
+      expect(readPreferences().stayAwakeFor).toBeNull()
+    })
+
+    it("keeps a time still ahead, with the hours it was picked for", () => {
+      expect(read({ until: now + 1 })).toEqual({ until: now + 1 })
+      expect(read({ until: now + 3_600_000, hours: 1 })).toEqual({
+        until: now + 3_600_000,
+        hours: 1,
+      })
+      expect(read({ until: now + 3_600_000, hours: 2 })).toEqual({ until: now + 3_600_000 })
+    })
+
+    it("keeps no end, until the person turns it off", () => {
+      expect(read({ until: null })).toEqual({ until: null })
+      expect(read({ until: null, hours: 3 })).toEqual({ until: null })
+    })
+
+    it("reads a time that has passed as none", () => {
+      expect(read({ until: now })).toBeNull()
+      expect(read({ until: now - 5000, hours: 1 })).toBeNull()
+    })
+
+    it("reads anything else as none", () => {
+      for (const bad of [
+        undefined,
+        null,
+        1,
+        "soon",
+        [],
+        {},
+        { until: "5" },
+        { until: Number.NaN },
+        { until: Infinity },
+        { until: now + 0.5 },
+        { hours: 1 },
+      ])
+        expect(read(bad)).toBeNull()
+    })
+
+    it("is kept only while the switch is on", () => {
+      expect(read({ until: null }, false)).toBeNull()
+    })
+
+    it("survives a save and a read", () => {
+      const until = Date.now() + 3_600_000
+      writePreferences({
+        ...readPreferences(),
+        stayAwake: true,
+        stayAwakeFor: { until, hours: 1 },
+      })
+      expect(readPreferences().stayAwakeFor).toEqual({ until, hours: 1 })
+    })
   })
 
   it("carries Keep awake forward from its Experimental days only where it was turned on there", () => {

@@ -1,3 +1,4 @@
+import type { KeepAwakeWish } from "@novadeck/core/desktop/keep-awake"
 import type { ProjectWindows } from "@novadeck/core/desktop/project-windows"
 import { maxFixLength, type SandboxState } from "@novadeck/core/desktop/sandbox"
 import {
@@ -18,6 +19,7 @@ import {
   updateVersionPattern,
   type DesktopApp,
   isWindowControlsSide,
+  parseKeepAwakeWish,
   parsePortableState,
   parseProjectWindowShown,
   parseProjectWindowsState,
@@ -113,6 +115,28 @@ export const desktopWindowFocus = (app: DesktopApp | undefined): Backend["window
   return (listener) =>
     listen((focused) => {
       if (typeof focused === "boolean") listener(focused)
+    })
+}
+
+// The app's keeping the computer awake as the person wishes, where it takes a wish: the wish goes
+// across only as the contract allows it, and the app's word on whether it holds only as a boolean.
+export const desktopKeepAwakeFor = (app: DesktopApp | undefined): Backend["keepAwakeFor"] => {
+  const tell = app?.keepAwakeFor
+  if (!tell) return undefined
+  return (wish: KeepAwakeWish) => {
+    const checked = parseKeepAwakeWish(wish)
+    if (checked) tell(checked)
+  }
+}
+
+export const desktopKeepAwakeHolding = (
+  app: DesktopApp | undefined,
+): Backend["keepAwakeHolding"] => {
+  const listen = app?.onKeepAwake
+  if (!listen) return undefined
+  return (listener) =>
+    listen((holding) => {
+      if (typeof holding === "boolean") listener(holding)
     })
 }
 
@@ -409,6 +433,8 @@ export const desktopOptions = (
   const notices = desktopNotices(app)
   const badge = desktopBadge(app)
   const windowFocus = desktopWindowFocus(app)
+  const keepAwakeFor = desktopKeepAwakeFor(app)
+  const keepAwakeHolding = desktopKeepAwakeHolding(app)
   const projectWindows = desktopProjectWindows(app)
   const windowControls = desktopWindowControls(app)
   const screenReader = desktopScreenReader(app)
@@ -427,6 +453,8 @@ export const desktopOptions = (
     ...(keepAwake ? { keepAwake: (on) => keepAwake(on) } : {}),
     ...(notices ? { notices } : {}),
     ...(badge ? { badge } : {}),
+    ...(keepAwakeFor ? { keepAwakeFor } : {}),
+    ...(keepAwakeHolding ? { keepAwakeHolding } : {}),
     ...(windowFocus ? { windowFocus } : {}),
     ...(projectWindows ? { projectWindows } : {}),
     ...(windowControls ? { windowControls } : {}),

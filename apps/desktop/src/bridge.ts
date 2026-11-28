@@ -79,10 +79,20 @@ export const noticeCloseChannel = "novadeck:notice-close"
 export const notificationsQuietChannel = "novadeck:notifications-quiet"
 
 /**
- * Renderer-to-main report of whether the person wants the computer kept awake while agents
- * work, a boolean; see main/awake/keep-awake.ts.
+ * Renderer-to-main report of what the person wants of keeping the computer awake: a boolean (an
+ * older page's, whether to while agents work) or a `KeepAwakeWish`; see main/awake/keep-awake.ts.
  */
 export const keepAwakeChannel = "novadeck:keep-awake"
+
+/**
+ * Main-to-renderer report of whether the app is keeping the computer awake right now, a boolean,
+ * sent to every app window on each change. A page that starts listening asks for the current one
+ * on `keepAwakeHoldingRequestChannel`.
+ */
+export const keepAwakeHoldingChannel = "novadeck:keep-awake-holding"
+
+/** Renderer-to-main request to be told, on `keepAwakeHoldingChannel`, of the current state. */
+export const keepAwakeHoldingRequestChannel = "novadeck:keep-awake-holding-request"
 
 /**
  * Renderer-to-main report of the Inbox count for the app icon, `{ count, image }`; see

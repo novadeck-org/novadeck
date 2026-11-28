@@ -80,6 +80,7 @@ const setup = (items: InboxEntry[] = [], pings = true) => {
         chatView: false,
         agentAvatars: false,
         stayAwake: false,
+        stayAwakeFor: null,
         appScale: 100,
       },
     }),

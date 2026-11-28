@@ -126,6 +126,35 @@ describe("a context menu", () => {
     expect(seen[0]).not.toBe(opener)
   })
 
+  it("says a title above its entries, and marks the one picked of a set of radios", async () => {
+    const view = render(
+      createElement(ContextMenu, {
+        label: "Choices",
+        title: "Pick one",
+        opensOn: "click",
+        items: [
+          { value: "a", label: "A", checked: false, onSelect: () => {} },
+          { value: "b", label: "B", checked: true, detail: "soon", onSelect: () => {} },
+          { value: "c", label: "C", onSelect: () => {} },
+        ],
+        trigger: createElement("button", { "data-testid": "trigger" }, "Row"),
+      }),
+    )
+    mounted.push(() => view.unmount())
+    act(() => view.container.querySelector<HTMLElement>('[data-testid="trigger"]')!.click())
+    await settle()
+    const content = document.querySelector('[data-scope="menu"][data-part="content"]')!
+    expect(content.textContent).toContain("Pick one")
+    const radios = [...content.querySelectorAll('[role="menuitemradio"]')]
+    expect(radios.map((each) => each.getAttribute("aria-checked"))).toEqual(["false", "true"])
+    expect(radios[1]?.textContent).toBe("Bsoon")
+    // Only the checked one draws a mark; the plain item is no radio.
+    expect(radios.map((each) => each.querySelectorAll("svg").length)).toEqual([0, 1])
+    expect(content.querySelectorAll('[role="menuitem"]')).toHaveLength(1)
+    // The title is no entry.
+    expect(content.querySelectorAll('[data-part="item"]')).toHaveLength(3)
+  })
+
   it("opens on a right-click only, by default", async () => {
     const { trigger } = mount([{ value: "a", label: "A", onSelect: () => {} }])
     act(() => trigger().click())

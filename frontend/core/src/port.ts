@@ -2,6 +2,7 @@ import type { Murmur } from "./addons/murmur"
 import type { Voice } from "./addons/voice"
 import type { TelemetryReader } from "./agents/telemetry"
 import type { Conversations } from "./conversation"
+import type { KeepAwakeWish } from "./desktop/keep-awake"
 import type { PortableState } from "./desktop/portable"
 import type { ProjectWindows } from "./desktop/project-windows"
 import type { SandboxState } from "./desktop/sandbox"
@@ -616,6 +617,14 @@ export type BackendFields = {
   // Optional. Tells the app whether to keep the computer from sleeping on its own while an
   // agent works; absent where the page can't, as in a browser.
   readonly keepAwake?: (on: boolean) => void
+  // Optional. Tells the app what the person wishes of it in place of `keepAwake`'s yes or no: to
+  // hold only while an agent works, or whatever agents do, and until when. The app ends a timed
+  // wish itself. Absent where the app can't take one: the page then tells `keepAwake` alone.
+  readonly keepAwakeFor?: (wish: KeepAwakeWish) => void
+  // Optional. `listener` hears whether the app is keeping the computer awake right now: at once
+  // with the current state, and again on each change; returns the stop. Absent where the app
+  // can't say, and then the footer has no coffee cup.
+  readonly keepAwakeHolding?: (listener: (holding: boolean) => void) => () => void
   // Optional. Desktop notifications about terminals, as when an agent finishes while the
   // person looks elsewhere: `show` shows one, a newer one for the same terminal replacing
   // it, and `onClick` hears the terminal id of each the person clicks, once the window

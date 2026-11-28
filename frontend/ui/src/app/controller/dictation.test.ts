@@ -56,6 +56,7 @@ const ui = (): UiStore =>
         chatView: false,
         agentAvatars: false,
         stayAwake: false,
+        stayAwakeFor: null,
         appScale: 100,
       },
     }),

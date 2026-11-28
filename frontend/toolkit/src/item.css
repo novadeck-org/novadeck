@@ -102,3 +102,8 @@
   color: var(--item-disabled-fg, var(--color-muted));
   opacity: var(--item-disabled-opacity, 0.6);
 }
+
+/* A menu's title (ContextMenu's `title`): a muted line above its entries, no entry itself. */
+.menu-title {
+  color: var(--item-detail-fg, var(--color-muted));
+}

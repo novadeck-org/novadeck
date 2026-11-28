@@ -16,6 +16,8 @@ import {
   appearanceChannel,
   scaleChannel,
   keepAwakeChannel,
+  keepAwakeHoldingChannel,
+  keepAwakeHoldingRequestChannel,
   installAppChannel,
   badgeChannel,
   noticeChannel,
@@ -290,6 +292,30 @@ describe("keeping the computer awake", () => {
       [keepAwakeChannel, false],
       [keepAwakeChannel, false],
     ])
+  })
+
+  it("sends a wish as it is, and drops one that breaks the contract", () => {
+    const wish = { on: true, always: true, until: 1_700_000_000_000 }
+    electron.exposed.keepAwakeFor?.(wish)
+    electron.exposed.keepAwakeFor?.({ ...wish, until: "soon" } as never)
+    electron.exposed.keepAwakeFor?.("on" as never)
+    expect(electron.messages).toEqual([[keepAwakeChannel, wish]])
+  })
+
+  it("asks whether it is kept awake once the page listens", () => {
+    electron.exposed.onKeepAwake!(() => {})
+    expect(electron.sent).toEqual([keepAwakeHoldingRequestChannel])
+  })
+
+  it("hears a boolean, and only that, until the page stops", () => {
+    const states: boolean[] = []
+    const stop = electron.exposed.onKeepAwake!((holding) => states.push(holding))
+    electron.renderer.emit(keepAwakeHoldingChannel, {}, true)
+    electron.renderer.emit(keepAwakeHoldingChannel, {}, "yes")
+    electron.renderer.emit(keepAwakeHoldingChannel, {}, false)
+    stop()
+    electron.renderer.emit(keepAwakeHoldingChannel, {}, true)
+    expect(states).toEqual([true, false])
   })
 })
 

@@ -2,6 +2,7 @@ import type { ConnectFailure } from "@novadeck/core/port"
 
 import { bootFailures, failureKey } from "./boot-failures"
 import type { DemoLaunch, DemoShell } from "./debug-demo"
+import { keepAwakeGroup } from "./desktop/keep-awake"
 import { sampleFix } from "./desktop/sandbox"
 import { iconGuidesGroup } from "./icon-guides"
 import { paneTurnsGroup } from "./pane-turns"
@@ -206,6 +207,7 @@ export const shellGroups = ({
         },
       ],
     },
+    keepAwakeGroup,
     iconGuidesGroup,
     paneTurnsGroup,
   ]
