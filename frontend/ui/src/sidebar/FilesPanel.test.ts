@@ -1761,20 +1761,47 @@ describe("The Files panel", () => {
       panel.view.unmount()
     })
 
-    it("opens the card with a press on the icon, leaving the folder as it was, and a double click's second press doesn't close it", async () => {
+    it("opens the card with a press anywhere on the row, leaving the folder as it was, and a double click's second press doesn't close it", async () => {
       const held = stand([repo({ behind })])
       const panel = await mountWith(held.feed)
       if (!panel.row("api")) await panel.click("packages")
       const select = panel.row("api").querySelector(".files-row-select")!
       const folded = select.getAttribute("aria-expanded")
-      const icon = panel.row("api").querySelector<HTMLElement>("[data-sync-mark]")!
-      act(() => {
-        icon.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }))
-        icon.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }))
-      })
+      const press = async (target: HTMLElement): Promise<void> => {
+        act(() => {
+          target.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }))
+          target.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }))
+        })
+        await panel.settle()
+        expect(document.querySelector(".files-card")).not.toBeNull()
+        expect(select.getAttribute("aria-expanded")).toBe(folded)
+        act(() => target.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })))
+        await panel.settle()
+        expect(document.querySelector(".files-card")).toBeNull()
+      }
+      await press(panel.row("api").querySelector<HTMLElement>("[data-sync-mark]")!)
+      await press(panel.row("api").querySelector<HTMLElement>(".files-name")!)
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("folds a row that opens its card with its twisty, and the whole row once it's in sync", async () => {
+      const held = stand([repo({ behind })])
+      const panel = await mountWith(held.feed)
+      if (!panel.row("api")) await panel.click("packages")
+      const select = () => panel.row("api").querySelector(".files-row-select")!
+      const folded = select().getAttribute("aria-expanded")
+      act(() => panel.row("api").querySelector<HTMLElement>(".files-twisty")!.click())
       await panel.settle()
-      expect(document.querySelector(".files-card")).not.toBeNull()
-      expect(select.getAttribute("aria-expanded")).toBe(folded)
+      expect(document.querySelector(".files-card")).toBeNull()
+      expect(select().getAttribute("aria-expanded")).not.toBe(folded)
+      act(() => held.set([repo({})]))
+      held.feed.refresh()
+      await panel.settle()
+      expect(panel.row("api").querySelector("[data-sync-mark]")).toBeNull()
+      await panel.click("api")
+      expect(document.querySelector(".files-card")).toBeNull()
+      expect(select().getAttribute("aria-expanded")).toBe(folded)
       await nextFrame()
       panel.view.unmount()
     })

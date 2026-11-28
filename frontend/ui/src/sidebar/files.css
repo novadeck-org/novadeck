@@ -35,8 +35,9 @@
    a dark sidebar, 13% on a light one).
 
    A repository's sync with its origin's main (FilesSync.tsx): where it asks a look (main behind,
-   commits to push, a catch-up that changed a lockfile), until that is done, the rail's attention dot (`.attention-dot.files-sync-dot`) on its folder icon, which
-   (data-repo) opens the card; a closed folder hiding such a repository wears the same dot. A tree
+   commits to push, a catch-up that changed a lockfile), until that is done, the rail's attention dot (`.attention-dot.files-sync-dot`) on its folder icon
+   (data-repo); a press anywhere on its row opens the card, and only its `.files-twisty`
+   (data-folds) folds it; a closed folder hiding such a repository wears the same dot. A tree
    that starts inside a repository has a `.files-sync-line` over it instead, a row of the tree's
    look: its branch icon with the dot, `.files-sync-branch` and `.files-sync-name`. The card is a
    `.files-card`, the sheet recipe's card pointing at its
@@ -152,6 +153,18 @@
   flex: none;
   justify-content: center;
   color: var(--_icon-fg);
+}
+/* While a repository's row opens its card, the twisty alone folds it: a hit area the row's full
+   height and 4px wider each side, its chevron strong under the pointer. */
+.files-twisty[data-folds="true"] {
+  align-self: stretch;
+  align-items: center;
+  margin-inline: -4px;
+  padding-inline: 4px;
+  box-sizing: content-box;
+}
+.files-twisty[data-folds="true"]:hover {
+  color: var(--color-ink);
 }
 .files-twisty svg {
   transition: transform var(--motion-feedback) var(--ease-interface);

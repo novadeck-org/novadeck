@@ -631,7 +631,7 @@ Agents:
   ends them all. Every sample project has a small tree of its own. `node_modules` is the demo's
   empty folder: it opens onto a muted "Empty" row.
   Where a repository asks a look (main behind origin, commits to push, a catch-up that changed a
-  lockfile), the rail's attention dot sits on its folder icon, and the icon opens its one card; the
+  lockfile), the rail's attention dot sits on its folder icon, and a press on its row opens its one card (its twisty folds it); the
   sample project is one repository, so its own shows on a row over the tree ("main storefront" with
   a branch icon). "Checkout is behind main" brings that row (its card says why, lists the waiting
   merges and moves main with Run), "Checkout can't update" makes Run print git's refusal,
