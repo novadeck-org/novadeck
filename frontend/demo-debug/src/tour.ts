@@ -71,7 +71,7 @@ export const tourGroups = (tour: DemoTour): readonly DemoActionGroup[] => [
       })),
       {
         label: "Answer the startup screen",
-        hint: 'The tour agent held at a startup screen goes on: it binds, works, names its terminal "Game lead", pitches three games and opens its team',
+        hint: 'The tour agent held at a startup screen goes on: it binds, works, names its terminal "Game lead", asks to run the game\'s server and opens its two builders',
         run: () => tour.answer(),
       },
       {
@@ -85,43 +85,43 @@ export const tourGroups = (tour: DemoTour): readonly DemoActionGroup[] => [
         run: () => tour.askPermission(),
       },
       {
-        label: "Tour story: the lead's pitch waits until nudged",
-        hint: "The next tour lead names itself, then waits for the tour's nudge before it pitches its three games and opens its Core, World and Feel",
+        label: "Tour story: the lead's team waits until nudged",
+        hint: "The next tour lead names itself and shows its page, then waits for the tour's nudge before it opens its builders, Rules and Arena",
         run: () => tour.goQuietTeam(),
       },
       {
-        label: "Tour story: Core stays quiet until nudged",
-        hint: "In the next run Core, the first teammate, opens but sits idle at its prompt, so its part is late, until the tour nudges it",
+        label: "Tour story: Rules stays quiet until nudged",
+        hint: "In the next run Rules, the first builder, opens but sits idle at its prompt, so the builders' pitches are late, until the tour nudges it",
         run: () => tour.goQuietMate(),
       },
       {
-        label: "Tour story: World asks about the hero's colour",
-        hint: "In the next run World asks in the Inbox What colour should the hero be? while Core and Feel work on, and waits for the answer before it polishes; the tour points at the ask until it's answered",
+        label: "Tour story: Arena asks about the pickups",
+        hint: "In the next run Arena asks in the Inbox What should the pickups do? while Rules works on, and waits for the answer before it polishes; the tour points at the ask until it's answered",
         run: () => tour.goMateAsks(),
       },
       {
         label: "Tour story: no page (as on a computer without Node or Python)",
-        hint: "The next run has no page: the lead opens no Game server terminal, asks for no command, and shows no page, so the tour skips the run and page steps and ends on World's model",
+        hint: "The next run has no page: the lead opens no Game server terminal, asks for no command, shows no page and opens no playtester, so the tour skips the run, page and playtest steps and ends as the builders finish",
         run: () => tour.goNoPage(),
       },
       {
         label: "Tour story: answer the pitch (first game)",
-        hint: "While the lead's pitch waits in the Inbox (Which game shall we build?), answers it with its first game as the person would: the row goes, and the lead opens its Core, World and Feel",
+        hint: "While the lead's pitch waits in the Inbox (Which game shall we build?), answers it with its first game, Neon Heist, as the person would: the row goes, and the lead sends Rules and Arena their parts",
         run: () => tour.answerSheet(),
       },
       {
         label: "Tour story: answer the pitch (second game)",
-        hint: "The same pitch answered with its second game: World models a robot, and the game is called Neon Magnet Rush",
+        hint: "The same pitch answered with its second game: the game is called Static Hill, and its arena has a glowing zone to hold",
         run: () => tour.answerSheet(1),
       },
       {
         label: "Tour story: answer the pitch (own words)",
-        hint: "The same pitch answered in your own words, Space pirates: World models a rocket, and the game is called Space pirates",
+        hint: "The same pitch answered in your own words, Space pirates: the game is called Space pirates, a game of tag in the arena",
         run: () => tour.answerSheet("Space pirates"),
       },
       {
-        label: "Tour story: answer World's question (Red)",
-        hint: "While World's ask waits in the Inbox (What colour should the hero be?), answers it with Red as the person would: the row goes, and World polishes its work and tells the lead",
+        label: "Tour story: answer Arena's question (Dash further)",
+        hint: "While Arena's ask waits in the Inbox (What should the pickups do?), answers it with Dash further as the person would: the row goes, and Arena polishes its work and tells the lead",
         run: () => tour.answerMate(0),
       },
       {

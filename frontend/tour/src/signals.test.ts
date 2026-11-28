@@ -347,6 +347,7 @@ describe("The tour's story signals", () => {
       // With no messages to read, every teammate counts as having told the lead.
       firstIn: 2,
       polished: 2,
+      pitched: true,
       working: false,
       asked: false,
     })
@@ -354,10 +355,10 @@ describe("The tour's story signals", () => {
 
   it("count the teammates that told the lead their first version is in, and that it is polished", () => {
     const messages = messagesOf([
-      message("m1", "03", "01", "World: first version in"),
-      message("m2", "02", "04", "Core: first version in"),
-      message("m3", "03", "01", "World: polished"),
-      message("m4", "02", "01", "Core: what does your scene export?"),
+      message("m1", "03", "01", "Arena: first version in"),
+      message("m2", "02", "04", "Rules: first version in"),
+      message("m3", "03", "01", "Arena: polished"),
+      message("m4", "02", "01", "Rules: what does your arena export?"),
     ])
     expect(tourSignals(teamWorkspace(), "01", { messages }).team).toMatchObject({
       firstIn: 1,
@@ -367,13 +368,33 @@ describe("The tour's story signals", () => {
 
   it("count a note only where it says so after the role, not where it mentions polishing to come", () => {
     const messages = messagesOf([
-      message("m1", "02", "01", "Core: first version in, polished once World lands"),
-      message("m2", "03", "01", "World: I'll say first version when it's polished"),
+      message("m1", "02", "01", "Rules: first version in, polished once Arena lands"),
+      message("m2", "03", "01", "Arena: I'll say first version when it's polished"),
     ])
     expect(tourSignals(teamWorkspace(), "01", { messages }).team).toMatchObject({
       firstIn: 1,
       polished: 0,
     })
+  })
+
+  it("see the builders' pitches once one sent them to the lead, not while they trade them", () => {
+    const pitched = (list: AgentMessage[]) =>
+      tourSignals(teamWorkspace(), "01", { messages: messagesOf(list) }).team.pitched
+    // Rules and Arena trade their pitches, and mention them to the lead, before they settle.
+    const trading = [
+      message("m1", "02", "03", "Pitches: Neon Heist: grab the loot"),
+      message("m2", "03", "02", "Mine: Hill of Static"),
+      message("m3", "02", "01", "Our pitches: nearly there"),
+    ]
+    expect(pitched(trading)).toBe(false)
+    expect(
+      pitched([
+        ...trading,
+        message("m4", "02", "01", "Pitches:\nNeon Heist: grab the loot and bank it"),
+      ]),
+    ).toBe(true)
+    // From the lead or a terminal outside the team: none.
+    expect(pitched([message("m5", "04", "01", "Pitches:\nA: b")])).toBe(false)
   })
 
   it("say whether a teammate is at work, and whether one asked the person", () => {
@@ -408,13 +429,67 @@ describe("The tour's story signals", () => {
     expect(first.mates.talker).toMatchObject({ kind: "starting" })
   })
 
+  it("cast the teammate that came up third as the playtester, never by title", () => {
+    expect(tourSignals(teamWorkspace(), "01").roles.tester).toBeUndefined()
+    const signals = tourSignals(playtestWorkspace(), "01")
+    expect(signals.roles.tester).toBe("05")
+    expect(signals.mates.tester).toMatchObject({ kind: "starting" })
+    expect(signals.team).toMatchObject({ count: 3, ids: ["02", "03", "05"] })
+    // Named like a builder, it is still the third to come up.
+    const titled = playtestWorkspace()
+    const roster = titled.projects[0]!.history[0]!.state.roster
+    Object.assign(roster, {
+      terminals: roster.terminals.map((each) =>
+        each.id === "03" ? { ...each, name: "Playtester" } : each,
+      ),
+    })
+    expect(tourSignals(titled, "01").roles.tester).toBe("05")
+  })
+
+  it("count the playtester's reports with the builders' first versions and polish", () => {
+    const messages = messagesOf([
+      message("m1", "02", "01", "Rules: first version in"),
+      message("m2", "03", "01", "Arena: first version in"),
+      message("m3", "05", "02", "Rules: the bots never chase you. Make them go for the loot."),
+      message("m4", "05", "01", "Playtester: first version in\nA boss bot: it guards the vault"),
+    ])
+    const first = tourSignals(playtestWorkspace(), "01", { messages })
+    expect(first.team).toMatchObject({ count: 3, firstIn: 3, polished: 0 })
+    // Its note to a builder doesn't make it the one that talks: the builders did first.
+    const talked = messagesOf([
+      message("m0", "02", "03", "Two pitches", 1),
+      message("m3", "05", "02", "Rules: the bots never chase you.", 5),
+    ])
+    expect(tourSignals(playtestWorkspace(), "01", { messages: talked }).roles.talker).toBe("02")
+    const polished = messagesOf([
+      message("m5", "02", "01", "Rules: polished"),
+      message("m6", "03", "01", "Arena: polished"),
+    ])
+    const builders = tourSignals(playtestWorkspace(), "01", { messages: polished })
+    // Both builders polished, the playtester's last round still to come: it is the one to ring.
+    expect(builders.team.polished).toBe(2)
+    expect(builders.roles.mate).toBe("05")
+  })
+
   it("name the teammate to wait on: one that hasn't said it is polished", () => {
-    const messages = messagesOf([message("m1", "02", "01", "Core: polished")])
+    const messages = messagesOf([message("m1", "02", "01", "Rules: polished")])
     expect(tourSignals(teamWorkspace(), "01", { messages }).roles.mate).toBe("03")
     expect(tourSignals(teamWorkspace(), "01").roles.mate).toBe("02")
     expect(tourSignals(workspaceFixture({ terminals: 1 }), "01").roles.mate).toBeUndefined()
   })
 })
+
+// The same, with 05 led by 01 too, opened after its two builders: the playtester.
+const playtestWorkspace = () => {
+  const workspace = workspaceFixture({ terminals: 5 })
+  const roster = workspace.projects[0]!.history[0]!.state.roster
+  Object.assign(roster, {
+    terminals: roster.terminals.map((each) =>
+      ["02", "03", "05"].includes(each.id) ? { ...each, ledBy: "01" } : each,
+    ),
+  })
+  return workspace
+}
 
 // What the agents showed, on the first session's bars.
 const withItems = (workspace: Workspace, ...items: ReturnType<typeof itemFixture>[]): Workspace => {
