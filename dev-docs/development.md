@@ -638,7 +638,7 @@ Agents:
   "Checkout is ahead of origin" makes it a push card (with "Checkout is behind main" too: the pull
   first, then the push), "A nested repository has news" puts the dot on `src/api` (and on `src`
   while it is closed), and "Checkout is up to date" takes all of it away (the panel asks every 20 s
-  while shown). Opening a card takes its dot away until what it is about changes. "Main moves the
+  while shown). A dot stays until it is done, its card opened or not. "Main moves the
   checkout" adds `src/checkout/Receipt.tsx` and removes `src/components/Price.tsx`, which the shown
   panel reads in within those seconds, and leaves a catch-up whose card lists three merges and the
   lockfile's install, and a dot on the Files toggle while the panel is hidden; opening the card

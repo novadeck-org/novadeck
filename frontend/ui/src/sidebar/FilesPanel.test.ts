@@ -1741,17 +1741,19 @@ describe("The Files panel", () => {
       panel.view.unmount()
     })
 
-    it("brings the dot back when the same count comes again after it was resolved", async () => {
-      const held = stand([repo({ behind: { ...behind, count: 1 } })])
+    it("keeps the dot while the repository asks it, its card opened or not, until it is done", async () => {
+      const held = stand([repo({ behind })])
       const panel = await mountWith(held.feed)
       await openMark(panel, "behind")
+      expect(dotted(panel, "api")).toBe(true)
       await closeCard(panel)
-      expect(dotted(panel, "api")).toBe(false)
-      // Main caught up, then fell one behind again days later: that is new, and the dot says so.
+      expect(dotted(panel, "api")).toBe(true)
+      // Done: main moved. Then behind again: the dot again.
       act(() => held.set([repo()]))
       held.feed.refresh()
       await panel.settle()
-      act(() => held.set([repo({ behind: { ...behind, count: 1 } })]))
+      expect(dotted(panel, "api")).toBe(false)
+      act(() => held.set([repo({ behind })]))
       held.feed.refresh()
       await panel.settle()
       expect(dotted(panel, "api")).toBe(true)
@@ -1778,31 +1780,11 @@ describe("The Files panel", () => {
     })
 
     it("puts a hidden repository's dot on a closed repository's icon as on any folder's, which folds it open", async () => {
-      const held = stand([
-        repo({ path: "packages", name: "packages", ahead: 1, outgoing: { ...outgoing, count: 1 } }),
-        repo({ behind }),
-      ])
+      const held = stand([repo({ path: "packages", name: "packages" }), repo({ behind })])
       const panel = await mountWith(held.feed)
-      // The outer repository's own look is taken; it still hides the nested one's.
-      act(() => held.feed.look("packages", "0:1:"))
-      await panel.settle()
+      // The outer repository asks nothing; it hides the nested one, which does.
       expect(dotted(panel, "packages")).toBe(true)
       expect(panel.row("packages").querySelector("[data-sync-mark]")).toBeNull()
-      await nextFrame()
-      panel.view.unmount()
-    })
-
-    it("takes the dot away once its card was opened, and brings it back when what it is about changes", async () => {
-      const held = stand([repo({ behind })])
-      const panel = await mountWith(held.feed)
-      await openMark(panel, "behind")
-      expect(dotted(panel, "api")).toBe(false)
-      await closeCard(panel)
-      expect(dotted(panel, "api")).toBe(false)
-      act(() => held.set([repo({ behind: { ...behind, count: 3 } })]))
-      held.feed.refresh()
-      await panel.settle()
-      expect(dotted(panel, "api")).toBe(true)
       await nextFrame()
       panel.view.unmount()
     })
@@ -1896,9 +1878,9 @@ describe("The Files panel", () => {
       expect(card.querySelector(".files-readout-foot")?.textContent).toBe(
         "2 merges · 2 min ago · changed files pulse in the tree",
       )
-      // Open, its row is pointed at and its dot gone; the landing isn't seen yet; the files pulse.
+      // Open, its row is pointed at and its dot stays; the landing isn't seen yet; the files pulse.
       expect(held.asked).toEqual([])
-      expect(dotted(panel, "api")).toBe(false)
+      expect(dotted(panel, "api")).toBe(true)
       expect(panel.row("api").getAttribute("data-pointed")).toBe("true")
       expect(panel.view.container.querySelector("[data-pulse]")).not.toBeNull()
       // Closing it is seeing it: the landing goes, for every window.
@@ -2415,8 +2397,8 @@ describe("The Files panel", () => {
       // Git refused (a sign-in, a hook): origin still lacks the commits, and Run is there again.
       tell({ phase: "finished", ms: 2000 })
       await panel.settle()
-      // Origin still lacks them: the icon still opens the card (its dot went as it was opened).
-      expect(panel.row("api").querySelector("[data-sync-mark]")).not.toBeNull()
+      // Origin still lacks them: the dot stays until they are pushed.
+      expect(dotted(panel, "api")).toBe(true)
       const again = document.querySelector(".files-card")!
       expect(button(again, "Copy git push origin main")).not.toBeNull()
       act(() => button(again, "Run git push origin main").click())

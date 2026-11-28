@@ -4,7 +4,6 @@ import { vi } from "vitest"
 import { describe, expect, it } from "../test"
 import {
   agoOf,
-  acknowledgedOf,
   createSyncFeed,
   filesNews,
   freshNotices,
@@ -19,7 +18,6 @@ import {
   syncFeedOf,
   syncPollMs,
   syncSlowPollMs,
-  wantsLook,
   whyBehind,
 } from "./files-sync"
 
@@ -84,21 +82,18 @@ describe("the dot a repository wears", () => {
     expect(cardKindOf(repo())).toBeUndefined()
   })
 
-  it("goes once its card was opened, and comes back when what it is about changes", () => {
-    const behind = repo({ behind: held })
-    const looked = new Map([[behind.path, lookKey(behind)]])
-    expect(wantsLook(behind, new Map())).toBe(true)
-    expect(wantsLook(behind, looked)).toBe(false)
-    expect(wantsLook(repo({ behind: { ...held, count: 2 } }), looked)).toBe(true)
-    expect(wantsLook(repo({ behind: held, ahead: 1, outgoing }), looked)).toBe(true)
+  it("stays as long as the repository asks it, opened or not, and asks none for a move Novadeck is about to make", () => {
+    expect(asksLook(repo({ behind: held }))).toBe(true)
+    expect(asksLook(repo({ behind: { ...held, why: null } }))).toBe(false)
+    expect(lookKey(repo({ behind: held }))).not.toBe(
+      lookKey(repo({ behind: { ...held, count: 2 } })),
+    )
   })
 
   it("is on a closed folder that hides a repository whose dot shows, not one with none", () => {
-    expect(hidesLook("source", [repo({ behind: held })], new Map())).toBe(true)
-    expect(hidesLook("source", [repo({ landing: landing() })], new Map())).toBe(false)
-    expect(hidesLook("source/api", [repo({ behind: held })], new Map())).toBe(false)
-    const behind = repo({ behind: held })
-    expect(hidesLook("source", [behind], new Map([[behind.path, lookKey(behind)]]))).toBe(false)
+    expect(hidesLook("source", [repo({ behind: held })])).toBe(true)
+    expect(hidesLook("source", [repo({ landing: landing() })])).toBe(false)
+    expect(hidesLook("source/api", [repo({ behind: held })])).toBe(false)
   })
 
   it("says why main was left behind, and that Novadeck hasn't moved it where nothing held it", () => {
@@ -183,24 +178,18 @@ describe("what a landing is told of again", () => {
 })
 
 describe("the rail's dot for the repositories", () => {
-  it("is lit by a catch-up that changed a lockfile, and by main left behind until the panel has been open on it", () => {
-    expect(filesNews([repo({ landing: landing() })], new Map())).toBeUndefined()
-    expect(filesNews([repo({ landing: landing({ dependencies: lockfile }) })], new Map())).toBe(
-      "main moved",
-    )
-    const off = { ...held, count: 2, why: "Keeping main current is off." }
-    expect(filesNews([repo({ behind: off })], new Map())).toBe("one is behind origin")
-    expect(filesNews([repo({ behind: held })], new Map())).toBe("one is behind origin")
+  it("says every repository that asks the person to act, for as long as it does", () => {
+    expect(filesNews([repo({ landing: landing() })])).toBeUndefined()
+    expect(filesNews([repo({ behind: held })])).toBe("one is behind origin")
+    expect(filesNews([repo({ behind: { ...held, why: null } })])).toBeUndefined()
     expect(
-      filesNews([repo({ behind: held })], acknowledgedOf([repo({ behind: held })])),
-    ).toBeUndefined()
-    expect(filesNews([repo({ ahead: 3 })], new Map())).toBeUndefined()
-  })
-
-  it("lights again when main falls further behind, and not for a reason not yet known", () => {
-    const seen = acknowledgedOf([repo({ behind: held })])
-    expect(filesNews([repo({ behind: { ...held, count: 3 } })], seen)).toBe("one is behind origin")
-    expect(filesNews([repo({ behind: { ...held, why: null } })], new Map())).toBeUndefined()
+      filesNews([
+        repo({ behind: held }),
+        repo({ path: "b", ahead: 1, outgoing }),
+        repo({ path: "c", landing: landing({ dependencies: lockfile }) }),
+        repo({ path: "d", landing: landing({ dependencies: lockfile }) }),
+      ]),
+    ).toBe("one is behind origin, one has commits to push, 2 need an install")
   })
 })
 

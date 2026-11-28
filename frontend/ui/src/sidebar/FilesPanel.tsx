@@ -2,15 +2,7 @@ import type { FolderListing, FilesProject, RepoSync } from "@novadeck/core/files
 import { Sheet } from "@novadeck/toolkit/Sheet"
 import { Tooltip } from "@novadeck/toolkit/Tooltip"
 import { ChevronsDownUp } from "lucide-react"
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  memo,
-} from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, memo } from "react"
 
 import { workspaceBox } from "../interaction/dom"
 import {
@@ -25,9 +17,9 @@ import {
 import { textWidth } from "./files-fonts"
 import {
   behindStanding,
+  asksLook,
   hidesLook,
   lookKey,
-  wantsLook,
   rootRepo,
   type DependencyRun,
   type SyncFeed,
@@ -67,9 +59,6 @@ import { useTreeScroll } from "./useTreeScroll"
 
 const noFolders: ReadonlySet<string> = new Set()
 const noListings: Listings = new Map()
-const noLooks: ReadonlyMap<string, string> = new Map()
-const noLooksNow = (): ReadonlyMap<string, string> => noLooks
-const noSubscribe = (): (() => void) => () => undefined
 
 const parentOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf("/")))
 
@@ -257,11 +246,6 @@ const FilesPanelView = ({
   // again now. The backend moved a checkout to main, or the person's own pull or commit moved it:
   // the files on disk changed, so what is on screen is read again, added and removed files with it.
   const repos = useRepoSync(sync)
-  // What the person looked at in each repository: its dot stays away until that changes.
-  const looked = useSyncExternalStore(
-    sync?.looked.subscribe ?? noSubscribe,
-    sync?.looked.getSnapshot ?? noLooksNow,
-  )
   // The dots whose ring has flared, by path and what they were about: a row the tree draws again
   // (scrolled back into view, unfolded) doesn't flare its dot once more.
   // The feed keeps which have flared, so switching projects and back flares none again.
@@ -291,9 +275,9 @@ const FilesPanelView = ({
   ): { dot: boolean; hidden: boolean; ring: boolean; onRang?: () => void } => {
     if (!line.node.folder) return { dot: false, hidden: false, ring: false }
     const repo = repoAt.get(line.node.path)
-    if (repo && wantsLook(repo, looked))
+    if (repo && asksLook(repo))
       return { dot: true, hidden: false, ring: rings(repo), onRang: rang(repo) }
-    const hides = !line.open && hidesLook(line.node.path, repos, looked)
+    const hides = !line.open && hidesLook(line.node.path, repos)
     return { dot: hides, hidden: hides, ring: false }
   }
   // The card a mark opened: what landed as it was when the person opened it, or what is behind as
@@ -538,8 +522,6 @@ const FilesPanelView = ({
     closeCard()
     if (same) return
     const row = anchor.closest<HTMLElement>(".files-row, .files-sync-line") ?? anchor
-    // Opening it is looking: the dot goes until what it is about changes.
-    sync?.look(repo.path, lookKey(repo))
     // Only where the checkout's files changed: a main that moved as a branch alone changed none.
     if (kind === "new" && repo.landing && repo.landing.ref !== true) pulse(repo.landing.files)
     setCard({ kind, repo, row })
@@ -799,7 +781,7 @@ const FilesPanelView = ({
           <SyncLine
             repo={root}
             open={cardOpen && card.repo.path === ""}
-            dot={root !== undefined && wantsLook(root, looked)}
+            dot={root !== undefined && asksLook(root)}
             ring={root !== undefined && rings(root)}
             onRang={root ? rang(root) : () => undefined}
             onOpen={openCard}

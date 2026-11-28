@@ -30,10 +30,6 @@ export type SyncFeed = {
   readonly seen: (path: string, to: string) => void
   // Moves the repository's checkout to main on the person's say.
   readonly update: (path: string) => Promise<CheckoutUpdate>
-  // What the person looked at in each repository (by path), as `lookKey` says it: its dot stays
-  // away until that changes. Held for this window while it runs.
-  readonly looked: Store<ReadonlyMap<string, string>>
-  readonly look: (path: string, key: string) => void
   // Which dots have flared, by path and `lookKey`: a dot flares as it arrives, once, however
   // often the panel is drawn again (a project switched to and back).
   readonly rang: (path: string) => string | undefined
@@ -51,7 +47,6 @@ export const createSyncFeed = (
   const { sync } = files
   if (!sync) return undefined
   const store = createStore<ProjectSync | undefined>(undefined)
-  const looked = createStore<ReadonlyMap<string, string>>(new Map())
   const rung = new Map<string, string>()
   let users = 0
   let fastUsers = 0
@@ -76,15 +71,10 @@ export const createSyncFeed = (
       })
       if (next) failing = false
       if (next) store.update((known) => (sameSync(known, next) ? known! : next))
-      // A repository that asks no look any more is forgotten, so the same count coming back later
-      // (behind by one again, two more to push) is a dot again; so is its flare.
+      // A repository that asks no look any more is forgotten, so its dot flares again when it
+      // asks anew (behind by one again, two more to push).
       if (next) {
         const asking = new Set(next.repos.filter(asksLook).map((repo) => repo.path))
-        looked.update((known) =>
-          [...known.keys()].every((path) => asking.has(path))
-            ? known
-            : new Map([...known].filter(([path]) => asking.has(path))),
-        )
         for (const path of rung.keys()) if (!asking.has(path)) rung.delete(path)
       }
       // eslint-disable-next-line no-unmodified-loop-condition -- Others retain and release meanwhile.
@@ -130,11 +120,8 @@ export const createSyncFeed = (
         .catch(() => undefined)
         .finally(() => void read())
     },
-    looked,
     rang: (path) => rung.get(path),
     ring: (path, key) => void rung.set(path, key),
-    look: (path, key) =>
-      looked.update((known) => (known.get(path) === key ? known : new Map(known).set(path, key))),
     update: async (path) => {
       const done: CheckoutUpdate = await (
         files.update?.(projectId, path) ??
@@ -174,23 +161,23 @@ export type SyncCardKind = "new" | "behind" | "ahead"
 export const cardKindOf = (repo: RepoSync): SyncCardKind | undefined =>
   hasOutgoing(repo) ? "ahead" : repo.behind ? "behind" : repo.landing ? "new" : undefined
 
-// Whether a repository asks the person to look: main behind origin, commits to push, or a catch-up
-// that changed a lockfile (whose card offers the install). A plain catch-up asks nothing.
+// Whether a repository asks the person to act, as an Inbox ask does, which its dot says until it is
+// done: main behind origin where Novadeck left it (one it hasn't moved yet is moved a moment later),
+// commits to push, or a catch-up that changed a lockfile, until its card is closed (Novadeck can't
+// see an install run elsewhere). A plain catch-up asks nothing.
 export const asksLook = (repo: RepoSync): boolean =>
-  repo.behind !== null || hasOutgoing(repo) || Boolean(repo.landing?.dependencies)
+  (repo.behind !== null && repo.behind.why !== null) ||
+  hasOutgoing(repo) ||
+  Boolean(repo.landing?.dependencies)
 
-// What a look is of, as the repository stands: once its card was opened, the dot stays away until
-// this changes (more behind, more to push, another lockfile change).
+// What a dot is about, as the repository stands: it flares again when this changes (more behind,
+// more to push, another lockfile change).
 export const lookKey = (repo: RepoSync): string =>
   [
     repo.behind?.count ?? 0,
     repo.outgoing?.count ?? 0,
     repo.landing?.dependencies ? repo.landing.to : "",
   ].join(":")
-
-// Whether a repository's dot shows: it asks a look the person hasn't taken.
-export const wantsLook = (repo: RepoSync, looked: ReadonlyMap<string, string>): boolean =>
-  asksLook(repo) && looked.get(repo.path) !== lookKey(repo)
 
 // What a repository's dot is about, in words, for its icon's tooltip and its row's name.
 export const lookWords = (repo: RepoSync): string =>
@@ -203,11 +190,8 @@ export const lookWords = (repo: RepoSync): string =>
     .join(", ")
 
 // Whether a closed folder hides a repository whose dot shows.
-export const hidesLook = (
-  folder: string,
-  repos: readonly RepoSync[],
-  looked: ReadonlyMap<string, string>,
-): boolean => repos.some((repo) => repo.path.startsWith(`${folder}/`) && wantsLook(repo, looked))
+export const hidesLook = (folder: string, repos: readonly RepoSync[]): boolean =>
+  repos.some((repo) => repo.path.startsWith(`${folder}/`) && asksLook(repo))
 
 // What a landing counts: its merges, or its commits where git named none.
 export const newCount = (landing: SyncLanding): number => landing.merges.length || landing.commits
@@ -390,36 +374,18 @@ export const freshNotices = (
     return notice ? [notice] : []
   })
 
-// How many commits each repository (by path) was behind when the person last had the Files panel
-// open: what the rail's dot has been told of.
-export type Acknowledged = ReadonlyMap<string, number>
-
-// What the rail's dot says, or undefined for none: a landing not yet seen, or main left behind that
-// the person hasn't had the panel open on, since it began or grew. A repository behind only while
-// Novadeck hasn't moved it yet (no reason) is no news: it is moved a moment later.
-export const filesNews = (
-  repos: readonly RepoSync[],
-  acknowledged: Acknowledged,
-): string | undefined => {
-  // A catch-up is news only where it changed a lockfile, whose install waits on the person, as
-  // the tree's dot has it.
-  const landed = repos.filter((repo) => Boolean(repo.landing?.dependencies)).length
-  const behind = repos.filter(
-    (repo) =>
-      repo.behind !== null &&
-      repo.behind.why !== null &&
-      repo.behind.count > (acknowledged.get(repo.path) ?? 0),
-  ).length
-  if (landed === 0 && behind === 0) return undefined
-  return [
-    landed > 0 ? (landed === 1 ? "main moved" : `main moved in ${landed} repositories`) : "",
+// What the rail's dot says, or undefined for none: every repository that asks the person to act, as
+// the tree's dots do, for as long as it does (opening the panel doesn't put it out).
+export const filesNews = (repos: readonly RepoSync[]): string | undefined => {
+  const behind = repos.filter((repo) => repo.behind !== null && repo.behind.why !== null).length
+  const ahead = repos.filter(hasOutgoing).length
+  const install = repos.filter((repo) => Boolean(repo.landing?.dependencies)).length
+  const said = [
     behind > 0 ? (behind === 1 ? "one is behind origin" : `${behind} are behind origin`) : "",
+    ahead > 0 ? (ahead === 1 ? "one has commits to push" : `${ahead} have commits to push`) : "",
+    install > 0 ? (install === 1 ? "one needs an install" : `${install} need an install`) : "",
   ]
     .filter(Boolean)
     .join(", ")
+  return said === "" ? undefined : said
 }
-
-// The repositories behind as they stand: what having the panel open acknowledges. One that is no
-// longer behind is forgotten, so it lights the dot again when it falls behind anew.
-export const acknowledgedOf = (repos: readonly RepoSync[]): Acknowledged =>
-  new Map(repos.flatMap((repo) => (repo.behind ? [[repo.path, repo.behind.count] as const] : [])))

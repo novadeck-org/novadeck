@@ -35,8 +35,7 @@
    a dark sidebar, 13% on a light one).
 
    A repository's sync with its origin's main (FilesSync.tsx): where it asks a look (main behind,
-   commits to push, a catch-up that changed a lockfile) and the person hasn't opened its card
-   since, the rail's attention dot (`.attention-dot.files-sync-dot`) on its folder icon, which
+   commits to push, a catch-up that changed a lockfile), until that is done, the rail's attention dot (`.attention-dot.files-sync-dot`) on its folder icon, which
    (data-repo) opens the card; a closed folder hiding such a repository wears the same dot. A tree
    that starts inside a repository has a `.files-sync-line` over it instead, a row of the tree's
    look: its branch icon with the dot, `.files-sync-branch` and `.files-sync-name`. The card is a

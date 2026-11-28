@@ -126,9 +126,10 @@ catch-up, it lists the merges (click one to open its pull request; the changed f
 the tree) and the install the lockfile asks for. The card reads like a terminal: every command is a
 `$` line with **Copy** and **Run**, and nothing runs until you press Run. Git's move of `main` runs in
 place, and a refusal is printed as git said it; a pull, a push or an install opens a terminal of its
-own in the repository, which the card follows. Opening the card takes the dot away until something
-changes. A closed folder that hides such a repository shows the dot too, and so does the Files icon
-while the panel is hidden. A plain catch-up shows nothing; its card is in the folder's menu. You get a notification, per
+own in the repository, which the card follows. The dot stays until it's done, as an Inbox ask does:
+`main` caught up or pushed, or, for a lockfile, the card closed (Novadeck can't see an install you
+run yourself). A closed folder that hides such a repository shows the dot too, and so does the Files
+icon while the panel is hidden. A plain catch-up shows nothing; its card is in the folder's menu. You get a notification, per
 Preferences > Notifications, only when a pull request of one of your agents lands in `main`, or when
 new dependencies come in. Agents in the middle of a turn in a repository's own folder on `main` are told when it moved; idle ones aren't woken for it.
 

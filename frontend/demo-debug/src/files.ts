@@ -113,7 +113,7 @@ export const filesGroups = (files: DemoFiles | undefined): readonly DemoActionGr
             },
             {
               label: "A nested repository has news",
-              hint: 'Open Files with src/ shown: the src/api folder icon wears the attention dot (hovering it says "1 behind origin, package-lock.json changed"); closing src puts the dot on it; the icon opens the card, and the dot goes once it is opened',
+              hint: 'Open Files with src/ shown: the src/api folder icon wears the attention dot (hovering it says "1 behind origin, package-lock.json changed"); closing src puts the dot on it; the icon opens the card, and the dot stays until main moves',
               run: () => files.nest({ behind: true, landed: true }),
             },
             {
