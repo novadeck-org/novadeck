@@ -37,6 +37,14 @@ export const modelsGuide = "models/README.md"
 export const kitGuide = "kit/README.md"
 export const gameEntry = "src/main.js"
 export const planFile = "PLAN.md"
+/**
+ * The teammates' tasks, laid in the tour's folder beside its rules, where git doesn't see them
+ * (`laySandbox`), and gone once the person keeps the project: the lead's brief, which a harness
+ * takes in one delivery, only points its teammates there, with their part filled in.
+ */
+export const tasksFolder = ".tour"
+export const builderTaskFile = `${tasksFolder}/builder.md`
+export const testerTaskFile = `${tasksFolder}/playtester.md`
 
 /** A teammate the lead opens: the agent, and the model and effort it runs on. */
 export type Teammate = {
@@ -148,14 +156,17 @@ const gameTest =
   "what do I fight over, who stops me, what do I decide every few seconds, why do I play another round"
 
 /**
- * What the lead sends each builder: its part, the pitch round first, then the build. The lead
- * fills in [[role]], [[branch]], [[part]] (from `parts`) and [[other]] (the other builder's handle).
+ * A builder's task (`builderTaskFile`): its part, the pitch round first, then the build. The
+ * lead's message that opens the builder gives [[role]], [[branch]], [[part]], [[lens]] (from
+ * `parts`), [[other]] (the other builder's handle) and [[lead]].
  */
-export const mateTask = (
-  lead: string,
-  url: string | undefined,
-): string => `You are [[role]], one of two builders of a browser game for the person, in Novadeck's
-tour. ${lead} leads you; [[other]] is the other builder. The game is ${gameFrame}: the kit
+export const mateTask = (url: string | undefined): string => `# A builder's task in Novadeck's tour
+
+The message that sent you here gives [[role]], [[branch]], [[part]], [[lens]], [[other]] and
+[[lead]]: read each below as what it gave.
+
+You are [[role]], one of two builders of a browser game for the person, in Novadeck's
+tour. [[lead]] leads you; [[other]] is the other builder. The game is ${gameFrame}: the kit
 already runs one (README.md, ${kitGuide}). Your part: [[part]]
 If Novadeck's tools (\`describe\`, \`open_worktree\`, \`show\`, \`look\`, \`ask\`, \`send\`) are deferred, load them all first.
 
@@ -165,10 +176,10 @@ Pitch round (fast: the person is waiting to pick):
    [[lens]]. A title and one line each. \`send\` [[other]] both.
 3. When [[other]]'s two arrive, \`send\` [[other]] one line on each: does it pass "${gameTest}"?
    Keep the best, mend the weak, and settle three between you, each different.
-4. If you are Rules, \`send\` ${lead} the three as "Pitches:" then one per line, "<title>: <line>".
-   Then end your turn: ${lead} sends you the person's pick and the plan.
+4. If you are Rules, \`send\` [[lead]] the three as "Pitches:" then one per line, "<title>: <line>".
+   Then end your turn: [[lead]] sends you the person's pick and the plan.
 
-Build round (when ${lead} says build):
+Build round (when [[lead]] says build):
 5. Read ${planFile} in the folder you started in. Call \`open_worktree\` with branch "[[branch]]" and
    title "[[role]]", then work only in its folder, by absolute path, on [[part]] Build on the kit;
    never rewrite it or another part's file.
@@ -185,19 +196,20 @@ Build round (when ${lead} says build):
    one-line body and shape {"type":"options","options":[{"label":"..."},{"label":"..."}]}: two or
    three options that each take the game a different way, never its setting again, a colour or a
    number. Don't wait: go on working, and make their choice when the answer comes.
-9. When it plays, call \`show\` (\`changes\` with your worktree's folder) and \`send\` ${lead}
-   "[[role]]: first version in". Then end your turn.
+9. When it plays, call \`show\` (\`changes\` with your worktree's folder), then
+   \`send\` [[lead]] "[[role]]: first version in" and end your turn.
 After that, act on each message: fix what the playtester reports in your file, build your part
 of where the person said the game goes next (still beatable in about two minutes), \`show\` your
-changes and \`send\` ${lead} "[[role]]: polished"; answer [[other]]; make the person's choice if
-it comes late and tell ${lead} in one line.`
+changes and \`send\` [[lead]] "[[role]]: polished"; answer [[other]]; make the person's choice if
+it comes late and tell [[lead]] in one line.`
 
-/** What the lead sends the playtester. */
-export const testerTask = (
-  lead: string,
-  url: string,
-): string => `You are the Playtester of a browser game two builders are making for the person, in
-Novadeck's tour: ${gameFrame}. ${lead} leads you. You change no file: you play and report.
+/** The playtester's task (`testerTaskFile`); the lead's message that opens it gives [[lead]]. */
+export const testerTask = (url: string): string => `# The playtester's task in Novadeck's tour
+
+The message that sent you here gives [[lead]], your lead's handle.
+
+You are the Playtester of a browser game two builders are making for the person, in
+Novadeck's tour: ${gameFrame}. [[lead]] leads you. You change no file: you play and report.
 If Novadeck's tools (\`describe\`, \`look\`, \`send\`) are deferred, load them all first.
 1. Call \`describe\` with title "${playtester.role}" and summary "Plays the game and reports".
 2. Read ${planFile} in the folder you started in: who owns which file, and what the game should be.
@@ -205,11 +217,11 @@ If Novadeck's tools (\`describe\`, \`look\`, \`send\`) are deferred, load them a
    goes. If it says the page drew no frame in time, that's slow drawing here: try once more.
 4. \`send\` each builder whose file is at fault one line: the worst thing broken or dull in its
    part, and the fix. Only what you saw.
-5. \`send\` ${lead} "${playtester.role}: first version in", then on the next lines three directions
+5. \`send\` [[lead]] "${playtester.role}: first version in", then on the next lines three directions
    that would make this game better (a mechanic, a twist, a boss, a mode), "<a few words>: <what
    changes>". End your turn.
-6. When ${lead} says the person's pick is built, play once more, \`send\` an owner one line if
-   something broke, then \`send\` ${lead} "${playtester.role}: polished" and end your turn.`
+6. When [[lead]] says the person's pick is built, play once more, \`send\` an owner one line if
+   something broke, then \`send\` [[lead]] "${playtester.role}: polished" and end your turn.`
 
 /** The lead's script for a run. */
 export const tourBrief = ({
@@ -241,14 +253,12 @@ ${kitGuide} is the kit): ${gameFrame}. Your team turns it into a real game, abou
    the skeleton plays already.`
     : ""
 }
-${serving ? 3 : 2}. Call \`open_agent\` twice, with ${openArguments(mate)} and no \`cwd\`, one per builder, and as
-   \`message\` this text with [[role]], [[branch]], [[part]] and [[lens]] filled in from the list
-   below, and [[other]] as the other builder's handle: open Rules first, its [[other]] "Arena (its
-   handle comes in a message)"; then Arena, its [[other]] Rules' handle; then \`send\` Rules one
-   line: Arena's handle.
-${parts.map((part) => `   - [[role]] ${part.role}, [[branch]] ${part.branch}, [[part]] ${part.owns}: ${part.does}. [[lens]] ${part.lens}.`).join("\n")}
-
-${indent(mateTask(lead, serving?.url))}
+${serving ? 3 : 2}. Call \`open_agent\` twice, with ${openArguments(mate)} and no \`cwd\`, one per builder, each
+   \`message\` "Read ${builderTaskFile} in the folder you start in and do it, with" then the
+   builder's line below, then "[[other]] <the other builder's handle> [[lead]] ${lead}". Open
+   Rules first, its [[other]] "Arena (its handle comes in a message)"; then Arena, its [[other]]
+   Rules' handle; then \`send\` Rules one line: Arena's handle.
+${parts.map((part) => `   - [[role]] ${part.role} [[branch]] ${part.branch} [[part]] ${part.owns}: ${part.does}. [[lens]] ${part.lens}.`).join("\n")}
 
 ${serving ? 4 : 3}. Say in one sentence that two builders are dreaming up your game, and end your turn.
 
@@ -269,12 +279,11 @@ After that, whenever a message arrives, do what fits it, then end your turn:
     ? `
 - A builder's first version is in: \`look\` at the page; if something's broken, \`send\` its owner
   one line. Once both are in, call \`open_agent\` once more, with ${openArguments(mate)} and no
-  \`cwd\`, and as \`message\` this text:
+  \`cwd\`, and \`message\` "Read ${testerTaskFile} in the folder you start in and do it, with
+  [[lead]] ${lead}".
 
-${indent(testerTask(lead, serving.url))}
-
-- The playtester's "first version in" comes with three directions: call \`ask\` with subject "Where
-  should it go next?", body "Play it, then pick: the team builds it." and shape
+- The playtester's "first version in" comes with three directions: call \`ask\` with
+  subject "Where should it go next?", body "Play it, then pick: the team builds it." and shape
   {"type":"options","options":[...]} with three directions that grow this game (theirs or
   better), each {"label": "<a few words>", "summary": "<what changes>"}.
 - The answer comes as a message (dismissed: take the first): \`send\` each builder one line, its
@@ -290,11 +299,11 @@ ${indent(testerTask(lead, serving.url))}
 `
 }`
 
-const indent = (text: string): string =>
-  text
-    .split("\n")
-    .map((line) => `> ${line}`)
-    .join("\n")
+/** The teammates' tasks, by the file each is laid in: the playtester's only where it can play. */
+export const taskFiles = (url: string | undefined): Readonly<Record<string, string>> => ({
+  [builderTaskFile]: `${mateTask(url)}\n`,
+  ...(url !== undefined && { [testerTaskFile]: `${testerTask(url)}\n` }),
+})
 
 /**
  * The files the tour writes beside the seed project, by name: the sandbox's rules, which every

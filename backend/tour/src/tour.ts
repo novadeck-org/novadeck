@@ -8,6 +8,7 @@ import type { AgentName, Project, TourPrepared } from "@novadeck/protocol"
 
 import {
   briefFiles,
+  taskFiles,
   keptLine,
   nudgeLine,
   projectNote,
@@ -215,7 +216,7 @@ export class Tour {
     const { "CLAUDE.md": claude = "", ...rules } = briefFiles(tourAgent)
     await resetTourFolder(directory, { ...seed, "AGENTS.md": projectNote, "CLAUDE.md": claude })
     await commitSandbox(this.host.git, directory)
-    await laySandbox(this.host.git, directory, rules)
+    await laySandbox(this.host.git, directory, { ...rules, ...taskFiles(serving?.url) })
     // Before any agent starts: a process that began without the folder can't write in it.
     this.host.worktreesFolder()
     this.facts = { mate, serving }

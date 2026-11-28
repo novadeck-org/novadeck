@@ -1,8 +1,9 @@
 import { existsSync } from "node:fs"
-import { appendFile, copyFile, mkdir, readFile, stat, writeFile } from "node:fs/promises"
+import { appendFile, copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
+import { tasksFolder } from "./brief.js"
 import { TourError } from "./errors.js"
 import { tourMarker } from "./folder.js"
 
@@ -47,9 +48,10 @@ export const requireGit = async (git: Git): Promise<void> => {
   if (!run.ok) throw new TourError(run.kind === "timeout" ? brokenGit : needsGit)
 }
 
-// What the repo's `.git/info/exclude` keeps out for the tour: its marker, and the Claude Code
-// settings it lays over the project (`laySandbox`). `releaseSandbox` takes both lines out again.
-const excluded = [tourMarker, ".claude/settings.json"]
+// What the repo's `.git/info/exclude` keeps out for the tour: its marker, the Claude Code
+// settings it lays over the project and its teammates' tasks (`laySandbox`). `releaseSandbox`
+// takes the lines out again, and the tasks with them.
+const excluded = [tourMarker, ".claude/settings.json", `${tasksFolder}/`]
 
 /**
  * Makes the folder, whose files are all written, a repository on `main` with one commit of
@@ -231,6 +233,7 @@ export const laySandbox = async (
  */
 export const releaseSandbox = async (git: Git, folder: string, note: string): Promise<void> => {
   await writeFile(join(folder, "AGENTS.md"), note)
+  await rm(join(folder, tasksFolder), { recursive: true, force: true })
   if (!existsSync(join(folder, ".git"))) return
   const held = await tracked(git, folder, ["AGENTS.md"])
   if (held.length > 0) {
