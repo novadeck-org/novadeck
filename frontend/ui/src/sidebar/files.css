@@ -44,7 +44,7 @@
    (data-state="new" | "behind" | "ahead", data-open), its `.files-sync-branch`, `.files-sync-said` and
    `.files-sync-marks`. A mark's card is a `.files-card`, the sheet recipe's card pointing at its
    repository's row (or that line), holding a `.files-sheet` (data-tint="success" | "warning" |
-   "danger" | "note", the tag's) that reads as a terminal's readout: a `.files-readout-head`, the sheet's
+   "danger" | "ink", the tag's) that reads as a terminal's readout: a `.files-readout-head`, the sheet's
    head (the tag; the crumb, a nested repository's `.files-crumb-folder` and its `.sheet-title`;
    `.files-route`; close), a
    `.files-readout-log` on the terminal's ground with `.files-line`s (a `.files-merge` with its
@@ -404,19 +404,26 @@ button.files-mark[data-kind="ahead"] {
 .files-sheet[data-tint="warning"] {
   --sheet-tone: var(--color-warning-fg);
 }
-.files-sheet[data-tint="note"] {
-  --sheet-tone: var(--color-note-fg);
+/* To push: nothing is wrong, so the tag is plain ink, as the Inbox's quiet kinds are. */
+.files-sheet[data-tint="ink"] {
+  --sheet-tone: var(--color-ink);
 }
 .files-sheet[data-tint="danger"] {
   --sheet-tone: var(--color-danger-fg);
 }
+/* Where the head runs short, the route gives way first, then the folder, the name last. */
 .files-crumb-folder {
+  flex: 0 100 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .files-route {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
   margin-left: auto;
+  text-overflow: ellipsis;
   color: var(--color-muted);
   font-family: var(--window-metadata-font, var(--font-mono));
   font-size: var(--text-caption);

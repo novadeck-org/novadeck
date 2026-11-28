@@ -2285,7 +2285,7 @@ describe("The Files panel", () => {
       const panel = await mountWithTerminals(held.feed, terminals)
       const card = await openMark(panel, "ahead")
       expect(card.querySelector(".sheet-tag")?.textContent).toBe("Ahead")
-      expect(card.querySelector(".files-sheet")?.getAttribute("data-tint")).toBe("note")
+      expect(card.querySelector(".files-sheet")?.getAttribute("data-tint")).toBe("ink")
       expect(card.querySelector(".files-route")?.textContent).toBe("main · 2 ahead of origin")
       expect(Array.from(card.querySelectorAll(".files-merge")).map((el) => el.textContent)).toEqual(
         ["f1f1f1fTidy the totals", "f2f2f2fName the fields"],

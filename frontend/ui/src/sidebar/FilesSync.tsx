@@ -361,7 +361,7 @@ const CommandLine = ({
 }
 
 // How a card's tag reads: caught up, waiting, refused, or to push.
-type Tone = "success" | "warning" | "danger" | "note"
+type Tone = "success" | "warning" | "danger" | "ink"
 
 // The card: the sheet's head (a tag with how main stands, the repository, where main stands
 // against its origin, and close), a log on the terminal's own ground and a muted foot. `said` is
@@ -802,7 +802,7 @@ const AheadCard = ({
   return (
     <Readout
       repo={repo}
-      tone={behind ? "warning" : "note"}
+      tone={behind ? "warning" : "ink"}
       tag="Ahead"
       route={`${repo.branch} · ${repo.ahead} ahead of origin`}
       said={terminalSaid(outgoing.command, progress)}
