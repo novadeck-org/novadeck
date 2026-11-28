@@ -279,7 +279,9 @@ Three notices and one answer tell agents how work stands (`terminals/team-notice
   told in a `Team` notice, `@fox · title reported its task done: "subject".`, and so is the agent
   that opened its terminal, in a `Terminals` notice with the same line, where that is another
   terminal still here (`openedBy`). It is a fact, with no action; an agent the person opened,
-  with no lead, tells no one.
+  with no lead, tells no one. Neither is sent where a message to that agent already waits
+  (`notice` without `always`): an agent that sends its report and then calls `done` wakes its
+  lead once, with the report alone, and the notice tells only of a `done` no report came with.
 - **An opened agent may end itself.** In a swarm, the `done` answer of an agent another agent
   opened (`openedBy`), lead or none, says its terminal is its own to close once nothing waits on
   it: whoever needs its report has it, no more work is coming, and nothing it holds is still in

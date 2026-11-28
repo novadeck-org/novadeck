@@ -2119,16 +2119,14 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
           expect(text).toContain("subagents you start within your own turn are never a team")
         }
       }
-      // In Herd and Solo a swarm the user asks for is a team; in a swarm, a team is one shape
-      // the agents may take, none, one or several.
+      // A team is a team, in every mode; in a swarm, it is one shape the agents may take, none,
+      // one or several.
+      for (const text of [...herd, ...solo, ...swarm]) expect(text).not.toContain("or a swarm")
       for (const text of [...herd, ...solo])
         expect(text).toContain(
-          "a team, or a swarm, is a lead and the agents in the Novadeck terminals it leads",
+          "a team is a lead and the agents in the Novadeck terminals it leads. ",
         )
-      for (const text of swarm) {
-        expect(text).not.toContain("a team, or a swarm")
-        expect(text).toContain("a swarm may have no team, one or several")
-      }
+      for (const text of swarm) expect(text).toContain("a swarm may have no team, one or several")
       // In Herd and Solo, agents for the agent's own task, even asked for, stay its own pick.
       for (const listed of [herd, solo]) {
         for (const text of listed) {

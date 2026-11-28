@@ -648,12 +648,12 @@ const agentsMean =
   'on parts of their task, as in "you can spawn other agents if you need to", unless they ' +
   "ask for a subagent or say that is what they mean; "
 
-// What a team is, as the user set the mode (`AgentMode`). In Herd and Solo a swarm the user
-// asks for is a team. In a swarm the mode is how all the agents here work, and a team is one
-// shape they may take for a while: none, one or several, as the work needs.
+// What a team is, as the user set the mode (`AgentMode`): a lead and the agents it leads. In a
+// swarm, the mode is how all the agents here work, and a team is one shape they may take for a
+// while: none, one or several, as the work needs.
 const teamMeans: { readonly [mode in AgentMode]: string } = {
-  herd: "a team, or a swarm, is a lead and the agents in the Novadeck terminals it leads. ",
-  solo: "a team, or a swarm, is a lead and the agents in the Novadeck terminals it leads. ",
+  herd: "a team is a lead and the agents in the Novadeck terminals it leads. ",
+  solo: "a team is a lead and the agents in the Novadeck terminals it leads. ",
   swarm:
     "a team is a lead and the agents in the Novadeck terminals it leads, one shape a swarm " +
     "may take where the work needs it: a swarm may have no team, one or several. ",

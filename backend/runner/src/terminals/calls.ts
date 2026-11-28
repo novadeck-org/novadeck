@@ -904,8 +904,10 @@ export class Calls {
   /**
    * A report that the caller's task is finished, saved in the Inbox. Once it is saved, in
    * every mode, the caller's lead is told, and so is the agent that opened it where that is
-   * another terminal, still here; in a swarm, an agent another agent opened hears in the
-   * answer when its terminal is its own to close (`ends`), lead or none.
+   * another terminal, still here; neither is where a message to it already waits, as the
+   * caller's own report, sent first, stands in for it and wakes it once. In a swarm, an agent
+   * another agent opened hears in the answer when its terminal is its own to close (`ends`),
+   * lead or none.
    */
   private done(call: Call): unknown {
     const caller = callerOf(this.host.records(), call)
@@ -924,7 +926,6 @@ export class Calls {
             caller.summary.title,
             typeof subject === "string" ? shorten(cleanInboxText(subject), 160) : "",
           ),
-          { always: true },
         )
     const lead = this.host.messaging().leadOf(call.terminalId)?.terminalId
     if (lead !== undefined) told(lead, "Team")

@@ -933,7 +933,11 @@ describe("the done call", () => {
       messaging: () => ({
         leadOf: (id: string) =>
           led && id === "t2" ? { terminalId: "t1", handle: "moth" } : undefined,
-        notice: (to: string, text: string) => notices.push({ to, text }),
+        notice: (to: string, text: string, options?: { always?: boolean }) => {
+          // A message already on its way, as the caller's own report, stands in for it.
+          expect(options?.always).toBeUndefined()
+          notices.push({ to, text })
+        },
       }),
     } as unknown as CallsHost
     const runner = new Calls(1000, host)
