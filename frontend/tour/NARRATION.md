@@ -50,8 +50,8 @@ the box (what to press, and where) stays text.
 - [x] `shape.cue`: `[casual] Its first model's done. Have a look.`
 - [x] `shape`: `[proud] A model, made from nothing. [bossy] Go on. Spin it.`
 - [x] `first`: `[proud] First versions are in. [smug] Watch your page change.`
-- [ ] `steer`: `[smug] It plays. [teasing] Now say what it becomes.`
-- [ ] `polish`: `[proud] Your call's in. [smug] Watch it grow.`
+- [x] `steer`: `[smug] It plays. [teasing] Now say what it becomes.`
+- [x] `polish`: `[proud] Your call's in. [smug] Watch it grow.`
 - [x] `finish`: `[relaxed] They're finishing it. [smug] Relax.`
 - [x] `play.cue`: `[excited, hiding it] Your game's done. Go open it.`
 - [x] `play`: `[proud] A whole team, one game. [warm] Go play.`
