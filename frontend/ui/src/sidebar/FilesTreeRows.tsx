@@ -20,7 +20,7 @@ import {
 import { useCallback } from "react"
 
 import { dimmedBy } from "./files-agents"
-import { marksOf } from "./files-sync"
+import { asksLook, cardKindOf, lookWords } from "./files-sync"
 import {
   expandable,
   fileIconOf,
@@ -36,7 +36,7 @@ import {
   type FilesRow,
 } from "./files-tree"
 import type { Place } from "./files-window"
-import { SyncDot, SyncMarks, type SyncCardKind } from "./FilesSync"
+import { RepoIcon, SyncDot, type SyncCardKind } from "./FilesSync"
 
 const plainIcons: Readonly<Record<FileIcon, LucideIcon>> = {
   code: FileCode,
@@ -181,7 +181,7 @@ const rowLabel = (row: FilesRow, everyone: readonly string[], sync: RepoSync | u
     row.node.name,
     row.node.kind,
     everyone.map((handle) => `@${handle}`).join(" "),
-    ...(sync ? marksOf(sync).map(({ tip }) => tip) : []),
+    sync ? lookWords(sync) : "",
   ]
     .filter(Boolean)
     .join(", ")
@@ -203,7 +203,9 @@ export const TreeRow = ({
   onLight,
   sync,
   syncOpen,
-  hidesNews,
+  dot,
+  ring,
+  onRang,
   onSync,
 }: {
   row: FilesRow
@@ -226,11 +228,14 @@ export const TreeRow = ({
   onLight: (pointed: Pointed | undefined) => void
   // The git repository this folder is, with how it stands against its origin's main.
   sync?: RepoSync | undefined
-  // The card that hangs off this row's marks now.
+  // The card that hangs off this row now.
   syncOpen?: SyncCardKind | undefined
-  // The folder is closed and hides a repository with news.
-  hidesNews?: boolean
-  // A mark was pressed: its card opens.
+  // The attention dot on its icon: its repository asks a look the person hasn't taken, or, closed,
+  // it hides a repository that does. `ring` flares it as it arrives, and `onRang` says it played.
+  dot?: boolean
+  ring?: boolean
+  onRang?: () => void
+  // Its repository's icon was pressed, or its menu asked: its card opens.
   onSync?: ((repo: RepoSync, kind: SyncCardKind, anchor: HTMLElement) => void) | undefined
 }): React.JSX.Element => {
   const { node, depth, open } = row
@@ -280,19 +285,22 @@ export const TreeRow = ({
         <span className="files-twisty" aria-hidden="true">
           {branch && <ChevronRight size={12} strokeWidth={1.5} data-open={open} />}
         </span>
-        <span className="files-icon" aria-hidden="true">
-          <Icon size={14} strokeWidth={1.5} />
-        </span>
+        {sync && onSync && asksLook(sync) ? (
+          <RepoIcon repo={sync} onOpen={onSync}>
+            <Icon size={14} strokeWidth={1.5} />
+            {dot && <SyncDot ring={ring ?? false} {...(onRang && { onRang })} />}
+          </RepoIcon>
+        ) : (
+          <span className="files-icon" aria-hidden="true">
+            <Icon size={14} strokeWidth={1.5} />
+            {dot && <SyncDot ring={ring ?? false} {...(onRang && { onRang })} />}
+          </span>
+        )}
         <span className="files-name text-body">{node.name}</span>
         <Marks row={row} shownTimes={shownTimes} />
       </button>
-      {(chips?.shown.length || sync || hidesNews) && (
-        <span
-          className="files-chips text-caption"
-          aria-hidden={sync || hidesNews ? undefined : true}
-        >
-          {sync && onSync && <SyncMarks repo={sync} open={syncOpen} onOpen={onSync} />}
-          {hidesNews && !open && <SyncDot />}
+      {chips?.shown.length ? (
+        <span className="files-chips text-caption" aria-hidden="true">
           {chips && (
             <Chips
               row={row}
@@ -304,11 +312,12 @@ export const TreeRow = ({
             />
           )}
         </span>
-      )}
+      ) : null}
     </div>
   )
   // What the row's menu offers, the only way in for pointers and keyboards alike: the pane (a
-  // folder unfolds in the tree on a click), and the cards of its marks.
+  // folder unfolds in the tree on a click), and its repository's card.
+  const kind = sync ? cardKindOf(sync) : undefined
   const items = [
     ...(openable
       ? [
@@ -320,36 +329,38 @@ export const TreeRow = ({
           },
         ]
       : []),
-    ...(sync && onSync
-      ? marksOf(sync).flatMap((mark) =>
-          mark.kind === "ahead" && !mark.opens
-            ? []
-            : [
-                {
-                  value: `sync-${mark.kind}`,
-                  label:
-                    mark.kind === "new"
-                      ? "See what came in"
-                      : mark.kind === "behind"
-                        ? "See what is behind"
-                        : "See what isn't on origin",
-                  icon:
-                    mark.kind === "ahead" ? (
-                      <ArrowUpFromLine size={14} strokeWidth={1.75} aria-hidden />
-                    ) : (
-                      <GitMerge size={14} strokeWidth={1.75} aria-hidden />
-                    ),
-                  onSelect: () =>
-                    onSync(
-                      sync,
-                      mark.kind,
-                      document.querySelector<HTMLElement>(
-                        `[data-sync-mark="${CSS.escape(`${mark.kind}:${sync.path}`)}"]`,
-                      ) ?? document.body,
-                    ),
-                },
-              ],
-        )
+    ...(sync && onSync && kind !== undefined
+      ? [
+          {
+            value: `sync-${kind}`,
+            label:
+              kind === "new"
+                ? "See what came in"
+                : kind === "behind"
+                  ? "See what is behind"
+                  : sync.behind
+                    ? "See what is behind and to push"
+                    : "See what isn't on origin",
+            icon:
+              kind === "ahead" ? (
+                <ArrowUpFromLine size={14} strokeWidth={1.75} aria-hidden />
+              ) : (
+                <GitMerge size={14} strokeWidth={1.75} aria-hidden />
+              ),
+            onSelect: () =>
+              onSync(
+                sync,
+                kind,
+                document.querySelector<HTMLElement>(
+                  `[data-sync-mark="${CSS.escape(sync.path)}"]`,
+                ) ??
+                  document.querySelector<HTMLElement>(
+                    `.files-row-select[data-path="${CSS.escape(sync.path)}"]`,
+                  ) ??
+                  document.body,
+              ),
+          },
+        ]
       : []),
   ]
   return items.length > 0 ? (

@@ -2,7 +2,15 @@ import type { FolderListing, FilesProject, RepoSync } from "@novadeck/core/files
 import { Sheet } from "@novadeck/toolkit/Sheet"
 import { Tooltip } from "@novadeck/toolkit/Tooltip"
 import { ChevronsDownUp } from "lucide-react"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, memo } from "react"
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  memo,
+} from "react"
 
 import { workspaceBox } from "../interaction/dom"
 import {
@@ -17,7 +25,9 @@ import {
 import { textWidth } from "./files-fonts"
 import {
   behindStanding,
-  hidesNews,
+  hidesLook,
+  lookKey,
+  wantsLook,
   rootRepo,
   type DependencyRun,
   type SyncFeed,
@@ -57,6 +67,9 @@ import { useTreeScroll } from "./useTreeScroll"
 
 const noFolders: ReadonlySet<string> = new Set()
 const noListings: Listings = new Map()
+const noLooks: ReadonlyMap<string, string> = new Map()
+const noLooksNow = (): ReadonlyMap<string, string> => noLooks
+const noSubscribe = (): (() => void) => () => undefined
 
 const parentOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf("/")))
 
@@ -70,11 +83,11 @@ const rowOf = (path: string): HTMLElement | null =>
 
 // Where focus goes back to from a repository's card: its row's button in the tree, or, for the
 // project's own repository, the mark on the line over the tree that opened it.
-const returnOf = (row: HTMLElement, path: string, kind: SyncCardKind): HTMLElement | null => {
+const returnOf = (row: HTMLElement, path: string): HTMLElement | null => {
   const at = row.isConnected ? row : rowOf(path)
   return (
     at?.querySelector<HTMLElement>(".files-row-select") ??
-    at?.querySelector<HTMLElement>(`[data-sync-mark="${CSS.escape(`${kind}:${path}`)}"]`) ??
+    at?.querySelector<HTMLElement>(`[data-sync-mark="${CSS.escape(path)}"]`) ??
     at?.querySelector<HTMLElement>("button") ??
     // The line went with what it said (a push that landed): the tree's Tab stop.
     document.querySelector<HTMLElement>(".files-row-select[tabindex='0']") ??
@@ -244,6 +257,19 @@ const FilesPanelView = ({
   // again now. The backend moved a checkout to main, or the person's own pull or commit moved it:
   // the files on disk changed, so what is on screen is read again, added and removed files with it.
   const repos = useRepoSync(sync)
+  // What the person looked at in each repository: its dot stays away until that changes.
+  const looked = useSyncExternalStore(
+    sync?.looked.subscribe ?? noSubscribe,
+    sync?.looked.getSnapshot ?? noLooksNow,
+  )
+  // The dots whose ring has flared, by path and what they were about: a row the tree draws again
+  // (scrolled back into view, unfolded) doesn't flare its dot once more.
+  const [rung, setRung] = useState<ReadonlyMap<string, string>>(new Map())
+  const rings = (repo: RepoSync): boolean => rung.get(repo.path) !== lookKey(repo)
+  const rang = (repo: RepoSync) => (): void =>
+    setRung((known) =>
+      known.get(repo.path) === lookKey(repo) ? known : new Map(known).set(repo.path, lookKey(repo)),
+    )
   // Shown, the repositories are asked of faster than when only the rail and the notices follow them.
   useEffect(() => (showing ? sync?.retain(true) : undefined), [showing, sync])
   useEffect(() => {
@@ -261,6 +287,13 @@ const FilesPanelView = ({
     () => new Map(repos.flatMap((repo) => (repo.path === "" ? [] : [[repo.path, repo] as const]))),
     [repos],
   )
+  // A folder row's dot: its repository's, or, closed, that of one it hides.
+  const dotOf = (line: FilesRow): { dot: boolean; ring: boolean; onRang?: () => void } => {
+    if (!line.node.folder) return { dot: false, ring: false }
+    const repo = repoAt.get(line.node.path)
+    if (repo && wantsLook(repo, looked)) return { dot: true, ring: rings(repo), onRang: rang(repo) }
+    return { dot: !line.open && hidesLook(line.node.path, repos, looked), ring: false }
+  }
   // The card a mark opened: what landed as it was when the person opened it, or what is behind as
   // it stands. `row` is the row it points at: the repository's in the tree, or the line over a
   // tree that starts inside one.
@@ -503,6 +536,8 @@ const FilesPanelView = ({
     closeCard()
     if (same) return
     const row = anchor.closest<HTMLElement>(".files-row, .files-sync-line") ?? anchor
+    // Opening it is looking: the dot goes until what it is about changes.
+    sync?.look(repo.path, lookKey(repo))
     // Only where the checkout's files changed: a main that moved as a branch alone changed none.
     if (kind === "new" && repo.landing && repo.landing.ref !== true) pulse(repo.landing.files)
     setCard({ kind, repo, row })
@@ -510,7 +545,7 @@ const FilesPanelView = ({
   // Closing the card from inside it (Escape, close, Tab past its end) gives focus back to where it
   // was opened from.
   const leaveCard = (): void => {
-    const back = card && returnOf(card.row, card.repo.path, card.kind)
+    const back = card && returnOf(card.row, card.repo.path)
     closeCard()
     back?.focus()
   }
@@ -675,11 +710,19 @@ const FilesPanelView = ({
         </Tooltip>
       }
     >
-      <SyncLine
-        repo={rootRepo(repos)}
-        open={cardOpen && card.repo.path === "" ? card.kind : undefined}
-        onOpen={openCard}
-      />
+      {(() => {
+        const root = rootRepo(repos)
+        return (
+          <SyncLine
+            repo={root}
+            open={cardOpen && card.repo.path === ""}
+            dot={root !== undefined && wantsLook(root, looked)}
+            ring={root !== undefined && rings(root)}
+            onRang={root ? rang(root) : () => undefined}
+            onOpen={openCard}
+          />
+        )
+      })()}
       {card && (
         <Sheet
           label={cardLabel(card.kind, card.repo)}
@@ -712,7 +755,7 @@ const FilesPanelView = ({
             const inStops = stops.includes(focused as HTMLElement)
             if (event.shiftKey && (focused === first || !inStops)) {
               event.preventDefault()
-              returnOf(card.row, card.repo.path, card.kind)?.focus()
+              returnOf(card.row, card.repo.path)?.focus()
             } else if (!event.shiftKey && focused === stops.at(-1)) {
               event.preventDefault()
               leaveCard()
@@ -818,7 +861,7 @@ const FilesPanelView = ({
                       syncOpen={
                         cardOpen && card.repo.path === line.node.path ? card.kind : undefined
                       }
-                      hidesNews={line.node.folder && !line.open && hidesNews(line.node.path, repos)}
+                      {...dotOf(line)}
                       onSync={openCard}
                     />
                   )}

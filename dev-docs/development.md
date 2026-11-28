@@ -630,16 +630,19 @@ Agents:
   folder is empty.") or two entries and a "More not shown" row; "Files read normally again"
   ends them all. Every sample project has a small tree of its own. `node_modules` is the demo's
   empty folder: it opens onto a muted "Empty" row.
-  Where each repository stands against its origin shows on the line over the tree (the sample
-  project is one repository): "Checkout is behind main" shows "main is behind", "↓3" and Update (its
-  card says why, lists the waiting merges, and Update moves it), "Checkout can't update" makes Update
-  refuse with git's reason (and Retry), "Checkout is ahead of origin" adds "↑2" to the row of a repository
-  nested at `src/api`, "A nested repository has news" gives `src/api` a "1 new" and a "↓1" (a dot
-  on `src` while it is closed), and "Checkout is up to date" takes all of it away (the panel asks
-  every 20 s while shown). "Main moves the checkout" adds `src/checkout/Receipt.tsx` and
-  removes `src/components/Price.tsx`, which the shown panel reads in within those seconds, and
-  leaves a "3 new" whose card lists three merges and a lockfile hint, and a dot on the Files toggle while
-  the panel is hidden; opening the card pulses the files that came in, and closing it clears the mark.
+  Where a repository asks a look (main behind origin, commits to push, a catch-up that changed a
+  lockfile), the rail's attention dot sits on its folder icon, and the icon opens its one card; the
+  sample project is one repository, so its own shows on a row over the tree ("main storefront" with
+  a branch icon). "Checkout is behind main" brings that row (its card says why, lists the waiting
+  merges and moves main with Run), "Checkout can't update" makes Run print git's refusal,
+  "Checkout is ahead of origin" makes it a push card (with "Checkout is behind main" too: the pull
+  first, then the push), "A nested repository has news" puts the dot on `src/api` (and on `src`
+  while it is closed), and "Checkout is up to date" takes all of it away (the panel asks every 20 s
+  while shown). Opening a card takes its dot away until what it is about changes. "Main moves the
+  checkout" adds `src/checkout/Receipt.tsx` and removes `src/components/Price.tsx`, which the shown
+  panel reads in within those seconds, and leaves a catch-up whose card lists three merges and the
+  lockfile's install, and a dot on the Files toggle while the panel is hidden; opening the card
+  pulses the files that came in, and closing it marks the catch-up seen.
   A strip of agent chips above the tree lists the agents with work in the project, in the
   session's roster order, each light-able by a click (any number, Escape lets them go; with
   none kept the selected terminal's agent is lit). The `messages` variant has a squad, as

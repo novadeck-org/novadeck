@@ -2,16 +2,16 @@ import type { RepoSync, SyncLanding } from "@novadeck/core/files"
 import { HandleChip } from "@novadeck/toolkit/HandleChip"
 import { PhaseGlyph, type GlyphPhase } from "@novadeck/toolkit/PhaseGlyph"
 import { Tooltip } from "@novadeck/toolkit/Tooltip"
-import { Check, Copy, ExternalLink, SquareTerminal, X } from "lucide-react"
+import { Check, Copy, ExternalLink, GitBranch, SquareTerminal, X } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import {
   agoOf,
   elapsedOf,
-  hasNews,
-  hasOutgoing,
+  asksLook,
+  cardKindOf,
   landingFoot,
-  marksOf,
+  lookWords,
   moveCommand,
   lockPathIn,
   newCount,
@@ -20,131 +20,111 @@ import {
   shortSha,
   whyBehind,
   type DependencyRun,
-  type SyncMark,
+  type SyncCardKind,
   type SyncTerminals,
   type RepoRun,
   type TerminalProgress,
   type UpdateRun,
 } from "./files-sync"
 
-// How each git repository stands against its origin's main, in the Files panel: the marks on a
-// repository's folder row, the line over a tree that starts inside one, and the card a mark opens.
+// How each git repository stands against its origin's main, in the Files panel: the dot on a
+// repository's folder icon (the rail's attention dot), the row over a tree that starts inside one,
+// and the card the icon opens, one for each repository, its steps in order.
 
-// The kind of card a mark opens: what landed, what main left behind, or what it has to push.
-export type SyncCardKind = "new" | "behind" | "ahead"
+export type { SyncCardKind }
 
-// Where a mark is, for the card to hang off it: its kind and its repository's path.
-export const markKey = (kind: SyncMark["kind"], path: string): string => `${kind}:${path}`
-
-// One mark: a button that opens its card where there is one (what landed, what is behind), and
-// plain words in a tooltip where there is none (what is ahead of origin).
-const Mark = ({
-  mark,
-  path,
-  open,
-  inTree,
-  onOpen,
+// The attention dot: the rail's look (attention-dot.css), on the corner of a row's icon. Its ring
+// flares as it arrives (`ring`), and `onRang` says it played, so a row drawn again doesn't flare
+// it once more.
+export const SyncDot = ({
+  ring = false,
+  onRang,
 }: {
-  mark: SyncMark
-  path: string
-  open: boolean
-  // It sits in a tree's row, whose own label says it and whose menu opens it: out of the tab order
-  // and of what a screen reader reads. Outside the tree it is a control like any other.
-  inTree: boolean
-  onOpen: (kind: SyncCardKind, anchor: HTMLElement) => void
-}): React.JSX.Element =>
-  mark.kind === "ahead" && !mark.opens ? (
-    <Tooltip content={mark.tip}>
-      <span className="files-mark" data-kind="ahead" aria-hidden="true">
-        {mark.text}
-      </span>
-    </Tooltip>
-  ) : (
-    <Tooltip content={mark.tip}>
-      <button
-        type="button"
-        className="files-mark"
-        data-kind={mark.kind}
-        data-open={open}
-        data-sync-mark={markKey(mark.kind, path)}
-        tabIndex={inTree ? -1 : 0}
-        aria-hidden={inTree ? true : undefined}
-        aria-label={mark.tip}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={(event) => onOpen(mark.kind, event.currentTarget)}
-      >
-        {mark.text}
-      </button>
-    </Tooltip>
-  )
+  ring?: boolean
+  onRang?: () => void
+}): React.JSX.Element => (
+  <span className="attention-dot files-sync-dot" aria-hidden="true">
+    {ring && <span className="bell-dot-ring" onAnimationEnd={onRang} />}
+  </span>
+)
 
-// A repository's marks on its folder row, in its chips' place: what landed, what is behind and
-// what is ahead; nothing for a repository that is up to date.
-export const SyncMarks = ({
+// A repository's icon where it asks a look: a press on it opens the repository's card (the dot
+// is too small to aim at), and its tooltip says what the dot is about. It sits in its row's
+// button, whose press it keeps from the row: the row folds as before, everywhere else on it.
+export const RepoIcon = ({
   repo,
-  open,
+  children,
   onOpen,
 }: {
   repo: RepoSync
-  // The card that hangs off this repository's mark now.
-  open: SyncCardKind | undefined
+  children: React.ReactNode
   onOpen: (repo: RepoSync, kind: SyncCardKind, anchor: HTMLElement) => void
-}): React.JSX.Element | null => {
-  const marks = marksOf(repo)
-  if (marks.length === 0) return null
+}): React.JSX.Element => {
+  const kind = cardKindOf(repo)
   return (
-    <>
-      {marks.map((mark) => (
-        <Mark
-          key={mark.kind}
-          mark={mark}
-          path={repo.path}
-          open={open === mark.kind}
-          inTree
-          onOpen={(kind, anchor) => onOpen(repo, kind, anchor)}
-        />
-      ))}
-    </>
+    <Tooltip content={lookWords(repo)}>
+      <span
+        className="files-icon"
+        data-repo="true"
+        data-sync-mark={repo.path}
+        aria-hidden="true"
+        onClick={(event) => {
+          if (kind === undefined) return
+          event.stopPropagation()
+          event.preventDefault()
+          onOpen(repo, kind, event.currentTarget)
+        }}
+      >
+        {children}
+      </span>
+    </Tooltip>
   )
 }
 
-// A closed folder that hides a repository with news.
-export const SyncDot = (): React.JSX.Element => <span className="files-dot" aria-hidden="true" />
-
-// The line over a tree that starts inside a repository, there while it has news (that main just
-// caught up, or is behind) or commits to push. Its marks open the same cards a folder row's do,
-// where what to run is.
+// The row over a tree that starts inside a repository, there while the repository asks a look:
+// the branch, its name and the dot, drawn as the tree's rows are. A press opens its card.
 export const SyncLine = ({
   repo,
   open,
+  dot,
+  ring,
+  onRang,
   onOpen,
 }: {
   repo: RepoSync | undefined
-  open: SyncCardKind | undefined
+  // Its card shows now.
+  open: boolean
+  // Its dot shows: a look the person hasn't taken.
+  dot: boolean
+  ring: boolean
+  onRang: () => void
   onOpen: (repo: RepoSync, kind: SyncCardKind, anchor: HTMLElement) => void
 }): React.JSX.Element | null => {
-  if (!repo || !(hasNews(repo) || hasOutgoing(repo))) return null
-  const marks = marksOf(repo).filter((mark) => mark.kind !== "ahead" || mark.opens)
-  const state = repo.behind !== null ? "behind" : repo.landing !== null ? "new" : "ahead"
+  if (!repo || !asksLook(repo)) return null
+  const kind = cardKindOf(repo)
   return (
-    <div className="files-sync-line" data-state={state} data-open={open !== undefined}>
-      <b className="files-sync-branch">{repo.branch}</b>
-      <span className="files-sync-said">
-        {state === "behind" ? "is behind" : state === "new" ? "just caught up" : "is ahead"}
-      </span>
-      <span className="files-sync-marks">
-        {marks.map((mark) => (
-          <Mark
-            key={mark.kind}
-            mark={mark}
-            path={repo.path}
-            open={open === mark.kind}
-            inTree={false}
-            onOpen={(kind, anchor) => onOpen(repo, kind, anchor)}
-          />
-        ))}
-      </span>
+    <div className="item files-row files-sync-line" data-pointed={open || undefined}>
+      <button
+        type="button"
+        className="files-row-select"
+        data-sync-mark={repo.path}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`${repo.branch}, ${repo.name}, ${lookWords(repo)}`}
+        onClick={(event) => kind !== undefined && onOpen(repo, kind, event.currentTarget)}
+      >
+        <span className="files-twisty" aria-hidden="true" />
+        <Tooltip content={lookWords(repo)}>
+          <span className="files-icon" data-repo="true" aria-hidden="true">
+            <GitBranch size={14} strokeWidth={1.5} />
+            {dot && <SyncDot ring={ring} onRang={onRang} />}
+          </span>
+        </Tooltip>
+        <span className="files-name text-body">
+          <b className="files-sync-branch">{repo.branch}</b>{" "}
+          <span className="files-sync-name">{repo.name}</span>
+        </span>
+      </button>
     </div>
   )
 }

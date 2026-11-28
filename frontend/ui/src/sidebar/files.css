@@ -34,15 +34,13 @@
    16%, with the strong colour as text. The track is --files-squad-bg (the text colour at 7% on
    a dark sidebar, 13% on a light one).
 
-   A repository's sync with its origin's main (FilesSync.tsx): on its folder row, in the
-   `.files-chips`, a `.files-mark` button for what just landed (data-kind="new", the strong colour
-   on its 16% tint), one for what main was left behind by (data-kind="behind", the warning
-   colour on its tint) and a plain one for the commits not on origin (data-kind="ahead", muted,
-   no fill: a button where its card can push them, a span saying so in a tooltip where the backend
-   doesn't tell the commits); data-open while its card shows. A closed folder that hides news wears a `.files-dot`.
-   A tree that starts inside a repository has a `.files-sync-line` over it instead
-   (data-state="new" | "behind" | "ahead", data-open), its `.files-sync-branch`, `.files-sync-said` and
-   `.files-sync-marks`. A mark's card is a `.files-card`, the sheet recipe's card pointing at its
+   A repository's sync with its origin's main (FilesSync.tsx): where it asks a look (main behind,
+   commits to push, a catch-up that changed a lockfile) and the person hasn't opened its card
+   since, the rail's attention dot (`.attention-dot.files-sync-dot`) on its folder icon, which
+   (data-repo) opens the card; a closed folder hiding such a repository wears the same dot. A tree
+   that starts inside a repository has a `.files-sync-line` over it instead, a row of the tree's
+   look: its branch icon with the dot, `.files-sync-branch` and `.files-sync-name`. The card is a
+   `.files-card`, the sheet recipe's card pointing at its
    repository's row (or that line), holding a `.files-sheet` (data-tint="success" | "warning" |
    "danger" | "ink", the tag's) that reads as a terminal's readout: a `.files-readout-head`, the sheet's
    head (the tag; the crumb, a nested repository's `.files-crumb-folder` and its `.sheet-title`;
@@ -100,7 +98,7 @@
 .files-row:focus-within {
   --_bg: var(--item-hover-bg, var(--color-soft));
 }
-.files-row[data-ignored="true"] {
+.files-row[data-ignored="true"]:not(:has(.files-sync-dot)) {
   opacity: var(--files-ignored-opacity, 0.5);
 }
 /* The row a card points at, highlighted as the line over the tree is while its card shows. */
@@ -108,7 +106,22 @@
   --_bg: var(--item-highlighted-bg, var(--color-shell));
   --_border-color: var(--item-highlighted-border-color, var(--color-line));
 }
-.files-row[data-dim="true"] {
+.files-row[data-dim="true"]:not(:has(.files-sync-dot)) {
+  opacity: var(--files-dim-opacity, 0.3);
+}
+/* A row with an attention dot steps back all but its dot: a repository nested in another is often
+   ignored by it, and its dot asks a look whichever agent is lit. Such a row is a folder, with no
+   trail of its own. */
+.files-row:has(.files-sync-dot)
+  :is(.files-guide, .files-twisty, .files-icon > svg, .files-name, .files-chips) {
+  transition: opacity var(--motion-state) var(--ease-interface);
+}
+.files-row:has(.files-sync-dot)[data-ignored="true"]
+  :is(.files-guide, .files-twisty, .files-icon > svg, .files-name, .files-chips) {
+  opacity: var(--files-ignored-opacity, 0.5);
+}
+.files-row:has(.files-sync-dot)[data-dim="true"]
+  :is(.files-guide, .files-twisty, .files-icon > svg, .files-name, .files-chips) {
   opacity: var(--files-dim-opacity, 0.3);
 }
 .files-row-select {
@@ -311,72 +324,41 @@
   align-items: center;
   gap: 6px;
 }
-.files-mark {
-  display: inline-flex;
-  height: 18px;
-  align-items: center;
-  padding: 0 6px;
-  border-radius: var(--radius-control, 4px);
-  color: var(--color-muted);
-  font-family: var(--font-mono);
-  line-height: 18px;
-  white-space: nowrap;
+/* A repository's attention dot (FilesSync.tsx): the rail's (attention-dot.css), on its folder
+   icon's top-right corner, cut out of the icon by a ring of the row's own ground: the row's
+   background where it has one, over the sidebar's. Its `.bell-dot-ring` flares as it arrives. The
+   icon of a repository that asks a look opens its card, so it takes the pointer. */
+.files-icon {
+  position: relative;
 }
-button.files-mark {
+.files-icon[data-repo="true"] {
   cursor: pointer;
 }
-.files-mark[data-kind="new"] {
-  background-color: color-mix(in oklab, var(--color-strong) 16%, transparent);
-  color: var(--color-strong);
-}
-.files-mark[data-kind="behind"] {
-  background-color: color-mix(in oklab, var(--color-warning-fg) 14%, transparent);
-  color: var(--color-warning-fg);
-}
-.files-mark[data-open="true"] {
-  outline: 1px solid currentColor;
-}
-.files-mark:focus-visible {
-  outline: 2px solid var(--focus-ring-color, var(--color-ink));
-}
-.files-dot {
-  width: 6px;
-  height: 6px;
-  flex: none;
-  border-radius: 50%;
-  background-color: var(--color-strong);
+.files-sync-dot {
+  top: -2px;
+  right: -3px;
+  box-shadow:
+    0 0 0 1.5px var(--_bg, transparent),
+    0 0 0 1.5px var(--region-sidebar-bg, var(--color-shell));
 }
 
+/* Over a tree that starts inside a repository, while it asks a look: a row of the tree's own look,
+   its branch icon (with the dot), the branch and the repository's name. */
 .files-sync-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 26px;
-  margin: 4px 2px 0;
-  padding: 0 6px;
-  border-radius: var(--radius-control, 4px);
-  color: var(--color-muted);
-  font-size: var(--text-caption);
-}
-.files-sync-line[data-open="true"] {
-  background-color: var(--color-soft);
-}
-.files-sync-line[data-state="behind"] {
-  color: var(--color-warning-fg);
+  flex: none;
+  height: 26px;
+  margin: 4px 0 0;
 }
 .files-sync-branch {
   color: var(--color-ink);
   font-family: var(--font-mono);
   font-weight: 500;
 }
-.files-sync-marks {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
+.files-sync-name {
+  color: var(--color-muted);
 }
 
-/* The card a mark opens, a terminal's readout: a head strip, a log on the terminal's own ground and
+/* The card a repository's icon opens, a terminal's readout: a head strip, a log on the terminal's own ground and
    a muted foot (FilesSync.tsx). */
 .files-card {
   width: 400px;

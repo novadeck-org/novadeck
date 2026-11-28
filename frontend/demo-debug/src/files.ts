@@ -89,12 +89,12 @@ export const filesGroups = (files: DemoFiles | undefined): readonly DemoActionGr
             },
             {
               label: "Checkout is behind main",
-              hint: 'Open Files: under the header a line says "main is 3 behind origin" with ↓3, whose card shows git merge --ff-only origin/main with Run; Run moves the checkout (the mark goes, Receipt.tsx appears in src/checkout and Price.tsx leaves src/components)',
+              hint: 'Open Files: a row over the tree ("main storefront", a branch icon with the attention dot) opens a card with git merge --ff-only origin/main and Run; Run moves the checkout (the row goes, Receipt.tsx appears in src/checkout and Price.tsx leaves src/components)',
               run: () => files.stand({ count: 3 }),
             },
             {
               label: "Checkout is behind, Keep main current off",
-              hint: 'Open Files: "↓3" says why in words, "keeping main current is off", and its card shows the command with Run (the checkout may be on any branch: Run moves main)',
+              hint: 'Open Files: the row over the tree opens a card that says why in words, "keeping main current is off", with the command and Run (the checkout may be on any branch: Run moves main)',
               run: () => files.stand({ count: 3, why: "Keeping main current is off." }),
             },
             {
@@ -108,17 +108,17 @@ export const filesGroups = (files: DemoFiles | undefined): readonly DemoActionGr
             },
             {
               label: "Checkout is ahead of origin",
-              hint: 'Open Files: the line over the tree says "main is ahead" with "↑2"; its card lists the two commits and git push origin main with Copy and Run (Run opens a terminal); with "Checkout is behind main" too, the card is Behind: origin\'s merges, git pull --rebase origin main as the first Run, then the commits and the push',
+              hint: 'Open Files: the row over the tree (with the dot) opens a card that lists the two commits and git push origin main with Copy and Run (Run opens a terminal); with "Checkout is behind main" too, the card is Behind: origin\'s merges, git pull --rebase origin main as the first Run, then the commits and the push',
               run: () => files.ahead(2),
             },
             {
               label: "A nested repository has news",
-              hint: 'Open Files with src/ shown: the src/api row wears "1 new" and "↓1"; closing src shows a dot on it; clicking either opens its card',
+              hint: 'Open Files with src/ shown: the src/api folder icon wears the attention dot (hovering it says "1 behind origin, package-lock.json changed"); closing src puts the dot on it; the icon opens the card, and the dot goes once it is opened',
               run: () => files.nest({ behind: true, landed: true }),
             },
             {
               label: "Checkout is up to date",
-              hint: "Open Files: the behind line goes within a few seconds (the panel asks again every 20 s while shown, or when it is shown again)",
+              hint: "Open Files: the row over the tree goes within a few seconds (the panel asks again every 20 s while shown, or when it is shown again)",
               run: () => {
                 files.stand(undefined)
                 files.ahead(0)
@@ -127,7 +127,7 @@ export const filesGroups = (files: DemoFiles | undefined): readonly DemoActionGr
             },
             {
               label: "Main moves the checkout",
-              hint: 'Open Files: the line over the tree says main just caught up with "3 new", whose card lists the merges and the lockfile hint, and the rail\'s Files toggle wears a dot while the panel is hidden. With src/checkout and src/components open, within a few seconds src/checkout/Receipt.tsx is added and src/components/Price.tsx removed, as when a fetch fast-forwarded the checkout',
+              hint: "Open Files: the row over the tree (the lockfile changed) opens a card that lists the merges and the install, and the rail's Files toggle wears a dot while the panel is hidden. With src/checkout and src/components open, within a few seconds src/checkout/Receipt.tsx is added and src/components/Price.tsx removed, as when a fetch fast-forwarded the checkout",
               run: () => files.move(),
             },
             {

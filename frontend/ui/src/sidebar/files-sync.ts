@@ -30,6 +30,10 @@ export type SyncFeed = {
   readonly seen: (path: string, to: string) => void
   // Moves the repository's checkout to main on the person's say.
   readonly update: (path: string) => Promise<CheckoutUpdate>
+  // What the person looked at in each repository (by path), as `lookKey` says it: its dot stays
+  // away until that changes. Held for this window while it runs.
+  readonly looked: Store<ReadonlyMap<string, string>>
+  readonly look: (path: string, key: string) => void
 }
 
 const sameSync = (a: ProjectSync | undefined, b: ProjectSync): boolean =>
@@ -43,6 +47,7 @@ export const createSyncFeed = (
   const { sync } = files
   if (!sync) return undefined
   const store = createStore<ProjectSync | undefined>(undefined)
+  const looked = createStore<ReadonlyMap<string, string>>(new Map())
   let users = 0
   let fastUsers = 0
   let timer: ReturnType<typeof setInterval> | undefined
@@ -109,6 +114,9 @@ export const createSyncFeed = (
         .catch(() => undefined)
         .finally(() => void read())
     },
+    looked,
+    look: (path, key) =>
+      looked.update((known) => (known.get(path) === key ? known : new Map(known).set(path, key))),
     update: async (path) => {
       const done: CheckoutUpdate = await (
         files.update?.(projectId, path) ??
@@ -141,9 +149,47 @@ export const hasNews = (repo: RepoSync): boolean => repo.landing !== null || rep
 // Whether main has commits to push, as the backend tells them.
 export const hasOutgoing = (repo: RepoSync): boolean => Boolean(repo.outgoing?.commits.length)
 
-// Whether a closed folder hides a repository with news.
-export const hidesNews = (folder: string, repos: readonly RepoSync[]): boolean =>
-  repos.some((repo) => repo.path.startsWith(`${folder}/`) && hasNews(repo))
+// The kind of card a repository opens: one for each, its steps in order. Where main has commits to
+// push, the card that pushes them (which puts them on top of origin's first where origin moved too);
+// else what main left behind; else what last came in.
+export type SyncCardKind = "new" | "behind" | "ahead"
+export const cardKindOf = (repo: RepoSync): SyncCardKind | undefined =>
+  hasOutgoing(repo) ? "ahead" : repo.behind ? "behind" : repo.landing ? "new" : undefined
+
+// Whether a repository asks the person to look: main behind origin, commits to push, or a catch-up
+// that changed a lockfile (whose card offers the install). A plain catch-up asks nothing.
+export const asksLook = (repo: RepoSync): boolean =>
+  repo.behind !== null || hasOutgoing(repo) || Boolean(repo.landing?.dependencies)
+
+// What a look is of, as the repository stands: once its card was opened, the dot stays away until
+// this changes (more behind, more to push, another lockfile change).
+export const lookKey = (repo: RepoSync): string =>
+  [
+    repo.behind?.count ?? 0,
+    repo.outgoing?.count ?? 0,
+    repo.landing?.dependencies ? repo.landing.to : "",
+  ].join(":")
+
+// Whether a repository's dot shows: it asks a look the person hasn't taken.
+export const wantsLook = (repo: RepoSync, looked: ReadonlyMap<string, string>): boolean =>
+  asksLook(repo) && looked.get(repo.path) !== lookKey(repo)
+
+// What a repository's dot is about, in words, for its icon's tooltip and its row's name.
+export const lookWords = (repo: RepoSync): string =>
+  [
+    repo.behind ? `${repo.behind.count} behind origin` : "",
+    hasOutgoing(repo) ? `${repo.outgoing!.count} to push` : "",
+    repo.landing?.dependencies ? `${baseName(repo.landing.dependencies.file)} changed` : "",
+  ]
+    .filter(Boolean)
+    .join(", ")
+
+// Whether a closed folder hides a repository whose dot shows.
+export const hidesLook = (
+  folder: string,
+  repos: readonly RepoSync[],
+  looked: ReadonlyMap<string, string>,
+): boolean => repos.some((repo) => repo.path.startsWith(`${folder}/`) && wantsLook(repo, looked))
 
 // What a landing counts: its merges, or its commits where git named none.
 export const newCount = (landing: SyncLanding): number => landing.merges.length || landing.commits
@@ -155,55 +201,11 @@ export const plural = (count: number, word: string): string =>
 const kindOf = (merges: readonly { readonly pr: number | null }[]): string =>
   merges.some(({ pr }) => pr !== null) ? "merge" : "commit"
 
-type MarkWords = {
-  // What is drawn: "3 new", "↓1", "↑2".
-  readonly text: string
-  // The mark in words, for its tooltip and its row's name.
-  readonly tip: string
-}
-// An ahead mark opens its card where the backend says what a push would send (`outgoing`), and is
-// words in a tooltip where it doesn't (a runner before revision 27).
-export type SyncMark =
-  | (MarkWords & { readonly kind: "new" | "behind" })
-  | (MarkWords & { readonly kind: "ahead"; readonly opens: boolean })
-
 const lowered = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1)
 
 // Why main was left behind, as a clause.
 export const whyBehind = (behind: NonNullable<RepoSync["behind"]>): string =>
   behind.why === null ? "Novadeck hasn't moved it yet" : lowered(behind.why).replace(/\.$/, "")
-
-// The marks a repository wears, in the order they sit: what landed, what is behind, what is ahead.
-export const marksOf = (repo: RepoSync): readonly SyncMark[] => [
-  ...(repo.landing
-    ? [
-        {
-          kind: "new" as const,
-          text: `${newCount(repo.landing)} new`,
-          tip: `${plural(newCount(repo.landing), kindOf(repo.landing.merges))} from origin`,
-        },
-      ]
-    : []),
-  ...(repo.behind
-    ? [
-        {
-          kind: "behind" as const,
-          text: `↓${repo.behind.count}`,
-          tip: `${repo.behind.count} behind origin: ${whyBehind(repo.behind)}`,
-        },
-      ]
-    : []),
-  ...(repo.ahead > 0
-    ? [
-        {
-          kind: "ahead" as const,
-          text: `↑${repo.ahead}`,
-          tip: `${plural(repo.ahead, "commit")} not on origin yet`,
-          opens: hasOutgoing(repo),
-        },
-      ]
-    : []),
-]
 
 // When something landed, in a few words.
 export const agoOf = (at: number, now: number): string => {
@@ -381,7 +383,9 @@ export const filesNews = (
   repos: readonly RepoSync[],
   acknowledged: Acknowledged,
 ): string | undefined => {
-  const landed = repos.filter((repo) => repo.landing !== null).length
+  // A catch-up is news only where it changed a lockfile, whose install waits on the person, as
+  // the tree's dot has it.
+  const landed = repos.filter((repo) => Boolean(repo.landing?.dependencies)).length
   const behind = repos.filter(
     (repo) =>
       repo.behind !== null &&
