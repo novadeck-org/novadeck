@@ -20,7 +20,7 @@ const preferences: PreferencesValue = {
   screenReader: "auto",
   chatView: false,
   agentAvatars: false,
-  keepAwake: true,
+  stayAwake: false,
   appScale: 100,
 }
 const panels = availablePanels(true)

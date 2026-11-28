@@ -477,22 +477,22 @@ describe("Keep awake", () => {
     expect(document.getElementById("awake-label")).toBeNull()
   })
 
-  it("shows its switch on the Agents page, on by default and unbadged, with Experimental off", async () => {
+  it("shows its switch on the Agents page, off by default and unbadged, with Experimental off", async () => {
     const changes: boolean[] = []
     await show({
       tab: "agents",
       experimental: experimental(false),
       awake: true,
-      onChange: (next) => changes.push(next.keepAwake),
+      onChange: (next) => changes.push(next.stayAwake),
     })
     const awake = document.querySelector<HTMLElement>(
       '[role="switch"][aria-labelledby="awake-label"]',
     )
     expect(document.getElementById("awake-label")?.textContent).toBe("Keep awake while agents work")
-    expect(awake?.getAttribute("aria-checked")).toBe("true")
+    expect(awake?.getAttribute("aria-checked")).toBe("false")
     expect(awake?.closest(".preference-row")?.textContent).not.toContain("Experimental")
     awake?.click()
-    expect(changes).toEqual([false])
+    expect(changes).toEqual([true])
   })
 
   it("has no row on the Experimental page", async () => {

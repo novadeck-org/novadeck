@@ -36,6 +36,20 @@ export const personPreferences = {
   agentAvatars: "agent-avatars",
 } as const satisfies Partial<Record<keyof PreferencesValue, string>>
 
+// What a page saved before Keep awake left Experimental: its row (`keepAwakeOffered`) and its
+// switch (`keepAwake`, on by default, so saved on everywhere).
+type SavedPreferences = Partial<PreferencesValue> & {
+  readonly keepAwakeOffered?: unknown
+  readonly keepAwake?: unknown
+}
+
+// Keep awake is off unless turned on: as saved, else on only where the person turned on its
+// Experimental row and left its switch on.
+const stayAwakeOf = (saved: SavedPreferences): boolean =>
+  typeof saved.stayAwake === "boolean"
+    ? saved.stayAwake
+    : saved.keepAwakeOffered === true && saved.keepAwake !== false
+
 // Saved preferences as the app takes them: each it can read, the default for the rest.
 export const preferencesFrom = (
   saved: Partial<PreferencesValue> | null | undefined,
@@ -54,7 +68,7 @@ export const preferencesFrom = (
     screenReader: "auto",
     chatView: false,
     agentAvatars: false,
-    keepAwake: true,
+    stayAwake: false,
     appScale: 100,
   }
   if (typeof saved !== "object" || saved === null) return defaults
@@ -82,7 +96,7 @@ export const preferencesFrom = (
     chatView: typeof saved?.chatView === "boolean" ? saved.chatView : defaults.chatView,
     agentAvatars:
       typeof saved?.agentAvatars === "boolean" ? saved.agentAvatars : defaults.agentAvatars,
-    keepAwake: typeof saved?.keepAwake === "boolean" ? saved.keepAwake : defaults.keepAwake,
+    stayAwake: stayAwakeOf(saved),
     // A saved scale the app doesn't offer is the normal one.
     appScale: appScales.find((scale) => scale === saved?.appScale) ?? defaults.appScale,
   }

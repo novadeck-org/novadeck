@@ -79,7 +79,7 @@ const setup = (initiallyWide = true) => {
         screenReader: "auto",
         chatView: false,
         agentAvatars: false,
-        keepAwake: true,
+        stayAwake: false,
         appScale: 100,
         sound: true,
         soundVolume: 0.6,

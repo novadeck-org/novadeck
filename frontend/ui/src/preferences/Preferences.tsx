@@ -1133,8 +1133,8 @@ export const Preferences = ({
                             descriptionId="awake-description"
                           />
                           <Switch
-                            checked={value.keepAwake}
-                            onChange={(keepAwake) => onChange({ ...value, keepAwake })}
+                            checked={value.stayAwake}
+                            onChange={(stayAwake) => onChange({ ...value, stayAwake })}
                             labelledBy="awake-label"
                             describedBy="awake-description"
                           />

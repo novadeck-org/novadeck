@@ -107,7 +107,7 @@ const backgrounded = (notifyNeeds = true) => {
       screenReader: "auto",
       chatView: false,
       agentAvatars: false,
-      keepAwake: true,
+      stayAwake: false,
       appScale: 100,
     },
   })

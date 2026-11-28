@@ -996,7 +996,7 @@ describe("workspace commands", () => {
         screenReader: "auto",
         chatView: false,
         agentAvatars: false,
-        keepAwake: true,
+        stayAwake: false,
         appScale: 100,
       })
       expect(app.state().view).not.toBe("grid")

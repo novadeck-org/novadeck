@@ -462,7 +462,7 @@ export const agentAvatarsOn = (state: Pick<UiState, "preferences">): boolean =>
 
 // Whether the desktop app keeps the computer awake while agents work: Agents > Running's switch.
 export const keepAwakeOn = (state: Pick<UiState, "preferences">): boolean =>
-  state.preferences.keepAwake
+  state.preferences.stayAwake
 
 // Turns one feature flag on or off, as is: `setFeatureFlag` of the workspace's commands also
 // starts terminals afresh on the chat view where the flag turns it on or off.

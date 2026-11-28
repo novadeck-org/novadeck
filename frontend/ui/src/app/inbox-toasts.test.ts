@@ -79,7 +79,7 @@ const setup = (items: InboxEntry[] = [], pings = true) => {
         screenReader: "auto",
         chatView: false,
         agentAvatars: false,
-        keepAwake: true,
+        stayAwake: false,
         appScale: 100,
       },
     }),

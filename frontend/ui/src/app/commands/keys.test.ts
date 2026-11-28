@@ -363,7 +363,7 @@ describe("key commands", () => {
           screenReader: "auto",
           chatView: false,
           agentAvatars: false,
-          keepAwake: true,
+          stayAwake: false,
           appScale: 100,
         },
         workspace: workspaceFixture({ view: "canvas" }),
@@ -514,7 +514,7 @@ describe("key commands", () => {
           screenReader: "auto",
           chatView: false,
           agentAvatars: false,
-          keepAwake: true,
+          stayAwake: false,
           appScale: 100,
         },
       })

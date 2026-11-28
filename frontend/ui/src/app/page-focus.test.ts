@@ -54,7 +54,7 @@ const ui = () =>
         screenReader: "auto",
         chatView: false,
         agentAvatars: false,
-        keepAwake: true,
+        stayAwake: false,
         appScale: 100,
       },
     }),
