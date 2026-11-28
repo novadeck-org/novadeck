@@ -1,5 +1,5 @@
 {
-  "revision": 26,
+  "revision": 27,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -420,6 +420,43 @@
                   ]
                 },
                 "ahead": {"type":"integer","minimum":0,"maximum":9007199254740991},
+                "outgoing": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "commits": {
+                          "maxItems": 10,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "subject": {"type":"string","maxLength":300},
+                              "pr": {
+                                "anyOf": [
+                                  {"type":"integer","minimum":1,"maximum":9007199254740991},
+                                  {"type":"null"}
+                                ]
+                              },
+                              "commit": {"type":"string","maxLength":128},
+                              "own": {"type":"boolean"},
+                              "by": {"type":"string","maxLength":64},
+                              "latest": {"type":"boolean"}
+                            },
+                            "required": ["subject","pr","commit","own","latest"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "count": {"type":"integer","minimum":0,"maximum":9007199254740991},
+                        "command": {"type":"string","maxLength":300},
+                        "pull": {"type":"string","maxLength":300}
+                      },
+                      "required": ["commits","count","command"],
+                      "additionalProperties": false
+                    },
+                    {"type":"null"}
+                  ]
+                },
                 "landing": {
                   "anyOf": [
                     {

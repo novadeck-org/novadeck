@@ -1647,6 +1647,15 @@ describe("The Files panel", () => {
       head: "h1",
       ...parts,
     })
+    // What a push would send, newest first.
+    const outgoing = {
+      commits: [
+        { subject: "Tidy the totals", pr: null, commit: "f1f1f1f1", own: false, latest: false },
+        { subject: "Name the fields", pr: null, commit: "f2f2f2f2", own: false, latest: false },
+      ],
+      count: 2,
+      command: "git push origin main",
+    }
     const behind = {
       remote: "origin/main",
       count: 2,
@@ -1685,51 +1694,97 @@ describe("The Files panel", () => {
         undefined,
         feed,
       )
-    const marks = (panel: Awaited<ReturnType<typeof mountWith>>, name: string): string[] =>
-      Array.from(panel.row(name).querySelectorAll(".files-mark")).map((el) => el.textContent ?? "")
+    // Whether a row's icon wears the attention dot.
+    const dotted = (panel: Awaited<ReturnType<typeof mountWith>>, name: string): boolean =>
+      panel.row(name).querySelector(".files-icon .files-sync-dot") !== null
 
-    it("marks a repository's folder with what landed, what is behind and what is ahead", async () => {
+    it("puts the attention dot on a repository's folder icon where it asks a look, and says it in words", async () => {
       const held = stand([
-        repo({ landing: landing(), behind, ahead: 1 }),
-        repo({ path: "packages/web", name: "web", ahead: 2 }),
+        repo({ landing: landing(), behind, ahead: 1, outgoing: { ...outgoing, count: 1 } }),
+        repo({ path: "packages/web", name: "web", landing: landing({ dependencies: null }) }),
       ])
       const panel = await mountWith(held.feed)
       await panel.click("packages")
-      expect(marks(panel, "api")).toEqual(["2 new", "↓2", "↑1"])
-      expect(marks(panel, "web")).toEqual(["↑2"])
-      expect(panel.row("api").querySelector("[data-kind=new]")?.getAttribute("aria-label")).toBe(
-        "2 merges from origin",
+      expect(dotted(panel, "api")).toBe(true)
+      // A plain catch-up asks nothing: no dot.
+      expect(dotted(panel, "web")).toBe(false)
+      expect(panel.row("api").querySelector(".files-row-select")?.getAttribute("aria-label")).toBe(
+        "api, 2 behind origin, 1 to push, pnpm-lock.yaml changed",
       )
-      expect(panel.row("api").querySelector("[data-kind=behind]")?.getAttribute("aria-label")).toBe(
-        "2 behind origin: you have edits in src/a.ts",
-      )
-      expect(panel.row("web").querySelector(".files-mark")?.getAttribute("aria-hidden")).toBe(
-        "true",
-      )
+      // No text marks are left on the row.
+      expect(panel.row("api").querySelector(".files-chips")).toBeNull()
       await nextFrame()
       panel.view.unmount()
     })
 
     it("shows nothing for repositories that are up to date", async () => {
       const panel = await mountWith(stand([repo()]).feed)
-      expect(
-        panel.view.container.querySelector(".files-mark, .files-dot, .files-sync-line"),
-      ).toBeNull()
+      expect(panel.view.container.querySelector(".files-sync-dot, .files-sync-line")).toBeNull()
       await nextFrame()
       panel.view.unmount()
     })
 
-    it("puts a dot on a closed folder that hides news, and not on an open one or for what is ahead", async () => {
-      const held = stand([repo({ landing: landing() })])
+    it("puts the dot on a closed folder that hides a repository asking a look, and not on an open one", async () => {
+      const held = stand([repo({ behind })])
       const panel = await mountWith(held.feed)
-      expect(panel.row("packages").querySelector(".files-dot")).not.toBeNull()
+      expect(dotted(panel, "packages")).toBe(true)
       await panel.click("packages")
-      expect(panel.row("packages").querySelector(".files-dot")).toBeNull()
-      act(() => held.set([repo({ ahead: 3 })]))
+      expect(dotted(panel, "packages")).toBe(false)
+      expect(dotted(panel, "api")).toBe(true)
+      // A plain catch-up hides nothing worth a dot.
+      act(() => held.set([repo({ landing: landing({ dependencies: null }) })]))
       held.feed.refresh()
       await panel.settle()
       await panel.click("packages")
-      expect(panel.row("packages").querySelector(".files-dot")).toBeNull()
+      expect(dotted(panel, "packages")).toBe(false)
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("keeps the dot while the repository asks it, its card opened or not, until it is done", async () => {
+      const held = stand([repo({ behind })])
+      const panel = await mountWith(held.feed)
+      await openMark(panel, "behind")
+      expect(dotted(panel, "api")).toBe(true)
+      await closeCard(panel)
+      expect(dotted(panel, "api")).toBe(true)
+      // Done: main moved. Then behind again: the dot again.
+      act(() => held.set([repo()]))
+      held.feed.refresh()
+      await panel.settle()
+      expect(dotted(panel, "api")).toBe(false)
+      act(() => held.set([repo({ behind })]))
+      held.feed.refresh()
+      await panel.settle()
+      expect(dotted(panel, "api")).toBe(true)
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("opens the card with a press on the icon, leaving the folder as it was, and a double click's second press doesn't close it", async () => {
+      const held = stand([repo({ behind })])
+      const panel = await mountWith(held.feed)
+      if (!panel.row("api")) await panel.click("packages")
+      const select = panel.row("api").querySelector(".files-row-select")!
+      const folded = select.getAttribute("aria-expanded")
+      const icon = panel.row("api").querySelector<HTMLElement>("[data-sync-mark]")!
+      act(() => {
+        icon.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }))
+        icon.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }))
+      })
+      await panel.settle()
+      expect(document.querySelector(".files-card")).not.toBeNull()
+      expect(select.getAttribute("aria-expanded")).toBe(folded)
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("puts a hidden repository's dot on a closed repository's icon as on any folder's, which folds it open", async () => {
+      const held = stand([repo({ path: "packages", name: "packages" }), repo({ behind })])
+      const panel = await mountWith(held.feed)
+      // The outer repository asks nothing; it hides the nested one, which does.
+      expect(dotted(panel, "packages")).toBe(true)
+      expect(panel.row("packages").querySelector("[data-sync-mark]")).toBeNull()
       await nextFrame()
       panel.view.unmount()
     })
@@ -1772,10 +1827,12 @@ describe("The Files panel", () => {
       )
     const openMark = async (
       panel: Awaited<ReturnType<typeof mountWith>>,
-      kind: "new" | "behind",
+      kind: "new" | "behind" | "ahead",
     ): Promise<Element> => {
       if (!panel.row("api")) await panel.click("packages")
-      act(() => panel.row("api").querySelector<HTMLElement>(`[data-kind=${kind}]`)!.click())
+      // The repository's icon opens its one card, whichever kind it is.
+      expect(kind).toBeTruthy()
+      act(() => panel.row("api").querySelector<HTMLElement>("[data-sync-mark]")!.click())
       await panel.settle()
       return document.querySelector(".files-card")!
     }
@@ -1821,17 +1878,15 @@ describe("The Files panel", () => {
       expect(card.querySelector(".files-readout-foot")?.textContent).toBe(
         "2 merges · 2 min ago · changed files pulse in the tree",
       )
-      // Open, the mark stays (pressed) and nothing is seen yet; the files pulse.
+      // Open, its row is pointed at and its dot stays; the landing isn't seen yet; the files pulse.
       expect(held.asked).toEqual([])
-      expect(marks(panel, "api")).toEqual(["2 new"])
-      expect(panel.row("api").querySelector("[data-kind=new]")?.getAttribute("data-open")).toBe(
-        "true",
-      )
+      expect(dotted(panel, "api")).toBe(true)
+      expect(panel.row("api").getAttribute("data-pointed")).toBe("true")
       expect(panel.view.container.querySelector("[data-pulse]")).not.toBeNull()
-      // Closing it is seeing it: the mark goes.
+      // Closing it is seeing it: the landing goes, for every window.
       await closeCard(panel)
       expect(held.asked).toEqual(["seen packages/api b2"])
-      expect(marks(panel, "api")).toEqual([])
+      expect(panel.row("api").querySelector("[data-sync-mark]")).toBeNull()
       await nextFrame()
       panel.view.unmount()
     })
@@ -1842,8 +1897,8 @@ describe("The Files panel", () => {
       const card = await openMark(panel, "behind")
       expect(card.querySelector(".sheet-tag")?.textContent).toBe("Behind")
       expect(card.querySelector(".files-sheet")?.getAttribute("data-tint")).toBe("warning")
-      // Its mark again closes it.
-      act(() => panel.row("api").querySelector<HTMLElement>("[data-kind=behind]")!.click())
+      // Its icon again closes it.
+      act(() => panel.row("api").querySelector<HTMLElement>("[data-sync-mark]")!.click())
       await panel.settle()
       await vi.waitFor(() => expect(document.querySelector(".files-card")).toBeNull())
       // So does its close button, which hands focus back to the row it pointed at.
@@ -1901,12 +1956,10 @@ describe("The Files panel", () => {
       panel.view.unmount()
     })
 
-    it("gives focus back to the line's mark for the project's own repository", async () => {
+    it("gives focus back to the line for the project's own repository", async () => {
       const held = stand([repo({ path: "", name: "storefront", behind })])
       const panel = await mountWith(held.feed)
-      const mark = panel.view.container.querySelector<HTMLElement>(
-        ".files-sync-line [data-kind=behind]",
-      )!
+      const mark = panel.view.container.querySelector<HTMLElement>(".files-sync-line button")!
       act(() => mark.click())
       await panel.settle()
       const card = document.querySelector(".files-card")!
@@ -1933,6 +1986,25 @@ describe("The Files panel", () => {
       panel.view.unmount()
     })
 
+    it("ends a card about main behind with a catch-up's install, and closing it sees the catch-up", async () => {
+      const held = stand([repo({ behind, landing: landing() })])
+      const { terminals } = terminalsFor()
+      const panel = await mountWithTerminals(held.feed, terminals)
+      const card = await openMark(panel, "behind")
+      expect(card.querySelector(".sheet-tag")?.textContent).toBe("Behind")
+      // The move first, then the install the lockfile asks for, on the one card.
+      expect(
+        Array.from(card.querySelectorAll(".files-command .files-t")).map((el) => el.textContent),
+      ).toEqual(["git merge --ff-only origin/main", "pnpm install"])
+      expect(
+        Array.from(card.querySelectorAll(".files-comment")).map((el) => el.textContent),
+      ).toContain("# pnpm-lock.yaml changed")
+      await closeCard(panel)
+      expect(held.asked).toEqual(["seen packages/api b2"])
+      await nextFrame()
+      panel.view.unmount()
+    })
+
     it("pulses no file for a landing that moved the branch alone, whose checkout's files didn't change", async () => {
       const held = stand([repo({ landing: landing({ ref: true }) })])
       const panel = await mountWith(held.feed, [...tree, "packages/api/pnpm-lock.yaml"])
@@ -1951,7 +2023,7 @@ describe("The Files panel", () => {
         own: false,
         latest: true,
       }))
-      const held = stand([repo({ landing: landing({ merges: many, dependencies: null }) })])
+      const held = stand([repo({ landing: landing({ merges: many }) })])
       const panel = await mountWith(held.feed)
       const card = await openMark(panel, "new")
       expect(card.querySelectorAll(".files-merge")).toHaveLength(5)
@@ -2195,7 +2267,7 @@ describe("The Files panel", () => {
       await closeCard(panel)
       // The first is still running when the other is run.
       if (!panel.row("web")) await panel.click("packages")
-      act(() => panel.row("web").querySelector<HTMLElement>("[data-kind=behind]")!.click())
+      act(() => panel.row("web").querySelector<HTMLElement>("[data-sync-mark]")!.click())
       await panel.settle()
       card = document.querySelector(".files-card")!
       act(() => button(card, "Run git fetch . origin/main:main").click())
@@ -2270,6 +2342,147 @@ describe("The Files panel", () => {
       panel.view.unmount()
     })
 
+    it("opens what main has to push, runs the push in a terminal of its own and reads the repositories again once it ends", async () => {
+      const held = stand([repo({ ahead: 2, outgoing, home: "/work/packages/api" })])
+      const { terminals, tell } = terminalsFor()
+      const panel = await mountWithTerminals(held.feed, terminals)
+      const card = await openMark(panel, "ahead")
+      expect(card.querySelector(".sheet-tag")?.textContent).toBe("Ahead")
+      expect(card.querySelector(".files-sheet")?.getAttribute("data-tint")).toBe("ink")
+      expect(card.querySelector(".files-route")?.textContent).toBe("main · 2 ahead of origin")
+      expect(Array.from(card.querySelectorAll(".files-merge")).map((el) => el.textContent)).toEqual(
+        ["f1f1f1fTidy the totals", "f2f2f2fName the fields"],
+      )
+      expect(card.querySelector(".files-command .files-t")?.textContent).toBe(
+        "git push origin main",
+      )
+      expect(card.querySelector(".files-readout-foot")?.textContent).toBe(
+        "Runs in its own terminal, where git can ask you to sign in",
+      )
+      // Nothing runs but by Run, and then in a terminal in the repository's checkout.
+      expect(terminals.run).not.toHaveBeenCalled()
+      act(() => button(card, "Run git push origin main").click())
+      expect(terminals.run).toHaveBeenCalledWith({
+        directory: "/work/packages/api",
+        command: "git push origin main",
+      })
+      tell({ phase: "running" })
+      const running = document.querySelector(".files-card")!
+      expect(running.querySelector(".files-command .files-dim")?.textContent).toBe("in a terminal")
+      expect(running.querySelector(".files-readout-foot")?.textContent).toBe(
+        "Runs in its own terminal, in packages/apiShow it",
+      )
+      // It ended: how main stands is asked again, and the mark goes where origin has the commits.
+      held.set([repo({ ahead: 0, outgoing: null, home: "/work/packages/api" })])
+      tell({ phase: "finished", ms: 4000 })
+      await panel.settle()
+      await vi.waitFor(() => expect(panel.row("api").querySelector("[data-sync-mark]")).toBeNull())
+      const done = document.querySelector(".files-card")!
+      expect(done.querySelector(".files-command .files-dim")?.textContent).toBe("finished · 4 s")
+      expect(done.querySelector(".files-readout-foot")?.textContent).toBe(
+        "Its terminal says how it wentShow it",
+      )
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("keeps Run on a push that finished, as its terminal can't say whether git refused it", async () => {
+      const held = stand([repo({ ahead: 2, outgoing, home: "/work/packages/api" })])
+      const { terminals, tell } = terminalsFor()
+      const panel = await mountWithTerminals(held.feed, terminals)
+      const card = await openMark(panel, "ahead")
+      act(() => button(card, "Run git push origin main").click())
+      tell({ phase: "running" })
+      expect(button(document.querySelector(".files-card")!, "Run git push origin main")).toBeNull()
+      // Git refused (a sign-in, a hook): origin still lacks the commits, and Run is there again.
+      tell({ phase: "finished", ms: 2000 })
+      await panel.settle()
+      // Origin still lacks them: the dot stays until they are pushed.
+      expect(dotted(panel, "api")).toBe(true)
+      const again = document.querySelector(".files-card")!
+      expect(button(again, "Copy git push origin main")).not.toBeNull()
+      act(() => button(again, "Run git push origin main").click())
+      expect(terminals.run).toHaveBeenCalledTimes(2)
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("reads the repositories again when a push ends with its card closed, as Show it closes it", async () => {
+      const held = stand([repo({ ahead: 2, outgoing, home: "/work/packages/api" })])
+      const { terminals, tell } = terminalsFor()
+      const panel = await mountWithTerminals(held.feed, terminals)
+      const card = await openMark(panel, "ahead")
+      act(() => button(card, "Run git push origin main").click())
+      tell({ phase: "running" })
+      act(() => document.querySelector<HTMLButtonElement>(".files-card .files-show")!.click())
+      await panel.settle()
+      await vi.waitFor(() => expect(document.querySelector(".files-card")).toBeNull())
+      held.set([repo({ ahead: 0, outgoing: null, home: "/work/packages/api" })])
+      tell({ phase: "finished", ms: 9000 })
+      await panel.settle()
+      await vi.waitFor(() => expect(panel.row("api").querySelector("[data-sync-mark]")).toBeNull())
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("counts the commits it doesn't list as they are listed, first parents only", async () => {
+      const panel = await mountWith(
+        stand([repo({ ahead: 6, outgoing: { ...outgoing, count: 3 }, home: "/work/packages/api" })])
+          .feed,
+      )
+      const card = await openMark(panel, "ahead")
+      expect(card.querySelector(".files-comment")?.textContent).toBe("# … 1 more commit")
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("puts main's commits on top of origin's first where origin moved too, then pushes them, each in a terminal", async () => {
+      const pull = "git pull --rebase origin main"
+      const held = stand([
+        repo({ ahead: 2, behind, outgoing: { ...outgoing, pull }, home: "/work/packages/api" }),
+      ])
+      const { terminals } = terminalsFor()
+      const panel = await mountWithTerminals(held.feed, terminals)
+      const card = await openMark(panel, "ahead")
+      expect(card.querySelector(".sheet-tag")?.textContent).toBe("Behind")
+      expect(card.querySelector(".files-sheet")?.getAttribute("data-tint")).toBe("warning")
+      expect(card.querySelector(".files-route")?.textContent).toBe("main · 2 behind, 2 ahead")
+      // Origin's merge, the pull as the first thing to do, then the commits and their push.
+      expect(
+        Array.from(card.querySelectorAll(".files-comment")).map((el) => el.textContent),
+      ).toEqual(["# origin moved too: these go first", "# then 2 commits to push"])
+      expect(
+        Array.from(card.querySelectorAll(".files-command .files-t")).map((el) => el.textContent),
+      ).toEqual([pull, "git push origin main"])
+      expect(button(card, `Run ${pull}`).getAttribute("data-primary")).toBe("true")
+      expect(button(card, "Run git push origin main").getAttribute("data-primary")).toBeNull()
+      act(() => button(card, `Run ${pull}`).click())
+      expect(terminals.run).toHaveBeenCalledWith({ directory: "/work/packages/api", command: pull })
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("says how to put main's commits on top where main isn't checked out, and offers no pull", async () => {
+      const held = stand([repo({ ahead: 2, behind, outgoing, home: "/work/packages/api" })])
+      const panel = await mountWith(held.feed)
+      const card = await openMark(panel, "ahead")
+      expect(card.querySelector(".files-comment")?.textContent).toBe(
+        "# origin moved too: on main, git pull --rebase puts these first",
+      )
+      expect(card.querySelectorAll(".files-command")).toHaveLength(1)
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("asks no look of commits ahead where the backend tells none to push", async () => {
+      const panel = await mountWith(stand([repo({ ahead: 2 })]).feed)
+      if (!panel.row("api")) await panel.click("packages")
+      expect(dotted(panel, "api")).toBe(false)
+      expect(panel.row("api").querySelector("[data-sync-mark]")).toBeNull()
+      await nextFrame()
+      panel.view.unmount()
+    })
+
     it("says a nested lockfile by its path from the repository and runs its command in the lockfile's own folder", async () => {
       const held = stand([
         repo({
@@ -2322,11 +2535,11 @@ describe("The Files panel", () => {
         latest: true,
       }))
       const held = stand([
-        repo({ landing: landing({ merges: many, dependencies: null }) }),
+        repo({ landing: landing({ merges: many }) }),
         repo({
           path: "packages/web",
           name: "web",
-          landing: landing({ to: "c3", merges: many, dependencies: null }),
+          landing: landing({ to: "c3", merges: many }),
         }),
       ])
       const panel = await mountWith(held.feed)
@@ -2334,7 +2547,7 @@ describe("The Files panel", () => {
       act(() => card.querySelector<HTMLButtonElement>(".files-more-button")!.click())
       expect(card.querySelectorAll(".files-merge")).toHaveLength(8)
       // Another repository's mark, with the card still open: its merges are folded.
-      act(() => panel.row("web").querySelector<HTMLElement>("[data-kind=new]")!.click())
+      act(() => panel.row("web").querySelector<HTMLElement>("[data-sync-mark]")!.click())
       await panel.settle()
       card = document.querySelector(".files-card")!
       expect(card.querySelectorAll(".files-merge")).toHaveLength(5)
@@ -2343,7 +2556,7 @@ describe("The Files panel", () => {
     })
 
     it("keeps focus on the command's line, not the page, once Run is pressed and gives way", async () => {
-      const held = stand([repo({ landing: landing(), behind })])
+      const held = stand([repo({ landing: landing() })])
       const { terminals } = terminalsFor()
       const panel = await mountWithTerminals(held.feed, terminals)
       const card = await openMark(panel, "new")
@@ -2351,6 +2564,10 @@ describe("The Files panel", () => {
       act(() => button(card, "Run pnpm install").click())
       expect(document.activeElement?.classList.contains("files-command")).toBe(true)
       await closeCard(panel)
+      // One card for each repository: main falls behind, and its card is what is behind.
+      act(() => held.set([repo({ behind })]))
+      held.feed.refresh()
+      await panel.settle()
       const behindCard = await openMark(panel, "behind")
       act(() => button(behindCard, "Run git merge --ff-only origin/main").click())
       await panel.settle()
@@ -2370,22 +2587,24 @@ describe("The Files panel", () => {
       panel.view.unmount()
     })
 
-    it("says what a single-repository project's own repository holds on a line over the tree, with the mark alone to open the card", async () => {
+    it("says what a single-repository project's own repository asks on a row over the tree, which opens its card", async () => {
       const held = stand([repo({ path: "", name: "storefront", landing: landing() })])
       const panel = await mountWith(held.feed)
       const line = panel.view.container.querySelector(".files-sync-line")!
-      expect(line.textContent).toContain("main")
-      expect(line.textContent).toContain("just caught up")
-      expect(line.textContent).toContain("2 new")
-      expect(line.querySelector("button:not(.files-mark)")).toBeNull()
+      expect(line.querySelector(".files-sync-branch")?.textContent).toBe("main")
+      expect(line.querySelector(".files-sync-name")?.textContent).toBe("storefront")
+      expect(line.querySelector(".files-sync-dot")).not.toBeNull()
+      expect(line.querySelector("button")?.getAttribute("aria-label")).toBe(
+        "main, storefront, pnpm-lock.yaml changed",
+      )
       act(() => held.set([repo({ path: "", name: "storefront", behind })]))
       held.feed.refresh()
       await panel.settle()
       const behindLine = panel.view.container.querySelector(".files-sync-line")!
-      expect(behindLine.textContent).toContain("is behind")
-      expect(behindLine.textContent).toContain("↓2")
-      expect(behindLine.textContent).not.toMatch(/update|retry|can't/i)
-      act(() => behindLine.querySelector<HTMLElement>("[data-kind=behind]")!.click())
+      expect(behindLine.querySelector("button")?.getAttribute("aria-label")).toBe(
+        "main, storefront, 2 behind origin",
+      )
+      act(() => behindLine.querySelector<HTMLElement>("button")!.click())
       await panel.settle()
       act(() =>
         button(
@@ -2395,32 +2614,52 @@ describe("The Files panel", () => {
       )
       await panel.settle()
       expect(held.update).toHaveBeenCalledWith("p", "")
+      // A plain catch-up asks nothing: no row over the tree.
+      act(() =>
+        held.set([
+          repo({ path: "", name: "storefront", landing: landing({ dependencies: null }) }),
+        ]),
+      )
+      held.feed.refresh()
+      await panel.settle()
+      expect(panel.view.container.querySelector(".files-sync-line")).toBeNull()
       await nextFrame()
       panel.view.unmount()
     })
 
-    it("keeps a mark on the line in the tab order and a mark in a row out of it and out of what is read", async () => {
+    it("keeps the row over the tree in the tab order, and a row's icon out of it and out of what is read", async () => {
       const held = stand([
         repo({ path: "", name: "storefront", landing: landing() }),
         repo({ path: "packages/web", name: "web", landing: landing({ to: "c3" }) }),
       ])
       const panel = await mountWith(held.feed)
-      const onLine = panel.view.container.querySelector<HTMLElement>(
-        ".files-sync-line .files-mark",
-      )!
-      expect(onLine.getAttribute("tabindex")).toBe("0")
-      expect(onLine.getAttribute("aria-hidden")).toBeNull()
+      const onLine = panel.view.container.querySelector<HTMLElement>(".files-sync-line button")!
+      expect(onLine.tabIndex).toBe(0)
       await panel.click("packages")
-      const inRow = panel.row("web").querySelector<HTMLElement>(".files-mark")!
-      expect(inRow.getAttribute("tabindex")).toBe("-1")
+      // The icon is no control of its own: the row's menu is the keyboard's way to the card.
+      const inRow = panel.row("web").querySelector<HTMLElement>("[data-sync-mark]")!
+      expect(inRow.tagName).toBe("SPAN")
+      expect(inRow.hasAttribute("tabindex")).toBe(false)
       expect(inRow.getAttribute("aria-hidden")).toBe("true")
       await nextFrame()
       panel.view.unmount()
     })
 
-    it("has no line for a repository that is only ahead", async () => {
+    it("has no line for a repository that is only ahead, where the backend tells no commits to push", async () => {
       const panel = await mountWith(stand([repo({ path: "", name: "storefront", ahead: 2 })]).feed)
       expect(panel.view.container.querySelector(".files-sync-line")).toBeNull()
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("has the row over a tree that starts inside a repository with commits to push", async () => {
+      const panel = await mountWith(
+        stand([repo({ path: "", name: "storefront", ahead: 2, outgoing })]).feed,
+      )
+      const line = panel.view.container.querySelector(".files-sync-line")!
+      expect(line.querySelector("button")?.getAttribute("aria-label")).toBe(
+        "main, storefront, 2 to push",
+      )
       await nextFrame()
       panel.view.unmount()
     })

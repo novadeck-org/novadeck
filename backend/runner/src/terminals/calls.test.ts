@@ -903,18 +903,21 @@ describe("the permit call", () => {
 })
 
 describe("the done call", () => {
-  // A lead `moth` (t1) and its member `fox` (t2), in the mode given; `fox` has no lead where
-  // `led` is false.
-  const setup = (mode: AgentMode, led = true) => {
-    const summary = (id: string, handle: string) => ({
+  // A lead `moth` (t1), its member `fox` (t2) and another agent `owl` (t3), in the mode
+  // given; `fox` has no lead where `led` is false, and was opened by `opener`, by default its
+  // lead, or by the person where null.
+  const setup = (mode: AgentMode, led = true, opener: string | null = "t1") => {
+    const summary = (id: string, handle: string, openedBy: string | null = null) => ({
       id,
       handle,
       title: `${handle}'s work`,
       sessionId: "s",
+      openedBy,
     })
     const records = new Map<string, unknown>([
       ["t1", { terminal: { exiting: false }, token, summary: summary("t1", "moth") }],
-      ["t2", { terminal: { exiting: false }, token, summary: summary("t2", "fox") }],
+      ["t2", { terminal: { exiting: false }, token, summary: summary("t2", "fox", opener) }],
+      ["t3", { terminal: { exiting: false }, token, summary: summary("t3", "owl") }],
     ])
     const notices: { to: string; text: string }[] = []
     const saved: unknown[] = []
@@ -930,7 +933,11 @@ describe("the done call", () => {
       messaging: () => ({
         leadOf: (id: string) =>
           led && id === "t2" ? { terminalId: "t1", handle: "moth" } : undefined,
-        notice: (to: string, text: string) => notices.push({ to, text }),
+        notice: (to: string, text: string, options?: { always?: boolean }) => {
+          // A message already on its way, as the caller's own report, stands in for it.
+          expect(options?.always).toBeUndefined()
+          notices.push({ to, text })
+        },
       }),
     } as unknown as CallsHost
     const runner = new Calls(1000, host)
@@ -959,14 +966,39 @@ describe("the done call", () => {
     }
   })
 
-  it("tells nobody where the caller has no lead", async () => {
-    const run = setup("swarm", false)
+  it("tells the agent that opened the caller, in every mode, where it isn't its lead", async () => {
+    for (const mode of ["herd", "solo", "swarm"] as const) {
+      const run = setup(mode, false, "t3")
+      // eslint-disable-next-line no-await-in-loop -- In turn.
+      await run.as("t2")
+      expect(run.notices).toEqual([
+        {
+          to: "t3",
+          text: 'Novadeck · Terminals\n@fox · fox\'s work reported its task done: "Server built".',
+        },
+      ])
+    }
+    const both = setup("herd", true, "t3")
+    await both.as("t2")
+    expect(both.notices.map(({ to }) => to)).toEqual(["t1", "t3"])
+  })
+
+  it("tells nobody where the person opened the caller and it has no lead", async () => {
+    const run = setup("swarm", false, null)
     expect(await run.as("t2")).toEqual({ ok: true, id: "r-1" })
     expect(run.notices).toEqual([])
   })
 
-  it("says a member ends itself in a swarm only", async () => {
+  it("tells nobody of an opener that is gone", async () => {
+    const run = setup("swarm", false, "t9")
+    await run.as("t2")
+    expect(run.notices).toEqual([])
+  })
+
+  it("says, in a swarm only, that an agent another agent opened may end itself, lead or none", async () => {
     expect(await setup("swarm").as("t2")).toEqual({ ok: true, id: "r-1", ends: true })
+    expect(await setup("swarm", false, "t3").as("t2")).toEqual({ ok: true, id: "r-1", ends: true })
+    expect(await setup("swarm", true, null).as("t2")).toEqual({ ok: true, id: "r-1" })
     expect(await setup("herd").as("t2")).toEqual({ ok: true, id: "r-1" })
     expect(await setup("solo").as("t2")).toEqual({ ok: true, id: "r-1" })
   })

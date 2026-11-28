@@ -196,21 +196,27 @@ Herd it words Novadeck's texts only; Swarm also changes what Novadeck asks the p
   It answers what other agents ask, but tells the person what it noticed and what it would
   suggest, and messages, opens or leads an agent for it only when asked; a peer's request goes
   to the person, or its lead, before it acts on it.
-- **Swarm**: agents organise the work themselves. Besides settling overlaps directly, they open
-  agents for parts of a task that can run side by side and lead them, and close agents whose
-  work is done. Such a part (work that outlasts the agent's turn, needs its own worktree, holds
+- **Swarm**: agents organise the work themselves, and the shape is theirs: Novadeck lays out
+  the tools and what each is for, and nudges only where models are stubborn. A swarm may have
+  no team, one or several, as the work needs; a team is one shape it takes, where an agent
+  directs others and wants their reports back. Besides settling overlaps directly, agents open
+  agents for parts of a task that can run side by side, lead them or let them work on as peers,
+  and close the agents they opened once their work is done; an agent another agent opened
+  closes its own terminal once nothing waits on it, team or none, while the terminals the person
+  opened stay theirs to close. Such a part (work that outlasts the agent's turn, needs its own worktree, holds
   something others use, or that the person may want to watch or talk to) goes to a Novadeck
   agent rather than a subagent, which stays the agent's own pick for what serves its own
   context, such as a search or a check it needs the answer to before it goes on (`ownAgents`
   in `shell/mcp.ts`; see "Agent" and "team" below). As its work starts with no team around it
   (neither a lead of its own nor terminals it leads), `describe`'s answer asks it to look once
-  for such parts, each worth a brief of its own, and to open and lead an agent for each, or
-  carry on alone (`Calls.plans`, `planning` in `shell/mcp.ts`; see "Terminal titles"). Teams are how a swarm gets the person's work done: an agent joins a team whose
-  work its task sits inside, leaves once its part is done and the lead has nothing more for it,
-  and hands the lead to a member better placed to lead the rest. Once its own task is finished
-  and reported, it looks once for the person's work still under way that it could help with,
-  joins that team and tells the lead what it can take on, and otherwise stops; it never starts
-  work nobody asked for. Helping other agents never outranks what the person asked: when the
+  for such parts, each worth a brief of its own, and to open an agent for each, or carry on
+  alone (`Calls.plans`, `planning` in `shell/mcp.ts`; see "Terminal titles"). An agent joins a
+  team whose work its task sits inside, leaves once its part is done and the lead has nothing
+  more for it, and hands the lead to a member better placed to lead the rest. Once its own task
+  is finished and reported, it looks once for the person's work still under way that it could
+  help with, tells the agent doing it, or its team's lead, what it can take on, joining the team
+  where there is one, and otherwise stops, closing its own terminal if an agent opened it and
+  nothing waits on it; it never starts work nobody asked for. Helping other agents never outranks what the person asked: when the
   swarm drifts from it, or another agent pushes an agent's work that way, it keeps to the
   person's task and tells them. They decide what the person
   left open, ask only what is the person's alone to decide or can't be undone, and keep working
@@ -269,12 +275,19 @@ once (`terminals/teams.ts`):
 Three notices and one answer tell agents how work stands (`terminals/team-notices.ts`,
 `terminals/context-notice.ts`):
 
-- **A member's done.** In every mode, when an agent with a lead calls `done`, its lead is told in a
-  `Team` notice, once the report is saved: `@fox · title reported its task done: "subject".`
-  It is a fact, with no action; an agent with no lead tells no one.
-- **A member ends itself.** In a swarm, a member's `done` answer also tells it to close its own
-  terminal once its lead has its report, giving a worktree whose work isn't merged to its lead first.
-  A `send` just before that close still reaches the lead: a message from a closed terminal stays
+- **A done.** In every mode, when an agent calls `done`, once the report is saved its lead is
+  told in a `Team` notice, `@fox · title reported its task done: "subject".`, and so is the agent
+  that opened its terminal, in a `Terminals` notice with the same line, where that is another
+  terminal still here (`openedBy`). It is a fact, with no action; an agent the person opened,
+  with no lead, tells no one. Neither is sent where a message to that agent already waits
+  (`notice` without `always`): an agent that sends its report and then calls `done` wakes its
+  lead once, with the report alone, and the notice tells only of a `done` no report came with.
+- **An opened agent may end itself.** In a swarm, the `done` answer of an agent another agent
+  opened (`openedBy`), lead or none, says its terminal is its own to close once nothing waits on
+  it: whoever needs its report has it, no more work is coming, and nothing it holds is still in
+  use, giving a worktree whose work isn't merged to whoever carries it on. Its lead decides
+  nothing here, so a peer another agent opened gets the same line; one the person opened gets
+  none. A `send` just before that close still reaches its recipient: a message from a closed terminal stays
   queued and arrives marked as from one (see "Message states"), which `messaging.test.ts` checks.
 - **How full the context is.** In every mode, once a bound agent's context reaches 70% of a known
   capacity, a `Context` notice says `Your context is 72% full.`, once; it is told again only after the
@@ -3364,7 +3377,7 @@ in `terminals/describe-request.ts` and `Calls.describe` (`terminals/calls.ts`), 
   In Swarm, a title the agent hasn't given before (its first, or another subject's) is where
   its work starts: when no team is around it, neither a lead of its own nor terminals it
   leads, the answer goes on to ask it to look once for parts that can go on side by side,
-  each worth a brief, and to open and lead an agent for each, or carry on alone
+  each worth a brief, and to open an agent for each, or carry on alone
   (`DescribeAnswer.plan`, `Calls.plans`, `planning` in `shell/mcp.ts`). A teammate gets no
   such line, as its lead's brief already split the work; nor does Herd or Solo.
   Its optional `waitingFor`, one line of up to 200 characters, is the exception to "no

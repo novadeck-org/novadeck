@@ -111,9 +111,28 @@ const answerPitch = async (game: (typeof pitches)[number] = pitches[0]): Promise
   await expect.element(sheet).not.toBeInTheDocument()
 }
 
+// The directions the lead offers once the first versions are in (the demo's,
+// `frontend/demo/src/tour/story.ts`).
+const directions = ["A boss at the end", "Power-ups on the way", "A race against a rival"] as const
+
+// The lead's second question, where the game goes next: the Inbox's button, the row, then the
+// sheet, whose answers the tour points at; the direction picked.
+const steerLine = "It plays. Now say what it becomes."
+const answerSteer = async (
+  direction: (typeof directions)[number] = directions[0],
+): Promise<void> => {
+  await coachSays(steerLine, 60_000)
+  await pressRow("Where should it go next?")
+  const sheet = page.getByRole("dialog", { name: "Game lead" })
+  await standsStill(sheet.getByRole("group", { name: "Answers" }))
+  await expect.poll(() => clicked()[0]?.textContent ?? "", { timeout: 15_000 }).toContain(direction)
+  await sheet.getByRole("button", { name: new RegExp(`^${direction}`) }).click()
+  await expect.element(sheet).not.toBeInTheDocument()
+}
+
 // The person lets the lead run the game's server, which it asks for before it hires anyone.
 const allowRun = async (): Promise<void> => {
-  await coachSays("It wants to run the game. Fine. Say yes.", 40_000)
+  await coachSays("It wants to run the game. The yes is yours.", 40_000)
   await approval().getByRole("button", { name: "Run command" }).click()
   await expect.element(approval()).not.toBeInTheDocument()
 }
@@ -122,20 +141,20 @@ const captionNow = (): string =>
   document.querySelector('section[aria-label="Tour step"][data-shown]')?.textContent ?? ""
 
 // The person clicks into the lead's page, as the tour waits for them to.
-const pageLine = "There. Just a showcase. Wait for yours."
+const pageLine = "Just the kit's showcase for now. Your game replaces it."
 const seePage = (): Promise<void> =>
   touchStep(pageLine, () => [paneOf("Game lead")], { cue: "Your game's running. Go look." })
 
 // The person clicks one of the teammates the lead hired.
-const teamLine = "Look. It hired its own help. Without asking me?"
+const teamLine = "It hired its own team. One agent per part."
 const meetTeam = (timeout = 40_000): Promise<void> =>
   touchStep(teamLine, () => [windowNamed("Core"), windowNamed("World"), windowNamed("Feel")], {
     timeout,
-    cue: "New agents? Go find them.",
+    cue: "New agents just opened. Take a look.",
   })
 
 // The person reads the Messages of the teammate that wrote to another teammate, World.
-const talkLine = "Agent to agent. Not through me."
+const talkLine = "They're talking to each other. No meeting needed."
 const hearTalk = (): Promise<void> =>
   touchStep(talkLine, () => [paneOf("World")], { cue: "They're talking. Go listen." })
 
@@ -145,16 +164,26 @@ const spinModel = (): Promise<void> =>
     cue: "Its first model's done. Have a look.",
   })
 
+// The person looks at the lead's page as it changes, as the tour waits for them to, after the
+// first versions land and again once their direction is built.
+const changeLine = "First versions are in. Watch your page change."
+const growLine = "Your call's in. Watch it grow."
+const seeChange = (line: string) => (): Promise<void> =>
+  touchStep(line, () => [paneOf("Game lead")], { timeout: 60_000 })
+
 // What the person does at each step that waits on them, by its line or its cue.
 const personSteps: Readonly<Record<string, () => Promise<void>>> = {
   "Your game's running. Go look.": seePage,
   [pageLine]: seePage,
-  "New agents? Go find them.": meetTeam,
+  "New agents just opened. Take a look.": meetTeam,
   [teamLine]: meetTeam,
   "They're talking. Go listen.": hearTalk,
   [talkLine]: hearTalk,
   "Its first model's done. Have a look.": spinModel,
   "A model, made from nothing. Go on. Spin it.": spinModel,
+  [changeLine]: seeChange(changeLine),
+  [steerLine]: () => answerSteer(),
+  [growLine]: seeChange(growLine),
 }
 
 // Plays on as the person, whatever step the tour is at, until its caption says `line`.
@@ -189,7 +218,7 @@ const playToClosing = async (address?: string): Promise<void> => {
 
   // Still the person's call: it asks to run the game, which only the person allows, and hires no
   // one before they have: the approval has the screen to itself.
-  await coachSays("It wants to run the game. Fine. Say yes.")
+  await coachSays("It wants to run the game. The yes is yours.")
   await expect.element(page.getByText(/^Act 2, Your call\./)).toBeInTheDocument()
   await expect.element(approval()).toBeVisible()
   expect(windowNamed("Core")).toBeUndefined()
@@ -238,11 +267,13 @@ const playToClosing = async (address?: string): Promise<void> => {
   await spinModel()
   await expect.poll(() => topTab(paneOf("World"))).toContain("hero.gltf")
 
-  // The first versions land and the page changes, then the polishing round; the team finishes
-  // what it started and says so: only then does the story end.
-  await coachSays("First versions are in. Watch your page change.", 60_000)
-  await coachSays("Polishing now. See it change again.", 60_000)
-  await coachSays("They're finishing it. Relax.", 60_000)
+  // The first versions land and the page changes (a beat the lead's next question takes the place
+  // of, where it has come before the person looked), then the lead asks the person where the game
+  // goes next: the team builds that, and the page changes again, only once the person says. The
+  // team finishes what it started and says so: only then does the story end.
+  await playUntil(steerLine, 60_000)
+  await answerSteer()
+  await playUntil("They're finishing it. Almost yours.", 60_000)
 
   // Act 4: the game in the lead's pane: the closing card comes a while after the person clicks
   // into it, never before. Where the lead's pane isn't showing it, the box's eye brings it.
@@ -263,7 +294,7 @@ const playToClosing = async (address?: string): Promise<void> => {
   await expect.element(coach()).not.toBeInTheDocument()
   await expect
     .poll(() => closing().query()?.textContent ?? "")
-    .toContain("It's yours now. Don't break it.")
+    .toContain("It's yours now, choomie. Don't break it.")
 }
 
 describe("The tour's story", () => {
@@ -340,7 +371,7 @@ describe("The tour's story", () => {
     async () => {
       await startTour()
       await answerPitch(pitches[1])
-      await coachSays("It wants to run the game. Fine. Say yes.", 40_000)
+      await coachSays("It wants to run the game. The yes is yours.", 40_000)
       await approval().getByRole("button", { name: "Don't run" }).click()
       // Within seconds, with no terminal opened and no page shown, the story goes on without
       // them: the lead hires its team all the same.
@@ -369,7 +400,7 @@ describe("The tour's story", () => {
     await sheet.getByRole("textbox").click()
     await userEvent.keyboard("{Enter}")
     await expect.element(sheet).not.toBeInTheDocument()
-    await coachSays("It wants to run the game. Fine. Say yes.", 30_000)
+    await coachSays("It wants to run the game. The yes is yours.", 30_000)
   })
 
   it(
@@ -400,7 +431,7 @@ describe("The tour's story", () => {
     // on.
     await coachSays(teamLine, 30_000)
     await expect.poll(() => windowNamed("Core"), { timeout: 20_000 }).toBeDefined()
-    await playUntil("They're finishing it. Relax.", 90_000)
+    await playUntil("They're finishing it. Almost yours.", 90_000)
   })
 
   it(
@@ -464,10 +495,7 @@ describe("The tour's story", () => {
       // is at, until the person answers it, and opens the Inbox no more than anything else: it
       // points at its button.
       await playUntil(
-        [
-          "One of them waits on you. The rest keep working.",
-          "A teammate has a question. Huh? For you, not me.",
-        ],
+        ["One of them waits on you. The rest keep working.", "A teammate has a question for you."],
         60_000,
       )
       await pressRow("What colour should the hero be?")

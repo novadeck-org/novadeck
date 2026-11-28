@@ -108,6 +108,19 @@ export type RepoSync = {
     readonly local?: string | undefined
   } | null
   readonly ahead: number
+  // Where main is ahead of origin: its commits origin lacks, newest first, and the command that
+  // pushes them. Absent from an older runner.
+  readonly outgoing?:
+    | {
+        readonly commits: readonly SyncMerge[]
+        // How many there are, first parents only, as `commits` lists them.
+        readonly count: number
+        readonly command: string
+        // Where origin moved too, on main: what puts main's commits on top of origin's first.
+        readonly pull?: string | undefined
+      }
+    | null
+    | undefined
   readonly landing: SyncLanding | null
   readonly moved: number
   readonly head: string | null

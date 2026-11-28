@@ -70,7 +70,10 @@ export const compatibility: Compatibility = {
   // the tour runs only while Nova is switched on. A UI before it reads neither setting, so offers
   // no Nova switch of a runner at 26; one at 26 offers neither Nova nor the tour to a runner
   // before it.
-  revision: 26,
+  // 27: `projects.sync` adds a repository's `outgoing`: the commits main has that origin lacks and
+  // the command that pushes them, for the Files card that offers it. Optional, so a UI reads a
+  // runner before it without the card.
+  revision: 27,
   oldestClient: 11,
   oldestRunner: 12,
 }

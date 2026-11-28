@@ -630,16 +630,19 @@ Agents:
   folder is empty.") or two entries and a "More not shown" row; "Files read normally again"
   ends them all. Every sample project has a small tree of its own. `node_modules` is the demo's
   empty folder: it opens onto a muted "Empty" row.
-  Where each repository stands against its origin shows on the line over the tree (the sample
-  project is one repository): "Checkout is behind main" shows "main is behind", "↓3" and Update (its
-  card says why, lists the waiting merges, and Update moves it), "Checkout can't update" makes Update
-  refuse with git's reason (and Retry), "Checkout is ahead of origin" adds "↑2" to the row of a repository
-  nested at `src/api`, "A nested repository has news" gives `src/api` a "1 new" and a "↓1" (a dot
-  on `src` while it is closed), and "Checkout is up to date" takes all of it away (the panel asks
-  every 20 s while shown). "Main moves the checkout" adds `src/checkout/Receipt.tsx` and
-  removes `src/components/Price.tsx`, which the shown panel reads in within those seconds, and
-  leaves a "3 new" whose card lists three merges and a lockfile hint, and a dot on the Files toggle while
-  the panel is hidden; opening the card pulses the files that came in, and closing it clears the mark.
+  Where a repository asks a look (main behind origin, commits to push, a catch-up that changed a
+  lockfile), the rail's attention dot sits on its folder icon, and the icon opens its one card; the
+  sample project is one repository, so its own shows on a row over the tree ("main storefront" with
+  a branch icon). "Checkout is behind main" brings that row (its card says why, lists the waiting
+  merges and moves main with Run), "Checkout can't update" makes Run print git's refusal,
+  "Checkout is ahead of origin" makes it a push card (with "Checkout is behind main" too: the pull
+  first, then the push), "A nested repository has news" puts the dot on `src/api` (and on `src`
+  while it is closed), and "Checkout is up to date" takes all of it away (the panel asks every 20 s
+  while shown). A dot stays until it is done, its card opened or not. "Main moves the
+  checkout" adds `src/checkout/Receipt.tsx` and removes `src/components/Price.tsx`, which the shown
+  panel reads in within those seconds, and leaves a catch-up whose card lists three merges and the
+  lockfile's install, and a dot on the Files toggle while the panel is hidden; opening the card
+  pulses the files that came in, and closing it marks the catch-up seen.
   A strip of agent chips above the tree lists the agents with work in the project, in the
   session's roster order, each light-able by a click (any number, Escape lets them go; with
   none kept the selected terminal's agent is lit). The `messages` variant has a squad, as
@@ -894,22 +897,23 @@ App:
   was done on screen is given up on, and the hold counts from then. Its
   steps (`frontend/tour/src/steps.ts`), spoken by Nyx as each box shows (her takes in `frontend/tour/src/voice/`, the script in `frontend/tour/NARRATION.md`, Narration beside End tour turns her off): "That's your agent. It does the work. I talk."
   (`start`, the lead describes itself); "Your call. What game? Make it a good one." (`ask`, the Inbox's button,
-  then the lead's pitch in it, until it is answered); "It wants to run the game. Fine. Say yes." (`run`, the
+  then the lead's pitch in it, until it is answered); "It wants to run the game. The yes is yours." (`run`, the
   approval's Run command is marked, and the step waits on the person: the lead hires no one
-  before they answer, so the approval has the screen to itself); "Look. It hired its own help.
-  Without asking me?" (`team`, every teammate there and named); a page step ("There. Just a
-  showcase. Wait for yours.", `page`, the lead's page tab); "Agent to agent. Not through me."
+  before they answer, so the approval has the screen to itself); "It hired its own team. One agent per part." (`team`, every teammate there and named); a page step ("Just the kit's showcase for now. Your game replaces it.", `page`, the lead's page tab); "They're talking to each other. No meeting needed."
   (`talk`, once a teammate has written to another teammate, not the lead: the sender's Messages
   tab); "One of them waits on you. The rest keep working." (`mate-ask`, while a teammate's
   question is in the Inbox: the team's windows to look at, the Inbox to press); "A model, made
   from nothing. Go on. Spin it." (`shape`, the model's tab, in the pane of the teammate that
-  showed it); "First versions are in. Watch your page change." (`first`) and "Polishing now.
-  See it change again." (`polish`), as the teammates tell the lead so; "They're finishing it.
-  Relax." (`finish`, every teammate polished, at most 8 min); and "A whole team, one game. Go
+  showed it); "First versions are in. Watch your page change." (`first`, as the first teammate
+  tells the lead so); "It plays. Now say what it becomes." (`steer`, the lead's second question in
+  the Inbox, where the game goes next, until it is answered); and "Your call's in. Watch it
+  grow." (`polish`, as the first teammate says its part of that is built). `first` and `polish`
+  wait for the person to look at the page, as the steps that show them something do, but a
+  later beat that has come meanwhile takes an untouched one's place (`TourStep.skip`); "They're finishing it. Almost yours." (`finish`, every teammate polished, at most 8 min); and "A whole team, one game. Go
   play." (`play`, the lead's page, a while, then the closing card: "It's yours now. Don't
   break it."). A teammate's own question outside the `mate-ask` step is no step: while one
   waits in the Inbox the coach says
-  "A teammate has a question. Huh? For you, not me." and points at it (or the Inbox's button) until it is
+  "A teammate has a question for you." and points at it (or the Inbox's button) until it is
   answered or dismissed, and no step makes its moves meanwhile (the camera would take the person
   away from the Inbox). The
   UI calls `Tour.keep` itself, once, as the story ends; the card's Keep building only goes back

@@ -1197,7 +1197,10 @@ with every safety check again at that time:
     number from a trailing `(#123)` or `Merge pull request #123`), the changed files (up to 200) and the command for a
     changed lockfile (`landing.ts`). A landing the person has not seen stays, joined by the next one (each merge says whether it came in the last move, `latest`, as does the lockfile hint, which is what a notice tells of; its files are from the project's root, not the repository's top), until
     `projects.syncSeen` (the card closing) clears it for every client; a restart forgets it. The Files panel shows
-    them as marks on the repository's row, or a line over the tree where the project's own folder is the repository;
+    a repository that asks a look (behind, commits to push, a catch-up that changed a lockfile) with the rail's attention
+    dot on its folder icon, or on a row over the tree where the project's own folder is the repository, and the icon opens
+    its one card; the dot, and the rail's Files dot, stay until it is done (main moved or pushed; a lockfile's catch-up
+    until its card is closed and `projects.syncSeen` clears it), as an Inbox ask does;
     it asks every 20 s while shown and every 2 minutes otherwise (the rail's dot and the notices follow it as long as the app runs), one read at a time,
     and when `moved` or `head` (the commit HEAD is at) changes, which the person's own pull does too, reads its
     folders again, so added and removed files show. Run on the card's git command (`projects.updateCheckout`, with the

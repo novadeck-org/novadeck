@@ -9,8 +9,10 @@ import { demoTourFolder, isDemoTour, type DemoTour } from "../tour"
 import { demoRun } from "../tour-runs"
 import { heroOf, modelOf, pitches, teamParts, tourEntries } from "./content"
 import {
+  chosenDirection,
   chosenHero,
   chosenOption,
+  directions,
   firstVersion,
   heroColourSubject,
   heroColours,
@@ -19,6 +21,8 @@ import {
   pitchSubject,
   polishedNote,
   serverName,
+  steerAsk,
+  steerSubject,
   teammateCommand,
   teammateLines,
 } from "./story"
@@ -58,6 +62,23 @@ describe("the story's pieces", () => {
     expect(chosenOption(pickOption(1), heroColours)).toBe("Blue")
     expect(chosenOption(pickOption("teal"), heroColours)).toBe("teal")
     expect(chosenOption(undefined, heroColours)).toBe("Red")
+  })
+
+  it("asks where the game goes next as the runner's ask does: three directions with a line each", () => {
+    const terminal = { id: "t", name: "Game lead", handle: "fox" } as TerminalMetadata
+    const entry = steerAsk(key, terminal, "claude", "Tour", 5)
+    expect(entry).toMatchObject({
+      kind: "ask",
+      source: { terminalId: "t", handle: "fox" },
+      ask: { subject: steerSubject, shape: { type: "options" } },
+    })
+    if (entry.kind !== "ask" || entry.ask.shape.type !== "options") throw new Error("no ask")
+    expect(entry.ask.shape.options.map(({ label }) => label)).toEqual(
+      directions.map(({ label }) => label),
+    )
+    expect(chosenDirection(pickOption(1))).toBe(directions[1])
+    expect(chosenDirection(pickOption("a flood"))).toBe("a flood")
+    expect(chosenDirection(undefined)).toBe(directions[0])
   })
 
   it("makes a start model and a different sculpted one, each a small glTF the pane can draw", () => {
@@ -172,11 +193,25 @@ const asking = 300 + 400 + 300 + 300 + 400
 
 // Long enough, from the person's answer to the lead's ask to run the server, for the lead to open
 // its team and show its page, and the team to name itself, talk, work, show, and say it is
-// polished.
+// first version is in
+// and the lead has asked where the game goes next.
 const teamUp = 6_000
 
 const sheetOf = (backend: Demo["backend"]) =>
   backend.inbox!.state.getSnapshot().items.filter((entry) => entry.kind === "ask")
+
+// The person answers the lead's second question, where the game goes next, once it waits.
+const steerWith = (backend: Demo["backend"], answer: number | string = 0) => {
+  const entry = sheetOf(backend).find(
+    (each) => each.kind === "ask" && each.ask.subject === steerSubject && !each.settled,
+  )
+  if (!entry) throw new Error("no steer question waits")
+  backend.inbox!.answer(entry.id, pickOption(answer))
+}
+
+// Long enough, from the person's answer to the second question, for each teammate to be sent its
+// part, build it and say it is polished.
+const polishing = 3_000
 
 describe("the story in the demo", () => {
   beforeEach(() => vi.useFakeTimers())
@@ -203,6 +238,8 @@ describe("the story in the demo", () => {
     tour.answerSheet(1)
     await allow()
     await at(teamUp)
+    steerWith(backend, 1)
+    await at(polishing)
     const mates = terminals().filter((each) => each.ledBy === lead)
     expect(mates.map((each) => each.name)).toEqual(teamParts.map(({ role }) => role))
     for (const mate of mates) expect(mate.titleSource?.kind).toBe("agent")
@@ -239,6 +276,70 @@ describe("the story in the demo", () => {
     // The merged preview of src/main.js names the game for the pick.
     const preview = await backend.works!.preview(id, "src/main.js")
     expect(preview.works).toHaveLength(1)
+  })
+
+  it("asks where the game goes next once all first versions are in, and has each teammate polish only after its part comes", async () => {
+    const { backend, tour, at, allow, lead, terminals } = await open()
+    await at(asking)
+    tour.answerSheet()
+    await allow()
+    await at(teamUp)
+    const mates = terminals().filter((each) => each.ledBy === lead)
+    const waiting = () => sheetOf(backend).filter((entry) => !entry.settled)
+    expect(waiting()).toHaveLength(1)
+    expect(waiting()[0]).toMatchObject({
+      source: { terminalId: lead },
+      ask: { subject: steerSubject, shape: { type: "options" } },
+    })
+    const said = () => messagesOf(backend).map(({ text }) => text)
+    for (const { role } of teamParts) {
+      expect(said()).toContain(firstVersion(role))
+      expect(said()).not.toContain(polishedNote(role))
+    }
+    // However long the person takes, nobody polishes.
+    await at(60_000)
+    expect(said()).not.toContain(polishedNote("Core"))
+    steerWith(backend, 2)
+    await at(polishing)
+    // The lead sent each teammate its part, and each then said it is polished.
+    const sentTo = (id: string) =>
+      messagesOf(backend).filter(
+        ({ from, to }) =>
+          from.kind === "agent" &&
+          from.terminalId === lead &&
+          to.kind === "agent" &&
+          to.terminalId === id,
+      )
+    for (const [index, mate] of mates.entries()) {
+      expect(sentTo(mate.id).map(({ text }) => text)).toEqual([
+        directions[2].parts[teamParts[index]!.role],
+      ])
+    }
+    for (const { role } of teamParts) expect(said()).toContain(polishedNote(role))
+    expect(waiting()).toEqual([])
+  })
+
+  it("hands out the person's own words as the teammates' part, and takes the first direction where the question is dismissed", async () => {
+    const own = await open()
+    await own.at(asking)
+    own.tour.answerSheet()
+    await own.allow()
+    await own.at(teamUp)
+    steerWith(own.backend, "a flood")
+    await own.at(polishing)
+    const said = messagesOf(own.backend).map(({ text }) => text)
+    expect(said).toEqual(expect.arrayContaining(teamParts.map(({ role }) => `${role}: a flood`)))
+    const dismissed = await open()
+    await dismissed.at(asking)
+    dismissed.tour.answerSheet()
+    await dismissed.allow()
+    await dismissed.at(teamUp)
+    const entry = sheetOf(dismissed.backend).find((each) => !each.settled)!
+    dismissed.backend.inbox!.dismiss?.(entry.id)
+    await dismissed.at(polishing)
+    expect(messagesOf(dismissed.backend).map(({ text }) => text)).toContain(
+      directions[0].parts.Core,
+    )
   })
 
   it("has the teammates write to each other, not only to the lead", async () => {
@@ -332,7 +433,7 @@ describe("the story in the demo", () => {
     await expect(tour.prepare()).resolves.toMatchObject({ page: true })
   })
 
-  it("has World ask its own question while the others work on, and polish only once it is answered", async () => {
+  it("has World ask its own question while the others work on, and polish only once it is answered and the lead sent its part", async () => {
     const { backend, tour, at, allow, lead, terminals } = await open((each) => each.goMateAsks())
     await at(asking)
     tour.answerSheet()
@@ -340,16 +441,20 @@ describe("the story in the demo", () => {
     await at(teamUp)
     const world = terminals().find((each) => each.ledBy === lead && each.name === "World")!
     const asks = () => sheetOf(backend).filter((entry) => !entry.settled)
-    expect(asks()).toHaveLength(1)
-    expect(asks()[0]).toMatchObject({
+    const own = () => asks().filter(({ ask }) => ask.subject === heroColourSubject)
+    expect(own()).toHaveLength(1)
+    expect(own()[0]).toMatchObject({
       source: { terminalId: world.id },
       ask: { subject: heroColourSubject, shape: { type: "options" } },
     })
     const said = () => messagesOf(backend).map(({ text }) => text)
-    // Core and Feel polished; World, which waits on the person, told the lead its first version.
-    expect(said()).toEqual(
-      expect.arrayContaining([polishedNote("Core"), polishedNote("Feel"), firstVersion("World")]),
-    )
+    // Every first version is in, so the lead asks where the game goes next as well.
+    expect(said()).toEqual(expect.arrayContaining(teamParts.map(({ role }) => firstVersion(role))))
+    expect(asks().map(({ ask }) => ask.subject)).toContain(steerSubject)
+    steerWith(backend)
+    await at(polishing)
+    // Core and Feel polished; World, which waits on the person's answer, did not.
+    expect(said()).toEqual(expect.arrayContaining([polishedNote("Core"), polishedNote("Feel")]))
     await at(60_000)
     expect(said()).not.toContain(polishedNote("World"))
     tour.answerMate(1)

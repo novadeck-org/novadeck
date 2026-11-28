@@ -445,6 +445,25 @@ const demoMerges = [
   { subject: "Bump the payment SDK", pr: 39, commit: "c3d4e5f6a1b2", own: false, latest: true },
 ]
 
+// The commits main has that origin lacks while it is ahead, newest first: a push would send them.
+const demoOutgoing = [
+  { subject: "Tidy the cart totals", pr: null, commit: "d4e5f6a1b2c3", own: false, latest: false },
+  {
+    subject: "Tab order in the address form",
+    pr: null,
+    commit: "e5f6a1b2c3d4",
+    own: false,
+    latest: false,
+  },
+  {
+    subject: "Name the payment step's fields",
+    pr: null,
+    commit: "f6a1b2c3d4e5",
+    own: false,
+    latest: false,
+  },
+]
+
 // The file main brings to the checkout when it moves, and the one it takes away.
 export const movedFiles = { added: "src/checkout/Receipt.tsx", removed: "src/components/Price.tsx" }
 
@@ -584,11 +603,24 @@ export const createDemoFiles = (
             }
           : null,
         ahead: aheadBy,
+        outgoing:
+          aheadBy > 0
+            ? {
+                commits: Array.from(
+                  { length: aheadBy },
+                  (_, index) => demoOutgoing[index % demoOutgoing.length]!,
+                ).map((commit, index) => ({ ...commit, commit: `${commit.commit}${index}` })),
+                count: aheadBy,
+                command: "git push origin main",
+                ...(standing && { pull: "git pull --rebase origin main" }),
+              }
+            : null,
         landing: landed
           ? landingOf(`demo-${moved}`, [movedFiles.added, movedFiles.removed, "package-lock.json"])
           : null,
         moved,
         head: `demo-${moved}`,
+        home: "/projects/storefront",
         pullUrl: "https://github.com/novadeck/storefront/pull/{number}",
       },
     ]

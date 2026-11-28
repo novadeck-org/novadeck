@@ -304,6 +304,7 @@ describe("The tour's story", () => {
       ["mate-ask", 3],
       ["shape", 3],
       ["first", 3],
+      ["steer", 3],
       ["polish", 3],
       ["finish", 3],
       ["play", 4],
@@ -319,6 +320,7 @@ describe("The tour's story", () => {
       "talk",
       "mate-ask",
       "shape",
+      "steer",
       "finish",
       "play",
     ])
@@ -359,6 +361,8 @@ describe("The tour's story", () => {
   const questioned = { askingRow: "q1", team: crew({ asked: true }) }
   const answered = { askingRow: null, team: crew({ asked: true }) }
   const firstIn = { team: crew({ asked: true, firstIn: 3 }) }
+  const steering = { steer: { asking: true, row: "s1", answered: false } }
+  const steered = { steer: { asking: false, row: null, answered: true } }
   const polished = { team: crew({ asked: true, firstIn: 3, polished: 3 }) }
   const showing = (part: Partial<TourSignals["shown"]>): Partial<TourSignals> => ({
     shown: { ...world().shown, ...part },
@@ -379,6 +383,8 @@ describe("The tour's story", () => {
       answered,
       showing({ page: item("page"), model: item("model") }),
       firstIn,
+      steering,
+      steered,
       polished,
       {},
     ])
@@ -394,6 +400,8 @@ describe("The tour's story", () => {
       "mate-ask",
       "shape",
       "first",
+      "steer",
+      "steer",
       "polish",
       "play",
       // The person plays, touching it: the story ends in the same stage.
@@ -419,7 +427,9 @@ describe("The tour's story", () => {
     // However long it waits: the person hasn't touched it.
     expect(tick(held.run!, all, 1e9).run?.step).toBe(7)
     const next = touch(held.run!, all, 5_000)
-    expect(idAt(tick(next.run!, all, 5_000).run!)).toBe("first")
+    // Every teammate is polished: the first versions and the person's say are overtaken, and
+    // the polish takes their place.
+    expect(idAt(tick(next.run!, all, 5_000).run!)).toBe("polish")
   })
 
   context("a held step's caption", () => {
@@ -526,7 +536,7 @@ describe("The tour's story", () => {
     it("moves on once they touch what it shows, its own caption on screen", () => {
       expect(idAt(touch(done(), all, 5_000).run!)).toBe("talk")
       // A touch under another caption (a teammate's question) isn't its.
-      const other = touch(done(), all, 5_000, "A teammate has a question. Huh? For you, not me.")
+      const other = touch(done(), all, 5_000, "A teammate has a question for you.")
       expect(other.run).toMatchObject({ touched: null })
       expect(idAt(other.run!)).toBe("page")
     })
@@ -611,6 +621,8 @@ describe("The tour's story", () => {
       "page",
       "talk",
       "shape",
+      "first",
+      "polish",
       "play",
     ])
     const holds = Object.fromEntries(tourSteps.map(({ id, holdMs }) => [id, holdMs]))
@@ -632,6 +644,7 @@ describe("The tour's story", () => {
       "start",
       "ask",
       "run",
+      "steer",
     ])
   })
 
@@ -640,7 +653,7 @@ describe("The tour's story", () => {
       coachNow(atStep(id), tourSteps, world(story))
     expect(silent("page", {})).toBeNull()
     expect(silent("page", { shown: { ...world().shown, page: item("p1") } })?.line).toBe(
-      "There. Just a showcase. Wait for yours.",
+      "Just the kit's showcase for now. Your game replaces it.",
     )
     expect(silent("team", {})).toBeNull()
     expect(silent("talk", { roles: { lead: "t1" } })).toBeNull()
@@ -657,7 +670,7 @@ describe("The tour's story", () => {
     expect(cued).toEqual(["team", "page", "talk", "shape", "play"])
     expect(tourSteps.find(({ id }) => id === "talk")!.coach).toMatchObject({
       cue: { line: "They're talking. Go listen." },
-      line: "Agent to agent. Not through me.",
+      line: "They're talking to each other. No meeting needed.",
     })
   })
 
@@ -757,14 +770,16 @@ describe("The tour's story", () => {
       })
     })
 
-    it("is done once the question is answered, or once every teammate finished without one", () => {
+    it("is done once the question is answered, or once every first version is in without one", () => {
       // It holds no time: done, it is over, and the run is at the next step.
       const over = (story: Partial<TourSignals>) =>
         idAt(feed(atStep("mate-ask"), world(story)).run!) !== "mate-ask"
       expect(over({ askingRow: "q1", team: crew({ asked: true }) })).toBe(false)
       expect(over({ team: crew() })).toBe(false)
       expect(over({ team: crew({ asked: true }) })).toBe(true)
-      expect(over({ team: crew({ polished: 3 }) })).toBe(true)
+      expect(over({ team: crew({ firstIn: 2 }) })).toBe(false)
+      // Their polish waits on the person's say, which comes after this step: never on polish.
+      expect(over({ team: crew({ firstIn: 3 }) })).toBe(true)
     })
   })
 
@@ -808,8 +823,71 @@ describe("The tour's story", () => {
       expect(coachNow(atStep("polish"), tourSteps, world(everything))).toMatchObject({
         click: ["lead-pane", "lead"],
         tab: "page",
-        line: "Polishing now. See it change again.",
+        line: "Your call's in. Watch it grow.",
       })
+    })
+
+    it("wait for the person to look, unless a later beat has come meanwhile", () => {
+      const first = world({ team: crew({ firstIn: 1 }) })
+      const done = feed(atStep("first"), first, 1).run!
+      // However long it waits: the person hasn't looked.
+      expect(idAt(tick(done, first, 1e9).run!)).toBe("first")
+      // The lead's next question has come: it takes the first versions' place.
+      const nextAsk = world({
+        team: crew({ firstIn: 3 }),
+        steer: { asking: true, row: "s1", answered: false },
+      })
+      expect(idAt(tick(done, nextAsk, 2).run!)).toBe("steer")
+    })
+  })
+
+  context("at the person's say in where the game goes", () => {
+    const allIn = crew({ firstIn: 3 })
+
+    it("says nothing until the lead asks, and is done once the person answers", () => {
+      expect(feed(atStep("steer"), world({ team: allIn })).run?.doneAt).toBeNull()
+      const asking = world({ team: allIn, steer: { asking: true, row: "s1", answered: false } })
+      expect(coachNow(atStep("steer"), tourSteps, asking)).toMatchObject({
+        line: "It plays. Now say what it becomes.",
+      })
+      expect(feed(atStep("steer"), asking).run?.doneAt).toBeNull()
+      const said = world({ team: allIn, steer: { asking: false, row: null, answered: true } })
+      expect(idAt(feed(atStep("steer"), said, 3).run!)).toBe("polish")
+    })
+
+    it("rings a teammate whose first version is late, then the lead, never while anyone works or the person decides", () => {
+      const waiting = (team: TourSignals["team"], steer?: TourSignals["steer"]) =>
+        tick(
+          { ...atStep("steer"), waitingSince: 0 },
+          world({ team, ...(steer && { steer }) }),
+          patience,
+        )
+      // A first version is still to come, and the team is quiet: the teammate is rung, so the
+      // story never waits on it for ever.
+      expect(waiting(crew({ firstIn: 2 })).nudge).toBe("t2")
+      expect(waiting(crew({ firstIn: 2, working: true })).nudge).toBeNull()
+      expect(waiting(allIn).nudge).toBe("t1")
+      expect(waiting(allIn, { asking: true, row: "s1", answered: false }).nudge).toBeNull()
+    })
+
+    it("takes no question of the lead's before a first version is in for the person's say", () => {
+      const early = world({ team: crew(), steer: { asking: true, row: "s1", answered: false } })
+      expect(coachNow(atStep("steer"), tourSteps, early)).toBeNull()
+      const settled = world({ team: crew(), steer: { asking: false, row: null, answered: true } })
+      expect(idAt(feed(atStep("steer"), settled, 1).run!)).toBe("steer")
+    })
+
+    it("is over once the question, seen waiting, has left the Inbox", () => {
+      const asking = world({ team: allIn, steer: { asking: true, row: "s1", answered: false } })
+      const seen = feed(atStep("steer"), asking, 1).run!
+      expect(seen.steered).toBe(true)
+      // Gone, answered or not, as the Inbox lets settled entries go.
+      expect(idAt(feed(seen, world({ team: allIn }), 2).run!)).toBe("polish")
+    })
+
+    it("goes where the team finished without the question", () => {
+      const finished = world({ team: crew({ firstIn: 3, polished: 3 }) })
+      expect(idAt(feed(atStep("steer"), finished, 1).run!)).not.toBe("steer")
     })
   })
 
@@ -820,7 +898,7 @@ describe("The tour's story", () => {
       for (const id of ["team", "talk", "shape", "first"])
         expect(coachNow(atStep(id), tourSteps, asking)).toMatchObject({
           click: ["answers", "asking-row", "inbox-button"],
-          line: "A teammate has a question. Huh? For you, not me.",
+          line: "A teammate has a question for you.",
         })
       expect(
         coachNow(
@@ -839,17 +917,15 @@ describe("The tour's story", () => {
 
     it("lets a step that holds a while, done, show its own caption first", () => {
       const held = { ...atStep("finish"), doneAt: 100 }
-      expect(coachNow(held, tourSteps, asking)?.line).toBe("They're finishing it. Relax.")
+      expect(coachNow(held, tourSteps, asking)?.line).toBe("They're finishing it. Almost yours.")
       expect(coachNow({ ...held, doneAt: null }, tourSteps, asking)?.line).toBe(
-        "A teammate has a question. Huh? For you, not me.",
+        "A teammate has a question for you.",
       )
     })
 
     it("comes before a step waiting on the person's touch, which may wait long", () => {
       const waiting = { ...atStep("shape"), doneAt: 100 }
-      expect(coachNow(waiting, tourSteps, asking)?.line).toBe(
-        "A teammate has a question. Huh? For you, not me.",
-      )
+      expect(coachNow(waiting, tourSteps, asking)?.line).toBe("A teammate has a question for you.")
     })
 
     it("lets a permission come first", () => {
@@ -909,7 +985,7 @@ describe("The tour's story", () => {
       const run = { ...atStep("first"), waitingSince: 0 }
       const nudged = tick(run, world(), patience)
       expect(nudged).toMatchObject({ nudge: "t2", run: { nudged: true } })
-      expect(idAt(tick(nudged.run!, world(), 2 * patience).run!)).toBe("polish")
+      expect(idAt(tick(nudged.run!, world(), 2 * patience).run!)).toBe("steer")
     })
   })
 
@@ -975,7 +1051,7 @@ describe("The tour's story", () => {
         "mate-ask",
         "mate-ask",
         "shape",
-        "finish",
+        "steer",
         "end",
       ])
       expect(end).toBe("done")

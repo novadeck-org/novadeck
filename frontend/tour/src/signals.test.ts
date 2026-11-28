@@ -291,6 +291,47 @@ describe("The tour's story signals", () => {
     ).toBe(false)
   })
 
+  it("see the lead's question where the game goes next as the person's say, by its subject", () => {
+    const asked = (subject: string, extra: Record<string, unknown> = {}) =>
+      ({
+        ...askRow("01"),
+        id: subject,
+        ask: { subject, shape: { type: "options" } },
+        at: 5,
+        ...extra,
+      }) as unknown as InboxEntry
+    const sheet = asked("Which game shall we build?", {
+      at: 0,
+      settled: { how: "answered", at: 1 },
+    })
+    const say = asked("Where should it go next?")
+    const steer = (...items: InboxEntry[]) =>
+      tourSignals(teamWorkspace(), "01", { inbox: inboxOf(...items) }).steer
+    expect(steer(sheet)).toEqual({ asking: false, row: null, answered: false })
+    expect(steer(say, sheet)).toEqual({
+      asking: true,
+      row: "Where should it go next?",
+      answered: false,
+    })
+    // Whatever else the Inbox has let go, the sheet too.
+    expect(steer(say).asking).toBe(true)
+    // Another question of the lead's is none of it.
+    expect(steer(sheet, asked("Connect Pi for the game team")).asking).toBe(false)
+    expect(
+      steer(asked("Where should it go next?", { settled: { how: "dismissed", at: 9 } })),
+    ).toEqual({
+      asking: false,
+      row: null,
+      answered: true,
+    })
+    expect(
+      steer(asked("Where should it go next?", { settled: { how: "ended", at: 9 } })).answered,
+    ).toBe(false)
+    // A teammate's question is none of the lead's.
+    const mate = { ...say, source: { terminalId: "02" } } as unknown as InboxEntry
+    expect(steer(mate, sheet).asking).toBe(false)
+  })
+
   it("count the lead's teammates by id, not the shell it opened for the game's server", () => {
     const workspace = teamWorkspace()
     const roster = workspace.projects[0]!.history[0]!.state.roster

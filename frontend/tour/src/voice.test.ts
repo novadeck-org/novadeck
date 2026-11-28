@@ -47,9 +47,9 @@ describe("Nyx's voice-over", () => {
 
   it("never starts a take stopped in the same tick, as StrictMode's second effect does", async () => {
     const { voice, played } = rig()
-    voice.say("It's yours now. Don't break it.")
+    voice.say("It's yours now, choomie. Don't break it.")
     voice.stop()
-    voice.say("It's yours now. Don't break it.")
+    voice.say("It's yours now, choomie. Don't break it.")
     await Promise.resolve()
     expect(played.map(({ paused }) => paused)).toEqual([true, false])
     voice.set(false)
@@ -59,16 +59,16 @@ describe("Nyx's voice-over", () => {
 
   it("doesn't say a line twice when its box is drawn again", () => {
     const { voice, played } = rig()
-    voice.say("They're finishing it. Relax.")
-    voice.say("They're finishing it. Relax.")
+    voice.say("They're finishing it. Almost yours.")
+    voice.say("They're finishing it. Almost yours.")
     expect(played).toHaveLength(1)
   })
 
   it("says a line again once the tour came back to it", () => {
     const { voice, played } = rig()
-    voice.say("They're finishing it. Relax.")
+    voice.say("They're finishing it. Almost yours.")
     voice.stop()
-    voice.say("They're finishing it. Relax.")
+    voice.say("They're finishing it. Almost yours.")
     expect(played.map(({ paused }) => paused)).toEqual([true, false])
   })
 
@@ -82,7 +82,7 @@ describe("Nyx's voice-over", () => {
     expect(played).toHaveLength(1)
     voice.set(true)
     expect(voice.on()).toBe(true)
-    voice.say("It wants to run the game. Fine. Say yes.")
+    voice.say("It wants to run the game. The yes is yours.")
     expect(played).toHaveLength(2)
   })
 

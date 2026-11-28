@@ -40,6 +40,8 @@ export type TourRun = {
   // The lead's sheet was seen waiting, at any step so far: its going away is the answer, even
   // where the person answered it before its step came.
   readonly asked: boolean
+  // The lead's question where the game goes next was seen waiting: its going away is the answer.
+  readonly steered: boolean
   // When the step on now was done, where it holds a while before the run moves on (`holdMs`);
   // null while it isn't.
   readonly doneAt: number | null
@@ -132,6 +134,7 @@ export const beginRun = (
   nudged: false,
   briefed: start.brief === "launch",
   asked: false,
+  steered: false,
   doneAt: null,
   captionAt: null,
   touched: null,
@@ -388,18 +391,24 @@ const follow = (
 ): TourOutcome => {
   if (signals.lead.kind === "gone") return { ...still(null), end: "gone" }
   const brief = !run.briefed && signals.lead.kind === "agent"
-  const seen = { ...run, asked: run.asked || signals.sheet.asking }
+  const seen = {
+    ...run,
+    asked: run.asked || signals.sheet.asking,
+    steered: run.steered || signals.steer.asking,
+  }
   const briefed = brief ? { ...seen, briefed: true } : seen
   const step = steps[run.step]
   // Past its story: it ends once its first line was rung, at the event after, so a ring the
   // backend refused is tried again first.
   if (!step)
     return brief || !run.briefed ? { ...still(briefed), brief } : { ...still(null), end: "done" }
-  // Waited its longest, or its subject will never come: on to the next step, done or not, held
-  // or not.
+  // Waited its longest, or its subject will never come (or, for one done and waiting on the
+  // person's touch, a later beat has overtaken it): on to the next step, done or not, held or not.
+  const untouched =
+    !(typeof run.doneAt === "number") || (step.person === true && run.touched === null)
   if (
     (step.capMs !== undefined && now - run.stepAt >= step.capMs) ||
-    (!(typeof run.doneAt === "number") && step.skip?.(signals) === true)
+    (untouched && step.skip?.(signals) === true)
   ) {
     const next = nextStep(brief ? seen : briefed, steps, now)
     const following = next.run && { ...next.run, briefed: briefed.briefed }

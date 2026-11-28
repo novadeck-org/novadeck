@@ -2640,9 +2640,13 @@ one from an earlier runner.
   its branch, reads the seed's README and its kit (`kit/README.md`: stage, post-processing,
   particles, juice, shapes, materials, sound, music, UI, input), `send`s the teammates its part
   touches what it exports and needs, builds its part on the kit, `ask`s the person one question
-  and keeps working while it waits, `show`s its first version and tells the lead, plays the game
-  with `look`, makes one polishing change, and tells the lead it's polished. The lead `look`s at
-  the page after each first version and sends its owner a fix where something's broken. No agent
+  that changes what its part becomes (a fork, never a tweak) and keeps working while it waits,
+  `show`s its first version, tells the lead, and ends its turn. The lead `look`s at the page after
+  each first version and sends its owner a fix where something's broken; once all three are in,
+  it `ask`s the person "Where should it go next?" (three directions that grow the game, own words
+  allowed) and `send`s each teammate its part of the answer, which each builds, `show`s and tells
+  the lead it's polished. Without a page there is no such question: each teammate makes one
+  polishing change of its own. No agent
   runs git. What each agent is told of the shell follows its harness (`shellRule`, in the
   folder's note): pi asks no one before a command, so the tour's agents may run `node --check`
   and small node scripts, and never install anything, run git or start a server of their own. A

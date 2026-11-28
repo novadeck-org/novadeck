@@ -314,8 +314,8 @@ const WelcomeForm = ({
   // Transcripts start on; the person opts out.
   const [keepTranscripts, setKeepTranscripts] = useState(true)
   const offerTranscripts = transcripts?.available === true
-  // The chat view starts on too.
-  const [showChat, setShowChat] = useState(true)
+  // The chat view starts as it is set: off unless the person turned it on already; they opt in.
+  const [showChat, setShowChat] = useState(chatView?.enabled ?? false)
   // While the person looks at that choice, the preview marks what it changes.
   const [lookingAtChat, setLookingAtChat] = useState({ pointer: false, focus: false })
   const offerSettings = offerTranscripts || chatView !== undefined

@@ -4,15 +4,17 @@ import { vi } from "vitest"
 import { describe, expect, it } from "../test"
 import {
   agoOf,
-  acknowledgedOf,
   createSyncFeed,
   filesNews,
   freshNotices,
+  asksLook,
+  cardKindOf,
   hasNews,
-  hidesNews,
+  hidesLook,
   landingNotice,
   landingFoot,
-  marksOf,
+  lookKey,
+  lookWords,
   syncFeedOf,
   syncPollMs,
   syncSlowPollMs,
@@ -46,56 +48,57 @@ const repo = (parts: Partial<RepoSync> = {}): RepoSync => ({
   ...parts,
 })
 
-describe("the words a repository's marks say", () => {
-  it("has none for a repository that is up to date", () => {
-    expect(marksOf(repo())).toEqual([])
+const lockfile = { file: "x/pnpm-lock.yaml", command: "pnpm install" }
+const outgoing = {
+  commits: [{ subject: "Mine", pr: null, commit: "f1", own: false, latest: false }],
+  count: 1,
+  command: "git push origin main",
+}
+const held = { remote: "origin/main", count: 1, why: "You have edits in a.ts", merges: [] }
+
+describe("the dot a repository wears", () => {
+  it("asks no look of a repository that is up to date, or that only caught up", () => {
+    expect(asksLook(repo())).toBe(false)
     expect(hasNews(repo())).toBe(false)
+    expect(asksLook(repo({ landing: landing() }))).toBe(false)
+    expect(lookWords(repo({ landing: landing() }))).toBe("")
   })
 
-  it("counts merges, or commits where none was a pull request", () => {
-    expect(marksOf(repo({ landing: landing() }))).toEqual([
-      { kind: "new", text: "2 new", tip: "2 merges from origin" },
-    ])
-    const plain = landing({
-      merges: [{ subject: "x", pr: null, commit: "z", own: false, latest: true }],
-    })
-    expect(marksOf(repo({ landing: plain }))[0]).toMatchObject({
-      text: "1 new",
-      tip: "1 commit from origin",
-    })
+  it("asks one for main behind, commits to push, or a catch-up that changed a lockfile, and says which", () => {
+    expect(lookWords(repo({ behind: held }))).toBe("1 behind origin")
+    expect(lookWords(repo({ ahead: 1, outgoing }))).toBe("1 to push")
+    expect(lookWords(repo({ landing: landing({ dependencies: lockfile }) }))).toBe(
+      "pnpm-lock.yaml changed",
+    )
+    expect(lookWords(repo({ behind: held, ahead: 1, outgoing }))).toBe("1 behind origin, 1 to push")
+    // Ahead with no commits told (a runner before revision 27) asks nothing it could act on.
+    expect(asksLook(repo({ ahead: 2 }))).toBe(false)
+  })
+
+  it("opens one card for each repository, its steps in order", () => {
+    expect(cardKindOf(repo({ behind: held, ahead: 1, outgoing }))).toBe("ahead")
+    expect(cardKindOf(repo({ behind: held, landing: landing() }))).toBe("behind")
+    expect(cardKindOf(repo({ landing: landing() }))).toBe("new")
+    expect(cardKindOf(repo())).toBeUndefined()
+  })
+
+  it("stays as long as the repository asks it, opened or not, and asks none for a move Novadeck is about to make", () => {
+    expect(asksLook(repo({ behind: held }))).toBe(true)
+    expect(asksLook(repo({ behind: { ...held, why: null } }))).toBe(false)
+    expect(lookKey(repo({ behind: held }))).not.toBe(
+      lookKey(repo({ behind: { ...held, count: 2 } })),
+    )
+  })
+
+  it("is on a closed folder that hides a repository whose dot shows, not one with none", () => {
+    expect(hidesLook("source", [repo({ behind: held })])).toBe(true)
+    expect(hidesLook("source", [repo({ landing: landing() })])).toBe(false)
+    expect(hidesLook("source/api", [repo({ behind: held })])).toBe(false)
   })
 
   it("says why main was left behind, and that Novadeck hasn't moved it where nothing held it", () => {
-    const held = { remote: "origin/main", count: 1, why: "You have edits in a.ts", merges: [] }
-    expect(marksOf(repo({ behind: held }))[0]).toEqual({
-      kind: "behind",
-      text: "↓1",
-      tip: "1 behind origin: you have edits in a.ts",
-    })
+    expect(whyBehind(held)).toBe("you have edits in a.ts")
     expect(whyBehind({ ...held, why: null })).toBe("Novadeck hasn't moved it yet")
-  })
-
-  it("says Keep main current is off as the reason, and counts it as news the rail's dot tells of", () => {
-    const off = {
-      remote: "origin/main",
-      count: 2,
-      why: "Keeping main current is off.",
-      merges: [],
-    }
-    expect(marksOf(repo({ behind: off }))[0]).toEqual({
-      kind: "behind",
-      text: "↓2",
-      tip: "2 behind origin: keeping main current is off",
-    })
-    expect(filesNews([repo({ behind: off })], new Map())).toBe("one is behind origin")
-  })
-
-  it("says commits not on origin, which are no news", () => {
-    expect(marksOf(repo({ ahead: 2 }))).toEqual([
-      { kind: "ahead", text: "↑2", tip: "2 commits not on origin yet" },
-    ])
-    expect(marksOf(repo({ ahead: 1 }))[0]?.tip).toBe("1 commit not on origin yet")
-    expect(hasNews(repo({ ahead: 2 }))).toBe(false)
   })
 
   it("says how long ago, and how far main moved", () => {
@@ -108,13 +111,6 @@ describe("the words a repository's marks say", () => {
     )
     expect(landingFoot(landing({ filesTotal: 0, at: 0 }), 120_000)).toContain("no files changed")
     expect(landingFoot(landing({ ref: true, at: 0 }), 120_000)).toContain("your files didn't")
-  })
-
-  it("marks a closed folder that hides a repository with news, not one with none", () => {
-    expect(hidesNews("source", [repo({ landing: landing() })])).toBe(true)
-    expect(hidesNews("source", [repo({ ahead: 1 })])).toBe(false)
-    expect(hidesNews("source/api", [repo({ landing: landing() })])).toBe(false)
-    expect(hidesNews("other", [repo({ landing: landing() })])).toBe(false)
   })
 })
 
@@ -182,20 +178,18 @@ describe("what a landing is told of again", () => {
 })
 
 describe("the rail's dot for the repositories", () => {
-  const held = { remote: "origin/main", count: 2, why: "You have edits in a.ts", merges: [] }
-  it("is lit by a landing, and by main left behind until the panel has been open on it", () => {
-    expect(filesNews([repo({ landing: landing() })], new Map())).toBe("main moved")
-    expect(filesNews([repo({ behind: held })], new Map())).toBe("one is behind origin")
+  it("says every repository that asks the person to act, for as long as it does", () => {
+    expect(filesNews([repo({ landing: landing() })])).toBeUndefined()
+    expect(filesNews([repo({ behind: held })])).toBe("one is behind origin")
+    expect(filesNews([repo({ behind: { ...held, why: null } })])).toBeUndefined()
     expect(
-      filesNews([repo({ behind: held })], acknowledgedOf([repo({ behind: held })])),
-    ).toBeUndefined()
-    expect(filesNews([repo({ ahead: 3 })], new Map())).toBeUndefined()
-  })
-
-  it("lights again when main falls further behind, and not for a reason not yet known", () => {
-    const seen = acknowledgedOf([repo({ behind: held })])
-    expect(filesNews([repo({ behind: { ...held, count: 3 } })], seen)).toBe("one is behind origin")
-    expect(filesNews([repo({ behind: { ...held, why: null } })], new Map())).toBeUndefined()
+      filesNews([
+        repo({ behind: held }),
+        repo({ path: "b", ahead: 1, outgoing }),
+        repo({ path: "c", landing: landing({ dependencies: lockfile }) }),
+        repo({ path: "d", landing: landing({ dependencies: lockfile }) }),
+      ]),
+    ).toBe("one is behind origin, one has commits to push, 2 need an install")
   })
 })
 

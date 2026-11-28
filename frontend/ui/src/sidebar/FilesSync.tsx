@@ -2,148 +2,128 @@ import type { RepoSync, SyncLanding } from "@novadeck/core/files"
 import { HandleChip } from "@novadeck/toolkit/HandleChip"
 import { PhaseGlyph, type GlyphPhase } from "@novadeck/toolkit/PhaseGlyph"
 import { Tooltip } from "@novadeck/toolkit/Tooltip"
-import { Check, Copy, ExternalLink, SquareTerminal, X } from "lucide-react"
+import { Check, Copy, ExternalLink, GitBranch, SquareTerminal, X } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import {
   agoOf,
   elapsedOf,
-  hasNews,
+  asksLook,
+  cardKindOf,
   landingFoot,
-  marksOf,
+  lookWords,
   moveCommand,
   lockPathIn,
   newCount,
+  plural,
   pullHref,
   shortSha,
   whyBehind,
   type DependencyRun,
-  type SyncMark,
+  type SyncCardKind,
   type SyncTerminals,
   type RepoRun,
   type TerminalProgress,
   type UpdateRun,
 } from "./files-sync"
 
-// How each git repository stands against its origin's main, in the Files panel: the marks on a
-// repository's folder row, the line over a tree that starts inside one, and the card a mark opens.
+// How each git repository stands against its origin's main, in the Files panel: the dot on a
+// repository's folder icon (the rail's attention dot), the row over a tree that starts inside one,
+// and the card the icon opens, one for each repository, its steps in order.
 
-// The kind of card a mark opens: what landed, or what main left behind.
-export type SyncCardKind = "new" | "behind"
+export type { SyncCardKind }
 
-// Where a mark is, for the card to hang off it: its kind and its repository's path.
-export const markKey = (kind: SyncMark["kind"], path: string): string => `${kind}:${path}`
-
-// One mark: a button that opens its card where there is one (what landed, what is behind), and
-// plain words in a tooltip where there is none (what is ahead of origin).
-const Mark = ({
-  mark,
-  path,
-  open,
-  inTree,
-  onOpen,
+// The attention dot: the rail's look (attention-dot.css), on the corner of a row's icon. Its ring
+// flares as it arrives (`ring`), and `onRang` says it played, so a row drawn again doesn't flare
+// it once more.
+export const SyncDot = ({
+  ring = false,
+  onRang,
 }: {
-  mark: SyncMark
-  path: string
-  open: boolean
-  // It sits in a tree's row, whose own label says it and whose menu opens it: out of the tab order
-  // and of what a screen reader reads. Outside the tree it is a control like any other.
-  inTree: boolean
-  onOpen: (kind: SyncCardKind, anchor: HTMLElement) => void
-}): React.JSX.Element =>
-  mark.kind === "ahead" ? (
-    <Tooltip content={mark.tip}>
-      <span className="files-mark" data-kind="ahead" aria-hidden="true">
-        {mark.text}
-      </span>
-    </Tooltip>
-  ) : (
-    <Tooltip content={mark.tip}>
-      <button
-        type="button"
-        className="files-mark"
-        data-kind={mark.kind}
-        data-open={open}
-        data-sync-mark={markKey(mark.kind, path)}
-        tabIndex={inTree ? -1 : 0}
-        aria-hidden={inTree ? true : undefined}
-        aria-label={mark.tip}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={(event) => onOpen(mark.kind, event.currentTarget)}
-      >
-        {mark.text}
-      </button>
-    </Tooltip>
-  )
+  ring?: boolean
+  onRang?: () => void
+}): React.JSX.Element => (
+  <span className="attention-dot files-sync-dot" aria-hidden="true">
+    {ring && <span className="bell-dot-ring" onAnimationEnd={onRang} />}
+  </span>
+)
 
-// A repository's marks on its folder row, in its chips' place: what landed, what is behind and
-// what is ahead; nothing for a repository that is up to date.
-export const SyncMarks = ({
+// A repository's icon where it asks a look: a press on it opens the repository's card (the dot
+// is too small to aim at), and its tooltip says what the dot is about. It sits in its row's
+// button, whose press it keeps from the row: the row folds as before, everywhere else on it.
+export const RepoIcon = ({
   repo,
-  open,
+  children,
   onOpen,
 }: {
   repo: RepoSync
-  // The card that hangs off this repository's mark now.
-  open: SyncCardKind | undefined
+  children: React.ReactNode
   onOpen: (repo: RepoSync, kind: SyncCardKind, anchor: HTMLElement) => void
-}): React.JSX.Element | null => {
-  const marks = marksOf(repo)
-  if (marks.length === 0) return null
+}): React.JSX.Element => {
+  const kind = cardKindOf(repo)
   return (
-    <>
-      {marks.map((mark) => (
-        <Mark
-          key={mark.kind}
-          mark={mark}
-          path={repo.path}
-          open={open === mark.kind}
-          inTree
-          onOpen={(kind, anchor) => onOpen(repo, kind, anchor)}
-        />
-      ))}
-    </>
+    <Tooltip content={lookWords(repo)}>
+      <span
+        className="files-icon"
+        data-repo="true"
+        data-sync-mark={repo.path}
+        aria-hidden="true"
+        onClick={(event) => {
+          if (kind === undefined) return
+          event.stopPropagation()
+          // A double click's second click is no second press: the card stays open.
+          if (event.detail > 1) return
+          event.preventDefault()
+          onOpen(repo, kind, event.currentTarget)
+        }}
+      >
+        {children}
+      </span>
+    </Tooltip>
   )
 }
 
-// A closed folder that hides a repository with news.
-export const SyncDot = (): React.JSX.Element => <span className="files-dot" aria-hidden="true" />
-
-// The line over a tree that starts inside a repository, there while it has news: that main just
-// caught up, or is behind. Its marks open the same cards a folder row's do, where what to run is.
+// The row over a tree that starts inside a repository, there while the repository asks a look:
+// the branch, its name and the dot, drawn as the tree's rows are. A press opens its card.
 export const SyncLine = ({
   repo,
   open,
+  dot,
+  ring,
+  onRang,
   onOpen,
 }: {
   repo: RepoSync | undefined
-  open: SyncCardKind | undefined
+  // Its card shows now.
+  open: boolean
+  // Its dot shows: a look the person hasn't taken.
+  dot: boolean
+  ring: boolean
+  onRang: () => void
   onOpen: (repo: RepoSync, kind: SyncCardKind, anchor: HTMLElement) => void
 }): React.JSX.Element | null => {
-  if (!repo || !hasNews(repo)) return null
-  const marks = marksOf(repo).filter(({ kind }) => kind !== "ahead")
-  const behind = repo.behind !== null
+  if (!repo || !asksLook(repo)) return null
+  const kind = cardKindOf(repo)
   return (
-    <div
-      className="files-sync-line"
-      data-state={behind ? "behind" : "new"}
-      data-open={open !== undefined}
-    >
-      <b className="files-sync-branch">{repo.branch}</b>
-      <span className="files-sync-said">{behind ? "is behind" : "just caught up"}</span>
-      <span className="files-sync-marks">
-        {marks.map((mark) => (
-          <Mark
-            key={mark.kind}
-            mark={mark}
-            path={repo.path}
-            open={open === mark.kind}
-            inTree={false}
-            onOpen={(kind, anchor) => onOpen(repo, kind, anchor)}
-          />
-        ))}
-      </span>
+    <div className="item files-row files-sync-line" data-pointed={open || undefined}>
+      <button
+        type="button"
+        className="files-row-select"
+        data-sync-mark={repo.path}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`${repo.branch}, ${repo.name}, ${lookWords(repo)}`}
+        onClick={(event) => kind !== undefined && onOpen(repo, kind, event.currentTarget)}
+      >
+        <Tooltip content={lookWords(repo)}>
+          <span className="files-icon" data-repo="true" aria-hidden="true">
+            <GitBranch size={14} strokeWidth={1.5} />
+            {dot && <SyncDot ring={ring} onRang={onRang} />}
+          </span>
+        </Tooltip>
+        <b className="files-sync-branch">{repo.branch}</b>
+        <span className="files-name files-sync-name">{repo.name}</span>
+      </button>
     </div>
   )
 }
@@ -222,26 +202,32 @@ const MergeLine = ({
 const MergeLog = ({
   repo,
   merges,
+  noun = "merge",
+  from = 0,
 }: {
   repo: RepoSync
   merges: readonly Merge[]
+  // What it lists, in words: merges, or a push's commits.
+  noun?: "merge" | "commit"
+  // Where its first line is in the card's log, for the lines' coming in.
+  from?: number
 }): React.JSX.Element => {
   const [all, setAll] = useState(false)
   const shown = all ? merges : merges.slice(0, listed)
   return (
     <>
       {shown.map((merge, at) => (
-        <MergeLine key={merge.commit} repo={repo} merge={merge} at={at} />
+        <MergeLine key={merge.commit} repo={repo} merge={merge} at={from + at} />
       ))}
       {!all && merges.length > listed && (
-        <Line at={listed} className="files-more">
+        <Line at={from + listed} className="files-more">
           <button
             type="button"
             className="files-more-button"
             aria-expanded={false}
             onClick={() => setAll(true)}
           >
-            # {merges.length - listed} more {merges.length - listed === 1 ? "merge" : "merges"}
+            # {merges.length - listed} more {merges.length - listed === 1 ? noun : `${noun}s`}
           </button>
         </Line>
       )}
@@ -284,6 +270,7 @@ const CommandLine = ({
   primary = false,
   running = false,
   buttons = true,
+  gap = false,
 }: {
   at: number
   command: string
@@ -294,6 +281,8 @@ const CommandLine = ({
   primary?: boolean
   running?: boolean
   buttons?: boolean
+  // It starts a group of its own, a gap above it.
+  gap?: boolean
 }): React.JSX.Element => {
   const [copied, setCopied] = useState(false)
   const line = useRef<HTMLDivElement>(null)
@@ -303,7 +292,14 @@ const CommandLine = ({
     return () => clearTimeout(timer)
   }, [copied])
   return (
-    <Line at={at} className="files-command" data-prompt="true" tabIndex={-1} ref={line}>
+    <Line
+      at={at}
+      className="files-command"
+      data-prompt="true"
+      data-gap={gap || undefined}
+      tabIndex={-1}
+      ref={line}
+    >
       {lead ?? <span className="files-p">$</span>}
       <span className="files-t">{command}</span>
       <span className="files-end">
@@ -346,8 +342,8 @@ const CommandLine = ({
   )
 }
 
-// How a card's tag reads: caught up, waiting, or refused.
-type Tone = "success" | "warning" | "danger"
+// How a card's tag reads: caught up, waiting, refused, or to push.
+type Tone = "success" | "warning" | "danger" | "ink"
 
 // The card: the sheet's head (a tag with how main stands, the repository, where main stands
 // against its origin, and close), a log on the terminal's own ground and a muted foot. `said` is
@@ -457,53 +453,90 @@ const dependencyLines = ({
       # {file} changed
     </Line>
   )
-  if (progress === undefined || progress.phase === "failed")
-    return (
-      <>
-        {comment}
-        <CommandLine
-          at={at + 1}
-          command={command}
-          onRun={onRun}
-          {...(progress !== undefined && {
-            lead: <Glyph phase="done" failed label="Failed" />,
-            end: <span className="files-dim">{progress.ms ? elapsedOf(progress.ms) : ""}</span>,
-          })}
-        />
-      </>
-    )
-  const finished = progress.phase === "finished"
   return (
     <>
       {comment}
-      <CommandLine
-        at={at + 1}
-        command={command}
-        buttons={false}
-        onRun={onRun}
-        lead={
-          finished ? (
-            <Glyph phase="unheard" label="Finished" />
-          ) : (
-            <Glyph phase="running" label="Running" />
-          )
-        }
-        end={
-          <span className="files-dim">
-            {finished
-              ? progress.ms !== undefined
-                ? `finished · ${elapsedOf(progress.ms)}`
-                : "finished"
-              : "in a terminal"}
-          </span>
-        }
-      />
+      <TerminalCommand at={at + 1} command={command} progress={progress} onRun={onRun} />
     </>
   )
 }
 
-// What a screen reader is told of a dependency run.
-const dependencySaid = (
+// A command Run opens a terminal for: Copy and Run on it until it runs, then how its terminal
+// stands (running, finished, failed), and Copy and Run again once it failed.
+const TerminalCommand = ({
+  at,
+  command,
+  progress,
+  onRun,
+  gap = false,
+  again = false,
+  primary = false,
+}: {
+  at: number
+  command: string
+  progress: TerminalProgress | undefined
+  onRun: () => void
+  gap?: boolean
+  // Its Run is the card's first thing to do.
+  primary?: boolean
+  // Copy and Run stay once it finished too: a terminal can't tell whether the command worked, and
+  // what it was run for may still stand (a push git refused).
+  again?: boolean
+}): React.JSX.Element => {
+  if (progress === undefined || progress.phase === "failed")
+    return (
+      <CommandLine
+        at={at}
+        command={command}
+        onRun={onRun}
+        gap={gap}
+        primary={primary}
+        {...(progress !== undefined && {
+          lead: <Glyph phase="done" failed label="Failed" />,
+          end: <span className="files-dim">{progress.ms ? elapsedOf(progress.ms) : ""}</span>,
+        })}
+      />
+    )
+  const finished = progress.phase === "finished"
+  return (
+    <CommandLine
+      at={at}
+      command={command}
+      buttons={finished && again}
+      onRun={onRun}
+      gap={gap}
+      primary={primary}
+      lead={
+        finished ? (
+          <Glyph phase="unheard" label="Finished" />
+        ) : (
+          <Glyph phase="running" label="Running" />
+        )
+      }
+      end={
+        <span className="files-dim">
+          {finished
+            ? progress.ms !== undefined
+              ? `finished · ${elapsedOf(progress.ms)}`
+              : "finished"
+            : "in a terminal"}
+        </span>
+      }
+    />
+  )
+}
+
+// How the terminal a card's command was run in stands, followed while the card shows.
+const useProgress = (
+  run: DependencyRun | undefined,
+  follow: SyncTerminals["follow"] | undefined,
+): TerminalProgress | undefined => {
+  const followed = useMemo(() => (run ? follow?.(run.id, run.startedAt) : undefined), [follow, run])
+  return useSyncExternalStore(followed?.subscribe ?? ignore, followed?.get ?? nothingFollowed)
+}
+
+// What a screen reader is told of a command run in a terminal.
+const terminalSaid = (
   command: string,
   progress: TerminalProgress | undefined,
 ): string | undefined =>
@@ -535,14 +568,7 @@ const LandingCard = ({
   onClose: () => void
 }): React.JSX.Element => {
   const [now] = useState(Date.now)
-  const followed = useMemo(
-    () => (dependency ? follow?.(dependency.id, dependency.startedAt) : undefined),
-    [follow, dependency],
-  )
-  const progress = useSyncExternalStore(
-    followed?.subscribe ?? ignore,
-    followed?.get ?? nothingFollowed,
-  )
+  const progress = useProgress(dependency, follow)
   const underway = progress?.phase === "running"
   const folder =
     landing.dependencies?.dir === undefined ? "." : dirOf(landing.dependencies.file, repo)
@@ -553,9 +579,7 @@ const LandingCard = ({
       tag="Caught up"
       route={`${repo.branch} ‹ origin`}
       onClose={onClose}
-      said={
-        landing.dependencies ? dependencySaid(landing.dependencies.command, progress) : undefined
-      }
+      said={landing.dependencies ? terminalSaid(landing.dependencies.command, progress) : undefined}
       foot={
         <>
           <span>
@@ -609,11 +633,14 @@ const BehindCard = ({
   run,
   onUpdate,
   onClose,
+  then,
 }: {
   repo: RepoSync
   run: UpdateRun | undefined
   onUpdate: () => void
   onClose: () => void
+  // A step after the card's own: a catch-up's install.
+  then?: React.ReactNode
 }): React.JSX.Element | null => {
   const { behind } = repo
   if (!behind) return null
@@ -686,6 +713,7 @@ const BehindCard = ({
             : "main stays as it is"}
         </Line>
       )}
+      {then}
     </Readout>
   )
 }
@@ -696,10 +724,13 @@ const MovedCard = ({
   repo,
   command,
   onClose,
+  then,
 }: {
   repo: RepoSync
   command: string
   onClose: () => void
+  // A step after the card's own: a catch-up's install.
+  then?: React.ReactNode
 }): React.JSX.Element => {
   const merges = repo.behind?.merges ?? []
   const line = useRef<HTMLDivElement>(null)
@@ -724,8 +755,157 @@ const MovedCard = ({
         <Glyph phase="done" label="Moved" />
         <span className="files-t">{command}</span>
       </Line>
+      {then}
     </Readout>
   )
+}
+
+// What main has that origin lacks: its commits, newest first, and the push that sends them, which
+// Run runs in a terminal of its own, where git can ask for a sign-in and the repository's hooks run
+// as they do for the person. Where origin moved too a push would be refused, so the card first
+// offers what puts main's commits on top of origin's (on main), in a terminal too, as it can stop
+// on a conflict. It holds the snapshot it was opened on; once the push's terminal finishes, the
+// repositories are read again (the panel does, whether or not the card shows), and the mark goes
+// where origin has the commits; where it doesn't, Run is still there.
+const AheadCard = ({
+  repo,
+  push,
+  pull,
+  follow,
+  onPush,
+  onPull,
+  onShowTerminal,
+  onClose,
+  then,
+}: {
+  repo: RepoSync
+  push: DependencyRun | undefined
+  pull: DependencyRun | undefined
+  follow: SyncTerminals["follow"] | undefined
+  onPush: () => void
+  onPull: () => void
+  onShowTerminal: (id: string) => void
+  onClose: () => void
+  // A step after the card's own: a catch-up's install.
+  then?: React.ReactNode
+}): React.JSX.Element | null => {
+  const pushed = useProgress(push, follow)
+  const pulled = useProgress(pull, follow)
+  const { outgoing, behind } = repo
+  if (!outgoing) return null
+  // The step run last is the one the foot speaks of.
+  const latest =
+    pull && (!push || pull.startedAt > push.startedAt)
+      ? { run: pull, progress: pulled, command: outgoing.pull ?? "" }
+      : push
+        ? { run: push, progress: pushed, command: outgoing.command }
+        : undefined
+  const progress = latest?.progress
+  const foot =
+    progress === undefined
+      ? "Runs in its own terminal, where git can ask you to sign in"
+      : progress.phase === "running"
+        ? `Runs in its own terminal, in ${placeOf(repo, ".")}`
+        : progress.phase === "failed"
+          ? "It failed: its terminal says why"
+          : "Its terminal says how it went"
+  // Where origin moved too: its merges, the step that puts main's commits on top of them, then the
+  // commits and their push. Otherwise the commits and their push alone.
+  const merges = behind ? Math.min(behind.merges.length, listed + 1) : 0
+  const step = behind ? merges + 2 : 0
+  const from = behind ? step + 1 : 0
+  const at = from + Math.min(outgoing.commits.length, listed + 1)
+  const more = outgoing.count - outgoing.commits.length
+  return (
+    <Readout
+      repo={repo}
+      tone={behind ? "warning" : "ink"}
+      tag={behind ? "Behind" : "Ahead"}
+      route={
+        behind
+          ? `${repo.branch} · ${behind.count} behind, ${repo.ahead} ahead`
+          : `${repo.branch} · ${repo.ahead} ahead of origin`
+      }
+      said={latest ? terminalSaid(latest.command, latest.progress) : undefined}
+      onClose={onClose}
+      foot={
+        <>
+          <span>{foot}</span>
+          {latest && (
+            <button
+              type="button"
+              className="files-show"
+              onClick={() => onShowTerminal(latest.run.id)}
+            >
+              Show it
+            </button>
+          )}
+        </>
+      }
+    >
+      {behind && (
+        <>
+          <MergeLog repo={repo} merges={behind.merges} />
+          {outgoing.pull === undefined ? (
+            <Line at={merges} className="files-comment" data-gap="true">
+              # origin moved too: on {repo.branch}, git pull --rebase puts these first
+            </Line>
+          ) : (
+            <>
+              <Line at={merges} className="files-comment" data-gap="true">
+                # origin moved too: these go first
+              </Line>
+              <TerminalCommand
+                at={merges + 1}
+                command={outgoing.pull}
+                progress={pulled}
+                onRun={onPull}
+                primary
+                again
+              />
+            </>
+          )}
+          <Line at={step} className="files-comment" data-gap="true">
+            # then {plural(outgoing.count, "commit")} to push
+          </Line>
+        </>
+      )}
+      <MergeLog repo={repo} merges={outgoing.commits} noun="commit" from={from} />
+      {more > 0 && (
+        <Line at={at} className="files-comment">
+          # … {plural(more, "more commit")}
+        </Line>
+      )}
+      <TerminalCommand
+        at={at + 1}
+        command={outgoing.command}
+        progress={pushed}
+        onRun={onPush}
+        gap={!behind}
+        again
+      />
+      {then}
+    </Readout>
+  )
+}
+
+// The install a catch-up's changed lockfile asks for, as a step at the end of a card that is about
+// something else first (main behind, or commits to push): one card for each repository.
+const InstallStep = ({
+  repo,
+  dependency,
+  follow,
+  onRun,
+}: {
+  repo: RepoSync
+  dependency: DependencyRun | undefined
+  follow: SyncTerminals["follow"] | undefined
+  onRun: () => void
+}): React.JSX.Element | null => {
+  const progress = useProgress(dependency, follow)
+  const { landing } = repo
+  if (!landing?.dependencies) return null
+  return dependencyLines({ repo, landing, at: listed * 3, progress, onRun })
 }
 
 // What a card holds. A landing's is the snapshot it was opened on; a behind card follows the
@@ -739,6 +919,10 @@ export const SyncCard = ({
   dependency,
   follow,
   onRunDependency,
+  push,
+  onPush,
+  pull,
+  onPull,
   onShowTerminal,
   onClose,
 }: {
@@ -747,9 +931,14 @@ export const SyncCard = ({
   run: RepoRun | undefined
   onUpdate: () => void
   dependency: DependencyRun | undefined
-  // Follows the terminal the dependency command runs in.
+  // Follows the terminal a command runs in: the dependency command's, the push's.
   follow: SyncTerminals["follow"] | undefined
   onRunDependency: () => void
+  // The terminals the push and the pull before it were run in, and their Runs.
+  push: DependencyRun | undefined
+  onPush: () => void
+  pull: DependencyRun | undefined
+  onPull: () => void
   onShowTerminal: (id: string) => void
   // Its close button, and Escape inside it.
   onClose: () => void
@@ -766,16 +955,38 @@ export const SyncCard = ({
         onClose={onClose}
       />
     ) : null
+  // A catch-up's install where the card is about something else first.
+  const then = repo.landing?.dependencies ? (
+    <InstallStep repo={repo} dependency={dependency} follow={follow} onRun={onRunDependency} />
+  ) : undefined
+  if (kind === "ahead")
+    return (
+      <AheadCard
+        repo={repo}
+        push={push}
+        pull={pull}
+        follow={follow}
+        onPush={onPush}
+        onPull={onPull}
+        onShowTerminal={onShowTerminal}
+        onClose={onClose}
+        then={then}
+      />
+    )
   return run?.run.state === "ok" && repo.behind ? (
-    <MovedCard repo={repo} command={run.command} onClose={onClose} />
+    <MovedCard repo={repo} command={run.command} onClose={onClose} then={then} />
   ) : (
-    <BehindCard repo={repo} run={run?.run} onUpdate={onUpdate} onClose={onClose} />
+    <BehindCard repo={repo} run={run?.run} onUpdate={onUpdate} onClose={onClose} then={then} />
   )
 }
 
 // The card's name, for assistive technology.
 export const cardLabel = (kind: SyncCardKind, repo: RepoSync): string =>
-  kind === "new" ? `${repo.name} caught up with origin` : `${repo.name} is behind origin`
+  kind === "new"
+    ? `${repo.name} caught up with origin`
+    : kind === "ahead"
+      ? `${repo.name} is ahead of origin`
+      : `${repo.name} is behind origin`
 
 // Keeps `agoOf` and `newCount` where the card's words are, for the notices that say the same.
 export { agoOf, newCount }

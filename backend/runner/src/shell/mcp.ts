@@ -646,8 +646,18 @@ const agentsMean =
   'X", "open a claude" or "get a codex on it", is one in its own Novadeck terminal, started ' +
   "with open_agent, and so are the other agents the user leaves you free to spawn to take " +
   'on parts of their task, as in "you can spawn other agents if you need to", unless they ' +
-  "ask for a subagent or say that is what they mean; a team, or a swarm, is a lead and the " +
-  "agents in the Novadeck terminals it leads. "
+  "ask for a subagent or say that is what they mean; "
+
+// What a team is, as the user set the mode (`AgentMode`): a lead and the agents it leads. In a
+// swarm, the mode is how all the agents here work, and a team is one shape they may take for a
+// while: none, one or several, as the work needs.
+const teamMeans: { readonly [mode in AgentMode]: string } = {
+  herd: "a team is a lead and the agents in the Novadeck terminals it leads. ",
+  solo: "a team is a lead and the agents in the Novadeck terminals it leads. ",
+  swarm:
+    "a team is a lead and the agents in the Novadeck terminals it leads, one shape a swarm " +
+    "may take where the work needs it: a swarm may have no team, one or several. ",
+}
 
 // Who picks the agents for an agent's own task, as the user set it (`AgentMode`). In Herd and
 // Solo they are its own pick, as its harness has it pick them. In a swarm, a part that can go
@@ -667,7 +677,7 @@ const ownAgents: { readonly [mode in AgentMode]: string } = {
     "In a swarm, a part of your task that can go on beside you, such as work that outlasts " +
     "your turn, needs its own worktree, or holds something others use (a server, a port, a " +
     "full build), or that the user may want to watch or talk to, goes to an agent in its own " +
-    "Novadeck terminal that you open with open_agent and lead. A subagent within your turn " +
+    "Novadeck terminal that you open with open_agent. A subagent within your turn " +
     "stays yours to pick as you normally would for what serves your own work and context, " +
     "such as a search, a read-through or a check whose answer you need before you go on, and " +
     "where the user or a skill asks for one; a team is always a Novadeck one, and subagents " +
@@ -677,9 +687,9 @@ const ownAgents: { readonly [mode in AgentMode]: string } = {
 // Both, as the user set the mode. Carried by the server's instructions for Claude Code and by
 // open_agent's and team's descriptions for every harness.
 const agentsHere: { readonly [mode in AgentMode]: string } = {
-  herd: agentsMean + ownAgents.herd,
-  solo: agentsMean + ownAgents.solo,
-  swarm: agentsMean + ownAgents.swarm,
+  herd: agentsMean + teamMeans.herd + ownAgents.herd,
+  solo: agentsMean + teamMeans.solo + ownAgents.solo,
+  swarm: agentsMean + teamMeans.swarm + ownAgents.swarm,
 }
 
 const openAgent: Tool<Opened> = {
@@ -1188,12 +1198,16 @@ const together: { readonly [mode in AgentMode]: string } = {
     "settle it with them directly, and when one of them has done or knows something you need, " +
     "ask it." +
     meets.herd +
-    " When a task has parts that can run side by side, open agents for them, or hand " +
-    "them to agents already here, and lead them. Teams are how a swarm gets the user's work " +
-    "done: when your task sits inside the work of a team already here, join that team, as " +
-    "that is how your task gets done there; when your part in a team is done and its lead has " +
-    "nothing more for you, leave it; when another member is better placed to lead the rest of " +
-    "a team's work, hand it the lead; and close agents whose work is done. What you settle " +
+    " How you organise is yours to shape, and it changes as the work does. When a task has " +
+    "parts that can run side by side, open agents for them, or hand them to agents already " +
+    "here. Leading is for when you direct an agent and want its reports back: an agent you " +
+    "open with a brief is yours to lead, and release lets it work on as a peer. A team suits " +
+    "work that needs one: join one when your task sits inside its work, as its lead then " +
+    "directs you and hears from you; leave it once your part is done and its lead has nothing " +
+    "more for you; and hand the lead to a member better placed to lead the rest. Every open " +
+    "terminal holds some of the machine and of the user's view, so close agents you opened " +
+    "once their work is done, and your own terminal once an agent opened it and nothing waits " +
+    "on you any more; the terminals the user opened stay theirs to close. What you settle " +
     "between you needs no one's approval. What matters most to the user goes first, not " +
     "whoever got there first. Change only your own things and those of agents you lead; " +
     "approvals of actions stay the user's.",
@@ -1201,11 +1215,13 @@ const together: { readonly [mode in AgentMode]: string } = {
 
 // What an agent in a swarm does once its own task is finished: it looks once for the user's
 // work under way that it could help with, rather than stop, and never starts work of its own.
+// Where none fits, an agent another agent opened ends itself, as nothing then waits on it.
 const onward =
   " When the task you were given is finished, report it with done, then look once at agents " +
-  "for work the user started that is still under way and that you could help with: join its " +
-  "team and tell its lead what you can take on, and its lead's messages bring you work. If " +
-  "none fits, stop there. Never start work nobody asked for."
+  "for work the user started that is still under way and that you could help with: tell the " +
+  "agent doing it, or its team's lead, what you can take on, and join its team where it has " +
+  "one. If none fits, stop there, and close your own terminal if an agent opened it and " +
+  "nothing waits on you. Never start work nobody asked for."
 
 // What keeps a swarm on the user's work: helping other agents never outranks it, and drift is
 // the user's to hear.
@@ -1450,7 +1466,7 @@ const planning =
   "side by side with yours, each in files of its own, with a way to tell it is done, and big " +
   "enough to be worth a brief, such as a client beside a server, or art, sound and tests " +
   "beside the game. Open an agent in its own Novadeck terminal for each such part, with a " +
-  "complete brief, and lead it, keeping a part for yourself. If no part is, carry on alone."
+  "complete brief, keeping a part for yourself. If no part is, carry on alone."
 
 const describe: Tool<{
   readonly worktree?: { readonly branch: string; readonly title: string }
@@ -1729,7 +1745,7 @@ const tell: Tool<{ readonly id: string }> = {
 
 const done: Tool<{
   readonly id: string
-  /** In a swarm, a member with a lead: its work done, it ends itself. */
+  /** In a swarm, an agent another agent opened: its work done, it may end itself. */
   readonly ends?: true
 }> = {
   name: "done",
@@ -1753,7 +1769,7 @@ const done: Tool<{
   said: (answer) =>
     `Report ${answer.id} is in the user's Inbox, as an extra copy: your reply still reports in full, and doesn't mention the Inbox.` +
     (answer.ends
-      ? " Once your lead has your report (send it now if you haven't), close your own terminal with close_terminal: in a swarm, an agent whose work is done ends itself. Before that, give a worktree whose work isn't merged to your lead with give_worktree, and keep your terminal only while it holds something others still use, such as a server they need."
+      ? " An agent opened this terminal, so it is yours to close once nothing waits on you: once whoever needs your report has it, no more work is coming for you, and nothing you hold is still in use, such as a server others need or a worktree whose work isn't merged (give that to whoever carries it on with give_worktree), close it with close_terminal. Every open terminal holds some of the machine and of the user's view."
       : ""),
   failed: "Novadeck couldn't save the report.",
 }

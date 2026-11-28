@@ -33,8 +33,10 @@ import {
 // tasks as the brief quotes them with their role, branch and part written in, and shows its page.
 // Each teammate opens a worktree, tells the teammates opened before it what its part exports,
 // asks the person one thing and goes on working without waiting, writes its files, shows them,
-// tells the lead its first version is in, and, once the person has answered, makes one more
-// change and tells the lead it is polished. Once the person keeps the project, the runner commits
+// tells the lead its first version is in and ends its turn. Once all three first versions are in
+// the lead asks the person where the game goes next (three directions, or their own words) and,
+// with the answer, sends each teammate its part; a teammate that has that line and its own
+// answer makes one more change and tells the lead it is polished. Once the person keeps the project, the runner commits
 // their work on main. The fake model plays all four, each by the brief it was given: what a step
 // says (a title, a branch, the words to send) is read out of the brief's text, so a brief that
 // changes in a way the story can't follow breaks the test. It has no tool call for writing a file
@@ -106,7 +108,7 @@ export type Opening = {
 /** The one `open_agent` call the brief asks of its lead, three times over, read from its text. */
 export const opening = (brief: string): Opening => {
   const found =
-    /Call `open_agent` three times, with agent "(\w+)", model "([^"]+)"(?:, effort "(\w+)")?, one per part, and as\s+`message` this text[^\n]*\n\n((?:> ?.*\n?)+)/.exec(
+    /Call `open_agent` three times, with agent "(\w+)", model "([^"]+)"(?:, effort "(\w+)")?(?: and no `cwd`)?, one per part, and as\s+`message` this text[^\n]*\n\n((?:> ?.*\n?)+)/.exec(
       brief,
     )
   if (!found) throw new Error("The lead's brief has no open_agent call for its three parts")
@@ -216,6 +218,17 @@ export const questions: Readonly<Record<Mate, { subject: string; labels: readonl
   world: { subject: "What should the hero look like?", labels: ["Robot", "Penguin"] },
   feel: { subject: "What should the game sound like?", labels: ["Chiptune", "Calm"] },
 }
+
+/** The three directions the fake lead offers the person once the first versions are in. */
+export const directions = [
+  { label: "A boss", summary: "One big enemy guards the finish." },
+  { label: "Power-ups", summary: "Pick-ups that change how you play." },
+  { label: "A rival", summary: "A rival runs the same course." },
+] as const
+
+/** The one line the fake lead sends a teammate with its part of the direction the person chose. */
+export const partOf = (part: Part, direction: string): string =>
+  `${part.role}: build "${direction}" into your part.`
 
 /** What each fake teammate says to the lead as its work comes along, as its task words it. */
 export const firstVersion = (part: Part): string => `${part.role}: first version in`
@@ -503,13 +516,39 @@ export const storyRules = (run: E2E, directory: string): { rules: Rule[] } & Lea
   }
   // The game as the lead read it in the person's answer.
   const gameName = (): string => pick ?? "the game"
-  // Whether the lead has opened its team.
+  // Whether the lead has opened its team, and where it is in asking where the game goes next.
   let hired = false
+  let steerAsked = false
+  let steered = false
+  // The lead's one line to each teammate, its part of the direction the person chose.
+  const handingOut =
+    (direction: string): Step =>
+    (from) => {
+      const leader = run.deck.store
+        .terminals()
+        .find((each) => run.deck.store.terminals().some((other) => other.ledBy === each.id))
+      const found = named(from, "send")
+      if (!found) throw new Error("The model was never offered send")
+      const mates = handles(leader ? `@${leader.handle}` : undefined)
+      return {
+        calls: parts.map((part, index) => ({
+          name: found,
+          input: { to: mates[index] ?? "", text: partOf(part, direction) },
+        })),
+      }
+    }
+
+  // The person's answer to each teammate's own question, and the teammates the lead has sent
+  // their part of the direction.
+  const answers: Partial<Record<Mate, string>> = {}
+  const lined = new Set<Mate>()
+  const polishing = new Set<Mate>()
 
   // A teammate's rule: briefed, it describes itself, opens its worktree, tells the teammates
   // opened before it what its part exports, asks the person its one question and goes on
   // without waiting, writes its files, shows them and tells the lead its first version is in;
-  // the person's answer wakes it for one more change, and its word that it is polished.
+  // once it has the person's answer and the lead's line with its part of the direction, it makes
+  // one more change, and says it is polished.
   const teammate = (
     part: Part,
     write: (where: string, pick: string, next?: string) => void,
@@ -544,10 +583,22 @@ export const storyRules = (run: E2E, directory: string): { rules: Rule[] } & Lea
         )
       } else if (fresh(one)) {
         const words = heard(one, mine)
-        if (words) {
+        if (words) answers[mate] = words
+        if (
+          deliveries(one).some(
+            (each) =>
+              each.from !== "you" &&
+              each.from !== "novadeck" &&
+              each.text.startsWith(`${part.role}: build "`),
+          )
+        )
+          lined.add(mate)
+        const next = answers[mate]
+        if (next !== undefined && lined.has(mate) && !polishing.has(mate)) {
+          polishing.add(mate)
           news = true
           mine.queue.push(
-            writing(words),
+            writing(next),
             show(task, where),
             reporting(leader, polished(part)),
             ends(`${part.role}: polished.`),
@@ -602,7 +653,38 @@ export const storyRules = (run: E2E, directory: string): { rules: Rule[] } & Lea
           lead.seen.add(id)
           news = true
           const brief = script!
-          if (message.from === "you" && pick === undefined) {
+          if (
+            hired &&
+            !steerAsked &&
+            message.text.endsWith(": first version in") &&
+            parts.every((part) =>
+              [...lead.seen].some((each) => each.endsWith(`|${firstVersion(part)}`)),
+            ) &&
+            /Where should it go next\?/.test(brief)
+          ) {
+            steerAsked = true
+            lead.queue.push(
+              using("ask", () => {
+                const [subject, body] = read(
+                  brief,
+                  /Once all three first versions are in: call `ask` with subject "([^"]+)", body "([^"]+)" and shape/,
+                  "the second ask",
+                ) as [string, string]
+                return {
+                  subject,
+                  body,
+                  shape: {
+                    type: "options",
+                    options: directions.map(({ label, summary }) => ({ label, summary })),
+                  },
+                }
+              }),
+              ends("Pick where it goes, and the team builds it."),
+            )
+          } else if (message.from === "you" && steerAsked && !steered) {
+            steered = true
+            lead.queue.push(handingOut(answerIn(message.text)), ends("Each has its part."))
+          } else if (message.from === "you" && pick === undefined) {
             pick = answerIn(message.text)
             // Where the dev server can run, the lead asks for it and opens its team only once
             // the person has answered that; else it opens the team at once.
@@ -964,11 +1046,44 @@ const play = async (
   expect(among(feel, core)).toBe(true)
   expect(among(feel, world)).toBe(true)
 
-  // 5. The person answers each one's question; each hears it, makes one more change and tells the
-  // lead it is polished.
+  // 5. With every first version in, the lead asks the person where the game goes next, in its own
+  // question of three directions; the person answers each teammate's own question first, and
+  // nobody polishes before the lead has sent its part of the direction.
+  const steer = await askOf(run, lead)
+  expect(steer.content).toMatchObject({
+    kind: "ask",
+    ask: {
+      subject: "Where should it go next?",
+      shape: {
+        type: "options",
+        options: directions.map(({ label }) => expect.objectContaining({ label })),
+      },
+    },
+  })
   for (const mate of mates)
     // eslint-disable-next-line no-await-in-loop -- Each answer is heard before the next.
     await answerFirst(run, mate)
+  await new Promise((resolve) => setTimeout(resolve, 2_000))
+  for (const [index, part] of parts.entries())
+    expect(reported(lead, mates[index]!, polished(part)), `${part.role} polished too early`).toBe(
+      false,
+    )
+  // The person picks a direction; the lead sends each teammate its part, and each then makes one
+  // more change and tells the lead it is polished.
+  const direction = directions[1].label
+  run.deck.terminals.answerAsk(steer.id, { type: "reply", option: 1, text: "" })
+  for (const [index, part] of parts.entries())
+    // eslint-disable-next-line no-await-in-loop -- Each is waited for in turn.
+    await poll(
+      () =>
+        messages(mates[index]!).some(
+          (each) => each.from === lead.handle && each.text === partOf(part, direction),
+        )
+          ? true
+          : undefined,
+      `the lead to send ${part.role} its part of "${direction}"`,
+      90_000,
+    )
   for (const [index, part] of parts.entries())
     // eslint-disable-next-line no-await-in-loop -- Each report is waited for in turn.
     await poll(

@@ -562,7 +562,9 @@ describe("the brief's facts", () => {
     const home = await scratchHome(resources)
     const { tour, brief } = tourIn(home)
     await tour.prepare()
-    expect(opened(brief())?.with).toBe('agent "pi", model "nova/gpt-6-luna", effort "medium"')
+    expect(opened(brief())?.with).toBe(
+      'agent "pi", model "nova/gpt-6-luna", effort "medium" and no `cwd`',
+    )
   })
 
   it("pitches games on the run's sparks, three different ones each time", () => {
@@ -670,10 +672,18 @@ describe("the teammates' task", () => {
 
   it("has teammates talk to each other, ask the person once, and look at the page", () => {
     expect(task).toContain("`send` each teammate your part touches one line")
-    expect(task).toContain("`ask` the person one question about your part")
+    expect(task).toContain("`ask` the person one question that decides what your part becomes")
+    expect(task).toContain("never its setting or story again, a colour, a number or")
     expect(task).toContain("Don't wait")
     expect(task).toContain('`look` with page {"url": "http://127.0.0.1:5180/"}')
     expect(mateTask("@fox", undefined)).not.toContain("`look` with page")
+  })
+
+  it("waits for the person's direction where there is a page, and polishes alone where there's none", () => {
+    expect(task).toContain("picks where the game goes next")
+    const alone = mateTask("@fox", undefined)
+    expect(alone).not.toContain("picks where the game goes next")
+    expect(alone).toContain('`send` @fox "[[role]]: polished"')
   })
 
   it("builds on the seed's kit", () => {
@@ -855,6 +865,19 @@ describe("the brief's wording", () => {
     expect(text).toContain('subject "Which game shall we build?"')
     expect(text).toContain('shape {"type":"options","options":[...]}')
   })
+
+  it("has the lead ask where the game goes next once every first version is in, where there's a page", () => {
+    const mate = { agent: "pi", model: "m" } as const
+    const serving = tourBrief({
+      lead: "@fox",
+      mate,
+      serving: { command: "node dev.mjs", url: "http://127.0.0.1:5180/" },
+    })
+    expect(serving).toContain('subject "Where should it go next?"')
+    expect(serving).toContain("its part of that direction")
+    const unserved = tourBrief({ lead: "@fox", mate, serving: null })
+    expect(unserved).not.toContain("Where should it go next?")
+  })
 })
 
 describe("what the folder's own instructions say", () => {
@@ -915,6 +938,16 @@ describe("what an agent's open_agent is subject to in the tour", () => {
     expect(policy.refuseAgent?.("opencode", tourFolder(home))).toBeDefined()
     expect(policy.refuseAgent?.("pi", tourFolder(home))).toBeUndefined()
     expect(policy.refuseAgent?.("claude", "/h/code")).toBeUndefined()
+  })
+
+  it("refuses a teammate outside the tour's folder, as in a worktree of the lead's own", async ({
+    resources,
+  }) => {
+    const { tour, brief } = await readied(resources)
+    brief()
+    expect(tour.openPolicy("lead").refuseAgent?.("pi", "/h/worktrees/plan/tour")).toBe(
+      "Open your teammates in the tour's folder, where you started: leave out cwd.",
+    )
   })
 
   it("pins a teammate on the run's model and effort whatever the lead names, in the tour's folder only", async ({

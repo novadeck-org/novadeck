@@ -129,6 +129,22 @@ export const repoSync = z.strictObject({
     })
     .nullable(),
   ahead: z.number().int().min(0),
+  // Where main is ahead of origin: its commits origin lacks, newest first (up to 10), and the
+  // command that pushes them (`git push origin main`), which the person runs in a terminal. Null
+  // too where the branch's name has what a shell would read as more than a name. Absent from a
+  // runner before revision 27.
+  outgoing: z
+    .strictObject({
+      commits: z.array(syncMerge).max(10),
+      // How many there are, counted as they are listed (first parents: a merge holds its own).
+      count: z.number().int().min(0),
+      command: z.string().max(300),
+      // Where origin moved too and the checkout is on main: the command that puts main's commits on
+      // top of origin's first (`git pull --rebase origin main`), which the person runs before the push.
+      pull: z.string().max(300).optional(),
+    })
+    .nullable()
+    .optional(),
   landing: syncLanding.nullable(),
   moved: z.number().int().min(0),
   head: z.string().max(128).nullable(),
