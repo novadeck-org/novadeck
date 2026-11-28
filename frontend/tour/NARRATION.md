@@ -47,9 +47,13 @@ the box (what to press, and where) stays text.
 - [x] `talk.cue`: `[suspicious] They're talking. Go listen.`
 - [x] `talk`: `[impressed] They're talking to each other. [smug] No meeting needed.` ★
 - [x] `mate-ask`: `[curious] One of them waits on you. [smug] The rest keep working.`
+- [x] `files.cue`: `[bored, bratty] Open your Files. I'll wait.` ★
+- [x] `files`: `[quietly impressed] See the files blink? That's an agent, writing.`
 - [x] `shape.cue`: `[casual] Its first model's done. Have a look.`
 - [x] `shape`: `[proud] A model, made from nothing. [bossy] Go on. Spin it.`
 - [x] `first`: `[proud] First versions are in. [smug] Watch your page change.`
+- [x] `diff.cue`: `[teasing] The code's in. Want to read it?`
+- [x] `diff`: `[smug] Every line it wrote. Nothing hidden.`
 - [x] `steer`: `[smug] It plays. [teasing] Now say what it becomes.`
 - [x] `polish`: `[proud] Your call's in. [smug] Watch it grow.`
 - [x] `finish`: `[casual] They're finishing it. [smug] Almost yours.`
@@ -81,10 +85,6 @@ The act wipes ("Act 2, Your call") aren't spoken.
 Recorded for beats the tour no longer plays, removed from `src/voice/` with the team redesign
 (git history keeps their files). Bring one back from there, under its key, if its beat returns.
 
-- `files.cue`: `[bored, bratty] Open your Files. I'll wait.` ★
-- `files`: `[quietly impressed] See the files blink? That's an agent, writing.`
-- `diff.cue`: `[teasing] The code's in. Want to read it?`
-- `diff`: `[smug] Every line it wrote. Nothing hidden.`
 - `run`, as it was: `[flat] It wants to run the game. [sighs] Fine. Say yes.`
 - `team.cue`, as it was: `[suspicious] New agents? Go find them.`
 - `team`, as it was: `[impressed] Look. It hired its own help. [offended] Without asking me?`

@@ -364,9 +364,11 @@ const reshape = (
       ? "team"
       : here === "page"
         ? "talk"
-        : here === "first" || here === "polish"
-          ? "finish"
-          : "play"
+        : here === "first"
+          ? "diff"
+          : here === "polish"
+            ? "finish"
+            : "play"
   return {
     run: {
       ...next,

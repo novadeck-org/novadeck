@@ -33,8 +33,9 @@ export type LeadState =
 // The parts the story casts by what they do, never by title: the lead, and among the teammates it
 // opens (any number, in the order they came up) the one to ring when the story waits on them
 // (`mate`: a quiet one that hasn't said it is polished), the first to write to another teammate
-// (`talker`) and the one with a model (`maker`: it showed one, or its work changes the models).
-export type TourRole = "lead" | "mate" | "talker" | "maker"
+// (`talker`), the one with a model (`maker`: it showed one, or its work changes the models) and
+// the first whose work has changed a file, whose changes the person can read (`writer`).
+export type TourRole = "lead" | "mate" | "talker" | "maker" | "writer"
 
 // The folder a teammate's models are written in, as the lead's plan names it.
 export const modelsFolder = "models/"
@@ -46,7 +47,7 @@ const firstVersionNote = /^[^:\n]{1,40}:\s*first version/i
 const polishedNote = /^[^:\n]{1,40}:\s*polished\b/i
 
 // The tabs a step looks at in a pane.
-export type PaneTab = "messages" | "page" | "model"
+export type PaneTab = "messages" | "page" | "model" | "changes"
 
 // What the tour waits on, read from the workspace, the agents' messages and the Inbox: the
 // signals its steps go by. Every one that says something happened stays true once it has, as the
@@ -73,6 +74,8 @@ export type TourSignals = {
     readonly working: boolean
     // Whether any has asked the person a question of its own, answered or not.
     readonly asked: boolean
+    // Whether any one's work has changed a file: they are writing, and the Files panel shows it.
+    readonly written: boolean
   }
   // Whether the lead's request to run a command in a new terminal waits for the person's yes.
   readonly approving: boolean
@@ -115,11 +118,13 @@ export type TourSignals = {
   // something, as its harness's own permission dialog, or a message held for them: an unsettled
   // Inbox entry of type Unblock, whichever harness raised it. Null while none does.
   readonly permission: { readonly terminalId: string } | null
-  // The items agents showed, by role: the id of the lead's page and the maker's model, each
-  // null until it is on that agent's bar.
+  // The items agents showed, by role: the id of the lead's page, the maker's model and the
+  // writer's changes, each null until it is on that agent's bar (the writer's once its work has
+  // changed a file, as it is cast).
   readonly shown: {
     readonly page: ItemId | null
     readonly model: ItemId | null
+    readonly changes: ItemId | null
   }
   // What each role's companion pane shows now: the tab at the top of its open pane, named by what
   // it is (Messages, or the item a step is about); null while the pane is shut or shows another.
@@ -156,7 +161,16 @@ export const noTeam: Pick<
   | "mates"
 > = {
   roles: {},
-  team: { count: 0, named: 0, ids: [], firstIn: 0, polished: 0, working: false, asked: false },
+  team: {
+    count: 0,
+    named: 0,
+    ids: [],
+    firstIn: 0,
+    polished: 0,
+    working: false,
+    asked: false,
+    written: false,
+  },
   approving: false,
   served: false,
   sheet: { asking: false, row: null, answered: false },
@@ -165,7 +179,7 @@ export const noTeam: Pick<
   teamScreen: null,
   teamLeft: null,
   permission: null,
-  shown: { page: null, model: null },
+  shown: { page: null, model: null, changes: null },
   open: {},
   mates: {},
 }
@@ -261,6 +275,13 @@ const changesIn = (
       work.files.some(({ path, status }) => status !== "deleted" && isIn(path, folder)),
   )
 
+// Whether the terminal's work has changed any file: one removed doesn't count.
+const writes = (works: readonly Work[] | undefined, terminalId: string): boolean =>
+  (works ?? []).some(
+    (work) =>
+      work.terminalId === terminalId && work.files.some(({ status }) => status !== "deleted"),
+  )
+
 // The item of `kind` on the terminal's bar, the newest shown first; null where none.
 const shownOn = (items: readonly Item[], terminalId: string | undefined, kind: ItemKind) =>
   terminalId === undefined
@@ -345,7 +366,8 @@ const openTab = (
     if (!bar?.open) continue
     const key = topOf(bar)
     if (key === messagesKey) return "messages"
-    for (const tab of ["page", "model"] as const) if (key !== null && key === shown[tab]) return tab
+    for (const tab of ["page", "model", "changes"] as const)
+      if (key !== null && key === shown[tab]) return tab
   }
   return null
 }
@@ -387,6 +409,10 @@ export const tourSignals = (
         ({ id }) =>
           shownOn(items, id, "model") !== null || changesIn(sources.works, id, modelsFolder),
       )?.id
+      // The writer is the first teammate whose work has changed a file. Not by a `changes` item:
+      // every teammate has one on its bar as soon as its worktree opens, long before it has
+      // written anything.
+      const writer = teammates.find(({ id }) => writes(sources.works, id))?.id
       const talker = talkerOf(sources.messages, mates) ?? undefined
       const lead = terminalId
       const leads = new Set([lead])
@@ -409,12 +435,14 @@ export const tourSignals = (
       const shown = {
         page: shownOn(items, lead, "page"),
         model: shownOn(items, maker, "model"),
+        changes: shownOn(items, writer, "changes"),
       }
       const roles = {
         lead,
         ...(mate && { mate }),
         ...(talker && { talker }),
         ...(maker && { maker }),
+        ...(writer && { writer }),
       }
       const stateOf = (id: string | undefined): LeadState | undefined =>
         id === undefined ? undefined : leadState(teammates.find((each) => each.id === id))
@@ -439,6 +467,7 @@ export const tourSignals = (
             return state.kind === "agent" && state.working
           }),
           asked: questionsOf(sources.inbox, mates).length > 0,
+          written: writer !== undefined,
         },
         approving: (sources.approvals ?? []).some(
           ({ from, action }) => action.type === "run" && from === lead,
@@ -465,6 +494,7 @@ export const tourSignals = (
             ["mate", mate],
             ["talker", talker],
             ["maker", maker],
+            ["writer", writer],
           ].flatMap(([role, id]) => (id === undefined ? [] : [[role, stateOf(id)]])),
         ),
       }

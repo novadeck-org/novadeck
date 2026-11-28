@@ -280,6 +280,32 @@ export const mateAskStep: TourStep = {
   nudges: "mate",
 }
 
+// Still act 3: the teammates write in their own worktrees, and the Files panel shows each blink.
+// Silent until one's work has changed a file. Until the person has the panel open (its rail
+// button marked), the box asks them to open it; the line about the blinks comes only with the
+// panel on screen, which is all the step asks, and holds a moment from then. Like the beats
+// around it it waits for the person, unless the team has polished meanwhile (the blinks are over)
+// or finished its first versions without writing a file.
+export const filesStep: TourStep = {
+  id: "files",
+  act: 3,
+  show: [],
+  ready: ({ team }) => team.written,
+  person: true,
+  holdMs: 5_000,
+  coach: {
+    click: ["files", "files-button"],
+    opened: true,
+    cue: { line: "Open your Files. I'll wait.", note: "On the left. See what they're writing." },
+    line: "See the files blink? That's an agent, writing.",
+  },
+  done: ({ team }) => team.written,
+  skip: ({ team }) =>
+    team.polished > 0 || (!team.written && team.count > 0 && team.firstIn >= team.count),
+  wait: "nudge",
+  nudges: "mate",
+}
+
 // Still act 3: the maker's first model, in 3D in its pane, for the person to spin: silent until
 // it's there.
 export const shapeStep: TourStep = {
@@ -323,6 +349,31 @@ export const firstStep: TourStep = {
   },
   done: ({ team }) => team.firstIn > 0,
   skip: ({ steer, team }) => steer.asking || steer.answered || team.polished > 0,
+  wait: "nudge",
+  nudges: "mate",
+}
+
+// Still act 3: the changes a teammate wrote, in its pane, for the person to read: the writer's
+// (the first teammate whose work has changed a file). Silent until its changes are on its bar;
+// the beat waits for the person to look, unless the team has polished meanwhile or finished its
+// first versions with none to read.
+export const diffStep: TourStep = {
+  id: "diff",
+  act: 3,
+  show: [{ kind: "travel", role: "writer" }],
+  open: { role: "writer", tab: "changes" },
+  ready: ({ shown }) => shown.changes !== null,
+  person: true,
+  coach: {
+    click: ["writer-pane", "writer"],
+    tab: "changes",
+    cue: { line: "The code's in. Want to read it?", note: "Open it: the eye, or its window." },
+    line: "Every line it wrote. Nothing hidden.",
+    note: "Click a file to see its lines.",
+  },
+  done: ({ shown }) => shown.changes !== null,
+  skip: ({ shown, team }) =>
+    team.polished > 0 || (shown.changes === null && team.count > 0 && team.firstIn >= team.count),
   wait: "nudge",
   nudges: "mate",
 }
@@ -450,8 +501,10 @@ const played = {
     pageStep,
     talkStep,
     mateAskStep,
+    filesStep,
     shapeStep,
     firstStep,
+    diffStep,
     steerStep,
     polishStep,
     finishStep,
@@ -463,7 +516,9 @@ const played = {
     teamStep,
     talkStep,
     mateAskStep,
+    filesStep,
     shapeStep,
+    diffStep,
     steerStep,
     finishStep,
     modelPlayStep,
@@ -475,8 +530,9 @@ export const tourSteps: readonly TourStep[] = played.page
 
 // The steps a run plays: without a page (no Node or Python 3 here, or the person declined the
 // run) the run, page and page-change steps are left out and the story ends on the model. The
-// person's say stays: a lead that was told of a page asks it all the same, and without one it
-// goes, as the teammates polish on their own.
+// Files and changes beats stay, as the teammates write all the same, and so does the person's
+// say: a lead that was told of a page asks it all the same, and without one it goes, as the
+// teammates polish on their own.
 export const stepsOf = (page: boolean): readonly TourStep[] => played[page ? "page" : "noPage"]
 
 // The closing card's line, the last thing the tour says.

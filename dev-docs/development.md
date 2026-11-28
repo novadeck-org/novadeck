@@ -902,14 +902,21 @@ App:
   before they answer, so the approval has the screen to itself); "It hired its own team. One agent per part." (`team`, every teammate there and named); a page step ("Just the kit's showcase for now. Your game replaces it.", `page`, the lead's page tab); "They're talking to each other. No meeting needed."
   (`talk`, once a teammate has written to another teammate, not the lead: the sender's Messages
   tab); "One of them waits on you. The rest keep working." (`mate-ask`, while a teammate's
-  question is in the Inbox: the team's windows to look at, the Inbox to press); "A model, made
+  question is in the Inbox: the team's windows to look at, the Inbox to press); "See the files blink? That's an agent, writing."
+  (`files`, once a teammate's work has changed a file; the cue "Open your Files. I'll wait." marks the
+  rail's Files button, and the line comes once the panel is on screen, which is all the step asks);
+  "A model, made
   from nothing. Go on. Spin it." (`shape`, the model's tab, in the pane of the teammate that
   showed it); "First versions are in. Watch your page change." (`first`, as the first teammate
-  tells the lead so); "It plays. Now say what it becomes." (`steer`, the lead's second question in
+  tells the lead so); "Every line it wrote. Nothing hidden." (`diff`, the changes tab in the pane of
+  the writer, the first teammate whose work has changed a file, cast by what it did like the rest;
+  its window or the box's eye bring the tab; it needs the writer's `changes` item on its bar); "It plays. Now say what it becomes." (`steer`, the lead's second question in
   the Inbox, where the game goes next, until it is answered); and "Your call's in. Watch it
   grow." (`polish`, as the first teammate says its part of that is built). `first` and `polish`
   wait for the person to look at the page, as the steps that show them something do, but a
-  later beat that has come meanwhile takes an untouched one's place (`TourStep.skip`); "They're finishing it. Almost yours." (`finish`, every teammate polished, at most 8 min); and "A whole team, one game. Go
+  later beat that has come meanwhile takes an untouched one's place (`TourStep.skip`); `files` and
+  `diff` wait the same way and are left out once the team has polished, or where every first
+  version is in and nothing was written or shown; "They're finishing it. Almost yours." (`finish`, every teammate polished, at most 8 min); and "A whole team, one game. Go
   play." (`play`, the lead's page, a while, then the closing card: "It's yours now. Don't
   break it."). A teammate's own question outside the `mate-ask` step is no step: while one
   waits in the Inbox the coach says
@@ -918,8 +925,8 @@ App:
   away from the Inbox). The
   UI calls `Tour.keep` itself, once, as the story ends; the card's Keep building only goes back
   to the lead in Focus, and a refused keep shows "Novadeck couldn't keep the project: ..." with
-  Try again. A run whose lead's command was declined, or with `page: false`, leaves out the run
-  and page steps and ends on the model ("A whole team, one model. Yours."). While a startup
+  Try again. A run whose lead's command was declined, or with `page: false`, leaves out the run,
+  page and first steps (`files` and `diff` stay: the team writes all the same) and ends on the model ("A whole team, one model. Yours."). While a startup
   screen holds, the coach says "It wants an answer first. From you." with that screen's words under it,
   "What? It didn't even start." (the lead's program ended, its shell back; "A teammate quit." for a teammate's), or "It's asking your
   permission. Read it first." while an agent of the story has an Unblock row waiting in the Inbox. End tour

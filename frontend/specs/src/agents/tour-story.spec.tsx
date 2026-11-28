@@ -164,6 +164,23 @@ const spinModel = (): Promise<void> =>
     cue: "Its first model's done. Have a look.",
   })
 
+// The person opens Files from its button, as the box asks, which is all the step asks: its line
+// about the blinks comes only then, held a moment before the story goes on.
+const filesLine = "See the files blink? That's an agent, writing."
+const openFiles = async (): Promise<void> => {
+  if ((await coachSaysAny(["Open your Files. I'll wait.", filesLine])) !== filesLine) {
+    await expect.poll(() => clicked().length, { timeout: 15_000 }).toBeGreaterThan(0)
+    await page.elementLocator(clicked()[0]!).click()
+    await coachSays(filesLine, 15_000)
+  }
+  await expect.poll(captionNow, { timeout: 20_000 }).not.toContain(filesLine)
+}
+
+// The person reads the changes of Core, the first teammate to write a file.
+const diffLine = "Every line it wrote. Nothing hidden."
+const readDiff = (): Promise<void> =>
+  touchStep(diffLine, () => [paneOf("Core")], { cue: "The code's in. Want to read it?" })
+
 // The person looks at the lead's page as it changes, as the tour waits for them to, after the
 // first versions land and again once their direction is built.
 const changeLine = "First versions are in. Watch your page change."
@@ -179,8 +196,12 @@ const personSteps: Readonly<Record<string, () => Promise<void>>> = {
   [teamLine]: meetTeam,
   "They're talking. Go listen.": hearTalk,
   [talkLine]: hearTalk,
+  "Open your Files. I'll wait.": openFiles,
+  [filesLine]: openFiles,
   "Its first model's done. Have a look.": spinModel,
   "A model, made from nothing. Go on. Spin it.": spinModel,
+  "The code's in. Want to read it?": readDiff,
+  [diffLine]: readDiff,
   [changeLine]: seeChange(changeLine),
   [steerLine]: () => answerSteer(),
   [growLine]: seeChange(growLine),
@@ -259,6 +280,16 @@ const playToClosing = async (address?: string): Promise<void> => {
   await coachSaysAny([talkLine, "They're talking. Go listen."], 20_000)
   await hearTalk()
 
+  // The Files panel, where every agent's write blinks: the tour asks the person to open it and
+  // points at its button, as it opens no panel itself; the line about the blinks waits for it.
+  await coachSays("Open your Files. I'll wait.", 40_000)
+  await expect
+    .poll(() => clicked().map((each) => each.getAttribute("data-tour-rail") ?? each.id))
+    .toEqual(["files"])
+  expect(captionNow()).not.toContain(filesLine)
+  await openFiles()
+  await expect.element(page.getByRole("treeitem", { name: /^main\.js,/ })).toBeVisible()
+
   // World's model, in 3D, to spin: the box's cue first where its pane isn't showing it.
   await coachSaysAny([
     "A model, made from nothing. Go on. Spin it.",
@@ -268,9 +299,14 @@ const playToClosing = async (address?: string): Promise<void> => {
   await expect.poll(() => topTab(paneOf("World"))).toContain("hero.gltf")
 
   // The first versions land and the page changes (a beat the lead's next question takes the place
-  // of, where it has come before the person looked), then the lead asks the person where the game
-  // goes next: the team builds that, and the page changes again, only once the person says. The
-  // team finishes what it started and says so: only then does the story end.
+  // of, where it has come before the person looked), then Core's changes, for the person to read,
+  // while it isn't showing them the box says they're in and marks its window, whose press brings
+  // them. Then the lead asks the person where the game goes next: the team builds that, and the
+  // page changes again, only once the person says. The team finishes what it started and says so:
+  // only then does the story end.
+  await playUntil(["The code's in. Want to read it?", diffLine], 60_000)
+  await readDiff()
+  await expect.poll(() => topTab(paneOf("Core"))).toContain("core")
   await playUntil(steerLine, 60_000)
   await answerSteer()
   await playUntil("They're finishing it. Almost yours.", 60_000)
@@ -448,11 +484,10 @@ describe("The tour's story", () => {
         "Its first model's done. Have a look.",
         "A model, made from nothing. Go on. Spin it.",
       ])
-      await sidebarPanel("Files").click()
-      await page
-        .getByRole("treeitem", { name: /^index\.html/ })
-        .first()
-        .click()
+      // (The Files panel is open already, where the person opened it for the files beat.)
+      const index = page.getByRole("treeitem", { name: /^index\.html/ }).first()
+      if (!index.query()) await sidebarPanel("Files").click()
+      await index.click()
       await expect.poll(() => clicked().length, { timeout: 15_000 }).toBe(0)
       const show = showMe()
       await expect.element(show, { timeout: 15_000 }).toBeVisible()
