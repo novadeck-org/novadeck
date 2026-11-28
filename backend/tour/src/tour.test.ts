@@ -714,7 +714,8 @@ describe("the playtester's task", () => {
 
   it("plays the page, changes no file, and reports to the owners and the lead", () => {
     expect(task).toContain("You change no file")
-    expect(task).toContain('`look` with page {"url": "http://127.0.0.1:5180/"}')
+    expect(task).toContain('`show` with page {"url": "http://127.0.0.1:5180/"}, `open` left off')
+    expect(task).toContain("then `look` with that page")
     expect(task).toContain("`send` each builder whose file is at fault one line")
     expect(task).toContain(`\`send\` [[lead]] "${playtester.role}: first version in"`)
     expect(task).toContain(`\`send\` [[lead]] "${playtester.role}: polished"`)

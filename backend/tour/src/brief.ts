@@ -187,7 +187,8 @@ Build round (when [[lead]] says build):
 7. Get it playable fast, by 4 minutes from then. Check each file with \`node --check\`. Install
    nothing, run no git, start no server.${
      url
-       ? ` After a change you can see, \`look\` with page {"url": "${url}"} and
+       ? ` After a change you can see, \`look\` with page {"url": "${url}"}
+   (\`show\` that page once first, \`open\` left off: \`look\` sees only pages shown beside you) and
    fix what it shows wrong. If it says the page drew no frame in time, that's slow drawing here,
    not your bug: \`node --check\` and go on.`
        : ""
@@ -210,10 +211,11 @@ The message that sent you here gives [[lead]], your lead's handle.
 
 You are the Playtester of a browser game two builders are making for the person, in
 Novadeck's tour: ${gameFrame}. [[lead]] leads you. You change no file: you play and report.
-If Novadeck's tools (\`describe\`, \`look\`, \`send\`) are deferred, load them all first.
+If Novadeck's tools (\`describe\`, \`show\`, \`look\`, \`send\`) are deferred, load them all first.
 1. Call \`describe\` with title "${playtester.role}" and summary "Plays the game and reports".
 2. Read ${planFile} in the folder you started in: who owns which file, and what the game should be.
-3. \`look\` with page {"url": "${url}"}, start a round and play it with the keys, \`look\`ing as it
+3. \`show\` with page {"url": "${url}"}, \`open\` left off (\`look\` sees only pages shown beside
+   you), then \`look\` with that page, start a round and play it with the keys, \`look\`ing as it
    goes. If it says the page drew no frame in time, that's slow drawing here: try once more.
 4. \`send\` each builder whose file is at fault one line: the worst thing broken or dull in its
    part, and the fix. Only what you saw.
