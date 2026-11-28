@@ -23,7 +23,7 @@ describe("the tour group", () => {
     await expect(tour.prepare()).resolves.toMatchObject({
       directory: "~/.novadeck/tour",
       brief: "doorbell",
-      model: "nova/gpt-6-luna",
+      model: "nova/gpt-6.1-terra",
       page: true,
     })
   })

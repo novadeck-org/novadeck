@@ -157,8 +157,8 @@ export class Tour {
    * refuse for a reason of Novadeck's, in the service's own words),
    * removes any project open there, closing its terminals, so nothing runs there; then
    * empties the folder and writes the seed project there (`seedFiles`) with the brief's files;
-   * then builds the agent's launch line. The brief never names the person; it names the one
-   * teammate the lead opens, on the same agent, on Luna. It also says how the game's
+   * then builds the agent's launch line. The brief never names the person; it names the
+   * teammates the lead opens, on the same agent, on Luna. It also says how the game's
    * dev server is run here (`findServing`), if it can be. The folder is a git repo of its own
    * (`commitSandbox`), so git is needed (`requireGit`, asked first of all). Nova, where it
    * can't be had (a runner without shell files, a download that failed, in its own words) is a

@@ -2526,8 +2526,8 @@ one from an earlier runner.
   them from device to device.
 
 - `tour.prepare()` readies a run of Novadeck's tour (`backend/tour/`, which the runner builds), always on
-  Nova (the pinned pi `harnesses/nova.ts` downloads, agent `pi`) with GPT-6 Luna
-  at medium effort, paid for by Novadeck through its website (revision 21; from 12 to 20 it ran
+  Nova (the pinned pi `harnesses/nova.ts` downloads, agent `pi`), its lead on GPT-6.1 Terra
+  and its teammates on GPT-6 Luna, at medium effort, paid for by Novadeck through its website (revision 21; from 12 to 20 it ran
   opencode, and before 12 the input took the person's own `agent`, which is now optional and
   ignored, so an older UI still works against a newer runner; a UI of this build offers the tour
   only to a runner at 26, and only while Nova is switched on). First of all it waits for Nova to
@@ -2595,7 +2595,7 @@ one from an earlier runner.
   Windows Store alias stub doesn't count) runs the seed's `dev.mjs` or `dev.py` on a free port
   of 127.0.0.1 (bound to port 0, read, closed); with none, `page` is false and the lead's script
   has no serving steps.
-  `command` starts Nova there (`novadeck-nova --model nova/gpt-6-luna --thinking
+  `command` starts Nova there (`novadeck-nova --model nova/gpt-6.1-terra --thinking
   medium`; pi asks no permission for an edit, so no write flag), with no prompt on it, and nothing
   written to pi's settings. `novadeck-nova` is the word Novadeck stores and compares the command
   by (`novaProgram`; `expectedAgent` reads it as `pi`): as the terminal's shell starts it, the

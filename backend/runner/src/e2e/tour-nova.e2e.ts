@@ -50,7 +50,7 @@ const leadOf = async (
   const restore = fakeNovaService(run)
   try {
     const prepared = await run.deck.tour.prepare()
-    expect(prepared.command).toBe("novadeck-nova --model nova/gpt-6-luna --thinking medium")
+    expect(prepared.command).toBe("novadeck-nova --model nova/gpt-6.1-terra --thinking medium")
     const lead = await run.deck.openAt(prepared.directory, prepared.command)
     await lead.reached("ready", { timeoutMs: 60_000 })
     await prompted(lead, setup)
@@ -112,7 +112,7 @@ describe.skipIf(!supported)(`${nova.name} in the tour`, () => {
       }
       // The model and thinking level come back with the session (pi restores them itself).
       const screen = await resumed.screen()
-      expect(screen).toContain("gpt-6-luna")
+      expect(screen).toContain("gpt-6.1-terra")
       expect(screen).toContain("medium")
       expect((await resumed.detail()).sessionId).toBe(sessionId)
 
@@ -123,7 +123,7 @@ describe.skipIf(!supported)(`${nova.name} in the tour`, () => {
       await resumed.until("Heron, as before.")
       const calls = run.model.calls.slice(marked).filter((call) => !call.side)
       expect(calls.length).toBeGreaterThan(0)
-      for (const call of calls) expect(call.model).toBe("gpt-6-luna")
+      for (const call of calls) expect(call.model).toBe("gpt-6.1-terra")
       expect(existsSync(join(run.sandbox.home, ".pi"))).toBe(false)
     } finally {
       restore()

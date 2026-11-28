@@ -28,9 +28,9 @@ const launches: Readonly<Record<AgentName, Omit<TourRun, "directory" | "removed"
     model: "openrouter/openai/gpt-6-luna",
   },
   pi: {
-    command: "novadeck-nova --model nova/gpt-6-luna --thinking medium",
+    command: "novadeck-nova --model nova/gpt-6.1-terra --thinking medium",
     brief: "doorbell",
-    model: "nova/gpt-6-luna",
+    model: "nova/gpt-6.1-terra",
   },
 }
 

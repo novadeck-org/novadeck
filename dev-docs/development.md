@@ -820,7 +820,7 @@ App:
   it in each state (Not asked, Downloading (size unknown), Downloading, Ready, Failed; the consent
   shows it live), and the address does it for a spec: `&tourPi=download` plays a download as the
   demo opens, as Nova switched on does, `&tourPi=fails` fails it (Try again plays it). Start the tour opens a "Tour"
-  project with one terminal starting `novadeck-nova` on GPT-6 Luna at medium effort. "Fail next start" makes the next Start the tour fail as a folder of the
+  project with one terminal starting `novadeck-nova` on GPT-6.1 Terra at medium effort. "Fail next start" makes the next Start the tour fail as a folder of the
   person's own at `~/.novadeck/tour` does, the consent staying open with why; "Next start:
   no free ticket left" fails it as Nova's model service with no ticket to give does, with its sentence. A spec asks with the address: `&tourStart=fails` and `&tourStart=tickets` (Nova's model service with no free ticket left, its sentence shown) fail the first start.
   The tour's terminal runs a scripted agent (`frontend/demo/src/tour/player.ts`): after a few

@@ -557,7 +557,7 @@ for (const setup of setups) {
   connection of the person's pi), the pinned standalone build the runner unpacks from the e2e
   cache (`nova-cache.ts`: the platform's archive and licence, downloaded and checked once, named
   to the runner by `NOVADECK_NOVA_SOURCE` and `NOVADECK_NOVA_LICENCE`). Its model is
-  the tour's own (`nova/gpt-6-luna`, which Novadeck's extension registers from
+  the tour's own (`nova/gpt-6.1-terra` for the lead and `nova/gpt-6-luna` for its teammates, which Novadeck's extension registers from
   `NOVADECK_NOVA_BASE_URL` and `NOVADECK_NOVA_KEY`), which speaks OpenAI's chat completions: the fake
   model always serves that dialect (`model/chat.ts`, `Api` `"chat"`) and a fake tour service
   (`POST /nova/v1/tickets` answers its one credential as the ticket), and `tour-story.ts`'s
