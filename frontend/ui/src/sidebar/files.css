@@ -347,9 +347,15 @@
 .files-sync-line {
   flex: none;
   height: 26px;
-  margin: 4px 0 0;
+  margin: 2px 0 4px;
+  font-size: var(--text-caption);
+}
+.files-sync-line > .files-row-select {
+  gap: 6px;
+  padding-left: 12px;
 }
 .files-sync-branch {
+  flex: none;
   color: var(--color-ink);
   font-family: var(--font-mono);
   font-weight: 500;

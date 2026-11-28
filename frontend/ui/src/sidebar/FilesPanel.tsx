@@ -264,12 +264,9 @@ const FilesPanelView = ({
   )
   // The dots whose ring has flared, by path and what they were about: a row the tree draws again
   // (scrolled back into view, unfolded) doesn't flare its dot once more.
-  const [rung, setRung] = useState<ReadonlyMap<string, string>>(new Map())
-  const rings = (repo: RepoSync): boolean => rung.get(repo.path) !== lookKey(repo)
-  const rang = (repo: RepoSync) => (): void =>
-    setRung((known) =>
-      known.get(repo.path) === lookKey(repo) ? known : new Map(known).set(repo.path, lookKey(repo)),
-    )
+  // The feed keeps which have flared, so switching projects and back flares none again.
+  const rings = (repo: RepoSync): boolean => sync?.rang(repo.path) !== lookKey(repo)
+  const rang = (repo: RepoSync) => (): void => sync?.ring(repo.path, lookKey(repo))
   // Shown, the repositories are asked of faster than when only the rail and the notices follow them.
   useEffect(() => (showing ? sync?.retain(true) : undefined), [showing, sync])
   useEffect(() => {
@@ -287,12 +284,17 @@ const FilesPanelView = ({
     () => new Map(repos.flatMap((repo) => (repo.path === "" ? [] : [[repo.path, repo] as const]))),
     [repos],
   )
-  // A folder row's dot: its repository's, or, closed, that of one it hides.
-  const dotOf = (line: FilesRow): { dot: boolean; ring: boolean; onRang?: () => void } => {
-    if (!line.node.folder) return { dot: false, ring: false }
+  // A folder row's dot: its repository's, or, closed, that of one it hides (`hidden`: its icon
+  // then folds the row as any folder's does, as the card it would open isn't what the dot is about).
+  const dotOf = (
+    line: FilesRow,
+  ): { dot: boolean; hidden: boolean; ring: boolean; onRang?: () => void } => {
+    if (!line.node.folder) return { dot: false, hidden: false, ring: false }
     const repo = repoAt.get(line.node.path)
-    if (repo && wantsLook(repo, looked)) return { dot: true, ring: rings(repo), onRang: rang(repo) }
-    return { dot: !line.open && hidesLook(line.node.path, repos, looked), ring: false }
+    if (repo && wantsLook(repo, looked))
+      return { dot: true, hidden: false, ring: rings(repo), onRang: rang(repo) }
+    const hides = !line.open && hidesLook(line.node.path, repos, looked)
+    return { dot: hides, hidden: hides, ring: false }
   }
   // The card a mark opened: what landed as it was when the person opened it, or what is behind as
   // it stands. `row` is the row it points at: the repository's in the tree, or the line over a
@@ -554,7 +556,13 @@ const FilesPanelView = ({
   const closeCard = (): void => {
     // What landed is seen once the card closes, unless its install is still running: the card
     // stays to be opened on it, and the mark until it is.
-    if (card?.kind === "new" && card.repo.landing && !installing(card.repo))
+    // A card about main behind, or commits to push, shows a catch-up's install as its last step:
+    // it sees that catch-up too.
+    if (
+      card?.repo.landing &&
+      (card.kind === "new" || card.repo.landing.dependencies) &&
+      !installing(card.repo)
+    )
       sync?.seen(card.repo.path, card.repo.landing.to)
     if (moved) setRun(card.repo.path, undefined)
     setCard(undefined)
@@ -710,19 +718,6 @@ const FilesPanelView = ({
         </Tooltip>
       }
     >
-      {(() => {
-        const root = rootRepo(repos)
-        return (
-          <SyncLine
-            repo={root}
-            open={cardOpen && card.repo.path === ""}
-            dot={root !== undefined && wantsLook(root, looked)}
-            ring={root !== undefined && rings(root)}
-            onRang={root ? rang(root) : () => undefined}
-            onOpen={openCard}
-          />
-        )
-      })()}
       {card && (
         <Sheet
           label={cardLabel(card.kind, card.repo)}
@@ -798,6 +793,19 @@ const FilesPanelView = ({
           onKeyDown={onEscape}
         />
       )}
+      {(() => {
+        const root = rootRepo(repos)
+        return (
+          <SyncLine
+            repo={root}
+            open={cardOpen && card.repo.path === ""}
+            dot={root !== undefined && wantsLook(root, looked)}
+            ring={root !== undefined && rings(root)}
+            onRang={root ? rang(root) : () => undefined}
+            onOpen={openCard}
+          />
+        )
+      })()}
       {rootRead === "failed" ? (
         <p className="files-empty text-control">Can't read this project's files.</p>
       ) : rootRead === undefined ? null : rootEmpty ? (

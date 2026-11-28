@@ -1741,6 +1741,57 @@ describe("The Files panel", () => {
       panel.view.unmount()
     })
 
+    it("brings the dot back when the same count comes again after it was resolved", async () => {
+      const held = stand([repo({ behind: { ...behind, count: 1 } })])
+      const panel = await mountWith(held.feed)
+      await openMark(panel, "behind")
+      await closeCard(panel)
+      expect(dotted(panel, "api")).toBe(false)
+      // Main caught up, then fell one behind again days later: that is new, and the dot says so.
+      act(() => held.set([repo()]))
+      held.feed.refresh()
+      await panel.settle()
+      act(() => held.set([repo({ behind: { ...behind, count: 1 } })]))
+      held.feed.refresh()
+      await panel.settle()
+      expect(dotted(panel, "api")).toBe(true)
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("opens the card with a press on the icon, leaving the folder as it was, and a double click's second press doesn't close it", async () => {
+      const held = stand([repo({ behind })])
+      const panel = await mountWith(held.feed)
+      if (!panel.row("api")) await panel.click("packages")
+      const select = panel.row("api").querySelector(".files-row-select")!
+      const folded = select.getAttribute("aria-expanded")
+      const icon = panel.row("api").querySelector<HTMLElement>("[data-sync-mark]")!
+      act(() => {
+        icon.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }))
+        icon.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }))
+      })
+      await panel.settle()
+      expect(document.querySelector(".files-card")).not.toBeNull()
+      expect(select.getAttribute("aria-expanded")).toBe(folded)
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("puts a hidden repository's dot on a closed repository's icon as on any folder's, which folds it open", async () => {
+      const held = stand([
+        repo({ path: "packages", name: "packages", ahead: 1, outgoing: { ...outgoing, count: 1 } }),
+        repo({ behind }),
+      ])
+      const panel = await mountWith(held.feed)
+      // The outer repository's own look is taken; it still hides the nested one's.
+      act(() => held.feed.look("packages", "0:1:"))
+      await panel.settle()
+      expect(dotted(panel, "packages")).toBe(true)
+      expect(panel.row("packages").querySelector("[data-sync-mark]")).toBeNull()
+      await nextFrame()
+      panel.view.unmount()
+    })
+
     it("takes the dot away once its card was opened, and brings it back when what it is about changes", async () => {
       const held = stand([repo({ behind })])
       const panel = await mountWith(held.feed)
@@ -1949,6 +2000,25 @@ describe("The Files panel", () => {
       await panel.settle()
       await vi.waitFor(() => expect(document.querySelector(".files-card")).toBeNull())
       expect(panel.row("api").getAttribute("data-pointed")).toBeNull()
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("ends a card about main behind with a catch-up's install, and closing it sees the catch-up", async () => {
+      const held = stand([repo({ behind, landing: landing() })])
+      const { terminals } = terminalsFor()
+      const panel = await mountWithTerminals(held.feed, terminals)
+      const card = await openMark(panel, "behind")
+      expect(card.querySelector(".sheet-tag")?.textContent).toBe("Behind")
+      // The move first, then the install the lockfile asks for, on the one card.
+      expect(
+        Array.from(card.querySelectorAll(".files-command .files-t")).map((el) => el.textContent),
+      ).toEqual(["git merge --ff-only origin/main", "pnpm install"])
+      expect(
+        Array.from(card.querySelectorAll(".files-comment")).map((el) => el.textContent),
+      ).toContain("# pnpm-lock.yaml changed")
+      await closeCard(panel)
+      expect(held.asked).toEqual(["seen packages/api b2"])
       await nextFrame()
       panel.view.unmount()
     })
@@ -2539,7 +2609,8 @@ describe("The Files panel", () => {
       const held = stand([repo({ path: "", name: "storefront", landing: landing() })])
       const panel = await mountWith(held.feed)
       const line = panel.view.container.querySelector(".files-sync-line")!
-      expect(line.textContent).toBe("main storefront")
+      expect(line.querySelector(".files-sync-branch")?.textContent).toBe("main")
+      expect(line.querySelector(".files-sync-name")?.textContent).toBe("storefront")
       expect(line.querySelector(".files-sync-dot")).not.toBeNull()
       expect(line.querySelector("button")?.getAttribute("aria-label")).toBe(
         "main, storefront, pnpm-lock.yaml changed",
@@ -2583,8 +2654,10 @@ describe("The Files panel", () => {
       const onLine = panel.view.container.querySelector<HTMLElement>(".files-sync-line button")!
       expect(onLine.tabIndex).toBe(0)
       await panel.click("packages")
+      // The icon is no control of its own: the row's menu is the keyboard's way to the card.
       const inRow = panel.row("web").querySelector<HTMLElement>("[data-sync-mark]")!
-      expect(inRow.tabIndex).toBe(-1)
+      expect(inRow.tagName).toBe("SPAN")
+      expect(inRow.hasAttribute("tabindex")).toBe(false)
       expect(inRow.getAttribute("aria-hidden")).toBe("true")
       await nextFrame()
       panel.view.unmount()

@@ -34,6 +34,10 @@ export type SyncFeed = {
   // away until that changes. Held for this window while it runs.
   readonly looked: Store<ReadonlyMap<string, string>>
   readonly look: (path: string, key: string) => void
+  // Which dots have flared, by path and `lookKey`: a dot flares as it arrives, once, however
+  // often the panel is drawn again (a project switched to and back).
+  readonly rang: (path: string) => string | undefined
+  readonly ring: (path: string, key: string) => void
 }
 
 const sameSync = (a: ProjectSync | undefined, b: ProjectSync): boolean =>
@@ -48,6 +52,7 @@ export const createSyncFeed = (
   if (!sync) return undefined
   const store = createStore<ProjectSync | undefined>(undefined)
   const looked = createStore<ReadonlyMap<string, string>>(new Map())
+  const rung = new Map<string, string>()
   let users = 0
   let fastUsers = 0
   let timer: ReturnType<typeof setInterval> | undefined
@@ -71,6 +76,17 @@ export const createSyncFeed = (
       })
       if (next) failing = false
       if (next) store.update((known) => (sameSync(known, next) ? known! : next))
+      // A repository that asks no look any more is forgotten, so the same count coming back later
+      // (behind by one again, two more to push) is a dot again; so is its flare.
+      if (next) {
+        const asking = new Set(next.repos.filter(asksLook).map((repo) => repo.path))
+        looked.update((known) =>
+          [...known.keys()].every((path) => asking.has(path))
+            ? known
+            : new Map([...known].filter(([path]) => asking.has(path))),
+        )
+        for (const path of rung.keys()) if (!asking.has(path)) rung.delete(path)
+      }
       // eslint-disable-next-line no-unmodified-loop-condition -- Others retain and release meanwhile.
     } while (again && users > 0)
     reading = false
@@ -115,6 +131,8 @@ export const createSyncFeed = (
         .finally(() => void read())
     },
     looked,
+    rang: (path) => rung.get(path),
+    ring: (path, key) => void rung.set(path, key),
     look: (path, key) =>
       looked.update((known) => (known.get(path) === key ? known : new Map(known).set(path, key))),
     update: async (path) => {

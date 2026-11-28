@@ -204,6 +204,7 @@ export const TreeRow = ({
   sync,
   syncOpen,
   dot,
+  hidden,
   ring,
   onRang,
   onSync,
@@ -233,6 +234,8 @@ export const TreeRow = ({
   // The attention dot on its icon: its repository asks a look the person hasn't taken, or, closed,
   // it hides a repository that does. `ring` flares it as it arrives, and `onRang` says it played.
   dot?: boolean
+  // The dot is one a closed folder hides, not its own repository's.
+  hidden?: boolean
   ring?: boolean
   onRang?: () => void
   // Its repository's icon was pressed, or its menu asked: its card opens.
@@ -285,7 +288,7 @@ export const TreeRow = ({
         <span className="files-twisty" aria-hidden="true">
           {branch && <ChevronRight size={12} strokeWidth={1.5} data-open={open} />}
         </span>
-        {sync && onSync && asksLook(sync) ? (
+        {sync && onSync && asksLook(sync) && !hidden ? (
           <RepoIcon repo={sync} onOpen={onSync}>
             <Icon size={14} strokeWidth={1.5} />
             {dot && <SyncDot ring={ring ?? false} {...(onRang && { onRang })} />}

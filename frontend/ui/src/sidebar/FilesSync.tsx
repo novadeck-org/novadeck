@@ -71,6 +71,8 @@ export const RepoIcon = ({
         onClick={(event) => {
           if (kind === undefined) return
           event.stopPropagation()
+          // A double click's second click is no second press: the card stays open.
+          if (event.detail > 1) return
           event.preventDefault()
           onOpen(repo, kind, event.currentTarget)
         }}
@@ -113,17 +115,14 @@ export const SyncLine = ({
         aria-label={`${repo.branch}, ${repo.name}, ${lookWords(repo)}`}
         onClick={(event) => kind !== undefined && onOpen(repo, kind, event.currentTarget)}
       >
-        <span className="files-twisty" aria-hidden="true" />
         <Tooltip content={lookWords(repo)}>
           <span className="files-icon" data-repo="true" aria-hidden="true">
             <GitBranch size={14} strokeWidth={1.5} />
             {dot && <SyncDot ring={ring} onRang={onRang} />}
           </span>
         </Tooltip>
-        <span className="files-name text-body">
-          <b className="files-sync-branch">{repo.branch}</b>{" "}
-          <span className="files-sync-name">{repo.name}</span>
-        </span>
+        <b className="files-sync-branch">{repo.branch}</b>
+        <span className="files-name files-sync-name">{repo.name}</span>
       </button>
     </div>
   )
@@ -634,11 +633,14 @@ const BehindCard = ({
   run,
   onUpdate,
   onClose,
+  then,
 }: {
   repo: RepoSync
   run: UpdateRun | undefined
   onUpdate: () => void
   onClose: () => void
+  // A step after the card's own: a catch-up's install.
+  then?: React.ReactNode
 }): React.JSX.Element | null => {
   const { behind } = repo
   if (!behind) return null
@@ -711,6 +713,7 @@ const BehindCard = ({
             : "main stays as it is"}
         </Line>
       )}
+      {then}
     </Readout>
   )
 }
@@ -721,10 +724,13 @@ const MovedCard = ({
   repo,
   command,
   onClose,
+  then,
 }: {
   repo: RepoSync
   command: string
   onClose: () => void
+  // A step after the card's own: a catch-up's install.
+  then?: React.ReactNode
 }): React.JSX.Element => {
   const merges = repo.behind?.merges ?? []
   const line = useRef<HTMLDivElement>(null)
@@ -749,6 +755,7 @@ const MovedCard = ({
         <Glyph phase="done" label="Moved" />
         <span className="files-t">{command}</span>
       </Line>
+      {then}
     </Readout>
   )
 }
@@ -769,6 +776,7 @@ const AheadCard = ({
   onPull,
   onShowTerminal,
   onClose,
+  then,
 }: {
   repo: RepoSync
   push: DependencyRun | undefined
@@ -778,6 +786,8 @@ const AheadCard = ({
   onPull: () => void
   onShowTerminal: (id: string) => void
   onClose: () => void
+  // A step after the card's own: a catch-up's install.
+  then?: React.ReactNode
 }): React.JSX.Element | null => {
   const pushed = useProgress(push, follow)
   const pulled = useProgress(pull, follow)
@@ -874,8 +884,28 @@ const AheadCard = ({
         gap={!behind}
         again
       />
+      {then}
     </Readout>
   )
+}
+
+// The install a catch-up's changed lockfile asks for, as a step at the end of a card that is about
+// something else first (main behind, or commits to push): one card for each repository.
+const InstallStep = ({
+  repo,
+  dependency,
+  follow,
+  onRun,
+}: {
+  repo: RepoSync
+  dependency: DependencyRun | undefined
+  follow: SyncTerminals["follow"] | undefined
+  onRun: () => void
+}): React.JSX.Element | null => {
+  const progress = useProgress(dependency, follow)
+  const { landing } = repo
+  if (!landing?.dependencies) return null
+  return dependencyLines({ repo, landing, at: listed * 3, progress, onRun })
 }
 
 // What a card holds. A landing's is the snapshot it was opened on; a behind card follows the
@@ -925,6 +955,10 @@ export const SyncCard = ({
         onClose={onClose}
       />
     ) : null
+  // A catch-up's install where the card is about something else first.
+  const then = repo.landing?.dependencies ? (
+    <InstallStep repo={repo} dependency={dependency} follow={follow} onRun={onRunDependency} />
+  ) : undefined
   if (kind === "ahead")
     return (
       <AheadCard
@@ -936,12 +970,13 @@ export const SyncCard = ({
         onPull={onPull}
         onShowTerminal={onShowTerminal}
         onClose={onClose}
+        then={then}
       />
     )
   return run?.run.state === "ok" && repo.behind ? (
-    <MovedCard repo={repo} command={run.command} onClose={onClose} />
+    <MovedCard repo={repo} command={run.command} onClose={onClose} then={then} />
   ) : (
-    <BehindCard repo={repo} run={run?.run} onUpdate={onUpdate} onClose={onClose} />
+    <BehindCard repo={repo} run={run?.run} onUpdate={onUpdate} onClose={onClose} then={then} />
   )
 }
 
