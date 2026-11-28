@@ -5,8 +5,9 @@ import { awakeChoice, keepAwakeOn, keepAwakeWish, type UiStore } from "./ui-stor
 // What it reads of the UI store, and the one thing it changes: a choice whose time ran out.
 type KeepAwakeSource = Pick<UiStore, "getSnapshot" | "subscribe" | "update">
 
-// The longest a timer waits (about 24.8 days); a choice ending later is waited for in turns.
-const longestWait = 2 ** 31 - 1
+// The longest the watch waits before checking the choice's end against the clock again: timers
+// stop while the computer sleeps, and the clock may be set.
+const longestWait = 60_000
 
 /**
  * Tells the app what the person wishes of keeping the computer awake: at once, from this

@@ -23,8 +23,9 @@ const systemClock: Clock = {
   cancel: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
 }
 
-// The longest a timer waits (about 24.8 days); a wish ending later is waited for in turns.
-const longestWait = 2 ** 31 - 1
+// The longest a timer waits before the wish's end is checked against the clock again. Timers
+// stop while the computer sleeps, and the clock may be set, so a long wait would end late.
+const longestWait = 60_000
 
 const noWish: KeepAwakeWish = { on: false, always: false, until: null }
 
@@ -73,6 +74,8 @@ export const createKeepAwake = (
     },
     /** Whether a hold is taken now. */
     holding: (): boolean => held !== undefined,
+    /** Checks the wish's end against the clock again, as the computer wakes from sleep. */
+    recheck: settle,
     /** Releases any hold, as the app quits. */
     end(): void {
       wished = noWish

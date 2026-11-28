@@ -281,12 +281,21 @@ const MenuBody = ({
 }): React.JSX.Element => (
   <Portal>
     <ArkMenu.Positioner className="z-50!">
-      <ArkMenu.Content aria-labelledby={labelId} className={contentClasses}>
-        <span id={labelId} className="sr-only">
-          {label}
-        </span>
-        {title !== undefined && (
-          <div className="menu-title px-2 py-1.5 text-caption" role="presentation">
+      {/* A title names the menu as it shows; without one, the hidden label does. */}
+      <ArkMenu.Content
+        aria-labelledby={title === undefined ? labelId : `${labelId}-title`}
+        className={contentClasses}
+      >
+        {title === undefined ? (
+          <span id={labelId} className="sr-only">
+            {label}
+          </span>
+        ) : (
+          <div
+            id={`${labelId}-title`}
+            className="menu-title px-2 py-1.5 text-caption"
+            role="presentation"
+          >
             {title}
           </div>
         )}

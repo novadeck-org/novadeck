@@ -628,6 +628,8 @@ const launch = async (): Promise<void> => {
   )
   registerKeepAwakeIpc(ipcMain, fromApp, keepAwake.wish)
   registerKeepAwakeHoldingIpc(ipcMain, fromApp, keepAwake.holding)
+  // Timers stop while the computer sleeps: a timed hold that ended meanwhile ends on waking.
+  powerMonitor.on("resume", keepAwake.recheck)
   process.once("exit", keepAwake.end)
   runner = startRunner({
     transcriptKey,

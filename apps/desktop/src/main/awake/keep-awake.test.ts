@@ -32,6 +32,10 @@ const fakeClock = () => {
     clock,
     at: () => now,
     pending: () => timers.size,
+    // Moves the clock without running timers, as a computer asleep does.
+    sleep(ms: number) {
+      now += ms
+    },
     tick(ms: number) {
       const to = now + ms
       for (;;) {
@@ -186,6 +190,23 @@ describe("keeping the computer awake", () => {
     expect(time.pending()).toBe(0)
     time.tick(5000)
     expect(keepAwake.holding()).toBe(true)
+  })
+
+  it("ends a time that passed while the computer slept as it wakes, or within a minute", () => {
+    const { keepAwake, time } = counted()
+    keepAwake.wish({ on: true, always: true, until: time.at() + 3_600_000 })
+    time.tick(1_800_000)
+    time.sleep(8 * 3_600_000)
+    expect(keepAwake.holding()).toBe(true)
+    keepAwake.recheck()
+    expect(keepAwake.holding()).toBe(false)
+
+    const other = counted()
+    other.keepAwake.wish({ on: true, always: true, until: other.time.at() + 3_600_000 })
+    other.time.tick(1_800_000)
+    other.time.sleep(8 * 3_600_000)
+    other.time.tick(60_000)
+    expect(other.keepAwake.holding()).toBe(false)
   })
 
   it("lets go as the app quits, and takes no hold after", () => {

@@ -145,6 +145,9 @@ describe("a context menu", () => {
     await settle()
     const content = document.querySelector('[data-scope="menu"][data-part="content"]')!
     expect(content.textContent).toContain("Pick one")
+    // The title, as it shows, names the menu.
+    const name = content.getAttribute("aria-labelledby")!
+    expect(document.getElementById(name)?.textContent).toBe("Pick one")
     const radios = [...content.querySelectorAll('[role="menuitemradio"]')]
     expect(radios.map((each) => each.getAttribute("aria-checked"))).toEqual(["false", "true"])
     expect(radios[1]?.textContent).toBe("Bsoon")

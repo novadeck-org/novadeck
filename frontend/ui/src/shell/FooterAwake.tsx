@@ -97,7 +97,12 @@ export const FooterAwake = ({
   const now = useNow(choice?.until ?? null)
   const over = choice?.until != null && choice.until <= now
   const current = over ? null : choice
-  const left = current?.until == null ? 0 : current.until - now
+  // Never more than the length picked: a choice just made is read against the clock a moment
+  // later, and until then `now` may be an old one.
+  const left =
+    current?.until == null
+      ? 0
+      : Math.min(current.until - now, current.hours === undefined ? Infinity : current.hours * hour)
   const items: readonly ContextMenuAction[] = [
     {
       value: "agents",
