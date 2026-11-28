@@ -119,7 +119,8 @@ fetches, and the Files panel puts a dot on the repository, whose card has the gi
 The **Files** panel puts a dot on a repository's folder icon when it needs you (or on a row over the
 tree, where the project is one repository): `main` is behind and Novadeck left it alone, `main` has
 commits origin doesn't, or `main` caught up and a lockfile changed. Hover the icon to see which; click
-it for the repository's card, which has every step in order. When `main` is behind, the card says
+the row for the repository's card, which has every step in order (the row's arrow still opens and
+closes the folder). When `main` is behind, the card says
 why and shows the git command that moves it. With commits to push, it lists them and shows
 `git push origin main` (and, where origin moved too, `git pull --rebase origin main` first). After a
 catch-up, it lists the merges (click one to open its pull request; the changed files pulse once in

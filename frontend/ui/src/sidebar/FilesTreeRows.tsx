@@ -238,7 +238,7 @@ export const TreeRow = ({
   hidden?: boolean
   ring?: boolean
   onRang?: () => void
-  // Its repository's icon was pressed, or its menu asked: its card opens.
+  // Its row was pressed while its repository asks a look, or its menu asked: its card opens.
   onSync?: ((repo: RepoSync, kind: SyncCardKind, anchor: HTMLElement) => void) | undefined
 }): React.JSX.Element => {
   const { node, depth, open } = row
@@ -247,6 +247,9 @@ export const TreeRow = ({
   const everyone = chips?.everyone ?? []
   const branch = expandable(node)
   const openable = node.folder && onOpenFolder !== undefined
+  // While its repository's icon shows, the whole row opens its card (a small icon is a hard
+  // target), and only the twisty folds it.
+  const opens = sync && onSync && asksLook(sync) && !hidden ? cardKindOf(sync) : undefined
   const line = (
     <div
       role="none"
@@ -282,14 +285,32 @@ export const TreeRow = ({
         aria-expanded={branch ? open : undefined}
         aria-selected={node.folder ? undefined : selected}
         aria-label={rowLabel(row, everyone, sync)}
-        // A double click's second click doesn't open the file again.
-        onClick={(event) => (node.folder || event.detail <= 1) && onActivate(row)}
+        aria-haspopup={opens === undefined ? undefined : "dialog"}
+        onClick={(event) => {
+          if (sync && onSync && opens !== undefined) {
+            // A double click's second click is no second press: the card stays open.
+            if (event.detail > 1) return
+            const icon = event.currentTarget.querySelector<HTMLElement>("[data-sync-mark]")
+            onSync(sync, opens, icon ?? event.currentTarget)
+          }
+          // A double click's second click doesn't open the file again.
+          else if (node.folder || event.detail <= 1) onActivate(row)
+        }}
       >
-        <span className="files-twisty" aria-hidden="true">
+        <span
+          className="files-twisty"
+          aria-hidden="true"
+          data-folds={(opens !== undefined && branch) || undefined}
+          onClick={(event) => {
+            if (opens === undefined) return
+            event.stopPropagation()
+            if (branch) onActivate(row)
+          }}
+        >
           {branch && <ChevronRight size={12} strokeWidth={1.5} data-open={open} />}
         </span>
-        {sync && onSync && asksLook(sync) && !hidden ? (
-          <RepoIcon repo={sync} onOpen={onSync}>
+        {sync && opens !== undefined ? (
+          <RepoIcon repo={sync}>
             <Icon size={14} strokeWidth={1.5} />
             {dot && <SyncDot ring={ring ?? false} {...(onRang && { onRang })} />}
           </RepoIcon>

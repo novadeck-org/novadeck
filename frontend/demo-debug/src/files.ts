@@ -1,3 +1,4 @@
+import { keepMainOffWhy } from "@novadeck/core/files"
 import type { TerminalKey } from "@novadeck/core/port"
 import { isAgentProgram } from "@novadeck/core/terminals/process"
 import type { Workspace } from "@novadeck/core/types"
@@ -94,8 +95,8 @@ export const filesGroups = (files: DemoFiles | undefined): readonly DemoActionGr
             },
             {
               label: "Checkout is behind, Keep main current off",
-              hint: 'Open Files: the row over the tree opens a card that says why in words, "keeping main current is off", with the command and Run (the checkout may be on any branch: Run moves main)',
-              run: () => files.stand({ count: 3, why: "Keeping main current is off." }),
+              hint: "Open Files: the row over the tree opens a card with the waiting merges, the command and Run, and no reason line (the person turned it off) (the checkout may be on any branch: Run moves main)",
+              run: () => files.stand({ count: 3, why: keepMainOffWhy }),
             },
             {
               label: "Checkout can't update",
@@ -113,7 +114,7 @@ export const filesGroups = (files: DemoFiles | undefined): readonly DemoActionGr
             },
             {
               label: "A nested repository has news",
-              hint: 'Open Files with src/ shown: the src/api folder icon wears the attention dot (hovering it says "1 behind origin, package-lock.json changed"); closing src puts the dot on it; the icon opens the card, and the dot stays until main moves',
+              hint: 'Open Files with src/ shown: the src/api folder icon wears the attention dot (hovering it says "1 behind origin, package-lock.json changed"); closing src puts the dot on it; a press on the src/api row opens the card (its arrow folds it), and the dot stays until main moves',
               run: () => files.nest({ behind: true, landed: true }),
             },
             {

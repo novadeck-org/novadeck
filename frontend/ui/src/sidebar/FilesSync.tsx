@@ -1,4 +1,4 @@
-import type { RepoSync, SyncLanding } from "@novadeck/core/files"
+import { keepMainOffWhy, type RepoSync, type SyncLanding } from "@novadeck/core/files"
 import { HandleChip } from "@novadeck/toolkit/HandleChip"
 import { PhaseGlyph, type GlyphPhase } from "@novadeck/toolkit/PhaseGlyph"
 import { Tooltip } from "@novadeck/toolkit/Tooltip"
@@ -48,40 +48,21 @@ export const SyncDot = ({
   </span>
 )
 
-// A repository's icon where it asks a look: a press on it opens the repository's card (the dot
-// is too small to aim at), and its tooltip says what the dot is about. It sits in its row's
-// button, whose press it keeps from the row: the row folds as before, everywhere else on it.
+// A repository's icon where it asks a look: its tooltip says what the dot is about, and it is what
+// the card points at. A press anywhere on its row opens the card; the row's twisty folds it.
 export const RepoIcon = ({
   repo,
   children,
-  onOpen,
 }: {
   repo: RepoSync
   children: React.ReactNode
-  onOpen: (repo: RepoSync, kind: SyncCardKind, anchor: HTMLElement) => void
-}): React.JSX.Element => {
-  const kind = cardKindOf(repo)
-  return (
-    <Tooltip content={lookWords(repo)}>
-      <span
-        className="files-icon"
-        data-repo="true"
-        data-sync-mark={repo.path}
-        aria-hidden="true"
-        onClick={(event) => {
-          if (kind === undefined) return
-          event.stopPropagation()
-          // A double click's second click is no second press: the card stays open.
-          if (event.detail > 1) return
-          event.preventDefault()
-          onOpen(repo, kind, event.currentTarget)
-        }}
-      >
-        {children}
-      </span>
-    </Tooltip>
-  )
-}
+}): React.JSX.Element => (
+  <Tooltip content={lookWords(repo)}>
+    <span className="files-icon" data-repo="true" data-sync-mark={repo.path} aria-hidden="true">
+      {children}
+    </span>
+  </Tooltip>
+)
 
 // The row over a tree that starts inside a repository, there while the repository asks a look:
 // the branch, its name and the dot, drawn as the tree's rows are. A press opens its card.
@@ -668,9 +649,9 @@ const BehindCard = ({
       foot={refused && hint ? "Commit or set aside the edit, then run it again" : undefined}
     >
       <MergeLog repo={repo} merges={behind.merges} />
-      {!refused && (
+      {!refused && behind.why !== keepMainOffWhy && (
         <Line at={at} className="files-comment" data-gap="true">
-          # {behind.why === null ? "main hasn't moved yet" : `left as it is: ${whyBehind(behind)}`}
+          # {behind.why === null ? "main hasn't moved yet" : whyBehind(behind)}
         </Line>
       )}
       {command !== undefined && (

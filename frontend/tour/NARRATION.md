@@ -22,10 +22,10 @@ written is in [VOICE.md](../../VOICE.md), "The tour".
   around each take, brings them all to one loudness, and writes them to `src/voice/`, where the
   tour plays them. It also lists the lines with no take yet, files that match no line, and takes
   longer than their box stays on screen. A line with no take is shown and not spoken.
-- **Length:** short and clipped, as in the skits. `start` and `finish` show for 4 s, so keep
-  them under about 3.9 s: the next box cuts off anything longer. A cue gives way as soon as its
-  subject is on screen, mid-word if need be, so keep cues short. The other boxes stay until the
-  person or the agents move on.
+- **Length:** short and clipped, as in the skits, and under about 4 s. A newer box waits for her
+  to finish the line she's on, so a long take holds the next beat back: a cue whose subject is
+  already on screen, or a step the agents have moved past. `start` and `finish` show for 4 s; the
+  other boxes stay until the person or the agents move on.
 - **Pauses:** her full stops are the pauses. Don't add `...` or a pause tag: the caption
   doesn't have one.
 - **The voice:** General American, never British. If a take drifts, record it again rather
@@ -102,8 +102,9 @@ Recorded for beats the tour no longer plays, removed from `src/voice/` with the 
 
 ## How the tour plays them
 
-`src/voice.ts` plays a line's take as its caption box shows, cues included. A new line stops the
-one before it where it is, since the box it belonged to has gone. A box drawn again for the same
-line doesn't say it twice. She stops while the person is in another project, and when the tour
+`src/voice.ts` plays a line's take as its caption box shows, cues included. While she's saying it,
+the stage keeps that box and what it marks on screen, so a newer beat (the cue's subject come, the
+next step, a teammate's question) waits for her to finish rather than cut her off mid-line; a take
+that never ends lets go after 6 s. A box drawn again for the same line doesn't say it twice. She stops while the person is in another project, and when the tour
 ends. The Narration button beside End tour turns her off or on, and the choice is kept for every
 tour after.

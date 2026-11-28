@@ -344,7 +344,8 @@ export class MainSync {
     let why: string | null = null
     if (behind > 0) {
       if ((ahead ?? 0) > 0) why = "main has commits that origin doesn't"
-      // Whatever else is so, the switch is why the runner didn't move it.
+      // Whatever else is so, the switch is why the runner didn't move it. The UI knows these words
+      // (frontend/core's keepMainOffWhy) and leaves them off the card.
       else if (this.host.keepMain?.() === false) why = "Keeping main current is off."
       else if (onBranch) {
         const operation = await operationIn(home)

@@ -1023,20 +1023,42 @@ option?) it always asks with `ask`, and in full in its reply, unless
 it is already an open ask; a closing offer such as "anything else?" isn't one, nor is an
 action the harness is already prompting for. A worker asks the same way, and sends its lead
 the question too. Whatever the agent puts in the Inbox (an ask, a `tell`, a `done`) is an
-extra copy for when the person is elsewhere: its reply says it all as fully as it would
-without Novadeck, and never mentions the Inbox or what it put there, as someone reading the
-reply is already looking at it. `ask`, `tell` and `done` say so, as do their answers, the
-server's instructions and the prompt-time notice. `ask` and its answer add that what the agent
-gave the ask may not show where the person reads it (a terminal folds the tool call), so its
-reply, and whatever it writes to them about the question before then, even in a note while
-its turn goes on, asks it in full, with what they need to answer or act on it, such as an
-action's command: an agent that wrote "I've asked you to save the key (command below)"
-mid-turn left the person, reading the terminal, with no command until its turn ended. They say what the Inbox is for and
+extra copy for when the person is elsewhere, put there before its reply, the words its turn
+ends on: the reply says it all as fully as it would without Novadeck, and never mentions the
+Inbox or what it put there, as someone reading the reply is already looking at it. `ask`,
+`tell` and `done` say so, as do their answers, the server's instructions and the prompt-time
+notice. `ask` and its answer add that what the agent gave the ask may not show where the
+person reads it (a terminal folds the tool call), so its reply, and whatever it writes to them
+about the question before then, even in a note while its turn goes on, asks it in full, with
+what they need to answer or act on it, such as an action's command: an agent that wrote "I've
+asked you to save the key (command below)" mid-turn left the person, reading the terminal,
+with no command until its turn ended. They say what the Inbox is for and
 nothing of how the agent works: whether it asks, waits for the answer or goes on, and what
 it ships, are its harness's and the person's setup, as without Novadeck. Texts that said
 "most decisions aren't blocking" and "the person rarely watches" made agents build with
 their own pick and then raise a decision they'd otherwise have settled, and examples
 naming pull requests drew agents toward them.
+
+The order, the copy first and the words the turn ends on after it, is how the tools are used,
+not a rule of how the agent works. Claude Code (with thinking display `updates`) keeps
+what the model writes before a tool call in the same turn as a `narration` block, which its
+terminal, and so the chat, draw tagged "summary" (see [Harness coverage](harness-coverage.md),
+"Thinking"): a short account of what the model wrote, not its words. Only the words after the
+turn's last call reach the person whole, so an agent that wrote its answer and then called
+`ask` or `done` left the person a summary and a closing "it's in your Inbox". In the Claude Code
+sessions on one machine with that display (2.1.319 to 2.1.332, 2026-11-09 to 11-28), 677 turns ended on an `ask`:
+51 had a narration right before it, and 41 of those ended on under 300 characters of text
+after it, the answer gone; of 461 ending on a `done`, 3 had one and 2 ended so. The texts say "final reply" rather than "after the call", as in a swarm
+`done`'s own text sends the agent on to `agents`, `send` or `close_terminal`. Codex (its `agent_message` items),
+Antigravity (`agent_response` steps), opencode (text parts) and pi (every `text` block,
+drawn whole in `assistant-message.js`, 1.7.0) show text between calls whole, so the order
+changes nothing there but where the answer sits. The Inbox already expects it: an ask of the
+terminal the person looks at is held until the agent's words after it show
+(`inbox-landing.ts`). `ask`'s and `done`'s answers add that what the agent wrote before the
+call may show only as a summary; the descriptions, which every session carries, say only the
+order, at the same length as before (the instructions, notice and descriptions together: 0
+characters net).
+
 `shape` defaults to `{ type: "text" }`. It can instead offer one to three options (`label`, optional `summary`, Markdown `details` and `code: { path, text }`),
 with `recommend` a zero-based index or null; several questions at once (`questions`: one to
 four, each a `question` with an optional short `header`, one to four options of a `label` and

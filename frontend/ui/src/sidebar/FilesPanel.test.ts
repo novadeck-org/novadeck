@@ -1,9 +1,10 @@
-import type {
-  FolderListing,
-  FilesProject,
-  ProjectFiles,
-  RepoSync,
-  SyncLanding,
+import {
+  keepMainOffWhy,
+  type FolderListing,
+  type FilesProject,
+  type ProjectFiles,
+  type RepoSync,
+  type SyncLanding,
 } from "@novadeck/core/files"
 import { nextFrame, render } from "@novadeck/test-kit/render"
 import { act, createElement, StrictMode } from "react"
@@ -1761,20 +1762,52 @@ describe("The Files panel", () => {
       panel.view.unmount()
     })
 
-    it("opens the card with a press on the icon, leaving the folder as it was, and a double click's second press doesn't close it", async () => {
+    it("opens the card with a press anywhere on the row, leaving the folder as it was, and a double click's second press doesn't close it", async () => {
       const held = stand([repo({ behind })])
       const panel = await mountWith(held.feed)
       if (!panel.row("api")) await panel.click("packages")
       const select = panel.row("api").querySelector(".files-row-select")!
       const folded = select.getAttribute("aria-expanded")
-      const icon = panel.row("api").querySelector<HTMLElement>("[data-sync-mark]")!
-      act(() => {
-        icon.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }))
-        icon.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }))
-      })
+      // A pointer's press: the card's outside press comes first, then the click.
+      const click = async (target: HTMLElement, detail: number): Promise<void> => {
+        act(() => {
+          target.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))
+        })
+        await nextFrame()
+        act(() => target.dispatchEvent(new MouseEvent("click", { bubbles: true, detail })))
+        await panel.settle()
+      }
+      const press = async (target: HTMLElement): Promise<void> => {
+        await click(target, 1)
+        await click(target, 2)
+        expect(document.querySelector(".files-card")).not.toBeNull()
+        expect(select.getAttribute("aria-expanded")).toBe(folded)
+        await click(target, 1)
+        expect(document.querySelector(".files-card")).toBeNull()
+      }
+      await press(panel.row("api").querySelector<HTMLElement>("[data-sync-mark]")!)
+      await press(panel.row("api").querySelector<HTMLElement>(".files-name")!)
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("folds a row that opens its card with its twisty, and the whole row once it's in sync", async () => {
+      const held = stand([repo({ behind })])
+      const panel = await mountWith(held.feed)
+      if (!panel.row("api")) await panel.click("packages")
+      const select = () => panel.row("api").querySelector(".files-row-select")!
+      const folded = select().getAttribute("aria-expanded")
+      act(() => panel.row("api").querySelector<HTMLElement>(".files-twisty")!.click())
       await panel.settle()
-      expect(document.querySelector(".files-card")).not.toBeNull()
-      expect(select.getAttribute("aria-expanded")).toBe(folded)
+      expect(document.querySelector(".files-card")).toBeNull()
+      expect(select().getAttribute("aria-expanded")).not.toBe(folded)
+      act(() => held.set([repo({})]))
+      held.feed.refresh()
+      await panel.settle()
+      expect(panel.row("api").querySelector("[data-sync-mark]")).toBeNull()
+      await panel.click("api")
+      expect(document.querySelector(".files-card")).toBeNull()
+      expect(select().getAttribute("aria-expanded")).toBe(folded)
       await nextFrame()
       panel.view.unmount()
     })
@@ -2101,10 +2134,10 @@ describe("The Files panel", () => {
       panel.view.unmount()
     })
 
-    it("opens what is behind with its reason, the waiting merges and the command that moves main", async () => {
+    it("opens what is behind with the waiting merges and the command that moves main", async () => {
       const off = {
         ...behind,
-        why: "Keeping main current is off.",
+        why: keepMainOffWhy,
         command: "git fetch . origin/main:main",
         local: "4f0e2aa9",
       }
@@ -2113,9 +2146,8 @@ describe("The Files panel", () => {
       const card = await openMark(panel, "behind")
       expect(card.querySelector(".files-route")?.textContent).toBe("main · 2 behind origin")
       expect(card.querySelector(".files-merge")?.textContent).toBe("e3e3e3e#7Waiting merge")
-      expect(card.querySelector(".files-comment")?.textContent).toBe(
-        "# left as it is: keeping main current is off",
-      )
+      // The person turned Keep main current off: the card doesn't tell them so.
+      expect(card.querySelector(".files-comment")).toBeNull()
       expect(card.querySelector(".files-command .files-t")?.textContent).toBe(
         "git fetch . origin/main:main",
       )
@@ -2131,7 +2163,7 @@ describe("The Files panel", () => {
       const panel = await mountWith(held.feed)
       const card = await openMark(panel, "behind")
       expect(card.querySelector(".files-merge")).not.toBeNull()
-      expect(card.querySelector(".files-comment")?.textContent).toContain("left as it is")
+      expect(card.querySelector(".files-comment")?.textContent).toBe("# you have edits in src/a.ts")
       expect(card.querySelector(".files-command")).toBeNull()
       await nextFrame()
       panel.view.unmount()
