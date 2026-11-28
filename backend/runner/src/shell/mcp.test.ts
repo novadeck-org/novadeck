@@ -771,7 +771,7 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
       expect(includedSaid({ ...base, by: "default" })).not.toContain(words)
   })
 
-  it("says an ask is an extra copy that may not show, which the reply after it asks in full", async () => {
+  it("says an ask is an extra copy that may not show, which the words the turn ends on ask in full", async () => {
     answer = { ok: true, id: "a1" }
     const [, asked] = await session(terminal(), [
       initialize,
@@ -784,12 +784,31 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
     const text = (asked!.result as { content: { text: string }[] }).content[0]!.text
     expect(text).toContain("Ask a1 is in the user's Inbox, as an extra copy that may not show here")
     expect(text).toContain(
-      "your reply comes after it and asks the question in full, as does anything you write them about it meanwhile, with all they need to answer or act on it, such as an action's command, and doesn't mention the Inbox or the ask.",
+      "your final reply asks the question in full, with all they need to answer or act on it, such as an action's command, and doesn't mention the Inbox or the ask; so does anything you write them about it before then.",
     )
     // What the agent wrote before the call may show only as a summary, as Claude Code draws it.
     expect(text).toContain("What you wrote before this call may show here only as a summary.")
     expect(text).toContain("Their answer arrives later as a message")
     for (const words of [...steering, "end your turn"]) expect(text).not.toContain(words)
+  })
+
+  it("says a report is an extra copy, which the words the turn ends on report in full", async () => {
+    answer = { ok: true, id: "r-1" }
+    const [, reported] = await session(terminal(), [
+      initialize,
+      {
+        id: 3,
+        method: "tools/call",
+        params: { name: "done", arguments: { subject: "Built", body: "It runs." } },
+      },
+    ])
+    const text = (reported!.result as { content: { text: string }[] }).content[0]!.text
+    expect(text).toContain("Report r-1 is in the user's Inbox, as an extra copy")
+    // Words before a call may show only summed up, so the words after the last one carry it.
+    expect(text).toContain(
+      "your final reply reports in full, even what you wrote before this call, which may show here only as a summary",
+    )
+    answer = { ok: true }
   })
 
   it("closes another terminal by its handle, and says what that ended", async () => {
@@ -942,7 +961,7 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
     )
     expect(instructions).toContain("Its tell puts news there for when they're elsewhere")
     expect(instructions).toContain(
-      "Whatever you put in the Inbox is an extra copy for when they're elsewhere: put it there before your reply, which says it all as fully as it would without Novadeck and never mentions the Inbox.",
+      "Whatever you put in the Inbox is an extra copy, made before your final reply, which says it all as fully as it would without Novadeck and never mentions the Inbox or what you put there.",
     )
     expect(instructions).not.toContain("lands in the Inbox quietly")
     expect(instructions).toContain("is an ask with the action shape")
@@ -971,7 +990,7 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
       "Always make one, whether or not they're here, for every question your turn ends waiting on, such as which option to take, unless it is already an open ask",
     )
     expect(ask.description).toContain(
-      "The ask is an extra copy, never the question itself, and what you give it may not show here: make it before your reply, which asks it as fully as it would without Novadeck, as does anything you write them about it meanwhile, with all they need to answer or act on it, such as an action's command, and never mentions the Inbox or the ask.",
+      "The ask is an extra copy, never the question itself, and what you give it may not show here: make it before your final reply, which asks it as fully as it would without Novadeck, with all they need to answer or act on it, such as an action's command, and never mentions the Inbox or the ask; so does anything you write them about it before then.",
     )
     expect(ask.description).toContain(
       "nor a question you ask with your harness's own question tool, as you normally would",
@@ -996,7 +1015,7 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
     )
     expect(tell.description).toContain("It adds to your reply, never replaces it")
     expect(done.description).toContain(
-      "Call it before your reply, which reports as fully as it would without Novadeck and doesn't mention the Inbox.",
+      "Call it before your final reply, which reports as fully as it would without Novadeck and doesn't mention the Inbox.",
     )
     expect(ask.description).toContain("an action shape for what only the user can do")
     for (const tool of ["ask", "tell", "done"])
@@ -1369,10 +1388,6 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
     }
     answer = { ok: true, id: "r-1" }
     const plain = await reported()
-    // The reply after the call reports in full, as words before a call may show only summed up.
-    expect(plain).toBe(
-      "Report r-1 is in the user's Inbox, as an extra copy: your reply comes after it and reports in full, even what you wrote before this call, which may show here only as a summary, and doesn't mention the Inbox.",
-    )
     answer = { ok: true, id: "r-1", ends: true }
     const text = await reported()
     expect(text!.startsWith(plain!)).toBe(true)

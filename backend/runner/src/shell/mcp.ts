@@ -1551,9 +1551,10 @@ const ask: Tool<{ readonly id: string; readonly withdrawn?: boolean }> = {
     "is an action your harness is already prompting them for, nor a question you ask with " +
     "your harness's own question tool, as you normally would: the Inbox shows that one as " +
     "it is. The ask is an extra copy, never the question itself, and what you give it may " +
-    "not show here: make it before your reply, which asks it as fully as it would without " +
-    "Novadeck, as does anything you write them about it meanwhile, with all they need to " +
-    "answer or act on it, such as an action's command, and never mentions the Inbox or the ask. " +
+    "not show here: make it before your final reply, which asks it as fully as it would " +
+    "without Novadeck, with all they need to answer or act on it, such as an " +
+    "action's command, and never mentions the Inbox or the ask; so does anything you write " +
+    "them about it before then. " +
     "Give a subject and Markdown body, optionally details, hard_to_undo and shape: an " +
     "options shape for a choice between options (recommend your pick where you have one, and give " +
     "hard_to_undo when it is), a questions shape for several questions at once, each with its " +
@@ -1716,7 +1717,7 @@ const ask: Tool<{ readonly id: string; readonly withdrawn?: boolean }> = {
   said: (answer) =>
     answer.withdrawn
       ? `Withdrew ask ${answer.id} from the Inbox.`
-      : `Ask ${answer.id} is in the user's Inbox, as an extra copy that may not show here: your reply comes after it and asks the question in full, as does anything you write them about it meanwhile, with all they need to answer or act on it, such as an action's command, and doesn't mention the Inbox or the ask. What you wrote before this call may show here only as a summary. Their answer arrives later as a message.`,
+      : `Ask ${answer.id} is in the user's Inbox, as an extra copy that may not show here: your final reply asks the question in full, with all they need to answer or act on it, such as an action's command, and doesn't mention the Inbox or the ask; so does anything you write them about it before then. What you wrote before this call may show here only as a summary. Their answer arrives later as a message.`,
   failed: "Novadeck couldn't save the ask.",
 }
 const tell: Tool<{ readonly id: string }> = {
@@ -1752,8 +1753,8 @@ const done: Tool<{
   description: (mode) =>
     "Report to the user through Novadeck's Inbox that the task you were given is finished: " +
     "a one-line subject and a Markdown body with your own short report. Call it before your " +
-    "reply, which reports as fully as it would without Novadeck and doesn't mention the " +
-    "Inbox. It appears as an " +
+    "final reply, which reports as fully as it would without Novadeck and doesn't mention " +
+    "the Inbox. It appears as an " +
     "Update they read by opening it. Call it once the task is finished, not when you answer a " +
     "question or finish a step. With a lead, call done all the same, and send it your report too. " +
     "Use ask when you need an answer. Reports stay in Messages." +
@@ -1767,7 +1768,7 @@ const done: Tool<{
   call: "done",
   request: (args) => args,
   said: (answer) =>
-    `Report ${answer.id} is in the user's Inbox, as an extra copy: your reply comes after it and reports in full, even what you wrote before this call, which may show here only as a summary, and doesn't mention the Inbox.` +
+    `Report ${answer.id} is in the user's Inbox, as an extra copy: your final reply reports in full, even what you wrote before this call, which may show here only as a summary, and doesn't mention the Inbox.` +
     (answer.ends
       ? " An agent opened this terminal, so it is yours to close once nothing waits on you: once whoever needs your report has it, no more work is coming for you, and nothing you hold is still in use, such as a server others need or a worktree whose work isn't merged (give that to whoever carries it on with give_worktree), close it with close_terminal. Every open terminal holds some of the machine and of the user's view."
       : ""),
@@ -2333,12 +2334,12 @@ export const mcpAnswer = async (
 // What the server says of itself in a Novadeck terminal, which Claude Code reads up front,
 // before it loads a tool's description: what `ask`, `tell` and `done` add beside the reply.
 // What the Inbox is beside an agent's reply: a copy for when the user is elsewhere, made before the
-// reply, which never leans on it or points to it. Words written before a tool call can reach the
-// person only summed up (Claude Code's narration), so the reply after the copy carries it all.
+// reply, which never leans on it or points to it. On Claude Code, words written before a tool call
+// may reach the person only summed up (its narration), so the words the turn ends on carry it all.
 const inboxExtra =
-  "Whatever you put in the Inbox is an extra copy for when they're elsewhere: put it there " +
-  "before your reply, which says it all as fully as it would without Novadeck and never " +
-  "mentions the Inbox."
+  "Whatever you put in the Inbox is an extra copy, made before your " +
+  "final reply, which says it all as fully as it would without Novadeck and never mentions " +
+  "the Inbox or what you put there."
 
 const instructions = (mode: AgentMode): string =>
   together[mode] +

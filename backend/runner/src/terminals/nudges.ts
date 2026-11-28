@@ -380,9 +380,9 @@ export const inboxNotice = noticeText("Inbox", {
       "not when you answer a question or finish a step.",
     "With a lead, use ask, tell and done all the same, and send your lead your report and " +
       "questions too. Approvals of actions are still only the user's.",
-    "What you put in the Inbox is an extra copy, never the thing itself: put it there before " +
-      "your reply, which says it all as fully as it would without Novadeck and never mentions " +
-      "the Inbox.",
+    "What you put in the Inbox is an extra copy, made before your " +
+      "final reply, which says it all as fully as it would without Novadeck and never " +
+      "mentions the Inbox or what you put there.",
     "When the user writes to you here, Novadeck takes your open asks out of their Inbox and " +
       "tells you; ask again only what their message leaves open. If they answer one here and " +
       "no such notice came, withdraw it yourself.",
