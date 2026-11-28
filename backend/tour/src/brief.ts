@@ -277,6 +277,13 @@ After that, whenever a message arrives, do what fits it, then end your turn:
 - A builder asks you something: answer it with \`send\` in one sentence.${
   serving
     ? `
+- If Novadeck says the person didn't allow the server, there's no page: open no playtester and
+  ask nothing more; once both first versions are in, \`send\` each builder one line, its part of
+  the one change that makes the game best.`
+    : ""
+}${
+  serving
+    ? `
 - A builder's first version is in: \`look\` at the page; if something's broken, \`send\` its owner
   one line. Once both are in, call \`open_agent\` once more, with ${openArguments(mate)} and no
   \`cwd\`, and \`message\` "Read ${testerTaskFile} in the folder you start in and do it, with

@@ -46,6 +46,8 @@ export const modelsFolder = "models/"
 // polishing to come ("first version in, polished once World lands") counts as no more than it is.
 const firstVersionNote = /^[^:\n]{1,40}:\s*first version/i
 const polishedNote = /^[^:\n]{1,40}:\s*polished\b/i
+// What a builder writes the lead once the two have settled their three pitches.
+const pitchesNote = /^\s*pitches\s*:/i
 
 // The tabs a step looks at in a pane.
 export type PaneTab = "messages" | "page" | "model"
@@ -72,6 +74,8 @@ export type TourSignals = {
     // turn now.
     readonly firstIn: number
     readonly polished: number
+    // Whether a teammate has sent the lead the pitches it settled with the other builder.
+    readonly pitched: boolean
     readonly working: boolean
     // Whether any has asked the person a question of its own, answered or not.
     readonly asked: boolean
@@ -158,7 +162,16 @@ export const noTeam: Pick<
   | "mates"
 > = {
   roles: {},
-  team: { count: 0, named: 0, ids: [], firstIn: 0, polished: 0, working: false, asked: false },
+  team: {
+    count: 0,
+    named: 0,
+    ids: [],
+    firstIn: 0,
+    polished: 0,
+    pitched: false,
+    working: false,
+    asked: false,
+  },
   approving: false,
   served: false,
   sheet: { asking: false, row: null, answered: false },
@@ -439,6 +452,7 @@ export const tourSignals = (
           ids: teammates.map(({ id }) => id),
           firstIn: told(firstVersionNote),
           polished: told(polishedNote),
+          pitched: told(pitchesNote) > 0,
           working: teammates.some((each) => {
             const state = leadState(each)
             return state.kind === "agent" && state.working

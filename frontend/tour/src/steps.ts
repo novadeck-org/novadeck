@@ -165,7 +165,10 @@ export const askStep: TourStep = {
     overWindows: true,
   },
   done: ({ sheet }, { asked }) => sheet.answered || (asked && !sheet.asking),
-  wait: ({ asked }) => (asked ? "patient" : "nudge"),
+  // Never while the person decides, nor while the builders are still at their pitches. Quiet
+  // before they've sent them, it rings a builder; after, the lead, which asks.
+  wait: ({ asked }, { team }) => (asked || (!team.pitched && team.working) ? "patient" : "nudge"),
+  nudges: ({ team }) => (team.pitched ? "lead" : "mate"),
 }
 
 // Still act 1: right after it names itself, the lead asks to run the game's server in a new
@@ -350,7 +353,13 @@ export const steerStep: TourStep = {
   // Never while the person decides, nor while a teammate is at work. Quiet, it rings a teammate
   // whose first version isn't in yet, then the lead, which asks once every one is.
   wait: (_, { steer, team }) => (steer.asking || team.working ? "patient" : "nudge"),
-  nudges: ({ team }) => (team.firstIn < team.count ? "mate" : "lead"),
+  // The playtester, once it's the one left to report; a builder before that; the lead after.
+  nudges: ({ team, roles }) =>
+    team.firstIn < team.count
+      ? roles.tester !== undefined && team.firstIn >= team.count - 1
+        ? "tester"
+        : "mate"
+      : "lead",
 }
 
 // Still act 3: the person's direction lands, as the first teammate says its part of it is built:
@@ -434,7 +443,9 @@ const played = {
     finishStep,
     playStep,
   ],
-  noPage: [startStep, teamStep, talkStep, askStep, mateAskStep, finishStep],
+  // Steer stays, skipped once all are polished: a lead whose server the person declined is told
+  // to ask nothing more, but one that asks all the same still gets its question pointed at.
+  noPage: [startStep, teamStep, talkStep, askStep, mateAskStep, steerStep, finishStep],
 } as const
 
 // The tour's steps, in order: the story the briefs ask the agents to play.

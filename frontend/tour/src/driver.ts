@@ -12,6 +12,7 @@ import {
   screenCoach,
   stepsOf,
   teamScreenLine,
+  tourSteps,
   waitOf,
   type Coach,
   type TourMove,
@@ -358,19 +359,16 @@ const reshape = (
   const played = stepsFor(next)
   const index = played.findIndex(({ id }) => id === here)
   if (index >= 0) return { run: { ...next, step: index }, steps: played }
-  // Its step dropped: on to the first the story still plays after it.
-  const after =
-    here === "run"
-      ? "team"
-      : here === "page"
-        ? "talk"
-        : here === "first" || here === "polish"
-          ? "finish"
-          : "play"
+  // Its step dropped: on to the first the story still plays after it, in the whole story's
+  // order, or to its end where none is left.
+  const whole = tourSteps.map(({ id }) => id)
+  const after = whole
+    .slice(whole.indexOf(here ?? "") + 1)
+    .find((id) => played.some((step) => step.id === id))
   return {
     run: {
       ...next,
-      step: played.findIndex(({ id }) => id === after),
+      step: after === undefined ? played.length : played.findIndex(({ id }) => id === after),
       stepAt: now,
       waitingSince: now,
       nudged: false,
