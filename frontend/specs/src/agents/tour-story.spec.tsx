@@ -53,8 +53,10 @@ const startTour = async (address = "/?channel=experimental"): Promise<void> => {
   await beginTour()
 }
 
-// The same, in the workspace already open.
+// The same, in the workspace already open. Nyx's voice is off: a beat that comes while she's still
+// saying a line waits for her to finish (the driver's specs hear her), and these play the story.
 const beginTour = async (): Promise<void> => {
+  localStorage.setItem("novadeck.tour.voice-off", "1")
   await takeTourFromHelp()
   await consent().getByRole("button", { name: "Start the tour" }).click()
   await expect.element(consent()).not.toBeInTheDocument()

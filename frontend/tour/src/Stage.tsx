@@ -448,7 +448,7 @@ const useWipe = (act: TourAct): TourAct | null => {
  * its place, to go back to it.
  */
 export const TourStage = ({
-  coach,
+  coach: given,
   bring,
   roles,
   team,
@@ -487,6 +487,12 @@ export const TourStage = ({
   readonly onBack: () => void
 }): React.JSX.Element => {
   const where = useMemo(() => ({ roles, team, askingRow, open }), [roles, team, askingRow, open])
+  // The beat on screen: the step's, but while Nyx is still saying the line of the box before,
+  // that box's coach, what it marks and what it says, till she's done (`boxed`, below).
+  const speaking = useSyncExternalStore(tourVoice.subscribe, tourVoice.speaking)
+  const [kept, setKept] = useState<Boxed | null>(null)
+  const talking = kept !== null && speaking === kept.said.line
+  const coach = talking && kept ? kept.coach : given
   const marked = useRef<Marked>(noneMarked)
   const scene = useMarks(coach, where, !away, marked)
   const line = coach?.line
@@ -510,6 +516,12 @@ export const TourStage = ({
   // What the box says: the step's cue, while its subject isn't on screen yet, else its line.
   const said =
     coach && (coach.cue && !present ? { ...coach.cue, cue: true } : { ...coach, cue: false })
+  // The box on screen: the one now, but while Nyx is still saying the line of the one before, that
+  // one (and, above, its marks), so a newer beat (a cue's subject come, the next step, a
+  // teammate's question) never cuts her off mid-line.
+  const now = coach && said ? { coach, said } : null
+  const boxed = talking && kept ? kept : now
+  if (!sameBoxed(kept, boxed)) setKept(boxed)
   const slot = useFooterSlot(!away)
   const wiping = useWipe(act)
   // She stops as the tour goes out of sight, and as it ends.
@@ -538,17 +550,17 @@ export const TourStage = ({
   const { area } = scene
   return (
     <div className="tour-print">
-      {coach && said && area && (
+      {boxed && area && (
         <CaptionBox
-          key={said.line}
-          coach={coach}
-          said={said}
+          key={boxed.said.line}
+          coach={boxed.coach}
+          said={boxed.said}
           bring={bring}
           scene={scene}
           area={area}
           tilt={act % 2 === 0 ? "right" : "left"}
           clear={clear}
-          onShown={said.cue ? noCaption : onCaption}
+          onShown={boxed.said.cue ? noCaption : onCaption}
           onShow={onShow}
         />
       )}
@@ -610,6 +622,19 @@ const Controls = ({ onEnd }: { readonly onEnd: () => void }): React.JSX.Element 
 // A cue's box showing is no caption of the step's: its hold counts from its line's.
 const noCaption = (): void => {}
 
+// A caption box's coach, and what it says: its line, or its cue's.
+type Said = { readonly line: string; readonly note?: string | undefined; readonly cue: boolean }
+type Boxed = { readonly coach: Coach; readonly said: Said }
+
+const sameBoxed = (a: Boxed | null, b: Boxed | null): boolean =>
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    a.coach === b.coach &&
+    a.said.line === b.said.line &&
+    a.said.note === b.said.note &&
+    a.said.cue === b.said.cue)
+
 // Where the controls stand at the workspace's foot, which the caption box keeps clear of.
 const controlsWidth = 150
 const noBoxes: readonly Box[] = []
@@ -639,11 +664,7 @@ const CaptionBox = ({
 }: {
   readonly coach: Coach
   // What it says now: the coach's line and note, or its cue's.
-  readonly said: {
-    readonly line: string
-    readonly note?: string | undefined
-    readonly cue: boolean
-  }
+  readonly said: Said
   readonly bring: boolean
   readonly scene: Scene
   readonly area: Box

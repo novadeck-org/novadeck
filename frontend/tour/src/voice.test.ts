@@ -1,6 +1,8 @@
+import { vi } from "vitest"
+
 import { narration } from "./steps"
 import { describe, expect, it } from "./test"
-import { createVoice, mutedKey, takeOf, type VoiceAudio } from "./voice"
+import { createVoice, mutedKey, takeCapMs, takeOf, type VoiceAudio } from "./voice"
 
 // A stand-in for the page's storage and audio elements: what was played, and what stopped.
 const rig = (take: (line: string) => string | undefined = (line) => `/voice/${line}.mp3`) => {
@@ -10,11 +12,13 @@ const rig = (take: (line: string) => string | undefined = (line) => `/voice/${li
     setItem: (key: string, value: string) => void kept.set(key, value),
     removeItem: (key: string) => void kept.delete(key),
   })
-  const played: { url: string; paused: boolean; volume: number }[] = []
+  const played: { url: string; paused: boolean; volume: number; end: () => void }[] = []
   const audio = (url: string): VoiceAudio => {
-    const each = { url, paused: false, volume: 1 }
-    played.push(each)
-    return {
+    const heard: (() => void)[] = []
+    const element: VoiceAudio = {
+      addEventListener: (type, listener) => {
+        if (type === "ended") heard.push(listener)
+      },
       set volume(value: number) {
         each.volume = value
       },
@@ -29,6 +33,15 @@ const rig = (take: (line: string) => string | undefined = (line) => `/voice/${li
         each.paused = true
       },
     }
+    // Its take played to its end.
+    const each = {
+      url,
+      paused: false,
+      volume: 1,
+      end: () => heard.forEach((listener) => listener()),
+    }
+    played.push(each)
+    return element
   }
   return { voice: createVoice({ take, audio, store }), played, kept }
 }
@@ -107,6 +120,7 @@ describe("Nyx's voice-over", () => {
       take: () => "/x.mp3",
       audio: () => ({
         volume: 1,
+        addEventListener: () => {},
         play: () => Promise.reject(new Error("NotAllowedError")),
         pause: () => {},
       }),
@@ -114,6 +128,49 @@ describe("Nyx's voice-over", () => {
     })
     expect(() => voice.say("Line.")).not.toThrow()
     await Promise.resolve()
+    // Nothing is said, so no box waits for her.
+    expect(voice.speaking()).toBeNull()
+  })
+
+  it("is saying a line till its take ends, telling who listens as she starts and ends", () => {
+    const { voice, played } = rig()
+    let told = 0
+    voice.subscribe(() => (told += 1))
+    expect(voice.speaking()).toBeNull()
+    voice.say("They're talking. Go listen.")
+    expect(voice.speaking()).toBe("They're talking. Go listen.")
+    expect(told).toBe(1)
+    played[0]!.end()
+    expect(voice.speaking()).toBeNull()
+    expect(told).toBe(2)
+  })
+
+  it("is quiet once stopped or turned off, and a stopped take's end changes nothing", () => {
+    const { voice, played } = rig()
+    voice.say("They're talking. Go listen.")
+    voice.say("They're talking to each other. No meeting needed.")
+    // The first take was cut off by the newer line, and ends late: she's still on the second.
+    played[0]!.end()
+    expect(voice.speaking()).toBe("They're talking to each other. No meeting needed.")
+    voice.stop()
+    expect(voice.speaking()).toBeNull()
+    voice.say("Your game's done. Go open it.")
+    voice.set(false)
+    expect(voice.speaking()).toBeNull()
+  })
+
+  it("holds no box past her longest take, where a take's end never comes", () => {
+    vi.useFakeTimers()
+    try {
+      const { voice } = rig()
+      voice.say("Your game's done. Go open it.")
+      vi.advanceTimersByTime(takeCapMs - 1)
+      expect(voice.speaking()).toBe("Your game's done. Go open it.")
+      vi.advanceTimersByTime(1)
+      expect(voice.speaking()).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   // Lines that are new or changed and wait for Nyx's take (NARRATION.md, "The story"): lettered

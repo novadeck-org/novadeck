@@ -30,9 +30,15 @@ export const mutedKey = "novadeck.tour.voice-off"
 // How loud she is: a little under full, beside whatever the agents' pages play.
 const volume = 0.85
 
+// How long a take may hold the box she says it for at most, where its end never comes (a page
+// that stopped it unasked): longer than her longest take, about 4.3 s.
+export const takeCapMs = 6_000
+
 // The part of an audio element the voice drives, so a test can stand in for one.
 export type VoiceAudio = {
   volume: number
+  // Told once its take has played to its end, or failed.
+  readonly addEventListener: (type: "ended" | "error", listener: () => void) => void
   readonly play: () => Promise<void> | void
   readonly pause: () => void
 }
@@ -41,7 +47,11 @@ export type Voice = {
   // Whether she speaks: not while the person has turned her off.
   readonly on: () => boolean
   readonly set: (on: boolean) => void
+  // Told as she's turned on or off, and as she starts or ends a line.
   readonly subscribe: (listener: () => void) => () => void
+  // The line she's saying now, till its take ends: the stage keeps its box on screen till then,
+  // so a newer beat never cuts her off mid-line. Null while she's quiet.
+  readonly speaking: () => string | null
   // Says a line as its box shows: the line said before stops where it is, as the box it was for
   // has gone. A line said again at once (its box drawn again) isn't said twice.
   readonly say: (line: string) => void
@@ -60,7 +70,20 @@ export const createVoice = ({
 } = {}): Voice => {
   let playing: VoiceAudio | null = null
   let last: string | null = null
+  let speaking: string | null = null
+  let cap: ReturnType<typeof setTimeout> | undefined
   const listeners = new Set<() => void>()
+  const tell = (): void => {
+    for (const listener of listeners) listener()
+  }
+  // She's done with the line she was saying: its take ended, failed, ran past its cap, or was
+  // stopped.
+  const quiet = (): void => {
+    clearTimeout(cap)
+    if (speaking === null) return
+    speaking = null
+    tell()
+  }
   const on = (): boolean => {
     try {
       return store().getItem(mutedKey) === null
@@ -72,6 +95,13 @@ export const createVoice = ({
     playing?.pause()
     playing = null
     last = null
+    quiet()
+  }
+  // A take's end, as long as it's still the one playing.
+  const ended = (said: VoiceAudio): void => {
+    if (playing !== said) return
+    playing = null
+    quiet()
   }
   return {
     on,
@@ -83,7 +113,7 @@ export const createVoice = ({
         // Not kept: it holds for this page all the same.
       }
       if (!value) stop()
-      for (const listener of listeners) listener()
+      tell()
     },
     subscribe: (listener) => {
       listeners.add(listener)
@@ -99,6 +129,7 @@ export const createVoice = ({
         if (typeof window !== "undefined") window.removeEventListener("storage", stored)
       }
     },
+    speaking: () => speaking,
     say: (line) => {
       if (line === last) return
       stop()
@@ -107,14 +138,20 @@ export const createVoice = ({
       if (!on() || url === undefined) return
       const now = audio(url)
       now.volume = volume
+      now.addEventListener("ended", () => ended(now))
+      now.addEventListener("error", () => ended(now))
       playing = now
+      speaking = line
+      cap = setTimeout(() => ended(now), takeCapMs)
+      tell()
       // Played at once, never a tick later: a take stopped in the same tick (StrictMode's second
       // effect, a newer line) would start all the same, and no longer be the one stop reaches. A
-      // page that may not play sound yet (no click on it so far) keeps the caption alone.
+      // page that may not play sound yet (no click on it so far) keeps the caption alone, and
+      // holds nothing back.
       try {
-        void Promise.resolve(now.play()).catch(() => {})
+        void Promise.resolve(now.play()).catch(() => ended(now))
       } catch {
-        // As refused.
+        ended(now)
       }
     },
     stop,
