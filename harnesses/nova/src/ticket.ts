@@ -97,8 +97,13 @@ export const unreachable = "Novadeck's model service didn't answer. Check your c
  * agent), so a tour run asks for a new one of its own (`tour`), which every Nova then shares.
  */
 export class NovaTickets {
-  private kept: { readonly ticket: string; readonly until: number } | undefined
+  private kept:
+    | { readonly ticket: string; readonly until: number; readonly asked: number }
+    | undefined
   private readonly asking = new Map<TicketKind, Promise<NovaService>>()
+  // How many requests were made so far: a ticket is kept only from a request made after the one
+  // kept, so a Nova's answer that lands late never replaces the tour's asked after it.
+  private requests = 0
 
   constructor(
     private readonly options: {
@@ -111,7 +116,9 @@ export class NovaTickets {
   /**
    * The service's variables for a Nova starting now, with the ticket kept or a new one; `tour`
    * asks for a new tour's ticket whatever is kept, which replaces it once given. Asks of one kind
-   * at once share one request; a tour's never shares a Nova's.
+   * at once share one request; a Nova starting while a tour's is asked for waits for that ticket,
+   * which it would share anyway, rather than spend another of the day's; a tour's never shares a
+   * Nova's.
    */
   service(options: { readonly tour?: boolean } = {}): Promise<NovaService> {
     const now = (this.options.now ?? Date.now)()
@@ -119,16 +126,20 @@ export class NovaTickets {
     const kind: TicketKind = options.tour ? "tour" : "nova"
     if (kind === "nova" && this.kept && this.kept.until > now)
       return Promise.resolve({ ok: true, env: serviceEnv(endpoint, this.kept.ticket) })
-    const asked = this.asking.get(kind)
+    const asked = this.asking.get(kind) ?? (kind === "nova" ? this.asking.get("tour") : undefined)
     if (asked) return asked
+    this.requests += 1
+    const nth = this.requests
     const asking = (async (): Promise<NovaService> => {
       const answer = await requestTicket(endpoint, this.options.request, kind)
       if (!answer.ok) return { ok: false, reason: answer.said ?? unreachable }
       const ends = Date.parse(answer.ticket.expiresAt ?? "")
-      this.kept = {
-        ticket: answer.ticket.ticket,
-        until: Number.isFinite(ends) ? ends - marginMs : now + keptMs,
-      }
+      if (!this.kept || this.kept.asked < nth)
+        this.kept = {
+          ticket: answer.ticket.ticket,
+          until: Number.isFinite(ends) ? ends - marginMs : now + keptMs,
+          asked: nth,
+        }
       return { ok: true, env: serviceEnv(endpoint, answer.ticket.ticket) }
     })().finally(() => {
       this.asking.delete(kind)

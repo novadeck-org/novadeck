@@ -79,6 +79,36 @@ describe("the ticket the runner's Novas share", () => {
     expect(kinds).toEqual([{ kind: "nova" }, { kind: "tour" }])
   })
 
+  it("keeps the tour's ticket where a Nova's asked before it lands after it", async () => {
+    const answers: ((ticket: string) => void)[] = []
+    const request = (() =>
+      new Promise<Response>((settle) => {
+        answers.push((ticket) => settle(new Response(JSON.stringify({ ticket, expiresAt: ends }))))
+      })) as unknown as typeof fetch
+    const tickets = new NovaTickets({ endpoint: "http://x", request, now: () => before(120) })
+    const nova = tickets.service()
+    const tour = tickets.service({ tour: true })
+    answers[1]!("tour1")
+    await tour
+    answers[0]!("nova1")
+    await nova
+    const after = await tickets.service()
+    expect(after.ok && after.env.NOVADECK_NOVA_KEY).toBe("tour1")
+  })
+
+  it("has a Nova starting while a tour's is asked for wait for it, spending no other", async () => {
+    const asked: string[] = []
+    const tickets = new NovaTickets({
+      endpoint: "http://x",
+      request: answering(200, { ticket: "T1", expiresAt: ends }, asked),
+      now: () => before(120),
+    })
+    const [tour, nova] = await Promise.all([tickets.service({ tour: true }), tickets.service()])
+    expect(asked).toHaveLength(1)
+    expect(nova.ok && nova.env.NOVADECK_NOVA_KEY).toBe("T1")
+    expect(tour.ok && tour.env.NOVADECK_NOVA_KEY).toBe("T1")
+  })
+
   it("never hands a tour the Nova ticket still being asked for", async () => {
     let nth = 0
     const request = ((_: string, init: RequestInit) =>
