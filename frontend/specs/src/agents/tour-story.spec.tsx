@@ -111,6 +111,25 @@ const answerPitch = async (game: (typeof pitches)[number] = pitches[0]): Promise
   await expect.element(sheet).not.toBeInTheDocument()
 }
 
+// The directions the lead offers once the first versions are in (the demo's,
+// `frontend/demo/src/tour/story.ts`).
+const directions = ["A boss at the end", "Power-ups on the way", "A race against a rival"] as const
+
+// The lead's second question, where the game goes next: the Inbox's button, the row, then the
+// sheet, whose answers the tour points at; the direction picked.
+const steerLine = "It plays. Now say what it becomes."
+const answerSteer = async (
+  direction: (typeof directions)[number] = directions[0],
+): Promise<void> => {
+  await coachSays(steerLine, 60_000)
+  await pressRow("Where should it go next?")
+  const sheet = page.getByRole("dialog", { name: "Game lead" })
+  await standsStill(sheet.getByRole("group", { name: "Answers" }))
+  await expect.poll(() => clicked()[0]?.textContent ?? "", { timeout: 15_000 }).toContain(direction)
+  await sheet.getByRole("button", { name: new RegExp(`^${direction}`) }).click()
+  await expect.element(sheet).not.toBeInTheDocument()
+}
+
 // The person lets the lead run the game's server, which it asks for before it hires anyone.
 const allowRun = async (): Promise<void> => {
   await coachSays("It wants to run the game. Fine. Say yes.", 40_000)
@@ -145,6 +164,13 @@ const spinModel = (): Promise<void> =>
     cue: "Its first model's done. Have a look.",
   })
 
+// The person looks at the lead's page as it changes, as the tour waits for them to, after the
+// first versions land and again once their direction is built.
+const changeLine = "First versions are in. Watch your page change."
+const growLine = "Your call's in. Watch it grow."
+const seeChange = (line: string) => (): Promise<void> =>
+  touchStep(line, () => [paneOf("Game lead")], { timeout: 60_000 })
+
 // What the person does at each step that waits on them, by its line or its cue.
 const personSteps: Readonly<Record<string, () => Promise<void>>> = {
   "Your game's running. Go look.": seePage,
@@ -155,6 +181,9 @@ const personSteps: Readonly<Record<string, () => Promise<void>>> = {
   [talkLine]: hearTalk,
   "Its first model's done. Have a look.": spinModel,
   "A model, made from nothing. Go on. Spin it.": spinModel,
+  [changeLine]: seeChange(changeLine),
+  [steerLine]: () => answerSteer(),
+  [growLine]: seeChange(growLine),
 }
 
 // Plays on as the person, whatever step the tour is at, until its caption says `line`.
@@ -238,11 +267,13 @@ const playToClosing = async (address?: string): Promise<void> => {
   await spinModel()
   await expect.poll(() => topTab(paneOf("World"))).toContain("hero.gltf")
 
-  // The first versions land and the page changes, then the polishing round; the team finishes
-  // what it started and says so: only then does the story end.
-  await coachSays("First versions are in. Watch your page change.", 60_000)
-  await coachSays("Polishing now. See it change again.", 60_000)
-  await coachSays("They're finishing it. Relax.", 60_000)
+  // The first versions land and the page changes (a beat the lead's next question takes the place
+  // of, where it has come before the person looked), then the lead asks the person where the game
+  // goes next: the team builds that, and the page changes again, only once the person says. The
+  // team finishes what it started and says so: only then does the story end.
+  await playUntil(steerLine, 60_000)
+  await answerSteer()
+  await playUntil("They're finishing it. Relax.", 60_000)
 
   // Act 4: the game in the lead's pane: the closing card comes a while after the person clicks
   // into it, never before. Where the lead's pane isn't showing it, the box's eye brings it.

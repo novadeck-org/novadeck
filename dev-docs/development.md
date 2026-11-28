@@ -903,8 +903,12 @@ App:
   tab); "One of them waits on you. The rest keep working." (`mate-ask`, while a teammate's
   question is in the Inbox: the team's windows to look at, the Inbox to press); "A model, made
   from nothing. Go on. Spin it." (`shape`, the model's tab, in the pane of the teammate that
-  showed it); "First versions are in. Watch your page change." (`first`) and "Polishing now.
-  See it change again." (`polish`), as the teammates tell the lead so; "They're finishing it.
+  showed it); "First versions are in. Watch your page change." (`first`, as the first teammate
+  tells the lead so); "It plays. Now say what it becomes." (`steer`, the lead's second question in
+  the Inbox, where the game goes next, until it is answered); and "Your call's in. Watch it
+  grow." (`polish`, as the first teammate says its part of that is built). `first` and `polish`
+  wait for the person to look at the page, as the steps that show them something do, but a
+  later beat that has come meanwhile takes an untouched one's place (`TourStep.skip`); "They're finishing it.
   Relax." (`finish`, every teammate polished, at most 8 min); and "A whole team, one game. Go
   play." (`play`, the lead's page, a while, then the closing card: "It's yours now. Don't
   break it."). A teammate's own question outside the `mate-ask` step is no step: while one

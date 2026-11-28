@@ -259,7 +259,8 @@ export const talkStep: TourStep = {
 
 // Still act 3: a teammate's question to the person arrives in the Inbox while the others carry on:
 // the windows show who is at work and who waits on you. Silent until it does; done once none
-// waits, or where every teammate has finished without asking.
+// waits, or where every teammate's first version is in without a question (they ask while they
+// build it), as the team's polish waits on the person's say, which comes after this step.
 export const mateAskStep: TourStep = {
   id: "mate-ask",
   act: 3,
@@ -274,7 +275,7 @@ export const mateAskStep: TourStep = {
     overWindows: true,
   },
   done: ({ team, askingRow }) =>
-    askingRow === null && (team.asked || (team.count > 0 && team.polished >= team.count)),
+    askingRow === null && (team.asked || (team.count > 0 && team.firstIn >= team.count)),
   wait: "nudge",
   nudges: "mate",
 }

@@ -866,13 +866,13 @@ describe("the brief's wording", () => {
 
   it("has the lead ask where the game goes next once every first version is in, where there's a page", () => {
     const mate = { agent: "pi", model: "m" } as const
-    const served = tourBrief({
+    const serving = tourBrief({
       lead: "@fox",
       mate,
       serving: { command: "node dev.mjs", url: "http://127.0.0.1:5180/" },
     })
-    expect(served).toContain('subject "Where should it go next?"')
-    expect(served).toContain("its part of that direction")
+    expect(serving).toContain('subject "Where should it go next?"')
+    expect(serving).toContain("its part of that direction")
     const unserved = tourBrief({ lead: "@fox", mate, serving: null })
     expect(unserved).not.toContain("Where should it go next?")
   })
