@@ -907,16 +907,17 @@ App:
   rail's Files button, and the line comes once the panel is on screen, which is all the step asks);
   "A model, made
   from nothing. Go on. Spin it." (`shape`, the model's tab, in the pane of the teammate that
-  showed it); "First versions are in. Watch your page change." (`first`, as the first teammate
-  tells the lead so); "Every line it wrote. Nothing hidden." (`diff`, the changes tab in the pane of
-  the writer, the first teammate whose work has changed a file, cast by what it did like the rest;
-  its window or the box's eye bring the tab; it needs the writer's `changes` item on its bar); "It plays. Now say what it becomes." (`steer`, the lead's second question in
+  showed it); "Every line it wrote. Nothing hidden." (`diff`, the changes tab in the pane of
+  the writer, the first teammate whose work has changed a file (code's, where any wrote some), cast by what it did like the rest;
+  its window or the box's eye bring the tab; it needs the writer's `changes` item on its bar); "First versions are in. Watch your page change." (`first`, as the first teammate
+  tells the lead so); "It plays. Now say what it becomes." (`steer`, the lead's second question in
   the Inbox, where the game goes next, until it is answered); and "Your call's in. Watch it
   grow." (`polish`, as the first teammate says its part of that is built). `first` and `polish`
   wait for the person to look at the page, as the steps that show them something do, but a
   later beat that has come meanwhile takes an untouched one's place (`TourStep.skip`); `files` and
   `diff` wait the same way and are left out once the team has polished, or where every first
-  version is in and nothing was written or shown; "They're finishing it. Almost yours." (`finish`, every teammate polished, at most 8 min); and "A whole team, one game. Go
+  version is in and nothing was written or shown (once the runner has reported the works: a page
+  just loaded knows none); "They're finishing it. Almost yours." (`finish`, every teammate polished, at most 8 min); and "A whole team, one game. Go
   play." (`play`, the lead's page, a while, then the closing card: "It's yours now. Don't
   break it."). A teammate's own question outside the `mate-ask` step is no step: while one
   waits in the Inbox the coach says

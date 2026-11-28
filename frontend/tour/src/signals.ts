@@ -76,6 +76,9 @@ export type TourSignals = {
     readonly asked: boolean
     // Whether any one's work has changed a file: they are writing, and the Files panel shows it.
     readonly written: boolean
+    // Whether the works are known: the backend has reported them at least once. A page just
+    // loaded holds none until then, which says nothing of what was written.
+    readonly worksKnown: boolean
   }
   // Whether the lead's request to run a command in a new terminal waits for the person's yes.
   readonly approving: boolean
@@ -140,6 +143,9 @@ export type TourSources = {
   readonly inbox?: InboxState | undefined
   // Every work the backend tracks, where it has them.
   readonly works?: readonly Work[] | undefined
+  // Whether the backend has reported the works at least once (false right after a load); the
+  // works are taken as known where it says nothing.
+  readonly worksReported?: boolean | undefined
   // The approvals waiting on the person, where the backend asks for any.
   readonly approvals?: readonly Approval[] | undefined
 }
@@ -170,6 +176,7 @@ export const noTeam: Pick<
     working: false,
     asked: false,
     written: false,
+    worksKnown: true,
   },
   approving: false,
   served: false,
@@ -280,6 +287,14 @@ const writes = (works: readonly Work[] | undefined, terminalId: string): boolean
   (works ?? []).some(
     (work) =>
       work.terminalId === terminalId && work.files.some(({ status }) => status !== "deleted"),
+  )
+
+// Whether the terminal's work has changed a file that isn't in the models' folder: code.
+const writesCode = (works: readonly Work[] | undefined, terminalId: string): boolean =>
+  (works ?? []).some(
+    (work) =>
+      work.terminalId === terminalId &&
+      work.files.some(({ path, status }) => status !== "deleted" && !isIn(path, modelsFolder)),
   )
 
 // The item of `kind` on the terminal's bar, the newest shown first; null where none.
@@ -412,7 +427,15 @@ export const tourSignals = (
       // The writer is the first teammate whose work has changed a file. Not by a `changes` item:
       // every teammate has one on its bar as soon as its worktree opens, long before it has
       // written anything.
-      const writer = teammates.find(({ id }) => writes(sources.works, id))?.id
+      // One whose changes aren't only in the models' folder is preferred, so the diff shows code.
+      // Not before the works have been reported: a page just loaded knows none.
+      const worksKnown = sources.worksReported !== false
+      const writer = worksKnown
+        ? (
+            teammates.find(({ id }) => writesCode(sources.works, id)) ??
+            teammates.find(({ id }) => writes(sources.works, id))
+          )?.id
+        : undefined
       const talker = talkerOf(sources.messages, mates) ?? undefined
       const lead = terminalId
       const leads = new Set([lead])
@@ -468,6 +491,7 @@ export const tourSignals = (
           }),
           asked: questionsOf(sources.inbox, mates).length > 0,
           written: writer !== undefined,
+          worksKnown,
         },
         approving: (sources.approvals ?? []).some(
           ({ from, action }) => action.type === "run" && from === lead,

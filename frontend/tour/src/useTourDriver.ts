@@ -192,6 +192,11 @@ export const useTourDriver = ({ backend, workspace, commands }: TourHost): TourD
     worksState?.subscribe ?? noState,
     () => worksState?.getSnapshot().works,
   )
+  // Whether the works have been reported at least once: a page just loaded holds none until then.
+  const worksReported = useSyncExternalStore(
+    worksState?.subscribe ?? noState,
+    () => worksState?.getSnapshot().reported,
+  )
   // The approvals waiting on the person, one of which is the lead's run.
   const approvals = useSyncExternalStore(backend.approvals?.pending.subscribe ?? noState, () =>
     backend.approvals?.pending.getSnapshot(),
@@ -231,15 +236,23 @@ export const useTourDriver = ({ backend, workspace, commands }: TourHost): TourD
     retry.current = { tries: 0 }
   }, [])
   // The same, for what runs later: a retry reads them as they are by then.
-  const sources = useRef({ messages, inbox, works, approvals })
+  const sources = useRef({ messages, inbox, works, worksReported, approvals })
   useEffect(() => {
-    sources.current = { messages, inbox, works, approvals }
-  }, [messages, inbox, works, approvals])
+    sources.current = { messages, inbox, works, worksReported, approvals }
+  }, [messages, inbox, works, worksReported, approvals])
   const patienceMs = tour?.patienceMs ?? defaultPatienceMs
   const signals = useSelected(
     workspace,
     (state) =>
-      run ? tourSignals(state, run.terminalId, { messages, inbox, works, approvals }) : noSignals,
+      run
+        ? tourSignals(state, run.terminalId, {
+            messages,
+            inbox,
+            works,
+            worksReported,
+            approvals,
+          })
+        : noSignals,
     sameSignals,
   )
 

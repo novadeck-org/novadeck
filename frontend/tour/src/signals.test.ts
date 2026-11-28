@@ -350,6 +350,7 @@ describe("The tour's story signals", () => {
       working: false,
       asked: false,
       written: false,
+      worksKnown: true,
     })
   })
 
@@ -494,6 +495,26 @@ describe("The tour's signals of the game story", () => {
     expect(by({ works: [work("03")] }).roles.writer).toBeUndefined()
     expect(by({ works: [work("01", "a.js"), work("04", "b.js")] }).roles.writer).toBeUndefined()
     expect(by({ works: [work("01", "a.js")] }).team.written).toBe(false)
+  })
+
+  it("prefer a writer whose changes aren't only in the models' folder, else any", () => {
+    const by = (parts: Parameters<typeof tourSignals>[2]) =>
+      tourSignals(teamWorkspace(), "01", parts).roles.writer
+    const models = work("02", "models/hero.gltf")
+    const code = work("03", "src/main.js")
+    expect(by({ works: [models, code] })).toBe("03")
+    expect(by({ works: [models] })).toBe("02")
+    // A teammate with both is code's writer too.
+    expect(by({ works: [work("02", "models/hero.gltf", "src/a.js"), code] })).toBe("02")
+  })
+
+  it("know no writer, and say the works unknown, until the backend has reported them", () => {
+    const works = [work("03", "src/main.js")]
+    const fresh = tourSignals(teamWorkspace(), "01", { works, worksReported: false })
+    expect(fresh.roles.writer).toBeUndefined()
+    expect(fresh.team).toMatchObject({ written: false, worksKnown: false })
+    const reported = tourSignals(teamWorkspace(), "01", { works, worksReported: true })
+    expect(reported.team).toMatchObject({ written: true, worksKnown: true })
   })
 
   it("show the writer's changes only once its work has changed a file", () => {

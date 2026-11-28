@@ -298,12 +298,12 @@ const playToClosing = async (address?: string): Promise<void> => {
   await spinModel()
   await expect.poll(() => topTab(paneOf("World"))).toContain("hero.gltf")
 
-  // The first versions land and the page changes (a beat the lead's next question takes the place
-  // of, where it has come before the person looked), then Core's changes, for the person to read,
-  // while it isn't showing them the box says they're in and marks its window, whose press brings
-  // them. Then the lead asks the person where the game goes next: the team builds that, and the
-  // page changes again, only once the person says. The team finishes what it started and says so:
-  // only then does the story end.
+  // Core's changes, for the person to read, once the model is seen: while its pane isn't showing
+  // them the box says they're in and marks its window, whose press brings them. Then the first
+  // versions land and the page changes (a beat the lead's next question takes the place of, where
+  // it has come before the person looked), and the lead asks the person where the game goes next:
+  // the team builds that, and the page changes again, only once the person says. The team
+  // finishes what it started and says so: only then does the story end.
   await playUntil(["The code's in. Want to read it?", diffLine], 60_000)
   await readDiff()
   await expect.poll(() => topTab(paneOf("Core"))).toContain("core")

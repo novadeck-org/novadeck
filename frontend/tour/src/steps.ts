@@ -301,7 +301,8 @@ export const filesStep: TourStep = {
   },
   done: ({ team }) => team.written,
   skip: ({ team }) =>
-    team.polished > 0 || (!team.written && team.count > 0 && team.firstIn >= team.count),
+    team.polished > 0 ||
+    (team.worksKnown && !team.written && team.count > 0 && team.firstIn >= team.count),
   wait: "nudge",
   nudges: "mate",
 }
@@ -373,7 +374,8 @@ export const diffStep: TourStep = {
   },
   done: ({ shown }) => shown.changes !== null,
   skip: ({ shown, team }) =>
-    team.polished > 0 || (shown.changes === null && team.count > 0 && team.firstIn >= team.count),
+    team.polished > 0 ||
+    (team.worksKnown && shown.changes === null && team.count > 0 && team.firstIn >= team.count),
   wait: "nudge",
   nudges: "mate",
 }
@@ -503,8 +505,8 @@ const played = {
     mateAskStep,
     filesStep,
     shapeStep,
-    firstStep,
     diffStep,
+    firstStep,
     steerStep,
     polishStep,
     finishStep,

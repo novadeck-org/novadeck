@@ -365,7 +365,7 @@ const reshape = (
       : here === "page"
         ? "talk"
         : here === "first"
-          ? "diff"
+          ? "steer"
           : here === "polish"
             ? "finish"
             : "play"

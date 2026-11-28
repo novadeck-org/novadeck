@@ -248,6 +248,7 @@ describe("The tour's story", () => {
     working: false,
     asked: false,
     written: false,
+    worksKnown: true,
     ...part,
   })
   // Signals with the whole cast found and nothing yet done, changed by `story`.
@@ -305,8 +306,8 @@ describe("The tour's story", () => {
       ["mate-ask", 3],
       ["files", 3],
       ["shape", 3],
-      ["first", 3],
       ["diff", 3],
+      ["first", 3],
       ["steer", 3],
       ["polish", 3],
       ["finish", 3],
@@ -338,6 +339,12 @@ describe("The tour's story", () => {
     let now = 0
     let state: Partial<TourSignals> = {}
     const after: string[] = []
+    // Every step the run was at, in passing too.
+    const visited: string[] = []
+    const visit = (here: TourRun | null) => {
+      const id = here && idAt(here)
+      if (id && visited.at(-1) !== id) visited.push(id)
+    }
     let end: string | undefined
     for (const stage of stages) {
       if (!run) break
@@ -345,6 +352,7 @@ describe("The tour's story", () => {
       now += 1
       let outcome = feed(run, world(state), now)
       run = outcome.run
+      visit(run)
       // A step done holds a while, or until the person touches what it shows: the clock moves
       // past it, or they touch it.
       for (let turns = 0; turns < 3 && run && typeof run.doneAt === "number"; turns += 1) {
@@ -355,11 +363,12 @@ describe("The tour's story", () => {
             ? touch(run, world(state), now)
             : tick(run, world(state), now)
         run = outcome.run
+        visit(run)
       }
       end = outcome.end ?? end
       after.push(run ? (idAt(run) ?? "end") : "end")
     }
-    return { after, end }
+    return { after, end, visited }
   }
   const named = { team: crew() }
   const talking = { roles: cast, team: crew() }
@@ -380,7 +389,7 @@ describe("The tour's story", () => {
 
   it("plays the whole story in order, as the agents do it", () => {
     // After each stage of the world, the step the run is at.
-    const { after, end } = through(true, [
+    const { after, end, visited } = through(true, [
       {},
       sheet(true),
       sheet(false, true),
@@ -412,7 +421,6 @@ describe("The tour's story", () => {
       "files",
       "shape",
       "first",
-      // The changes beat, up from the first versions, is the person's touch away.
       "steer",
       "steer",
       "polish",
@@ -421,6 +429,24 @@ describe("The tour's story", () => {
       "end",
     ])
     expect(end).toBe("done")
+    // Each beat was played, though the person's touch carried the run past some within a stage.
+    expect(visited).toEqual([
+      "start",
+      "ask",
+      "run",
+      "team",
+      "page",
+      "talk",
+      "mate-ask",
+      "files",
+      "shape",
+      "diff",
+      "first",
+      "steer",
+      "polish",
+      "finish",
+      "play",
+    ])
   })
 
   it("goes on without the model where every first version is in and none was shown", () => {
@@ -635,8 +661,8 @@ describe("The tour's story", () => {
       "talk",
       "files",
       "shape",
-      "first",
       "diff",
+      "first",
       "polish",
       "play",
     ])
@@ -794,6 +820,9 @@ describe("The tour's story", () => {
       // A team that never wrote (no changes to blink) is left behind the same way.
       const never = world({ roles: cast, team: crew({ firstIn: 3 }) })
       expect(idAt(feed(atStep("files"), never, 100).run!)).not.toBe("files")
+      // Not while the works are unknown, as on a page just loaded: a reload mustn't skip it.
+      const unknown = world({ roles: cast, team: crew({ firstIn: 3, worksKnown: false }) })
+      expect(idAt(feed(atStep("files"), unknown, 100).run!)).toBe("files")
     })
   })
 
@@ -828,7 +857,7 @@ describe("The tour's story", () => {
     it("waits for the person's touch once done", () => {
       const held = feed(atStep("diff"), changed, 100).run!
       expect(tick(held, changed, 1e9).run?.step).toBe(held.step)
-      expect(idAt(touch(held, changed, 5_000).run!)).toBe("steer")
+      expect(idAt(touch(held, changed, 5_000).run!)).toBe("first")
     })
 
     it("stays through the lead's question, but is skipped, though untouched, once the team polished", () => {
@@ -843,11 +872,20 @@ describe("The tour's story", () => {
       expect(idAt(feed(atStep("diff"), none, 100).run!)).toBe("diff")
       const all = world({ roles: cast, team: crew({ firstIn: 3 }) })
       expect(idAt(feed(atStep("diff"), all, 100).run!)).not.toBe("diff")
+      // Not while the works are unknown, as on a page just loaded: nothing says none were written.
+      const unknown = world({ roles: cast, team: crew({ firstIn: 3, worksKnown: false }) })
+      expect(idAt(feed(atStep("diff"), unknown, 100).run!)).toBe("diff")
     })
 
-    it("stays in a run without a page, and a dropped first step lands on it", () => {
+    it("stays in a run without a page, and a dropped first step lands on the step after it", () => {
       expect(stepsFor(at(false)).map(({ id }) => id)).toContain("diff")
       expect(stepsFor(at(false)).map(({ id }) => id)).toContain("files")
+      // A run at `first` whose page is declined moves on to the step that follows it: the lead's
+      // question, not the end.
+      const run = { ...atStep("first"), approvalSeen: true, approvalGoneAt: 0 }
+      const declined = feed(run, world(), declineMs)
+      expect(declined.run).toMatchObject({ declined: true })
+      expect(idAt(declined.run!)).toBe("steer")
     })
   })
 
@@ -1100,7 +1138,7 @@ describe("The tour's story", () => {
       const run = { ...atStep("first"), waitingSince: 0 }
       const nudged = tick(run, world(), patience)
       expect(nudged).toMatchObject({ nudge: "t2", run: { nudged: true } })
-      expect(idAt(tick(nudged.run!, world(), 2 * patience).run!)).toBe("diff")
+      expect(idAt(tick(nudged.run!, world(), 2 * patience).run!)).toBe("steer")
     })
   })
 
