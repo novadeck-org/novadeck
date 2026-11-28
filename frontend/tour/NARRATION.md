@@ -38,25 +38,23 @@ the box (what to press, and where) stays text.
 ## The story
 
 - [x] `start`: `[smug, offhand] That's your agent. It does the work. [smug] I talk.` ★
-- [x] `ask`: `[curious] Your call. What game? [teasing] Make it a good one.`
 - [x] `run`: `[flat] It wants to run the game. [pointed] The yes is yours.`
-- [x] `team.cue`: `[curious] New agents just opened. Take a look.`
-- [x] `team`: `[proud] It hired its own team. [smug] One agent per part.`
 - [x] `page.cue`: `[impatient] Your game's running. Go look.`
 - [x] `page`: `[casual] Just the kit's showcase for now. [smug] Your game replaces it.`
+- [x] `team.cue`: `[curious] New agents just opened. Take a look.`
+- [x] `team`: `[proud] It hired its own team. [smug] One agent per part.`
 - [x] `talk.cue`: `[suspicious] They're talking. Go listen.`
 - [x] `talk`: `[impressed] They're talking to each other. [smug] No meeting needed.` ★
+- [x] `ask`: `[curious] Your call. What game? [teasing] Make it a good one.`
 - [x] `mate-ask`: `[curious] One of them waits on you. [smug] The rest keep working.`
-- [x] `shape.cue`: `[casual] Its first model's done. Have a look.`
-- [x] `shape`: `[proud] A model, made from nothing. [bossy] Go on. Spin it.`
 - [x] `first`: `[proud] First versions are in. [smug] Watch your page change.`
+- [ ] `test.cue`: `[curious] Another agent just joined. Go see.`
+- [ ] `test`: `[smug] A playtester. [teasing] It breaks your game before you do.` ★
 - [x] `steer`: `[smug] It plays. [teasing] Now say what it becomes.`
 - [x] `polish`: `[proud] Your call's in. [smug] Watch it grow.`
 - [x] `finish`: `[casual] They're finishing it. [smug] Almost yours.`
 - [x] `play.cue`: `[excited, hiding it] Your game's done. Go open it.`
 - [x] `play`: `[proud] A whole team, one game. [warm] Go play.`
-- [x] `play-model.cue`: `[excited, hiding it] Your model's done. Go open it.`
-- [x] `play-model`: `[proud] A whole team, one model. [warm] Yours.`
 - [x] `closing`: `[warm] It's yours now, choomie. [teasing] Don't break it.` ★
 
 A line marked `[ ]` has no take yet and shows as text until one is recorded. Once a take is in
@@ -80,6 +78,12 @@ The act wipes ("Act 2, Your call") aren't spoken.
 
 Recorded for beats the tour no longer plays, removed from `src/voice/` with the team redesign
 (git history keeps their files). Bring one back from there, under its key, if its beat returns.
+
+- `shape.cue`: `[casual] Its first model's done. Have a look.` (the arena kit builds its
+  characters in code: no model beat, 11-29)
+- `shape`: `[proud] A model, made from nothing. [bossy] Go on. Spin it.`
+- `play-model.cue`: `[excited, hiding it] Your model's done. Go open it.`
+- `play-model`: `[proud] A whole team, one model. [warm] Yours.`
 
 - `files.cue`: `[bored, bratty] Open your Files. I'll wait.` ★
 - `files`: `[quietly impressed] See the files blink? That's an agent, writing.`

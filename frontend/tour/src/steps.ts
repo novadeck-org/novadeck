@@ -20,7 +20,7 @@ export type TourTarget =
   | "files-button"
 
 // The tour's four acts, each opened by a wipe with its number and name. A step belongs to one.
-export const tourActs = ["Your agent", "Your call", "The team", "The result"] as const
+export const tourActs = ["Your agent", "The team", "Your call", "The result"] as const
 export type TourAct = 1 | 2 | 3 | 4
 
 // What the tour says at a step: the line its caption box letters, beside what it marks, and for
@@ -150,12 +150,13 @@ export const startStep: TourStep = {
   wait: "nudge",
 }
 
-// Act 2: the lead asks the person, in the Inbox, what game to build: three pitches to pick from,
-// or their own words. It waits on the agent until the question shows, then on the person, as long
-// as they take: they open the Inbox (its button marked), its row, and answer.
+// Act 3, the person's first call: once its builders have settled three pitches between them, the
+// lead asks the person, in the Inbox, which game to build: one of the three, or their own words.
+// It waits on the agent until the question shows, then on the person, as long as they take: they
+// open the Inbox (its button marked), its row, and answer.
 export const askStep: TourStep = {
   id: "ask",
-  act: 2,
+  act: 3,
   show: [],
   coach: {
     click: ["answers", "asking-row", "inbox-button"],
@@ -167,14 +168,14 @@ export const askStep: TourStep = {
   wait: ({ asked }) => (asked ? "patient" : "nudge"),
 }
 
-// Still act 2, the person's second call: with the answer, the lead asks to run the game's server
-// in a new terminal, which Novadeck asks the person to allow, and opens nobody before they have
-// answered: the approval has the screen to itself. It waits on the agent until the question
-// shows, then on the person. Done once it was allowed (the lead opened a terminal) or the page is
-// shown.
+// Still act 1: right after it names itself, the lead asks to run the game's server in a new
+// terminal (the seed's skeleton plays already), which Novadeck asks the person to allow, and
+// opens nobody before they have answered: the approval has the screen to itself. It waits on the
+// agent until the question shows, then on the person. Done once it was allowed (the lead opened a
+// terminal) or the page is shown.
 export const runStep: TourStep = {
   id: "run",
-  act: 2,
+  act: 1,
   show: [],
   coach: {
     click: ["approve"],
@@ -186,13 +187,13 @@ export const runStep: TourStep = {
   wait: (_, { approving }) => (approving ? "patient" : "nudge"),
 }
 
-// Act 3: the lead opens its teammates, which come up on the canvas, wired to it, and name
+// Act 2: the lead opens its two builders, which come up on the canvas, wired to it, and name
 // themselves. Silent until the first is there; where they landed out of sight, the box's button
 // frames every window. Done once every one that came up has named itself, as the lead opens them
 // one after another, and then it waits for the person to click one.
 export const teamStep: TourStep = {
   id: "team",
-  act: 3,
+  act: 2,
   show: [{ kind: "fit-all" }],
   ready: ({ team }) => team.count > 0,
   person: true,
@@ -208,16 +209,16 @@ export const teamStep: TourStep = {
   done: ({ team, lead }) =>
     team.count > 0 &&
     team.named >= team.count &&
-    (team.count >= 3 || (lead.kind === "agent" && !lead.working)),
+    (team.count >= 2 || (lead.kind === "agent" && !lead.working)),
   wait: "nudge",
 }
 
-// Still act 3: allowed, the lead shows the game's page in its pane, which opens on the kit's
-// showcase, a start the team changes. Silent until the page is there; then, until the person has
-// it on screen, it says so; it waits for them to click into it.
+// Still act 1: allowed, the lead shows the game's page in its pane, which opens on the seed's
+// skeleton game, a start the team changes. Silent until the page is there; then, until the person
+// has it on screen, it says so; it waits for them to click into it.
 export const pageStep: TourStep = {
   id: "page",
-  act: 3,
+  act: 1,
   show: [{ kind: "travel" }],
   open: { role: "lead", tab: "page" },
   ready: ({ shown }) => shown.page !== null,
@@ -233,11 +234,11 @@ export const pageStep: TourStep = {
   wait: "nudge",
 }
 
-// Still act 3: a teammate wrote to another teammate, not to the lead, about what it exports or
-// needs. Silent until one has; the box's button opens the sender's Messages, where the lines are.
+// Still act 2: a builder wrote to the other, not to the lead: its pitches, its take on the other's,
+// or later what it exports or needs. Silent until one has; the box's button opens the sender's Messages, where the lines are.
 export const talkStep: TourStep = {
   id: "talk",
-  act: 3,
+  act: 2,
   show: [{ kind: "travel", role: "talker" }],
   open: { role: "talker", tab: "messages" },
   ready: ({ roles }) => roles.talker !== undefined,
@@ -280,30 +281,6 @@ export const mateAskStep: TourStep = {
   nudges: "mate",
 }
 
-// Still act 3: the maker's first model, in 3D in its pane, for the person to spin: silent until
-// it's there.
-export const shapeStep: TourStep = {
-  id: "shape",
-  act: 3,
-  show: [{ kind: "travel", role: "maker" }],
-  open: { role: "maker", tab: "model" },
-  ready: ({ shown }) => shown.model !== null,
-  person: true,
-  coach: {
-    click: ["maker-pane", "maker"],
-    tab: "model",
-    cue: { line: "Its first model's done. Have a look.", note: "Open it: the eye, or its window." },
-    line: "A model, made from nothing. Go on. Spin it.",
-    note: "Drag it.",
-  },
-  done: ({ shown }) => shown.model !== null,
-  // A team that builds its characters in code shows no model: once every teammate's first
-  // version is in with none shown, none is coming, and the story goes on without the beat.
-  skip: ({ shown, team }) => shown.model === null && team.count > 0 && team.firstIn >= team.count,
-  wait: "nudge",
-  nudges: "mate",
-}
-
 // Still act 3: the first versions land, and the lead's page changes under the person's eyes.
 // Silent until a teammate has told the lead its first version is in; the page is the subject, its
 // pane or the lead's window marked where it isn't on top, and the beat waits for the person to
@@ -325,6 +302,28 @@ export const firstStep: TourStep = {
   skip: ({ steer, team }) => steer.asking || steer.answered || team.polished > 0,
   wait: "nudge",
   nudges: "mate",
+}
+
+// Still act 3: once both builders' first versions are in, the lead opens a playtester, which
+// plays the game and tells the builders what's broken: silent until it's there, it waits for the
+// person to click its window, unless the lead's next question has come meanwhile.
+export const testStep: TourStep = {
+  id: "test",
+  act: 3,
+  show: [{ kind: "travel", role: "tester" }],
+  ready: ({ roles }) => roles.tester !== undefined,
+  person: true,
+  coach: {
+    click: ["tester"],
+    cue: { line: "Another agent just joined. Go see.", note: "It's off screen: the eye shows it." },
+    line: "A playtester. It breaks your game before you do.",
+    note: "Click it.",
+  },
+  done: ({ roles }) => roles.tester !== undefined,
+  skip: ({ steer, team }) => steer.asking || steer.answered || team.polished > 0,
+  // Quiet, it rings the lead, which opens the playtester once both first versions are in.
+  wait: "nudge",
+  nudges: "lead",
 }
 
 // Still act 3, the person's say in what the game becomes: once every first version is in, the
@@ -419,64 +418,31 @@ export const playStep: TourStep = {
   wait: "patient",
 }
 
-// The same, where there is no page to play (this computer has neither Node nor Python 3): the
-// maker's model is what is left to look at.
-const modelPlayStep: TourStep = {
-  ...playStep,
-  show: [{ kind: "travel", role: "maker" }],
-  open: { role: "maker", tab: "model" },
-  ready: ({ shown }) => shown.model !== null,
-  // A team that built its characters in code has no model to end on: the story ends without it.
-  skip: ({ shown }) => shown.model === null,
-  holdMs: 8_000,
-  coach: {
-    click: ["maker-pane", "maker"],
-    tab: "model",
-    cue: {
-      line: "Your model's done. Go open it.",
-      note: "Open its model: the eye, or its window.",
-    },
-    line: "A whole team, one model. Yours.",
-    note: "Give it one more spin.",
-  },
-}
-
 const played = {
   page: [
     startStep,
-    askStep,
     runStep,
-    teamStep,
     pageStep,
+    teamStep,
     talkStep,
+    askStep,
     mateAskStep,
-    shapeStep,
     firstStep,
+    testStep,
     steerStep,
     polishStep,
     finishStep,
     playStep,
   ],
-  noPage: [
-    startStep,
-    askStep,
-    teamStep,
-    talkStep,
-    mateAskStep,
-    shapeStep,
-    steerStep,
-    finishStep,
-    modelPlayStep,
-  ],
+  noPage: [startStep, teamStep, talkStep, askStep, mateAskStep, finishStep],
 } as const
 
 // The tour's steps, in order: the story the briefs ask the agents to play.
 export const tourSteps: readonly TourStep[] = played.page
 
 // The steps a run plays: without a page (no Node or Python 3 here, or the person declined the
-// run) the run, page and page-change steps are left out and the story ends on the model. The
-// person's say stays: a lead that was told of a page asks it all the same, and without one it
-// goes, as the teammates polish on their own.
+// run) the run, page, page-change, playtester and steer steps are left out (the playtester plays
+// the page), and the story ends as the team finishes. The person still picks the game.
 export const stepsOf = (page: boolean): readonly TourStep[] => played[page ? "page" : "noPage"]
 
 // The closing card's line, the last thing the tour says.
@@ -539,8 +505,7 @@ export const leftCoach = (terminalId?: string): Coach => ({
 
 // Every line the caption box letters, which Nyx's voice-over says, by the key its take is named
 // for (`NARRATION.md`, the takes in `voice/`): a step's line by its id and its cue as
-// `<id>.cue`, the run without a page's own ending as `play-model`, then the coaches off the story
-// and the closing card's.
+// `<id>.cue`, then the coaches off the story and the closing card's.
 export const narration = (): ReadonlyMap<string, string> => {
   const lines = new Map<string, string>()
   const add = (key: string, coach: Coach): void => {
@@ -548,7 +513,6 @@ export const narration = (): ReadonlyMap<string, string> => {
     if (coach.cue) lines.set(`${key}.cue`, coach.cue.line)
   }
   for (const step of played.page) add(step.id, step.coach)
-  add("play-model", modelPlayStep.coach)
   lines.set("screen", screenCoach("startup").line)
   lines.set("team-screen", teamScreenLine)
   add("question", questionCoach)

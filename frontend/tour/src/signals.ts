@@ -33,8 +33,10 @@ export type LeadState =
 // The parts the story casts by what they do, never by title: the lead, and among the teammates it
 // opens (any number, in the order they came up) the one to ring when the story waits on them
 // (`mate`: a quiet one that hasn't said it is polished), the first to write to another teammate
-// (`talker`) and the one with a model (`maker`: it showed one, or its work changes the models).
-export type TourRole = "lead" | "mate" | "talker" | "maker"
+// (`talker`), the one with a model (`maker`: it showed one, or its work changes the models), and
+// the one that came up after the two builders (`tester`: the lead opens it once their first
+// versions are in, to play the game).
+export type TourRole = "lead" | "mate" | "talker" | "maker" | "tester"
 
 // The folder a teammate's models are written in, as the lead's plan names it.
 export const modelsFolder = "models/"
@@ -388,6 +390,8 @@ export const tourSignals = (
           shownOn(items, id, "model") !== null || changesIn(sources.works, id, modelsFolder),
       )?.id
       const talker = talkerOf(sources.messages, mates) ?? undefined
+      // The playtester: the teammate after the two builders, in the order they came up.
+      const tester = teammates[2]?.id
       const lead = terminalId
       const leads = new Set([lead])
       // The teammate the story waits on and rings: one that hasn't said it is polished, quiet
@@ -415,6 +419,7 @@ export const tourSignals = (
         ...(mate && { mate }),
         ...(talker && { talker }),
         ...(maker && { maker }),
+        ...(tester && { tester }),
       }
       const stateOf = (id: string | undefined): LeadState | undefined =>
         id === undefined ? undefined : leadState(teammates.find((each) => each.id === id))
@@ -465,6 +470,7 @@ export const tourSignals = (
             ["mate", mate],
             ["talker", talker],
             ["maker", maker],
+            ["tester", tester],
           ].flatMap(([role, id]) => (id === undefined ? [] : [[role, stateOf(id)]])),
         ),
       }
