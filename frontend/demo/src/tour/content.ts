@@ -8,9 +8,10 @@ import type {
 import type { PreviewHunk } from "@novadeck/core/works"
 
 // What the tour's agents show and change, as the runner's tour would have them: the seed
-// project's files by name, the game's page, the hero's 3D model (a start shape and one sculpted
-// for each pitch), and the teammates' changes. Small and made here, not kept as files: the demo
-// ships in the website's bundle, and this is loaded only as a story plays.
+// project's files by name, the game's page (the seed's skeleton arena, then the game the person
+// picked), and the builders' changes to the two files the seed gives them. Small and made here,
+// not kept as files: the demo ships in the website's bundle, and this is loaded only as a story
+// plays.
 
 // The tour repo's files, as its Files panel lists them (the runner's seed, and the libraries it
 // keeps out of git under vendor/).
@@ -22,253 +23,114 @@ export const tourEntries: readonly string[] = [
   "dev.py",
   "index.html",
   "kit/README.md",
+  "kit/audio.js",
+  "kit/input.js",
+  "kit/juice.js",
   "kit/stage.js",
+  "kit/ui.js",
   "models/README.md",
   "models/placeholder.gltf",
-  "models/shapes.bin",
+  "src/arena.js",
   "src/main.js",
-  "src/models.js",
+  "src/rules.js",
   "src/style.css",
   "vendor/",
 ]
 
 export const tourIgnored: readonly string[] = ["vendor/"]
 
-export const modelFile = "models/hero.gltf"
-export const gameFile = "src/main.js"
-export const worldFile = "src/world.js"
-export const feelFile = "src/feel.js"
+export const rulesFile = "src/rules.js"
+export const arenaFile = "src/arena.js"
 
-// The game's parts as the lead's plan starts them: a teammate each, with the branch its
-// worktree is on and the files it writes (the runner's brief names the same).
+// The two builders the lead opens first, as its brief names them: the role each names itself
+// by, the branch its worktree is on and the seed file it changes (the runner's `parts`).
 export const teamParts = [
-  { role: "Core", branch: "core", summary: "Writes the rules and the loop" },
-  { role: "World", branch: "world", summary: "Builds the scene and its models" },
-  { role: "Feel", branch: "feel", summary: "Adds the HUD, sound and juice" },
+  { role: "Rules", branch: "rules", file: rulesFile, summary: "Builds the rules and the bots" },
+  {
+    role: "Arena",
+    branch: "arena",
+    file: arenaFile,
+    summary: "Builds the arena, its look and HUD",
+  },
 ] as const
+
+// The teammate the lead opens once both first versions are in: it plays and reports.
+export const playtester = { role: "Playtester", summary: "Plays the game and reports" } as const
 
 // The address the game's page is at.
 export const pageUrl = "http://127.0.0.1:5173/"
 export const serverCommand = "node dev.mjs 5173"
 
-// ---- The hero ----
+// ---- The game ----
 
+// The game the person picked: a pitch the builders settled, or their own words, and the look its
+// arena takes.
 export type Hero = {
   // The game's title: the pitch the person picked, or their own words.
   readonly title: string
-  // Which of the models it is sculpted as.
-  readonly shape: "rocket" | "robot" | "cat"
-  readonly pickup: string
+  // What the player goes for in the arena, drawn at its middle.
+  readonly goal: "vault" | "hill" | "tag"
   readonly background: string
   readonly accent: string
 }
 
-const looks: Readonly<Record<Hero["shape"], Pick<Hero, "pickup" | "background" | "accent">>> = {
-  rocket: { pickup: "⭐", background: "#0d0b1a", accent: "#ff4fd8" },
-  robot: { pickup: "🔩", background: "#08121f", accent: "#22e5ee" },
-  cat: { pickup: "🐟", background: "#120a24", accent: "#c6f432" },
+const looks: Readonly<Record<Hero["goal"], Pick<Hero, "background" | "accent">>> = {
+  vault: { background: "#0d0b1a", accent: "#ff4fd8" },
+  hill: { background: "#08121f", accent: "#22e5ee" },
+  tag: { background: "#120a24", accent: "#c6f432" },
 }
 
-// The three games the lead pitches, as it invents them from its sparks: a title and a line each,
-// and the hero each is modelled as.
+// The three games Rules and Arena settle between them and Rules sends the lead: a title and a
+// line each, in the seed's frame (a neon arena, you against bots), and what the player goes for.
 export const pitches = [
   {
-    title: "Glass Desert Drift",
-    line: "Drift a skiff over a desert of glass while the floor falls away behind you.",
-    shape: "rocket",
+    title: "Neon Heist",
+    line: "Grab loot from the vault and bank it before the bots catch you.",
+    goal: "vault",
   },
   {
-    title: "Neon Magnet Rush",
-    line: "Push and pull with a magnet through a neon megacity, and beat the clock.",
-    shape: "robot",
+    title: "Static Hill",
+    line: "Hold the glowing zone while the bots shove you off it.",
+    goal: "hill",
   },
   {
-    title: "Carnival Beat Cat",
-    line: "Act on the beat to guide a cat through a haunted carnival.",
-    shape: "cat",
+    title: "Grid Tag",
+    line: "Whoever's It when the buzzer goes loses. Don't be It.",
+    goal: "tag",
   },
 ] as const
 
-// The game a pick names: a pitch (its title and hero), or the person's own words, which take the
-// hero their words suggest (space a rocket, city or robot a robot, anything else a cat).
+// The two each builder pitches the other, from its own angle, before they settle the three.
+export const builderPitches = {
+  Rules: [
+    "Neon Heist: grab loot, bank it, the bots hunt whoever carries it.",
+    "Grid Tag: tag passes It; whoever's It at the buzzer loses.",
+  ],
+  Arena: [
+    "Static Hill: one glowing zone, points while you stand in it.",
+    "Floor Fall: tiles drop away until one player is left.",
+  ],
+} as const
+
+// What each builder says of the other's two, and Rules' settled three.
+export const pitchTakes = {
+  Rules:
+    "Static Hill passes. Floor Fall: what do I decide every few seconds? Swap it for Grid Tag.",
+  Arena: "Neon Heist passes. Grid Tag works if It glows. Settled: Heist, Hill, Tag.",
+} as const
+
+// The game a pick names: a pitch (its title and goal), or the person's own words, which take the
+// goal their words suggest (loot or a bank a vault, a zone or a king a hill, anything else tag).
 export const heroOf = (pick: number | string): Hero => {
   const pitch = typeof pick === "number" ? (pitches[pick] ?? pitches[0]) : undefined
-  if (pitch) return { title: pitch.title, shape: pitch.shape, ...looks[pitch.shape] }
+  if (pitch) return { title: pitch.title, goal: pitch.goal, ...looks[pitch.goal] }
   const words = String(pick).trim() || pitches[0].title
-  const shape = /sci|space|rocket|desert|moon/i.test(words)
-    ? "rocket"
-    : /modern|city|robot|neon|magnet/i.test(words)
-      ? "robot"
-      : "cat"
-  return { title: words, shape, ...looks[shape] }
-}
-
-// ---- The model ----
-
-type Shape = "cube" | "octa"
-type Part = {
-  readonly shape: Shape
-  readonly at: readonly [number, number, number]
-  readonly size: readonly [number, number, number]
-  readonly color: string
-}
-
-const start: readonly Part[] = [
-  { shape: "octa", at: [0, 0.55, 0], size: [0.9, 0.9, 0.9], color: "#9a9aa6" },
-  { shape: "cube", at: [0, -0.4, 0], size: [0.8, 0.5, 0.8], color: "#6b6b78" },
-]
-
-const sculpted: Readonly<Record<Hero["shape"], readonly Part[]>> = {
-  rocket: [
-    { shape: "cube", at: [0, 0, 0], size: [0.5, 1.3, 0.5], color: "#e8ecf4" },
-    { shape: "octa", at: [0, 0.95, 0], size: [0.5, 0.8, 0.5], color: "#ff5a3c" },
-    { shape: "cube", at: [-0.38, -0.5, 0], size: [0.3, 0.5, 0.12], color: "#ff5a3c" },
-    { shape: "cube", at: [0.38, -0.5, 0], size: [0.3, 0.5, 0.12], color: "#ff5a3c" },
-    { shape: "octa", at: [0, -0.9, 0], size: [0.3, 0.45, 0.3], color: "#ffb43c" },
-  ],
-  robot: [
-    { shape: "cube", at: [0, -0.2, 0], size: [0.8, 0.9, 0.5], color: "#8fa4b3" },
-    { shape: "cube", at: [0, 0.5, 0], size: [0.55, 0.45, 0.45], color: "#b9c8d3" },
-    { shape: "cube", at: [-0.14, 0.55, 0.23], size: [0.1, 0.1, 0.05], color: "#3fd0c9" },
-    { shape: "cube", at: [0.14, 0.55, 0.23], size: [0.1, 0.1, 0.05], color: "#3fd0c9" },
-    { shape: "octa", at: [0, 0.9, 0], size: [0.14, 0.3, 0.14], color: "#ff5a3c" },
-    { shape: "cube", at: [-0.55, -0.2, 0], size: [0.2, 0.7, 0.2], color: "#6c7f8d" },
-    { shape: "cube", at: [0.55, -0.2, 0], size: [0.2, 0.7, 0.2], color: "#6c7f8d" },
-  ],
-  cat: [
-    { shape: "cube", at: [0, -0.25, 0], size: [0.9, 0.6, 0.5], color: "#ff9d3c" },
-    { shape: "cube", at: [0, 0.35, 0.1], size: [0.6, 0.5, 0.5], color: "#ffb45e" },
-    { shape: "octa", at: [-0.2, 0.75, 0.1], size: [0.2, 0.35, 0.12], color: "#ff9d3c" },
-    { shape: "octa", at: [0.2, 0.75, 0.1], size: [0.2, 0.35, 0.12], color: "#ff9d3c" },
-    { shape: "cube", at: [0.55, 0.05, 0], size: [0.12, 0.7, 0.12], color: "#ff9d3c" },
-  ],
-}
-
-// A unit cube and an octahedron: positions and indices only, in the one buffer the glTF carries
-// as a data address, so the model is a file of its own and nothing else. With no normals, a
-// viewer shades them flat, as the shapes are meant to look.
-const buffer = (): Uint8Array<ArrayBuffer> => {
-  const cube = [-0.5, 0.5].flatMap((z) =>
-    [-0.5, 0.5].flatMap((y) => [-0.5, 0.5].flatMap((x) => [x, y, z])),
-  )
-  // Each face's four corners, counter-clockwise from outside, as two triangles.
-  const faces = [
-    [1, 3, 7, 5],
-    [0, 4, 6, 2],
-    [2, 6, 7, 3],
-    [0, 1, 5, 4],
-    [4, 5, 7, 6],
-    [0, 2, 3, 1],
-  ]
-  const cubeIndices = faces.flatMap(([a, b, c, d]) => [a!, b!, c!, a!, c!, d!])
-  const octa = [0.5, 0, 0, -0.5, 0, 0, 0, 0.5, 0, 0, -0.5, 0, 0, 0, 0.5, 0, 0, -0.5]
-  // One triangle to each octant, wound outward: flipped where the signs multiply to a negative.
-  const octaIndices = [1, -1].flatMap((x) =>
-    [1, -1].flatMap((y) =>
-      [1, -1].flatMap((z) => {
-        const corners = [x > 0 ? 0 : 1, y > 0 ? 2 : 3, z > 0 ? 4 : 5] as const
-        return x * y * z > 0
-          ? [corners[0], corners[1], corners[2]]
-          : [corners[0], corners[2], corners[1]]
-      }),
-    ),
-  )
-  const parts = [
-    new Float32Array(cube),
-    new Uint16Array(cubeIndices),
-    new Float32Array(octa),
-    new Uint16Array(octaIndices),
-  ]
-  const bytes = new Uint8Array(parts.reduce((sum, part) => sum + part.byteLength, 0))
-  let at = 0
-  for (const part of parts) {
-    bytes.set(new Uint8Array(part.buffer, part.byteOffset, part.byteLength), at)
-    at += part.byteLength
-  }
-  return bytes
-}
-
-const base64 = (bytes: Uint8Array<ArrayBuffer>): string => {
-  let text = ""
-  for (const byte of bytes) text += String.fromCharCode(byte)
-  return btoa(text)
-}
-
-const linear = (hex: string): number[] =>
-  [1, 3, 5].map((i) => Math.round((parseInt(hex.slice(i, i + 2), 16) / 255) * 100) / 100)
-
-// The glTF of parts: two meshes' accessors, shared, and a node and material for each part.
-const gltf = (parts: readonly Part[]): Uint8Array<ArrayBuffer> => {
-  const data = buffer()
-  const views = [96, 72, 72, 48]
-  let offset = 0
-  const bufferViews = views.map((byteLength, index) => {
-    const view = {
-      buffer: 0,
-      byteOffset: offset,
-      byteLength,
-      target: index % 2 === 1 ? 34963 : 34962,
-    }
-    offset += byteLength
-    return view
-  })
-  const half = { min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] }
-  const accessors = [
-    { bufferView: 0, componentType: 5126, count: 8, type: "VEC3", ...half },
-    { bufferView: 1, componentType: 5123, count: 36, type: "SCALAR" },
-    { bufferView: 2, componentType: 5126, count: 6, type: "VEC3", ...half },
-    { bufferView: 3, componentType: 5123, count: 24, type: "SCALAR" },
-  ]
-  // A mesh for each shape in each colour, which the nodes share.
-  const kinds = [...new Set(parts.map((part) => `${part.shape} ${part.color}`))]
-  const json = {
-    asset: { version: "2.0" },
-    scene: 0,
-    scenes: [{ nodes: parts.map((_, index) => index) }],
-    nodes: parts.map((part) => ({
-      mesh: kinds.indexOf(`${part.shape} ${part.color}`),
-      translation: part.at,
-      scale: part.size,
-    })),
-    meshes: kinds.map((kind, index) => {
-      const first = kind.startsWith("cube") ? 0 : 2
-      return {
-        primitives: [{ attributes: { POSITION: first }, indices: first + 1, material: index }],
-      }
-    }),
-    materials: kinds.map((kind) => ({
-      pbrMetallicRoughness: {
-        baseColorFactor: [...linear(kind.split(" ")[1]!), 1],
-        metallicFactor: 0,
-        roughnessFactor: 0.8,
-      },
-    })),
-    accessors,
-    bufferViews,
-    buffers: [
-      {
-        byteLength: data.length,
-        uri: `data:application/octet-stream;base64,${base64(data)}`,
-      },
-    ],
-  }
-  return new TextEncoder().encode(JSON.stringify(json))
-}
-
-export type Model = { readonly bytes: Uint8Array<ArrayBuffer>; readonly content: ItemContent }
-
-// A model as the seed's placeholder has it (a ball and a box), or sculpted as `hero` is, as of
-// `stamp`.
-export const modelOf = (hero: Hero | undefined, stamp: string): Model => {
-  const bytes = gltf(hero ? sculpted[hero.shape] : start)
-  return {
-    bytes,
-    content: {
-      state: "ready",
-      stamp,
-      content: { kind: "model", format: "gltf", size: bytes.length, files: [], refused: [] },
-    },
-  }
+  const goal = /heist|loot|bank|vault|steal/i.test(words)
+    ? "vault"
+    : /hill|zone|king|hold|capture/i.test(words)
+      ? "hill"
+      : "tag"
+  return { title: words, goal, ...looks[goal] }
 }
 
 // ---- The page ----
@@ -276,26 +138,42 @@ export const modelOf = (hero: Hero | undefined, stamp: string): Model => {
 const svgUri = (svg: string): string =>
   `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 
-// The game's page as its dev server serves it: the seed's plain game, or the team's, shown as a
-// snapshot because the demo's pane can't load a page.
+// Where the bots stand in the arena, as the skeleton spawns them.
+const bots = [
+  [420, 560],
+  [1180, 600],
+  [620, 760],
+  [1000, 420],
+] as const
+
+// The game's page as its dev server serves it: the seed's skeleton arena (the player and its
+// bots on a neon grid), or the team's game on it, shown as a snapshot because the demo's pane
+// can't load a page. `shown` is how many times it was shown, each landing drawing a little more.
 export const pageContent = (hero: Hero | undefined, shown: number): ItemContent => {
-  const background = hero?.background ?? "#2b2b33"
-  const accent = hero?.accent ?? "#9a9aa6"
-  const lift = hero ? 0.2 : 0.12
-  const city = [0, 1, 2, 3, 4, 5, 6, 7]
-    .map((i) => {
-      const top = 380 + ((i * 97) % 5) * 40
-      return `<rect x="${i * 210 - 30}" y="${top}" width="190" height="${900 - top}" fill="${accent}" opacity="${lift}"/><rect x="${i * 210 + 20}" y="${top + 30}" width="10" height="14" fill="${accent}" opacity="${hero ? 0.9 : 0.35}"/><rect x="${i * 210 + 90}" y="${top + 80}" width="10" height="14" fill="${accent}" opacity="${hero ? 0.9 : 0.35}"/>`
-    })
+  const background = hero?.background ?? "#10101a"
+  const accent = hero?.accent ?? "#7a7aff"
+  const grid = [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    .map(
+      (i) =>
+        `<line x1="${200 + i * 150}" y1="320" x2="${200 + i * 150}" y2="860" stroke="${accent}" opacity="0.25"/><line x1="200" y1="${320 + i * 67}" x2="1400" y2="${320 + i * 67}" stroke="${accent}" opacity="0.25"/>`,
+    )
     .join("")
-  const body = hero
-    ? `${city}<polygon points="800,380 880,560 720,560" fill="${accent}"/>
-<text x="800" y="300" font-size="40" text-anchor="middle">${hero.pickup}</text>`
-    : `${city}<circle cx="800" cy="440" r="70" fill="${accent}"/><rect x="740" y="520" width="120" height="70" fill="#6b6b78"/>`
+  const rivals = bots
+    .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="22" fill="#ff5a3c" opacity="0.9"/>`)
+    .join("")
+  const goal =
+    hero?.goal === "vault"
+      ? `<rect x="740" y="530" width="120" height="90" fill="none" stroke="${accent}" stroke-width="6"/>`
+      : hero?.goal === "hill"
+        ? `<circle cx="800" cy="590" r="110" fill="${accent}" opacity="0.3"/>`
+        : hero?.goal === "tag"
+          ? `<circle cx="1180" cy="600" r="40" fill="none" stroke="${accent}" stroke-width="6"/>`
+          : ""
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900"><rect width="1600" height="900" fill="${background}"/>
-<g font-family="ui-monospace, Menlo, Consolas, monospace" fill="${accent}">${body}
-<text x="800" y="150" font-size="64" font-weight="700" text-anchor="middle">${(hero?.title ?? "Untitled Game").toUpperCase()}</text>
-<text x="60" y="860" font-size="32">SCORE 0</text></g></svg>`
+${grid}${goal}${rivals}<circle cx="800" cy="680" r="26" fill="${accent}"/>
+<g font-family="ui-monospace, Menlo, Consolas, monospace" fill="${accent}">
+<text x="800" y="150" font-size="64" font-weight="700" text-anchor="middle">${(hero?.title ?? "Arena").toUpperCase()}</text>
+<text x="60" y="80" font-size="32">YOU 0 · BOTS 0</text><text x="1540" y="80" font-size="32" text-anchor="end">2:00</text></g></svg>`
   return {
     state: "ready",
     stamp: String(shown),
@@ -303,42 +181,78 @@ export const pageContent = (hero: Hero | undefined, shown: number): ItemContent 
   }
 }
 
-// ---- The seed's file the story changes ----
+// ---- The seed's files the builders change ----
 
-export const gameMain = [
-  "// The game starts here: it draws the city and moves the hero each frame.",
-  'import { models } from "./models.js"',
+// The skeleton's rules: the bots wander, and nobody wins.
+export const rulesMain = [
+  "// The rules: what a round is about, what the bots go for, and who wins.",
+  'import { round } from "../kit/stage.js"',
   "",
-  'const title = "Untitled Game"',
-  "const speed = 2",
+  "export const goal = null",
   "",
-  "export const start = (canvas) => {",
-  "  canvas.title = title",
-  '  models.load("models/placeholder.gltf", speed)',
+  "export const botGoal = (bot) => bot.wander()",
+  "",
+  "export const score = (state) => state.time",
+]
+
+// The skeleton's arena: a flat grid, nothing on it.
+export const arenaMain = [
+  "// The arena: its layout, its pickups, its look and the HUD's words.",
+  'import { ground, sky, ui } from "../kit/stage.js"',
+  "",
+  "export const build = (scene) => {",
+  "  sky(scene)",
+  "  ground(scene)",
+  '  ui.hud("ARENA")',
   "}",
 ]
 
-const gameBuilt = (hero: Hero): string[] => [
-  ...gameMain.slice(0, 3),
-  `const title = "${hero.title}"`,
-  "const speed = 4",
+const rulesBuilt = (hero: Hero): string[] => [
+  ...rulesMain.slice(0, 3),
+  `export const goal = "${hero.goal}"`,
   "",
-  "export const start = (canvas) => {",
-  "  canvas.title = title",
-  '  models.load("models/hero.gltf", speed)',
+  hero.goal === "vault"
+    ? "export const botGoal = (bot, state) => bot.chase(state.carrier ?? state.vault)"
+    : hero.goal === "hill"
+      ? "export const botGoal = (bot, state) => bot.shove(state.zone)"
+      : "export const botGoal = (bot, state) => (bot.it ? bot.chase(state.nearest) : bot.flee(state.it))",
+  "",
+  "export const score = (state) => state.player.points - state.bestBot.points",
+  "export const roundSeconds = 120",
+]
+
+const arenaBuilt = (hero: Hero): string[] => [
+  ...arenaMain.slice(0, 3),
+  "export const build = (scene) => {",
+  `  sky(scene, "${hero.background}")`,
+  `  ground(scene, "${hero.accent}")`,
+  `  scene.add("${hero.goal}", { at: [0, 0] })`,
+  '  scene.pickups(["dash", "shield"], 4)',
+  `  ui.hud("${hero.title.toUpperCase()}")`,
   "}",
 ]
 
-export const mainOf = (path: string): string[] | undefined =>
-  path === gameFile ? gameMain : undefined
+const seedOf = (path: string): readonly string[] | undefined =>
+  path === rulesFile ? rulesMain : path === arenaFile ? arenaMain : undefined
+
+const builtOf = (path: string, hero: Hero): string[] =>
+  path === rulesFile ? rulesBuilt(hero) : arenaBuilt(hero)
+
+// A seed file's lines as main has them, for its preview; none for any other.
+export const mainOf = (path: string): string[] | undefined => {
+  const lines = seedOf(path)
+  return lines && [...lines]
+}
 
 // What a work does to a file in the merged preview: the lines it replaces (`at` from 1).
-export const hunkOf = (path: string, hero: Hero | undefined): PreviewHunk | undefined =>
-  path === gameFile && hero
-    ? { at: 4, removed: gameMain.length - 3, lines: gameBuilt(hero).slice(3), applies: true }
-    : undefined
+export const hunkOf = (path: string, hero: Hero | undefined): PreviewHunk | undefined => {
+  const before = seedOf(path)
+  if (!before || !hero) return undefined
+  const after = builtOf(path, hero)
+  return { at: 4, removed: before.length - 3, lines: after.slice(3), applies: true }
+}
 
-// ---- The builder's changes ----
+// ---- The builders' changes ----
 
 // A diff of the lines `from` replaced by `to`, with three lines around, as git writes one.
 const diffOf = (before: readonly string[], after: readonly string[], at: number): DiffHunk => {
@@ -372,7 +286,7 @@ const diffOf = (before: readonly string[], after: readonly string[], at: number)
   }
 }
 
-// A file a teammate writes, as its work and its changes item list it.
+// A file a builder writes, as its work and its changes item list it.
 export type Written = {
   readonly path: string
   readonly added: number
@@ -380,39 +294,11 @@ export type Written = {
   readonly status?: "added"
 }
 
-// The game's main file as Core changes it, and the files World and Feel add.
+// The seed's files as Rules and Arena change them.
 export const written = {
-  core: { path: gameFile, added: 3, removed: 3 },
-  world: [
-    { path: worldFile, added: 24, removed: 0, status: "added" },
-    { path: modelFile, added: 38, removed: 0, status: "added" },
-  ],
-  feel: { path: feelFile, added: 18, removed: 0, status: "added" },
-} as const satisfies Record<string, Written | readonly Written[]>
-
-const addedLines = (path: string, hero: Hero): string[] =>
-  path === worldFile
-    ? [
-        "// The scene: stage, sky and ground from the kit, and the hero's model.",
-        'import { stage, sky, ground } from "../kit/stage.js"',
-        "",
-        "export const buildWorld = (scene) => {",
-        `  sky(scene, "${hero.background}")`,
-        `  ground(scene, "${hero.accent}")`,
-        '  return stage(scene, { model: "models/hero.gltf" })',
-        "}",
-      ]
-    : [
-        "// The feel: the title, the HUD and the juice.",
-        'import { ui, juice, sound } from "../kit/stage.js"',
-        "",
-        "export const hud = (state) => {",
-        `  ui.title("${hero.title}")`,
-        '  ui.score(state, "SCORE")',
-        '  juice.shake(state, "hit")',
-        '  sound.music("loop")',
-        "}",
-      ]
+  rules: { path: rulesFile, added: 6, removed: 3 },
+  arena: { path: arenaFile, added: 7, removed: 4 },
+} as const satisfies Record<string, Written>
 
 const changedFile = (file: Written): ChangedFile => ({
   path: file.path,
@@ -425,7 +311,7 @@ const changedFile = (file: Written): ChangedFile => ({
   secret: false,
 })
 
-// A teammate's changes against main, its work not committed yet, as its `changes` item shows it.
+// A builder's changes against main, its work not committed yet, as its `changes` item shows it.
 export const changesOf = (root: string, list: readonly Written[]): ChangesContent => {
   const files = list.map(changedFile)
   const added = files.reduce((sum, file) => sum + file.added, 0)
@@ -452,29 +338,18 @@ export const changesOf = (root: string, list: readonly Written[]): ChangesConten
   }
 }
 
-// The diffs of the code files a teammate wrote: Core's lines replaced in the main file, World's
-// and Feel's files added whole.
+// The diffs of the seed files a builder changed: the skeleton's lines replaced by the game's.
 export const diffsOf = (
   list: readonly Written[],
   hero: Hero,
 ): Readonly<Record<string, ChangeFileDiff>> =>
   Object.fromEntries(
-    list
-      .filter(({ path }) => path.endsWith(".js"))
-      .map((file) => {
-        const before = file.path === gameFile ? gameMain : []
-        const after = file.path === gameFile ? gameBuilt(hero) : addedLines(file.path, hero)
-        const hunk =
-          before.length > 0
-            ? diffOf(before, after, 3)
-            : {
-                oldStart: 0,
-                oldCount: 0,
-                newStart: 1,
-                newCount: after.length,
-                lines: after.map((text) => ({ kind: "add" as const, text })),
-              }
-        return [
+    list.flatMap((file) => {
+      const before = seedOf(file.path)
+      if (!before) return []
+      const after = builtOf(file.path, hero)
+      return [
+        [
           file.path,
           {
             run: {
@@ -482,11 +357,12 @@ export const diffsOf = (
               file: changedFile(file),
               big: false,
               badName: false,
-              hunks: [hunk],
-              before: before.length > 0 ? before.join("\n") + "\n" : "",
+              hunks: [diffOf(before, after, 3)],
+              before: before.join("\n") + "\n",
               after: after.join("\n") + "\n",
             },
           },
-        ]
-      }),
+        ],
+      ]
+    }),
   )

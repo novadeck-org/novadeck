@@ -35,6 +35,11 @@ const startTour = async (address = offered): Promise<void> => {
 // after its caption has shown and been held.
 const leadNamed = { timeout: 10_000 }
 
+// The step the tour's run is at, as it keeps it through a reload (frontend/tour's `storageKey`).
+const keptStep = (): unknown =>
+  (JSON.parse(sessionStorage.getItem("novadeck.tour") ?? "null") as { stepId?: unknown } | null)
+    ?.stepId
+
 describe("The tour's driver", () => {
   it("points at the agent as it starts, and moves on once it has taken its brief", async () => {
     await startTour()
@@ -45,9 +50,11 @@ describe("The tour's driver", () => {
     // The agent describes itself as the tour's lead: its step is done, and holds until its
     // caption has been on screen 4 s, however soon the agent named itself.
     await expect.poll(terminalTabNames, leadNamed).toContain("Game lead")
-    // Its next step is the team's: the demo's lead opens none here, so nothing is marked yet and
-    // no caption shows, but the act has begun.
-    await expect.element(page.getByText(/^Act 2, Your call\./), leadNamed).toBeInTheDocument()
+    // Its next step, still the first act's, is its ask to run the game: the demo's lead makes none
+    // here, so no act begins and nothing is marked to press.
+    await expect.poll(keptStep, leadNamed).toBe("run")
+    expect(page.getByText(/^Act 2,/).query()).toBeNull()
+    expect(document.querySelectorAll("[data-tour-click]")).toHaveLength(0)
   })
 
   it("says each line in Nyx's voice as its box shows, from the take's own file", async () => {
@@ -181,7 +188,7 @@ describe("The tour's driver", () => {
         .click()
 
       await bar().getByRole("button", { name: "Back to the tour" }).click()
-      await expect.element(page.getByText(/^Act 2, Your call\./), leadNamed).toBeInTheDocument()
+      await expect.poll(keptStep, leadNamed).toBe("run")
       // The Inbox the person answered in is still open: the terminals are listed in their panel.
       await sidebarPanel("Terminals").click()
       await expect.poll(terminalTabNames, leadNamed).toContain("Game lead")

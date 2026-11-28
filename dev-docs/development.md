@@ -826,24 +826,31 @@ App:
   The tour's terminal runs a scripted agent (`frontend/demo/src/tour/player.ts`): after a few
   hundred ms it binds, works and names its terminal "Game lead" (as its own describe);
   Antigravity starts working only once the UI rang `brief`. Then the story
-  (`frontend/demo/src/tour/story.ts`, as a runner would report it; its files, model and page
+  (`frontend/demo/src/tour/story.ts`, as a runner would report it; its files and page
   are made in `tour/content.ts`, loaded only as a story plays, so the website's bundle doesn't
-  carry them): the tour's folder is a blank start for a browser game, as the runner's seed has
-  it. The lead pitches three games in the Inbox, "Which game shall we build?", one options ask
-  (a title and a line each), own words allowed. Once answered it asks to run the game's server
+  carry them): the tour's folder is the seed's skeleton game, a neon arena against bots, as the
+  runner's seed has it. The lead first asks to run the game's server
   (`backend.approvals.pending` holds a `run` approval from the lead: the app's approval dialog,
   "Run command"; the plain demo has an approvals store of its own for it, and the debug demo
-  routes it to the panel's, so `Tour.prepare`'s `page` can be true on both); once allowed, the
-  lead opens a "Game server" terminal (`openedBy` = the lead, no lead of its own), then three
-  teammates (terminals with `ledBy` = the lead, on the lead's own harness), "Core", "World" and
-  "Feel", and shows the game's `page` item on its own bar, which opens on the kit's showcase. The
-  teammates write to each other (World to Core, Feel to World: messages between two teammates,
-  never through the lead); each opens its worktree (`core`, `world`, `feel`), writes its files
-  (`src/main.js`; `src/world.js` and `models/hero.gltf`; `src/feel.js`), shows its work (World a
-  `model` item, a tiny glTF whose buffer is a data address, drawn by the 3D pane: a rocket, a
-  robot or a cat by the game picked; the others a `changes` item with its diffs, read by
-  `companions.changeFile`), tells the lead "<Role>: first version in", makes one more change and
-  tells it "<Role>: polished". The lead's page item loads afresh as each lands. Each agent's
+  routes it to the panel's, so `Tour.prepare`'s `page` can be true on both); once allowed, it
+  opens a "Game server" terminal (`openedBy` = the lead, no lead of its own) and shows the
+  game's `page` item on its own bar, the skeleton arena with its bots. Then it opens two
+  builders (terminals with `ledBy` = the lead, on the lead's own harness), "Rules" and "Arena",
+  and sends Rules Arena's handle. The builders pitch each other two games each and say what they
+  make of the other's (messages between two teammates, never through the lead), and Rules sends
+  the lead "Pitches:" with the three they settled, one a line. The lead asks the person in the
+  Inbox, "Which game shall we build?", one options ask (a title and a line each), own words
+  allowed. With the pick, it sends each builder "Build: ..."; they tell each other what they
+  export, each opens its worktree (`rules`, `arena`), changes its seed file (`src/rules.js`,
+  `src/arena.js`), shows a `changes` item with its diffs (read by `companions.changeFile`), and
+  tells the lead "<Role>: first version in". Once both are in, the lead opens a third teammate,
+  "Playtester", which plays a while, tells Rules what's broken and sends the lead
+  "Playtester: first version in" with three directions; the lead asks "Where should it go
+  next?", sends each builder its part of the answer, and each makes one more change and says
+  "<Role>: polished". The lead then tells the playtester to play once more, and it says
+  "Playtester: polished". The lead's page item loads afresh as each lands. Without a page (the
+  run declined, or `&tourPage=none`) there's no playtester and no second question: the builders
+  polish once their first versions are in. Each agent's
   writes are works (the Worktrees panel) and a feed in the Files panel (cursors, pulses, chips),
   by the writer's handle. `Tour.keep` resolves. The Files panel lists the game's files (`vendor/` ignored; the
   tour's feed is added only where the tour is offered, so no other demo shows a Files button:
@@ -852,13 +859,13 @@ App:
   even with Agent worktrees off (`useWorktreesShown`, `isTourFolder`: `tour`, `tour-2`, ...), and
   only there.
   The panel's actions: "Tour story: answer the pitch (first game)" / "(second game)" /
-  "(own words)" answer the lead's pitch as the person would; "Tour story: the lead's pitch waits
-  until nudged" has the next lead name itself, then wait for `Tour.nudge` before it pitches
-  and opens its team; "Tour story: Core stays quiet until nudged" leaves the next Core
-  idle at its prompt until a nudge; "Tour story: World asks about the hero's colour"
-  has the next World ask "What colour should the hero be?" while Core and Feel work on, and wait
-  for the answer before it polishes, and "Tour story: answer World's
-  question (Red)" answers it; "Tour story: no page (as on a computer without Node or Python)"
+  "(own words)" answer the lead's pitch as the person would; "Tour story: the lead's team waits
+  until nudged" has the next lead name itself and show its page, then wait for `Tour.nudge`
+  before it opens its builders; "Tour story: Rules stays quiet until nudged" leaves the next
+  Rules idle at its prompt until a nudge, the pitches with it; "Tour story: Arena asks about the
+  pickups" has the next Arena ask "What should the pickups do?" while Rules works on, and wait
+  for the answer before it polishes, and "Tour story: answer Arena's question (Dash further)"
+  answers it; "Tour story: no page (as on a computer without Node or Python)"
   makes the next `Tour.prepare` answer `page: false` (no server, no page, the steps for them left
   out); "Tour story: keeping fails" makes the next `Tour.keep` reject, for the closing card's
   error line and Try again; "Tour agent: exits to its shell" ends the lead's program with its
@@ -871,7 +878,7 @@ App:
   answer before it goes on, and the tour's coach points at its terminal meanwhile. Addresses:
   `&tourScreen=startup|sign-in|hooks` (`&tourScreenMs=<n>` answers the screen after n ms),
   `&tourAgent=quiet|permission`, `&tourStory=off` (stop after the lead names itself),
-  `&tourTeam=quiet`, `&tourMate=quiet` (Core idle), `&tourMate=asks` (World's question),
+  `&tourTeam=quiet`, `&tourMate=quiet` (Rules idle), `&tourMate=asks` (Arena's question),
   `&tourAgent=shell`, `&tourPage=none`, `&tourKeep=fails`, `&tourPatienceMs=<n>` (the UI's wait
   before nudging).
   As the agents go, the tour's driver (`frontend/tour/src/driver.ts`, `useTourDriver.ts`)
