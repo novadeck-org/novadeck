@@ -338,13 +338,9 @@
 }
 /* A repository's attention dot (FilesSync.tsx): the rail's (attention-dot.css), on its folder
    icon's top-right corner, cut out of the icon by a ring of the row's own ground: the row's
-   background where it has one, over the sidebar's. Its `.bell-dot-ring` flares as it arrives. The
-   icon of a repository that asks a look opens its card, so it takes the pointer. */
+   background where it has one, over the sidebar's. Its `.bell-dot-ring` flares as it arrives. */
 .files-icon {
   position: relative;
-}
-.files-icon[data-repo="true"] {
-  cursor: pointer;
 }
 .files-sync-dot {
   top: -2px;

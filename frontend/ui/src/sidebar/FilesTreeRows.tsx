@@ -238,7 +238,7 @@ export const TreeRow = ({
   hidden?: boolean
   ring?: boolean
   onRang?: () => void
-  // Its repository's icon was pressed, or its menu asked: its card opens.
+  // Its row was pressed while its repository asks a look, or its menu asked: its card opens.
   onSync?: ((repo: RepoSync, kind: SyncCardKind, anchor: HTMLElement) => void) | undefined
 }): React.JSX.Element => {
   const { node, depth, open } = row

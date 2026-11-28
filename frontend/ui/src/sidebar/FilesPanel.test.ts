@@ -1767,16 +1767,21 @@ describe("The Files panel", () => {
       if (!panel.row("api")) await panel.click("packages")
       const select = panel.row("api").querySelector(".files-row-select")!
       const folded = select.getAttribute("aria-expanded")
-      const press = async (target: HTMLElement): Promise<void> => {
+      // A pointer's press: the card's outside press comes first, then the click.
+      const click = async (target: HTMLElement, detail: number): Promise<void> => {
         act(() => {
-          target.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }))
-          target.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }))
+          target.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))
         })
+        await nextFrame()
+        act(() => target.dispatchEvent(new MouseEvent("click", { bubbles: true, detail })))
         await panel.settle()
+      }
+      const press = async (target: HTMLElement): Promise<void> => {
+        await click(target, 1)
+        await click(target, 2)
         expect(document.querySelector(".files-card")).not.toBeNull()
         expect(select.getAttribute("aria-expanded")).toBe(folded)
-        act(() => target.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })))
-        await panel.settle()
+        await click(target, 1)
         expect(document.querySelector(".files-card")).toBeNull()
       }
       await press(panel.row("api").querySelector<HTMLElement>("[data-sync-mark]")!)
