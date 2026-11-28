@@ -43,24 +43,22 @@ the box (what to press, and where) stays text.
 - [x] `team.cue`: `[suspicious] New agents? Go find them.`
 - [x] `team`: `[impressed] Look. It hired its own help. [offended] Without asking me?` ★
 - [x] `page.cue`: `[impatient] Your game's running. Go look.`
-- [ ] `page`: `[deadpan] There. Just a showcase. [dismissive] Wait for yours.`
-- [ ] `talk.cue`: `[suspicious] They're talking. Go listen.`
-- [ ] `talk`: `[smug] Agent to agent. [pointed] Not through me.` ★
-- [ ] `mate-ask`: `[curious] One of them waits on you. [smug] The rest keep working.`
+- [x] `page`: `[deadpan] There. Just a showcase. [dismissive] Wait for yours.`
+- [x] `talk.cue`: `[suspicious] They're talking. Go listen.`
+- [x] `talk`: `[smug] Agent to agent. [pointed] Not through me.` ★
+- [x] `mate-ask`: `[curious] One of them waits on you. [smug] The rest keep working.`
 - [x] `shape.cue`: `[casual] Its first model's done. Have a look.`
 - [x] `shape`: `[proud] A model, made from nothing. [bossy] Go on. Spin it.`
-- [ ] `first`: `[proud] First versions are in. [smug] Watch your page change.`
-- [ ] `polish`: `[smug] Polishing now. [proud] See it change again.`
+- [x] `first`: `[proud] First versions are in. [smug] Watch your page change.`
+- [x] `polish`: `[smug] Polishing now. [proud] See it change again.`
 - [x] `finish`: `[relaxed] They're finishing it. [smug] Relax.`
 - [x] `play.cue`: `[excited, hiding it] Your game's done. Go open it.`
-- [ ] `play`: `[proud] A whole team, one game. [warm] Go play.`
+- [x] `play`: `[proud] A whole team, one game. [warm] Go play.`
 - [x] `play-model.cue`: `[excited, hiding it] Your model's done. Go open it.`
-- [ ] `play-model`: `[proud] A whole team, one model. [warm] Yours.`
+- [x] `play-model`: `[proud] A whole team, one model. [warm] Yours.`
 - [x] `closing`: `[warm] It's yours now. [teasing] Don't break it.` ★
 
-Lines marked `[ ]` have no take yet and show as text until one is recorded: `page`, `play`
-and `play-model` have new words (a team of four now, so no count), `talk.cue`, `talk`,
-`mate-ask`, `first` and `polish` are new. Once a take is in
+A line marked `[ ]` has no take yet and shows as text until one is recorded. Once a take is in
 `src/voice/`, tick the box and take its key out of `awaiting` in `src/voice.test.ts`.
 
 ## Off the story
