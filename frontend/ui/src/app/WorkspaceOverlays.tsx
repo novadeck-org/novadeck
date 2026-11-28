@@ -588,8 +588,8 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
             : {})}
           onDone={() => {
             // The welcome dialog offers Agent Chat too. Starting has applied its choice already:
-            // kept on, the offer is moot and answered; unticked on purpose, it is no answer, so
-            // the offer only waits out this run and comes at a later launch.
+            // ticked, the offer is moot and answered; left unticked, as it starts, it is no answer,
+            // so the offer only waits out this run and comes at a later launch.
             if (chatViewOn(ui.getSnapshot())) commands.declineChatOffer()
             else commands.holdChatOffer()
             backend.agents?.finishWelcome()
