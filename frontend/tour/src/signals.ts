@@ -297,26 +297,24 @@ const answeredOf = (
     ({ inbox: kind, to }) => kind === "answer" && to.kind === "agent" && from.has(to.terminalId),
   ) || questionsOf(inbox, from).some((entry) => entry.settled && byThePerson.has(entry.settled.how))
 
-// The lead's latest question after its sheet, where the game goes next: the person answered or
-// dismissed its entry, or the lead has had an answer in its messages for each of its questions
-// (the Inbox may have let the entry go by then).
+// The lead's question where the game goes next, by the subject its brief gives it (no other
+// question of the lead's stands in for it, and it is found whatever else the Inbox has let go):
+// the latest such, and whether the person answered or dismissed it. Its leaving the Inbox once
+// seen waiting is the driver's to tell (`TourMemory.steered`).
+export const steerSubject = /where should it go next/i
 const steerOf = (
-  messages: MessagesState | undefined,
   inbox: InboxState | undefined,
   leads: ReadonlySet<string>,
 ): TourSignals["steer"] => {
-  const questions = questionsOf(inbox, leads).toSorted((a, b) => a.at - b.at)
-  const entry = questions.length > 1 ? questions.at(-1) : undefined
-  const answers = everyMessage(messages).filter(
-    ({ inbox: kind, to }) => kind === "answer" && to.kind === "agent" && leads.has(to.terminalId),
-  ).length
+  const entry = questionsOf(inbox, leads)
+    .filter((each) => each.kind === "ask" && steerSubject.test(each.ask.subject))
+    .toSorted((a, b) => a.at - b.at)
+    .at(-1)
   const asking = entry !== undefined && !entry.settled
   return {
     asking,
     row: asking ? entry.id : null,
-    answered:
-      (entry?.settled !== undefined && byThePerson.has(entry.settled.how)) ||
-      (answers >= 2 && answers >= questions.length),
+    answered: entry?.settled !== undefined && byThePerson.has(entry.settled.how),
   }
 }
 
@@ -453,7 +451,7 @@ export const tourSignals = (
           row: sheetRow,
           answered: answeredOf(sources.messages, sources.inbox, leads),
         },
-        steer: steerOf(sources.messages, sources.inbox, leads),
+        steer: steerOf(sources.inbox, leads),
         askingRow: askingRowOf(sources.inbox, mates),
         teamScreen: heldOf(teammates),
         teamLeft: leftOf(teammates),

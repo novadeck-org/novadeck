@@ -61,6 +61,7 @@ export const readTourRun = (): TourRun | null => {
     // What was only seen waiting isn't kept: after a reload it is seen anew.
     return {
       ...stored,
+      steered: false,
       captionAt: null,
       touched: null,
       approvalSeen: false,
@@ -78,7 +79,7 @@ const writeTourRun = (run: TourRun | null, steps: readonly TourStep[] | null): v
     if (run && steps)
       sessionStorage.setItem(
         storageKey,
-        JSON.stringify({ ...run, asked: false, stepId: stepIdOf(steps, run.step) }),
+        JSON.stringify({ ...run, asked: false, steered: false, stepId: stepIdOf(steps, run.step) }),
       )
     else sessionStorage.removeItem(storageKey)
   } catch {

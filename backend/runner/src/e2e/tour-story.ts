@@ -108,7 +108,7 @@ export type Opening = {
 /** The one `open_agent` call the brief asks of its lead, three times over, read from its text. */
 export const opening = (brief: string): Opening => {
   const found =
-    /Call `open_agent` three times, with agent "(\w+)", model "([^"]+)"(?:, effort "(\w+)")?, one per part, and as\s+`message` this text[^\n]*\n\n((?:> ?.*\n?)+)/.exec(
+    /Call `open_agent` three times, with agent "(\w+)", model "([^"]+)"(?:, effort "(\w+)")?(?: and no `cwd`)?, one per part, and as\s+`message` this text[^\n]*\n\n((?:> ?.*\n?)+)/.exec(
       brief,
     )
   if (!found) throw new Error("The lead's brief has no open_agent call for its three parts")

@@ -78,7 +78,7 @@ export type TourWait = "nudge" | "patient"
 
 // What a run remembers across its signals: whether the lead's sheet was seen waiting, so its
 // going away is the person's answer.
-export type TourMemory = { readonly asked: boolean }
+export type TourMemory = { readonly asked: boolean; readonly steered: boolean }
 
 // A step of the tour's story: its act, what its caption box's button brings into view, what it
 // says while it waits, the signal that ends it, and how it waits (which may change once the run
@@ -344,10 +344,14 @@ export const steerStep: TourStep = {
     note: "Open your Inbox: pick where it goes, or write your own.",
     overWindows: true,
   },
-  done: ({ steer, team }) => team.firstIn > 0 && steer.answered,
+  // Answered, or gone from the Inbox once seen waiting there (as the sheet is).
+  done: ({ steer, team }, { steered }) =>
+    team.firstIn > 0 && (steer.answered || (steered && !steer.asking)),
   skip: ({ team }) => team.count > 0 && team.polished >= team.count,
-  // The lead asks once every first version is in: it is rung only then, if it hasn't.
-  wait: (_, { steer, team }) => (steer.asking || team.firstIn < team.count ? "patient" : "nudge"),
+  // Never while the person decides, nor while a teammate is at work. Quiet, it rings a teammate
+  // whose first version isn't in yet, then the lead, which asks once every one is.
+  wait: (_, { steer, team }) => (steer.asking || team.working ? "patient" : "nudge"),
+  nudges: ({ team }) => (team.firstIn < team.count ? "mate" : "lead"),
 }
 
 // Still act 3: the person's direction lands, as the first teammate says its part of it is built:
@@ -460,6 +464,7 @@ const played = {
     talkStep,
     mateAskStep,
     shapeStep,
+    steerStep,
     finishStep,
     modelPlayStep,
   ],
@@ -469,7 +474,9 @@ const played = {
 export const tourSteps: readonly TourStep[] = played.page
 
 // The steps a run plays: without a page (no Node or Python 3 here, or the person declined the
-// run) the run, page, page-change and steer steps are left out and the story ends on the model.
+// run) the run, page and page-change steps are left out and the story ends on the model. The
+// person's say stays: a lead that was told of a page asks it all the same, and without one it
+// goes, as the teammates polish on their own.
 export const stepsOf = (page: boolean): readonly TourStep[] => played[page ? "page" : "noPage"]
 
 // The closing card's line, the last thing the tour says.

@@ -320,6 +320,7 @@ describe("The tour's story", () => {
       "talk",
       "mate-ask",
       "shape",
+      "steer",
       "finish",
       "play",
     ])
@@ -854,14 +855,17 @@ describe("The tour's story", () => {
       expect(idAt(feed(atStep("steer"), said, 3).run!)).toBe("polish")
     })
 
-    it("rings the lead only once every first version is in, and never while the person decides", () => {
+    it("rings a teammate whose first version is late, then the lead, never while anyone works or the person decides", () => {
       const waiting = (team: TourSignals["team"], steer?: TourSignals["steer"]) =>
         tick(
           { ...atStep("steer"), waitingSince: 0 },
           world({ team, ...(steer && { steer }) }),
           patience,
         )
-      expect(waiting(crew({ firstIn: 2 })).nudge).toBeNull()
+      // A first version is still to come, and the team is quiet: the teammate is rung, so the
+      // story never waits on it for ever.
+      expect(waiting(crew({ firstIn: 2 })).nudge).toBe("t2")
+      expect(waiting(crew({ firstIn: 2, working: true })).nudge).toBeNull()
       expect(waiting(allIn).nudge).toBe("t1")
       expect(waiting(allIn, { asking: true, row: "s1", answered: false }).nudge).toBeNull()
     })
@@ -871,6 +875,14 @@ describe("The tour's story", () => {
       expect(coachNow(atStep("steer"), tourSteps, early)).toBeNull()
       const settled = world({ team: crew(), steer: { asking: false, row: null, answered: true } })
       expect(idAt(feed(atStep("steer"), settled, 1).run!)).toBe("steer")
+    })
+
+    it("is over once the question, seen waiting, has left the Inbox", () => {
+      const asking = world({ team: allIn, steer: { asking: true, row: "s1", answered: false } })
+      const seen = feed(atStep("steer"), asking, 1).run!
+      expect(seen.steered).toBe(true)
+      // Gone, answered or not, as the Inbox lets settled entries go.
+      expect(idAt(feed(seen, world({ team: allIn }), 2).run!)).toBe("polish")
     })
 
     it("goes where the team finished without the question", () => {
@@ -1041,7 +1053,7 @@ describe("The tour's story", () => {
         "mate-ask",
         "mate-ask",
         "shape",
-        "finish",
+        "steer",
         "end",
       ])
       expect(end).toBe("done")
