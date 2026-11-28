@@ -2625,28 +2625,30 @@ one from an earlier runner.
   `reasoning.effort` (probed in `model.ts`, against the live service too). `brief` is always
   `doorbell`: the lead's script reaches it by `tour.brief`.
   The script is composed for each run, and never names the person: it calls them "you", and
-  tells every agent never to use their name, even one it knows. It has the lead describe itself
-  and pitch the person three games, one on each of three sparks the runner draws for the run
-  (`drawSparks`: a setting, a mechanic and a mood, none twice), as one options `ask`, own words
-  allowed (dismissed, it takes the first). With the answer, where `page` is true, it asks to
-  `open_terminal` the dev server's command (`node dev.mjs <port>`, say, which the person approves
-  in the app's usual dialog) and goes on in the same turn: it writes `PLAN.md` (the game, its
-  controls, how to win or lose, and three parts, each with its owner, branch, files and the
-  functions between them) and opens three teammates with `open_agent` on Nova (agent
-  `pi`), GPT-6 Luna at medium effort, as above, each with `mateTask` as the message, its
-  `[[role]]`, `[[branch]]` and `[[part]]` written in (`parts`: Core on `core` with
-  `src/main.js`, World on `world` with `src/world.js` and `models/`, Feel on `feel` with
-  `src/feel.js`); told the server started, it `show`s the page. Each teammate opens a worktree on
-  its branch, reads the seed's README and its kit (`kit/README.md`: stage, post-processing,
-  particles, juice, shapes, materials, sound, music, UI, input), `send`s the teammates its part
-  touches what it exports and needs, builds its part on the kit, `ask`s the person one question
-  that changes what its part becomes (a fork, never a tweak) and keeps working while it waits,
-  `show`s its first version, tells the lead, and ends its turn. The lead `look`s at the page after
-  each first version and sends its owner a fix where something's broken; once all three are in,
-  it `ask`s the person "Where should it go next?" (three directions that grow the game, own words
-  allowed) and `send`s each teammate its part of the answer, which each builds, `show`s and tells
-  the lead it's polished. Without a page there is no such question: each teammate makes one
-  polishing change of its own. No agent
+  tells every agent never to use their name, even one it knows. The seed already runs a skeleton
+  of the game (`gameFrame`: a neon arena on a plane, the player on the keys against bots that play
+  like rivals, rounds of about two minutes). It has the lead describe itself and, where `page` is
+  true, `open_terminal` the dev server's command (`node dev.mjs <port>`, say, which the person
+  approves in the app's usual dialog) and `show` the page once it started. Then it opens two
+  builders with `open_agent` on Nova (agent `pi`), GPT-6 Luna at medium effort, as above (`parts`:
+  Rules on `rules` with `src/rules.js`, Arena on `arena` with `src/arena.js`), each told in one line
+  to read its task in `.tour/builder.md` (`mateTask`, laid in the folder out of git, gone once the
+  person keeps it) with its `[[role]]`, `[[branch]]`, `[[part]]`, `[[lens]]`, `[[other]]` and
+  `[[lead]]`. The builders each pitch two games in that frame to the other, judge the other's
+  ("what do I fight over, who stops me, what do I decide every few seconds, why play another
+  round"), settle three, and Rules sends them to the lead as "Pitches:", which the lead `ask`s the
+  person as one options question, own words allowed (dismissed, it takes the first). With the
+  answer it writes `PLAN.md` (the game, controls, how a round is won or lost, each builder's file
+  and the functions between them) and sends each builder "Build:". Each opens a worktree on its
+  branch, `send`s the other what it exports and needs, builds on the kit, `ask`s the person one
+  question that changes what its part becomes (a fork, never a tweak) and keeps working while it
+  waits, `show`s its changes and tells the lead its first version is in. Once both are, the lead
+  opens a playtester the same way (`.tour/playtester.md`, `testerTask`): it `show`s the page beside
+  itself, `look`s and plays, `send`s each builder the worst thing broken in its file, and sends the
+  lead three directions; the lead `ask`s the person "Where should it go next?" with them and
+  `send`s each builder its part of the answer, which each builds, `show`s and tells the lead it's
+  polished; the playtester plays once more. Without a page there is no playtester and no such
+  question: the lead sends each builder its part of one change that makes the game best. No agent
   runs git. What each agent is told of the shell follows its harness (`shellRule`, in the
   folder's note): pi asks no one before a command, so the tour's agents may run `node --check`
   and small node scripts, and never install anything, run git or start a server of their own. A
