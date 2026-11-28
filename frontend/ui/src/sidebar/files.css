@@ -38,8 +38,8 @@
    `.files-chips`, a `.files-mark` button for what just landed (data-kind="new", the strong colour
    on its 16% tint), one for what main was left behind by (data-kind="behind", the warning
    colour on its tint) and a plain one for the commits not on origin (data-kind="ahead", muted,
-   no fill: a button with a ruled edge where its card can push them, a span saying so in a tooltip
-   where the backend doesn't tell the commits); data-open while its card shows. A closed folder that hides news wears a `.files-dot`.
+   no fill: a button where its card can push them, a span saying so in a tooltip where the backend
+   doesn't tell the commits); data-open while its card shows. A closed folder that hides news wears a `.files-dot`.
    A tree that starts inside a repository has a `.files-sync-line` over it instead
    (data-state="new" | "behind" | "ahead", data-open), its `.files-sync-branch`, `.files-sync-said` and
    `.files-sync-marks`. A mark's card is a `.files-card`, the sheet recipe's card pointing at its
@@ -324,15 +324,6 @@
 }
 button.files-mark {
   cursor: pointer;
-}
-button.files-mark[data-kind="ahead"] {
-  box-shadow: inset 0 0 0 1px var(--color-line);
-}
-@media (hover: hover) {
-  button.files-mark[data-kind="ahead"]:hover {
-    background-color: var(--color-soft);
-    color: var(--color-ink);
-  }
 }
 .files-mark[data-kind="new"] {
   background-color: color-mix(in oklab, var(--color-strong) 16%, transparent);
