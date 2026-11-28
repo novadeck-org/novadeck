@@ -1,9 +1,10 @@
-import type {
-  FolderListing,
-  FilesProject,
-  ProjectFiles,
-  RepoSync,
-  SyncLanding,
+import {
+  keepMainOffWhy,
+  type FolderListing,
+  type FilesProject,
+  type ProjectFiles,
+  type RepoSync,
+  type SyncLanding,
 } from "@novadeck/core/files"
 import { nextFrame, render } from "@novadeck/test-kit/render"
 import { act, createElement, StrictMode } from "react"
@@ -2133,10 +2134,10 @@ describe("The Files panel", () => {
       panel.view.unmount()
     })
 
-    it("opens what is behind with its reason, the waiting merges and the command that moves main", async () => {
+    it("opens what is behind with the waiting merges and the command that moves main", async () => {
       const off = {
         ...behind,
-        why: "Keeping main current is off.",
+        why: keepMainOffWhy,
         command: "git fetch . origin/main:main",
         local: "4f0e2aa9",
       }
@@ -2145,9 +2146,8 @@ describe("The Files panel", () => {
       const card = await openMark(panel, "behind")
       expect(card.querySelector(".files-route")?.textContent).toBe("main · 2 behind origin")
       expect(card.querySelector(".files-merge")?.textContent).toBe("e3e3e3e#7Waiting merge")
-      expect(card.querySelector(".files-comment")?.textContent).toBe(
-        "# left as it is: keeping main current is off",
-      )
+      // The person turned Keep main current off: the card doesn't tell them so.
+      expect(card.querySelector(".files-comment")).toBeNull()
       expect(card.querySelector(".files-command .files-t")?.textContent).toBe(
         "git fetch . origin/main:main",
       )

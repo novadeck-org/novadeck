@@ -92,6 +92,10 @@ export type SyncLanding = {
 // `ahead` counts the commits main has that origin lacks. `landing` is the last move of main the
 // person has not seen. `moved` counts the times the backend moved the checkout to main and `head` is
 // the commit it is at (null where there is none): when either changes, the files on disk may have.
+// The runner's `behind.why` while Keep main current is off (backend/runner/src/worktrees/main-sync.ts
+// says the same): the person turned it off, so the card says nothing of it.
+export const keepMainOffWhy = "Keeping main current is off."
+
 export type RepoSync = {
   readonly path: string
   readonly name: string

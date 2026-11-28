@@ -1,4 +1,4 @@
-import type { RepoSync, SyncLanding } from "@novadeck/core/files"
+import { keepMainOffWhy, type RepoSync, type SyncLanding } from "@novadeck/core/files"
 import { HandleChip } from "@novadeck/toolkit/HandleChip"
 import { PhaseGlyph, type GlyphPhase } from "@novadeck/toolkit/PhaseGlyph"
 import { Tooltip } from "@novadeck/toolkit/Tooltip"
@@ -649,7 +649,7 @@ const BehindCard = ({
       foot={refused && hint ? "Commit or set aside the edit, then run it again" : undefined}
     >
       <MergeLog repo={repo} merges={behind.merges} />
-      {!refused && (
+      {!refused && behind.why !== keepMainOffWhy && (
         <Line at={at} className="files-comment" data-gap="true">
           # {behind.why === null ? "main hasn't moved yet" : `left as it is: ${whyBehind(behind)}`}
         </Line>
