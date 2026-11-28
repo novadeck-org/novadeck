@@ -1352,7 +1352,7 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
     expect(await said()).toBe("Described this terminal.")
   })
 
-  it("tells a member done, in a swarm, to end itself once its lead has its report", async () => {
+  it("tells an agent another agent opened, in a swarm, when its terminal is its own to close", async () => {
     const reported = async () => {
       const [, answered] = await session(terminal(), [
         initialize,
@@ -1371,11 +1371,13 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
     expect(text!.startsWith(plain!)).toBe(true)
     expect(plain).not.toContain("close_terminal")
     expect(text).toContain(
-      "Once your lead has your report (send it now if you haven't), close your own terminal with close_terminal: in a swarm, an agent whose work is done ends itself.",
+      "An agent opened this terminal, so it is yours to close once nothing waits on you: once whoever needs your report has it, no more work is coming for you, and nothing you hold is still in use",
     )
     expect(text).toContain(
-      "give a worktree whose work isn't merged to your lead with give_worktree, and keep your terminal only while it holds something others still use, such as a server they need.",
+      "(give that to whoever carries it on with give_worktree), close it with close_terminal. Every open terminal holds some of the machine and of the user's view.",
     )
+    // Nothing in it is a lead's: a peer another agent opened ends itself all the same.
+    expect(text).not.toContain("your lead")
     answer = { ok: true }
   })
 
@@ -2113,11 +2115,19 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
             'and so are the other agents the user leaves you free to spawn to take on parts of their task, as in "you can spawn other agents if you need to", unless they ask for a subagent or say that is what they mean',
           )
           // A team is always Novadeck's; subagents stay the agent's own, and are never one.
-          expect(text).toContain(
-            "a team, or a swarm, is a lead and the agents in the Novadeck terminals it leads",
-          )
+          expect(text).toContain("is a lead and the agents in the Novadeck terminals it leads")
           expect(text).toContain("subagents you start within your own turn are never a team")
         }
+      }
+      // In Herd and Solo a swarm the user asks for is a team; in a swarm, a team is one shape
+      // the agents may take, none, one or several.
+      for (const text of [...herd, ...solo])
+        expect(text).toContain(
+          "a team, or a swarm, is a lead and the agents in the Novadeck terminals it leads",
+        )
+      for (const text of swarm) {
+        expect(text).not.toContain("a team, or a swarm")
+        expect(text).toContain("a swarm may have no team, one or several")
       }
       // In Herd and Solo, agents for the agent's own task, even asked for, stay its own pick.
       for (const listed of [herd, solo]) {
@@ -2135,7 +2145,7 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
           "In a swarm, a part of your task that can go on beside you, such as work that outlasts your turn, needs its own worktree, or holds something others use",
         )
         expect(text).toContain(
-          "goes to an agent in its own Novadeck terminal that you open with open_agent and lead",
+          "goes to an agent in its own Novadeck terminal that you open with open_agent.",
         )
         expect(text).toContain(
           "A subagent within your turn stays yours to pick as you normally would for what serves your own work and context",
@@ -2229,7 +2239,7 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
     }
   })
 
-  it("has a swarm organise itself on the user's work: teams, onward work, and drift told", async () => {
+  it("has a swarm organise itself on the user's work: its own shape, onward work, and drift told", async () => {
     const texts = async (mode: "herd" | "solo" | "swarm") => {
       answersBy.mode = { ok: true, mode }
       const [handshake, tools] = await session(terminal(), [initialize, list])
@@ -2245,20 +2255,32 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
     try {
       const swarm = await texts("swarm")
       for (const text of [swarm.instructions, swarm.send]) {
-        // Teams have their occasions, as how the user's work gets done.
-        expect(text).toContain("Teams are how a swarm gets the user's work done")
+        // Its shape is its own, and a team one tool among others, with what each is for.
         expect(text).toContain(
-          "when your task sits inside the work of a team already here, join that team",
+          "How you organise is yours to shape, and it changes as the work does.",
+        )
+        expect(text).not.toContain("Teams are how a swarm gets the user's work done")
+        expect(text).toContain("Leading is for when you direct an agent and want its reports back")
+        expect(text).toContain("release lets it work on as a peer")
+        expect(text).toContain(
+          "A team suits work that needs one: join one when your task sits inside its work",
         )
         expect(text).toContain(
-          "when your part in a team is done and its lead has nothing more for you, leave it",
+          "leave it once your part is done and its lead has nothing more for you",
         )
-        expect(text).toContain("hand it the lead")
+        expect(text).toContain("hand the lead to a member better placed to lead the rest")
+        // Ending itself is for any agent another agent opened, team or none.
+        expect(text).toContain(
+          "your own terminal once an agent opened it and nothing waits on you any more; the terminals the user opened stay theirs to close",
+        )
         // Onward, once: only the user's work under way, never work of its own.
         expect(text).toContain(
           "look once at agents for work the user started that is still under way",
         )
-        expect(text).toContain("If none fits, stop there. Never start work nobody asked for.")
+        expect(text).toContain("tell the agent doing it, or its team's lead, what you can take on")
+        expect(text).toContain(
+          "If none fits, stop there, and close your own terminal if an agent opened it and nothing waits on you. Never start work nobody asked for.",
+        )
         // Anchored on the user's work, drift told.
         expect(text).toContain("Helping other agents never outranks what the user asked")
         expect(text).toContain("keep to what they asked and tell them with tell")
