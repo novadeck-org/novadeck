@@ -2372,16 +2372,40 @@ describe("The Files panel", () => {
       panel.view.unmount()
     })
 
-    it("offers no push where origin moved too, as git would refuse it", async () => {
-      const held = stand([repo({ ahead: 2, behind, outgoing, home: "/work/packages/api" })])
+    it("puts main's commits on top of origin's first where origin moved too, then pushes them, each in a terminal", async () => {
+      const pull = "git pull --rebase origin main"
+      const held = stand([
+        repo({ ahead: 2, behind, outgoing: { ...outgoing, pull }, home: "/work/packages/api" }),
+      ])
       const { terminals } = terminalsFor()
       const panel = await mountWithTerminals(held.feed, terminals)
       const card = await openMark(panel, "ahead")
+      expect(card.querySelector(".sheet-tag")?.textContent).toBe("Behind")
       expect(card.querySelector(".files-sheet")?.getAttribute("data-tint")).toBe("warning")
-      expect(card.querySelector(".files-command")).toBeNull()
+      expect(card.querySelector(".files-route")?.textContent).toBe("main · 2 behind, 2 ahead")
+      // Origin's merge, the pull as the first thing to do, then the commits and their push.
+      expect(
+        Array.from(card.querySelectorAll(".files-comment")).map((el) => el.textContent),
+      ).toEqual(["# origin moved too: these go first", "# then 2 commits to push"])
+      expect(
+        Array.from(card.querySelectorAll(".files-command .files-t")).map((el) => el.textContent),
+      ).toEqual([pull, "git push origin main"])
+      expect(button(card, `Run ${pull}`).getAttribute("data-primary")).toBe("true")
+      expect(button(card, "Run git push origin main").getAttribute("data-primary")).toBeNull()
+      act(() => button(card, `Run ${pull}`).click())
+      expect(terminals.run).toHaveBeenCalledWith({ directory: "/work/packages/api", command: pull })
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("says how to put main's commits on top where main isn't checked out, and offers no pull", async () => {
+      const held = stand([repo({ ahead: 2, behind, outgoing, home: "/work/packages/api" })])
+      const panel = await mountWith(held.feed)
+      const card = await openMark(panel, "ahead")
       expect(card.querySelector(".files-comment")?.textContent).toBe(
-        "# origin moved too: bring its commits in first",
+        "# origin moved too: on main, git pull --rebase puts these first",
       )
+      expect(card.querySelectorAll(".files-command")).toHaveLength(1)
       await nextFrame()
       panel.view.unmount()
     })

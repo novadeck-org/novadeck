@@ -116,6 +116,8 @@ export type RepoSync = {
         // How many there are, first parents only, as `commits` lists them.
         readonly count: number
         readonly command: string
+        // Where origin moved too, on main: what puts main's commits on top of origin's first.
+        readonly pull?: string | undefined
       }
     | null
     | undefined

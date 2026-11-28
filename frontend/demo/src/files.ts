@@ -612,6 +612,7 @@ export const createDemoFiles = (
                 ).map((commit, index) => ({ ...commit, commit: `${commit.commit}${index}` })),
                 count: aheadBy,
                 command: "git push origin main",
+                ...(standing && { pull: "git pull --rebase origin main" }),
               }
             : null,
         landing: landed

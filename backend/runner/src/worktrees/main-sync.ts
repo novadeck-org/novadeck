@@ -64,6 +64,7 @@ type Status = {
     readonly commits: readonly Merge[]
     readonly count: number
     readonly command: string
+    readonly pull?: string
   } | null
   readonly head: string | null
   /** The command that moves main by hand, as the runner would. */
@@ -382,6 +383,9 @@ export class MainSync {
                 ),
               ) || 0,
             command: `git push origin ${branch}`,
+            // Where origin moved too, main can't just move forward: the person's commits go on top
+            // of origin's first, in the checkout on main (a rebase can stop on a conflict there).
+            ...(behind > 0 && onBranch && { pull: `git pull --rebase origin ${branch}` }),
           }
         : null
     return {
@@ -444,6 +448,7 @@ export class MainSync {
           })),
           count: status.outgoing.count,
           command: status.outgoing.command.slice(0, 300),
+          ...(status.outgoing.pull !== undefined && { pull: status.outgoing.pull.slice(0, 300) }),
         },
         landing: landing
           ? shownLanding(

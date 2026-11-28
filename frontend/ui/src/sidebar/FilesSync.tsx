@@ -224,21 +224,24 @@ const MergeLog = ({
   repo,
   merges,
   noun = "merge",
+  from = 0,
 }: {
   repo: RepoSync
   merges: readonly Merge[]
   // What it lists, in words: merges, or a push's commits.
   noun?: "merge" | "commit"
+  // Where its first line is in the card's log, for the lines' coming in.
+  from?: number
 }): React.JSX.Element => {
   const [all, setAll] = useState(false)
   const shown = all ? merges : merges.slice(0, listed)
   return (
     <>
       {shown.map((merge, at) => (
-        <MergeLine key={merge.commit} repo={repo} merge={merge} at={at} />
+        <MergeLine key={merge.commit} repo={repo} merge={merge} at={from + at} />
       ))}
       {!all && merges.length > listed && (
-        <Line at={listed} className="files-more">
+        <Line at={from + listed} className="files-more">
           <button
             type="button"
             className="files-more-button"
@@ -488,12 +491,15 @@ const TerminalCommand = ({
   onRun,
   gap = false,
   again = false,
+  primary = false,
 }: {
   at: number
   command: string
   progress: TerminalProgress | undefined
   onRun: () => void
   gap?: boolean
+  // Its Run is the card's first thing to do.
+  primary?: boolean
   // Copy and Run stay once it finished too: a terminal can't tell whether the command worked, and
   // what it was run for may still stand (a push git refused).
   again?: boolean
@@ -505,6 +511,7 @@ const TerminalCommand = ({
         command={command}
         onRun={onRun}
         gap={gap}
+        primary={primary}
         {...(progress !== undefined && {
           lead: <Glyph phase="done" failed label="Failed" />,
           end: <span className="files-dim">{progress.ms ? elapsedOf(progress.ms) : ""}</span>,
@@ -519,6 +526,7 @@ const TerminalCommand = ({
       buttons={finished && again}
       onRun={onRun}
       gap={gap}
+      primary={primary}
       lead={
         finished ? (
           <Glyph phase="unheard" label="Finished" />
@@ -767,30 +775,42 @@ const MovedCard = ({
 
 // What main has that origin lacks: its commits, newest first, and the push that sends them, which
 // Run runs in a terminal of its own, where git can ask for a sign-in and the repository's hooks run
-// as they do for the person. Where origin moved too a push would be refused, so the card says so
-// and offers none. It holds the snapshot it was opened on; once the push's terminal finishes, the
+// as they do for the person. Where origin moved too a push would be refused, so the card first
+// offers what puts main's commits on top of origin's (on main), in a terminal too, as it can stop
+// on a conflict. It holds the snapshot it was opened on; once the push's terminal finishes, the
 // repositories are read again (the panel does, whether or not the card shows), and the mark goes
 // where origin has the commits; where it doesn't, Run is still there.
 const AheadCard = ({
   repo,
   push,
+  pull,
   follow,
   onPush,
+  onPull,
   onShowTerminal,
   onClose,
 }: {
   repo: RepoSync
   push: DependencyRun | undefined
+  pull: DependencyRun | undefined
   follow: SyncTerminals["follow"] | undefined
   onPush: () => void
+  onPull: () => void
   onShowTerminal: (id: string) => void
   onClose: () => void
 }): React.JSX.Element | null => {
-  const progress = useProgress(push, follow)
+  const pushed = useProgress(push, follow)
+  const pulled = useProgress(pull, follow)
   const { outgoing, behind } = repo
   if (!outgoing) return null
-  const at = Math.min(outgoing.commits.length, listed + 1)
-  const more = outgoing.count - outgoing.commits.length
+  // The step run last is the one the foot speaks of.
+  const latest =
+    pull && (!push || pull.startedAt > push.startedAt)
+      ? { run: pull, progress: pulled, command: outgoing.pull ?? "" }
+      : push
+        ? { run: push, progress: pushed, command: outgoing.command }
+        : undefined
+  const progress = latest?.progress
   const foot =
     progress === undefined
       ? "Runs in its own terminal, where git can ask you to sign in"
@@ -799,47 +819,81 @@ const AheadCard = ({
         : progress.phase === "failed"
           ? "It failed: its terminal says why"
           : "Its terminal says how it went"
+  // Where origin moved too: its merges, the step that puts main's commits on top of them, then the
+  // commits and their push. Otherwise the commits and their push alone.
+  const merges = behind ? Math.min(behind.merges.length, listed + 1) : 0
+  const step = behind ? merges + 2 : 0
+  const from = behind ? step + 1 : 0
+  const at = from + Math.min(outgoing.commits.length, listed + 1)
+  const more = outgoing.count - outgoing.commits.length
   return (
     <Readout
       repo={repo}
       tone={behind ? "warning" : "ink"}
-      tag="Ahead"
-      route={`${repo.branch} · ${repo.ahead} ahead of origin`}
-      said={terminalSaid(outgoing.command, progress)}
+      tag={behind ? "Behind" : "Ahead"}
+      route={
+        behind
+          ? `${repo.branch} · ${behind.count} behind, ${repo.ahead} ahead`
+          : `${repo.branch} · ${repo.ahead} ahead of origin`
+      }
+      said={latest ? terminalSaid(latest.command, latest.progress) : undefined}
       onClose={onClose}
       foot={
-        behind ? undefined : (
-          <>
-            <span>{foot}</span>
-            {push && (
-              <button type="button" className="files-show" onClick={() => onShowTerminal(push.id)}>
-                Show it
-              </button>
-            )}
-          </>
-        )
+        <>
+          <span>{foot}</span>
+          {latest && (
+            <button
+              type="button"
+              className="files-show"
+              onClick={() => onShowTerminal(latest.run.id)}
+            >
+              Show it
+            </button>
+          )}
+        </>
       }
     >
-      <MergeLog repo={repo} merges={outgoing.commits} noun="commit" />
+      {behind && (
+        <>
+          <MergeLog repo={repo} merges={behind.merges} />
+          {outgoing.pull === undefined ? (
+            <Line at={merges} className="files-comment" data-gap="true">
+              # origin moved too: on {repo.branch}, git pull --rebase puts these first
+            </Line>
+          ) : (
+            <>
+              <Line at={merges} className="files-comment" data-gap="true">
+                # origin moved too: these go first
+              </Line>
+              <TerminalCommand
+                at={merges + 1}
+                command={outgoing.pull}
+                progress={pulled}
+                onRun={onPull}
+                primary
+                again
+              />
+            </>
+          )}
+          <Line at={step} className="files-comment" data-gap="true">
+            # then {plural(outgoing.count, "commit")} to push
+          </Line>
+        </>
+      )}
+      <MergeLog repo={repo} merges={outgoing.commits} noun="commit" from={from} />
       {more > 0 && (
         <Line at={at} className="files-comment">
           # … {plural(more, "more commit")}
         </Line>
       )}
-      {behind ? (
-        <Line at={at + 1} className="files-comment" data-gap="true">
-          # origin moved too: bring its commits in first
-        </Line>
-      ) : (
-        <TerminalCommand
-          at={at + 1}
-          command={outgoing.command}
-          progress={progress}
-          onRun={onPush}
-          gap
-          again
-        />
-      )}
+      <TerminalCommand
+        at={at + 1}
+        command={outgoing.command}
+        progress={pushed}
+        onRun={onPush}
+        gap={!behind}
+        again
+      />
     </Readout>
   )
 }
@@ -857,6 +911,8 @@ export const SyncCard = ({
   onRunDependency,
   push,
   onPush,
+  pull,
+  onPull,
   onShowTerminal,
   onClose,
 }: {
@@ -868,9 +924,11 @@ export const SyncCard = ({
   // Follows the terminal a command runs in: the dependency command's, the push's.
   follow: SyncTerminals["follow"] | undefined
   onRunDependency: () => void
-  // The terminal the push was run in, and its Run.
+  // The terminals the push and the pull before it were run in, and their Runs.
   push: DependencyRun | undefined
   onPush: () => void
+  pull: DependencyRun | undefined
+  onPull: () => void
   onShowTerminal: (id: string) => void
   // Its close button, and Escape inside it.
   onClose: () => void
@@ -892,8 +950,10 @@ export const SyncCard = ({
       <AheadCard
         repo={repo}
         push={push}
+        pull={pull}
         follow={follow}
         onPush={onPush}
+        onPull={onPull}
         onShowTerminal={onShowTerminal}
         onClose={onClose}
       />

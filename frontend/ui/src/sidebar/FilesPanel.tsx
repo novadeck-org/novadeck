@@ -88,13 +88,23 @@ const tabbablesIn = (root: HTMLElement): HTMLElement[] =>
     root.querySelectorAll<HTMLElement>("button:not([disabled]), [href], [tabindex='0']"),
   ).filter((each) => each.tabIndex >= 0)
 
-// How long after a push's terminal ends the repositories are read again: past the runner's few
-// seconds of keeping how each stands, so the second read is newer than the push.
-const pushReadAgainMs = 6000
+// How long after a step's terminal ends the repositories are read again: past the runner's few
+// seconds of keeping how each stands, so the second read is newer than the step.
+const stepReadAgainMs = 6000
 
-// What a push was run on: the commits main had to send, by its newest, and the command.
-const pushKey = (repo: RepoSync): string | undefined =>
-  repo.outgoing ? `${repo.outgoing.commits[0]?.commit ?? ""}\0${repo.outgoing.command}` : undefined
+// The steps a card runs in a terminal for main's commits origin lacks: put them on top of origin's
+// (where origin moved too), and push them.
+type Step = "pull" | "push"
+const stepCommand = (repo: RepoSync, step: Step): string | undefined =>
+  step === "push" ? repo.outgoing?.command : repo.outgoing?.pull
+
+// What a step was run on: the commits main had to send, by its newest, and the command.
+const stepKey = (repo: RepoSync, step: Step): string | undefined => {
+  const command = stepCommand(repo, step)
+  return repo.outgoing && command !== undefined
+    ? `${repo.outgoing.commits[0]?.commit ?? ""}\0${command}`
+    : undefined
+}
 
 // A line's key among the slots, and its slot's data-line.
 const lineKey = (line: FilesRow | FilesNote): string =>
@@ -325,28 +335,31 @@ const FilesPanelView = ({
       }),
     )
   }
-  // The terminal each repository's push was run in, for the commits it was run on: what its
-  // card follows.
-  const [pushRuns, setPushRuns] = useState<ReadonlyMap<string, DependencyRun>>(new Map())
-  const push = (repo: RepoSync): void => {
-    const key = pushKey(repo)
-    if (!terminals || !repo.outgoing || key === undefined) return
-    const id = terminals.run({ directory: repo.home, command: repo.outgoing.command })
-    setPushRuns((known) => new Map(known).set(repo.path, { key, id, startedAt: Date.now() }))
+  // The terminal each repository's steps were run in (by path and step), for the commits they were
+  // run on: what its card follows.
+  const [stepRuns, setStepRuns] = useState<ReadonlyMap<string, DependencyRun>>(new Map())
+  const runStep = (repo: RepoSync, step: Step): void => {
+    const key = stepKey(repo, step)
+    const command = stepCommand(repo, step)
+    if (!terminals || key === undefined || command === undefined) return
+    const id = terminals.run({ directory: repo.home, command })
+    setStepRuns((known) =>
+      new Map(known).set(`${repo.path}\0${step}`, { key, id, startedAt: Date.now() }),
+    )
   }
-  // When a push's terminal ends, how main stands is asked at once, whether or not its card shows,
-  // and again once the runner's own word of it (kept a few seconds) is newer than the push.
+  // When a step's terminal ends, how main stands is asked at once, whether or not its card shows,
+  // and again once the runner's own word of it (kept a few seconds) is newer than the step.
   useEffect(() => {
-    if (!terminals || !sync || pushRuns.size === 0) return undefined
+    if (!terminals || !sync || stepRuns.size === 0) return undefined
     const timers: ReturnType<typeof setTimeout>[] = []
-    const stops = [...pushRuns.values()].map((run) => {
+    const stops = [...stepRuns.values()].map((run) => {
       const followed = terminals.follow(run.id, run.startedAt)
       let ended = followed.get().phase !== "running"
       return followed.subscribe(() => {
         const now = followed.get().phase !== "running"
         if (now && !ended) {
           sync.refresh()
-          timers.push(setTimeout(() => sync.refresh(), pushReadAgainMs))
+          timers.push(setTimeout(() => sync.refresh(), stepReadAgainMs))
         }
         ended = now
       })
@@ -355,10 +368,10 @@ const FilesPanelView = ({
       stops.forEach((stop) => stop())
       timers.forEach(clearTimeout)
     }
-  }, [pushRuns, terminals, sync])
-  const pushOf = (repo: RepoSync): DependencyRun | undefined => {
-    const known = pushRuns.get(repo.path)
-    return known && known.key === pushKey(repo) ? known : undefined
+  }, [stepRuns, terminals, sync])
+  const stepOf = (repo: RepoSync, step: Step): DependencyRun | undefined => {
+    const known = stepRuns.get(`${repo.path}\0${step}`)
+    return known && known.key === stepKey(repo, step) ? known : undefined
   }
   const dependencyOf = (repo: RepoSync): DependencyRun | undefined => {
     const known = dependencyRuns.get(repo.path)
@@ -717,8 +730,10 @@ const FilesPanelView = ({
               dependency={dependencyOf(cardRepo)}
               follow={terminals?.follow}
               onRunDependency={() => runDependency(cardRepo)}
-              push={pushOf(cardRepo)}
-              onPush={() => push(cardRepo)}
+              push={stepOf(cardRepo, "push")}
+              onPush={() => runStep(cardRepo, "push")}
+              pull={stepOf(cardRepo, "pull")}
+              onPull={() => runStep(cardRepo, "pull")}
               onClose={leaveCard}
               onShowTerminal={(id) => {
                 // The terminal comes forward, so the card gives way; the run is kept and the card

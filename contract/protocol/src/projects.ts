@@ -139,6 +139,9 @@ export const repoSync = z.strictObject({
       // How many there are, counted as they are listed (first parents: a merge holds its own).
       count: z.number().int().min(0),
       command: z.string().max(300),
+      // Where origin moved too and the checkout is on main: the command that puts main's commits on
+      // top of origin's first (`git pull --rebase origin main`), which the person runs before the push.
+      pull: z.string().max(300).optional(),
     })
     .nullable()
     .optional(),

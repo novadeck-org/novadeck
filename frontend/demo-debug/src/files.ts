@@ -108,7 +108,7 @@ export const filesGroups = (files: DemoFiles | undefined): readonly DemoActionGr
             },
             {
               label: "Checkout is ahead of origin",
-              hint: 'Open Files: the line over the tree says "main is ahead" with "↑2"; its card lists the two commits and git push origin main with Copy and Run (Run opens a terminal); with "Checkout is behind main" too, the card says origin moved and offers no push',
+              hint: 'Open Files: the line over the tree says "main is ahead" with "↑2"; its card lists the two commits and git push origin main with Copy and Run (Run opens a terminal); with "Checkout is behind main" too, the card is Behind: origin\'s merges, git pull --rebase origin main as the first Run, then the commits and the push',
               run: () => files.ahead(2),
             },
             {

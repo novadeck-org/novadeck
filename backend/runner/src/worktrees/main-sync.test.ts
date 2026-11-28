@@ -379,6 +379,25 @@ describe("how far a repository is from origin", () => {
     const [repo] = (await s.sync.sync(s.origin.repo)).repos
     expect(repo).toMatchObject({ ahead: 1, behind: { count: 1 } })
     expect(await s.sync.update(s.origin.repo)).toMatchObject({ ok: false })
+    // What the person can run instead: main's commits on top of origin's, then the push.
+    expect(repo?.outgoing).toMatchObject({
+      pull: "git pull --rebase origin main",
+      command: "git push origin main",
+    })
+  })
+
+  it("offers no pull for a main that isn't checked out, whose commits can't be put on top there", async ({
+    setup: s,
+  }) => {
+    writeFileSync(join(s.origin.repo, "mine.txt"), "mine\n")
+    gitIn(s.origin.repo, "add", "-A")
+    gitIn(s.origin.repo, "commit", "--quiet", "-m", "local")
+    s.origin.land("b.txt")
+    s.origin.fetch()
+    gitIn(s.origin.repo, "checkout", "--quiet", "-b", "side")
+    const [repo] = (await s.sync.sync(s.origin.repo)).repos
+    expect(repo).toMatchObject({ ahead: 1, behind: { count: 1 } })
+    expect(repo?.outgoing?.pull).toBeUndefined()
   })
 
   it("serves a project whose folder is no repository, and updates a nested one by its path", async ({
