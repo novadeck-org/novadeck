@@ -1745,6 +1745,8 @@ const tell: Tool<{ readonly id: string }> = {
 
 const done: Tool<{
   readonly id: string
+  /** The caller's messages yet to arrive, oldest first, as `send` answered of each. */
+  readonly waiting?: readonly Posted[]
   /** In a swarm, an agent another agent opened: its work done, it may end itself. */
   readonly ends?: true
 }> = {
@@ -1768,6 +1770,7 @@ const done: Tool<{
   request: (args) => args,
   said: (answer) =>
     `Report ${answer.id} is in the user's Inbox, as an extra copy: your reply still reports in full, and doesn't mention the Inbox.` +
+    (answer.waiting ?? []).map((each) => " " + posted(each)).join("") +
     (answer.ends
       ? " An agent opened this terminal, so it is yours to close once nothing waits on you: once whoever needs your report has it, no more work is coming for you, and nothing you hold is still in use, such as a server others need or a worktree whose work isn't merged (give that to whoever carries it on with give_worktree), close it with close_terminal. Every open terminal holds some of the machine and of the user's view."
       : ""),

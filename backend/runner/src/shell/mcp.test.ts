@@ -1378,6 +1378,23 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
     )
     // Nothing in it is a lead's: a peer another agent opened ends itself all the same.
     expect(text).not.toContain("your lead")
+    // Its messages yet to arrive come first, as send told of them, next to that line.
+    answer = {
+      ok: true,
+      id: "r-1",
+      waiting: [
+        { id: "m-1", to: "moth", state: "queued", route: "when its current turn ends" },
+        { id: "m-2", to: "owl", state: "held", held: "paused" },
+      ],
+      ends: true,
+    }
+    const waiting = await reported()
+    expect(waiting).toBe(
+      plain +
+        " Message m-1 to @moth is queued: it reaches them when its current turn ends." +
+        " Message m-2 to @owl is held: the user paused messaging in Novadeck, and it goes once they resume it." +
+        text!.slice(plain!.length),
+    )
     answer = { ok: true }
   })
 

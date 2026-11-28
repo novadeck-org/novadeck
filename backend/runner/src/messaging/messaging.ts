@@ -610,6 +610,10 @@ export class Messaging {
     return this.sending.onTheWay(from, to)
   }
 
+  stillOnTheWay(terminalId: string): ReturnType<Sending["stillOnTheWay"]> {
+    return this.sending.stillOnTheWay(terminalId)
+  }
+
   waitingFor(terminalId: string, except: string): number {
     return this.sending.waitingFor(terminalId, except)
   }

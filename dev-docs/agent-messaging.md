@@ -272,8 +272,8 @@ once (`terminals/teams.ts`):
   caller's old lead are told, and the new lead is told each member's name; what the old leads sent the
   caller, `to` and the members that hadn't arrived is gone, as when the person releases them.
 
-Three notices and one answer tell agents how work stands (`terminals/team-notices.ts`,
-`terminals/context-notice.ts`):
+Four notices and two answers tell agents how work stands (`terminals/team-notices.ts`,
+`terminals/context-notice.ts`, `messaging/hook-answers.ts`):
 
 - **A done.** In every mode, when an agent calls `done`, once the report is saved its lead is
   told in a `Team` notice, `@fox · title reported its task done: "subject".`, and so is the agent
@@ -282,6 +282,20 @@ Three notices and one answer tell agents how work stands (`terminals/team-notice
   with no lead, tells no one. Neither is sent where a message to that agent already waits
   (`notice` without `always`): an agent that sends its report and then calls `done` wakes its
   lead once, with the report alone, and the notice tells only of a `done` no report came with.
+- **What is still on its way.** In every mode, the `done` answer lists the caller's messages
+  yet to reach their recipients (queued or held, oldest first; one leased or to a closed
+  terminal is left out), each in the words `send` answered with, as
+  `Message m-1 to @moth is queued: it reaches them when its current turn ends.`
+  (`Sending.stillOnTheWay`). A report sent just before `done` to an agent mid-turn hasn't
+  reached it yet, and this sits beside the line that says an opened agent may end itself.
+- **A message waits for the turn's end.** In every mode, while a root turn runs, the next
+  root call that a lead's message would reach (a tool call; Antigravity's next model call) is
+  told of messages that came for it since and wait for the turn's end, a peer's or the
+  user's: `@fox sent you a message while this turn runs; it arrives when the turn ends.`, a
+  `Messages` notice beside the call's result, with no action (`waitingFact`). Each message is
+  told once, kept in memory only, so a restart may tell of one again; the lead's messages,
+  which the call delivers, and Novadeck's notices are left out. Where a harness has no such
+  call, nothing is told, as with the lead's messages.
 - **An opened agent may end itself.** In a swarm, the `done` answer of an agent another agent
   opened (`openedBy`), lead or none, says its terminal is its own to close once nothing waits on
   it: whoever needs its report has it, no more work is coming, and nothing it holds is still in
@@ -2247,7 +2261,8 @@ sessions, and its sleepers' messages are gone, as before. Other refusals (`in-us
 
 A terminal's lead directs its work, so its messages don't wait for the turn to end.
 Only messages marked `fromLead` take this path; a person-named lead's, a peer's and the
-rest wait for the Stop or the next prompt. While a root turn runs, the worker's next tool
+rest wait for the Stop or the next prompt, and the same call tells the agent they wait
+(see "A message waits for the turn's end" above). While a root turn runs, the worker's next tool
 call carries them. A profile's `asks` lists those hooks with the kind `tool` (Claude
 Code's `PostToolUse` and `PostToolUseFailure`, Codex's `PostToolUse`), and its `call`
 encoder answers with `{"hookSpecificOutput":{"hookEventName":…,"additionalContext":…}}`,

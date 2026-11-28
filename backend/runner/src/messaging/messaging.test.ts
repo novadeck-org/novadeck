@@ -25,6 +25,7 @@ import { bareHandle } from "../terminals/handles.js"
 import { describe, expect, it } from "../test.js"
 import { running, submitWindowMs } from "./delivery.js"
 import { holdFact, holdNotice } from "./holds.js"
+import { waitingFact } from "./hook-answers.js"
 import type { Loops } from "./loops.js"
 import type { MessagingChange } from "./message-store.js"
 import { clock, closedSender, noteDigests, retentionMs, threadMs } from "./messages.js"
@@ -5148,12 +5149,14 @@ describe("a lead's message mid-turn", () => {
     expect(ask("W", worker, "Stop", [stopped(worker)]).stdout).toBe("")
   })
 
-  it("leaves a peer's message for the turn's end", () => {
+  it("leaves a peer's message for the turn's end, and tells the next call it waits", () => {
     const { messaging, send, prompt, ask, worker } = withWorker()
     prompt("W", worker)
     sent(send("B", "owl", "FYI from a peer."))
     const answer = ask("W", worker, "PostToolUse", [toolCalled(worker)])
-    expect(answer).toEqual({ leaseId: null, stdout: "" })
+    expect(answer.leaseId).toBeNull()
+    expect(context(answer.stdout)).toBe(waitingFact(["@fox"], 1))
+    expect(context(answer.stdout)).not.toContain("FYI from a peer.")
     expect(messages(messaging, "W")[0]?.state).toBe("queued")
     // The lead's, sent after, goes alone; the peer's goes with the Stop.
     sent(send("A", "owl", "Lead's word."))
@@ -5162,6 +5165,34 @@ describe("a lead's message mid-turn", () => {
     expect(context(next.stdout)).not.toContain("FYI from a peer.")
     messaging.acknowledge("W", next.leaseId!)
     expect(ask("W", worker, "Stop", [stopped(worker)]).stdout).toContain("FYI from a peer.")
+  })
+
+  it("tells of each waiting message once, only at the root's call of a running turn", () => {
+    const { send, prompt, ask, stop, worker } = withWorker()
+    prompt("W", worker)
+    sent(send("B", "owl", "One."))
+    // A subagent's call is told nothing; the root's next call is, once.
+    expect(ask("W", worker, "PostToolUse", [toolCalled(worker, "sub-1")]).stdout).toBe("")
+    expect(context(ask("W", worker, "PostToolUse", [toolCalled(worker)]).stdout)).toBe(
+      waitingFact(["@fox"], 1),
+    )
+    expect(ask("W", worker, "PostToolUse", [toolCalled(worker)]).stdout).toBe("")
+    // Only what came since is told: two more, from the peer and the lead's own word apart.
+    sent(send("B", "owl", "Two."))
+    sent(send("B", "owl", "Three."))
+    expect(context(ask("W", worker, "PostToolUse", [toolCalled(worker)]).stdout)).toBe(
+      waitingFact(["@fox"], 2),
+    )
+    expect(ask("W", worker, "Stop", [stopped(worker)]).stdout).toContain("Three.")
+    stop("W", worker)
+  })
+
+  it("names every sender, oldest first", () => {
+    expect(waitingFact(["@fox", "the user"], 2)).toBe(
+      "Novadeck · Messages\n@fox and the user sent you 2 messages while this turn runs; " +
+        "they arrive when the turn ends.",
+    )
+    expect(waitingFact(["@fox", "@owl", "the user"], 3)).toContain("@fox, @owl and the user")
   })
 
   it("is not leased at a subagent's tool call", () => {
@@ -5302,8 +5333,13 @@ describe("an Antigravity delivery joined mid-turn", () => {
     expect(second.stdout).toContain("Lead: change course.")
     expect(second.stdout).not.toContain("Peer again.")
     expect(text(second.stdout).startsWith(text(given.stdout))).toBe(true)
+    // The call after it was sent is told the peer's waits, once.
+    const told = "\n\n" + waitingFact(["@fox"], 1)
+    expect(text(second.stdout).endsWith(told)).toBe(true)
     messaging.acknowledge("G", second.leaseId!)
-    expect(call(2)).toEqual({ leaseId: null, stdout: second.stdout })
+    const third = call(2)
+    expect(third.leaseId).toBeNull()
+    expect(text(third.stdout)).toBe(text(second.stdout).slice(0, -told.length))
   })
 
   // From 1.5.18 Antigravity keeps the step it injected in the conversation (probed 2026-11-27).

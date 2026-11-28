@@ -932,7 +932,30 @@ export class Calls {
     const opener = caller.summary.openedBy ?? null
     if (opener !== null && opener !== lead && this.host.records().has(opener))
       told(opener, "Terminals")
-    return this.host.agentMode() === "swarm" && opener !== null ? { ...answer, ends: true } : answer
+    // In every mode, the caller's messages yet to arrive, as `send` told of each: a report
+    // sent before done may still wait for its recipient's turn to end.
+    const waiting = this.host
+      .messaging()
+      .stillOnTheWay(call.terminalId)
+      .flatMap((sent) =>
+        sent.ok
+          ? [
+              {
+                id: sent.id,
+                to: sent.to,
+                state: sent.state,
+                ...(sent.route !== undefined && { route: sent.route }),
+                ...(sent.held !== undefined && { held: sent.held }),
+                ...(sent.why !== undefined && { why: sent.why }),
+              },
+            ]
+          : [],
+      )
+    return {
+      ...answer,
+      ...(waiting.length > 0 && { waiting }),
+      ...(this.host.agentMode() === "swarm" && opener !== null && { ends: true as const }),
+    }
   }
 
   /**
