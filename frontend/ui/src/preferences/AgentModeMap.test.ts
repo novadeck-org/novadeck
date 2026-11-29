@@ -18,11 +18,8 @@ const shownIn = (within: HTMLElement, mode: AgentMode): string[] =>
     .map((part) => part.firstChild?.textContent || part.textContent || "")
 
 describe("the agent mode map", () => {
-  it("offers the modes in order, with only Swarm costing more", () => {
+  it("offers the modes in order", () => {
     expect(agentModeChoices.map((choice) => choice.label)).toEqual(["Solo", "Herd", "Swarm"])
-    expect(agentModeChoices.filter((choice) => choice.cost).map((choice) => choice.mode)).toEqual([
-      "swarm",
-    ])
   })
 
   it("reads each mode's map aloud in its place", () => {

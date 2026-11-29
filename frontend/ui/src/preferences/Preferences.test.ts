@@ -288,12 +288,12 @@ describe("the Agents work as choice", () => {
 
     expect(panel()?.textContent).toContain("Best when you run several agents side by side.")
     expect(panel()?.textContent).not.toContain("steer each yourself")
-    expect(panel()?.textContent).not.toContain("more of your usage")
+    expect(panel()?.textContent).not.toContain("closes itself")
     expect(map()?.getAttribute("data-mode")).toBe("herd")
     expect(map()?.getAttribute("aria-label")).toContain("@owl tells @fern it holds port 5173")
   })
 
-  it("says Swarm's cost with Swarm", async () => {
+  it("says what agents do in Swarm with Swarm", async () => {
     await show({
       tab: "agents",
       experimental: experimental(true),
@@ -301,8 +301,12 @@ describe("the Agents work as choice", () => {
       agentMode: { mode: "swarm", onChange: () => {} },
     })
 
-    expect(panel()?.textContent).toContain("Agents open, lead and close agents without asking.")
-    expect(panel()?.textContent).toContain("More agents running, and more of your usage.")
+    expect(panel()?.textContent).toContain(
+      "Agents open agents for parts of a task on their own, and lead, release and close them without asking.",
+    )
+    expect(panel()?.textContent).toContain(
+      "An agent another agent opened closes itself when it's done; terminals you opened stay yours.",
+    )
     expect(map()?.getAttribute("data-mode")).toBe("swarm")
   })
 
