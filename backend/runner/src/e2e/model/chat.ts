@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto"
 
+import { noticePrefix } from "@novadeck/protocol/notices"
 import { z } from "zod"
 
 import type { Dialect, Request, Response } from "./dialect.js"
@@ -89,6 +90,11 @@ const conversation = (messages: readonly z.infer<typeof message>[]) => {
         ...last,
         ...withImages((last.images ?? 0) + imagesIn(one.content)),
       }
+    } else if (last?.role === "tool" && noticesOnly(one)) {
+      // Novadeck's notices beside a tool's result, which pi steers in as a user message of
+      // their own right after it (extension-source.ts, `tool_result`): the model reads them
+      // with that result, as Claude Code's come inside it.
+      turns[turns.length - 1] = { ...last, text: `${last.text}\n${textOf(one.content)}` }
     } else if (last?.role === "user") {
       turns[turns.length - 1] = {
         ...last,
@@ -103,6 +109,10 @@ const conversation = (messages: readonly z.infer<typeof message>[]) => {
 
 // The call a harness makes for itself rather than the agent's turn: its thread's title.
 const titling = /^\s*You are a title generator/
+
+// A user message that holds only Novadeck's notices, no delivery of messages.
+const noticesOnly = (one: z.infer<typeof message>): boolean =>
+  one.role === "user" && textOf(one.content).trimStart().startsWith(noticePrefix)
 
 // A user message that only carries a tool result's images, as pi words it.
 const toolImages = (one: z.infer<typeof message>): boolean =>

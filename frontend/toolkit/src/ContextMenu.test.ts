@@ -158,6 +158,27 @@ describe("a context menu", () => {
     expect(content.querySelectorAll('[data-part="item"]')).toHaveLength(3)
   })
 
+  it("makes a set that may be left with none checked a set of checkboxes", async () => {
+    const view = render(
+      createElement(ContextMenu, {
+        label: "Choices",
+        opensOn: "click",
+        items: [
+          { value: "a", label: "A", checked: false, clears: true, onSelect: () => {} },
+          { value: "b", label: "B", checked: true, clears: true, onSelect: () => {} },
+        ],
+        trigger: createElement("button", { "data-testid": "trigger" }, "Row"),
+      }),
+    )
+    mounted.push(() => view.unmount())
+    act(() => view.container.querySelector<HTMLElement>('[data-testid="trigger"]')!.click())
+    await settle()
+    const content = document.querySelector('[data-scope="menu"][data-part="content"]')!
+    const boxes = [...content.querySelectorAll('[role="menuitemcheckbox"]')]
+    expect(boxes.map((each) => each.getAttribute("aria-checked"))).toEqual(["false", "true"])
+    expect(content.querySelectorAll('[role="menuitemradio"]')).toHaveLength(0)
+  })
+
   it("opens on a right-click only, by default", async () => {
     const { trigger } = mount([{ value: "a", label: "A", onSelect: () => {} }])
     act(() => trigger().click())

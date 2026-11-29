@@ -760,6 +760,25 @@ export class Sending {
   }
 
   /**
+   * The messages `terminalId` sent that are yet to reach their recipients, oldest first, each
+   * as `send` answers of one: where it is and when it arrives. One leased is left out, as its
+   * recipient's harness already has it, and one to a terminal that closed, as it never arrives.
+   */
+  stillOnTheWay(terminalId: string): readonly SendAnswer[] {
+    return [...this.host.store.messages()]
+      .filter(
+        (message) =>
+          senderTerminal(message.from) === terminalId &&
+          (message.state === "queued" || message.state === "held"),
+      )
+      .toSorted((a, b) => a.sentAt - b.sentAt)
+      .flatMap((message) => {
+        const recipient = this.host.sessions.get(message.to.terminalId)
+        return recipient ? [this.answer(message, recipient)] : []
+      })
+  }
+
+  /**
    * How many messages terminals other than `except` sent `terminalId` that are yet to
    * arrive, which closing it makes gone.
    */

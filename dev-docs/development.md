@@ -631,7 +631,7 @@ Agents:
   ends them all. Every sample project has a small tree of its own. `node_modules` is the demo's
   empty folder: it opens onto a muted "Empty" row.
   Where a repository asks a look (main behind origin, commits to push, a catch-up that changed a
-  lockfile), the rail's attention dot sits on its folder icon, and the icon opens its one card; the
+  lockfile), the rail's attention dot sits on its folder icon, and a press on its row opens its one card (its twisty folds it); the
   sample project is one repository, so its own shows on a row over the tree ("main storefront" with
   a branch icon). "Checkout is behind main" brings that row (its card says why, lists the waiting
   merges and moves main with Run), "Checkout can't update" makes Run print git's refusal,
@@ -909,14 +909,22 @@ App:
   before they answer, so the approval has the screen to itself); "It hired its own team. One agent per part." (`team`, every teammate there and named); a page step ("Just the kit's showcase for now. Your game replaces it.", `page`, the lead's page tab); "They're talking to each other. No meeting needed."
   (`talk`, once a teammate has written to another teammate, not the lead: the sender's Messages
   tab); "One of them waits on you. The rest keep working." (`mate-ask`, while a teammate's
-  question is in the Inbox: the team's windows to look at, the Inbox to press); "A model, made
+  question is in the Inbox: the team's windows to look at, the Inbox to press); "See the files blink? That's an agent, writing."
+  (`files`, once a teammate's work has changed a file; the cue "Open your Files. I'll wait." marks the
+  rail's Files button, and the line comes once the panel is on screen, which is all the step asks);
+  "A model, made
   from nothing. Go on. Spin it." (`shape`, the model's tab, in the pane of the teammate that
-  showed it); "First versions are in. Watch your page change." (`first`, as the first teammate
+  showed it); "Every line it wrote. Nothing hidden." (`diff`, the changes tab in the pane of
+  the writer, the first teammate whose work has changed a file (code's, where any wrote some), cast by what it did like the rest;
+  its window or the box's eye bring the tab; it needs the writer's `changes` item on its bar); "First versions are in. Watch your page change." (`first`, as the first teammate
   tells the lead so); "It plays. Now say what it becomes." (`steer`, the lead's second question in
   the Inbox, where the game goes next, until it is answered); and "Your call's in. Watch it
   grow." (`polish`, as the first teammate says its part of that is built). `first` and `polish`
   wait for the person to look at the page, as the steps that show them something do, but a
-  later beat that has come meanwhile takes an untouched one's place (`TourStep.skip`); "They're finishing it. Almost yours." (`finish`, every teammate polished, at most 8 min); and "A whole team, one game. Go
+  later beat that has come meanwhile takes an untouched one's place (`TourStep.skip`); `files` and
+  `diff` wait the same way and are left out once the team has polished, or where every first
+  version is in and nothing was written or shown (once the runner has reported the works: a page
+  just loaded knows none); "They're finishing it. Almost yours." (`finish`, every teammate polished, at most 8 min); and "A whole team, one game. Go
   play." (`play`, the lead's page, a while, then the closing card: "It's yours now. Don't
   break it."). A teammate's own question outside the `mate-ask` step is no step: while one
   waits in the Inbox the coach says
@@ -925,8 +933,8 @@ App:
   away from the Inbox). The
   UI calls `Tour.keep` itself, once, as the story ends; the card's Keep building only goes back
   to the lead in Focus, and a refused keep shows "Novadeck couldn't keep the project: ..." with
-  Try again. A run whose lead's command was declined, or with `page: false`, leaves out the run
-  and page steps and ends on the model ("A whole team, one model. Yours."). While a startup
+  Try again. A run whose lead's command was declined, or with `page: false`, leaves out the run,
+  page and first steps (`files` and `diff` stay: the team writes all the same) and ends on the model ("A whole team, one model. Yours."). While a startup
   screen holds, the coach says "It wants an answer first. From you." with that screen's words under it,
   "What? It didn't even start." (the lead's program ended, its shell back; "A teammate quit." for a teammate's), or "It's asking your
   permission. Read it first." while an agent of the story has an Unblock row waiting in the Inbox. End tour
@@ -952,10 +960,10 @@ App:
   offers On and Off alone.
 - **Keep awake:** the page always stands in for the desktop app that keeps the computer awake, so
   with Preferences > Agents > Running > Keep awake on, the footer's coffee cup shows before the
-  Feedback button. Its menu chooses While agents work, For 1 hour, For 3 hours or Until you turn it
-  off. "An agent works" and "No agent works" stand in for the runner's word: on While agents work
-  the cup turns to the page's ink with its steam breathing while one works, and goes quiet while
-  none does; a timed choice and Until you turn it off hold either way. The page's root marks
+  Feedback button. Its menu chooses For 1 hour, For 3 hours or Until you turn it off, or none
+  (picking the checked one again). "An agent works" and "No agent works" stand in for the
+  runner's word: with no choice the computer is held while one works, the cup quiet throughout;
+  a choice holds either way, the cup in the page's ink with its steam breathing. The page's root marks
   what the app was told, as `data-keep-awake`, `-always` and `-until`, and `data-keep-awake-holding`.
 - **Window controls:** boot as the macOS desktop app, whose window sets its close, minimise and
   zoom buttons into the page (drawn in the page as stand-ins): the rail and the sidebar run to the
@@ -1608,9 +1616,11 @@ preferences, this device's own; off by default) has the desktop app keep the com
 sleeping on its own as long as an agent is at work. It was `keepAwake` behind an Experimental
 row (`keepAwakeOffered`); since that switch defaulted on, a page saved before reads as on only
 where the row was on too. While it is on, a coffee cup in the footer, before the Feedback button
-(`shell/FooterAwake.tsx`), chooses how long: While agents work (the default), For 1 hour, For 3
-hours, or Until you turn it off. The last three keep the computer awake whatever agents do, like
-Caffeine, until the time runs out, and then it is While agents work again. The choice is
+(`shell/FooterAwake.tsx`), offers For 1 hour, For 3 hours, or Until you turn it off. Agents at
+work need no choice, so none is checked by default, and picking the checked one again clears it.
+A choice keeps the computer awake whatever agents do, like Caffeine, until the time runs out,
+and then there is none again. The cup is as quiet as Feedback and Help with no choice, and in
+the page's ink with its steam breathing while one holds. The choice is
 `stayAwakeFor` in the preferences, `null` or `{ until, hours? }` (`until` in ms since the epoch, or
 `null` for no end; `hours` is the 1 or 3 the menu checks). It is read as `null` once `until` has
 passed, and with `stayAwake` off, and turning the switch off or on clears it.
@@ -1621,14 +1631,14 @@ answer, subagents running on after a turn, or jobs or a wake-up the agent waits 
 the main process over the runner's parent port (`RunnerOptions.working`, the `working` report);
 the page tells it what the person wishes, a `KeepAwakeWish` (`{ on, always, until }`, in
 `@novadeck/protocol/bridge`) through `keepAwakeFor` on the bridge, and hears whether a hold is
-taken right now through `onKeepAwake`, which is what the cup's colour and tooltip show. The main
+taken right now through `onKeepAwake`, which the cup's tooltip says. The main
 process (`apps/desktop/src/main/awake/`) holds while `on` and an agent is at work, or while
 `always` and `until` has not passed. `until` ends only `always`: agents still at work keep the
-computer awake after it, as While agents work does. Main keeps that end itself with a timer, so
+computer awake after it, as with no choice. Main keeps that end itself with a timer, so
 it lets go on time with every window closed (macOS) and when the runner exits. It sends the
 state to every app window on each change, and answers a page's request for it, as for
 `onWindowFocus`. An app that came before the wish has only
-`keepAwake(on)`, which the page uses then and which main takes as While agents work, and the
+`keepAwake(on)`, which the page uses then and which main takes as no choice, and the
 footer has no cup there. The bridge isn't part of the wire contract (`contract.json`), so these
 members need no `revision`. Its hold is Electron's
 `powerSaveBlocker` `prevent-app-suspension` on every OS, and on Linux also

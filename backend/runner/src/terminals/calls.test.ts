@@ -906,7 +906,12 @@ describe("the done call", () => {
   // A lead `moth` (t1), its member `fox` (t2) and another agent `owl` (t3), in the mode
   // given; `fox` has no lead where `led` is false, and was opened by `opener`, by default its
   // lead, or by the person where null.
-  const setup = (mode: AgentMode, led = true, opener: string | null = "t1") => {
+  const setup = (
+    mode: AgentMode,
+    led = true,
+    opener: string | null = "t1",
+    onItsWay: readonly unknown[] = [],
+  ) => {
     const summary = (id: string, handle: string, openedBy: string | null = null) => ({
       id,
       handle,
@@ -938,6 +943,7 @@ describe("the done call", () => {
           expect(options?.always).toBeUndefined()
           notices.push({ to, text })
         },
+        stillOnTheWay: (id: string) => (id === "t2" ? onItsWay : []),
       }),
     } as unknown as CallsHost
     const runner = new Calls(1000, host)
@@ -1001,6 +1007,35 @@ describe("the done call", () => {
     expect(await setup("swarm", true, null).as("t2")).toEqual({ ok: true, id: "r-1" })
     expect(await setup("herd").as("t2")).toEqual({ ok: true, id: "r-1" })
     expect(await setup("solo").as("t2")).toEqual({ ok: true, id: "r-1" })
+  })
+
+  it("says, in every mode, which of the caller's messages are still on their way", async () => {
+    const queued = {
+      ok: true,
+      to: "moth",
+      id: "m-1",
+      state: "queued",
+      route: "when its current turn ends",
+      asleep: undefined,
+    }
+    const held = { ok: true, to: "owl", id: "m-2", state: "held", held: "paused" }
+    const refused = { ok: false, reason: "no" }
+    for (const mode of ["herd", "solo"] as const)
+      // eslint-disable-next-line no-await-in-loop -- In turn.
+      expect(await setup(mode, true, "t1", [queued, held, refused]).as("t2")).toEqual({
+        ok: true,
+        id: "r-1",
+        waiting: [
+          { id: "m-1", to: "moth", state: "queued", route: "when its current turn ends" },
+          { id: "m-2", to: "owl", state: "held", held: "paused" },
+        ],
+      })
+    expect(await setup("swarm", true, "t1", [queued]).as("t2")).toEqual({
+      ok: true,
+      id: "r-1",
+      waiting: [{ id: "m-1", to: "moth", state: "queued", route: "when its current turn ends" }],
+      ends: true,
+    })
   })
 
   it("answers a caller that isn't a terminal here with nothing", async () => {

@@ -22,7 +22,8 @@ reaches back.
 - **`model.ts`**: the models Nova runs on, through Nova's model service, and the variables its
   launcher gets the service in.
 - **`ticket.ts`**: the service's tickets, which the runner's Novas share (`NovaTickets`), the
-  tour's too.
+  tour's too: asked for by kind (`{"kind":"nova"}`, or the tour's `{"kind":"tour"}`, a new one each
+  run, which the Novas after it share).
 - **`extension.ts`**: `withNova`, pi's adapter with those models in its extension, which the
   runner's registry uses for agent `pi`.
 

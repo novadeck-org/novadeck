@@ -1257,7 +1257,8 @@ refuses with `Turn on Nova in Preferences > Experimental.`, so nothing is fetche
 tour's agents included. Once it is in place the runner says so with the variables its Nova is
 given, `{"ready": true, "env": {...}}`: Nova's model service's (`NOVADECK_NOVA_BASE_URL`,
 `NOVADECK_NOVA_KEY`), with a ticket the runner's Novas share, the tour's too, until it nears its end
-(harnesses/nova's `NovaTickets`, from
+(asked for as `{"kind":"nova"}`, or the tour's `{"kind":"tour"}`, which replaces the one kept;
+harnesses/nova's `NovaTickets`, from
 `${NOVADECK_NOVA_ENDPOINT ?? "https://novadeck.dev/nova/v1"}/tickets`). Where the service refuses,
 a progress line says why and Nova starts without it. The relay prints them on stdout, one
 `NAME=value` a line, a value of plain characters alone, and the launcher takes those two names
@@ -2603,7 +2604,7 @@ one from an earlier runner.
   `programWord`: `& '…'` in PowerShell), so the stored line holds no path of the computer's, and a
   person typing the word runs nothing. Its model service is not on the line, and the tour keeps
   no ticket of its own: before anything is removed or started the runner asks Nova's model
-  service for the ticket its Novas share (`NovaTickets`; a 429 or 503 `error` is a `CONFLICT`
+  service for a new tour's ticket (`{"kind":"tour"}`), which its Novas then share (`NovaTickets`; a 429 or 503 `error` is a `CONFLICT`
   whose message is the service's sentence, which the consent shows as it is; any other failure
   is a `CONFLICT` saying the service didn't answer), and every Nova's launcher, the tour's lead's
   and teammates' among them, gets that ticket through the fetch above, a restart, a restore or a

@@ -7,10 +7,10 @@ import { expectStaysAbsent, openWorkspace, press } from "../support/workspace"
 import { context, describe, expect, it } from "../test"
 
 const cup = (): Locator => page.getByRole("button", { name: "Keep awake" })
-const rows = (): Locator => page.getByRole("menuitemradio")
+const rows = (): Locator => page.getByRole("menuitemcheckbox")
 // Its name may end in the time left, as "For 1 hour 1 h left".
 const row = (name: string): Locator =>
-  page.getByRole("menuitemradio", { name: new RegExp(`^${name}`) })
+  page.getByRole("menuitemcheckbox", { name: new RegExp(`^${name}`) })
 const awakeSwitch = (): Locator =>
   preferencesDialog().getByRole("switch", { name: "Keep awake while agents work" })
 
@@ -42,7 +42,7 @@ describe("the footer's coffee cup", () => {
       await expectStaysAbsent(cup())
     })
 
-    it("opens its menu above it, While agents work chosen", async () => {
+    it("opens its menu above it, with three choices and none checked", async () => {
       await openWorkspace("/?awake=desktop")
       await turnOn()
       await cup().click()
@@ -51,19 +51,23 @@ describe("the footer's coffee cup", () => {
         rows()
           .elements()
           .map((each) => each.textContent),
-      ).toEqual(["While agents work", "For 1 hour", "For 3 hours", "Until you turn it off"])
-      await expect.element(row("While agents work")).toHaveAttribute("aria-checked", "true")
+      ).toEqual(["For 1 hour", "For 3 hours", "Until you turn it off"])
+      expect(
+        rows()
+          .elements()
+          .map((each) => each.getAttribute("aria-checked")),
+      ).toEqual(["false", "false", "false"])
     })
 
-    it("holds as agents work, on While agents work, and lets go as none does", async () => {
+    it("holds as agents work with no choice, the cup quiet throughout", async () => {
       await openWorkspace("/?awake=desktop")
       await turnOn()
-      await expect.element(cup()).not.toHaveAttribute("data-holding")
       await expect.poll(kept).toBe("false")
       setAgentsWorking(true)
-      await expect.element(cup()).toHaveAttribute("data-holding")
+      await expect.poll(kept).toBe("true")
+      await expect.element(cup()).not.toHaveAttribute("data-chosen")
       setAgentsWorking(false)
-      await expect.element(cup()).not.toHaveAttribute("data-holding")
+      await expect.poll(kept).toBe("false")
     })
 
     it("holds whatever agents do for an hour, and shows its time left", async () => {
@@ -71,22 +75,25 @@ describe("the footer's coffee cup", () => {
       await turnOn()
       await cup().click()
       await row("For 1 hour").click()
-      await expect.element(cup()).toHaveAttribute("data-holding")
+      await expect.poll(kept).toBe("true")
+      await expect.element(cup()).toHaveAttribute("data-chosen")
       await expect.element(cup()).toHaveAttribute("aria-label", "Keep awake")
       await cup().click()
       await expect.element(row("For 1 hour")).toHaveAttribute("aria-checked", "true")
       expect(row("For 1 hour").element().textContent).toContain("1 h left")
     })
 
-    it("holds until it is turned off, then back on While agents work", async () => {
+    it("holds until it is turned off, by picking it again", async () => {
       await openWorkspace("/?awake=desktop")
       await turnOn()
       await cup().click()
       await row("Until you turn it off").click()
-      await expect.element(cup()).toHaveAttribute("data-holding")
+      await expect.poll(kept).toBe("true")
+      await expect.element(cup()).toHaveAttribute("data-chosen")
       await cup().click()
-      await row("While agents work").click()
-      await expect.element(cup()).not.toHaveAttribute("data-holding")
+      await row("Until you turn it off").click()
+      await expect.poll(kept).toBe("false")
+      await expect.element(cup()).not.toHaveAttribute("data-chosen")
     })
 
     it("keeps its choice across a reload, and forgets it with the switch", async () => {
@@ -103,8 +110,7 @@ describe("the footer's coffee cup", () => {
       await awakeSwitch().click()
       await awakeSwitch().click()
       await closePreferences()
-      await cup().click()
-      await expect.element(row("While agents work")).toHaveAttribute("aria-checked", "true")
+      await expect.element(cup()).not.toHaveAttribute("data-chosen")
     })
   })
 })

@@ -53,8 +53,10 @@ const startTour = async (address = "/?channel=experimental"): Promise<void> => {
   await beginTour()
 }
 
-// The same, in the workspace already open.
+// The same, in the workspace already open. Nyx's voice is off: a beat that comes while she's still
+// saying a line waits for her to finish (the driver's specs hear her), and these play the story.
 const beginTour = async (): Promise<void> => {
+  localStorage.setItem("novadeck.tour.voice-off", "1")
   await takeTourFromHelp()
   await consent().getByRole("button", { name: "Start the tour" }).click()
   await expect.element(consent()).not.toBeInTheDocument()
@@ -168,6 +170,23 @@ const testCue = "Another agent just joined. Go see."
 const meetTester = (): Promise<void> =>
   touchStep(testLine, () => [windowNamed("Playtester")], { cue: testCue })
 
+// The person opens Files from its button, as the box asks, which is all the step asks: its line
+// about the blinks comes only then, held a moment before the story goes on.
+const filesLine = "See the files blink? That's an agent, writing."
+const openFiles = async (): Promise<void> => {
+  if ((await coachSaysAny(["Open your Files. I'll wait.", filesLine])) !== filesLine) {
+    await expect.poll(() => clicked().length, { timeout: 15_000 }).toBeGreaterThan(0)
+    await page.elementLocator(clicked()[0]!).click()
+    await coachSays(filesLine, 15_000)
+  }
+  await expect.poll(captionNow, { timeout: 20_000 }).not.toContain(filesLine)
+}
+
+// The person reads the changes of Rules, the first builder to write a file.
+const diffLine = "Every line it wrote. Nothing hidden."
+const readDiff = (): Promise<void> =>
+  touchStep(diffLine, () => [paneOf("Rules")], { cue: "The code's in. Want to read it?" })
+
 // The person looks at the lead's page as it changes, as the tour waits for them to, after the
 // first versions land and again once their direction is built.
 const changeLine = "First versions are in. Watch your page change."
@@ -184,6 +203,10 @@ const personSteps: Readonly<Record<string, () => Promise<void>>> = {
   [talkCue]: hearTalk,
   [talkLine]: hearTalk,
   [askLine]: () => answerPitch(),
+  "Open your Files. I'll wait.": openFiles,
+  [filesLine]: openFiles,
+  "The code's in. Want to read it?": readDiff,
+  [diffLine]: readDiff,
   [changeLine]: seeChange(changeLine),
   [testCue]: meetTester,
   [testLine]: meetTester,
@@ -262,6 +285,22 @@ const playToClosing = async (address?: string): Promise<void> => {
   await coachSays(askLine, 30_000)
   await expect.element(page.getByText(/^Act 3, Your call\./)).toBeInTheDocument()
   await answerPitch(pitches[0])
+
+  // The Files panel, where every agent's write blinks: the tour asks the person to open it and
+  // points at its button, as it opens no panel itself; the line about the blinks waits for it.
+  await coachSays("Open your Files. I'll wait.", 60_000)
+  await expect
+    .poll(() => clicked().map((each) => each.getAttribute("data-tour-rail") ?? each.id))
+    .toEqual(["files"])
+  expect(captionNow()).not.toContain(filesLine)
+  await openFiles()
+  await expect.element(page.getByRole("treeitem", { name: /^rules\.js,/ })).toBeVisible()
+
+  // Rules' changes, for the person to read: while its pane isn't showing them the box says
+  // they're in and marks its window, whose press brings them.
+  await playUntil(["The code's in. Want to read it?", diffLine], 60_000)
+  await readDiff()
+  await expect.poll(() => topTab(paneOf("Rules"))).toContain("rules")
 
   // The first versions land and the page changes, then a playtester joins and plays (beats the
   // lead's next question takes the place of, where it has come before the person looked); the

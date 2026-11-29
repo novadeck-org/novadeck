@@ -350,6 +350,8 @@ describe("The tour's story signals", () => {
       pitched: true,
       working: false,
       asked: false,
+      written: false,
+      worksKnown: true,
     })
   })
 
@@ -549,6 +551,60 @@ describe("The tour's signals of the game story", () => {
     expect(by({}, shown).maker).toBe("02")
   })
 
+  it("find the writer by the first teammate whose work changed a file, never by title", () => {
+    const by = (parts: Parameters<typeof tourSignals>[2], workspace = teamWorkspace()) =>
+      tourSignals(workspace, "01", parts)
+    expect(by({}).roles.writer).toBeUndefined()
+    expect(by({}).team.written).toBe(false)
+    // Any file counts, whatever its folder.
+    expect(by({ works: [work("03", "src/main.js")] }).roles.writer).toBe("03")
+    expect(by({ works: [work("03", "src/main.js")] }).team.written).toBe(true)
+    // The first teammate, in the order they came up.
+    expect(by({ works: [work("03", "a.js"), work("02", "b.js")] }).roles.writer).toBe("02")
+    // A file removed, an empty work, the lead's and a terminal outside the team's are no one's.
+    const removed = {
+      ...work("03", "src/main.js"),
+      files: [{ path: "src/main.js", status: "deleted" }],
+    }
+    expect(by({ works: [removed as unknown as Work] }).roles.writer).toBeUndefined()
+    expect(by({ works: [work("03")] }).roles.writer).toBeUndefined()
+    expect(by({ works: [work("01", "a.js"), work("04", "b.js")] }).roles.writer).toBeUndefined()
+    expect(by({ works: [work("01", "a.js")] }).team.written).toBe(false)
+  })
+
+  it("prefer a writer whose changes aren't only in the models' folder, else any", () => {
+    const by = (parts: Parameters<typeof tourSignals>[2]) =>
+      tourSignals(teamWorkspace(), "01", parts).roles.writer
+    const models = work("02", "models/hero.gltf")
+    const code = work("03", "src/main.js")
+    expect(by({ works: [models, code] })).toBe("03")
+    expect(by({ works: [models] })).toBe("02")
+    // A teammate with both is code's writer too.
+    expect(by({ works: [work("02", "models/hero.gltf", "src/a.js"), code] })).toBe("02")
+  })
+
+  it("know no writer, and say the works unknown, until the backend has reported them", () => {
+    const works = [work("03", "src/main.js")]
+    const fresh = tourSignals(teamWorkspace(), "01", { works, worksReported: false })
+    expect(fresh.roles.writer).toBeUndefined()
+    expect(fresh.team).toMatchObject({ written: false, worksKnown: false })
+    const reported = tourSignals(teamWorkspace(), "01", { works, worksReported: true })
+    expect(reported.team).toMatchObject({ written: true, worksKnown: true })
+  })
+
+  it("show the writer's changes only once its work has changed a file", () => {
+    const workspace = withItems(
+      teamWorkspace(),
+      itemFixture("changes-02", "02", { kind: "changes" }),
+      itemFixture("changes-03", "03", { kind: "changes" }),
+    )
+    // Every teammate has a changes item from its worktree on: none is the writer's yet.
+    expect(tourSignals(workspace, "01").shown.changes).toBeNull()
+    const written = tourSignals(workspace, "01", { works: [work("03", "src/main.js")] })
+    expect(written.shown.changes).toBe("changes-03")
+    expect(written.mates.writer).toBeDefined()
+  })
+
   it("say what each role showed, on its own bar", () => {
     const workspace = withItems(
       teamWorkspace(),
@@ -556,7 +612,11 @@ describe("The tour's signals of the game story", () => {
       // A model on the lead's bar is no one's.
       itemFixture("elsewhere", "01", { kind: "model" }),
     )
-    expect(tourSignals(workspace, "01").shown).toEqual({ page: null, model: "model" })
+    expect(tourSignals(workspace, "01").shown).toEqual({
+      page: null,
+      model: "model",
+      changes: null,
+    })
   })
 
   it("say what each role's pane shows: its open top tab, by what it is", () => {
@@ -576,5 +636,26 @@ describe("The tour's signals of the game story", () => {
     })
     const open = tourSignals(workspace, "01").open
     expect(open).toMatchObject({ maker: "model", lead: "messages" })
+  })
+
+  it("say a writer's pane shows its changes while they are its top tab", () => {
+    const workspace = withItems(
+      teamWorkspace(),
+      itemFixture("changes-03", "03", { kind: "changes" }),
+    )
+    Object.assign(workspace.projects[0]!.history[0]!.state, {
+      bars: {
+        "03": {
+          order: ["changes-03", "messages"],
+          hidden: [],
+          stack: ["messages", "changes-03"],
+          open: true,
+        },
+      },
+    })
+    const works = [work("03", "src/main.js")]
+    expect(tourSignals(workspace, "01", { works }).open.writer).toBe("changes")
+    // Not before its work changed a file: the item is no one's yet.
+    expect(tourSignals(workspace, "01").open.writer).toBeUndefined()
   })
 })

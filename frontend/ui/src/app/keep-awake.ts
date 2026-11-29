@@ -15,7 +15,7 @@ const longestWait = 60_000
  * hears it whole, with the time it ends, which it keeps itself; an older one hears only whether
  * to keep awake while agents work (`keepAwake`). Where the page can't (a browser) there is
  * nothing to tell. A timed choice that has run out is cleared from the preferences, so the
- * footer's cup and the app agree: back to "While agents work". Returns the stop.
+ * footer's cup and the app agree: back to agents at work alone. Returns the stop.
  */
 export const watchKeepAwake = (
   ui: KeepAwakeSource,

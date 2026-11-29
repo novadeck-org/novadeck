@@ -1,8 +1,8 @@
-// How long the person asked the desktop app to keep the computer awake, when the footer's cup
-// says otherwise than "While agents work": `until` is when it ends, in ms since the epoch, or
-// null for "Until you turn it off". `hours` is the length picked, "For 1 hour" or "For 3 hours",
-// which the menu checks; `until` alone, as a later menu may set, checks none. No choice at all
-// (null where this is kept) is "While agents work".
+// How long the person asked the desktop app to keep the computer awake whatever agents do, from
+// the footer's cup: `until` is when it ends, in ms since the epoch, or null for "Until you turn
+// it off". `hours` is the length picked, "For 1 hour" or "For 3 hours", which the menu checks;
+// `until` alone, as a later menu may set, checks none. No choice at all (null where this is
+// kept) holds only while agents work, as the switch always does.
 export type AwakeFor = { readonly until: number | null; readonly hours?: 1 | 3 }
 
 // What the desktop app is told: Preferences' switch (`on`, which holds while an agent is at

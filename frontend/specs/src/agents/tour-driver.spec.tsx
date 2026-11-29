@@ -77,6 +77,32 @@ describe("The tour's driver", () => {
     }
   })
 
+  it("keeps a line's box on screen till Nyx has said it, however soon its step moves on", async () => {
+    const takes: HTMLMediaElement[] = []
+    const play = HTMLMediaElement.prototype.play
+    // Her takes play and never end by themselves: the spec ends them.
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      takes.push(this)
+      return Promise.resolve()
+    }
+    try {
+      await startTour()
+      const line = "That's your agent. It does the work. I talk."
+      await coachSays(line)
+      // The lead names itself and its step's hold passes: the story is at the run step, but she's
+      // still saying the first line, so its box stays. (The demo's lead names itself before the
+      // box shows, so the run step comes 4 s after the box, well before the take's 6 s cap lets
+      // it go.)
+      await expect.poll(keptStep, leadNamed).toBe("run")
+      expect(coach().query()?.textContent).toContain(line)
+      // Her take ends: the box goes with it, as the run step marks nothing yet.
+      takes[0]!.dispatchEvent(new Event("ended"))
+      await expect.element(coach()).not.toBeInTheDocument()
+    } finally {
+      HTMLMediaElement.prototype.play = play
+    }
+  })
+
   it("turns Nyx's narration off and on beside End tour, keeping the choice for the next tour", async () => {
     await startTour(`${offered}&tourAgent=quiet&tourPatienceMs=60000`)
     await coachSays("That's your agent. It does the work. I talk.")

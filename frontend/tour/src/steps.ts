@@ -284,6 +284,33 @@ export const mateAskStep: TourStep = {
   nudges: "mate",
 }
 
+// Still act 3: the teammates write in their own worktrees, and the Files panel shows each blink.
+// Silent until one's work has changed a file. Until the person has the panel open (its rail
+// button marked), the box asks them to open it; the line about the blinks comes only with the
+// panel on screen, which is all the step asks, and holds a moment from then. Like the beats
+// around it it waits for the person, unless the team has polished meanwhile (the blinks are over)
+// or finished its first versions without writing a file.
+export const filesStep: TourStep = {
+  id: "files",
+  act: 3,
+  show: [],
+  ready: ({ team }) => team.written,
+  person: true,
+  holdMs: 5_000,
+  coach: {
+    click: ["files", "files-button"],
+    opened: true,
+    cue: { line: "Open your Files. I'll wait.", note: "On the left. See what they're writing." },
+    line: "See the files blink? That's an agent, writing.",
+  },
+  done: ({ team }) => team.written,
+  skip: ({ team }) =>
+    team.polished > 0 ||
+    (team.worksKnown && !team.written && team.count > 0 && team.firstIn >= team.count),
+  wait: "nudge",
+  nudges: "mate",
+}
+
 // Still act 3: the first versions land, and the lead's page changes under the person's eyes.
 // Silent until a teammate has told the lead its first version is in; the page is the subject, its
 // pane or the lead's window marked where it isn't on top, and the beat waits for the person to
@@ -329,6 +356,32 @@ export const testStep: TourStep = {
   wait: (_, { team }) => (team.working && team.firstIn < team.count ? "patient" : "nudge"),
   nudges: ({ team, roles }) =>
     roles.tester === undefined && team.firstIn < team.count ? "mate" : "lead",
+}
+
+// Still act 3: the changes a teammate wrote, in its pane, for the person to read: the writer's
+// (the first teammate whose work has changed a file). Silent until its changes are on its bar;
+// the beat waits for the person to look, unless the team has polished meanwhile or finished its
+// first versions with none to read.
+export const diffStep: TourStep = {
+  id: "diff",
+  act: 3,
+  show: [{ kind: "travel", role: "writer" }],
+  open: { role: "writer", tab: "changes" },
+  ready: ({ shown }) => shown.changes !== null,
+  person: true,
+  coach: {
+    click: ["writer-pane", "writer"],
+    tab: "changes",
+    cue: { line: "The code's in. Want to read it?", note: "Open it: the eye, or its window." },
+    line: "Every line it wrote. Nothing hidden.",
+    note: "Click a file to see its lines.",
+  },
+  done: ({ shown }) => shown.changes !== null,
+  skip: ({ shown, team }) =>
+    team.polished > 0 ||
+    (team.worksKnown && shown.changes === null && team.count > 0 && team.firstIn >= team.count),
+  wait: "nudge",
+  nudges: "mate",
 }
 
 // Still act 3, the person's say in what the game becomes: once every first version is in, the
@@ -438,6 +491,8 @@ const played = {
     talkStep,
     askStep,
     mateAskStep,
+    filesStep,
+    diffStep,
     firstStep,
     testStep,
     steerStep,
@@ -447,7 +502,17 @@ const played = {
   ],
   // Steer stays, skipped once all are polished: a lead whose server the person declined is told
   // to ask nothing more, but one that asks all the same still gets its question pointed at.
-  noPage: [startStep, teamStep, talkStep, askStep, mateAskStep, steerStep, finishStep],
+  noPage: [
+    startStep,
+    teamStep,
+    talkStep,
+    askStep,
+    mateAskStep,
+    filesStep,
+    diffStep,
+    steerStep,
+    finishStep,
+  ],
 } as const
 
 // The tour's steps, in order: the story the briefs ask the agents to play.
@@ -455,7 +520,8 @@ export const tourSteps: readonly TourStep[] = played.page
 
 // The steps a run plays: without a page (no Node or Python 3 here, or the person declined the
 // run) the run, page, page-change, playtester and steer steps are left out (the playtester plays
-// the page), and the story ends as the team finishes. The person still picks the game.
+// the page), and the story ends as the team finishes. The Files and changes beats stay, as the
+// builders write all the same, and the person still picks the game.
 export const stepsOf = (page: boolean): readonly TourStep[] => played[page ? "page" : "noPage"]
 
 // The closing card's line, the last thing the tour says.

@@ -6,6 +6,7 @@ import type { AgentName } from "@novadeck/protocol"
 import { askOf, messagingOf } from "../harnesses/registry.js"
 import { rootedIn, type Root } from "../harnesses/roots.js"
 import type { HookAnswer } from "../shell/reports.js"
+import { mention } from "../terminals/handles.js"
 import type { Deliveries } from "./deliveries.js"
 import { runsOn } from "./deliveries.js"
 import { continues, running } from "./delivery.js"
@@ -14,7 +15,7 @@ import { isFromLead } from "./leasing.js"
 import { addressed, feed, type Live } from "./live.js"
 import type { Loops } from "./loops.js"
 import type { MessageStore } from "./message-store.js"
-import { undelivered } from "./messages.js"
+import { isNotice, undelivered, type Message } from "./messages.js"
 import { noticeText } from "./notice-format.js"
 import type { Sessions } from "./sessions.js"
 import type { Person, Withdrawals } from "./withdrawals.js"
@@ -42,6 +43,25 @@ const repliesCame = noticeText("Messages", {
     "The Inbox replies in this prompt are the user's own; their full messages already " +
     "reached you.",
 })
+
+/**
+ * What a root turn's next call is told of messages that came for it while it runs and wait for
+ * its end, as a peer's or the user's do: who sent them, as a fact alone. Each is told once.
+ */
+export const waitingFact = (senders: readonly string[], count: number): string =>
+  noticeText("Messages", {
+    facts:
+      `${listedSenders(senders)} sent you ${count === 1 ? "a message" : `${count} messages`} ` +
+      `while this turn runs; ${count === 1 ? "it arrives" : "they arrive"} when the turn ends.`,
+  })
+
+// "@tusk", "@tusk and the user", "@tusk, @owl and the user".
+const listedSenders = (senders: readonly string[]): string =>
+  senders.length === 1 ? senders[0]! : `${senders.slice(0, -1).join(", ")} and ${senders.at(-1)!}`
+
+/** Who sent a message, as a notice names them. */
+const senderName = (message: Message): string =>
+  message.from.kind === "agent" ? mention(message.from.handle) : "the user"
 
 /** A lease is given only with this long left before its hook's deadline, in milliseconds. */
 export const leaseMargin = 300
@@ -101,7 +121,36 @@ export type HookAnswersHost = {
  * the terminal's delivery.
  */
 export class HookAnswers {
+  /**
+   * Per terminal, the messages waiting for its turn's end that a call of the turn was told
+   * of, kept in memory only: a restart may tell of one again.
+   */
+  private readonly toldWaiting = new Map<string, ReadonlySet<string>>()
+
   constructor(readonly host: HookAnswersHost) {}
+
+  /**
+   * The fact of messages that came for the root session since a call was last told and wait
+   * for its turn's end (not the lead's, which a call delivers, nor Novadeck's notices), as a
+   * notice; none when nothing new waits.
+   */
+  private waitingNotices(live: Live, root: Root): string[] {
+    const waiting = [...this.host.store.messages()].filter(
+      (message) =>
+        message.to.terminalId === live.terminalId &&
+        message.state === "queued" &&
+        !message.fromLead &&
+        !isNotice(message) &&
+        addressed(message, root),
+    )
+    const told = this.toldWaiting.get(live.terminalId)
+    const fresh = waiting.filter((message) => !told?.has(message.id))
+    // Only those still waiting are kept, so the set never outgrows the terminal's queue.
+    this.toldWaiting.set(live.terminalId, new Set(waiting.map((message) => message.id)))
+    if (fresh.length === 0) return []
+    const senders = [...new Set(fresh.toSorted((a, b) => a.sentAt - b.sentAt).map(senderName))]
+    return [waitingFact(senders, fresh.length)]
+  }
 
   /** The terminal's long holds, each as a notice of its own. */
   private heldNotices(terminalId: string): string[] {
@@ -257,6 +306,8 @@ export class HookAnswers {
     const noting = profile.reinjectPerCall && notes.length > 0
     const holds = [...notes, ...(time && !behind ? this.heldNotices(live.terminalId) : [])]
     if (start.cause === "call") {
+      // A later model call is told of what came for the turn since and waits for its end.
+      if (time && running(live.delivery)) holds.push(...this.waitingNotices(live, root))
       // A notice paid at a later call is given again on the turn's remaining ones, as one
       // paid at its first is.
       const carried = notes.length > 0 ? joined(kept, noted("", notes)) : kept
@@ -342,7 +393,11 @@ export class HookAnswers {
     if (!call || !called || !time || !running(live.delivery)) return silent
     // What this terminal sent that waits long goes beside the result too, once.
     const noticed = this.host.withdrawals.notices(live, root, person)
-    const holds = [...noticed.texts, ...this.heldNotices(live.terminalId)]
+    const holds = [
+      ...noticed.texts,
+      ...this.heldNotices(live.terminalId),
+      ...this.waitingNotices(live, root),
+    ]
     const print = (text: string) => call(noted(text, holds), event)
     const lease = leasing.lease(live, root, {
       kind: "midturn",

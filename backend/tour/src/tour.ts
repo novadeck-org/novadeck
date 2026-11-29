@@ -90,7 +90,8 @@ export type TourHost = {
    */
   readonly nova?: () => Promise<string>
   /**
-   * A fresh ticket of Nova's model service (`NovaTickets.service`), which the runner's Novas then
+   * A new tour's ticket of Nova's model service (`NovaTickets.service({ tour: true })`, asked as
+   * `{"kind":"tour"}`), which the runner's Novas then
    * share and the tour's agents run on as every Nova does, through its launcher: asked for each
    * run, as a kept one may be spent, and ahead, so a refusal (the day's tickets used, the free
    * model off) stops the tour before anything changes, in the service's own words. None asked
