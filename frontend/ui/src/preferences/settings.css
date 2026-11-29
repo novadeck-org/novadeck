@@ -64,7 +64,8 @@
    (shadow-panel): checked. --choice-card-disabled-fg (muted): disabled.
    --choice-card-tile-bg (shell), --choice-card-tile-fg (ink),
    --choice-card-tile-border-color (line): the icon tile at rest. Checked, it takes
-   --brand-tile-bg, --brand-tile-fg and --brand-tile-border-color.
+   --brand-tile-bg, --brand-tile-fg and --brand-tile-border-color, with --brand-tile-shadow
+   (a faint inner highlight and a soft drop).
    --choice-card-tile-disabled-opacity (0.7).
    --settings-preview-bg (canvas): the ground of the terminal sample.
    The stack's cards read the choice card's tokens (--choice-card-*), as above. */
@@ -270,6 +271,7 @@
     linear-gradient(180deg, var(--color-strong-hover), var(--color-strong))
   );
   color: var(--brand-tile-fg, var(--color-on-strong));
+  box-shadow: var(--brand-tile-shadow, var(--_highlight), var(--_drop));
 }
 .choice-card[data-disabled] .choice-card-tile {
   color: var(--color-muted);
