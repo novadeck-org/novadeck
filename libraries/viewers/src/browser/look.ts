@@ -54,7 +54,7 @@ export const lookSettleMs = 800
  */
 export const lookFrameMs = 6_000
 /** How long the picture itself may take; the whole look is over within a second or two of the sum. */
-export const lookPictureMs = 1_500
+export const lookPictureMs = 3_000
 
 /** Why a look has no picture where no frame of the page was drawn in time. */
 export const notDrawn =
