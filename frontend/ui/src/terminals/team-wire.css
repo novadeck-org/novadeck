@@ -27,6 +27,7 @@
    Tokens, each optional (its fallback in brackets):
    --team-wire-fg (strong): the lit wire, its cursor and its ticks.
    --team-wire-glow (a 5px glow of the lit colour at 40%): their glow.
+   --team-wire-armed-glow (an 8px glow of the lit colour at 60%): an armed cursor's glow.
    --team-wire-rest-fg (line-strong at 42% in the ground): a resting wire and its ticks.
    --team-wire-rest-cursor (line-strong at 70% in the ground): a resting wire's cursor.
    The ground is the sidebar's (--region-sidebar-bg, then shell). */
@@ -211,7 +212,7 @@
 .team-wire .team-wire-shape[data-armed] > .team-wire-cursor {
   transform: scale(1.35);
   background-color: var(--_fg);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--_fg) 60%, transparent);
+  box-shadow: var(--team-wire-armed-glow, 0 0 8px color-mix(in srgb, var(--_fg) 60%, transparent));
   animation: team-wire-armed 600ms steps(1) infinite;
 }
 @keyframes team-wire-armed {
