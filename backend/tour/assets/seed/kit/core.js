@@ -356,7 +356,8 @@ export const createCore = ({ rules = {}, arena = {}, seed = 1, watch = false, pr
   game.clearShots = (filter = () => true) => { for (const s of shots) if (!s.done && filter(s)) { fx.burst("sparks", { x: s.x, y: 1, z: s.z }, { color: s.color, count: 4 }); endShot(s) } }
   const endShot = (s) => { s.done = true; present.dropShot?.(s) }
   const stepShots = (dt) => {
-    for (const s of shots) {
+    // Only the shots already flying: one a shield sent back this step flies from the next.
+    for (const s of shots.slice()) {
       if (s.done) continue
       // This step's stretch: up to the first wall (cover lets it over), then the first actor on it.
       const d = Math.min(s.speed * dt, s.left)

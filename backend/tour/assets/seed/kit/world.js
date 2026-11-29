@@ -14,6 +14,7 @@ export const BASE_LEGEND = {
   "=": { solid: "cover" },
   ".": {},
   " ": {},
+  "~": { hazard: true }, // walkable floor a setting marks (water, a drop's edge): games may hurt on it
   P: { spot: "player" },
   B: { spot: "bot" },
 }

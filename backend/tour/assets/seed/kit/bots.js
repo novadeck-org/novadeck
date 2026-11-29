@@ -52,7 +52,7 @@ export const createBrain = (bot, game) => {
   // Crowds: how long it has been in a scrum, the place it has stepped out of (and until when),
   // and the place it holds off from while others press it.
   let scrumT = 0, retreat = null, holdOff = null
-  const fighter = game.combat?.on ? createFighter(bot, game) : null
+  const fighter = game.combat?.on || game.combat?.abilityOn ? createFighter(bot, game) : null
   const reset = () => { fighter?.reset(); goal = null; route = []; routeTo = null; nudge = null; fleeSpot = null; seenT = 0; scrumT = 0; retreat = null; holdOff = null; brain.target = null }
 
   const scoringNow = (a) => game.time - (a.scoredAt ?? -Infinity) < 1.5

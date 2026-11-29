@@ -19,10 +19,11 @@ export const createFighter = (bot, game) => {
   // only up close; the rules' named rival first, then by the bot's role.
   const perceive = (goal) => {
     target = null
-    if (goal?.fight === false || !game.combat.arm.weapon(bot)) return null
+    if (goal?.fight === false) return null
+    // Without a gun it still keeps an eye on the nearest rival, for its ability (an EMP, a ram).
     const w = game.combat.arm.weapon(bot)
     const named = pointOf(goal?.hunt) ?? (goal?.fight && goal.fight !== true ? pointOf(goal.fight) : null)
-    const seeing = w.range + 8
+    const seeing = w ? w.range + 8 : 12
     const goalAt = pointOf(goal?.go)
     let best = null, bestScore = Infinity
     for (const o of game.actors) {
@@ -84,7 +85,7 @@ export const createFighter = (bot, game) => {
   let strafe = random() < 0.5 ? 1 : -1, strafeT = 0
   const hold = (dt, goal) => {
     const t = target
-    if (!t || !t.alive) return null
+    if (!t || !t.alive || !game.combat.arm.weapon(bot)) return null
     const hunting = goal?.hunt === t || pointOf(goal?.go) === t
     if (!hunting && (goal?.go || goal?.flee)) return null
     const w = game.combat.arm.weapon(bot)

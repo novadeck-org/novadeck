@@ -26,6 +26,7 @@ export const createCombat = (game) => {
   const combat = {
     weapons, abilities, pickups: pickupKinds,
     on: weaponKeys.length > 0,
+    abilityOn: abilityKeys.length > 0,
     // The player's pick from the title's loadout; bots get theirs from their seed.
     loadout: { weapon: rules.loadout?.weapon ?? weaponKeys[0] ?? null, ability: rules.loadout?.ability ?? abilityKeys[0] ?? null },
   }
