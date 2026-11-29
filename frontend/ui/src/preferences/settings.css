@@ -16,15 +16,18 @@
    after the first under a hairline. `.settings-fieldset`: a fieldset that draws no box.
    `.settings-command`: a command to run or a path to read, in the mono face, selected
    whole by one click, breaking at spaces only.
-   `.settings-installer`: the command an agent's installer runs, in small mono, shown
-   under the agent's name in Preferences.
+   `.settings-installer`: the command a forge's installer runs, in small mono, shown
+   under its name in Preferences.
    `.settings-range`: a slider in the strong fill, muted when disabled.
    `.choice-card`: a choice drawn as a card that is checked or not, muted at rest, with
    an optional `.choice-card-tile` holding its icon, which takes the brand tile once
    checked. `.choice-card.solid`: a choice at full strength at rest that fills under the
    pointer and when checked, as the welcome's are; disabled, it is muted.
-   `.settings-agent-tile`: an agent's mark beside its name, on the choice-card tile; an outline
-   (data-missing) where the agent isn't installed.
+   `.settings-agents`: the agents, a `.settings-card` of compact rows, each led by a small
+   `.settings-agent-tile` (an agent's mark on the choice-card tile) that takes the brand tile
+   while its switch is on, and an outline (data-missing) where the agent isn't installed. An
+   agent's `.settings-agent-install`, the command Install runs and its buttons, opens under its
+   name, lined up with it.
    `.settings-sample`: a few lines of terminal text above Terminal's cards, drawn in the font,
    size and ligatures the terminals use, on the workspace's deepest ground: a
    `.settings-sample-caption` naming them, then the lines, coloured as a prompt, a keyword and
@@ -35,9 +38,8 @@
    own, not repeated here), and its description small. On a page narrower than 560px a
    card's control wraps under its words. A
    `.settings-label` (a setting's name) is set medium everywhere. In a `.settings-card` led by
-   a row with a tile, that tile does the same, and the rows under it line up with its words. A
-   card whose agent waits to be installed (data-agent-install) is drawn dashed, as the
-   welcome's Add card. `.settings-section-title`: a section's title,
+   a row with a tile, that tile does the same, and the rows under it line up with its words
+   (not in `.settings-agents`, whose rows each have a tile). `.settings-section-title`: a section's title,
    as the welcome titles its own.
 
    Hooks: data-found on a `.settings-row`, a moment after search jumps to it: it tints and
@@ -245,6 +247,9 @@
 .settings-stack
   > .settings-row:has([role="switch"][aria-checked="true"])
   .choice-card-tile:not([data-missing]),
+.settings-agents
+  > .settings-row:has([role="switch"][aria-checked="true"])
+  .choice-card-tile:not([data-missing]),
 .settings-card
   > .settings-row:first-child:has([role="switch"][aria-checked="true"])
   .choice-card-tile {
@@ -275,6 +280,9 @@
   text-decoration: underline;
 }
 
+.settings-agent-tile {
+  border-radius: var(--radius-control);
+}
 .settings-agent-tile[data-missing] {
   border-style: dashed;
   border-color: var(--color-line-strong);
@@ -334,19 +342,20 @@
 .settings-stack > .settings-row + .settings-row {
   border-top-color: var(--_border-color);
 }
-.settings-stack > .settings-row:has([data-agent-install]) {
-  border-style: dashed;
-  border-color: var(--welcome-install-border-color, var(--color-line-strong));
-  background-color: transparent;
-  box-shadow: none;
-}
 .settings-label {
   font-weight: var(--font-weight-medium);
 }
 /* A card led by a setting with a tile holds what belongs to that setting under it, lined up
    with its words. */
-.settings-card > .settings-row:first-child:has(.choice-card-tile) ~ .settings-row > :first-child {
+.settings-card:not(.settings-agents)
+  > .settings-row:first-child:has(.choice-card-tile)
+  ~ .settings-row
+  > :first-child {
   margin-left: calc(38px + var(--spacing) * 3);
+}
+/* An agent's install command opens under its name, lined up with it. */
+.settings-agent-install {
+  padding-left: calc(28px + var(--spacing) * 3);
 }
 .settings-stack > .settings-row .settings-description,
 .settings-stack > .settings-row .settings-note {
@@ -363,7 +372,12 @@
   .settings-card > .settings-row {
     flex-wrap: wrap;
   }
-  .settings-card > .settings-row:first-child:has(.choice-card-tile) ~ .settings-row > :first-child {
+  .settings-card:not(.settings-agents)
+    > .settings-row:first-child:has(.choice-card-tile)
+    ~ .settings-row
+    > :first-child,
+  .settings-agent-install {
     margin-left: 0;
+    padding-left: 0;
   }
 }

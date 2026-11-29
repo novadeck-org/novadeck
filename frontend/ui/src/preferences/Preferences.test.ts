@@ -923,7 +923,23 @@ describe("an agent that is not installed, in Preferences", () => {
   const install = (): HTMLButtonElement | null =>
     document.querySelector<HTMLButtonElement>("button[data-agent-install]")
 
+  const button = (name: string): HTMLButtonElement | undefined =>
+    [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (candidate) => candidate.textContent?.trim() === name,
+    )
+
   it("offers Install with its command in place of its switch", async () => {
+    await show({
+      tab: "agents",
+      agents: { list: [missing], onChange: () => {}, onInstall: () => {} },
+    })
+
+    expect(install()?.getAttribute("aria-label")).toBe("Install Claude Code")
+    expect(document.getElementById("agent-claude-note")?.textContent).toContain(command)
+    expect(document.querySelector('ul[aria-label="Agents"] [role=switch]')).toBeNull()
+  })
+
+  it("shows the command on Install, and runs it only on Run in terminal", async () => {
     const asked: [string, string][] = []
     await show({
       tab: "agents",
@@ -934,11 +950,45 @@ describe("an agent that is not installed, in Preferences", () => {
       },
     })
 
-    expect(install()?.getAttribute("aria-label")).toBe("Install Claude Code")
-    expect(document.getElementById("agent-claude-note")?.textContent).toContain(command)
-    expect(document.querySelector('ul[aria-label="Agents"] [role=switch]')).toBeNull()
-    install()?.click()
+    await act(async () => install()?.click())
+    expect(asked).toEqual([])
+    expect(document.querySelector(".settings-agent-install code")?.textContent).toBe(command)
+    await act(async () => button("Run in terminal")?.click())
     expect(asked).toEqual([["claude", command]])
+  })
+
+  it("takes the command back on Cancel, running nothing", async () => {
+    let asked = 0
+    await show({
+      tab: "agents",
+      agents: { list: [missing], onChange: () => {}, onInstall: () => asked++ },
+    })
+
+    await act(async () => install()?.click())
+    await act(async () => button("Cancel")?.click())
+    expect(document.querySelector(".settings-agent-install")).toBeNull()
+    expect(install()).not.toBeNull()
+    expect(asked).toBe(0)
+  })
+
+  it("lists the agents that are installed before the ones that are not", async () => {
+    await show({
+      tab: "agents",
+      agents: {
+        list: [
+          missing,
+          { agent: "codex", available: true, connected: true, busy: false },
+          { agent: "agy", available: true, connected: false, busy: false },
+        ],
+        onChange: () => {},
+        onInstall: () => {},
+      },
+    })
+
+    const names = [...document.querySelectorAll('ul[aria-label="Agents"] .settings-label')].map(
+      (label) => label.textContent,
+    )
+    expect(names).toEqual(["Codex", "Antigravity", "Claude Code"])
   })
 
   it("reads as installing, and takes no clicks, while its installer runs", async () => {
