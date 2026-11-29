@@ -47,6 +47,11 @@ export const maxLookPicture = 4 * 1024 * 1024
 /** How long a page may load, and how long it then settles, to draw what it fetched and ran. */
 export const lookLoadMs = 6_000
 export const lookSettleMs = 800
+/**
+ * How long a settled page may take to draw its next frame: one whose script is still busy (a
+ * game building its first frame on a software GPU, say) draws once that script yields.
+ */
+export const lookFrameMs = 2_000
 /** How long the picture itself may take; the whole look is over within a second or two of the sum. */
 export const lookPictureMs = 1_500
 
@@ -54,8 +59,16 @@ export const lookPictureMs = 1_500
 export const notDrawn =
   "The page drew no frame in time for a picture, so there is none. That isn't a blank page, which pictures white: a page on a slow or software GPU draws late, and so does one whose script is still busy."
 
-/** The longest a look can take: its load, its settle and its picture, all at their limits. */
-export const lookWorstMs = lookLoadMs + lookSettleMs + lookPictureMs
+/** The longest a look can take: its load, its settle, its frame and its picture, all at their limits. */
+export const lookWorstMs = lookLoadMs + lookSettleMs + lookFrameMs + lookPictureMs
+
+// The world a look's own script runs in, apart from the page's, so nothing the page defines
+// stands in for the browser's.
+const lookWorld = 1_047
+// Two animation frames: the first comes once the page's script yields, the second once the
+// frame it drew is painted, so the picture is of what the script made, not of the frame before.
+const nextFrame =
+  "new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))"
 
 // The qualities a too large picture is tried at, then its widths.
 const qualities = [85, 70, 55, 40] as const
@@ -296,6 +309,14 @@ const loadAndPicture = async (
     if (!stopped && !failedLoad)
       tell({ kind: "load", text: `Still loading after ${lookLoadMs / 1000} seconds.` })
     await wait(lookSettleMs)
+    if (window.isDestroyed()) return { reason: "The page could not be pictured." }
+    // A page still busy once settled is pictured when it has drawn, not before: a fixed wait
+    // alone lands at the same moment on each look, so a slow page is never seen. One that never
+    // draws is pictured as it is when the wait runs out.
+    await within(
+      contents.executeJavaScriptInIsolatedWorld(lookWorld, [{ code: nextFrame }]),
+      lookFrameMs,
+    )
     if (window.isDestroyed()) return { reason: "The page could not be pictured." }
     // No picture is no frame drawn in time, not a blank page (a blank page pictures white): a
     // heavy page on a slow or software GPU (a VM, a remote desktop) draws its first frame late, as
