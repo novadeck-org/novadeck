@@ -114,8 +114,28 @@ export const filesGroups = (files: DemoFiles | undefined): readonly DemoActionGr
             },
             {
               label: "A nested repository has news",
-              hint: 'Open Files with src/ shown: the src/api folder icon wears the attention dot (hovering it says "1 behind origin, package-lock.json changed"); closing src puts the dot on it; a press on the src/api row opens the card (its arrow folds it), and the dot stays until main moves',
+              hint: 'Open Files with src/ shown: src/api wears the git folder icon, and its branch icon at the end of the row wears the attention dot (hovering it unfolds "main" and says "1 behind origin, package-lock.json changed"); a press on the branch icon opens the card, a press on the rest of the row folds it; closing src puts the dot on src, and the dot stays until main moves',
               run: () => files.nest({ behind: true, landed: true }),
+            },
+            {
+              label: "A nested repository, nothing new",
+              hint: 'Open Files with src/ shown: src/api wears the git folder icon and a grey branch icon at the end of its row, with no dot; hovering the branch icon unfolds "main", and a press on the row folds it',
+              run: () => files.nest({}),
+            },
+            {
+              label: "A nested repository off main",
+              hint: "Open Files with src/ shown: src/api's branch icon is amber, and hovering it unfolds feat/payments-retry (its tooltip names it in full)",
+              run: () => files.nest({ checkout: "feat/payments-retry" }),
+            },
+            {
+              label: "A nested repository with a detached HEAD",
+              hint: 'Open Files with src/ shown: src/api\'s branch icon is amber, and hovering it unfolds its commit, 4c1d9e2 (its tooltip says "Detached at 4c1d9e2")',
+              run: () => files.nest({ checkout: null }),
+            },
+            {
+              label: "A nested repository from an older runner",
+              hint: "Open Files with src/ shown: src/api wears the git folder icon and a grey branch icon that unfolds nothing, as a runner before revision 29 names no branch",
+              run: () => files.nest({ checkout: false }),
             },
             {
               label: "Checkout is up to date",

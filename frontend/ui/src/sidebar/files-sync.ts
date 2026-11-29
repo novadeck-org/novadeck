@@ -189,6 +189,25 @@ export const lookWords = (repo: RepoSync): string =>
     .filter(Boolean)
     .join(", ")
 
+// The branch a repository's checkout is on, as its row's mark says it, or its commit where its HEAD
+// is detached; undefined from an older runner, which doesn't say.
+export const checkoutOf = (repo: RepoSync): string | undefined => {
+  if (repo.checkout === undefined) return undefined
+  if (repo.checkout !== null) return repo.checkout
+  return repo.head === null ? undefined : shortSha(repo.head)
+}
+
+// Whether the checkout is off main: on another branch, or detached.
+export const offMain = (repo: RepoSync): boolean =>
+  repo.checkout !== undefined && repo.checkout !== repo.branch
+
+// Where the checkout is, in words: "on main", "detached at a1b2c3d".
+export const checkoutWords = (repo: RepoSync): string | undefined => {
+  if (repo.checkout === undefined) return undefined
+  if (repo.checkout !== null) return `on ${repo.checkout}`
+  return repo.head === null ? "detached" : `detached at ${shortSha(repo.head)}`
+}
+
 // Whether a closed folder hides a repository whose dot shows.
 export const hidesLook = (folder: string, repos: readonly RepoSync[]): boolean =>
   repos.some((repo) => repo.path.startsWith(`${folder}/`) && asksLook(repo))

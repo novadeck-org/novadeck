@@ -132,6 +132,9 @@ export type RepoSync = {
   readonly home?: string | undefined
   // A pull request's page on the forge, `{number}` for its number; null where none is known.
   readonly pullUrl?: string | null | undefined
+  // The branch its checkout (`home`, the main checkout, not a linked worktree's) is on, which may be
+  // another than `branch` (main): null where its HEAD is detached. Absent from an older runner.
+  readonly checkout?: string | null | undefined
 }
 
 export type ProjectSync = { readonly repos: readonly RepoSync[] }

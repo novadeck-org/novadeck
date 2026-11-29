@@ -638,14 +638,19 @@ Agents:
   folder is empty.") or two entries and a "More not shown" row; "Files read normally again"
   ends them all. Every sample project has a small tree of its own. `node_modules` is the demo's
   empty folder: it opens onto a muted "Empty" row.
-  Where a repository asks a look (main behind origin, commits to push, a catch-up that changed a
-  lockfile), the rail's attention dot sits on its folder icon, and a press on its row opens its one card (its twisty folds it); the
+  A repository's row wears a git folder icon and, at its end, a branch icon whose name unfolds
+  beside it under the pointer (amber where the checkout is off main). Where a repository asks a
+  look (main behind origin, commits to push, a catch-up that changed a lockfile), the rail's
+  attention dot sits on that branch icon, and a press on it opens its one card (a press on the rest
+  of the row folds it, as on any folder); the
   sample project is one repository, so its own shows on a row over the tree ("main storefront" with
   a branch icon). "Checkout is behind main" brings that row (its card says why, lists the waiting
   merges and moves main with Run), "Checkout can't update" makes Run print git's refusal,
   "Checkout is ahead of origin" makes it a push card (with "Checkout is behind main" too: the pull
-  first, then the push), "A nested repository has news" puts the dot on `src/api` (and on `src`
-  while it is closed), and "Checkout is up to date" takes all of it away (the panel asks every 20 s
+  first, then the push), "A nested repository has news" puts the dot on `src/api`'s branch icon (and on `src`
+  while it is closed), "A nested repository, nothing new", "A nested repository off main", "A nested repository with a
+  detached HEAD" and "A nested repository from an older runner" show its quiet, amber (a branch, a
+  commit) and nameless branch icons, and "Checkout is up to date" takes all of it away (the panel asks every 20 s
   while shown). A dot stays until it is done, its card opened or not. "Main moves the
   checkout" adds `src/checkout/Receipt.tsx` and removes `src/components/Price.tsx`, which the shown
   panel reads in within those seconds, and leaves a catch-up whose card lists three merges and the

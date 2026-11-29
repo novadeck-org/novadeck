@@ -522,6 +522,25 @@ describe("what the Files card shows of a repository", () => {
     expect(mainRef(s.origin.repo)).toBe(gitIn(s.origin.repo, "rev-parse", "origin/main"))
   })
 
+  it("names the branch the checkout is on, and none where its HEAD is detached", async ({
+    setup: s,
+  }) => {
+    // A reader of its own each time: one keeps a repository's standing for a few seconds.
+    const checkout = async (): Promise<string | null | undefined> =>
+      (
+        await new MainSync({
+          projects: () => [{ id: "p", cwd: s.origin.repo }],
+          moved: () => 0,
+          update: (dir) => s.fetcher.update(dir),
+        }).sync(s.origin.repo)
+      ).repos[0]?.checkout
+    expect(await checkout()).toBe("main")
+    gitIn(s.origin.repo, "checkout", "--quiet", "-b", "feat/files-rows")
+    expect(await checkout()).toBe("feat/files-rows")
+    gitIn(s.origin.repo, "checkout", "--quiet", "--detach")
+    expect(await checkout()).toBeNull()
+  })
+
   it("says a lockfile's own folder, which the command runs in", async ({ setup: s }) => {
     s.origin.land("web/pnpm-lock.yaml", "Deps (#3)")
     await s.follow()
