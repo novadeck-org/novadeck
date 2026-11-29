@@ -47,7 +47,7 @@ the box (what to press, and where) stays text.
 - [x] `talk`: `[impressed] They're talking to each other. [smug] No meeting needed.` ★
 - [x] `ask`: `[curious] Your call. What game? [teasing] Make it a good one.`
 - [x] `mate-ask`: `[curious] One of them waits on you. [smug] The rest keep working.`
-- [x] `files.cue`: `[bored, bratty] Open your Files. I'll wait.` ★
+- [ ] `files.cue`: `[teasing] Code's going in. Open your Files.`
 - [x] `files`: `[quietly impressed] See the files blink? That's an agent, writing.`
 - [x] `diff.cue`: `[teasing] The code's in. Want to read it?`
 - [x] `diff`: `[smug] Every line it wrote. Nothing hidden.`
