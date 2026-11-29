@@ -34,6 +34,47 @@ const wipeMs = 1_300
 // and the result, as what the team made comes out. The acts between follow on with their
 // captions alone.
 const cuts: ReadonlySet<TourAct> = new Set<TourAct>([1, 4])
+// How long the stage holds a caption box (and Nyx's line) back once an act's wipe has gone, or
+// the tour's project is back on screen: a beat for the view to settle, so she never starts under
+// the wipe, or while the windows are still being drawn again.
+const settleMs = 500
+// How long, at most, it then waits on top for the page to draw smoothly again: coming back to the
+// tour's project draws every window anew, and a take started meanwhile loses its first words.
+const settleCapMs = 2_500
+// Two frames in a row this close together count as drawing smoothly.
+const smoothFrameMs = 34
+
+// Whether the view has settled: not while the tour is out of sight or an act's wipe is on, and
+// only a beat after either ends and the page draws smoothly again (or the longest wait has passed).
+const useSettled = (away: boolean, wiping: boolean): boolean => {
+  const [settled, setSettled] = useState(false)
+  if (settled && (away || wiping)) setSettled(false)
+  useEffect(() => {
+    if (away || wiping) return
+    const from = performance.now()
+    let frame = 0
+    let last = 0
+    let smooth = 0
+    const settle = (): void => {
+      cancelAnimationFrame(frame)
+      clearTimeout(cap)
+      setSettled(true)
+    }
+    const tick = (now: number): void => {
+      smooth = now - from >= settleMs && last > 0 && now - last <= smoothFrameMs ? smooth + 1 : 0
+      last = now
+      if (smooth >= 2) return settle()
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    const cap = setTimeout(settle, settleMs + settleCapMs)
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(cap)
+    }
+  }, [away, wiping])
+  return settled
+}
 
 const boxOf = (element: Element | null): Box | null => {
   if (!element) return null
@@ -529,6 +570,7 @@ export const TourStage = ({
   if (!sameBoxed(kept, boxed)) setKept(boxed)
   const slot = useFooterSlot(!away)
   const wiping = useWipe(act)
+  const settled = useSettled(away, wiping !== null)
   // She stops as the tour goes out of sight, and as it ends.
   useEffect(() => {
     if (away) tourVoice.stop()
@@ -568,6 +610,7 @@ export const TourStage = ({
           clear={clear}
           onShown={boxed.said.cue ? noCaption : onCaption}
           offers={!holding}
+          held={!settled}
           onShow={onShow}
         />
       )}
@@ -669,6 +712,7 @@ const CaptionBox = ({
   onShown,
   onShow,
   offers,
+  held,
 }: {
   readonly coach: Coach
   // What it says now: the coach's line and note, or its cue's.
@@ -684,6 +728,9 @@ const CaptionBox = ({
   readonly onShow: () => void
   // Whether its button may show: not on a box kept on screen past its own step.
   readonly offers: boolean
+  // Whether it waits on the view to settle (an act's wipe, the tour's project just back): it
+  // shows once it has, at once where its own moment has already come.
+  readonly held: boolean
 }): React.JSX.Element => {
   const box = useRef<HTMLElement>(null)
   // Shown a moment after what the step marks first shows on the page (a moment after it comes,
@@ -704,12 +751,14 @@ const CaptionBox = ({
   }, [scene.lost])
   // A cue shows where its button can bring its subject, too: what opens it may be nowhere drawn.
   const showing = pointedOnce || lostLong || (said.cue && bring)
-  const [shown, setShown] = useState(false)
+  const [due, setDue] = useState(false)
   useEffect(() => {
-    if (shown || !showing) return
-    const timer = setTimeout(() => setShown(true), captionDelayMs)
+    if (due || !showing) return
+    const timer = setTimeout(() => setDue(true), captionDelayMs)
     return () => clearTimeout(timer)
-  }, [showing, shown])
+  }, [showing, due])
+  const [shown, setShown] = useState(false)
+  if (due && !held && !shown) setShown(true)
   // Said once it shows, for the step's hold to count from.
   useEffect(() => {
     if (shown) onShown(said.line)
