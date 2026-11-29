@@ -4,7 +4,7 @@ import { takeTourFromHelp } from "../support/help"
 import { findDialog, pressShortcut } from "../support/keyboard"
 import { switchProject, workspaceSwitcher } from "../support/sessions"
 import { closeConfirmation, confirmClose, tabAction } from "../support/terminals"
-import { coach, coachSays, consent, expectLookAt, windowNamed } from "../support/tour"
+import { closing, coach, coachSays, consent, expectLookAt, windowNamed } from "../support/tour"
 import {
   expectSelected,
   openWorkspace,
@@ -233,13 +233,18 @@ describe("The tour's driver", () => {
   })
 
   context("once the tour's model service ran out", () => {
-    it("says so, pointing at the agent it ran out under, and ends when the person ends it", async () => {
+    it("says so, pointing at the agent it ran out under, and once ended keeps the game as theirs", async () => {
       await startTour(`${offered}&tourAgent=spent&tourPatienceMs=60000`)
       await coachSays("Out of model time. The game's still yours.")
       await coachSays("End the tour and the game stays as a project of yours")
       expect(document.querySelectorAll("[data-tour-click]")).toHaveLength(1)
       await page.getByRole("button", { name: "End tour" }).click()
       await expect.element(coach()).not.toBeInTheDocument()
+      // The project is kept as a finished one is, and the card says why it ended.
+      await expect
+        .poll(() => closing().query()?.textContent ?? "")
+        .toContain("The tour's free model calls ran out")
+      await closing().getByRole("button", { name: "Close" }).click()
       // Its terminal stays, its error there to read.
       expect(terminalTabNames()).toHaveLength(1)
     })

@@ -235,6 +235,12 @@ describe("The tour's story signals", () => {
     ).toEqual({ terminalId: "03" })
     // A rate limit passes, and so does any other failure.
     expect(tourSignals(failing({ "02": "429 Rate limit reached" }), "01").spent).toBeNull()
+    expect(
+      tourSignals(failing({ "02": "429 Rate limit exceeded: free-models-per-min." }), "01").spent,
+    ).toBeNull()
+    expect(
+      tourSignals(failing({ "02": "429 You exceeded your current quota" }), "01").spent,
+    ).toBeNull()
     expect(tourSignals(failing({ "02": "socket hang up" }), "01").spent).toBeNull()
     expect(tourSignals(teamWorkspace(), "01").spent).toBeNull()
   })

@@ -94,11 +94,11 @@ const readClosing = (): StoredClosing | null => {
   try {
     const stored: unknown = JSON.parse(sessionStorage.getItem(closingKey) ?? "null")
     if (typeof stored !== "object" || stored === null) return null
-    const { terminalId, projectId, agent } = stored as Record<string, unknown>
+    const { terminalId, projectId, agent, spent } = stored as Record<string, unknown>
     return typeof terminalId === "string" &&
       (typeof projectId === "string" || projectId === null) &&
       harnesses.some(({ id }) => id === agent)
-      ? { terminalId, projectId, agent: agent as AgentName }
+      ? { terminalId, projectId, agent: agent as AgentName, ...(spent === true && { spent }) }
       : null
   } catch {
     return null
@@ -151,6 +151,9 @@ export type TourDriver = {
     readonly terminalId: string
     readonly projectId: string | null
     readonly agent: AgentName
+    // Whether the person ended it once the tour's model service ran out, rather than its story
+    // finishing: the card says so.
+    readonly spent?: true
     // Why keeping the project failed, where it did: the card says so and offers another try.
     readonly keepError: string | null
   } | null
@@ -289,13 +292,17 @@ export const useTourDriver = ({ backend, workspace, commands }: TourHost): TourD
       writeTourRun(outcome.run, outcome.run && stepsFor(outcome.run))
       setRun(outcome.run)
       if (!outcome.run) dropRetry()
-      // Its story done: the project is the person's to keep, so it is kept at once, whatever
-      // they do with the closing card; a refusal shows on the card. Ended by the person too (as
-      // the tour asks once its model ran out): the tour's rules hold only while it runs, and its
-      // folder is then a project of theirs, where their own agents carry on.
-      if (outcome.end === "done" || outcome.end === "ended") keep()
+      // Ended by the person once the tour's model service ran out: the team can't go on (its
+      // agents share the one ticket), so the game so far is theirs as a finished one is.
+      const spent =
+        outcome.end === "ended" &&
+        tourSignals(workspace.getSnapshot(), before.terminalId, sources.current).spent !== null
+      // Its story done, or spent: the project is the person's to keep, so it is kept at once,
+      // whatever they do with the closing card; a refusal shows on the card. The tour's rules
+      // hold no longer there: it is a project of theirs, where their own agents carry on.
+      if (outcome.end === "done" || spent) keep()
       // Its closing card, in the project it ran in.
-      if (outcome.end === "done") {
+      if (outcome.end === "done" || spent) {
         const project = workspace
           .getSnapshot()
           .projects.find((each) =>
@@ -307,6 +314,7 @@ export const useTourDriver = ({ backend, workspace, commands }: TourHost): TourD
           terminalId: before.terminalId,
           projectId: project?.id ?? null,
           agent: before.agent,
+          ...(spent && { spent: true as const }),
         })
       }
       const { terminalId } = before

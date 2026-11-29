@@ -290,13 +290,17 @@ export class Tour {
    * here. With no run in memory (the runner started since) it keeps every folder of the tour's
    * that holds the marker and is open as a project; with none, it does nothing. A folder already
    * kept is no one's to keep again, so a repeat is harmless. The client asks it once the story
-   * ends, or once the person ends the tour: the tour's rules hold only while it runs. A run
-   * readied next waits for it to be done, and one readied meanwhile is left as it is.
+   * ends, or once the person ends a tour whose model service ran out. Keepings run one after
+   * another; a run readied next waits for them, and one readied meanwhile is left as it is.
    */
   keep(): Promise<void> {
-    const keeping = this.kept().finally(() => {
-      if (this.keeping === keeping) this.keeping = undefined
-    })
+    // After any keeping still under way, so a new run waits for every one of them.
+    const keeping = (this.keeping ?? Promise.resolve())
+      .catch(() => undefined)
+      .then(() => this.kept())
+      .finally(() => {
+        if (this.keeping === keeping) this.keeping = undefined
+      })
     this.keeping = keeping
     return keeping
   }

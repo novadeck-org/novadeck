@@ -13,6 +13,7 @@ import { tourVoice } from "./voice"
  * under the app's dialogs, so one opened later is on top. Closing it changes nothing.
  */
 export const TourClosingCard = ({
+  spent = false,
   canRemove,
   keepError,
   onRetryKeep,
@@ -21,6 +22,8 @@ export const TourClosingCard = ({
   onRemove,
   onClose,
 }: {
+  // Whether the tour ended as its model service ran out, not as its story finished.
+  readonly spent?: boolean
   // Whether the Tour project is still there to remove.
   readonly canRemove: boolean
   // Why the backend refused to keep the project, where it did.
@@ -47,9 +50,9 @@ export const TourClosingCard = ({
           <h3 className="tour-caption-line tour-closing-line">{closingLine}</h3>
         </div>
         <p className="tour-caption-note">
-          The team's game is committed in this project, and the next tour starts a fresh one. The
-          tour's agents stay on its free model until it runs out, up to 3 hours. For more work, open
-          your own agent in this project.
+          {spent
+            ? "The team's game so far is committed in this project, and the next tour starts a fresh one. The tour's free model calls ran out, so open your own agent in this project to carry on."
+            : "The team's game is committed in this project, and the next tour starts a fresh one. The tour's agents stay on its free model until it runs out, up to 3 hours. For more work, open your own agent in this project."}
         </p>
         {keepError !== null && (
           <p role="alert" className="tour-caption-note">

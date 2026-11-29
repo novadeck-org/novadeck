@@ -230,13 +230,13 @@ export const leadState = (terminal: TerminalMetadata | undefined): LeadState => 
   return { kind: "agent", working, named, answered: lastTurn !== undefined }
 }
 
-// A failed turn's error as the tour's model service words running out, through Nova's proxy or
-// its provider: the ticket's calls used ("Your free Nova ticket has run out for this call", a
-// 402), the free model off ("Nova's free model is off right now", as a key out of credit is
-// told), a key's own cap ("Key limit exceeded"), or a quota or credit message. Not a rate limit
-// alone, which passes.
-const spentError =
-  /run out|limit exceeded|free model is off|insufficient.?(?:quota|credits?|balance)|out of (?:credits?|budget)|\bquota\b|\b402\b/i
+// A failed turn's error as the tour's model service words running out, through Nova's proxy
+// (novadeck.dev's `nova.ts`) or OpenRouter, as pi records it ("<status> <message>"): the ticket's
+// calls used ("Your free Nova ticket has run out for this call", a 402), the free model off
+// ("Nova's free model is off right now", as Novadeck's key out of credit is told), or a key's
+// own cap ("Key limit exceeded"). Not a rate limit ("Rate limit exceeded", "exceeded your
+// current quota"), which passes.
+const spentError = /ticket has run out|free model is off|\bkey limit exceeded/i
 
 // The first of the terminals whose agent's last turn failed as the model service ran out.
 const spentOf = (terminals: readonly TerminalMetadata[]): TourSignals["spent"] => {
