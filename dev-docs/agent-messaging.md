@@ -1649,7 +1649,12 @@ and no request pending, the doorbell reads its screen (the same calm check as a 
 ms still, no resize meanwhile; the calm reads the screen without what the harness redraws by itself while background work runs, `BoxProfile.still`: Claude Code's background agent's elapsed time, Antigravity's panel of running subagents, which a paste's check reads without too) with its harness's own box reader (the one the prompts
 use: Claude Code's ruled box, Codex's `›` box, Antigravity's `>` box). A box that reads
 as taking a prompt and holding nothing, with no queued prompt shown, makes the terminal
-Ready (the `emptied` event), unless the person pressed a key since the read; the ring's
+Ready (the `emptied` event), unless the person pressed a key the read may not show: one since
+the calm began, less than 3 s ago (`keyGraceMs`), as some keys show late or never (Claude
+Code's image paste reads the clipboard in a child process, 2 s or more on Windows; opencode's
+leader key waits about 2 s for its chord, drawing nothing). A key that drew something started
+the calm over, so the read shows it; one that changed nothing, as a click on a TUI that tracks
+the mouse, holds the box for its grace, not for good. The ring's
 own gate then runs as for any Ready terminal, its settle window counted from there. Any
 other reading rings nothing, ever types nothing, and says why (`Waits`): `working`, its
 activity says a turn runs; `queued`, the harness shows a prompt queued in it; `shell`, its
@@ -2640,7 +2645,9 @@ text in `record.terminal.screen` (`@xterm/headless`), with its paste mode. The r
    the background, no request is pending; or Ready: a new session at its own prompt, with
    no turn yet; or Fresh, Drafting or Unknown, or Working on background work only (its
    harness's box takes a prompt then), with its box read empty off the screen, which
-   makes it Ready first, that work running on. Messages wait for its root session.
+   makes it Ready first, that work running on: a key of the person's that changed
+   nothing on the screen holds it for 3 s (see [States](#states), "Idle but not Ready").
+   Messages wait for its root session.
 2. **Untouched.** The prompt is known empty (see [What counts](#what-counts)): the
    person sent no input since their last submission, a confirmed ring, the command-line
    prompt or the session binding, where Left, Home and End count as input as well

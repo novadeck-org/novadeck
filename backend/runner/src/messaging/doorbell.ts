@@ -65,8 +65,8 @@ export type DoorbellHost = {
    */
   readonly stamp: (terminalId: string) => string
   /**
-   * The screen, read at `readAt`, showed the box empty: Drafting, Unknown or Fresh becomes
-   * Ready, unless the person pressed a key since.
+   * The screen showed the box empty, as every key before `readAt` left it: Drafting, Unknown
+   * or Fresh becomes Ready, unless the person pressed a key since.
    */
   readonly emptied: (terminalId: string, readAt: number) => void
   /** Why it can't be rung now, as its screen shows; null once nothing keeps it. */
@@ -154,6 +154,13 @@ export type DoorbellOptions = {
   readonly recheckMaxMs?: number
   /** How long a screen must be still before a ring, in milliseconds. */
   readonly calmMs?: number
+  /**
+   * How long a key of the person's that changed nothing on the screen holds a stalled
+   * terminal's box, in milliseconds: 3 s by default, as some keys show late or never (Claude
+   * Code's image paste reads the clipboard in a child process, 2 s or more on Windows;
+   * opencode's leader key waits about 2 s for its chord, drawing nothing).
+   */
+  readonly keyGraceMs?: number
   /** How often the screen is looked at after the test paste, in milliseconds. */
   readonly pollMs?: number
   /** How long the test paste may take to show, in milliseconds. */
@@ -206,6 +213,7 @@ export class Doorbell {
   private readonly pasteMs: number
   private readonly confirmMs: number
   private readonly calmMs: number
+  private readonly keyGraceMs: number
   private readonly settleMs: number
   private readonly boxCheck: boolean
   private readonly watchMs: number
@@ -264,6 +272,8 @@ export class Doorbell {
     this.pasteMs = options.pasteMs ?? pasteMsOn(options.platform ?? process.platform)
     this.confirmMs = options.confirmMs ?? confirmMs(options.platform ?? process.platform)
     this.calmMs = options.calmMs ?? calmMs
+    // Never shorter than the calm: a key within it may have text not yet drawn.
+    this.keyGraceMs = Math.max(options.keyGraceMs ?? 3_000, this.calmMs)
     this.settleMs = options.settleMs ?? 6_000
     this.boxCheck = options.boxCheck ?? true
     this.startMs = options.startMs ?? 5_000
@@ -481,7 +491,10 @@ export class Doorbell {
       return undefined
     }
     if (stalled) {
-      await this.recover(terminalId, screen, now - calm, capped)
+      // The read shows every key from before the calm began, as anything a key drew starts
+      // the calm over; and one since that has had `keyGraceMs` to show and changed nothing (a
+      // click, an Escape on an empty box). A later one may have text not yet drawn.
+      await this.recover(terminalId, screen, Math.max(now - calm, now - this.keyGraceMs), capped)
       return undefined
     }
     this.host.agentGone?.(terminalId)
@@ -587,7 +600,7 @@ export class Doorbell {
   private async recover(
     terminalId: string,
     screen: ScreenText,
-    calmSince: number,
+    readAt: number,
     capped = false,
   ): Promise<void> {
     const now = this.now()
@@ -644,7 +657,7 @@ export class Doorbell {
       this.backoff.delete(terminalId)
       this.notBefore.delete(terminalId)
       this.note(terminalId, "box read empty: Ready")
-      this.host.emptied(terminalId, calmSince)
+      this.host.emptied(terminalId, readAt)
       // Ready now: looked at again once this look is done, for the ring itself.
       this.later(terminalId, 0)
       return
