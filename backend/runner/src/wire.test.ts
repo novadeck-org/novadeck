@@ -557,9 +557,9 @@ describe("workspace metadata API", () => {
     const a = await app.connect()
     const b = await app.connect()
     const settings = await b.client.settings.watch()
-    expect((await settings.next()).value).toMatchObject({ agentMode: "herd", agentModes: false })
-    await a.client.settings.set({ agentModes: true, agentMode: "solo" })
-    expect((await settings.next()).value).toMatchObject({ agentMode: "solo", agentModes: true })
+    expect((await settings.next()).value).toMatchObject({ agentMode: "herd" })
+    await a.client.settings.set({ agentMode: "solo" })
+    expect((await settings.next()).value).toMatchObject({ agentMode: "solo" })
     await settings.return?.(undefined)
   })
 

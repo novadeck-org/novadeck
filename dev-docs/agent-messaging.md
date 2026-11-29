@@ -180,10 +180,8 @@ An agent weighs what reaches it at three levels:
 ### Herd, Solo and Swarm
 
 How far agents act on each other is the person's choice, Preferences → Agents → "Agents work
-as" (`agentMode` in `settings.get`, `"herd"` until they pick `"solo"` or `"swarm"`). Solo and
-Swarm sit behind Preferences → Experimental → "Agent modes" (`agentModes`, off by default): the
-picker shows only while it is on, and while it is off the runner serves Herd whatever
-`agentMode` holds, which stays saved for when the switch goes on again. The picker names the
+as" (`agentMode` in `settings.get`, `"herd"` until they pick `"solo"` or `"swarm"`). All three are
+offered to everyone (the Experimental "Agent modes" switch went in revision 31). The picker names the
 modes in a switch; under it, a small map (`AgentModeMap`, drawn like the sidebar's team wires and
 tab names, from their tokens) shows what the picked mode does to agents, beside what it's for
 and what it costs. In Solo and

@@ -410,7 +410,7 @@ export const scriptedRunner = ({
         inboxSnoozed: [],
         inboxHistory: [],
         hibernateAfterMinutes: 60,
-        agentModes: false,
+        agentModes: true,
         agentMode: "herd",
         shippingGate: false,
         // Off, unlike a runner's default: the counter run measures busy terminals, and its

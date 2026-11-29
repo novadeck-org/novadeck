@@ -498,12 +498,6 @@ export const withFeatureFlag = (state: UiState, flag: FeatureFlag, on: boolean):
         experimentalRevealed: state.experimentalRevealed || (flag === "IS_EXPERIMENTAL" && on),
       }
 
-// Turns the agent modes switch off where it is on, as the Experimental switch going off does:
-// the runner then has agents work as a Herd, and the saved pick stays for when it goes on again.
-export const switchOffAgentModes = (agentModes: Backend["agentModes"]): void => {
-  if (agentModes?.enabled.getSnapshot()) agentModes.set(false)
-}
-
 // Turns the shipping gate off where it is on, as the Experimental switch going off does: the
 // runner then stops gating and leaves what the harnesses do as it was.
 export const switchOffShippingGate = (shippingGate: Backend["shippingGate"]): void => {
@@ -524,18 +518,13 @@ export const switchOffMurmur = (murmurSwitch: Backend["murmurSwitch"]): void => 
 }
 
 // The Experimental features a backend keeps as settings, which all go off with the switch.
-export type ExperimentalFeatures = Pick<
-  Backend,
-  "agentModes" | "shippingGate" | "nova" | "murmurSwitch"
->
+export type ExperimentalFeatures = Pick<Backend, "shippingGate" | "nova" | "murmurSwitch">
 
 export const switchOffExperimental = ({
-  agentModes,
   shippingGate,
   nova,
   murmurSwitch,
 }: ExperimentalFeatures): void => {
-  switchOffAgentModes(agentModes)
   switchOffShippingGate(shippingGate)
   switchOffNova(nova)
   switchOffMurmur(murmurSwitch)
@@ -543,7 +532,7 @@ export const switchOffExperimental = ({
 
 // Asks the backend once, as the workspace comes up, whether the desktop app follows experimental
 // builds, which is what turns IS_EXPERIMENTAL on, through `set`. A desktop app that fails to say
-// leaves it off. A channel found stable, or unreadable, also turns agent modes, the shipping gate,
+// leaves it off. A channel found stable, or unreadable, also turns the shipping gate,
 // Nova and Murmur's switch off.
 export const watchExperimental = (
   updates: Backend["updates"],

@@ -392,22 +392,15 @@ describe("the IS_EXPERIMENTAL flag", () => {
     // The whole backend is handed in: its Experimental features go off, its worktrees stay, and
     // its forges are never switched.
     const forges = { set: vi.fn<(forge: string, on: boolean) => void>() }
-    const stable = { worktrees: switchOn(), agentModes: switchOn(), forges }
-    const unread = { worktrees: switchOn(), agentModes: switchOn(), forges }
+    const stable = { worktrees: switchOn(), shippingGate: switchOn(), forges }
+    const unread = { worktrees: switchOn(), shippingGate: switchOn(), forges }
     watchExperimental(updates(Promise.resolve("stable")), () => {}, stable)
     watchExperimental(updates(Promise.reject(new Error("no"))), () => {}, unread)
-    await vi.waitFor(() => expect(stable.agentModes.enabled.getSnapshot()).toBe(false))
-    await vi.waitFor(() => expect(unread.agentModes.enabled.getSnapshot()).toBe(false))
+    await vi.waitFor(() => expect(stable.shippingGate.enabled.getSnapshot()).toBe(false))
+    await vi.waitFor(() => expect(unread.shippingGate.enabled.getSnapshot()).toBe(false))
     expect(stable.worktrees.enabled.getSnapshot()).toBe(true)
     expect(unread.worktrees.enabled.getSnapshot()).toBe(true)
     expect(forges.set).not.toHaveBeenCalled()
-  })
-
-  it("turns the agent modes switch off where the channel is stable", async () => {
-    const enabled = createStore(true)
-    const agentModes = { enabled, set: (on: boolean) => enabled.update(() => on) }
-    watchExperimental(updates(Promise.resolve("stable")), () => {}, { agentModes })
-    await vi.waitFor(() => expect(enabled.getSnapshot()).toBe(false))
   })
 
   it("turns the shipping gate off where the channel is stable", async () => {

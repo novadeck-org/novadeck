@@ -398,12 +398,6 @@ export type BackendFields = {
     readonly after: Store<number | null>
     readonly set: (minutes: number | null) => void
   }
-  // Optional. Whether Solo and Swarm may be picked, an Experimental switch the runner keeps:
-  // while off, agents work as a Herd whatever the pick. Absent where the backend has none.
-  readonly agentModes?: {
-    readonly enabled: Store<boolean>
-    readonly set: (enabled: boolean) => void
-  }
   // Optional. Whether the shipping gate is on, an Experimental switch the runner keeps: while
   // on, Claude Code's and Codex's commands that ship work need a permit. Absent where the
   // backend has none.

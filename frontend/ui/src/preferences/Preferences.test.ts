@@ -261,8 +261,6 @@ describe("the Agents work as choice", () => {
   it("offers Solo, Herd and Swarm on the Agents tab, with Herd chosen", async () => {
     await show({
       tab: "agents",
-      experimental: experimental(true),
-      agentModes: { enabled: true, onChange: () => {} },
       agentMode: { mode: "herd", onChange: () => {} },
     })
 
@@ -273,6 +271,8 @@ describe("the Agents work as choice", () => {
       "Herd",
       "Swarm",
     ])
+    // No Experimental mark: every mode is offered on stable.
+    expect(panel()?.querySelector(".settings-badge")).toBeNull()
     expect(radio("Herd")?.checked).toBe(true)
     expect(radio("Solo")?.checked).toBe(false)
     expect(radio("Swarm")?.checked).toBe(false)
@@ -281,8 +281,6 @@ describe("the Agents work as choice", () => {
   it("says only what the picked mode does, beside its map", async () => {
     await show({
       tab: "agents",
-      experimental: experimental(true),
-      agentModes: { enabled: true, onChange: () => {} },
       agentMode: { mode: "herd", onChange: () => {} },
     })
 
@@ -296,8 +294,6 @@ describe("the Agents work as choice", () => {
   it("says what agents do in Swarm with Swarm", async () => {
     await show({
       tab: "agents",
-      experimental: experimental(true),
-      agentModes: { enabled: true, onChange: () => {} },
       agentMode: { mode: "swarm", onChange: () => {} },
     })
 
@@ -313,8 +309,6 @@ describe("the Agents work as choice", () => {
   it("says Solo keeps overlaps with you", async () => {
     await show({
       tab: "agents",
-      experimental: experimental(true),
-      agentModes: { enabled: true, onChange: () => {} },
       agentMode: { mode: "solo", onChange: () => {} },
     })
 
@@ -327,8 +321,6 @@ describe("the Agents work as choice", () => {
     const changes: string[] = []
     await show({
       tab: "agents",
-      experimental: experimental(true),
-      agentModes: { enabled: true, onChange: () => {} },
       agentMode: { mode: "herd", onChange: (mode) => changes.push(mode) },
     })
 
@@ -337,49 +329,6 @@ describe("the Agents work as choice", () => {
     await eventually(() => expect(changes).toEqual(["solo"]))
     act(() => segment("Swarm")!.click())
     await eventually(() => expect(changes).toEqual(["solo", "swarm"]))
-  })
-
-  it("hides the choice while the Agent modes switch is off, or the Experimental tab is not there", async () => {
-    await show({
-      tab: "agents",
-      experimental: experimental(true),
-      agentModes: { enabled: false, onChange: () => {} },
-      agentMode: { mode: "solo", onChange: () => {} },
-    })
-    expect(radio("Solo")).toBeNull()
-    expect(document.body.textContent).not.toContain("Agents work as")
-    mounted.splice(0).forEach((page) => page.unmount())
-
-    await show({
-      tab: "agents",
-      agentModes: { enabled: true, onChange: () => {} },
-      agentMode: { mode: "solo", onChange: () => {} },
-    })
-    expect(radio("Solo")).toBeNull()
-  })
-
-  const modesSwitch = (): HTMLElement | null =>
-    document.querySelector('[role="switch"][aria-labelledby="agent-modes-label"]')
-
-  it("holds the Agent modes switch in the Experimental tab, which writes the backend's setting", async () => {
-    const changes: boolean[] = []
-    await show({
-      tab: "experimental",
-      experimental: experimental(true),
-      agentModes: { enabled: false, onChange: (enabled) => changes.push(enabled) },
-    })
-    expect(modesSwitch()?.getAttribute("aria-checked")).toBe("false")
-    modesSwitch()?.click()
-    expect(changes).toEqual([true])
-    expect(document.getElementById("agent-modes-description")?.textContent).toContain("Solo")
-  })
-
-  it("says the Agent modes are not available where the backend has none", async () => {
-    await show({ tab: "experimental", experimental: experimental(true) })
-    expect(modesSwitch()?.getAttribute("aria-checked")).toBe("false")
-    expect(document.getElementById("agent-modes-description")?.textContent).toBe(
-      "Not available here.",
-    )
   })
 })
 

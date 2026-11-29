@@ -12,7 +12,7 @@ const settings = (changed: Partial<RunnerSettingsState> = {}): RunnerSettingsSta
   inboxSnoozed: [],
   inboxHistory: [],
   hibernateAfterMinutes: 60,
-  agentModes: false,
+  agentModes: true,
   agentMode: "herd",
   shippingGate: false,
   worktrees: false,
@@ -67,14 +67,12 @@ describe("following another device", () => {
       const app = scripted({ shown: [], follows: true, inboxOrder: [], inboxSnoozed: [] })
       app.settingsChanges.push(
         settings({
-          agentModes: true,
           agentMode: "solo",
           hibernateAfterMinutes: null,
           welcomed: true,
         }),
       )
       await settled()
-      expect(app.backend.agentModes!.enabled.getSnapshot()).toBe(true)
       expect(app.backend.agentMode!.mode.getSnapshot()).toBe("solo")
       expect(app.backend.hibernation!.after.getSnapshot()).toBeNull()
       expect(app.backend.agents!.welcome.getSnapshot()).toBe(false)

@@ -2517,9 +2517,8 @@ one from an earlier runner.
   `null` for never; see "Idle agents rest" in agent-messaging.md), and whether agents may
   open git worktrees through Novadeck's tools (on until the person turns it off, in
   Preferences' Agents tab; carried on once for everyone as it left Experimental, since a stable
-  launch had saved it off), whether Solo and Swarm may be picked (`agentModes`, off until
-  the person turns it on in Preferences' Experimental tab; while off, agents work as a Herd whatever `agentMode`
-  holds, and the saved pick returns with the switch), whether the shipping gate is on
+  launch had saved it off), `agentModes` (always true from revision 31, when agent modes left
+  Experimental; a UI before it reads it as its switch, and a runner from 31 ignores a `set` of it), whether the shipping gate is on
   (`shippingGate`, off until the person turns it on in the same tab; see "The shipping gate" in
   agent-messaging.md), whether Murmur may be installed (`murmur`, revision 20, off until the person
   turns it on in the same tab; a Murmur already on disk runs either way; see [murmur.md](murmur.md)), and how agents work with each other,

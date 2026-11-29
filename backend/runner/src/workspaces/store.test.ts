@@ -28,7 +28,6 @@ import { describe, expect, it as base } from "../test.js"
 import { fakeClock } from "../testing/clock.js"
 import { sealed as sealedText } from "../testing/sealing.js"
 import type { ClosedRecord } from "./closed.js"
-import { effectiveAgentMode } from "./settings.js"
 import {
   EarlierWorkspaceError,
   refusedByTable,
@@ -3564,7 +3563,7 @@ describe("saved terminals", () => {
       hibernateAfterMinutes: 60,
       worktrees: true,
       keepMain: true,
-      agentModes: false,
+      agentModes: true,
       agentMode: "herd",
       shippingGate: false,
       nova: false,
@@ -3581,7 +3580,7 @@ describe("saved terminals", () => {
       hibernateAfterMinutes: 60,
       worktrees: true,
       keepMain: true,
-      agentModes: false,
+      agentModes: true,
       agentMode: "herd",
       shippingGate: false,
       nova: false,
@@ -3617,21 +3616,13 @@ describe("saved terminals", () => {
     expect(workspace.settings.runner().agentMode).toBe("herd")
   })
 
-  it("keep whether Solo and Swarm may be picked, off until turned on, and what then counts", ({
+  it("serve every mode the person picks, whatever a UI before revision 31 says of its switch", ({
     kept,
   }) => {
     const workspace = kept()
-    expect(workspace.settings.runner().agentModes).toBe(false)
-    workspace.settings.saveRunner({ agentMode: "swarm" })
-    // Off, the saved pick doesn't count, but stays.
-    expect(effectiveAgentMode(workspace.settings.runner())).toBe("herd")
-    expect(workspace.settings.runner().agentMode).toBe("swarm")
-    workspace.settings.saveRunner({ agentModes: true })
     expect(workspace.settings.runner().agentModes).toBe(true)
-    expect(effectiveAgentMode(workspace.settings.runner())).toBe("swarm")
-    workspace.settings.saveRunner({ agentModes: false })
-    expect(effectiveAgentMode(workspace.settings.runner())).toBe("herd")
-    expect(workspace.settings.runner().agentMode).toBe("swarm")
+    workspace.settings.saveRunner({ agentModes: false, agentMode: "swarm" })
+    expect(workspace.settings.runner()).toMatchObject({ agentModes: true, agentMode: "swarm" })
   })
 
   it("keep whether the shipping gate is on, off until turned on", ({ kept }) => {
@@ -3791,7 +3782,7 @@ describe("the messages", () => {
       hibernateAfterMinutes: 60,
       worktrees: true,
       keepMain: true,
-      agentModes: false,
+      agentModes: true,
       agentMode: "herd",
       shippingGate: false,
       nova: false,

@@ -29,7 +29,6 @@ import {
   MessagesSquare,
   Monitor,
   Moon,
-  Network,
   Palette,
   PawPrint,
   Scaling,
@@ -502,7 +501,6 @@ export const Preferences = ({
   onFocusedAgent,
   transcripts,
   hibernation,
-  agentModes,
   agentMode,
   shippingGate,
   nova,
@@ -552,12 +550,6 @@ export const Preferences = ({
   hibernation?: {
     readonly minutes: number | null
     readonly onChange: (minutes: number | null) => void
-  }
-  // Whether Solo and Swarm may be picked, an Experimental feature the backend keeps; absent
-  // where it has none. The picker below shows only while it is on.
-  agentModes?: {
-    readonly enabled: boolean
-    readonly onChange: (enabled: boolean) => void
   }
   // How agents work with each other; absent where the backend has no such setting.
   agentMode?: {
@@ -794,9 +786,8 @@ export const Preferences = ({
   // The switch itself shows while on, and while off once revealed in this run.
   const showExperimentalSwitch =
     experimental !== undefined && (hasExperimental || experimental.revealed)
-  // The mode picker is an Experimental feature: it shows only with its switch on, and only where
-  // the Experimental page is there to turn it off.
-  const showAgentMode = agentMode !== undefined && agentModes?.enabled === true && hasExperimental
+  // The mode picker shows wherever the backend has the setting.
+  const showAgentMode = agentMode !== undefined
   // Agents holds the agents, how they run, their pull requests and their Experimental features;
   // a backend with none of them, as the website's demo, has no page for it. Shipping gate stands
   // there whenever Experimental is on, offered or not, as it always stood in the Experimental list.
@@ -829,22 +820,9 @@ export const Preferences = ({
     terminalFonts.value === builtInFont ? themeFamily || "JetBrains Mono" : terminalFonts.value
   const terminalLigatures = isBundled(terminalFamily)
   // Every Experimental switch, each with the page its feature is on. `onPage` rows also stand on
-  // that page, badged; the others' page shows what they turn on (the mode picker, Murmur), and
+  // that page, badged; the others' page shows what they turn on (Murmur), and
   // the Experimental page lists them all.
   const experimentalToggles: readonly ExperimentalToggle[] = [
-    {
-      id: "agent-modes",
-      icon: Network,
-      page: "agents",
-      onPage: false,
-      label: "Agent modes",
-      description: agentModes
-        ? "Adds a choice of how agents work together to the Agents page. Solo: one or two agents, steered by you. Herd: several, side by side. Swarm: one big goal, split across agents. While this is off, agents work as Herd."
-        : "Not available here.",
-      checked: agentModes?.enabled ?? false,
-      onToggle: (enabled: boolean) => agentModes?.onChange(enabled),
-      disabled: !agentModes,
-    },
     {
       id: "shipping-gate",
       icon: ShieldCheck,
@@ -1079,11 +1057,7 @@ export const Preferences = ({
               {agentsRunning && (
                 <Section title="Running">
                   {showAgentMode && (
-                    <AgentModePicker
-                      mode={agentMode.mode}
-                      onChange={agentMode.onChange}
-                      badge={<ExperimentalBadge />}
-                    />
+                    <AgentModePicker mode={agentMode.mode} onChange={agentMode.onChange} />
                   )}
                   {(hibernation || awake) && (
                     <div className={settingsStackClasses}>
