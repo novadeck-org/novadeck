@@ -690,7 +690,7 @@ export const Grid = ({
             />
           )}
           {width > 0 && dropPlace === null && (
-            <GridFlow flows={flows} boxes={wired} gap={gridGap} width={width} />
+            <GridFlow flows={flows} teams={teams} boxes={wired} gap={gridGap} width={width} />
           )}
           {width > 0 && (
             <div className="terminal-grid" style={{ height }}>

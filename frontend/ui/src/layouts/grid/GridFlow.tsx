@@ -1,3 +1,4 @@
+import type { Team } from "@novadeck/core/derivations"
 import { useMemo } from "react"
 
 import { FlowPulse, type ViewFlow } from "../../terminals/FlowPulse"
@@ -8,11 +9,14 @@ import type { TileBox } from "./team-route"
 // the tiles, so it scrolls with them. Its pulses keep to the gutters.
 export const GridFlow = ({
   flows,
+  teams,
   boxes,
   gap,
   width,
 }: {
   flows: readonly ViewFlow[]
+  // Every team, in the order GridTeamWire routes them: a message within one runs its wire.
+  teams: readonly Team[]
   // The tiles at rest; none while they move.
   boxes: readonly TileBox[]
   gap: number
@@ -21,10 +25,10 @@ export const GridFlow = ({
   const drawn = useMemo(
     () =>
       flows.flatMap((flow) => {
-        const points = gridFlowPath(boxes, flow, gap, width)
+        const points = gridFlowPath(boxes, flow, gap, width, teams)
         return points ? [{ id: flow.id, points }] : []
       }),
-    [flows, boxes, gap, width],
+    [flows, teams, boxes, gap, width],
   )
   if (!drawn.length) return null
   return (

@@ -26,3 +26,25 @@ describe("a message's way on the canvas", () => {
     expect(canvasFlowPath(rects, { id: "m", from: "a", to: "gone" }, 20)).toBeUndefined()
   })
 })
+
+describe("a message within a team on the canvas", () => {
+  // A lead and two workers right of it: the wire's trunk runs midway to the nearer one.
+  const team = new Map([
+    ["l", { id: "l", x: 0, y: 0, width: 100, height: 300 }],
+    ["near", { id: "near", x: 200, y: 0, width: 100, height: 300 }],
+    ["far", { id: "far", x: 400, y: 400, width: 100, height: 300 }],
+  ])
+  const teams = [{ lead: "l", workers: ["near", "far"] }]
+
+  it("runs the team's own trunk, not one of the pair's", () => {
+    const path = canvasFlowPath(team, { id: "m", from: "l", to: "far" }, 20, teams)!
+    expect(path).toContainEqual([150, 20])
+    expect(path.at(-1)).toEqual([400, 420])
+  })
+
+  it("runs from a worker back to the lead along the same wire", () => {
+    const path = canvasFlowPath(team, { id: "m", from: "far", to: "l" }, 20, teams)!
+    expect(path[0]).toEqual([400, 420])
+    expect(path.at(-1)).toEqual([100, 20])
+  })
+})

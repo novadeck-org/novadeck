@@ -9,6 +9,8 @@ import { FlowPulse, type FlowPoint } from "./FlowPulse"
 export type FlowEnds = {
   readonly to: string
   readonly from: string | "bell" | null
+  // How far in from the rail's border its way runs: its team's lane, as its wire's (TeamWire.tsx).
+  readonly lane?: number
 }
 
 // The middle of a row's name line, and its left edge.
@@ -51,7 +53,7 @@ export const SidebarFlow = ({
     const list = typeof lent === "function" ? (flows.length ? lent() : null) : lent
     const live = new Set(flows.map((flow) => flow.id))
     for (const id of measured.current.keys()) if (!live.has(id)) measured.current.delete(id)
-    if (!element || !rail || !list || !shown) {
+    if (!element || !rail || !list || !shown || !rail.getBoundingClientRect().width) {
       setDrawn((now) => (now.length ? [] : now))
       return
     }
@@ -60,7 +62,10 @@ export const SidebarFlow = ({
     const top = Math.round(listRect.top + list.clientTop - layerRect.top)
     const height = list.clientHeight
     const origin = { left: layerRect.left, top: layerRect.top + top }
-    const x = rail.getBoundingClientRect().right - layerRect.left - 1
+    const railRect = rail.getBoundingClientRect()
+    // The rail's border, the wires' column; none while the rail isn't laid out, as on a phone.
+    const x = railRect.right - layerRect.left - 1
+    const bell = rail.querySelector('[aria-label^="Inbox"]')?.getBoundingClientRect()
     const row = (id: string) => {
       const found = list.querySelector(`[${rowAttribute}="${CSS.escape(id)}"]`)
       return found && found.getClientRects().length ? found : undefined
@@ -73,16 +78,19 @@ export const SidebarFlow = ({
         measured.current.set(flow.id, null)
         continue
       }
+      // The person's answers leave from the rail's Inbox bell, beside the list or past its edge.
       const source =
         where.from === null
           ? undefined
           : where.from === "bell"
-            ? "edge"
+            ? bell
+              ? { y: bell.top + bell.height / 2 - origin.top, left: x + (where.lane ?? 0) }
+              : "edge"
             : (() => {
                 const sender = row(where.from)
                 return sender ? rowAt(sender, origin) : "edge"
               })()
-      const points = sidebarFlowPath(x, height, rowAt(target, origin), source)
+      const points = sidebarFlowPath(x + (where.lane ?? 0), height, rowAt(target, origin), source)
       measured.current.set(flow.id, points ? { id: flow.id, points } : null)
     }
     setFrame((now) => (now.top === top && now.height === height ? now : { top, height }))

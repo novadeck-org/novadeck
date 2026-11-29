@@ -1,5 +1,5 @@
 import { describe, expect, it } from "../test"
-import { sidebarFlowPath } from "./flow-path"
+import { alongTeam, sidebarFlowPath, teamOfPair } from "./flow-path"
 
 describe("a message's way in a sidebar list", () => {
   const to = { y: 300, left: 56 }
@@ -31,5 +31,46 @@ describe("a message's way in a sidebar list", () => {
 
   it("has no way while the receiver's row is out of view", () => {
     expect(sidebarFlowPath(43, 600, { y: 640, left: 56 }, "edge")).toBeUndefined()
+  })
+})
+
+describe("a message's way along a team's wire", () => {
+  // The wire's ways out of the lead's cursor to two workers, sharing the trunk to a junction.
+  const toA: readonly [number, number][] = [
+    [0, 0],
+    [10, 0],
+    [10, 50],
+    [20, 50],
+  ]
+  const toB: readonly [number, number][] = [
+    [0, 0],
+    [10, 0],
+    [10, 90],
+    [20, 90],
+  ]
+
+  it("runs back along the sender's way to where the two part, then on along the receiver's", () => {
+    expect(alongTeam(toA, toB)).toEqual([
+      [20, 50],
+      [10, 50],
+      [10, 0],
+      [10, 90],
+      [20, 90],
+    ])
+  })
+
+  it("runs a worker's way whole to or from the lead", () => {
+    expect(alongTeam([[0, 0]], toB)).toEqual(toB)
+    expect(alongTeam(toB, [[0, 0]])).toEqual(toB.toReversed())
+  })
+
+  it("finds the team both ends are in", () => {
+    const teams = [
+      { lead: "l", workers: ["a", "b"] },
+      { lead: "b", workers: ["c"] },
+    ]
+    expect(teamOfPair(teams, "a", "b")?.index).toBe(0)
+    expect(teamOfPair(teams, "c", "b")?.index).toBe(1)
+    expect(teamOfPair(teams, "a", "c")).toBeUndefined()
   })
 })

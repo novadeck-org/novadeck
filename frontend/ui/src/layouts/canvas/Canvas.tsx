@@ -675,7 +675,7 @@ const TerminalCanvas = ({
                 bgColor="transparent"
               />
               <CanvasTeamWire teams={teams} team={team} />
-              <CanvasFlow flows={flows} />
+              <CanvasFlow flows={flows} teams={teams} />
               {ghost && (
                 <ViewportPortal>
                   <div
