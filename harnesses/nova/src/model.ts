@@ -62,7 +62,10 @@ const levels = {
 /**
  * Each model as pi takes it: its own figures (OpenRouter's, 2026-11-27: 1.05M tokens of context,
  * priced per million tokens), its context held under the 272k past which it costs more, and its
- * answer at the service's cap (32,000 tokens).
+ * answer at the service's cap (32,000 tokens). It reads images as well as text (pi's own catalogue
+ * says so for all three, and each named a red picture red through Nova's route, Azure with zero
+ * data retention, 2026-11-29): pi drops every picture a text-only model is handed, so Novadeck's
+ * `look` came back to Nova blind.
  */
 const model = (
   id: NovaModelId,
@@ -73,7 +76,7 @@ const model = (
   id,
   name,
   reasoning: true,
-  input: ["text"],
+  input: ["text", "image"],
   cost,
   contextWindow: 272_000,
   maxTokens: 32_000,

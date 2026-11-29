@@ -2,7 +2,7 @@ import { pi } from "@novadeck/harness-pi/index"
 import { describe, expect, it } from "vitest"
 
 import { withNova } from "./extension.js"
-import { novaProvider, novaService } from "./model.js"
+import { novaProvider, novaProviderConfig, novaService } from "./model.js"
 
 const launchers = { mcp: { command: "/m", args: [] } } as never
 
@@ -14,6 +14,13 @@ describe("the pi adapter with Nova in it", () => {
     const written = extension(withNova(pi).files)
     expect(written).toContain(`"provider":"${novaProvider}"`)
     expect(written).toContain(novaService.baseUrl)
+  })
+
+  it("has every model read images, so a picture `look` returns reaches it", () => {
+    expect(novaProviderConfig.models.map(({ input }) => input)).toEqual(
+      novaProviderConfig.models.map(() => ["text", "image"]),
+    )
+    expect(extension(withNova(pi).files)).toContain('"input":["text","image"]')
   })
 
   it("leaves the person's pi alone: pi's own adapter writes no model of Novadeck's", () => {
