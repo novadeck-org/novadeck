@@ -3,8 +3,9 @@
 // turns to aim and bobs as it runs, a lean into the dash, recoil when it fires.
 import { createBase, approach } from "./common.js"
 
-export const create = ({ THREE, tint = 0x19e6ff, name = "", player = false, weapon = "smg" } = {}) => {
+export const create = ({ THREE, tint = 0x19e6ff, name = "", player = false, weapon = "smg", scale = 1 } = {}) => {
   const base = createBase(THREE, { tint, player, radius: 0.6, height: 2.3, scale: 1.1 })
+  base.root.scale.setScalar(scale)
   const { P, lambert, glow } = base
   const geo = geometries(THREE)
   const color = base.color

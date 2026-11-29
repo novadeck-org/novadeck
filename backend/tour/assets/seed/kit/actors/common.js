@@ -90,7 +90,8 @@ export const createBase = (THREE, { tint = 0x19e6ff, player = false, radius = 0.
       ring.material.opacity = (player ? 0.95 : 0.7) * (player ? 0.35 + 0.65 * solid : solid * solid)
       ring.scale.setScalar(radius * 1.5 * (s.dashing ? 1.35 : 1))
       // the hit flash: everything solid washes towards white, then back
-      const hurt = typeof s.hurt === "number" ? s.hurt : s.hurt ? 1 : 0
+      const hv = s.hurt ?? s.hit
+      const hurt = typeof hv === "number" ? Math.min(1, hv) : hv ? 1 : 0
       hurtK = Math.max(hurt, hurtK - dt * 5)
       for (const f of flash) f.mat.emissive.copy(f.base).lerp(tmp.setRGB(1.4, 1.4, 1.6), hurtK * 0.85)
       // shield, spawn protection, carried data

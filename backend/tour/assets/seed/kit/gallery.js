@@ -36,9 +36,20 @@ const run = async () => {
   const centre = layout.spots.center?.[0] ?? { x: 0, z: 0 }
   const points = [...(layout.spots.point ?? [])].sort((a, b) => Math.hypot(a.x - centre.x, a.z - centre.z) - Math.hypot(b.x - centre.x, b.z - centre.z))
   const marks = []
-  if (points[0]) marks.push(view.mark(points[0], { color: look.accent2, radius: 3.4 }).fill(0.62))
-  if (points[1]) marks.push(view.mark(points[1], { color: look.accent, radius: 3.4 }))
-  const target = points[0] ?? centre
+  // the objective with the most going on round it: walls and floor both in view
+  const busy = (p) => {
+    let solid = 0, open = 0
+    layout.rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) {
+      const x = (i + 0.5) * layout.cell - layout.size.w / 2, z = (j + 0.5) * layout.cell - layout.size.d / 2
+      if (Math.abs(x - p.x) > 16 || Math.abs(z - p.z) > 10) continue
+      if (row[i] === "#") solid++; else open++
+    } })
+    return Math.min(solid * 1.5, open)
+  }
+  const target = q.has("centre") ? points[0] ?? centre : [...points].sort((a, b) => busy(b) - busy(a))[0] ?? centre
+  const others = points.filter((p) => p !== target).sort((a, b) => Math.hypot(a.x - target.x, a.z - target.z) - Math.hypot(b.x - target.x, b.z - target.z))
+  marks.push(view.mark(target, { color: look.accent2, radius: 3.4 }).fill(0.62))
+  if (others[0]) marks.push(view.mark(others[0], { color: look.accent, radius: 3.4 }))
   const focus = new THREE.Object3D()
   focus.position.set(target.x, 0, target.z + 2)
   stage.scene.add(focus)
@@ -92,12 +103,17 @@ const run = async () => {
     for (let i = 0; i < 6; i++) step(1 / 60)
   }
   stage.render({ snap: true })
-  const ms = Math.round(performance.now() - started)
+  const ms = Math.round(performance.now()) // since the page began to load
+  const built = Math.round(performance.now() - started)
   const label = document.createElement("div")
   label.id = "label"
   label.textContent = `${setting.label ?? name} · ${actorKit?.label ?? kind} · seed ${seed}`
   document.body.append(label)
-  window.gallery = { stage, view, layout, actors, ms, renderer: stage.renderer.getContext().getParameter(0x1f01) }
+  const gl = stage.renderer.getContext(), info = gl.getExtension("WEBGL_debug_renderer_info")
+  window.gallery = { stage, view, layout, actors, ms, built, renderer: String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) }
+  // how long a frame takes from here on (the page keeps drawing): window.gallery.frameMs
+  const frames = []
+  stage.onFrame(() => { frames.push(performance.now()); if (frames.length > 1) window.gallery.frameMs = Math.round((frames.at(-1) - frames[0]) / (frames.length - 1)) })
   document.title = `ready · first frame ${ms} ms`
   if (!q.has("live")) stage.timeScale = 0 // a still shot: the frame loop draws the same moment
   else stage.onFrame((dt) => step(dt))
