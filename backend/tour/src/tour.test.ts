@@ -683,7 +683,8 @@ describe("the teammates' task", () => {
     expect(task).toMatch(/`send` \[\[lead\]\] "Pitches:"/)
     expect(task).toContain("if you are Arena, send [[lead]] nothing")
     expect(task).toContain("ask the person\nnothing, open no worktree and write no file")
-    expect(task).toContain("Once [[other]]'s lines on yours have come too, settle three")
+    expect(task).toContain("once\n   your lines on [[other]]'s are sent, settle three")
+    expect(task).toContain("wait for no more")
     expect(task).toContain("`send` [[other]] one line: what you export to it or need from it")
     expect(task).toContain(
       "`ask` the person one question, once in the whole tour, that decides what your part becomes",
@@ -698,6 +699,7 @@ describe("the teammates' task", () => {
     expect(task).toContain("fix what the playtester reports in your file")
     expect(task).toContain("where the person said the game goes next")
     expect(mateTask(undefined)).toContain('`send` [[lead]] "[[role]]: polished"')
+    expect(task).toContain("wait on no check of\n[[other]]'s")
   })
 
   it("builds on the seed's kit", () => {

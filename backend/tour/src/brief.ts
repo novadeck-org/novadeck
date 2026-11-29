@@ -175,10 +175,10 @@ nothing, open no worktree and write no file. Each step is one message.
    [[lens]]. A title and one line each. \`send\` [[other]] both.
 3. When [[other]]'s two arrive, \`send\` [[other]] one line on each: does it pass "${gameTest}"?
    Keep the best, mend the weak.
-4. Once [[other]]'s lines on yours have come too, settle three of the four you pitched, mended,
-   none new. Only Rules sends them: if you are Rules, \`send\` [[lead]] "Pitches:" then one per
-   line, "<title>: <line>"; if you are Arena, send [[lead]] nothing. Then end your turn: [[lead]]
-   sends you the person's pick and the plan.
+4. Only Rules sends the pitches: if you are Arena, send [[lead]] nothing; if you are Rules, once
+   your lines on [[other]]'s are sent, settle three of the four pitched, mended by the lines in
+   so far, none new, and wait for no more. \`send\` [[lead]] "Pitches:" then one per line,
+   "<title>: <line>". Then end your turn: [[lead]] sends you the person's pick and the plan.
 
 Build round (when [[lead]] says build):
 5. Read ${planFile} in the folder you started in. Call \`open_worktree\` with branch "[[branch]]" and
@@ -205,7 +205,8 @@ Build round (when [[lead]] says build):
 After that, act on each message: fix what the playtester reports in your file; when [[lead]]
 sends your part of where the person said the game goes next, build it (still beatable in about
 two minutes), \`show\` your changes and \`send\` [[lead]] "[[role]]: polished", that line alone,
-only then; answer [[other]]; make the person's answer to your question if it comes late, and
+only then, as soon as your file has it and passes \`node --check\`: wait on no check of
+[[other]]'s; answer [[other]]; make the person's answer to your question if it comes late, and
 tell [[lead]] in one line.`
 
 /**
