@@ -190,8 +190,10 @@ const holdEnd = (run: TourRun, step: TourStep): number | null => {
 // Whether a step holds once done: it waits on the person, or holds a while for its line.
 const holds = (step: TourStep): boolean => step.person === true || step.holdMs !== undefined
 
-// Whether a done step still holds, for the person to look at what it shows, or touch it.
-const holding = (run: TourRun, step: TourStep, now: number): boolean => {
+// Whether a done step still holds, for the person to look at what it shows, or touch it: not once
+// what comes next needs the screen now (`lets`), as an approval waiting on the person does.
+const holding = (run: TourRun, step: TourStep, now: number, signals: TourSignals): boolean => {
+  if (step.lets?.(signals) === true) return false
   const end = holdEnd(run, step)
   return holds(step) && (end === null || now < end)
 }
@@ -420,7 +422,7 @@ const follow = (
     // A step that holds stays, its coach still said, until its time is up. Its time counts
     // only while the tour's project is on screen: away, it starts over, so the person sees what
     // it holds on, and the story never ends in another project.
-    if (holding(briefed, step, now) || (holds(step) && !signals.onScreen)) {
+    if (holding(briefed, step, now, signals) || (holds(step) && !signals.onScreen)) {
       const held = {
         ...briefed,
         doneAt: typeof briefed.doneAt === "number" && signals.onScreen ? briefed.doneAt : now,

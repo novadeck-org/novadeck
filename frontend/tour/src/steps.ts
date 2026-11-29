@@ -104,6 +104,9 @@ export type TourStep = {
   // How long the step's caption stays on screen once done, for the person to look at what it
   // shows, before the run moves on: counted from when the caption is shown.
   readonly holdMs?: number
+  // Whether the next beat needs the screen at once, so a done step lets go before its hold ends:
+  // the lead's approval up while its first line still holds, say.
+  readonly lets?: (signals: TourSignals) => boolean
   // How long the step waits at most, from when it began, before the run moves on all the same:
   // for a step that waits on agents at work, which no nudge counts.
   readonly capMs?: number
@@ -141,8 +144,9 @@ export const startStep: TourStep = {
   // there ("Show me", once it's out of sight, travels back to it all the same).
   show: [],
   // A lead that names itself at once is done before its caption shows: it holds, so the first
-  // beat is read.
+  // beat is read; but not over its approval, which the run's beat points at as it comes.
   holdMs: lineMs,
+  lets: ({ approving }) => approving,
   coach: { look: "lead", line: "That's your agent. It does the work. I talk." },
   // It describes itself, as its brief asks; or, where a cheap model skips that, its first turn
   // ends.
@@ -344,6 +348,7 @@ export const testStep: TourStep = {
   show: [{ kind: "travel", role: "tester" }],
   ready: ({ roles }) => roles.tester !== undefined,
   person: true,
+  holdMs: 4_000,
   coach: {
     click: ["tester"],
     cue: { line: "Another agent just joined. Go see.", note: "It's off screen: the eye shows it." },
@@ -370,6 +375,7 @@ export const diffStep: TourStep = {
   open: { role: "writer", tab: "changes" },
   ready: ({ shown }) => shown.changes !== null,
   person: true,
+  holdMs: 4_000,
   coach: {
     click: ["writer-pane", "writer"],
     tab: "changes",

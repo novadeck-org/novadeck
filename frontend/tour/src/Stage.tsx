@@ -557,7 +557,8 @@ export const TourStage = ({
     <div className="tour-print">
       {boxed && area && (
         <CaptionBox
-          key={boxed.said.line}
+          // One box per beat: its cue turning into its line keeps it, already shown.
+          key={boxed.coach.line}
           coach={boxed.coach}
           said={boxed.said}
           bring={bring}

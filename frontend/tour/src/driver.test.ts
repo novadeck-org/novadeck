@@ -359,7 +359,7 @@ describe("The tour's story", () => {
       visit(run)
       // A step done holds a while, or until the person touches what it shows: the clock moves
       // past it, or they touch it.
-      for (let turns = 0; turns < 3 && run && typeof run.doneAt === "number"; turns += 1) {
+      for (let turns = 0; turns < 5 && run && typeof run.doneAt === "number"; turns += 1) {
         const step = stepsFor(run)[run.step]
         now += step?.person && run.touched === null ? 1 : 60_000
         outcome =
@@ -436,8 +436,7 @@ describe("The tour's story", () => {
       "steer",
       "steer",
       "polish",
-      "play",
-      // The person plays, touching it: the story ends in the same stage.
+      // The team finishes and the person plays, touching it: the story ends in the same stage.
       "end",
     ])
     expect(end).toBe("done")
@@ -490,6 +489,12 @@ describe("The tour's story", () => {
         roles: cast,
       },
     )
+
+    it("lets go at once where the lead's approval is up, so its beat can point at it", () => {
+      const shown = caption(done(), line, 3_000).run!
+      const approving = world({ approving: true })
+      expect(idAt(tick(shown, approving, 3_100).run!)).toBe("run")
+    })
 
     it("holds its full time from when the caption shows, however late", () => {
       const shown = caption(done(), line, 3_000).run!
@@ -679,7 +684,8 @@ describe("The tour's story", () => {
     })
     expect(holds.ask).toBeUndefined()
     expect(holds.page).toBeUndefined()
-    expect(holds.test).toBeUndefined()
+    // The code and the playtester stay a moment once touched: a quick click doesn't swallow them.
+    expect(holds).toMatchObject({ diff: 4_000, test: 4_000 })
   })
 
   it("gives a button to bring a role or the team into view, never a view or a sidebar panel", () => {
@@ -886,7 +892,9 @@ describe("The tour's story", () => {
     it("waits for the person's touch once done", () => {
       const held = feed(atStep("diff"), changed, 100).run!
       expect(tick(held, changed, 1e9).run?.step).toBe(held.step)
-      expect(idAt(touch(held, changed, 5_000).run!)).toBe("first")
+      const touched = touch(held, changed, 5_000).run!
+      expect(idAt(touched)).toBe("diff")
+      expect(idAt(tick(touched, changed, 9_000).run!)).toBe("first")
     })
 
     it("stays through the lead's question, but is skipped, though untouched, once the team polished", () => {
@@ -999,7 +1007,9 @@ describe("The tour's story", () => {
       const there = world(tester)
       const done = feed(atStep("test"), there, 1).run!
       expect(idAt(tick(done, there, 1e9).run!)).toBe("test")
-      expect(idAt(touch(done, there, 2).run!)).toBe("steer")
+      const clicked = touch(done, there, 2).run!
+      expect(idAt(clicked)).toBe("test")
+      expect(idAt(tick(clicked, there, 4_002).run!)).toBe("steer")
     })
 
     it("holds while the lead's next question waits, and gives way once it's answered or built", () => {
@@ -1007,7 +1017,7 @@ describe("The tour's story", () => {
       // The question waits in the Inbox: the playtester is still the beat, until the click.
       const asking = world({ ...tester, steer: { asking: true, row: "s1", answered: false } })
       expect(idAt(tick(done, asking, 2).run!)).toBe("test")
-      expect(idAt(touch(done, asking, 3).run!)).toBe("steer")
+      expect(idAt(tick(touch(done, asking, 3).run!, asking, 4_003).run!)).toBe("steer")
       const said = world({ ...tester, steer: { asking: false, row: null, answered: true } })
       expect(idAt(tick(done, said, 2).run!)).toBe("polish")
       // A builder polished before any say: the playtest is past, and the say waits its turn.
