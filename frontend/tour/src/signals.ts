@@ -240,8 +240,8 @@ const spentError =
 
 // The first of the terminals whose agent's last turn failed as the model service ran out.
 const spentOf = (terminals: readonly TerminalMetadata[]): TourSignals["spent"] => {
-  const spent = terminals.find(({ agent }) => {
-    const turn = agent?.lastTurn
+  const spent = terminals.find((terminal) => {
+    const turn = terminal.state === "running" ? terminal.agent?.lastTurn : undefined
     return turn?.outcome === "failed" && spentError.test(turn.error ?? "")
   })
   return spent ? { terminalId: spent.id } : null
