@@ -91,7 +91,7 @@ export const NoteRow = ({ line, place }: { line: FilesNote; place: Place }): Rea
 // Who worked a row, as the chips on its right: two agents at most, or one where the row is too
 // narrow to keep its name whole beside two, the rest folded into a count. Pointing at a chip
 // lights that agent across the tree; chips are no tab stops, the row's label names everyone, and
-// only the kept or selected agents rank first.
+// only the kept agents rank first.
 const Chips = ({
   row,
   chips,

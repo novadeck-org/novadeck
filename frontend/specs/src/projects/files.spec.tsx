@@ -53,7 +53,11 @@ describe("The Files panel", () => {
       const crowOnly = page.getByRole("treeitem", { name: /^Checkout\.test\.tsx,/ })
       const rowOf = (): Element | null => crowOnly.element().closest(".files-row")
       await expect.element(crowOnly).toBeVisible()
-      await expect.poll(() => document.querySelector(".files-row[data-dim=true]")).toBeNull()
+      await expectStaysTrue(
+        () => document.querySelector(".files-row[data-dim=true]") === null,
+        "no dimmed row with nobody kept",
+        { ms: 500 },
+      )
       // The squad's crow lights its file, and what neither touched is gone from the tree, which
       // comes back whole once they're let go.
       const untouched = page.getByRole("treeitem", { name: /^index\.html/ })

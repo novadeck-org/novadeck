@@ -432,7 +432,8 @@ const FilesPanelView = ({
       : 0
   if (drawnKey !== nowDrawn) setDrawnKey(nowDrawn)
   // Rows rank their chips by what is kept only, so pointing never reorders them. The selected
-  // terminal lights nothing: with nobody kept, nothing is dimmed until a chip is pointed at.
+  // terminal lights nothing: with nobody kept, nothing is dimmed until a chip, in the strip or on
+  // a row, is pointed at.
   const ranked = stillKept
   // The chips each row in view shows, folded by its room; an open folder names nobody: its files do.
   const chipsByPath = useMemo(() => {
