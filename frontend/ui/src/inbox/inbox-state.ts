@@ -269,14 +269,15 @@ export const needing = (entries: readonly InboxEntry[]): InboxEntry[] => entries
 
 // Whether an entry can be read without an answer: an unread update an agent told or reported
 // done. Asks, dialogs and shipping permits want an answer instead, a newer Novadeck's entry is
-// never read from here (its agent may wait on it), and one whose read is on its way or failed
-// isn't read again.
+// never read from here (its agent may wait on it), and one whose read is on its way isn't read
+// again; nor is one whose read failed, unless `retry` (the person asked to read them all).
 export const readable = (
   entry: InboxEntry,
   state: Pick<InboxState, "answering" | "failed">,
+  retry = false,
 ): boolean =>
   entry.kind === "update" &&
   !entry.settled &&
   entry.update.type !== "newer" &&
   !state.answering[entry.id] &&
-  state.failed[entry.id] === undefined
+  (retry || state.failed[entry.id] === undefined)

@@ -95,9 +95,12 @@ const mount = (
   snoozing = false,
   active = true,
   looking = true,
+  batching = false,
 ) => {
   const state = createStore<InboxState>({ ...emptyInbox, items: entries })
   const answered: string[] = []
+  // The batches read where the backend reads many at once.
+  const batches: (readonly string[])[] = []
   const order = createStore<readonly string[]>([])
   const inbox: Inbox = {
     state,
@@ -119,6 +122,7 @@ const mount = (
         }
       : {}),
     ...(arranging ? { order, arrange: (ids: readonly string[]) => order.update(() => ids) } : {}),
+    ...(batching ? { read: (ids: readonly string[]) => void batches.push(ids) } : {}),
   }
   // The Inbox's own handlers, as the views that open its sheets hold them.
   const handlers: { current: InboxContextValue | null } = { current: null }
@@ -210,6 +214,7 @@ const mount = (
     arrive,
     press,
     answered,
+    batches,
     row,
     order,
     step,
@@ -466,7 +471,27 @@ describe("The Inbox's list", () => {
       )
       act(() => inbox.view.container.querySelector<HTMLElement>("[data-inbox-read-all]")!.click())
 
-      expect(inbox.answered.toSorted()).toEqual(["u1", "u2"])
+      // A read that failed is tried again: the person asked for them all.
+      expect(inbox.answered.toSorted()).toEqual(["failed", "u1", "u2"])
+      await nextFrame()
+      inbox.view.unmount()
+    })
+
+    it("reads them in one go where the backend reads many at once", async () => {
+      const inbox = mount(
+        [told("u1", 1), permission("a", 2), told("u2", 3)],
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+        true,
+      )
+      act(() => inbox.view.container.querySelector<HTMLElement>("[data-inbox-read-all]")!.click())
+
+      expect(inbox.batches.map((ids) => ids.toSorted())).toEqual([["u1", "u2"]])
+      expect(inbox.answered).toEqual([])
       await nextFrame()
       inbox.view.unmount()
     })

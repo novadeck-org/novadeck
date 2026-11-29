@@ -400,11 +400,15 @@ export const InboxProvider = ({
   })
   const sighted = useCallback((entry: InboxEntry): void => noteSeen(entryKey(entry)), [noteSeen])
 
-  // Reads every update at once, held ones too, as the person asks; what asks stays.
+  // Reads every update at once, held ones and ones whose read failed too, as the person asks;
+  // what asks stays. Together where the backend reads many in one go.
   const readAll = useCallback((): void => {
     const snapshot = inbox.state.getSnapshot()
-    for (const entry of snapshot.items)
-      if (readable(entry, snapshot)) inbox.answer(entry.id, { kind: "update", action: "read" })
+    const ids = snapshot.items
+      .filter((entry) => readable(entry, snapshot, true))
+      .map(({ id }) => id)
+    if (inbox.read) inbox.read(ids)
+    else for (const id of ids) inbox.answer(id, { kind: "update", action: "read" })
   }, [inbox])
 
   const dismiss = useMemo(
