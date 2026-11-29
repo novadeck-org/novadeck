@@ -337,6 +337,41 @@ const playToClosing = async (address?: string): Promise<void> => {
 
 describe("The tour's story", () => {
   it(
+    "has Nyx's first line come a beat after the act's wipe has gone, never under it",
+    walks,
+    async () => {
+      await openWorkspace("/?channel=experimental")
+      // When the wipe last left the page, and whether it was there as the first box showed.
+      let wipeGone = 0
+      let shownAt = 0
+      let underWipe = false
+      const watch = new MutationObserver(() => {
+        const wipe = document.querySelector(".tour-wipe") !== null
+        if (!wipe && wipeGone === 0 && document.querySelector(".tour-print"))
+          wipeGone = performance.now()
+        if (wipe) wipeGone = 0
+        if (
+          shownAt === 0 &&
+          document.querySelector('section[aria-label="Tour step"][data-shown]')
+        ) {
+          shownAt = performance.now()
+          underWipe = wipe
+        }
+      })
+      watch.observe(document.body, { childList: true, subtree: true, attributes: true })
+      try {
+        await beginTour()
+        await coachSays("That's your agent. It does the work. I talk.")
+      } finally {
+        watch.disconnect()
+      }
+      expect(underWipe).toBe(false)
+      expect(wipeGone).toBeGreaterThan(0)
+      expect(shownAt - wipeGone).toBeGreaterThanOrEqual(450)
+    },
+  )
+
+  it(
     "shows the Worktrees panel in the tour's project even with Agent worktrees off, and only there",
     walks,
     async () => {
