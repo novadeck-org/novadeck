@@ -36,20 +36,31 @@ const run = async () => {
   const centre = layout.spots.center?.[0] ?? { x: 0, z: 0 }
   const points = [...(layout.spots.point ?? [])].sort((a, b) => Math.hypot(a.x - centre.x, a.z - centre.z) - Math.hypot(b.x - centre.x, b.z - centre.z))
   const marks = []
-  // the objective with the most going on round it: walls and floor both in view
+  // the shot looks where the most is going on: walls and open floor both in view
+  const cellAt = (i, j) => ({ x: (i + 0.5) * layout.cell - layout.size.w / 2, z: (j + 0.5) * layout.cell - layout.size.d / 2 })
   const busy = (p) => {
     let solid = 0, open = 0
     layout.rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) {
-      const x = (i + 0.5) * layout.cell - layout.size.w / 2, z = (j + 0.5) * layout.cell - layout.size.d / 2
-      if (Math.abs(x - p.x) > 16 || Math.abs(z - p.z) > 10) continue
-      if (row[i] === "#") solid++; else open++
+      const c = cellAt(i, j)
+      if (Math.abs(c.x - p.x) > 15 || c.z - p.z < -12 || c.z - p.z > 7) continue
+      if (row[i] === "#") solid++; else if (row[i] === "." || row[i] === "~") open++
     } })
-    return Math.min(solid * 1.5, open)
+    return Math.min(solid * 1.6, open)
   }
-  const target = q.has("centre") ? points[0] ?? centre : [...points].sort((a, b) => busy(b) - busy(a))[0] ?? centre
-  const others = points.filter((p) => p !== target).sort((a, b) => Math.hypot(a.x - target.x, a.z - target.z) - Math.hypot(b.x - target.x, b.z - target.z))
-  marks.push(view.mark(target, { color: look.accent2, radius: 3.4 }).fill(0.62))
-  if (others[0]) marks.push(view.mark(others[0], { color: look.accent, radius: 3.4 }))
+  let target = centre
+  if (!q.has("centre")) {
+    let best = -1
+    layout.rows.forEach((row, j) => { for (let i = 2; i < row.length - 2; i += 2) {
+      if (j % 2 || row[i] !== ".") continue
+      const c = cellAt(i, j), sc = busy(c) - Math.hypot(c.x, c.z) * 0.15
+      if (sc > best) { best = sc; target = c }
+    } })
+  }
+  const byNear = (a, b) => Math.hypot(a.x - target.x, a.z - target.z) - Math.hypot(b.x - target.x, b.z - target.z)
+  const lit = [...points].sort(byNear)[0]
+  if (lit) marks.push(view.mark(lit, { color: look.accent2, radius: 3.4 }).fill(0.62))
+  const other = points.filter((p) => p !== lit).sort(byNear)[0]
+  if (other) marks.push(view.mark(other, { color: look.accent, radius: 3.4 }))
   const focus = new THREE.Object3D()
   focus.position.set(target.x, 0, target.z + 2)
   stage.scene.add(focus)
