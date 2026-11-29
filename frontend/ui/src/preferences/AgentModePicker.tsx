@@ -9,7 +9,7 @@ import { settingRowClasses, settingsCardClasses } from "./settings"
 const items = agentModeChoices.map(({ mode, label }) => ({ value: mode, label }))
 
 // "Agents work as": the modes by name in a switch, as Appearance's Mode is, and under it the
-// picked mode's map beside what it's for, what agents then do and what it costs. Once the
+// picked mode's map beside what it's for and what agents then do. Once the
 // person changes it, a line says when running agents follow it.
 // `badge` stands beside its name, as Experimental's mark does while the picker is one.
 export const AgentModePicker = ({
@@ -65,11 +65,6 @@ export const AgentModePicker = ({
                 <li key={fact}>{fact}</li>
               ))}
             </ul>
-            {choice.cost && (
-              <p className="settings-note m-0 text-control leading-5" data-tone="warning">
-                {choice.cost}
-              </p>
-            )}
           </div>
         </div>
       </div>
