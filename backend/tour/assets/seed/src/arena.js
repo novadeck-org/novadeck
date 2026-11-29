@@ -10,10 +10,11 @@ export default {
 
   // The map, seen from above, one character a cell of 2 units. Each row the same length.
   //   # wall (blocks running and sight)   = cover (blocks running, not sight or shots)
-  //   . floor   P the player's start   B a bot's start
+  //   . floor   P the player's start   B a bot's start (all on the edge, so nobody starts nearer
+  //   the middle than the rest; P on the far edge, where no wall stands between it and the camera)
   //   anything else: what the legend below says
   layout: [
-    "B.....D..........................B",
+    "B.....D..........P...............B",
     "..####......D..........D....####..",
     "..#............====...........#...",
     "..#...D....#...........#..D...#...",
@@ -24,7 +25,7 @@ export default {
     "..............#.D..#..............",
     "...####.......#....#.......####...",
     "...#..............................",
-    "...#..U.......=..P..=........U..#.",
+    "...#..U.......=.....=........U..#.",
     "...#............................#.",
     "...####.......#....#.......####...",
     "..............#..D.#..............",

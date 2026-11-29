@@ -1,8 +1,9 @@
 # The kit
 
 A neon arena game that already runs: a 3D arena on a plane, a camera that follows you from above,
-you on WASD with acceleration, friction and a dash, five named bots that play as rivals, a round
-(title → 3-2-1 → about 2 minutes → end screen with the scores → play again), a HUD, sound and juice.
+you on WASD with acceleration, friction and a dash, five named bots that play as rivals (each with a
+role: hunter, collector, defender, opportunist), a round (title → 3-2-1 → about 2 minutes → end
+screen with the scores → play again), a HUD, sound and juice.
 
 **You change two files. The kit runs them; leave `kit/` and `src/main.js` as they are.**
 
@@ -27,7 +28,43 @@ For a viewer that can only look at a page (a screenshot and the page's title, no
   every time. Past the round's length (`t=200`) the end screen with the scores shows.
 - The page's title says where the round is: `play 0:42 · Juno-9 12 · You 9 · Kestrel 4`, and at
   the end `end · Juno-9 wins · Juno-9 30 · You 20 …`. An error in `src/rules.js` or `src/arena.js`
-  comes first: `error: rules.update threw: …`.
+  comes first: `error: rules.update threw: …`. A title that starts with `loading` (or is `Arena`)
+  means the page hadn't started yet: look again.
+
+## Check it plays as a contest
+
+`node kit/sim.mjs` plays 20 whole rounds of your rules on your arena in node, with nothing drawn,
+in a few seconds, seeded as `?watch&seed=1` to `seed=20` are. (Node and the browser round some
+maths in the last digit differently, so a seed's round can part from the page's after a crowded
+moment: read the numbers over all the rounds, not one board.) Run it after every change to the
+objective or the scoring:
+
+```
+$ node kit/sim.mjs
+Data Heist: 20 rounds, 6 runners, seeds 1–20
+ seed  scored  lead changes  margin  board
+    1     6/6             3      30  You 170 · Juno-9 140 · Sable 120 · …
+…
+scored: 6 of 6 a round · 4+ scored in 20/20 rounds · lead changes: 3.2 a round · rounds with 5+ on 0: 0 · …
+✓ plays as a contest
+```
+
+A contest: most runners score (4 of 6 in most rounds, never 5 on 0), the lead changes hands (2 or
+more times a round) and someone scores every few seconds (6 or more scoring moments a minute). It
+says what fell short. `--seed 7` plays one round with the scores every 20 s, `--seed 7 --trace 2`
+prints what each runner goes for every 2 s (and when the kit turned it away from a crowd), `--seeds
+50` plays more, `--json` gives it all as data, `--rules`/`--arena` take other files.
+
+When it isn't a contest yet, look at the scoring first:
+
+- **Nobody scores while it's contested** (`inside.length === 1`): score the zone's `holder` instead
+  (`game.hold(zone, dt)`, below). A contested place should pay out slower, never freeze.
+- **Points come in big lumps** (10 for a delivery, every 15 s): score in small steps (a point a
+  second while holding, a few for a steal, a bonus for the delivery), so the lead can change.
+- **One runner snowballs**: make pressure pay (a steal scores, the rich carry a bounty), or move
+  the objective (the live zone moves every 20 s).
+- **A place is far from some starts**: the default arena starts everyone on the edge; keep `P` and
+  `B` there, or the runner starting next to the objective wins.
 
 ## Rules (`src/rules.js`)
 
@@ -71,6 +108,9 @@ Every function above gets `game`:
 - `game.nearest(from, list, filter?)`, `game.dist(a, b)`, `game.pick(list)`, `game.random()`.
 - `game.score(actor, n, why?)`: adds to the score with a floating number; `why` also goes to the
   feed. Changing `actor.score` by hand works too (no number floats).
+- `game.hold(zone, dt, { rate: 1, contested: 0.5 })`: scores the zone's `holder` (see Zones):
+  `rate` points a second alone, `contested` times that while rivals are in it too, as whole
+  points that float up. Returns the holder (or `null`). Call it from `update`.
 - `game.leader()`: the top scorer. `game.end(winner?)` ends the round now (`game.end(null)`: nobody won).
 - `game.after(seconds, fn)`, `game.every(seconds, fn)`: on the game's clock, gone at the round's end.
 - `game.shoot(from, at, { speed: 32, damage: 25, range: 26, knock: 8, color, onHit(target, shot) })`:
@@ -90,10 +130,12 @@ Every function above gets `game`:
 ## Actors
 
 The player and every bot. Fields: `name`, `color`, `isPlayer`, `isBot`, `x`, `z`, `vx`, `vz`,
-`facing` and `aim` (angles), `score`, `hp`, `maxHp`, `alive`, `dashing`, `dashReady`, `stunT`,
-`safeT` (seconds of spawn protection left), `persona` (bots: `skill`, `aggro` and `nerve` from 0
-to 1, `greed` from 2 to 6), `data` (an empty object each round, for the rules), `tag` (a short text
-over its head, such as `"◆ 3"` or `"IT"`), and the moves below.
+`facing` and `aim` (angles), `score`, `scoredAt` (`game.time` it last scored), `hp`, `maxHp`,
+`alive`, `dashing`, `dashReady`, `stunT`, `safeT` (seconds of spawn protection left), `guardT`
+(seconds it can't be dashed back after landing a dash: no tag-backs), `persona` (bots: `role`,
+`skill`, `aggro` and `nerve` from 0 to 1, `greed` from 2 to 6), `data` (an empty object each
+round, for the rules), `tag` (a short text over its head, such as `"◆ 3"` or `"IT"`), and the
+moves below.
 
 - `actor.knock(from, power)`: shoved away from `from` (sparks, a shake if it's you).
 - `actor.stun(seconds)`: can't move or dash. `actor.damage(n, by)`: loses hp; at 0, `rules.down`.
@@ -108,7 +150,7 @@ them on an actor at any time, with `actor.base` holding the round's start values
 ## Bots
 
 `rules.bot(bot, game)` returns a goal; the kit finds the way (paths round walls, steering round
-the others, getting unstuck) and plays it with the bot's skill. A goal is one of:
+the others, getting unstuck) and plays it with the bot's skill and role. A goal is one of:
 
 - `{ go: target, stop: 0.5 }`: go to an actor, a thing, a zone or any `{ x, z }`, until `stop` away.
   `circle: true` keeps moving round it once there (holding a zone). `dash: true` dashes in when
@@ -118,6 +160,27 @@ the others, getting unstuck) and plays it with the bot's skill. A goal is one of
 - Add `aim: target, use: true` to any of them: turns towards it with a human's aim and reaction,
   then calls `rules.use` once lined up and in sight (`lead: shotSpeed` aims ahead of a mover,
   `cone` the angle it fires within, 0.25). `use: "always"` uses every step.
+
+Write `bot` as if each bot were alone: "go to the best node", "chase the carrier". The kit makes
+six of them play it as a contest:
+
+- **Room.** A bot that would be one too many pressing a place (other runners already there or on
+  their way, and nearer) asks your `bot` again with that place hidden from `game.zones`,
+  `game.things` and `game.nearest`: your own second choice (the next node, another gem). With none
+  (one hill, one carrier) it waits at the edge for a gap. Runners scoring there don't count as a
+  crowd, so a shared bank stays shared; the runner the others are after (a carrier) always goes
+  as asked.
+- **Scrums.** In a crowd where nobody scores for longer than its role stands, a bot steps out of
+  that place for a few seconds and plays your goals elsewhere.
+- **Roles** (`bot.persona.role`), one of each in turn: `hunter` (presses in where the others are,
+  and rams a nearby leader when your goal doesn't send it after someone), `collector` (goes for
+  what nobody else is), `defender` (holds a place longest), `opportunist` (waits at the edge of a
+  scrum for its gap). Your `bot` can read the role too: `if (bot.persona.role === "defender")
+  return { go: base, circle: true }`. The player's runner under `?watch` is `runner`, an all-rounder.
+- **Catch-up.** A bot behind the leader runs up to 12% faster, a bot in the lead 7% slower. Your
+  own runner is never changed.
+- **No tag-backs.** A runner that lands a dash can't be dashed back for a second (`guardT`): what
+  it won it gets a moment to use. Rules without `bump` still get one: a dash knocks the other aside.
 
 ## Arena (`src/arena.js`)
 
@@ -144,9 +207,11 @@ export default {
   (`game.spots(kind)`), `{ zone: kind, radius, label, color, ...anything }` makes a zone there,
   and the extra fields stay on it (`{ zone: "gate", order: 1 }` → `zone.order`).
 - **Zones**: a glowing ring on the floor with a light column. A zone has `kind`, `x`, `z`, `radius`,
-  `label`, `inside` (the actors in it now), `owner` and `data` (yours to set), `setColor(c)`
-  (none: back to its own), `fill(0..1)` (an arc round the ring, for progress), `pulse()`,
-  `marker` (its label's marker, `marker.set({ hidden: true })`).
+  `label`, `inside` (the actors in it now), `holder` (the one alone in it, or when it's contested
+  the strongest presence there: in longest, then nearest the middle, never a stunned one; `null`
+  when empty), `contested` (more than one inside), `owner` and `data` (yours to set),
+  `setColor(c)` (none: back to its own), `fill(0..1)` (an arc round the ring, for progress),
+  `pulse()`, `marker` (its label's marker, `marker.set({ hidden: true })`).
 - **Things**: `shape` is `gem`, `cube`, `orb`, `coin`, `ring`, `crystal`, `shard` or `star`; they
   spin and bob over a glow. `mark: "Boost"` puts a marker on each one.
 - **Sounds**: the game's moments to the kit's sounds. The kit plays `pickup`, `score`, `dash`, `bump`,
@@ -160,23 +225,34 @@ export default {
 
 ## Recipes
 
-Each is a whole `src/rules.js` (or the part to add), tested on the default arena.
+Each is a whole `src/rules.js` (or the part to add), tested on the default arena and with
+`node kit/sim.mjs`: all of them play as contests there.
 
-**King of the hill.** Arena: `legend: { H: { zone: "hill", radius: 4 } }`, an `H` mid-map,
-`zones: { hill: { color: 0xffe14d, label: "Hill" } }`.
+**King of the hill.** One hill is live at a time and moves every 20 s; its holder scores, slower
+while it's contested. Arena: a few `H` round the map, `legend: { H: { zone: "hill", radius: 4 } }`,
+`zones: { hill: { color: 0xffe14d, idle: 0x2a2450, label: "Hill" } }`.
 
 ```js
+setup(game) { moveHill(game); game.every(20, () => moveHill(game)) },
 update(game, dt) {
-  const hill = game.zones("hill")[0]
-  const holder = hill.inside.length === 1 ? hill.inside[0] : null
-  if (holder !== hill.owner) { hill.owner = holder; hill.setColor(holder?.color); if (holder) game.say(holder, " holds the hill") }
-  if (holder) holder.score += dt // a point a second
+  const hill = game.state.hill
+  const holder = game.hold(hill, dt) // a point a second alone, half that while contested
+  if (holder !== hill.owner) { hill.owner = holder; hill.setColor(holder?.color ?? game.arena.zones.hill.color); if (holder) game.say(holder, " holds the hill") }
 },
-bump(hitter, hit) { if (hitter.dashing) hit.knock(hitter, 16) },
+bump(hitter, hit) { if (hitter.dashing) { hit.knock(hitter, 18); hit.stun(0.4) } },
 bot(bot, game) {
-  const hill = game.zones("hill")[0], rival = game.nearest(bot, hill.inside)
-  return rival && game.dist(bot, rival) < 6 ? { go: rival, stop: 0, dash: true } : { go: hill, stop: 2, circle: true }
+  const hill = game.state.hill, king = hill.holder
+  if (king && king !== bot && bot.dashReady && game.dist(bot, king) < 7) return { go: king, stop: 0, dash: true }
+  return { go: hill, stop: 1.5, circle: true }
 },
+// below the rules object:
+function moveHill(game) {
+  const hills = game.zones("hill"), old = game.state.hill
+  const hill = game.pick(hills.filter((z) => z !== old))
+  game.state.hill = hill
+  for (const z of hills) { z.owner = null; z.setColor(z === hill ? undefined : game.arena.zones.hill.idle); z.marker?.set({ hidden: z !== hill }) }
+  if (old) game.toast("The hill moved")
+}
 ```
 
 **Capture points.** Arena: three zones, `X: { zone: "node", label: "Node X" }` and so on.
@@ -184,39 +260,85 @@ bot(bot, game) {
 ```js
 update(game, dt) {
   for (const z of game.zones("node")) {
-    const alone = z.inside.length === 1 ? z.inside[0] : null
-    if (alone && alone !== z.owner) {
-      if (alone !== z.data.taker) { z.data.taker = alone; z.data.p = 0 }
-      z.data.p += dt / 1.5 // 1.5 s alone takes it; a rival in it pauses that
-      if (z.data.p >= 1) { z.owner = alone; z.data.p = 0; z.setColor(alone.color); z.pulse(); game.say(alone, ` took ${z.label}`) }
-    } else if (!z.inside.length) z.data.p = Math.max(0, (z.data.p ?? 0) - dt / 4)
+    const taker = z.holder // alone, or the strongest presence when contested
+    if (taker && taker !== z.owner) {
+      if (taker !== z.data.taker) { z.data.taker = taker; z.data.p = 0 }
+      z.data.p += dt / (z.contested ? 4 : 1.5) // 1.5 s alone takes it; contested, slower
+      if (z.data.p >= 1) { z.owner = taker; z.data.p = 0; z.setColor(taker.color); z.pulse(); game.say(taker, ` took ${z.label}`) }
+    } else if (!taker) z.data.p = Math.max(0, (z.data.p ?? 0) - dt / 4)
     z.fill(z.data.p ?? 0)
     if (z.owner) z.owner.score += dt // a point a second for each node held
   }
 },
 bump(hitter, hit) { if (hitter.dashing) { hit.knock(hitter, 22); hit.stun(0.7) } },
 bot(bot, game) {
-  const cost = (z) => game.dist(bot, z) + z.inside.filter((a) => a !== bot).length * 12 // crowded = further
-  const node = game.zones("node").filter((z) => z.owner !== bot).sort((a, b) => cost(a) - cost(b))[0]
-  if (!node) return { wander: true }
-  const rival = game.nearest(bot, node.inside)
-  if (rival && bot.persona.aggro > 0.35 && game.dist(bot, node) < node.radius + 2) return { go: rival, stop: 0, dash: true }
+  const node = game.nearest(bot, game.zones("node"), (z) => z.owner !== bot) // the kit spreads bots over the nodes
+  if (!node) return { go: game.nearest(bot, game.zones("node")), stop: 1, circle: true } // all mine: guard one
+  const rival = node.holder !== bot && node.holder
+  if (rival && bot.dashReady && game.dist(bot, rival) < 6) return { go: rival, stop: 0, dash: true }
   return { go: node, stop: 1.5, circle: true }
 },
 ```
 
-**Tag.** Everyone but "it" scores a point a second; "it" tags by running into someone.
+**Carry to the relay.** One core; carry it to the lit relay and stand in it to deliver (slower
+while contested, never frozen); dash into the carrier to steal it, which scores too. Arena: three
+`relay` zones (`W: { zone: "relay", radius: 3.2, label: "West" }`…), `C: { spot: "core" }`,
+`zones: { relay: { color: 0xc7ff46, idle: 0x392348 } }`, `things: { core: { shape: "crystal", color: 0xffc247, mark: "Core" } }`.
+
+```js
+setup(game) { spawnCore(game); light(game, game.pick(game.zones("relay"))) },
+touch(actor, thing, game) {
+  if (thing.kind !== "core" || game.state.carrier) return
+  thing.remove(); game.state.carrier = actor; actor.tag = "◆ CORE"; game.say(actor, " has the core")
+},
+update(game, dt) {
+  const c = game.state.carrier, relay = game.state.relay
+  if (!c || !relay.inside.includes(c)) { relay.data.p = Math.max(0, (relay.data.p ?? 0) - dt); relay.fill(relay.data.p); return }
+  relay.data.p = (relay.data.p ?? 0) + dt / (relay.contested ? 2.5 : 1) // 1 s alone; contested, slower, never frozen
+  relay.fill(relay.data.p)
+  if (relay.data.p < 1) return
+  game.score(c, 10, "delivered the core")
+  c.tag = ""; game.state.carrier = null; relay.data.p = 0
+  spawnCore(game)
+  light(game, game.pick(game.zones("relay").filter((z) => z !== relay)))
+},
+bump(hitter, hit, game) {
+  if (!hitter.dashing) return
+  hit.knock(hitter, 16)
+  if (game.state.carrier !== hit) return
+  game.state.carrier = hitter; hit.tag = ""; hitter.tag = "◆ CORE"; hit.stun(0.6) // the kit keeps it from being stolen straight back
+  game.score(hitter, 2, `stole the core from ${hit.name}`) // pressure pays
+},
+bot(bot, game) {
+  const c = game.state.carrier, relay = game.state.relay
+  if (c === bot) return { go: relay, stop: 0.8 }
+  if (c) return bot.persona.role === "defender" ? { go: relay, stop: 1, circle: true } : { go: c, stop: 0, dash: true } // the kit keeps the crowd off
+  return { go: game.things("core")[0], stop: 0 }
+},
+// below the rules object:
+function spawnCore(game) { game.spawn("core", game.spots("core")[0]) }
+function light(game, relay) {
+  game.state.relay = relay
+  for (const z of game.zones("relay")) { z.setColor(z === relay ? game.arena.zones.relay.color : game.arena.zones.relay.idle); z.marker?.set({ hidden: z !== relay }) }
+}
+```
+
+**Tag.** Everyone but "it" scores a point a second; "it" tags by running into someone, and takes
+up to 5 of their points.
 
 ```js
 setup(game) { tagIt(game, game.pick(game.bots)) },
 update(game, dt) { for (const a of game.ranked()) if (a !== game.state.it) a.score += dt },
 bump(hitter, hit, game) {
   if (hitter !== game.state.it || game.time < game.state.since + 1) return
+  const took = Math.min(5, Math.floor(hit.score)) // a tag takes up to 5 points off the tagged
+  hit.score -= took; hitter.score += took
   tagIt(game, hit); hit.stun(1); hitter.knock(hit, 10)
 },
 bot(bot, game) {
   const it = game.state.it
-  if (bot === it) return { go: game.nearest(bot, game.actors), stop: 0, dash: true }
+  // "It" hunts the leaders it can reach; the rest keep away from it.
+  if (bot === it) return { go: game.nearest(bot, game.ranked(), (a) => a.score >= game.leader().score - 8) ?? game.nearest(bot, game.actors), stop: 0, dash: true }
   return game.dist(bot, it) < 9 ? { flee: it } : { wander: true }
 },
 // below the rules object:
@@ -224,7 +346,7 @@ function tagIt(game, actor) {
   const old = game.state.it
   if (old) { old.tag = ""; old.speed = old.base.speed }
   game.state.it = actor; game.state.since = game.time
-  actor.tag = "IT"; actor.speed = actor.base.speed * 1.1
+  actor.tag = "IT"; actor.speed = actor.base.speed * 1.15
   game.say(actor, " is it")
 }
 ```
@@ -232,10 +354,15 @@ function tagIt(game, actor) {
 **Waves (survive).** `bots: 0`; drones come in growing waves; dash through them.
 
 ```js
+bots: 0, // no rivals: only the drones
 init(game) { this.shield = game.ui.bar("Shield", { color: 0x19e6ff, max: 100 }) },
 setup(game) { game.state.wave = 0; nextWave(game); game.every(20, () => nextWave(game)) },
 update(game) { this.shield.set(game.player.hp) },
-bot(bot, game) { return { go: game.player, stop: 0 } },
+bot(bot, game) {
+  // The drones run at you; your own runner (under ?watch) dashes through the nearest one.
+  if (bot.isPlayer) return { go: game.nearest(bot, game.actors, (a) => a.data.drone) ?? { x: 0, z: 0 }, stop: 0, dash: true }
+  return { go: game.player, stop: 0 }
+},
 bump(hitter, hit, game) {
   const drone = [hitter, hit].find((a) => a.data.drone), you = [hitter, hit].find((a) => a.isPlayer)
   if (!drone || !you) return
@@ -258,7 +385,8 @@ function nextWave(game) {
 }
 ```
 
-**A blaster.** E or a click fires where the mouse points; bots shoot rivals they can see.
+**A blaster.** E or a click fires where the mouse points; bots shoot rivals they can see. A
+take-down scores 5, more for a rich target.
 
 ```js
 use(actor, game) {
@@ -266,27 +394,42 @@ use(actor, game) {
   actor.data.reload = game.time + 0.3
   game.shoot(actor, actor.aim, { speed: 34, damage: 34, range: 24 })
 },
-down(actor, by, game) { if (by) game.score(by, 5) }, // then the default: blown up, back in 2.5 s
+down(actor, by, game) { if (by) game.score(by, 5 + Math.floor(actor.score / 10)) }, // a bounty on the rich; then the default: blown up, back in 2.5 s
 bot(bot, game) {
   const foe = game.nearest(bot, game.actors, (a) => game.dist(bot, a) < 16 && game.world.sight(bot, a))
-  if (foe && bot.persona.aggro > 0.3) return { go: foe, stop: 8, circle: true, aim: foe, use: true, lead: 34 }
-  return { wander: true } // or the game's own goals
+  if (foe) return { go: foe, stop: 8, circle: true, aim: foe, use: true, lead: 34 }
+  // Nobody in sight: hunters go after the leader, the rest roam (or the game's own goals).
+  const lead = game.leader()
+  return bot.persona.role === "hunter" && lead !== bot ? { go: lead, stop: 10 } : { wander: true }
 },
 ```
 
 **A race.** Arena: gates `1`–`4` round the map, `legend: { 1: { zone: "gate", order: 1, radius: 2.5, label: "1" }, ... }`.
+A runner tucked in behind another runs faster (a slipstream), and a dash shoves a rival off the line.
 
 ```js
 setup(game) { for (const a of game.actors) { a.data.next = 1; a.data.lap = 0 } },
+update(game) {
+  for (const a of game.actors) {
+    const front = game.nearest(a, game.actors, (o) => game.dist(a, o) < 5 && Math.cos(Math.atan2(o.z - a.z, o.x - a.x) - a.facing) > 0.7)
+    a.speed = a.base.speed * (front ? 1.2 : 1)
+  }
+},
 enter(actor, zone, game) {
   if (zone.kind !== "gate" || zone.order !== actor.data.next) return
   const gates = game.zones("gate").length
   actor.data.next = (zone.order % gates) + 1
   game.score(actor, 1)
-  if (zone.order === gates) { actor.data.lap++; game.say(actor, ` finished lap ${actor.data.lap}`); if (actor.data.lap === 3) game.end(actor) }
+  if (zone.order === gates) { actor.data.lap++; game.say(actor, ` finished lap ${actor.data.lap}`); if (actor.data.lap === 5) game.end(actor) }
   actor.tag = `Lap ${actor.data.lap + 1}`
 },
-bot(bot, game) { return { go: game.zones("gate").find((z) => z.order === bot.data.next), stop: 0.5, dash: true, dashRange: 12 } },
+bump(hitter, hit) { if (hitter.dashing) { hit.knock(hitter, 20); hit.stun(0.8) } },
+bot(bot, game) {
+  const gate = game.zones("gate").find((z) => z.order === bot.data.next)
+  const ahead = game.nearest(bot, game.actors, (a) => a.score >= bot.score && game.dist(bot, a) < 5)
+  if (ahead && bot.dashReady && bot.persona.aggro > 0.4) return { go: ahead, stop: 0, dash: true }
+  return { go: gate, stop: 0.5, dash: true, dashRange: 12 }
+},
 ```
 
 **Power-ups.** Arena: `things: { boost: { shape: "star", color: 0x29ffa8, mark: "Boost" } }`.

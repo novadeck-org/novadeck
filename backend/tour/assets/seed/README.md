@@ -25,3 +25,14 @@ Then open http://127.0.0.1:5180/ (or name a port: `node dev.mjs 3000`). Add `?pl
 title. The page reloads by itself when a file changes. The dev server lays the work of every git
 worktree of this repo over this folder, so the page shows all of it at once, before any of it is
 merged. Where two worktrees change the same file, the page shows the one changed last.
+
+## Check it plays as a contest
+
+```sh
+node kit/sim.mjs    # 20 whole rounds in node, nothing drawn, a few seconds
+```
+
+It plays the rules on the arena as `?watch` does and says whether the round is a contest: how many
+runners scored, how often the lead changed, how far ahead the winner was. `kit/README.md` → "Check
+it plays as a contest" says what to change when it isn't.
+

@@ -4,6 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Arena</title>
+    <script>
+      // ?watch: the title says the page is loading until the round's first frame (kit/game.js).
+      if (new URLSearchParams(location.search).has("watch")) document.title = "loading · the page is starting"
+    </script>
     <link rel="stylesheet" href="src/style.css" />
     <script type="importmap">
       {
