@@ -78,8 +78,9 @@ const returnOf = (row: HTMLElement, path: string): HTMLElement | null => {
   const at = row.isConnected ? row : rowOf(path)
   return (
     at?.querySelector<HTMLElement>(".files-row-select") ??
-    at?.querySelector<HTMLElement>(`[data-sync-mark="${CSS.escape(path)}"]`) ??
-    // The header's mark opens nothing any more (a push that landed): the tree's Tab stop.
+    // The header's mark, a button whether or not it still opens a card.
+    at?.querySelector<HTMLElement>(".files-repo-mark[data-alone]") ??
+    // Neither is drawn: the tree's Tab stop.
     document.querySelector<HTMLElement>(".files-row-select[tabindex='0']") ??
     null
   )
@@ -282,8 +283,8 @@ const FilesPanelView = ({
     return { dot: hides, hidden: hides, ring: false }
   }
   // The card a mark opened: what landed as it was when the person opened it, or what is behind as
-  // it stands. `row` is the row it points at: the repository's in the tree, or the line over a
-  // tree that starts inside one.
+  // it stands. `row` is the row it points at: the repository's in the tree, or the panel's
+  // header for a tree that starts inside one.
   const [card, setCard] = useState<
     { readonly kind: SyncCardKind; readonly repo: RepoSync; readonly row: HTMLElement } | undefined
   >()

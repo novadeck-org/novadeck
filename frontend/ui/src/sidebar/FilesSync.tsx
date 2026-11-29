@@ -57,7 +57,7 @@ export const SyncDot = ({
 // it is no control for the keyboard or a screen reader: the tree has one Tab stop, the row's label
 // says what the mark does, and the row's menu opens the card. `alone`, the Files header's mark for
 // the project's own repository, has no row to speak for it, so it is a control of its own: a Tab
-// stop with its own label where it opens a card, and its words for a screen reader where it doesn't.
+// stop with its own label, which opens the card where there is one.
 export const RepoMark = ({
   repo,
   kind,
@@ -81,47 +81,39 @@ export const RepoMark = ({
   const inner = (
     <>
       <GitBranch size={12} strokeWidth={1.75} aria-hidden />
-      {branch !== undefined && (
-        <span className="files-repo-branch" aria-hidden={alone || undefined}>
-          {branch}
-        </span>
-      )}
+      {branch !== undefined && <span className="files-repo-branch">{branch}</span>}
       {dot}
     </>
   )
-  if (kind === undefined)
+  const said = where && `${where[0]!.toUpperCase()}${where.slice(1)}`
+  if (kind === undefined && !alone)
     return (
-      <Tooltip
-        content={where && `${where[0]!.toUpperCase()}${where.slice(1)}`}
-        disabled={!where}
-        placement={placement}
-      >
-        <span
-          className="files-repo-mark"
-          data-off={offMain(repo)}
-          data-alone={alone || undefined}
-          aria-hidden={alone ? undefined : "true"}
-        >
+      <Tooltip content={said} disabled={!said} placement={placement}>
+        <span className="files-repo-mark" data-off={offMain(repo)} aria-hidden="true">
           {inner}
-          {alone && <span className="sr-only">{`${repo.name}${where ? `, ${where}` : ""}`}</span>}
         </span>
       </Tooltip>
     )
+  // The header's mark is the one button whether or not it opens a card, so the focus it holds
+  // stays with it when its card's closing ends the look.
   return (
-    <Tooltip content={lookWords(repo)} placement={placement}>
+    <Tooltip
+      content={kind ? lookWords(repo) : said}
+      disabled={!kind && !said}
+      placement={placement}
+    >
       <button
         type="button"
         className="files-repo-mark"
-        data-asks="true"
+        data-asks={kind ? "true" : undefined}
         data-off={offMain(repo)}
         data-alone={alone || undefined}
-        data-sync-mark={repo.path}
+        data-sync-mark={kind ? repo.path : undefined}
         data-open={open}
         {...(alone
           ? {
-              "aria-label": [repo.name, where, lookWords(repo)].filter(Boolean).join(", "),
-              "aria-haspopup": "dialog" as const,
-              "aria-expanded": open,
+              "aria-label": [repo.name, where, kind && lookWords(repo)].filter(Boolean).join(", "),
+              ...(kind && { "aria-haspopup": "dialog" as const, "aria-expanded": open }),
             }
           : { tabIndex: -1, "aria-hidden": "true" as const })}
         // On a row, a pointer's press leaves focus with the row, the tree's item, as a press on the
@@ -134,7 +126,7 @@ export const RepoMark = ({
         }}
         onClick={(event) => {
           // A double click's second click is no second press: the card stays open.
-          if (event.detail > 1) return
+          if (event.detail > 1 || kind === undefined) return
           onOpen(repo, kind, event.currentTarget)
         }}
       >

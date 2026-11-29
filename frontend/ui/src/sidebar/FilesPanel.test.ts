@@ -2078,6 +2078,26 @@ describe("The Files panel", () => {
       panel.view.unmount()
     })
 
+    it("keeps focus on the header's mark when closing its card ends the look", async () => {
+      const held = stand([repo({ path: "", name: "storefront", landing: landing() })])
+      const panel = await mountWith(held.feed)
+      const mark = panel.view.container.querySelector<HTMLElement>(
+        ".sidebar-panel-header .files-repo-mark",
+      )!
+      act(() => mark.click())
+      await panel.settle()
+      const card = document.querySelector(".files-card")!
+      act(() => button(card, "Close").click())
+      await panel.settle()
+      await vi.waitFor(() => expect(document.querySelector(".files-card")).toBeNull())
+      // Seen: the lockfile's catch-up asks no more, and the mark that held focus is still it.
+      await vi.waitFor(() => expect(mark.hasAttribute("data-asks")).toBe(false))
+      expect(mark.isConnected).toBe(true)
+      expect(document.activeElement).toBe(mark)
+      await nextFrame()
+      panel.view.unmount()
+    })
+
     it("lets go of the row's highlight once its card has nothing left to show", async () => {
       const held = stand([repo({ behind })])
       const panel = await mountWith(held.feed)
@@ -2725,9 +2745,18 @@ describe("The Files panel", () => {
       act(() => held.set([own({ landing: landing({ dependencies: null }) })]))
       held.feed.refresh()
       await panel.settle()
-      await vi.waitFor(() => expect(head().hasAttribute("data-sync-mark")).toBe(false))
+      await vi.waitFor(() => expect(head().hasAttribute("data-asks")).toBe(false))
       expect(head().querySelector(".files-sync-dot")).toBeNull()
-      expect(head().querySelector(".sr-only")?.textContent).toBe("storefront, on main")
+      expect(head().getAttribute("aria-label")).toBe("storefront, on main")
+      expect(head().hasAttribute("aria-haspopup")).toBe(false)
+      // A pointer's press on it opens nothing, and closes the card left open from before.
+      act(() => {
+        head().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))
+      })
+      await nextFrame()
+      act(() => head().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })))
+      await panel.settle()
+      await vi.waitFor(() => expect(document.querySelector(".files-card")).toBeNull())
       await nextFrame()
       panel.view.unmount()
     })
@@ -2741,7 +2770,9 @@ describe("The Files panel", () => {
       )!
       expect(head.getAttribute("data-off")).toBe("true")
       expect(head.querySelector(".files-repo-branch")?.textContent).toBe("feat/receipt")
-      expect(head.querySelector(".sr-only")?.textContent).toBe("storefront, on feat/receipt")
+      expect(head.getAttribute("aria-label")).toBe("storefront, on feat/receipt")
+      // It asks nothing, yet the keyboard reaches it, to read its branch.
+      expect(head.tabIndex).toBe(0)
       await nextFrame()
       panel.view.unmount()
     })
@@ -2769,9 +2800,7 @@ describe("The Files panel", () => {
 
     it("has no dot in the header for a repository that is only ahead, where the backend tells no commits to push", async () => {
       const panel = await mountWith(stand([repo({ path: "", name: "storefront", ahead: 2 })]).feed)
-      expect(
-        panel.view.container.querySelector(".sidebar-panel-header [data-sync-mark]"),
-      ).toBeNull()
+      expect(panel.view.container.querySelector(".sidebar-panel-header [data-asks]")).toBeNull()
       expect(panel.view.container.querySelector(".files-sync-dot")).toBeNull()
       await nextFrame()
       panel.view.unmount()
