@@ -11,7 +11,7 @@ import { act, createElement, useLayoutEffect } from "react"
 import { afterEach, beforeEach, vi } from "vitest"
 
 import { context, describe, expect, it } from "../test"
-import { HeldPill, InboxCount, InboxList } from "./InboxList"
+import { HeldPill, InboxCount, InboxList, MarkAllRead } from "./InboxList"
 import { InboxProvider, useInboxContext, type InboxContextValue } from "./InboxProvider"
 import { InboxSheet } from "./InboxSheet"
 import { sightDwellMs } from "./read-on-leaving"
@@ -140,6 +140,7 @@ const mount = (
         { id: "inbox-panel" },
         snoozing ? createElement("span", { className: "count" }, createElement(InboxCount)) : null,
         createElement(HeldPill),
+        createElement(MarkAllRead),
         createElement(InboxList),
       ),
       createElement(InboxSheet, { active: true }),
@@ -407,11 +408,65 @@ describe("The Inbox's list", () => {
       inbox.view.unmount()
     })
 
-    it("offers no Mark all read or Clear settled", async () => {
+    it("offers no Clear settled", async () => {
       const inbox = mount([told("u1", 1), agentAsk("b", 2, { how: "replied", at: 5 })], false, true)
 
-      expect(inbox.view.container.querySelector('[aria-label="Mark all read"]')).toBeNull()
       expect(inbox.view.container.querySelector('[aria-label="Clear settled"]')).toBeNull()
+      await nextFrame()
+      inbox.view.unmount()
+    })
+
+    it("offers Mark all read only while an update is unread", async () => {
+      const button = (inbox: ReturnType<typeof mount>): HTMLElement | null =>
+        inbox.view.container.querySelector("[data-inbox-read-all]")
+      const asking = mount([permission("a", 1), agentAsk("b", 2)])
+      expect(button(asking)).toBeNull()
+      await nextFrame()
+      asking.view.unmount()
+
+      const inbox = mount([told("u1", 1), permission("a", 2), told("u2", 3)])
+      expect(button(inbox)?.getAttribute("aria-label")).toBe("Mark 2 updates read")
+      act(() =>
+        inbox.state.update((current) => ({
+          ...current,
+          items: current.items.filter((entry) => entry.id !== "u1"),
+        })),
+      )
+      expect(button(inbox)?.getAttribute("aria-label")).toBe("Mark 1 update read")
+      await nextFrame()
+      inbox.view.unmount()
+    })
+
+    it("marks every unread update read, and leaves what asks", async () => {
+      const newer: InboxEntry = {
+        id: "newer",
+        source,
+        at: 6,
+        stopped: false,
+        seen: false,
+        kind: "update",
+        update: { type: "newer", subject: "newer", body: "" },
+      }
+      const inbox = mount([
+        told("u1", 1),
+        permission("a", 2),
+        agentAsk("b", 3),
+        { ...told("read", 4), settled: { how: "read", at: 5 } },
+        told("u2", 5),
+        newer,
+        told("failed", 7),
+        told("reading", 8),
+      ])
+      act(() =>
+        inbox.state.update((current) => ({
+          ...current,
+          failed: { failed: "Couldn't reach the runner." },
+          answering: { reading: true },
+        })),
+      )
+      act(() => inbox.view.container.querySelector<HTMLElement>("[data-inbox-read-all]")!.click())
+
+      expect(inbox.answered.toSorted()).toEqual(["u1", "u2"])
       await nextFrame()
       inbox.view.unmount()
     })

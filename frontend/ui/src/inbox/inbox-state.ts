@@ -266,3 +266,17 @@ export const needs = (entry: InboxEntry): boolean =>
 
 // What the rail's badge counts: everything that asks something of the person.
 export const needing = (entries: readonly InboxEntry[]): InboxEntry[] => entries.filter(needs)
+
+// Whether an entry can be read without an answer: an unread update an agent told or reported
+// done. Asks, dialogs and shipping permits want an answer instead, a newer Novadeck's entry is
+// never read from here (its agent may wait on it), and one whose read is on its way or failed
+// isn't read again.
+export const readable = (
+  entry: InboxEntry,
+  state: Pick<InboxState, "answering" | "failed">,
+): boolean =>
+  entry.kind === "update" &&
+  !entry.settled &&
+  entry.update.type !== "newer" &&
+  !state.answering[entry.id] &&
+  state.failed[entry.id] === undefined

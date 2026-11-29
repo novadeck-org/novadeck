@@ -19,12 +19,12 @@ import {
   sidebarRowSelectClasses,
 } from "@novadeck/toolkit/SidebarItem"
 import { Tooltip } from "@novadeck/toolkit/Tooltip"
-import { Bell, BellOff, LoaderCircle, X } from "lucide-react"
+import { Bell, BellOff, CheckCheck, LoaderCircle, X } from "lucide-react"
 import { useCallback, useMemo, useState, memo, type CSSProperties } from "react"
 
 import { focusSheet, focusSheetSoon, nextRowButton, rowOf } from "./inbox-dom"
 import { iconKey, icons, tintOf, typeWords } from "./inbox-icons"
-import { asks as asking, needing } from "./inbox-state"
+import { asks as asking, needing, readable } from "./inbox-state"
 import { endedWords, readLabel, resumesLabel, subjectOf, waitLabel } from "./inbox-text"
 import { started, useInboxContext } from "./InboxProvider"
 import { useSight } from "./read-on-leaving"
@@ -377,6 +377,27 @@ const HeldPillView = (): React.JSX.Element | null => {
   )
 }
 
+// The header's button that reads every update at once, where the person would rather not open
+// or look over each: shown only while some update is unread. What asks stays as it is.
+const MarkAllReadView = (): React.JSX.Element | null => {
+  const { state, readAll } = useInboxContext()
+  const count = state.items.filter((entry) => readable(entry, state)).length
+  if (count === 0) return null
+  return (
+    <Tooltip content="Mark all read">
+      <button
+        className="icon-button dim quiet size-7"
+        type="button"
+        aria-label={count === 1 ? "Mark 1 update read" : `Mark ${count} updates read`}
+        data-inbox-read-all
+        onClick={readAll}
+      >
+        <CheckCheck size={14} strokeWidth={1.6} />
+      </button>
+    </Tooltip>
+  )
+}
+
 // The keyboard goes back to a row once it is in its new place.
 const focusRow = (id: string): void => {
   requestAnimationFrame(() => rowOf(id)?.querySelector<HTMLElement>(".inbox-row-select")?.focus())
@@ -534,4 +555,5 @@ const InboxListView = (): React.JSX.Element => {
 // Each reads the Inbox itself and takes no props, so the sidebar drawing again draws none of them.
 export const InboxCount = memo(InboxCountView)
 export const HeldPill = memo(HeldPillView)
+export const MarkAllRead = memo(MarkAllReadView)
 export const InboxList = memo(InboxListView)

@@ -29,6 +29,7 @@ import {
   keptOrder,
   nextEntry,
   openEntry,
+  readable,
   rearranged,
   release,
   settle,
@@ -90,6 +91,8 @@ export type InboxContextValue = {
   readonly looking: boolean
   // Notes an update's entry as seen in the list: it is read once the person leaves the list.
   readonly sighted: (entry: InboxEntry) => void
+  // Reads every update that needs no answer, as the header's Mark all read does.
+  readonly readAll: () => void
   // Opens an entry's sheet; with `once`, for that entry alone (see `OpenOptions`).
   readonly open: (id: string, options?: OpenOptions) => void
   readonly close: () => void
@@ -392,16 +395,17 @@ export const InboxProvider = ({
   const noteSeen = useReadOnLeaving(active && looking, (keys) => {
     const snapshot = inbox.state.getSnapshot()
     for (const entry of snapshot.items)
-      if (
-        keys.has(entryKey(entry)) &&
-        entry.kind === "update" &&
-        !entry.settled &&
-        !snapshot.answering[entry.id] &&
-        snapshot.failed[entry.id] === undefined
-      )
+      if (keys.has(entryKey(entry)) && readable(entry, snapshot))
         inbox.answer(entry.id, { kind: "update", action: "read" })
   })
   const sighted = useCallback((entry: InboxEntry): void => noteSeen(entryKey(entry)), [noteSeen])
+
+  // Reads every update at once, held ones too, as the person asks; what asks stays.
+  const readAll = useCallback((): void => {
+    const snapshot = inbox.state.getSnapshot()
+    for (const entry of snapshot.items)
+      if (readable(entry, snapshot)) inbox.answer(entry.id, { kind: "update", action: "read" })
+  }, [inbox])
 
   const dismiss = useMemo(
     () => (inbox.dismiss ? (id: string): void => inbox.dismiss?.(id) : undefined),
@@ -569,6 +573,7 @@ export const InboxProvider = ({
       active,
       looking,
       sighted,
+      readAll,
       open,
       close,
       showHeld,
@@ -596,6 +601,7 @@ export const InboxProvider = ({
       active,
       looking,
       sighted,
+      readAll,
       open,
       close,
       showHeld,
