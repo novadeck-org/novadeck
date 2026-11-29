@@ -25,10 +25,11 @@
    `.settings-compact`: the agents or the forges, a `.settings-card` of compact rows, each led
    by a small `.settings-row-tile` (a mark on the choice-card tile) that takes the brand tile
    while the row is on (its switch on, or data-on: a forge signed in somewhere), and an outline
-   (data-missing) where its tool isn't installed. A row's `.settings-row-install`, the command
-   Install runs and its buttons, opens under its name, lined up with it. A forge's hosts stand
-   at the row's end, each a `.settings-host` with its `.settings-host-dot` (data-state
-   signed-in | signed-out | refused) and Sign in as a quiet link (`.settings-host-action`).
+   (data-missing) where its tool isn't installed. A row's own action, Install or Sign in, is a
+   quiet link (`.settings-row-action`, muted while aria-disabled). A row's
+   `.settings-row-install`, the command Install runs and its buttons, opens under its name,
+   lined up with it. A forge's hosts stand at the row's end, each a `.settings-host` with its
+   `.settings-host-dot` (data-state signed-in | signed-out | refused).
    `.settings-sample`: a few lines of terminal text above Terminal's cards, drawn in the font,
    size and ligatures the terminals use, on the workspace's deepest ground: a
    `.settings-sample-caption` naming them, then the lines, coloured as a prompt, a keyword and
@@ -316,12 +317,18 @@
 .settings-host-dot[data-state="refused"] {
   background-color: var(--color-warning-fg);
 }
-/* Sign in, a quiet link in the host's line rather than a button that outgrows the row. */
-.button.link.settings-host-action {
+/* A row's own action, Install or Sign in: a quiet link rather than a button that outgrows
+   the row. While it can't be taken (an installer running), muted and bare. */
+.button.link.settings-row-action {
   --_fg: var(--addon-action-fg, var(--color-ink));
   min-height: 0;
   padding: 0;
   text-decoration: underline;
+}
+.button.link.settings-row-action[aria-disabled="true"]:is(*, :hover) {
+  --_fg: var(--color-muted);
+  cursor: default;
+  text-decoration: none;
 }
 
 /* The sample takes the terminal's own colours, so it reads as one. */

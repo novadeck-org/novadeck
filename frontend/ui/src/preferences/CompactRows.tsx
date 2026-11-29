@@ -35,7 +35,7 @@ export const installedFirst = <T extends { readonly available: boolean }>(
   ...items.filter(({ available }) => !available),
 ]
 
-// A tool that isn't here: "Not installed" and Install. Install opens the row to the command its
+// A tool that isn't here: "Not installed" and Install, a quiet link. Install opens the row to the command its
 // installer runs, whole so nothing it will do is hidden, and runs it in a terminal of the
 // workspace only once asked to: Run in terminal. Screen readers hear the command with the button
 // from the start. `id` names the row (`agent-claude`, `forge-github`): its label takes it, its
@@ -104,7 +104,7 @@ export const InstallRow = ({
           <button
             ref={install}
             type="button"
-            className="button min-h-8 shrink-0 px-3 text-control"
+            className="button link settings-row-action shrink-0 text-control"
             aria-label={running ? `Installing ${label}` : `Install ${label}`}
             aria-describedby={noteId}
             {...marked}
