@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import type { SQLTagStore } from "node:sqlite"
 
 import {
@@ -17,6 +18,12 @@ import {
   type VoiceCheck,
   type VoiceSettings,
 } from "@novadeck/protocol"
+import { z } from "zod"
+
+// Where the runner's own id is kept (`Settings.runnerId`), and the shape it has: the handshake's
+// (`@novadeck/wire`), so a kept id the handshake would refuse to answer with is minted again.
+const runnerIdKey = "identity.id"
+const uuid = z.uuid()
 
 /** Settings to change; those left out, or undefined, stay as they are. */
 export type VoiceSettingsChange = {
@@ -137,6 +144,19 @@ export class Settings {
     } catch {
       return null
     }
+  }
+
+  /**
+   * The runner's own id: minted the first time it is asked for and kept in the workspace, so it
+   * stays the same across restarts and updates, and goes with the database where it is moved.
+   * One kept that isn't a UUID the handshake takes is replaced, rather than refusing every client.
+   */
+  runnerId(): string {
+    const saved = this.setting(runnerIdKey)
+    if (saved !== undefined && uuid.safeParse(saved).success) return saved
+    const id = randomUUID()
+    this.saveSetting(runnerIdKey, id)
+    return id
   }
 
   messagingPaused(): boolean {

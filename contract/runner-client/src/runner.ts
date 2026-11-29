@@ -71,7 +71,7 @@ import {
   type WorkPreview,
   type WorkspaceSession,
 } from "@novadeck/protocol"
-import { WireError } from "@novadeck/wire"
+import { WireError, type ServerIdentity } from "@novadeck/wire"
 import {
   connect,
   serves,
@@ -150,6 +150,13 @@ export type Runner = {
    * value rejects with `UNSUPPORTED` without asking the runner.
    */
   supports(path: ProcedurePath, input?: { readonly at: string; readonly value: string }): boolean
+  /**
+   * Who the runner is: the id it keeps across restarts and updates, which tells one runner from
+   * another where an epoch only tells its lifetimes apart, and the name a person knows it by (its
+   * machine's, unless set). Undefined from a runner before revision 30. While reconnecting, it
+   * answers for the runner last reached.
+   */
+  readonly identity: ServerIdentity | undefined
   /**
    * Yields the current status, then the latest one after each change, until the runner
    * closes. Quick successive changes may be coalesced. `break` stops it at any time.
@@ -992,9 +999,12 @@ export const connectRunner = async (
     fatal: (code) => code === "WORKSPACE_TOO_NEW",
   })
   let revision = connection.session().revision
+  let identity = connection.session().server
   const current = (): number => {
     try {
-      revision = connection.session().revision
+      const session = connection.session()
+      revision = session.revision
+      identity = session.server
     } catch {
       // Reconnecting or closed: the runner last reached stands.
     }
@@ -1067,6 +1077,10 @@ export const connectRunner = async (
       return connection.status.value
     },
     watch: () => connection.status.watch(),
+    get identity() {
+      current()
+      return identity
+    },
     supports: (path, input) =>
       serves(contract, path.split("."), current()) &&
       (input === undefined ||

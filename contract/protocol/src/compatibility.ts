@@ -77,7 +77,10 @@ export const compatibility: Compatibility = {
   // page's files; a runner before it refuses them (NOT_FOUND), so a UI shows their alt text.
   // 29: `projects.sync` adds the branch a repository's checkout is on (`checkout`), which the Files
   // tree shows on the repository's row. Optional, so a UI reads a runner before it without it.
-  revision: 29,
+  // 30: the handshake names the runner (`server`: the `id` it keeps across restarts and updates,
+  // and its `name`), so a client tells one runner from another where an epoch only tells its
+  // lifetimes apart. Optional, so a UI reads a runner before it without one.
+  revision: 30,
   oldestClient: 11,
   oldestRunner: 12,
 }

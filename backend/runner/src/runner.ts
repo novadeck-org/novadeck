@@ -25,6 +25,7 @@ import { repositoriesOf } from "./forges/repositories.js"
 import { Forges } from "./forges/service.js"
 import { Nova } from "./harnesses/nova.js"
 import { createHarnesses, type HarnessesOptions } from "./harnesses/service.js"
+import { runnerIdentity } from "./identity.js"
 import { logs } from "./log.js"
 import { Murmur } from "./murmur/service.js"
 import { findProgram } from "./programs.js"
@@ -65,6 +66,11 @@ const workingWatcher = "runner:working"
 export type RunnerOptions = {
   /** SQLite file for project and session metadata; in memory when omitted. */
   database?: string
+  /**
+   * The name the runner's handshake gives clients, as `NOVADECK_RUNNER_NAME` sets it; its
+   * machine's (the host name) when omitted. Made one line of at most 64 characters.
+   */
+  name?: string
   /**
    * The 32-byte key saved transcripts are encrypted with, or null where none can be kept
    * safe, as the desktop app's main process unwraps it from the system's keychain and a
@@ -864,6 +870,7 @@ const startRunner = (options: RunnerOptions): Runner => {
   const sessions = createSessions({
     revision: compatibility.revision,
     oldestClient: compatibility.oldestClient,
+    server: runnerIdentity(store.settings.runnerId(), options.name),
     router: createRouter({
       store,
       terminals,

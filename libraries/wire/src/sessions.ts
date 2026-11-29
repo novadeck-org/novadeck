@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 import { implement, isLazy, ORPCError, os, type AnyRouter } from "@orpc/server"
 
 import { wireErrors } from "./errors.js"
-import { wireContract } from "./handshake.js"
+import { wireContract, type ServerIdentity } from "./handshake.js"
 import { until } from "./until.js"
 
 /** A device that proved itself with its own credential, by its id and the name it was given. */
@@ -69,6 +69,11 @@ export type SessionsOptions = {
   readonly oldestClient: number
   /** Names this server's lifetime; a fresh id by default. */
   readonly epoch?: string
+  /**
+   * Who this server is, which its handshake tells each client: an id it keeps across its
+   * lifetimes, unlike the epoch, and a name of one line, 1 to 64 characters. None by default.
+   */
+  readonly server?: ServerIdentity
   /**
    * Called in the handshake once a session proves itself, before it's admitted: throw to
    * refuse it, with an `ORPCError` whose code tells the client why.
@@ -143,7 +148,7 @@ const leave = (items: AsyncIterator<unknown>): void => {
 export const createSessions = (
   options: SessionsOptions & { readonly router: AnyRouter },
 ): Sessions => {
-  const { revision, oldestClient, admit, error: mapError = (error) => error } = options
+  const { revision, oldestClient, admit, server, error: mapError = (error) => error } = options
   const failed = (path: readonly string[], error: unknown): void => {
     try {
       options.failed?.(path, error)
@@ -309,6 +314,7 @@ export const createSessions = (
           epoch,
           protocolVersion: revision,
           ...(session.device !== undefined && { device: session.device }),
+          ...(server !== undefined && { server }),
         }
       }),
     },

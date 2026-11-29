@@ -30,6 +30,8 @@ type Server = {
   answer?: () => void
   // The revision it answers with.
   protocolVersion: number
+  // Who it says it is, if it says.
+  server?: { id: string; name: string }
   seen: { clientId?: string | undefined; token?: string | undefined; protocolVersion: number }[]
   ports: MessagePortLike[]
   // How many of its ports have closed.
@@ -52,7 +54,11 @@ const serve = (): Server & { transport: ConnectOptions<typeof contract>["transpo
     wire: {
       handshake: api.wire.handshake.handler(({ input }) => {
         server.seen.push(input)
-        const answer = { epoch: server.epoch, protocolVersion: server.protocolVersion }
+        const answer = {
+          epoch: server.epoch,
+          protocolVersion: server.protocolVersion,
+          ...(server.server !== undefined && { server: server.server }),
+        }
         if (server.silent)
           return new Promise<typeof answer>((resolve) => {
             server.answer = () => resolve(answer)
@@ -282,6 +288,24 @@ describe("connect", () => {
       // eslint-disable-next-line no-await-in-loop -- One server after another.
       expect(await wire.session().client.echo("ping")).toBe("ping")
     }
+  })
+
+  it("knows who the server is, as each handshake says, and nothing where it doesn't say", async () => {
+    const server = serve()
+    server.server = { id: "6f1c2b9e-3d4a-4b5c-8d6e-7f8091a2b3c4", name: "workbox" }
+    const wire = await open(server)
+    expect(wire.session().server).toEqual(server.server)
+    // Another server in its place, as a port reused, is told apart where an epoch alone can't.
+    server.server = { id: "0b7d4e1a-9c2f-4e3b-a5d6-c7e8f9012345", name: "laptop" }
+    drop(server)
+    await until(wire, "reconnecting")
+    await until(wire, "connected")
+    expect(wire.session().server).toEqual(server.server)
+    delete server.server
+    drop(server)
+    await until(wire, "reconnecting")
+    await until(wire, "connected")
+    expect(wire.session()).not.toHaveProperty("server")
   })
 
   it("refuses at once a call the server is too old to have, without asking it", async () => {

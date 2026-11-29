@@ -226,6 +226,20 @@ describe("runner client over WebSocket", () => {
     await expect(runner.terminals.list({ sessionId })).resolves.toEqual([])
   })
 
+  it("tells each client who the runner is: one id it keeps, and the name it was given", async ({
+    resources,
+  }) => {
+    const app = await deployed(resources, { name: "vps" })
+    const first = await app.connect()
+    const second = await app.connect()
+    expect(first.identity).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), name: "vps" })
+    expect(second.identity).toEqual(first.identity)
+    // Another runner, of another workspace, is another id.
+    const other = await (await deployed(resources)).connect()
+    expect(other.identity?.id).not.toBe(first.identity?.id)
+    expect(other.identity?.name).toEqual(expect.any(String))
+  })
+
   it("rejects a wrong token and unknown terminals with typed errors", async ({ resources }) => {
     const app = await deployed(resources)
     await expect(connectRunner(websocket(app.url, { token: "wrong" }))).rejects.toMatchObject({

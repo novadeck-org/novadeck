@@ -1,5 +1,5 @@
 {
-  "revision": 29,
+  "revision": 30,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -125,6 +125,15 @@
             "type": "object",
             "properties": {
               "id": {"type":"string","minLength":1,"maxLength":64},
+              "name": {"type":"string","minLength":1,"maxLength":64}
+            },
+            "required": ["id","name"],
+            "additionalProperties": false
+          },
+          "server": {
+            "type": "object",
+            "properties": {
+              "id": {"type":"string","format":"uuid"},
               "name": {"type":"string","minLength":1,"maxLength":64}
             },
             "required": ["id","name"],

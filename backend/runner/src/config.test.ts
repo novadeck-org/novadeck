@@ -94,6 +94,12 @@ describe("server configuration", () => {
     expect(readConfig({})).not.toHaveProperty("relay")
   })
 
+  it("names the runner as NOVADECK_RUNNER_NAME says, or leaves it to the machine's name", () => {
+    expect(readConfig({ NOVADECK_RUNNER_NAME: " vps " }).name).toBe("vps")
+    expect(readConfig({ NOVADECK_RUNNER_NAME: " " })).not.toHaveProperty("name")
+    expect(readConfig({})).not.toHaveProperty("name")
+  })
+
   it("rejects empty, short, and oversized credentials", () => {
     for (const token of ["", " ", "short", "x".repeat(513)]) {
       expect(() => readConfig({ NOVADECK_TOKEN: token })).toThrow("NOVADECK_TOKEN")

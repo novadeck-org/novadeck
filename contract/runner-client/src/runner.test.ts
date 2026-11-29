@@ -572,3 +572,30 @@ describe("supports", () => {
     expect(runner.supports("projects.list")).toBe(true)
   })
 })
+
+describe("identity", () => {
+  it("is who the runner last reached said it is, and undefined from one that doesn't say", async () => {
+    const vps = { id: "6f1c2b9e-3d4a-4b5c-8d6e-7f8091a2b3c4", name: "vps" }
+    const laptop = { id: "0b7d4e1a-9c2f-4e3b-a5d6-c7e8f9012345", name: "laptop" }
+    let server: typeof vps | undefined = vps
+    const { runner, drop } = await fakeRunner({}, { server: () => server })
+    expect(runner.identity).toEqual(vps)
+    // Cuts the link, then waits for the client to be connected again, past the drop.
+    const reconnected = async () => {
+      drop()
+      let dropped = false
+      for await (const status of runner.watch()) {
+        if (status.state === "reconnecting") dropped = true
+        else if (dropped && status.state === "connected") break
+      }
+    }
+    // Another runner in its place, as one on a port another took over.
+    server = laptop
+    await reconnected()
+    expect(runner.identity).toEqual(laptop)
+    // One from before revision 30.
+    server = undefined
+    await reconnected()
+    expect(runner.identity).toBeUndefined()
+  })
+})
