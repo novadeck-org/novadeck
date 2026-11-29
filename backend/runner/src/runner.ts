@@ -580,7 +580,7 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
     // Nova, which the tour's agents run, once in place; refused while switched off.
     ...(nova && { nova: () => nova.ready() }),
     // A new tour's ticket of Nova's model service for each run, which the runner's Novas then
-    // share: the runner never learns that a kept one is spent.
+    // share, whatever is kept: a run starts on a full ticket.
     service: () => novaTickets.service({ tour: true }),
     // Every project, those being removed too, whose removal the tour waits for.
     projects: {
