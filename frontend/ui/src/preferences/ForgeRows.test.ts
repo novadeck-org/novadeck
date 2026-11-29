@@ -1,6 +1,6 @@
 import type { ForgeName } from "@novadeck/core/forges"
 import { render, type Rendered } from "@novadeck/test-kit/render"
-import { createElement, type ComponentProps } from "react"
+import { act, createElement, type ComponentProps } from "react"
 import { afterEach, vi } from "vitest"
 
 import { describe, expect, it } from "../test"
@@ -27,11 +27,28 @@ const show = (props: Partial<ComponentProps<typeof ForgeRows>> & { forges: Forge
 }
 
 describe("the forge rows", () => {
-  it("has a row per forge, noting what it reads with, and no switch", () => {
+  it("has a compact row per forge, with no switch and no note while it works", () => {
     const { page, q } = show({ forges: [forge("github")] })
-    expect(q("#forge-github-note")?.textContent).toBe("Uses your signed-in gh")
+    expect(q("#forge-github-note")).toBeNull()
     expect(q('[role="switch"]')).toBeNull()
     expect(page.container.textContent).toContain("GitHub")
+  })
+
+  it("marks a forge on once it is signed in somewhere, and lists the installed ones first", () => {
+    const { page } = show({
+      forges: [
+        forge("github", { available: false }),
+        forge("gitlab", { hosts: [{ host: "gitlab.com", state: "signed-in" }] }),
+        forge("azure", { hosts: [{ host: "dev.azure.com", state: "signed-out" }] }),
+      ],
+    })
+    const rows = [...page.container.querySelectorAll('ul[aria-label="Forges"] > li')]
+    expect(rows.map((row) => row.querySelector(".settings-label")?.textContent)).toEqual([
+      "GitLab",
+      "Azure DevOps",
+      "GitHub",
+    ])
+    expect(rows.map((row) => row.hasAttribute("data-on"))).toEqual([true, false, false])
   })
 
   it("lists a forge's hosts, with Sign in only for a signed-out one", () => {
@@ -61,8 +78,12 @@ describe("the forge rows", () => {
     expect(hosts.map((host) => host.textContent)).toEqual([
       "github.com·Signed in",
       "ghe.acme.dev·Signed outSign in",
-      "old.acme.dev·Token refusedgh auth refresh --hostname old.acme.dev",
+      "old.acme.dev·Token refused",
     ])
+    // The refused host's fix, whole under the row.
+    expect(page.container.querySelector(".settings-row-install code")?.textContent).toBe(
+      "gh auth refresh --hostname old.acme.dev",
+    )
     const buttons = page.container.querySelectorAll<HTMLButtonElement>("[data-forge-sign-in]")
     expect(buttons).toHaveLength(1)
     expect(q("[data-forge-sign-in]")?.getAttribute("aria-label")).toBe(
@@ -113,7 +134,10 @@ describe("the forge rows", () => {
     const { q, page } = show({ forges: [missing], onInstall })
     expect(q('[role="switch"]')).toBeNull()
     expect(q("#forge-azure-note")?.textContent).toContain("brew install azure-cli")
-    q<HTMLButtonElement>("[data-forge-install]")!.click()
+    act(() => q<HTMLButtonElement>("[data-forge-install]")!.click())
+    expect(onInstall).not.toHaveBeenCalled()
+    expect(q(".settings-row-install code")?.textContent).toBe("brew install azure-cli")
+    act(() => q<HTMLButtonElement>(".settings-row-install [data-forge-install]")!.click())
     expect(onInstall).toHaveBeenCalledWith("azure", "brew install azure-cli")
     page.unmount()
     mounted.pop()

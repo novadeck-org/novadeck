@@ -49,7 +49,7 @@ export const matchRows = <Target>(
 // Text inside a row that isn't its name: what describes it, a state, a command, a control's
 // value, a key.
 const notName =
-  ".settings-description, .settings-note, .settings-installer, .settings-command, button, kbd, select, [data-part=trigger], [role=status], [role=alert]"
+  ".settings-description, .settings-note, .settings-command, button, kbd, select, [data-part=trigger], [role=status], [role=alert]"
 
 // A row's name: its first words outside what describes it or acts on it.
 const nameOf = (row: HTMLElement): string => {
@@ -81,7 +81,9 @@ export const rowsOf = (
           row.closest("section")?.querySelector(":scope > header h3")?.textContent?.trim() ?? ""
         const label = nameOf(row) || section
         if (!label) return []
-        const description = [...row.querySelectorAll(".settings-description, .settings-note")]
+        const description = [
+          ...row.querySelectorAll(".settings-description, .settings-note, .settings-command"),
+        ]
           .map((part) => part.textContent ?? "")
           .join(" ")
         return [{ label, description, page, section, target: { page: id, row } }]

@@ -16,18 +16,18 @@
    after the first under a hairline. `.settings-fieldset`: a fieldset that draws no box.
    `.settings-command`: a command to run or a path to read, in the mono face, selected
    whole by one click, breaking at spaces only.
-   `.settings-installer`: the command a forge's installer runs, in small mono, shown
-   under its name in Preferences.
    `.settings-range`: a slider in the strong fill, muted when disabled.
    `.choice-card`: a choice drawn as a card that is checked or not, muted at rest, with
    an optional `.choice-card-tile` holding its icon, which takes the brand tile once
    checked. `.choice-card.solid`: a choice at full strength at rest that fills under the
    pointer and when checked, as the welcome's are; disabled, it is muted.
-   `.settings-agents`: the agents, a `.settings-card` of compact rows, each led by a small
-   `.settings-agent-tile` (an agent's mark on the choice-card tile) that takes the brand tile
-   while its switch is on, and an outline (data-missing) where the agent isn't installed. An
-   agent's `.settings-agent-install`, the command Install runs and its buttons, opens under its
-   name, lined up with it.
+   `.settings-compact`: the agents or the forges, a `.settings-card` of compact rows, each led
+   by a small `.settings-row-tile` (a mark on the choice-card tile) that takes the brand tile
+   while the row is on (its switch on, or data-on: a forge signed in somewhere), and an outline
+   (data-missing) where its tool isn't installed. A row's `.settings-row-install`, the command
+   Install runs and its buttons, opens under its name, lined up with it. A forge's hosts stand
+   at the row's end, each a `.settings-host` with its `.settings-host-dot` (data-state
+   signed-in | signed-out | refused) and Sign in as a quiet link (`.settings-host-action`).
    `.settings-sample`: a few lines of terminal text above Terminal's cards, drawn in the font,
    size and ligatures the terminals use, on the workspace's deepest ground: a
    `.settings-sample-caption` naming them, then the lines, coloured as a prompt, a keyword and
@@ -39,7 +39,7 @@
    card's control wraps under its words. A
    `.settings-label` (a setting's name) is set medium everywhere. In a `.settings-card` led by
    a row with a tile, that tile does the same, and the rows under it line up with its words
-   (not in `.settings-agents`, whose rows each have a tile). `.settings-section-title`: a section's title,
+   (not in `.settings-compact`, whose rows each have a tile). `.settings-section-title`: a section's title,
    as the welcome titles its own.
 
    Hooks: data-found on a `.settings-row`, a moment after search jumps to it: it tints and
@@ -152,15 +152,6 @@
   user-select: all;
 }
 
-/* The command an agent's installer runs, shown whole under its name and cut to its row:
-   its unbroken run takes the width it is given, never widening what holds it. */
-.settings-installer {
-  contain: inline-size;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1rem;
-}
-
 .card.settings-card {
   --_shadow: var(--settings-card-shadow, var(--card-shadow, var(--shadow-control)));
   list-style: none;
@@ -247,8 +238,8 @@
 .settings-stack
   > .settings-row:has([role="switch"][aria-checked="true"])
   .choice-card-tile:not([data-missing]),
-.settings-agents
-  > .settings-row:has([role="switch"][aria-checked="true"])
+.settings-compact
+  > .settings-row:is(:has([role="switch"][aria-checked="true"]), [data-on])
   .choice-card-tile:not([data-missing]),
 .settings-card
   > .settings-row:first-child:has([role="switch"][aria-checked="true"])
@@ -280,14 +271,38 @@
   text-decoration: underline;
 }
 
-.settings-agent-tile {
+.settings-row-tile {
   border-radius: var(--radius-control);
 }
-.settings-agent-tile[data-missing] {
+.settings-row-tile[data-missing] {
   border-style: dashed;
   border-color: var(--color-line-strong);
   background: transparent;
   color: var(--color-muted);
+}
+
+/* A forge's host: its state as a dot before its words, filled while signed in, hollow while
+   signed out, in the warning tone once its token is refused. */
+.settings-host-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background-color: var(--color-success-fg);
+}
+.settings-host-dot[data-state="signed-out"] {
+  border: var(--border-width) solid var(--color-line-strong);
+  background-color: transparent;
+}
+.settings-host-dot[data-state="refused"] {
+  background-color: var(--color-warning-fg);
+}
+/* Sign in, a quiet link in the host's line rather than a button that outgrows the row. */
+.button.link.settings-host-action {
+  --_fg: var(--addon-action-fg, var(--color-ink));
+  min-height: 0;
+  padding: 0;
+  text-decoration: underline;
 }
 
 /* The sample takes the terminal's own colours, so it reads as one. */
@@ -347,14 +362,14 @@
 }
 /* A card led by a setting with a tile holds what belongs to that setting under it, lined up
    with its words. */
-.settings-card:not(.settings-agents)
+.settings-card:not(.settings-compact)
   > .settings-row:first-child:has(.choice-card-tile)
   ~ .settings-row
   > :first-child {
   margin-left: calc(38px + var(--spacing) * 3);
 }
-/* An agent's install command opens under its name, lined up with it. */
-.settings-agent-install {
+/* A row's install command, or a refused host's, opens under its name, lined up with it. */
+.settings-row-install {
   padding-left: calc(28px + var(--spacing) * 3);
 }
 .settings-stack > .settings-row .settings-description,
@@ -372,11 +387,11 @@
   .settings-card > .settings-row {
     flex-wrap: wrap;
   }
-  .settings-card:not(.settings-agents)
+  .settings-card:not(.settings-compact)
     > .settings-row:first-child:has(.choice-card-tile)
     ~ .settings-row
     > :first-child,
-  .settings-agent-install {
+  .settings-row-install {
     margin-left: 0;
     padding-left: 0;
   }
