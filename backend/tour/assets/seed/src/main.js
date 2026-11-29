@@ -10,6 +10,10 @@ const show = (where, error) => {
   console.error(where, error)
   if (!errors.isConnected) document.body.append(errors)
   const line = `${where}: ${error?.message ?? error}`
+  // ?watch shows these in the page's title too (kit/game.js).
+  const seen = (window.watchErrors ??= [])
+  if (!seen.includes(line)) seen.push(line)
+  if (!window.game && new URLSearchParams(location.search).has("watch")) document.title = `error: ${line}`
   if (!errors.textContent.includes(line)) errors.textContent += (errors.textContent ? "\n" : "") + line
 }
 addEventListener("error", (e) => show("error", e.error ?? e.message))

@@ -16,6 +16,19 @@ the kit's default. An error in either shows in red at the bottom of the page.
 `?play` in the page's address skips the title; `?seed=3` makes a round repeatable.
 In the browser console, `game` is the running game (`game.player`, `game.bots`, `game.phase`).
 
+## Watching a round
+
+For a viewer that can only look at a page (a screenshot and the page's title, no keys, no clicks):
+
+- `?watch&seed=1`: the round starts at once, and the player is played by the same bot brain as the
+  rivals (`rules.bot(bot, game)`), so a round shows the objective the rules ask for. Nothing waits for input.
+- `&t=40`: fast-forwards 40 seconds of the round before the first frame (about 0.2 s for 100 s),
+  then it runs on live. Look at `?watch&seed=1&t=30`, `t=60`, `t=90`: the same seed is the same round
+  every time. Past the round's length (`t=200`) the end screen with the scores shows.
+- The page's title says where the round is: `play 0:42 · Juno-9 12 · You 9 · Kestrel 4`, and at
+  the end `end · Juno-9 wins · Juno-9 30 · You 20 …`. An error in `src/rules.js` or `src/arena.js`
+  comes first: `error: rules.update threw: …`.
+
 ## Rules (`src/rules.js`)
 
 ```js

@@ -37,6 +37,10 @@ const pointOf = (t) => (t && Number.isFinite(t.x) && Number.isFinite(t.z) ? t : 
 
 export const startGame = async ({ rules = {}, arena = {} } = {}) => {
   const params = new URLSearchParams(location.search)
+  // ?watch: an autopilot round for a viewer who can only look (kit/README.md, "Watching a round").
+  const watch = params.has("watch")
+  let fast = false // true while a round is being fast-forwarded: nothing is drawn or played
+  const errors = (window.watchErrors ??= [])
   const random = mulberry32(Number(params.get("seed")) || (Date.now() & 0xffffff))
   const base = looks[arena.look] ?? looks.neon
   const look = { ...base, ...(arena.accent != null && { accent: arena.accent }), ...(arena.accent2 != null && { accent2: arena.accent2 }), ...(arena.fog != null && { fog: arena.fog }) }
@@ -70,9 +74,10 @@ export const startGame = async ({ rules = {}, arena = {} } = {}) => {
     phase: "title", time: 0, timeLeft: rules.roundSeconds ?? 120, round: 0,
     actors: [], bots: [], player: null, state: {},
     warn(where, error) {
-      console.error(`${where}:`, error)
       if (warned.has(where)) return
+      console.error(`${where}:`, error)
       warned.add(where)
+      errors.push(`${where} threw: ${error?.message ?? error}`)
       hud.feed([`⚠ ${where} threw: ${error?.message ?? error}`])
     },
   }
@@ -275,6 +280,8 @@ export const startGame = async ({ rules = {}, arena = {} } = {}) => {
 
   // In the title's attract mode the player's runner plays itself.
   game.player.persona = persona(0, random)
+  // Watching, the player is a steady all-round bot of its own, so a round shows the objective played.
+  if (watch) Object.assign(game.player.persona, { skill: 0.6, aggro: 0.5, greed: 4, nerve: 0.5 })
   const autopilot = createBrain(game.player, game)
 
   game.score = (a, n = 1, why) => {
@@ -386,8 +393,9 @@ export const startGame = async ({ rules = {}, arena = {} } = {}) => {
     game.sound(won ? "win" : "lose")
     audio.intensity = 0
     const said = call("endText", game, best, won) ?? {}
-    await new Promise((r) => setTimeout(r, 900))
-    const done = ui.end({ won, title: said.title ?? (won ? "You win" : best ? `${best.name} wins` : "Game over"), subtitle: said.subtitle ?? `Round ${game.round}` })
+    game.result = { title: said.title ?? (won ? "You win" : best ? `${best.name} wins` : "Game over"), subtitle: said.subtitle ?? `Round ${game.round}` }
+    if (!fast) await new Promise((r) => setTimeout(r, 900))
+    const done = ui.end({ won, ...game.result })
     const screen = ui.root.querySelector(".kit-end")
     screen?.querySelector(".kit-btn")?.before(hud.results(ranked(), words))
     // Space or R plays again too (Enter does already).
@@ -404,6 +412,7 @@ export const startGame = async ({ rules = {}, arena = {} } = {}) => {
   addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") mouseSeen = true })
   const playerInput = () => {
     const live = game.phase === "play"
+    if (watch && live) return autopilot.think(STEP)
     if (!live) {
       pendingDash = pendingUse = false // a click on Play isn't a shot
       return game.phase === "title" ? autopilot.think(STEP) : { mx: 0, mz: 0 }
@@ -586,6 +595,31 @@ export const startGame = async ({ rules = {}, arena = {} } = {}) => {
     draw(acc / STEP, dt, time)
   })
 
+  // ---- ?watch: the round on autopilot, its state in the page's title
+  const clockText = (s) => { const n = Math.ceil(s - 1e-6); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}` }
+  const updateTitle = () => {
+    const board = [...ranked()].sort((x, y) => y.score - x.score).slice(0, 5).map((a) => `${a.name} ${Math.round(a.score)}`)
+    const head = game.phase === "end" ? ["end", game.result?.title ?? ""] : [`${game.phase} ${clockText(game.timeLeft)}`]
+    const problems = errors.slice(0, 3).map((e) => `error: ${String(e).slice(0, 120)}`)
+    document.title = [...problems, ...head, ...board].filter(Boolean).join(" · ")
+  }
+  // Runs steps back to back, with no drawing and none of the effects that only matter for
+  // the picture (particles, sounds, floating numbers, shakes, the feed); the rules and the
+  // sim run as they do live, so a seed gives the same round either way.
+  const fastForward = (seconds) => {
+    const saved = []
+    const quiet = (o, names) => { for (const n of names) if (typeof o?.[n] === "function") { saved.push([o, n, o[n]]); o[n] = () => {} } }
+    quiet(fx, ["burst"]); quiet(juice, ["shake", "hitstop", "slowmo", "punch", "float", "flash"])
+    quiet(audio, ["play", "music"]); quiet(hud, ["feed", "big"]); quiet(ui, ["toast", "banner"]); quiet(stage.post, ["flash", "pulse"])
+    fast = true
+    try {
+      for (let i = 0, n = Math.round(seconds / STEP); i < n && game.phase !== "end"; i++) { step(STEP); steps++ }
+    } finally {
+      fast = false
+      for (const [o, n, f] of saved) o[n] = f
+    }
+  }
+
   call("init", game)
   resetRound()
   // Attract mode: the round plays itself behind the title.
@@ -593,7 +627,20 @@ export const startGame = async ({ rules = {}, arena = {} } = {}) => {
   for (const a of game.actors) a.frozen = false
   draw(1, 0, 0)
 
-  if (params.has("play")) startRound()
+  if (watch) {
+    startRound()
+    countdown = 0 // no countdown: the first step is GO
+    fastForward(Math.max(Number(params.get("t")) || 0, STEP))
+    // The camera and the runners start where they are, not where they were.
+    const lag = stage.cam.lag
+    stage.cam.lag = 0.01
+    let settle = 0
+    stage.onFrame(() => { if (++settle === 4) stage.cam.lag = lag })
+    draw(1, 0.3, 0)
+    standingsDirty = true
+    updateTitle()
+    setInterval(updateTitle, 200)
+  } else if (params.has("play")) startRound()
   else {
     await ui.title({ name: rules.name ?? "Arena", tagline: rules.tagline ?? "", controls: rules.controls ?? ["WASD move", "Space dash", "E use"] })
     startRound()
