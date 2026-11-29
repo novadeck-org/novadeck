@@ -740,7 +740,7 @@ describe("the doorbell on an idle terminal its state keeps from ringing", () => 
     doorbell.close()
   })
 
-  it("rings after a key that changed nothing on the screen, once a calm window has passed since it", async () => {
+  it("rings after a key that changed nothing on the screen once its grace (3 s) is over, not before", async () => {
     const { host, written, emptied, emptiedAt, key } = terminal({
       ringable: false,
       stalled: "empty",
@@ -748,15 +748,20 @@ describe("the doorbell on an idle terminal its state keeps from ringing", () => 
     const doorbell = new Doorbell(host, host.queue, recheck)
     doorbell.changed("t")
     // The first look has begun the screen's calm; the key comes within it and draws nothing,
-    // so the calm still dates from before the key when the screen next reads empty.
+    // as a click on a TUI that tracks the mouse, so the calm dates from before the key.
     await sleep(10)
     const keyAt = Date.now()
     key()
-    await vi.waitFor(() => expect(enters(written)).toBe(1), { timeout: 2_000 })
-    // Counted only from a read a calm window (30 ms) after the key: an earlier one may not
-    // have drawn its text yet.
+    // Calm and empty, read again and again, but within the key's grace: it may yet show, as
+    // Claude Code's image paste does late, so nothing is rung.
+    await sleep(1_500)
+    expect(emptied.length).toBeGreaterThan(1)
+    expect(emptied.every((readAt) => readAt <= keyAt)).toBe(true)
+    expect(written).toEqual([])
+    await vi.waitFor(() => expect(enters(written)).toBe(1), { timeout: 5_000 })
+    // Counted only from a read the grace after the key.
     expect(emptied.at(-1)).toBeGreaterThan(keyAt)
-    expect(emptiedAt.at(-1)! - keyAt).toBeGreaterThanOrEqual(30)
+    expect(emptiedAt.at(-1)! - keyAt).toBeGreaterThanOrEqual(3_000)
     doorbell.close()
   })
 
@@ -841,15 +846,26 @@ describe("the doorbell on the line a failed ring left in the box", () => {
 describe("the doorbell's care with a terminal it looks at", () => {
   const recheck = { ...fast, recheckMs: 20, recheckMaxMs: 40 }
 
-  it("counts the calm from when it began, so a key typed meanwhile is not forgotten", async () => {
+  it("rests a read on when the calm began, while that is within a key's grace", async () => {
     const { host, emptied, emptiedAt, stop } = terminal({ ringable: false, stalled: "empty" })
-    const doorbell = new Doorbell(host, host.queue, { ...recheck, calmMs: 60 })
+    // Its first look finds the screen not yet calm and waits 200 ms, so the read that finds
+    // it calm comes well after the calm began, and well within the key's grace.
+    const doorbell = new Doorbell(host, host.queue, {
+      ...recheck,
+      calmMs: 60,
+      recheckMs: 200,
+      recheckMaxMs: 400,
+      keyGraceMs: 1_000,
+    })
     const began = Date.now()
     doorbell.changed("t")
     await vi.waitFor(() => expect(emptied).toHaveLength(1))
-    // The read it rests on began at or before the calm's start, a calm long before the look.
-    expect(emptiedAt[0]! - emptied[0]!).toBeGreaterThanOrEqual(50)
+    expect(emptiedAt[0]! - began).toBeGreaterThanOrEqual(150)
+    // Every key before the calm began is in the read, and none after: not a calm window back
+    // from the read (a key since then may not show yet), nor the grace back (one before the
+    // calm began, which drew what it would, is in it).
     expect(emptied[0]!).toBeGreaterThanOrEqual(began - 5)
+    expect(emptied[0]!).toBeLessThanOrEqual(began + 50)
     stop()
     doorbell.close()
   })
