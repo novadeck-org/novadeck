@@ -185,7 +185,9 @@ Build round (when [[lead]] says build):
    title "[[role]]", then work only in its folder, by absolute path, on [[part]] Build on the kit;
    never rewrite it or another part's file.
 6. \`send\` [[other]] one line: what you export to it or need from it, by name. Keep to what you agree.
-7. Get it playable fast, by 4 minutes from then. Check each file with \`node --check\`. Install
+7. Get it playable fast, by 4 minutes from then. Check each file with \`node --check\`, and run
+   \`node kit/sim.mjs\` in your worktree until it prints "plays as a contest" (${kitGuide} says how
+   to fix one that doesn't: score in small steps, score contested places). Install
    nothing, run no git, start no server.${
      url
        ? ` After a change you can see, \`look\` with page {"url": "${url}"}
