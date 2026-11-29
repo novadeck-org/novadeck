@@ -67,6 +67,34 @@ export const requestTicket = async (
   }
 }
 
+/**
+ * Whether the service says the ticket is spent (`GET <endpoint>/allowance`): `true` once it has
+ * expired or can't pay for a call to the heaviest model, or the service no longer knows it (401);
+ * `false` while it's good; `undefined` where the service said nothing usable (an older one
+ * without the route, a failure, no answer in time), and the ticket is kept as before. Never throws.
+ */
+export const ticketSpent = async (
+  endpoint: string,
+  ticket: string,
+  request: typeof fetch = fetch,
+): Promise<boolean | undefined> => {
+  let response: Response
+  try {
+    response = await request(`${endpoint}/allowance`, {
+      headers: { authorization: `Bearer ${ticket}` },
+      signal: AbortSignal.timeout(3_000),
+    })
+  } catch {
+    return undefined
+  }
+  if (response.status === 401) return true
+  if (!response.ok) return undefined
+  const body: unknown = await response.json().catch(() => undefined)
+  const spent =
+    typeof body === "object" && body !== null ? (body as Record<string, unknown>).spent : undefined
+  return typeof spent === "boolean" ? spent : undefined
+}
+
 /** The variables a terminal of Nova's is given the service in, for `ticket`. */
 export const serviceEnv = (endpoint: string, ticket: string): Readonly<Record<string, string>> => ({
   [novaService.baseUrl]: endpoint,
@@ -93,8 +121,9 @@ export const unreachable = "Novadeck's model service didn't answer. Check your c
  * The ticket a runner's Novas share, the tour's too: asked for at the first one, and kept for
  * those after it until it is near its end, so starting Nova again spends none of the day's
  * tickets. Asks made at once share one request. A refusal isn't kept: the next start asks again.
- * The runner never learns that a ticket's calls are spent (the model's 402 reaches only the
- * agent), so a tour run asks for a new one of its own (`tour`), which every Nova then shares.
+ * The model's 402 reaches only the agent, so before a kept ticket goes to a new Nova the service
+ * is asked whether it is spent (`ticketSpent`); a spent one is dropped and a new one asked for.
+ * A tour run asks for a new one of its own (`tour`) whatever is kept, which every Nova then shares.
  */
 export class NovaTickets {
   private kept:
@@ -120,12 +149,19 @@ export class NovaTickets {
    * which it would share anyway, rather than spend another of the day's; a tour's never shares a
    * Nova's.
    */
-  service(options: { readonly tour?: boolean } = {}): Promise<NovaService> {
+  async service(options: { readonly tour?: boolean } = {}): Promise<NovaService> {
     const now = (this.options.now ?? Date.now)()
     const endpoint = this.options.endpoint ?? serviceEndpoint()
     const kind: TicketKind = options.tour ? "tour" : "nova"
-    if (kind === "nova" && this.kept && this.kept.until > now)
-      return Promise.resolve({ ok: true, env: serviceEnv(endpoint, this.kept.ticket) })
+    const kept = this.kept
+    if (kind === "nova" && kept && kept.until > now) {
+      if ((await ticketSpent(endpoint, kept.ticket, this.options.request)) !== true)
+        return { ok: true, env: serviceEnv(endpoint, kept.ticket) }
+      // Spent: dropped, unless a newer one (a tour's) took its place meanwhile, which is then
+      // checked in turn.
+      if (this.kept === kept) this.kept = undefined
+      return this.service(options)
+    }
     const asked = this.asking.get(kind) ?? (kind === "nova" ? this.asking.get("tour") : undefined)
     if (asked) return asked
     this.requests += 1
