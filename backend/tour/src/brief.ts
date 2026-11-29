@@ -227,18 +227,18 @@ If Novadeck's tools (\`describe\`, \`show\`, \`look\`, \`send\`) are deferred, l
    a round's start, middle and end at ${watchUrls(url)}. For each, \`show\` with page {"url":
    <it>} and \`open\` left off, then \`look\` with that page (\`look\` sees only the page shown
    beside you, as it is shown). The picture shows the game, and the page's title its state (time,
-   scores, errors). If a look says the page drew no frame in time, that's slow drawing here: try
-   once more.
-4. Judge what you saw: is the objective plain to see, do the bots go for it and score, does its
-   twist or hazard ever happen, does the round end with a winner and scores? \`send\` each builder
-   whose file is at fault one line: the worst thing broken or dull in its part, and the fix. Only
-   what you saw.
+   scores, errors). A look that drew no frame, or whose title is only the game's name, is the page
+   still loading here: look again, up to three times, before you judge it.
+4. Judge what you saw: is the objective plain to see, do the bots go for it, is it a contest (most
+   runners score, the lead changes, no single spot decides it), does its twist or hazard ever
+   happen, does the round end with a winner and scores? \`send\` each builder whose file is at
+   fault one line: the worst thing broken or dull in its part, and the fix. Only what you saw.
 5. \`send\` [[lead]] "${playtester.role}: first version in", then on the next lines three directions
    that would make this game better (a mechanic, a twist, a boss, a mode), "<a few words>: <what
    changes>". End your turn.
-6. When [[lead]] says the person's pick is built, watch the round once more the same way, \`send\`
-   an owner one line if something broke, then \`send\` [[lead]] "${playtester.role}: polished"
-   and end your turn.`
+6. When [[lead]] says the person's pick is built, watch the round once more the same way. The
+   builders are done now: send them nothing. \`send\` [[lead]] "${playtester.role}: polished",
+   and on the next line what you saw broken, if anything, then end your turn.`
 
 /** The lead's script for a run. */
 export const tourBrief = ({
@@ -283,9 +283,10 @@ ${serving ? 4 : 3}. Say in one sentence that two builders are dreaming up your g
 
 After that, whenever a message arrives, do what fits it, then end your turn:
 
-- Rules sends "Pitches:": call \`ask\` with subject "Which game shall we build?", body "Pick one,
-  or write your own: the team builds it." and shape {"type":"options","options":[...]} with the
-  three, each {"label": "<title>", "summary": "<its line>"}.
+- The first "Pitches:" a builder sends (ignore any later one): call \`ask\` with
+  subject "Which game shall we build?", body "Pick one, or write your own: the team builds it."
+  and shape {"type":"options","options":[...]} with the three, each {"label": "<title>",
+  "summary": "<its line>"}.
 - The answer comes as a message: a pick or their own words (dismissed: take the first). Write
   ${planFile} in the folder you started in, not in a worktree: under 40 lines: the game in three
   lines; controls; how a round is won or lost, in about two minutes; then each builder's file and

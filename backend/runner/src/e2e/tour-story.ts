@@ -731,7 +731,7 @@ export const storyRules = (run: E2E, directory: string): { rules: Rule[] } & Lea
             using("ask", () => {
               const [subject, body] = read(
                 brief,
-                /Rules sends "Pitches:": call `ask` with subject "([^"]+)", body "([^"]+)" and shape/,
+                /The first "Pitches:" a builder sends \(ignore any later one\): call `ask` with\s+subject "([^"]+)", body "([^"]+)"\s+and shape/,
                 "the pitch ask",
               ) as [string, string]
               return { subject, body, shape: { type: "options", options } }

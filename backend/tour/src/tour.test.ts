@@ -537,7 +537,7 @@ describe("the brief's facts", () => {
     const { tour, brief } = tourIn(home)
     await tour.prepare()
     const text = brief()
-    const pitched = text.indexOf('Rules sends "Pitches:"')
+    const pitched = text.indexOf('The first "Pitches:" a builder sends')
     expect(pitched).toBeGreaterThan(text.indexOf("Call `open_agent` twice"))
     expect(text.indexOf('subject "Which game shall we build?"')).toBeGreaterThan(pitched)
     expect(text.indexOf("Write\n  PLAN.md")).toBeGreaterThan(pitched)
@@ -712,7 +712,9 @@ describe("the playtester's task", () => {
     // It can't press keys: it watches the round play itself, at its start, middle and end.
     for (const at of [0, 50, 100, 200])
       expect(task).toContain(`"http://127.0.0.1:5180/?watch&seed=1&t=${at}"`)
-    expect(task).toMatch(/`send` each builder\s+whose file is at fault one line/)
+    expect(task).toMatch(/`send` each builder whose file is at\s+fault one line/)
+    // Its second look comes once the builders are done: it tells only the lead.
+    expect(task).toContain("The\n   builders are done now: send them nothing.")
     expect(task).toContain(`\`send\` [[lead]] "${playtester.role}: first version in"`)
     expect(task).toContain(`\`send\` [[lead]] "${playtester.role}: polished"`)
   })
