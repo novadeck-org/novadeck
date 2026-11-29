@@ -166,6 +166,19 @@
   --card-border-color: var(--window-border-color);
   --sidebar-create-border-color: var(--window-border-color);
   --choice-card-border-color: var(--window-border-color);
+  /* What stands above the page or is chosen (a dialog, a sheet, a toast, the dictation
+     pill, a checked or pointed-at choice card, a pane's stacked edge) takes the selected
+     window's outline, a step past the window's, not the strong line, which would draw it
+     in pencil. The strong line stays for controls and the dashed edges of empty slots,
+     which need it to read. */
+  --modal-border-color: var(--window-selected-border-color);
+  --sheet-border-color: var(--window-selected-border-color);
+  --toast-behind-border-color: var(--window-selected-border-color);
+  --toast-hover-border-color: var(--window-selected-border-color);
+  --choice-card-hover-border-color: var(--window-selected-border-color);
+  --choice-card-checked-border-color: var(--window-selected-border-color);
+  --pane-stack-hover-border-color: var(--window-selected-border-color);
+  --dictation-border-color: var(--window-selected-border-color);
 
   /* Controls: carved where something holds a value or slides along a track, raised where
      it is pressed. Fields (selects, the message box) are a little carved; the segmented
