@@ -28,8 +28,7 @@
    The agents strip above the tree is a `.files-strip` of `.files-agent` buttons, wrapping onto
    as many lines as it needs. A squad's buttons sit together in a `.files-squad` track. On a
    button, aria-pressed="true" is kept, data-kept="true" that it wears the kept tint itself (not
-   so in a squad kept whole, whose track wears it: data-kept on the `.files-squad`), and
-   data-following="true" that nothing is kept and its terminal is selected: strong text only.
+   so in a squad kept whole, whose track wears it: data-kept on the `.files-squad`).
    Compact mono text, muted, a soft background on hover; the kept tint is the strong colour at
    16%, with the strong colour as text. The track is --files-squad-bg (the text colour at 7% on
    a dark sidebar, 13% on a light one).
@@ -767,7 +766,6 @@
 .files-agent:hover {
   background-color: var(--color-soft);
 }
-.files-agent[data-following="true"],
 .files-agent[data-kept="true"],
 .files-agent[aria-pressed="true"] {
   color: var(--color-strong);

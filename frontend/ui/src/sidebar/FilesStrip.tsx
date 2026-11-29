@@ -13,7 +13,6 @@ const AgentChip = ({
   pressed,
   kept,
   tinted,
-  following,
   hint,
   onToggle,
   onLight,
@@ -25,8 +24,6 @@ const AgentChip = ({
   kept: boolean
   // Whether the chip wears the kept tint itself, rather than the squad's track having it.
   tinted: boolean
-  // Nothing is kept and the selected terminal is this agent's.
-  following: boolean
   // What a click does, said on hover: a lead's names its squad, as nothing else marks a lead.
   hint: string
   onToggle: () => void
@@ -38,7 +35,6 @@ const AgentChip = ({
     title={hint}
     aria-pressed={pressed}
     data-kept={kept && tinted}
-    data-following={following}
     onClick={onToggle}
     onPointerEnter={() => onLight(true)}
     onPointerLeave={() => onLight(false)}
@@ -54,15 +50,12 @@ const AgentChip = ({
 export const FilesStrip = ({
   slots,
   kept,
-  selected,
   onKeep,
   onLight,
   onKeyDown,
 }: {
   slots: readonly StripSlot[]
   kept: ReadonlySet<string>
-  // The selected terminal's agent while nothing is kept and it has work here.
-  selected: string | undefined
   onKeep: (next: ReadonlySet<string>) => void
   onLight: (handle: string | undefined) => void
   onKeyDown: (event: React.KeyboardEvent) => void
@@ -86,7 +79,6 @@ export const FilesStrip = ({
             pressed={kept.has(slot.handle)}
             kept={kept.has(slot.handle)}
             tinted
-            following={kept.size === 0 && selected === slot.handle}
             hint={
               kept.has(slot.handle) ? `Let @${slot.handle} go` : showHint(kept, `@${slot.handle}'s`)
             }
@@ -111,7 +103,6 @@ export const FilesStrip = ({
               pressed={index === 0 ? (whole ? true : some ? "mixed" : false) : kept.has(handle)}
               kept={kept.has(handle)}
               tinted={!whole}
-              following={kept.size === 0 && selected === handle}
               hint={
                 index === 0
                   ? whole

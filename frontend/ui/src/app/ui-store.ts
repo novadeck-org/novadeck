@@ -60,8 +60,8 @@ export type UiState = {
   // (the Files tree and the Worktrees panel open files so), by session context; a session
   // without one shows the file as it is in main. Never persisted.
   readonly filePreviews: Readonly<Record<string, FilePreviewRequest>>
-  // The agents the Files panel lights while it shows, by handle: the kept ones, else the
-  // selected terminal's: what the file preview emphasizes. Never persisted.
+  // The agents the Files panel keeps lit while it shows, by handle: what the file preview
+  // emphasizes. Never persisted.
   readonly filesLit: ReadonlySet<string>
   // A close waiting for the person to confirm it, since a program runs in the terminal.
   readonly closing: { readonly context: string; readonly id: string } | null

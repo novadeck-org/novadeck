@@ -48,11 +48,16 @@ describe("The Files panel", () => {
       await expect.element(squad.getByRole("button", { name: "@moth" })).toBeVisible()
       await expect.element(squad.getByRole("button", { name: "@crow" })).toBeVisible()
 
-      // Only @crow touched this test file, so it is dimmed while the selected agent is lit.
+      // Only @crow touched this test file, and nothing is dimmed until an agent is kept, whatever
+      // terminal is selected.
       const crowOnly = page.getByRole("treeitem", { name: /^Checkout\.test\.tsx,/ })
       const rowOf = (): Element | null => crowOnly.element().closest(".files-row")
       await expect.element(crowOnly).toBeVisible()
-      await expect.poll(() => rowOf()?.getAttribute("data-dim")).toBe("true")
+      await expectStaysTrue(
+        () => document.querySelector(".files-row[data-dim=true]") === null,
+        "no dimmed row with nobody kept",
+        { ms: 500 },
+      )
       // The squad's crow lights its file, and what neither touched is gone from the tree, which
       // comes back whole once they're let go.
       const untouched = page.getByRole("treeitem", { name: /^index\.html/ })
