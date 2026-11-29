@@ -273,6 +273,10 @@ describe("the Agents work as choice", () => {
       "Herd",
       "Swarm",
     ])
+    // Swarm is Experimental, which the choice's name says while it's offered.
+    expect(panel()?.querySelector("#agent-mode-label + .settings-badge")?.textContent).toBe(
+      "Experimental",
+    )
     expect(radio("Herd")?.checked).toBe(true)
     expect(radio("Solo")?.checked).toBe(false)
     expect(radio("Swarm")?.checked).toBe(false)
@@ -339,29 +343,46 @@ describe("the Agents work as choice", () => {
     await eventually(() => expect(changes).toEqual(["solo", "swarm"]))
   })
 
-  it("hides the choice while the Agent modes switch is off, or the Experimental tab is not there", async () => {
+  it("offers Solo and Herd without Swarm while the Swarm mode switch is off, or the Experimental tab is not there", async () => {
     await show({
       tab: "agents",
       experimental: experimental(true),
       agentModes: { enabled: false, onChange: () => {} },
       agentMode: { mode: "solo", onChange: () => {} },
     })
-    expect(radio("Solo")).toBeNull()
-    expect(document.body.textContent).not.toContain("Agents work as")
+    expect(modes().map((input) => input.getAttribute("aria-label"))).toEqual(["Solo", "Herd"])
+    expect(radio("Solo")?.checked).toBe(true)
+    expect(panel()?.querySelector("#agent-mode-label + .settings-badge")).toBeNull()
     mounted.splice(0).forEach((page) => page.unmount())
 
     await show({
       tab: "agents",
       agentModes: { enabled: true, onChange: () => {} },
-      agentMode: { mode: "solo", onChange: () => {} },
+      agentMode: { mode: "herd", onChange: () => {} },
     })
-    expect(radio("Solo")).toBeNull()
+    expect(modes().map((input) => input.getAttribute("aria-label"))).toEqual(["Solo", "Herd"])
+    mounted.splice(0).forEach((page) => page.unmount())
+
+    // Where the backend has no switch at all, as the website's demo, Swarm isn't offered either.
+    await show({ tab: "agents", agentMode: { mode: "herd", onChange: () => {} } })
+    expect(modes().map((input) => input.getAttribute("aria-label"))).toEqual(["Solo", "Herd"])
+  })
+
+  it("shows a saved Swarm pick as Herd while Swarm isn't offered, as agents then work", async () => {
+    await show({
+      tab: "agents",
+      agentModes: { enabled: false, onChange: () => {} },
+      agentMode: { mode: "swarm", onChange: () => {} },
+    })
+    expect(radio("Herd")?.checked).toBe(true)
+    expect(map()?.getAttribute("data-mode")).toBe("herd")
+    expect(panel()?.textContent).not.toContain("closes itself")
   })
 
   const modesSwitch = (): HTMLElement | null =>
-    document.querySelector('[role="switch"][aria-labelledby="agent-modes-label"]')
+    document.querySelector('[role="switch"][aria-labelledby="swarm-mode-label"]')
 
-  it("holds the Agent modes switch in the Experimental tab, which writes the backend's setting", async () => {
+  it("holds the Swarm mode switch in the Experimental tab, which writes the backend's setting", async () => {
     const changes: boolean[] = []
     await show({
       tab: "experimental",
@@ -371,13 +392,13 @@ describe("the Agents work as choice", () => {
     expect(modesSwitch()?.getAttribute("aria-checked")).toBe("false")
     modesSwitch()?.click()
     expect(changes).toEqual([true])
-    expect(document.getElementById("agent-modes-description")?.textContent).toContain("Solo")
+    expect(document.getElementById("swarm-mode-description")?.textContent).toContain("Swarm")
   })
 
-  it("says the Agent modes are not available where the backend has none", async () => {
+  it("says Swarm mode is not available where the backend has none", async () => {
     await show({ tab: "experimental", experimental: experimental(true) })
     expect(modesSwitch()?.getAttribute("aria-checked")).toBe("false")
-    expect(document.getElementById("agent-modes-description")?.textContent).toBe(
+    expect(document.getElementById("swarm-mode-description")?.textContent).toBe(
       "Not available here.",
     )
   })

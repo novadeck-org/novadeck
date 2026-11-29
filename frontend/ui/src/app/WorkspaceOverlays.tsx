@@ -128,7 +128,7 @@ const useAgentMode = (
   return agentMode && { mode, onChange: agentMode.set }
 }
 
-// Whether Solo and Swarm may be picked, for Preferences; undefined where the backend has none.
+// Whether Swarm may be picked, for Preferences; undefined where the backend has none.
 const useAgentModes = (
   agentModes: Backend["agentModes"],
 ): { readonly enabled: boolean; readonly onChange: (enabled: boolean) => void } | undefined => {
@@ -275,7 +275,7 @@ type ExperimentalSetting = {
 // Preferences' Experimental switch: whether the desktop app follows experimental builds, which is
 // the IS_EXPERIMENTAL flag, asked of it each time Preferences opens; undefined where the app
 // offers no choice. The switch and the flag change at once, as the app remembers the choice.
-// Turning it off turns agent modes, the shipping gate, Nova and Murmur's switch off
+// Turning it off turns Swarm mode, the shipping gate, Nova and Murmur's switch off
 // with it; a Murmur already installed keeps working (`switchOffExperimental`).
 // The switch is hidden while off until the person taps the version ten times; once revealed, or
 // on at any time in this run, it stays until the next launch (`experimentalRevealed`).

@@ -3617,11 +3617,12 @@ describe("saved terminals", () => {
     expect(workspace.settings.runner().agentMode).toBe("herd")
   })
 
-  it("keep whether Solo and Swarm may be picked, off until turned on, and what then counts", ({
-    kept,
-  }) => {
+  it("keep whether Swarm may be picked, off until turned on, and what then counts", ({ kept }) => {
     const workspace = kept()
     expect(workspace.settings.runner().agentModes).toBe(false)
+    // Solo counts with the switch off.
+    workspace.settings.saveRunner({ agentMode: "solo" })
+    expect(effectiveAgentMode(workspace.settings.runner())).toBe("solo")
     workspace.settings.saveRunner({ agentMode: "swarm" })
     // Off, the saved pick doesn't count, but stays.
     expect(effectiveAgentMode(workspace.settings.runner())).toBe("herd")

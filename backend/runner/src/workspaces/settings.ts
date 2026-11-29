@@ -91,12 +91,14 @@ const agentModeOf = (text: string | undefined): AgentMode => {
 }
 
 /**
- * How agents work with each other now: the saved pick while the Experimental Agent modes
- * switch is on, Herd while it is off. The saved pick is left as it is, so it returns with the switch.
+ * How agents work with each other now: the saved pick, except Swarm while the Experimental Swarm
+ * mode switch is off, which works as Herd. The saved pick is left as it is, so Swarm returns with
+ * the switch.
  */
 export const effectiveAgentMode = (
   settings: Pick<RunnerSettings, "agentModes" | "agentMode">,
-): AgentMode => (settings.agentModes ? settings.agentMode : defaultAgentMode)
+): AgentMode =>
+  settings.agentMode === "swarm" && !settings.agentModes ? defaultAgentMode : settings.agentMode
 
 /** What the person chose, kept in the store's settings table: the runner's, voice input's and murmur's. */
 export class Settings {
@@ -176,8 +178,8 @@ export class Settings {
     // Transcripts are kept unless turned off; the welcome dialog waits until seen; the Inbox
     // keeps its own order until the person drags its rows, and snoozes none until they do; idle
     // agents are stopped after the default wait until the person chooses another, or never;
-    // agents get worktrees until the person turns them off, main is kept current until they turn that off, and work as a Herd until they turn
-    // Agent modes on and pick Solo or Swarm; Murmur runs only once its Experimental switch is on.
+    // agents get worktrees until the person turns them off, main is kept current until they turn that off, and work as a Herd until they pick
+    // Solo, or turn Swarm mode on and pick Swarm; Murmur runs only once its Experimental switch is on.
     return {
       transcripts: saved.get("transcripts") !== "false",
       welcomed: saved.get("welcomed") === "true",

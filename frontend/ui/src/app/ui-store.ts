@@ -498,8 +498,8 @@ export const withFeatureFlag = (state: UiState, flag: FeatureFlag, on: boolean):
         experimentalRevealed: state.experimentalRevealed || (flag === "IS_EXPERIMENTAL" && on),
       }
 
-// Turns the agent modes switch off where it is on, as the Experimental switch going off does:
-// the runner then has agents work as a Herd, and the saved pick stays for when it goes on again.
+// Turns the Swarm mode switch off where it is on, as the Experimental switch going off does:
+// the runner then has a Swarm pick work as a Herd, and the pick stays for when it goes on again.
 export const switchOffAgentModes = (agentModes: Backend["agentModes"]): void => {
   if (agentModes?.enabled.getSnapshot()) agentModes.set(false)
 }
@@ -543,7 +543,7 @@ export const switchOffExperimental = ({
 
 // Asks the backend once, as the workspace comes up, whether the desktop app follows experimental
 // builds, which is what turns IS_EXPERIMENTAL on, through `set`. A desktop app that fails to say
-// leaves it off. A channel found stable, or unreadable, also turns agent modes, the shipping gate,
+// leaves it off. A channel found stable, or unreadable, also turns Swarm mode, the shipping gate,
 // Nova and Murmur's switch off.
 export const watchExperimental = (
   updates: Backend["updates"],

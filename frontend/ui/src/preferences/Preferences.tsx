@@ -553,8 +553,8 @@ export const Preferences = ({
     readonly minutes: number | null
     readonly onChange: (minutes: number | null) => void
   }
-  // Whether Solo and Swarm may be picked, an Experimental feature the backend keeps; absent
-  // where it has none. The picker below shows only while it is on.
+  // Whether Swarm may be picked, an Experimental feature the backend keeps; absent where it has
+  // none. The picker below offers Swarm only while it is on.
   agentModes?: {
     readonly enabled: boolean
     readonly onChange: (enabled: boolean) => void
@@ -794,9 +794,11 @@ export const Preferences = ({
   // The switch itself shows while on, and while off once revealed in this run.
   const showExperimentalSwitch =
     experimental !== undefined && (hasExperimental || experimental.revealed)
-  // The mode picker is an Experimental feature: it shows only with its switch on, and only where
-  // the Experimental page is there to turn it off.
-  const showAgentMode = agentMode !== undefined && agentModes?.enabled === true && hasExperimental
+  // The mode picker shows wherever the backend has the setting. Swarm is an Experimental mode: it
+  // is offered only with its switch on, and only where the Experimental page is there to turn it
+  // off.
+  const showAgentMode = agentMode !== undefined
+  const offersSwarm = agentModes?.enabled === true && hasExperimental
   // Agents holds the agents, how they run, their pull requests and their Experimental features;
   // a backend with none of them, as the website's demo, has no page for it. Shipping gate stands
   // there whenever Experimental is on, offered or not, as it always stood in the Experimental list.
@@ -833,13 +835,13 @@ export const Preferences = ({
   // the Experimental page lists them all.
   const experimentalToggles: readonly ExperimentalToggle[] = [
     {
-      id: "agent-modes",
+      id: "swarm-mode",
       icon: Network,
       page: "agents",
       onPage: false,
-      label: "Agent modes",
+      label: "Swarm mode",
       description: agentModes
-        ? "Adds a choice of how agents work together to the Agents page. Solo: one or two agents, steered by you. Herd: several, side by side. Swarm: one big goal, split across agents. While this is off, agents work as Herd."
+        ? "Adds Swarm to how agents work on the Agents page: one big goal, split across agents that open, lead and close each other without asking. While this is off, a Swarm pick works as Herd."
         : "Not available here.",
       checked: agentModes?.enabled ?? false,
       onToggle: (enabled: boolean) => agentModes?.onChange(enabled),
@@ -1082,7 +1084,8 @@ export const Preferences = ({
                     <AgentModePicker
                       mode={agentMode.mode}
                       onChange={agentMode.onChange}
-                      badge={<ExperimentalBadge />}
+                      swarm={offersSwarm}
+                      {...(offersSwarm ? { badge: <ExperimentalBadge /> } : {})}
                     />
                   )}
                   {(hibernation || awake) && (

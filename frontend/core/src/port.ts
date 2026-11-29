@@ -398,8 +398,8 @@ export type BackendFields = {
     readonly after: Store<number | null>
     readonly set: (minutes: number | null) => void
   }
-  // Optional. Whether Solo and Swarm may be picked, an Experimental switch the runner keeps:
-  // while off, agents work as a Herd whatever the pick. Absent where the backend has none.
+  // Optional. Whether Swarm may be picked, an Experimental switch the runner keeps: while off, a
+  // Swarm pick works as a Herd. Absent where the backend has none.
   readonly agentModes?: {
     readonly enabled: Store<boolean>
     readonly set: (enabled: boolean) => void

@@ -6,23 +6,28 @@ import { agentModeChoice, agentModeChoices } from "./agent-mode-choices"
 import { AgentModeMap } from "./AgentModeMap"
 import { settingRowClasses, settingsCardClasses } from "./settings"
 
-const items = agentModeChoices.map(({ mode, label }) => ({ value: mode, label }))
-
 // "Agents work as": the modes by name in a switch, as Appearance's Mode is, and under it the
 // picked mode's map beside what it's for and what agents then do. Once the
 // person changes it, a line says when running agents follow it.
-// `badge` stands beside its name, as Experimental's mark does while the picker is one.
+// Swarm is offered only with `swarm`, its Experimental switch on; without it, a saved Swarm pick
+// shows as Herd, which is how agents then work. `badge` stands beside its name, as Experimental's
+// mark does while Swarm is offered.
 export const AgentModePicker = ({
-  mode,
+  mode: saved,
   onChange,
+  swarm,
   badge,
 }: {
   readonly mode: AgentMode
   readonly onChange: (mode: AgentMode) => void
+  readonly swarm: boolean
   readonly badge?: ReactNode
 }): React.JSX.Element => {
+  const mode = saved === "swarm" && !swarm ? "herd" : saved
   const [first] = useState(mode)
   const choice = agentModeChoice(mode)
+  const offered = agentModeChoices.filter((item) => swarm || item.mode !== "swarm")
+  const items = offered.map(({ mode: value, label }) => ({ value, label }))
   return (
     <>
       <div className={`agent-mode-preferences @container ${settingsCardClasses}`}>
@@ -39,7 +44,7 @@ export const AgentModePicker = ({
             items={items}
             value={mode}
             onValueChange={(next) => {
-              const picked = agentModeChoices.find((item) => item.mode === next)?.mode
+              const picked = offered.find((item) => item.mode === next)?.mode
               if (picked) onChange(picked)
             }}
             className="flex shrink-0 gap-1"
