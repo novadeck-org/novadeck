@@ -31,7 +31,7 @@ const followsOnCompositor = () =>
 // clear of the tabs' edge, deeper teams share the innermost.
 const laneWidth = 6
 const deepestLane = 2
-const laneOf = (level: number) => Math.min(level, deepestLane) * laneWidth
+export const laneOf = (level: number): number => Math.min(level, deepestLane) * laneWidth
 
 // Whether a tab is laid out: a teammate folded out of the list (team-fold.ts) isn't.
 const laidOut = (tab: Element) => tab.getClientRects().length > 0

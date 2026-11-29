@@ -30,10 +30,12 @@ import {
 
 import { prefersReducedMotion } from "../../interaction/reduced-motion"
 import { workspaceOverlayOpen, workspaceShortcutTarget } from "../../interaction/shortcuts"
+import type { ViewFlow } from "../../terminals/FlowPulse"
 import { backgroundPointerHandlers } from "../background"
 import { createTileVisibility } from "../tileVisibility"
 import { legibleZoom } from "../useSeen"
 import { useTerminalVisibility } from "../useTerminalVisibility"
+import { CanvasFlow } from "./CanvasFlow"
 import { CanvasTeamWire } from "./CanvasTeamWire"
 import {
   canvasStep,
@@ -92,6 +94,8 @@ const unmeasured = { width: 1280, height: 800 }
 
 const origin: Readonly<XYPosition> = { x: 0, y: 0 }
 
+const noFlows: readonly ViewFlow[] = []
+
 const TerminalCanvas = ({
   layout,
   revealOnMount,
@@ -107,6 +111,7 @@ const TerminalCanvas = ({
   selected,
   team,
   teams,
+  flows = noFlows,
   keyboardFocusRequest,
   navigation,
   onSelect,
@@ -670,6 +675,7 @@ const TerminalCanvas = ({
                 bgColor="transparent"
               />
               <CanvasTeamWire teams={teams} team={team} />
+              <CanvasFlow flows={flows} teams={teams} />
               {ghost && (
                 <ViewportPortal>
                   <div

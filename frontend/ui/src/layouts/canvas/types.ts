@@ -3,6 +3,7 @@ import type { Tile, CanvasLayout } from "@novadeck/core/types"
 import type { Node, Viewport } from "@xyflow/react"
 import type { Ref, ReactNode } from "react"
 
+import type { ViewFlow } from "../../terminals/FlowPulse"
 import type { TerminalLayoutControls } from "../../terminals/WindowShell"
 import type { HeldStay } from "./stay"
 
@@ -46,6 +47,8 @@ export type CanvasProps = {
   team: Team | undefined
   // Every team, whose wires the canvas draws whatever is selected.
   teams: readonly Team[]
+  // The messages flowing between the terminals now: each runs the way their wire would.
+  flows?: readonly ViewFlow[]
   keyboardFocusRequest: number | null
   navigation: number
   onSelect: (id: string) => void

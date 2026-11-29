@@ -1,0 +1,156 @@
+/* Messages flowing (FlowPulse.tsx): as an agent receives a message, a short lit stretch runs
+   along the wire from its sender to it, in the team wire's own lit colour and glow, never a
+   colour of its own, over a faint trace of the way it takes, which shows for the moment it
+   runs (so two agents with no team wire between them have one while it does), and the last
+   stretch, into the receiver, lights as it lands. Nothing stays behind. The rail
+   (`.message-flow`, over the workspace body like `.team-wire`, with `.message-flow-view` in the
+   list's room, which clips it), Grid (`.grid-message-flow`, in the grid's frame) and Canvas
+   (`.canvas-message-flow`, in its viewport) each draw a `.message-flow-pulse` per message along
+   their own route; with data-lands-only it only lands. With reduced motion nothing runs: the
+   landing shows, still, for the moment.
+
+   Tokens, each optional (its fallback in brackets), shared with the team wire (team-wire.css):
+   --team-wire-fg (strong): the lit stretch and the landing.
+   --team-wire-glow (the lit colour at 50%, 4 screen pixels wide at any zoom): their glow, as a
+   drop-shadow(), so a theme that draws its wires flat draws the pulse flat too.
+   --team-wire-rest-cursor (line-strong at 70%): the trace of the way. */
+.message-flow {
+  position: absolute;
+  inset: 0;
+  z-index: 31;
+  pointer-events: none;
+}
+.message-flow-view {
+  position: absolute;
+  left: 0;
+  right: 0;
+  overflow: clip;
+}
+.grid-message-flow {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+[data-gesture] > .grid-message-flow {
+  display: none;
+}
+.canvas-message-flow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.canvas-viewport[data-arranging] .canvas-message-flow {
+  visibility: hidden;
+}
+.message-flow-pulse {
+  --_fg: var(--team-wire-fg, var(--color-strong));
+  --_glow: var(
+    --team-wire-glow,
+    0 0 calc(var(--_px) * 4px) color-mix(in srgb, var(--_fg) 50%, transparent)
+  );
+  --_flow-ms: 1100ms;
+  --_run-ms: 680ms;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+.message-flow-pulse > polyline {
+  fill: none;
+  stroke-linejoin: miter;
+}
+.message-flow-trace {
+  stroke: var(
+    --team-wire-rest-cursor,
+    color-mix(in srgb, var(--color-line-strong) 70%, transparent)
+  );
+  stroke-width: calc(var(--_px) * 1px);
+  opacity: 0;
+  animation: message-flow-trace var(--_flow-ms) linear forwards;
+}
+.message-flow-comet {
+  stroke: var(--_fg);
+  stroke-width: calc(var(--_px) * 2px);
+  stroke-linecap: round;
+  stroke-dashoffset: var(--_from);
+  opacity: 0;
+  filter: drop-shadow(var(--_glow));
+  animation: message-flow-comet var(--_run-ms) var(--ease-interface) forwards;
+}
+.message-flow-landing {
+  stroke: var(--_fg);
+  stroke-width: calc(var(--_px) * 1px);
+  opacity: 0;
+  filter: drop-shadow(var(--_glow));
+  animation: message-flow-landing var(--_flow-ms) linear forwards;
+}
+.message-flow-pulse[data-lands-only] > .message-flow-landing {
+  animation: message-flow-landing-only var(--_flow-ms) linear forwards;
+}
+@keyframes message-flow-trace {
+  0% {
+    opacity: 0;
+  }
+  10%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes message-flow-comet {
+  0% {
+    stroke-dashoffset: var(--_from);
+    opacity: 0.3;
+  }
+  15%,
+  90% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: var(--_to);
+    opacity: 0;
+  }
+}
+@keyframes message-flow-landing {
+  0%,
+  52% {
+    opacity: 0;
+  }
+  60%,
+  82% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes message-flow-landing-only {
+  0% {
+    opacity: 0;
+  }
+  12%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .message-flow-trace,
+  .message-flow-comet {
+    display: none;
+  }
+  .message-flow-landing {
+    animation: none;
+    opacity: 1;
+  }
+}

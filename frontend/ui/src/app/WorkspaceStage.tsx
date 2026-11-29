@@ -10,6 +10,8 @@ import type { CanvasHandle } from "../layouts/canvas/types"
 import { Focus } from "../layouts/focus/Focus"
 import { EmptyWorkspace } from "../shell/EmptyWorkspace"
 import { firstFlight, flies, flightAfter } from "../shell/shell-state"
+import type { ViewFlow } from "../terminals/FlowPulse"
+import { useFlows } from "../terminals/message-flows"
 import { useUiState, useWorkspaceServices, useWorkspaceState } from "./controller/context"
 import { Canvas, Grid, preloadViews } from "./deferred-views"
 import {
@@ -27,6 +29,8 @@ const useLayoutHidden = (hidden: Record<string, boolean>, preview: string) =>
   useMemo(() => (preview ? { ...hidden, [preview]: false } : hidden), [hidden, preview])
 
 // The current session's view, remounted per session so each keeps its own view state.
+const noFlows: readonly ViewFlow[] = []
+
 export const WorkspaceStage = memo(
   ({ canvas }: { readonly canvas: RefObject<CanvasHandle | null> }): React.JSX.Element => {
     const { commands, backend } = useWorkspaceServices()
@@ -59,6 +63,17 @@ export const WorkspaceStage = memo(
     // terminal's, whose wire lights as the sidebar's rail does.
     const teams = useWorkspaceState(allTeams, sameTeams)
     const team = useWorkspaceState((workspace) => teamOf(workspace, selected), sameTeam)
+    // The messages flowing in this session now, which Grid and Canvas run between windows.
+    const arrivals = useFlows(view === "focus" ? undefined : backend.messages)
+    const flows = useMemo(() => {
+      const here = arrivals.flatMap((arrival) =>
+        arrival.to.projectId === target.projectId &&
+        arrival.to.workspaceSessionId === target.workspaceSessionId
+          ? [{ id: arrival.id, from: arrival.from, to: arrival.to.terminalId }]
+          : [],
+      )
+      return here.length ? here : noFlows
+    }, [arrivals, target])
     const { canvas: canvasLayout, hidden, spans } = layout
     const {
       zen,
@@ -150,6 +165,7 @@ export const WorkspaceStage = memo(
                   selected={selected}
                   team={team}
                   teams={teams}
+                  flows={flows}
                   onSelect={setSelected}
                   navigation={shellNavigation.count}
                   onReorder={reorderTiles}
@@ -176,6 +192,7 @@ export const WorkspaceStage = memo(
                   selected={selected}
                   team={team}
                   teams={teams}
+                  flows={flows}
                   keyboardFocusRequest={
                     canvasKeyboardFocus?.context === context && canvasKeyboardFocus.id === selected
                       ? canvasKeyboardFocus.request
