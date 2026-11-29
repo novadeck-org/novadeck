@@ -5,8 +5,31 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Arena</title>
     <script>
-      // ?watch: the title says the page is loading until the round's first frame (kit/game.js).
-      if (new URLSearchParams(location.search).has("watch")) document.title = "loading · the page is starting"
+      // Errors, in red at the page's bottom, so a screenshot says what broke; under ?watch in the
+      // page's title too. A plain script, so it reports a team file that fails to load at all.
+      ;(() => {
+        const watch = new URLSearchParams(location.search).has("watch")
+        if (watch) document.title = "loading · the page is starting"
+        const seen = (window.watchErrors ??= [])
+        let box = null
+        const show = (window.showError = (where, error) => {
+          const line = `${where}: ${error?.message ?? error}`
+          console.error(where, error)
+          if (!seen.includes(line)) seen.push(line)
+          if (!window.game && watch) document.title = `error: ${line}`
+          if (!box) {
+            box = document.createElement("pre")
+            box.style.cssText = "position:fixed;left:12px;bottom:12px;z-index:99;max-width:70vw;margin:0;padding:8px 12px;border-radius:8px;background:rgba(40,0,10,.85);color:#ff8da1;font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap;pointer-events:none"
+          }
+          if (!box.isConnected) (document.body ?? document.documentElement).append(box)
+          if (!box.textContent.includes(line)) box.textContent += (box.textContent ? "\n" : "") + line
+        })
+        const where = (file) => (file ? file.replace(location.origin + "/", "").replace(/\?.*$/, "") : "error")
+        addEventListener("error", (e) => { if (e.error || e.message) show(where(e.filename), e.error ?? e.message) })
+        addEventListener("unhandledrejection", (e) => show("error", e.reason))
+        // Scripts run before `load`: no game by then means a file of the game didn't load.
+        addEventListener("load", () => { if (!window.game && !seen.length) show("src/main.js", "the game didn't start: a file in src/ or kit/ failed to load (see the console)") })
+      })()
     </script>
     <link rel="stylesheet" href="src/style.css" />
     <script type="importmap">

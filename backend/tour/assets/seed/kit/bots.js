@@ -3,6 +3,8 @@
 // round the others, fleeing out of sight, dashing, aiming with a human's error and reaction, and
 // getting itself unstuck. The output is the same input a player gives: { mx, mz, dash, use, aim }.
 // Goal-driven brain and nav after NIGHTHAUL's bots.js; flee and dodge after swarm-test6's.
+// With guns in the game (src/game.js `weapons`), kit/play/fight.js picks whom it shoots on the way.
+import { createFighter } from "./play/fight.js"
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
@@ -50,7 +52,8 @@ export const createBrain = (bot, game) => {
   // Crowds: how long it has been in a scrum, the place it has stepped out of (and until when),
   // and the place it holds off from while others press it.
   let scrumT = 0, retreat = null, holdOff = null
-  const reset = () => { goal = null; route = []; routeTo = null; nudge = null; fleeSpot = null; seenT = 0; scrumT = 0; retreat = null; holdOff = null; brain.target = null }
+  const fighter = game.combat?.on ? createFighter(bot, game) : null
+  const reset = () => { fighter?.reset(); goal = null; route = []; routeTo = null; nudge = null; fleeSpot = null; seenT = 0; scrumT = 0; retreat = null; holdOff = null; brain.target = null }
 
   const scoringNow = (a) => game.time - (a.scoredAt ?? -Infinity) < 1.5
   const rivals = () => game.actors.filter((o) => o !== bot && o.alive && o.ranked && !o.removed)
@@ -194,7 +197,8 @@ export const createBrain = (bot, game) => {
       g = contest(g)
       if (g?.flee !== goal?.flee) fleeSpot = null
       goal = g
-      brain.target = pointOf(g?.go)
+      brain.target = pointOf(g?.go) ?? pointOf(g?.hunt)
+      fighter?.perceive(g)
     }
     let mx = 0, mz = 0, dash = false, use = false
     const g = goal || { wander: true }
@@ -210,10 +214,10 @@ export const createBrain = (bot, game) => {
         if (close < 4 && random() < 0.05 + p.skill * 0.1) dash = true
       }
     } else {
-      const target = pointOf(g.go) ?? (g.wander ? null : null)
+      const target = pointOf(g.go) ?? pointOf(g.hunt)
       if (target) {
         const d = Math.hypot(target.x - bot.x, target.z - bot.z)
-        const stop = g.stop ?? 0.4
+        const stop = g.stop ?? (g.hunt ? game.combat?.arm.weapon(bot)?.ideal ?? 8 : 0.4)
         if (d > stop) {
           const dir = steerTo(target, dt)
           if (dir) { mx = dir.x; mz = dir.z }
@@ -235,16 +239,24 @@ export const createBrain = (bot, game) => {
       }
     }
 
-    // Aim: turn towards what the rules name (or the way it moves), with a human's error, and
-    // press `use` once lined up and the target has been seen long enough to react.
-    const aimAt = pointOf(g.aim) ?? (g.use ? pointOf(g.go) : null)
+    // In a fight with nowhere the rules need it: hold the gun's range and strafe.
+    const held = fighter?.hold(dt, g)
+    if (held?.chase) { const dir = steerTo(held.chase, dt); if (dir) { mx = dir.x; mz = dir.z } }
+    else if (held) { mx = held.mx; mz = held.mz }
+
+    // Aim: turn towards what the rules name (or the rival it fights, or the way it moves), with a
+    // human's error, and press `use` (or fire) once lined up and seen long enough to react.
+    const foe = fighter?.target?.alive ? fighter.target : null
+    const aimAt = pointOf(g.aim) ?? (g.use ? pointOf(g.go) : null) ?? foe
+    let want = aim
     if (aimAt) {
       if (aimAt !== lastTarget) { seenT = 0; lastTarget = aimAt }
       seenT += dt
       let lx = aimAt.x, lz = aimAt.z
-      if (aimAt.vx != null && g.lead) { const t = (Math.hypot(lx - bot.x, lz - bot.z) / g.lead) * p.skill; lx += aimAt.vx * t; lz += aimAt.vz * t }
+      const lead = g.lead ?? (aimAt === foe ? game.combat.arm.weapon(bot)?.speed || 0 : 0)
+      if (aimAt.vx != null && lead) { const t = (Math.hypot(lx - bot.x, lz - bot.z) / lead) * p.skill; lx += aimAt.vx * t; lz += aimAt.vz * t }
       if (random() < 0.08) err = (random() - 0.5) * (1 - p.skill) * 0.6
-      const want = Math.atan2(lz - bot.z, lx - bot.x) + err
+      want = Math.atan2(lz - bot.z, lx - bot.x) + err
       const turn = (5 + p.skill * 9) * dt
       aim += clamp(wrap(want - aim), -turn, turn)
       const ready = seenT > 0.5 - p.skill * 0.35
@@ -254,6 +266,11 @@ export const createBrain = (bot, game) => {
       if (mx || mz) aim += wrap(Math.atan2(mz, mx) - aim) * 0.15
     }
     if (g.use === "always") use = true
+    let fire = false, ability = false
+    if (fighter) {
+      const t = fighter.trigger(dt, foe && aimAt === foe ? want : aim + 9, aim, foe && aimAt === foe ? seenT : 0, g)
+      fire = t.fire; ability = t.ability; dash = dash || t.dash
+    }
 
     // Keep a little room from the others, unless one is what it goes for.
     for (const o of game.actors) {
@@ -277,11 +294,11 @@ export const createBrain = (bot, game) => {
     if (len > 1) { mx /= len; mz /= len }
     // Rookies run a little slower (not so much slower that the best bot always wins a race).
     const pace = (g.pace ?? 0.9 + p.skill * 0.1) * catchUp()
-    return { mx: mx * pace, mz: mz * pace, dash, use, aim: wrap(aim) }
+    return { mx: mx * pace, mz: mz * pace, dash, use, fire, ability, aim: wrap(aim) }
   }
 
   // target: the point its goal goes to; why: "rules" (the rules' goal as given), "second choice",
   // "holding off", "backing off" or "after the leader" (kit/sim.mjs --trace shows them).
-  const brain = { think, reset, target: null, why: "rules", get goal() { return goal } }
+  const brain = { think, reset, target: null, why: "rules", get goal() { return goal }, get foe() { return fighter?.target ?? null } }
   return brain
 }

@@ -6,6 +6,7 @@
 import { createWorld } from "./world.js"
 import { MOVES, stepActor } from "./moves.js"
 import { createBrain, persona } from "./bots.js"
+import { createCombat } from "./play/combat.js"
 
 export const STEP = 1 / 60
 const GUARD = 1 // seconds a runner that landed a dash can't be dashed back
@@ -57,12 +58,15 @@ export const createCore = ({ rules = {}, arena = {}, seed = 1, watch = false, pr
 
   // ---- the world
   const legend = { ...arena.legend }
-  const world = createWorld(arena.layout, legend, { cell: arena.cell ?? 2 })
+  const world = createWorld(arena.layout, legend, { cell: arena.cell ?? 2, spots: arena.spots })
+  // The game's places (compose.js: src/game.js zones on the setting's spots) join the legend's.
+  for (const p of arena.places ?? []) world.zones.push(p)
   const view = present.makeView?.(world) ?? { addZone: (z, style) => plainZone(style, look.accent), addThing: () => nothing, remove() {} }
 
   const warned = new Set()
   const game = {
     THREE: present.THREE ?? nothing, stage, fx, juice, audio, ui, input, hud, world, rules, arena, words, random,
+    fx3d: present.fx3d ?? nothing,
     phase: "title", time: 0, timeLeft: rules.roundSeconds ?? 120, round: 0,
     actors: [], bots: [], player: null, state: {},
     warn(where, error) {
@@ -160,13 +164,16 @@ export const createCore = ({ rules = {}, arena = {}, seed = 1, watch = false, pr
   }
   game.things = (kind) => thingList.filter((t) => !t.removed && (!kind || t.kind === kind) && !hidden.has(t))
 
+  // ---- fighting (kit/play/combat.js): weapons, abilities, health, pickups
+  const combat = (game.combat = createCombat(game))
+
   // ---- actors
   const moves = { ...MOVES, ...rules.moves }
   let nextId = 0
   let standingsDirty = true
   const makeActor = (o) => {
     const color = o.color ?? 0xffffff
-    const mesh = present.actorMesh?.(color, { player: o.isPlayer }) ?? nothing
+    const mesh = present.actorMesh?.(color, { player: o.isPlayer, kind: o.kind, scale: o.scale, name: o.name }) ?? nothing
     stage.scene.add(mesh)
     const a = {
       id: nextId++, name: o.name, color, isPlayer: !!o.isPlayer, isBot: !o.isPlayer,
@@ -198,7 +205,16 @@ export const createCore = ({ rules = {}, arena = {}, seed = 1, watch = false, pr
     }
     a.damage = (n, by) => {
       if (!a.alive || a.safeT > 0 || game.phase !== "play" && game.phase !== "title") return
+      // The rules may change a hit or call it off: hit(target, by, n, game) → a number, or false.
+      if (typeof rules.hit === "function") {
+        const said = call("hit", a, by, n, game)
+        if (said === false) return
+        if (Number.isFinite(said)) n = said
+        if (!a.alive || n <= 0) return
+      }
       a.hp -= n
+      a.lastHitBy = by
+      combat.hurt(a)
       a.flashT = 0.15
       juice.float(`-${Math.round(n)}`, { x: a.x, y: 2.4, z: a.z }, { color: 0xff4d6d })
       if (a.isPlayer) { juice.shake(0.3); stage.post.flash?.(0xff2050, 0.18); game.sound("hurt") }
@@ -208,7 +224,7 @@ export const createCore = ({ rules = {}, arena = {}, seed = 1, watch = false, pr
         if (call("down", a, by, game) !== false) a.kill(by)
       }
     }
-    a.kill = (by, respawn = rules.respawnSeconds ?? 2.5) => {
+    a.kill = (by, respawn = rules.respawn ?? rules.respawnSeconds ?? (combat.on ? 3 : 2.5)) => {
       if (!a.alive) return
       a.alive = false
       a.mesh.visible = false
@@ -233,8 +249,9 @@ export const createCore = ({ rules = {}, arena = {}, seed = 1, watch = false, pr
       a.vx = a.vz = a.kx = a.kz = 0
       a.hp = a.maxHp
       a.alive = true
-      a.safeT = 1
+      a.safeT = combat.on ? 1.6 : 1
       a.mesh.visible = true
+      a.abilT = 0; a.slowT = 0; a.stunT = 0
       fx.burst("portal", { x: a.x, y: 0.2, z: a.z }, { color })
     }
     game.actors.push(a)
@@ -254,18 +271,22 @@ export const createCore = ({ rules = {}, arena = {}, seed = 1, watch = false, pr
     return best
   }
 
-  game.player = makeActor({ name: arena.player?.name ?? "You", color: arena.player?.color ?? look.accent2 ?? 0x19e6ff, isPlayer: true })
+  game.player = makeActor({ name: arena.player?.name ?? "You", color: arena.player?.color ?? look.accent2 ?? 0x19e6ff, isPlayer: true, kind: "hero" })
   const botCount = clamp(rules.bots ?? 5, 0, 12)
   const names = arena.bots?.names ?? BOT_NAMES, colors = arena.bots?.colors ?? BOT_COLORS
   for (let i = 0; i < botCount; i++) {
-    const b = makeActor({ name: names[i % names.length], color: colors[i % colors.length] })
+    const b = makeActor({ name: names[i % names.length], color: colors[i % colors.length], kind: i })
     b.persona = persona(i + 1, random)
     b.brain = createBrain(b, game)
     game.bots.push(b)
   }
   // A bot that joins mid-round (an enemy wave, a reinforcement); gone at the round's end.
   game.addBot = (o = {}) => {
-    const b = makeActor({ name: o.name ?? game.pick(names), color: o.color ?? game.pick(colors), moves: o.moves, ranked: o.ranked, data: o.data })
+    const b = makeActor({ name: o.name ?? game.pick(names), color: o.color ?? game.pick(colors), moves: o.moves, ranked: o.ranked, data: o.data, kind: o.actor ?? game.bots.length, scale: o.scale })
+    b.weapon = o.weapon === undefined ? undefined : o.weapon
+    b.ability = o.ability === undefined ? undefined : o.ability
+    b.team = o.team
+    combat.arm(b, game.actors.length)
     b.persona = { ...persona(game.actors.length, random), ...o.persona }
     b.brain = createBrain(b, game)
     b.temporary = true
@@ -321,31 +342,50 @@ export const createCore = ({ rules = {}, arena = {}, seed = 1, watch = false, pr
     const s = {
       from, x: from.x + Math.cos(angle) * (from.radius + 0.3), z: from.z + Math.sin(angle) * (from.radius + 0.3),
       dx: Math.cos(angle), dz: Math.sin(angle), speed: o.speed ?? 32, left: o.range ?? 26, damage: o.damage ?? 25,
-      radius: o.radius ?? 0.25, knock: o.knock ?? 8, color, onHit: o.onHit, data: { ...o.data },
+      radius: o.radius ?? 0.25, knock: o.knock ?? 8, color, onHit: o.onHit, data: { ...o.data }, kind: o.kind ?? "shot",
     }
     s.mesh = present.shotMesh?.(s, angle) ?? nothing
     shots.push(s)
-    fx.burst("sparks", { x: s.x, y: 1, z: s.z }, { color, count: 6 })
-    game.sound("shoot", { at: from, volume: 0.5 })
+    if (!o.quiet) {
+      fx.burst("sparks", { x: s.x, y: 1, z: s.z }, { color, count: 6 })
+      game.sound("shoot", { at: from, volume: 0.5 })
+    }
     return s
   }
+  // Wipes the shots in flight that `filter` picks (an EMP, a round's end).
+  game.clearShots = (filter = () => true) => { for (const s of shots) if (!s.done && filter(s)) { fx.burst("sparks", { x: s.x, y: 1, z: s.z }, { color: s.color, count: 4 }); endShot(s) } }
   const endShot = (s) => { s.done = true; present.dropShot?.(s) }
   const stepShots = (dt) => {
     for (const s of shots) {
       if (s.done) continue
-      const d = s.speed * dt
-      s.x += s.dx * d; s.z += s.dz * d; s.left -= d
-      present.moveShot?.(s)
-      if (s.left <= 0) { endShot(s); continue }
-      if (world.kindAt(s.x, s.z) === 1) { fx.burst("sparks", { x: s.x, y: 1, z: s.z }, { color: s.color, count: 8 }); endShot(s); continue }
+      // This step's stretch: up to the first wall (cover lets it over), then the first actor on it.
+      const d = Math.min(s.speed * dt, s.left)
+      const wall = world.raycast(s.x, s.z, s.dx, s.dz, d + 1e-3)
+      let hit = null, at = Math.min(d, wall)
       for (const a of game.actors) {
-        if (a === s.from || !a.alive || game.dist(a, s) > a.radius + s.radius) continue
+        if (a === s.from || !a.alive) continue
+        const t = rayCircle(s.x, s.z, s.dx, s.dz, a.x, a.z, (a.shielded ? 1.4 : a.radius) + s.radius)
+        if (t !== null && t <= at) { at = t; hit = a }
+      }
+      s.x += s.dx * at; s.z += s.dz * at; s.left -= at
+      present.moveShot?.(s)
+      if (hit?.shielded) {
+        // A deflector sends it back the way it came, now the shield bearer's (NIGHTHAUL's Aegis).
+        fx.burst("sparks", { x: s.x, y: 1, z: s.z }, { color: 0xffffff, count: 8 })
+        game.sound("deflect", { at: hit, volume: 0.6 })
+        endShot(s)
+        game.shoot(hit, Math.atan2(-s.dz, -s.dx), { speed: s.speed, damage: s.damage, range: Math.max(8, s.left), knock: s.knock, color: hit.color, kind: s.kind, quiet: true })
+        continue
+      }
+      if (hit) {
         endShot(s)
         fx.burst("hit", { x: s.x, y: 1, z: s.z }, { color: s.color })
-        if (s.onHit) { try { s.onHit(a, s) } catch (e) { game.warn("shot onHit", e) } }
-        else { a.knock(s.from, s.knock); a.damage(s.damage, s.from) }
-        break
+        if (s.onHit) { try { s.onHit(hit, s) } catch (e) { game.warn("shot onHit", e) } }
+        else { hit.knock(s.from, s.knock); hit.damage(s.damage, s.from) }
+        continue
       }
+      if (wall <= d) { fx.burst("sparks", { x: s.x, y: 1, z: s.z }, { color: s.color, count: 8 }); endShot(s); continue }
+      if (s.left <= 1e-6) endShot(s)
     }
     for (let i = shots.length - 1; i >= 0; i--) if (shots[i].done) shots.splice(i, 1)
   }
@@ -371,6 +411,7 @@ export const createCore = ({ rules = {}, arena = {}, seed = 1, watch = false, pr
       Object.assign(a, a.base)
       a.maxHp = a.base.maxHp
       a.alive = true
+      combat.arm(a, game.actors.indexOf(a))
       a.respawn(spawnPoint(a))
       a.brain?.reset()
     }
@@ -378,6 +419,7 @@ export const createCore = ({ rules = {}, arena = {}, seed = 1, watch = false, pr
     hud.clear()
     for (const z of game.zoneList) if (z.marker) z.marker = hud.mark(z, { label: z.label, color: z.color, height: 4.5 })
     standingsDirty = true
+    combat.setup()
     call("setup", game)
   }
 
@@ -506,6 +548,7 @@ export const createCore = ({ rules = {}, arena = {}, seed = 1, watch = false, pr
         call("dash", a, game)
       }
       if (events.includes("wall")) fx.burst("sparks", { x: a.x, y: 0.6, z: a.z }, { color: a.color, count: 6 })
+      combat.step(a, inp, dt)
       if (inp.use && !a.frozen && a.stunT === 0) call("use", a, game)
     }
 
@@ -541,12 +584,13 @@ export const createCore = ({ rules = {}, arena = {}, seed = 1, watch = false, pr
       else if (hitter.dashing) hit.knock(hitter, 14)
     }
 
-    // things underfoot
+    // things underfoot: the kit's pickups, then the rules' own things
+    combat.tick()
     for (const t of thingList) {
       if (t.removed) continue
       for (const a of game.actors) {
         if (!a.alive || t.removed) continue
-        if (Math.hypot(a.x - t.x, a.z - t.z) < a.radius + t.radius) call("touch", a, t, game)
+        if (Math.hypot(a.x - t.x, a.z - t.z) < a.radius + t.radius && !combat.touch(a, t)) call("touch", a, t, game)
       }
     }
     thingList = thingList.filter((t) => !t.removed)
@@ -603,4 +647,14 @@ export const createCore = ({ rules = {}, arena = {}, seed = 1, watch = false, pr
     markStandings() { standingsDirty = true },
     scoreCounter,
   }
+}
+
+// Distance along a unit ray from (x, z) to a circle, or null when it misses.
+function rayCircle(x, z, dx, dz, cx, cz, r) {
+  const ox = x - cx, oz = z - cz
+  const b = ox * dx + oz * dz, c = ox * ox + oz * oz - r * r
+  const h = b * b - c
+  if (h < 0) return null
+  const t = -b - Math.sqrt(h)
+  return t >= 0 ? t : c < 0 ? 0 : null
 }
