@@ -680,11 +680,14 @@ describe("the teammates' task", () => {
 
   it("has builders pitch to each other, settle three, then talk, ask the person once, and look", () => {
     expect(task).toContain("`send` [[other]] both")
-    expect(task).toMatch(/`send` \[\[lead\]\] them as "Pitches:"/)
+    expect(task).toMatch(/`send` \[\[lead\]\] "Pitches:"/)
+    expect(task).toContain("if you are Arena, send [[lead]] nothing")
     expect(task).toContain("ask the person\nnothing, open no worktree and write no file")
     expect(task).toContain("Once [[other]]'s lines on yours have come too, settle three")
     expect(task).toContain("`send` [[other]] one line: what you export to it or need from it")
-    expect(task).toContain("`ask` the person one question that decides what your part becomes")
+    expect(task).toContain(
+      "`ask` the person one question, once in the whole tour, that decides what your part becomes",
+    )
     expect(task).toContain("never its setting again, a colour or a\n   number")
     expect(task).toContain("Don't wait")
     expect(task).toContain('`look` with page {"url": "http://127.0.0.1:5180/"}')

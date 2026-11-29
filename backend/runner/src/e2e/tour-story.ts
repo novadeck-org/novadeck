@@ -522,7 +522,7 @@ export const storyRules = (run: E2E, directory: string): { rules: Rule[] } & Lea
         )
       }
       if (
-        task.includes("If you are Rules") &&
+        task.includes("if you are Rules") &&
         mate === "rules" &&
         state.theirs &&
         state.onMine &&
@@ -530,7 +530,7 @@ export const storyRules = (run: E2E, directory: string): { rules: Rule[] } & Lea
         !state.toLead
       ) {
         state.toLead = true
-        read(task, /them as "Pitches:" then one per line/, "pitches to the lead")
+        read(task, /"Pitches:" then one per\s+line/, "pitches to the lead")
         mine.queue.push(
           sending(
             () => lead,

@@ -670,5 +670,10 @@ describe("a teammate's notes to its lead", () => {
     expect(read("Rules - polished")).toMatchObject({ polished: 1 })
     expect(read("Rules: polished")).toMatchObject({ polished: 1 })
     expect(read("Rules first version in")).toMatchObject({ firstIn: 1, polished: 0 })
+    // A line that only mentions polishing, or goes on past the note, is none.
+    expect(read("Arena polished for the user's pick")).toMatchObject({ polished: 0 })
+    expect(read("Playtester: first version in\nFaster bots: more pressure")).toMatchObject({
+      firstIn: 1,
+    })
   })
 })

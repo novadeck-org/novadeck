@@ -190,7 +190,8 @@ export const runStep: TourStep = {
     note: "An agent asks before its command runs in a new terminal.",
     overWindows: true,
   },
-  done: ({ served }) => served,
+  // Not while its approval is still up: the terminal it asks for may be there before the yes.
+  done: ({ served, approving }) => served && !approving,
   wait: (_, { approving }) => (approving ? "patient" : "nudge"),
 }
 

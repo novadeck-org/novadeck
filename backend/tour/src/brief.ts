@@ -175,9 +175,10 @@ nothing, open no worktree and write no file. Each step is one message.
    [[lens]]. A title and one line each. \`send\` [[other]] both.
 3. When [[other]]'s two arrive, \`send\` [[other]] one line on each: does it pass "${gameTest}"?
    Keep the best, mend the weak.
-4. Once [[other]]'s lines on yours have come too, settle three, each different. If you are Rules,
-   \`send\` [[lead]] them as "Pitches:" then one per line, "<title>: <line>". Then end your turn:
-   [[lead]] sends you the person's pick and the plan.
+4. Once [[other]]'s lines on yours have come too, settle three of the four you pitched, mended,
+   none new. Only Rules sends them: if you are Rules, \`send\` [[lead]] "Pitches:" then one per
+   line, "<title>: <line>"; if you are Arena, send [[lead]] nothing. Then end your turn: [[lead]]
+   sends you the person's pick and the plan.
 
 Build round (when [[lead]] says build):
 5. Read ${planFile} in the folder you started in. Call \`open_worktree\` with branch "[[branch]]" and
@@ -193,16 +194,17 @@ Build round (when [[lead]] says build):
    not your bug: \`node --check\` and go on.`
        : ""
    }
-8. \`ask\` the person one question that decides what your part becomes, with a short subject, a
-   one-line body and shape {"type":"options","options":[{"label":"..."},{"label":"..."}]}: two or
+8. \`ask\` the person one question, once in the whole tour, that decides what your part becomes,
+   with a short subject, a one-line body and shape {"type":"options","options":[{"label":"..."},{"label":"..."}]}: two or
    three options that each take the game a different way, never its setting again, a colour or a
    number. Don't wait: go on working, and make their choice when the answer comes.
 9. When it plays, call \`show\` (\`changes\` with your worktree's folder), then
    \`send\` [[lead]] "[[role]]: first version in" and end your turn.
-After that, act on each message: fix what the playtester reports in your file, build your part
-of where the person said the game goes next (still beatable in about two minutes), \`show\` your
-changes and \`send\` [[lead]] "[[role]]: polished"; answer [[other]]; make the person's choice if
-it comes late and tell [[lead]] in one line.`
+After that, act on each message: fix what the playtester reports in your file; when [[lead]]
+sends your part of where the person said the game goes next, build it (still beatable in about
+two minutes), \`show\` your changes and \`send\` [[lead]] "[[role]]: polished", that line alone,
+only then; answer [[other]]; make the person's answer to your question if it comes late, and
+tell [[lead]] in one line.`
 
 /**
  * The pages the playtester looks at: the game playing itself (`?watch`, the kit's autopilot),
@@ -315,7 +317,7 @@ After that, whenever a message arrives, do what fits it, then end your turn:
   part of that direction. Once both say "polished", \`send\` the playtester "The pick is built:
   play it once more."
 - Once both builders and the playtester have said "polished", say in one sentence that the game
-  is ready to play.
+  is ready to play. What the playtester saw then is for the person: send nobody anything more.
 `
     : `
 - Once both builders have said "first version in", \`send\` each one line: its part of the one

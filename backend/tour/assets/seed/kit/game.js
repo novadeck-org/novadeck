@@ -625,9 +625,15 @@ export const startGame = async ({ rules = {}, arena = {} } = {}) => {
   // Attract mode: the round plays itself behind the title.
   game.phase = "title"
   for (const a of game.actors) a.frozen = false
-  draw(1, 0, 0)
+  // Watching, the first frame is the round already fast-forwarded, its title already set: a
+  // viewer who looks once sees the round, never the attract mode behind the title.
+  if (!watch) draw(1, 0, 0)
 
   if (watch) {
+    // No fades or slides either: a picture taken at once shows the end screen whole.
+    const still = document.createElement("style")
+    still.textContent = "*,*::before,*::after{animation:none!important;transition:none!important}"
+    document.head.append(still)
     startRound()
     countdown = 0 // no countdown: the first step is GO
     fastForward(Math.max(Number(params.get("t")) || 0, STEP))
