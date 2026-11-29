@@ -79,10 +79,11 @@ type Player = {
 
 // Plays the tour's agent in its terminal: an optional startup screen, held until answered;
 // bound at the doorbell's ring where the harness waits for one (Antigravity), else at once;
-// working; describing itself (once nudged, where quiet); then, with the story on, asking the
-// person what game to make, running the game's server, opening its three teammates and showing
-// its page, and showing it again as their work lands (see `story.ts`); and a finished turn. Answers a function
-// that stops it.
+// working; describing itself (once nudged, where quiet); then, with the story on, running the
+// game's server and showing its page, opening its two builders, asking the person which of their
+// pitches to build, opening a playtester once their first versions are in, and showing the page
+// again as their work lands (see `story.ts`); and a finished turn. Answers a function that stops
+// it.
 export const playTourAgent = ({ key, harness, tour, turns, dispatch, terminal, stage }: Player) => {
   const plan = tour.take()
   const verbs = turns.as(harness)

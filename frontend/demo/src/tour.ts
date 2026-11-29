@@ -48,7 +48,7 @@ export type TourAgentPlan = {
   // Its lead asks the person's permission, as its harness's own dialog, before it goes on:
   // it waits until the person answers.
   readonly permission?: boolean | undefined
-  // The first teammate, once its lead opened it, does nothing until nudged.
+  // The first builder, Rules, once its lead opened it, does nothing until nudged.
   readonly quietMate?: boolean | undefined
   // World asks the person a question of its own while it works, and waits for the answer before
   // it polishes its work.
@@ -148,9 +148,9 @@ export type DemoTour = Tour & {
   readonly story: () => boolean
   // The next run's lead asks the person's permission before it goes on.
   readonly askPermission: (ask?: boolean) => void
-  // The next run's lead opens its team only once nudged again after it described itself.
+  // The next run's lead opens its team only once nudged again after it showed its page.
   readonly goQuietTeam: (quiet?: boolean) => void
-  // The next run's first teammate does nothing until nudged.
+  // The next run's first builder, Rules, does nothing until nudged.
   readonly goQuietMate: (quiet?: boolean) => void
   // The next run's World asks the person a question of its own, and waits for it.
   readonly goMateAsks: (asks?: boolean) => void
@@ -615,7 +615,7 @@ export const withTourAgent = (
           },
         }),
   }
-  // The files the agents' works change, as they merge: `src/main.js`.
+  // The files the agents' works change, as they merge: `src/game.js` and `src/world.js`.
   const previewed: NonNullable<Backend["works"]> | undefined = backend.works && {
     ...backend.works,
     preview: async (projectId, path): Promise<WorkPreview> => {

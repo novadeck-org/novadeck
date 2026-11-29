@@ -33,9 +33,11 @@ export type LeadState =
 // The parts the story casts by what they do, never by title: the lead, and among the teammates it
 // opens (any number, in the order they came up) the one to ring when the story waits on them
 // (`mate`: a quiet one that hasn't said it is polished), the first to write to another teammate
-// (`talker`), the one with a model (`maker`: it showed one, or its work changes the models) and
-// the first whose work has changed a file, whose changes the person can read (`writer`).
-export type TourRole = "lead" | "mate" | "talker" | "maker" | "writer"
+// (`talker`), the one with a model (`maker`: it showed one, or its work changes the models), the
+// first whose work has changed a file, whose changes the person can read (`writer`), and the one
+// that came up after the two builders (`tester`: the lead opens it once their first versions are
+// in, to play the game).
+export type TourRole = "lead" | "mate" | "talker" | "maker" | "writer" | "tester"
 
 // The folder a teammate's models are written in, as the lead's plan names it.
 export const modelsFolder = "models/"
@@ -43,8 +45,15 @@ export const modelsFolder = "models/"
 // What a teammate writes the lead as its work comes along, as its task words it ("<Role>: first
 // version in", "<Role>: polished"): right after the role's colon, so a message that only mentions
 // polishing to come ("first version in, polished once World lands") counts as no more than it is.
-const firstVersionNote = /^[^:\n]{1,40}:\s*first version/i
-const polishedNote = /^[^:\n]{1,40}:\s*polished\b/i
+// A cheap model drops the colon now and then ("Rules polished."), so a dash or nothing does too.
+// "Polished" is the note only as its whole first line: "Arena polished for your pick" is the
+// person's answer made, not the direction built. "First version in" may run on.
+const firstVersionNote =
+  /^[\s*_#>]*(?!\w*ing\b)\w+(?:\s+\w+)?\s*[:\-–—]?[\s*_]*first version in\b(?!\s+progress\b)/i
+const polishedNote =
+  /^[\s*_#>]*(?!.*\bnot\b)\w+(?:\s+\w+)?\s*[:\-–—]?[\s*_]*polished\b(?!\s+(?:for|once|when|after|until|later)\b)(?=[\s*_]*(?:$|\n|[.!?,;:—–-]|\p{Extended_Pictographic}|\u2705))/iu
+// What a builder writes the lead once the two have settled their three pitches.
+const pitchesNote = /^[\s*_#>]*(?:\w+\s+){0,2}pitches\b[^\n]{0,40}:/i
 
 // The tabs a step looks at in a pane.
 export type PaneTab = "messages" | "page" | "model" | "changes"
@@ -71,6 +80,8 @@ export type TourSignals = {
     // turn now.
     readonly firstIn: number
     readonly polished: number
+    // Whether a teammate has sent the lead the pitches it settled with the other builder.
+    readonly pitched: boolean
     readonly working: boolean
     // Whether any has asked the person a question of its own, answered or not.
     readonly asked: boolean
@@ -173,6 +184,7 @@ export const noTeam: Pick<
     ids: [],
     firstIn: 0,
     polished: 0,
+    pitched: false,
     working: false,
     asked: false,
     written: false,
@@ -437,6 +449,15 @@ export const tourSignals = (
           )?.id
         : undefined
       const talker = talkerOf(sources.messages, mates) ?? undefined
+      // The playtester: cast by what it does. The title it gives itself, as its task says
+      // ("Playtester"), is fair here as nothing else tells it from the builders before it has
+      // written; else the third of exactly three, the one that came up after the two builders.
+      const tester = (
+        teammates.find(
+          ({ titleSource, name }) =>
+            titleSource?.kind === "agent" && name.trim().toLowerCase() === "playtester",
+        ) ?? (teammates.length === 3 ? teammates[2] : undefined)
+      )?.id
       const lead = terminalId
       const leads = new Set([lead])
       // The teammate the story waits on and rings: one that hasn't said it is polished, quiet
@@ -466,6 +487,7 @@ export const tourSignals = (
         ...(talker && { talker }),
         ...(maker && { maker }),
         ...(writer && { writer }),
+        ...(tester && { tester }),
       }
       const stateOf = (id: string | undefined): LeadState | undefined =>
         id === undefined ? undefined : leadState(teammates.find((each) => each.id === id))
@@ -485,6 +507,7 @@ export const tourSignals = (
           ids: teammates.map(({ id }) => id),
           firstIn: told(firstVersionNote),
           polished: told(polishedNote),
+          pitched: told(pitchesNote) > 0,
           working: teammates.some((each) => {
             const state = leadState(each)
             return state.kind === "agent" && state.working
@@ -519,6 +542,7 @@ export const tourSignals = (
             ["talker", talker],
             ["maker", maker],
             ["writer", writer],
+            ["tester", tester],
           ].flatMap(([role, id]) => (id === undefined ? [] : [[role, stateOf(id)]])),
         ),
       }

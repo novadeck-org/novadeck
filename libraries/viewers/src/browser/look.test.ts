@@ -9,6 +9,7 @@ import {
   lookPicture,
   lookPictureMs,
   lookSettleMs,
+  lookFrameMs,
   lookSizes,
   lookWidth,
   lookWorstMs,
@@ -63,9 +64,12 @@ describe("a look's picture", () => {
 const windowFor = ({
   draws = true,
   load = (contents: EventEmitter): void => void setTimeout(() => contents.emit("did-stop-loading")),
+  frame = () => Promise.resolve(true),
 }: {
   draws?: boolean
   load?: (contents: EventEmitter, url: string) => void
+  // The page's next drawn frame, as the look's script in it waits for one.
+  frame?: () => Promise<unknown>
 } = {}) => {
   const contents = Object.assign(new EventEmitter(), {
     id: 41,
@@ -89,10 +93,18 @@ const windowFor = ({
       load(this as unknown as EventEmitter, url)
       return Promise.resolve()
     },
-    capturePage: () =>
-      Promise.resolve(
+    framesAsked: 0,
+    captures: 0,
+    executeJavaScriptInIsolatedWorld(_world: number, scripts: { code: string }[]) {
+      if (scripts.some(({ code }) => code.includes("requestAnimationFrame"))) this.framesAsked += 1
+      return frame()
+    },
+    capturePage() {
+      this.captures += 1
+      return Promise.resolve(
         draws ? image(1280, () => 10) : ({ isEmpty: () => true } as unknown as NativeImage),
-      ),
+      )
+    },
   })
   const window = {
     webContents: contents,
@@ -479,11 +491,35 @@ describe("a look at a page", () => {
       expect(looker.failed(41, { url, status: 500, what: "fetch" })).toBe(false)
     })
 
+    it("pictures a page still busy once settled only when it has drawn", async () => {
+      vi.useFakeTimers()
+      let drawn: (() => void) | undefined
+      const { looker, contents } = setup({
+        frame: () => new Promise((resolve) => (drawn = () => resolve(true))),
+      })
+      const look = looker.look({ url, layout: "desktop" })
+      await vi.advanceTimersByTimeAsync(lookSettleMs + lookFrameMs / 2)
+      expect(contents.framesAsked).toBe(1)
+      expect(contents.captures).toBe(0)
+      drawn!()
+      expect(await look).toHaveProperty("picture")
+      expect(contents.captures).toBe(1)
+    })
+
+    it("pictures a page that never draws once the wait for its frame runs out", async () => {
+      vi.useFakeTimers()
+      const { looker, contents } = setup({ frame: () => new Promise(() => {}) })
+      const look = looker.look({ url, layout: "desktop" })
+      await vi.advanceTimersByTimeAsync(lookSettleMs + lookFrameMs)
+      expect(await look).toHaveProperty("picture")
+      expect(contents.captures).toBe(1)
+    })
+
     it("says so when the page is still loading after a while, and pictures what it has", async () => {
       vi.useFakeTimers()
       const { looker } = setup({ load: () => {} })
       const look = looker.look({ url, layout: "desktop" })
-      await vi.advanceTimersByTimeAsync(lookLoadMs + lookSettleMs + lookPictureMs)
+      await vi.advanceTimersByTimeAsync(lookLoadMs + lookSettleMs + lookFrameMs + lookPictureMs)
       expect(await look).toMatchObject({
         picture: expect.stringMatching(/^data:image\/jpeg;base64,/),
         troubles: [{ kind: "load", text: `Still loading after ${lookLoadMs / 1000} seconds.` }],

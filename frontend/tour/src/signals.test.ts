@@ -347,6 +347,7 @@ describe("The tour's story signals", () => {
       // With no messages to read, every teammate counts as having told the lead.
       firstIn: 2,
       polished: 2,
+      pitched: true,
       working: false,
       asked: false,
       written: false,
@@ -356,10 +357,10 @@ describe("The tour's story signals", () => {
 
   it("count the teammates that told the lead their first version is in, and that it is polished", () => {
     const messages = messagesOf([
-      message("m1", "03", "01", "World: first version in"),
-      message("m2", "02", "04", "Core: first version in"),
-      message("m3", "03", "01", "World: polished"),
-      message("m4", "02", "01", "Core: what does your scene export?"),
+      message("m1", "03", "01", "Arena: first version in"),
+      message("m2", "02", "04", "Rules: first version in"),
+      message("m3", "03", "01", "Arena: polished"),
+      message("m4", "02", "01", "Rules: what does your arena export?"),
     ])
     expect(tourSignals(teamWorkspace(), "01", { messages }).team).toMatchObject({
       firstIn: 1,
@@ -369,13 +370,40 @@ describe("The tour's story signals", () => {
 
   it("count a note only where it says so after the role, not where it mentions polishing to come", () => {
     const messages = messagesOf([
-      message("m1", "02", "01", "Core: first version in, polished once World lands"),
-      message("m2", "03", "01", "World: I'll say first version when it's polished"),
+      message("m1", "02", "01", "Rules: first version in, polished once Arena lands"),
+      message("m2", "03", "01", "Arena: I'll say first version when it's polished"),
     ])
     expect(tourSignals(teamWorkspace(), "01", { messages }).team).toMatchObject({
       firstIn: 1,
       polished: 0,
     })
+  })
+
+  it("see the builders' pitches once one sent them to the lead, not while they trade them", () => {
+    const pitched = (list: AgentMessage[]) =>
+      tourSignals(teamWorkspace(), "01", { messages: messagesOf(list) }).team.pitched
+    // Rules and Arena trade their pitches, and mention them to the lead, before they settle.
+    const trading = [
+      message("m1", "02", "03", "Pitches: Neon Heist: grab the loot"),
+      message("m2", "03", "02", "Mine: Hill of Static"),
+      message("m3", "02", "01", "I'll send pitches soon"),
+    ]
+    expect(pitched(trading)).toBe(false)
+    expect(
+      pitched([
+        ...trading,
+        message("m4", "02", "01", "Pitches:\nNeon Heist: grab the loot and bank it"),
+      ]),
+    ).toBe(true)
+    // The note as a model dresses it: bold, a few words before, a clause after.
+    for (const text of [
+      "**Pitches:**\nA: b",
+      "Our three pitches:\nA: b",
+      "Pitches (settled with Arena):\nA: b",
+    ])
+      expect(pitched([message("m6", "02", "01", text)])).toBe(true)
+    // From the lead or a terminal outside the team: none.
+    expect(pitched([message("m5", "04", "01", "Pitches:\nA: b")])).toBe(false)
   })
 
   it("say whether a teammate is at work, and whether one asked the person", () => {
@@ -410,13 +438,74 @@ describe("The tour's story signals", () => {
     expect(first.mates.talker).toMatchObject({ kind: "starting" })
   })
 
+  it("cast the playtester by the title it gave itself, else the third of three", () => {
+    expect(tourSignals(teamWorkspace(), "01").roles.tester).toBeUndefined()
+    const signals = tourSignals(playtestWorkspace(), "01")
+    expect(signals.roles.tester).toBe("05")
+    expect(signals.mates.tester).toMatchObject({ kind: "starting" })
+    expect(signals.team).toMatchObject({ count: 3, ids: ["02", "03", "05"] })
+    const titling = (id: string, titleSource?: { kind: "agent"; by: string }) => {
+      const titled = playtestWorkspace()
+      const roster = titled.projects[0]!.history[0]!.state.roster
+      Object.assign(roster, {
+        terminals: roster.terminals.map((each) =>
+          each.id === id
+            ? { ...each, name: "playtester", ...(titleSource && { titleSource }) }
+            : each,
+        ),
+      })
+      return tourSignals(titled, "01").roles.tester
+    }
+    // A builder's name alone (not set by the agent) is no title it gave itself.
+    expect(titling("03")).toBe("05")
+    // The one that titled itself Playtester is it, whatever order they came up in.
+    expect(titling("03", { kind: "agent", by: "moth" })).toBe("03")
+  })
+
+  it("count the playtester's reports with the builders' first versions and polish", () => {
+    const messages = messagesOf([
+      message("m1", "02", "01", "Rules: first version in"),
+      message("m2", "03", "01", "Arena: first version in"),
+      message("m3", "05", "02", "Rules: the bots never chase you. Make them go for the loot."),
+      message("m4", "05", "01", "Playtester: first version in\nA boss bot: it guards the vault"),
+    ])
+    const first = tourSignals(playtestWorkspace(), "01", { messages })
+    expect(first.team).toMatchObject({ count: 3, firstIn: 3, polished: 0 })
+    // Its note to a builder doesn't make it the one that talks: the builders did first.
+    const talked = messagesOf([
+      message("m0", "02", "03", "Two pitches", 1),
+      message("m3", "05", "02", "Rules: the bots never chase you.", 5),
+    ])
+    expect(tourSignals(playtestWorkspace(), "01", { messages: talked }).roles.talker).toBe("02")
+    const polished = messagesOf([
+      message("m5", "02", "01", "Rules: polished"),
+      message("m6", "03", "01", "Arena: polished"),
+    ])
+    const builders = tourSignals(playtestWorkspace(), "01", { messages: polished })
+    // Both builders polished, the playtester's last round still to come: it is the one to ring.
+    expect(builders.team.polished).toBe(2)
+    expect(builders.roles.mate).toBe("05")
+  })
+
   it("name the teammate to wait on: one that hasn't said it is polished", () => {
-    const messages = messagesOf([message("m1", "02", "01", "Core: polished")])
+    const messages = messagesOf([message("m1", "02", "01", "Rules: polished")])
     expect(tourSignals(teamWorkspace(), "01", { messages }).roles.mate).toBe("03")
     expect(tourSignals(teamWorkspace(), "01").roles.mate).toBe("02")
     expect(tourSignals(workspaceFixture({ terminals: 1 }), "01").roles.mate).toBeUndefined()
   })
 })
+
+// The same, with 05 led by 01 too, opened after its two builders: the playtester.
+const playtestWorkspace = () => {
+  const workspace = workspaceFixture({ terminals: 5 })
+  const roster = workspace.projects[0]!.history[0]!.state.roster
+  Object.assign(roster, {
+    terminals: roster.terminals.map((each) =>
+      ["02", "03", "05"].includes(each.id) ? { ...each, ledBy: "01" } : each,
+    ),
+  })
+  return workspace
+}
 
 // What the agents showed, on the first session's bars.
 const withItems = (workspace: Workspace, ...items: ReturnType<typeof itemFixture>[]): Workspace => {
@@ -582,5 +671,41 @@ describe("The tour's signals of the game story", () => {
     expect(tourSignals(workspace, "01", { works }).open.writer).toBe("changes")
     // Not before its work changed a file: the item is no one's yet.
     expect(tourSignals(workspace, "01").open.writer).toBeUndefined()
+  })
+})
+
+describe("a teammate's notes to its lead", () => {
+  it("count with the role's colon, a dash, or none, as a cheap model writes them", () => {
+    const read = (text: string) =>
+      tourSignals(teamWorkspace(), "01", {
+        messages: messagesOf([message("m1", "02", "01", text)]),
+      }).team
+    expect(read("Rules polished.")).toMatchObject({ polished: 1 })
+    expect(read("Rules - polished")).toMatchObject({ polished: 1 })
+    expect(read("Rules: polished — boss wave in")).toMatchObject({ polished: 1 })
+    expect(read("Rules: polished, built the boss")).toMatchObject({ polished: 1 })
+    expect(read("Rules: Polished ✅")).toMatchObject({ polished: 1 })
+    expect(read("**Rules: polished**")).toMatchObject({ polished: 1 })
+    expect(read("Playtester: polished\nBoss too hard")).toMatchObject({ polished: 1 })
+    expect(read("**Rules: first version in**")).toMatchObject({ firstIn: 1 })
+    expect(read("Rules first version in.")).toMatchObject({ firstIn: 1 })
+    expect(read("Rules: first version in, polished once Arena lands")).toMatchObject({
+      firstIn: 1,
+      polished: 0,
+    })
+    // Progress chatter and polish to come or not done are no note.
+    expect(read("Building first version in src/rules.js")).toMatchObject({ firstIn: 0 })
+    expect(read("Working on first version in src/rules.js")).toMatchObject({ firstIn: 0 })
+    expect(read("Rules: first version in progress")).toMatchObject({ firstIn: 0 })
+    expect(read("Rules not yet polished")).toMatchObject({ polished: 0 })
+    expect(read("Not polished.")).toMatchObject({ polished: 0 })
+    expect(read("Rules: polished once Arena lands")).toMatchObject({ polished: 0 })
+    expect(read("Rules: polished")).toMatchObject({ polished: 1 })
+    expect(read("Rules first version in")).toMatchObject({ firstIn: 1, polished: 0 })
+    // A line that only mentions polishing, or goes on past the note, is none.
+    expect(read("Arena polished for the user's pick")).toMatchObject({ polished: 0 })
+    expect(read("Playtester: first version in\nFaster bots: more pressure")).toMatchObject({
+      firstIn: 1,
+    })
   })
 })

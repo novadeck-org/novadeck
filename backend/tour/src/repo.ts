@@ -1,8 +1,9 @@
 import { existsSync } from "node:fs"
-import { appendFile, copyFile, mkdir, readFile, stat, writeFile } from "node:fs/promises"
+import { appendFile, copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
+import { tasksFolder } from "./brief.js"
 import { TourError } from "./errors.js"
 import { tourMarker } from "./folder.js"
 
@@ -47,9 +48,10 @@ export const requireGit = async (git: Git): Promise<void> => {
   if (!run.ok) throw new TourError(run.kind === "timeout" ? brokenGit : needsGit)
 }
 
-// What the repo's `.git/info/exclude` keeps out for the tour: its marker, and the Claude Code
-// settings it lays over the project (`laySandbox`). `releaseSandbox` takes both lines out again.
-const excluded = [tourMarker, ".claude/settings.json"]
+// What the repo's `.git/info/exclude` keeps out for the tour: its marker, the Claude Code
+// settings it lays over the project and its teammates' tasks (`laySandbox`). `releaseSandbox`
+// takes the lines out again, and the tasks with them.
+const excluded = [tourMarker, ".claude/settings.json", `${tasksFolder}/`]
 
 /**
  * Makes the folder, whose files are all written, a repository on `main` with one commit of
@@ -134,6 +136,23 @@ const changedAt = async (path: string): Promise<number | undefined> => {
   return found?.isFile() ? found.mtimeMs : undefined
 }
 
+/** How long the team's copies must have been left alone before they come home, and how long
+    bringing them home waits for that at most. */
+export type Settle = { readonly quietMs: number; readonly mostMs: number }
+
+// Waits until none of `paths` changed in the last `quietMs`, or the time `until` has come. A
+// file dated in the future (a clock skew) counts as changed now, never as quiet for good.
+const settled = async (paths: readonly string[], quietMs: number, until: number): Promise<void> => {
+  for (;;) {
+    // eslint-disable-next-line no-await-in-loop -- Each look waits for the one before.
+    const latest = Math.max(0, ...(await Promise.all(paths.map(changedAt))).map((at) => at ?? 0))
+    const quiet = Math.max(0, Date.now() - latest)
+    if (quiet >= quietMs || Date.now() >= until) return
+    // eslint-disable-next-line no-await-in-loop -- As above.
+    await new Promise((resolve) => setTimeout(resolve, Math.min(1_000, quietMs - quiet)))
+  }
+}
+
 /**
  * Brings the tour's work home, for the person who keeps the project: the folder ends up holding
  * what the dev server (the seed's `dev.mjs`) last served, committed on `main` as "The team's
@@ -145,7 +164,11 @@ const changedAt = async (path: string): Promise<number | undefined> => {
  * agent runs git for any of it. Where the folder is no repo, nothing happens; where a step of
  * git fails, a `CONFLICT` says so.
  */
-export const bringHome = async (git: Git, folder: string): Promise<void> => {
+export const bringHome = async (
+  git: Git,
+  folder: string,
+  settle: Settle = { quietMs: 0, mostMs: 0 },
+): Promise<void> => {
   if (!existsSync(join(folder, ".git"))) return
   const step = async (args: readonly string[], at = folder): Promise<void> => {
     const run = await git(at, args, small)
@@ -155,18 +178,46 @@ export const bringHome = async (git: Git, folder: string): Promise<void> => {
   if (!head.ok) return
   const others = await worktreesOf(git, folder)
   // What each worktree changed, and what the folder changed since the same commit.
-  const changes = await Promise.all(
-    others.map(async (worktree) => {
-      const parted = await git(worktree, ["merge-base", "HEAD", head.out.trim()], small)
-      const base = parted.ok ? parted.out.trim() : "HEAD"
-      return {
-        worktree,
-        theirs: await changedSince(git, worktree, base),
-        ours: await changedSince(git, folder, base),
-      }
-    }),
-  )
-  const files = new Set(changes.flatMap(({ theirs }) => [...theirs]))
+  const list = () =>
+    Promise.all(
+      others.map(async (worktree) => {
+        const parted = await git(worktree, ["merge-base", "HEAD", head.out.trim()], small)
+        const base = parted.ok ? parted.out.trim() : "HEAD"
+        return {
+          worktree,
+          theirs: await changedSince(git, worktree, base),
+          ours: await changedSince(git, folder, base),
+        }
+      }),
+    )
+  const filesOf = (found: Awaited<ReturnType<typeof list>>) =>
+    new Set(found.flatMap(({ theirs }) => [...theirs]))
+  let changes = await list()
+  let files = filesOf(changes)
+  // A teammate may still be writing (the story ended on its cap while one was at work): its file
+  // half done would come home broken, so the copies are let go quiet a moment first. A file it
+  // creates during that wait is no copy we looked at, so the lists are made again, until they
+  // stop growing or the time is spent.
+  const until = Date.now() + settle.mostMs
+  for (;;) {
+    // eslint-disable-next-line no-await-in-loop -- Each look waits for the one before.
+    await settled(
+      [...files].flatMap((name) =>
+        changes
+          .filter(({ theirs }) => theirs.has(name))
+          .map(({ worktree }) => join(worktree, name)),
+      ),
+      settle.quietMs,
+      until,
+    )
+    // eslint-disable-next-line no-await-in-loop -- As above.
+    const again = await list()
+    const grown = filesOf(again)
+    const stable = grown.size === files.size && [...grown].every((name) => files.has(name))
+    changes = again
+    files = grown
+    if (stable || Date.now() >= until) break
+  }
   await Promise.all(
     [...files].map(async (name) => {
       const own = join(folder, name)
@@ -231,6 +282,7 @@ export const laySandbox = async (
  */
 export const releaseSandbox = async (git: Git, folder: string, note: string): Promise<void> => {
   await writeFile(join(folder, "AGENTS.md"), note)
+  await rm(join(folder, tasksFolder), { recursive: true, force: true })
   if (!existsSync(join(folder, ".git"))) return
   const held = await tracked(git, folder, ["AGENTS.md"])
   if (held.length > 0) {

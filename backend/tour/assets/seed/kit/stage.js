@@ -1,7 +1,7 @@
 // The stage: renderer, scene, camera, lights with soft shadows, and the post-processing.
 // createStage({ look, camera, parent }) → { scene, camera, renderer, sun, post, cam, ... }.
 // Extra hooks other kit parts use: stage.timeScale (multiplies dt, 0 = frozen), stage.time,
-// stage.cameraOffset / stage.cameraRoll (shake), stage.setLook(name).
+// stage.cameraOffset / stage.cameraRoll (shake), stage.setLook(name), stage.render({ snap }) (a frame now).
 import * as THREE from "three"
 import { getLook } from "./looks.js"
 import { createPost } from "./post.js"
@@ -58,6 +58,8 @@ export const createStage = (options = {}) => {
     }
   })()
   let quality = "high"
+  // A software renderer draws on the CPU: a lower resolution keeps it responsive.
+  const softwareScale = Math.min(1, Math.max(0.35, Number(opts.softwareScale) || 0.75))
   const stage = {
     scene, camera, renderer, sun, fill, post: post.settings, cam, canvas, look,
     time: 0, timeScale: 1, cameraOffset: new THREE.Vector3(), cameraRoll: 0, running: true,
@@ -86,6 +88,9 @@ export const createStage = (options = {}) => {
     fill.intensity = look.night ? 0.9 : 1.5
     rimLight.color.set(look.accent2)
     rimLight.intensity = look.night ? 1.0 : 0.35
+    // a setting's look may name its fill and rim lights outright (kit/settings/*.js)
+    if (Array.isArray(look.hemi)) { fill.color.set(look.hemi[0]); fill.groundColor.set(look.hemi[1]); fill.intensity = look.hemi[2] ?? 1 }
+    if (Array.isArray(look.rim)) { rimLight.color.set(look.rim[0]); rimLight.intensity = look.rim[1] ?? 1 }
     Object.assign(post.settings, { bloom: look.bloom, exposure: look.exposure, saturation: look.saturation })
     return stage
   }
@@ -115,7 +120,7 @@ export const createStage = (options = {}) => {
   const resize = () => {
     const w = Math.max(2, parent.clientWidth || innerWidth), h = Math.max(2, parent.clientHeight || innerHeight)
     // A software renderer draws on the CPU: half resolution keeps it responsive.
-    const pr = quality === "low" ? (softwareGL ? 0.5 : 1) : Math.min(devicePixelRatio || 1, 2)
+    const pr = quality === "low" ? (softwareGL ? softwareScale : 1) : Math.min(devicePixelRatio || 1, 2)
     renderer.setPixelRatio(pr)
     renderer.setSize(w, h, false)
     renderer.getDrawingBufferSize(size)
@@ -127,6 +132,9 @@ export const createStage = (options = {}) => {
   addEventListener("resize", resize)
   resize()
   stage.quality = quality
+  stage.softwareGL = softwareGL
+  // No shadow maps on a software renderer (or when asked): the settings bake their shadows.
+  if (softwareGL || opts.shadows === false) { renderer.shadowMap.enabled = false; sun.castShadow = false }
   if (softwareGL) stage.setQuality("low")
 
   // Steps down to "low" by itself when frames run slow (over 40 ms on average for 2 seconds).
@@ -150,8 +158,12 @@ export const createStage = (options = {}) => {
         if (e.errors++ < 3) console.error("onFrame callback threw:", err)
       }
     }
+    paint(real)
+  }
+  // The camera moved on by dt (the camera keeps moving during hitstop), then the frame drawn.
+  const paint = (dt) => {
     camera.position.sub(lastShake)
-    rig.update(real) // the camera keeps moving during hitstop
+    rig.update(dt)
     lastShake.copy(stage.cameraOffset)
     camera.position.add(lastShake)
     camera.rotateZ(stage.cameraRoll - lastRoll)
@@ -162,10 +174,16 @@ export const createStage = (options = {}) => {
     sun.target.position.set(Math.round(t.x / texel) * texel, 0, Math.round(t.z / texel) * texel)
     sun.position.copy(sun.target.position).addScaledVector(sunDir, 60)
     rimLight.position.set(-sunDir.x * 30 + sun.target.position.x, 14, -sunDir.z * 30 + sun.target.position.z)
-    post.render(scene, camera, real, stage.time)
+    post.render(scene, camera, dt, stage.time)
     frame++
   }
   requestAnimationFrame(tick)
+  // A frame drawn now, without waiting for the next animation frame (which a hidden or background
+  // page may never get). snap: the camera jumps to where it's headed instead of easing there.
+  stage.render = ({ snap = false } = {}) => {
+    if (snap) { const lag = cam.lag; cam.lag = 0.01; for (let i = 0; i < 4; i++) rig.update(1); cam.lag = lag }
+    paint(0)
+  }
   stage.frames = () => frame
 
   // Aiming and clicking. Both work in CSS pixels, relative to the page.

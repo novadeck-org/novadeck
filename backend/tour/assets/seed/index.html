@@ -3,17 +3,44 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Game</title>
+    <title>Arena</title>
+    <script>
+      // Errors, in red at the page's bottom, so a screenshot says what broke; under ?watch in the
+      // page's title too. A plain script, so it reports a team file that fails to load at all.
+      ;(() => {
+        const watch = new URLSearchParams(location.search).has("watch")
+        if (watch) document.title = "loading · the page is starting"
+        const seen = (window.watchErrors ??= [])
+        // The running game, once the kit has one (window.game alone is the page's #game element before).
+        const started = () => !!window.game?.phase
+        let box = null
+        const show = (window.showError = (where, error) => {
+          const line = `${where}: ${error?.message ?? error}`
+          console.error(where, error)
+          if (!seen.includes(line)) seen.push(line)
+          if (!started() && watch) document.title = `error: ${line}`
+          if (!box) {
+            box = document.createElement("pre")
+            box.style.cssText = "position:fixed;left:12px;bottom:12px;z-index:99;max-width:70vw;margin:0;padding:8px 12px;border-radius:8px;background:rgba(40,0,10,.85);color:#ff8da1;font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap;pointer-events:none"
+          }
+          if (!box.isConnected) (document.body ?? document.documentElement).append(box)
+          if (!box.textContent.includes(line)) box.textContent += (box.textContent ? "\n" : "") + line
+        })
+        const where = (file) => (file ? file.replace(location.origin + "/", "").replace(/\?.*$/, "") : "error")
+        addEventListener("error", (e) => { if (e.error || e.message) show(where(e.filename) + (e.lineno ? `:${e.lineno}` : ""), e.error ?? e.message) })
+        addEventListener("unhandledrejection", (e) => show("error", e.reason))
+        // Scripts run before `load`: no game by then means a file of the game didn't load.
+        addEventListener("load", () => { if (!started() && !seen.length) show("src/main.js", "the game didn't start: a file in src/ or kit/ failed to load (see the console)") })
+      })()
+    </script>
     <link rel="stylesheet" href="src/style.css" />
     <script type="importmap">
       {
         "imports": {
-          "three": "./vendor/three/build/three.module.js",
-          "three/addons/": "./vendor/three/examples/jsm/"
+          "three": "./vendor/three/build/three.module.js"
         }
       }
     </script>
-    <script src="vendor/phaser/phaser.min.js"></script>
   </head>
   <body>
     <div id="game"></div>

@@ -1,15 +1,19 @@
+import { execFile } from "node:child_process"
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { promisify } from "node:util"
 
 import { TourError } from "./errors.js"
 import { repositoryAssets, seedFiles } from "./seed.js"
 import { describe, expect, it } from "./test.js"
 
 describe("the seed project's files", () => {
-  it("are the seed's own, text and binary, and the libraries under vendor, from the repository", async () => {
+  it("are the seed's own and three.js under vendor, from the repository, and nothing else", async () => {
     const files = await seedFiles()
-    expect(Object.keys(files)).toEqual(
+    const names = Object.keys(files)
+    // What the tour's briefs and the page name, and the parts every game is composed from.
+    expect(names).toEqual(
       expect.arrayContaining([
         ".gitattributes",
         ".gitignore",
@@ -18,40 +22,36 @@ describe("the seed project's files", () => {
         "dev.py",
         "index.html",
         "kit/README.md",
-        "kit/audio.js",
-        "kit/cameras.js",
-        "kit/ground.js",
-        "kit/input.js",
-        "kit/juice.js",
-        "kit/looks.js",
-        "kit/materials.js",
-        "kit/particles.js",
-        "kit/post.js",
-        "kit/shapes.js",
-        "kit/sky.js",
-        "kit/stage.js",
-        "kit/ui.js",
-        "models/README.md",
-        "models/placeholder.gltf",
-        "models/shapes.bin",
+        "kit/game.js",
+        "kit/compose.js",
+        "kit/core.js",
+        "kit/sim.mjs",
+        "kit/settings/index.js",
+        "kit/settings/greybox.js",
+        "kit/actors/index.js",
+        "kit/actors/capsule.js",
+        "src/game.js",
         "src/main.js",
-        "src/models.js",
         "src/style.css",
-        "vendor/phaser/phaser.min.js",
-        "vendor/phaser/LICENSE.md",
+        "src/world.js",
         "vendor/three/build/three.module.js",
         "vendor/three/build/three.core.js",
-        "vendor/three/examples/jsm/loaders/GLTFLoader.js",
-        "vendor/three/examples/jsm/utils/BufferGeometryUtils.js",
-        "vendor/three/examples/jsm/utils/SkeletonUtils.js",
         "vendor/three/LICENSE",
       ]),
     )
-    // The seed's `.gitignore` is what keeps the libraries out of the sandbox's repo.
+    // Nothing else: the kit, the team's two files and their page, the library.
+    expect(
+      names.filter(
+        (name) =>
+          !/^(kit\/[\w/.-]+\.(js|mjs|md|html)|src\/[\w.-]+\.(js|css)|vendor\/three\/(build\/three\.(module|core)\.js|LICENSE)|README\.md|dev\.(mjs|py)|index\.html|\.gitignore|\.gitattributes)$/.test(
+            name,
+          ),
+      ),
+    ).toEqual([])
+    // The seed's `.gitignore` is what keeps the library out of the sandbox's repo.
     expect(Buffer.from(files[".gitignore"]!).toString()).toContain("vendor/")
-    expect(files["models/shapes.bin"]!.byteLength).toBeGreaterThan(1000)
-    // Not the tool that regenerates the shapes, which sits beside the seed.
-    expect(files["make-shapes.mjs"]).toBeUndefined()
+    // The page names no library it doesn't get.
+    expect(Buffer.from(files["index.html"]!).toString()).not.toMatch(/phaser/i)
   })
 
   it("leave out what a folder collects by itself, and keep the seed's own dotfiles", async ({
@@ -90,19 +90,13 @@ describe("the seed project's files", () => {
     const real = await repositoryAssets()
     const assets = {
       seed: join(root, "seed"),
-      phaser: join(root, "phaser"),
       three: join(root, "three"),
     }
     await mkdir(join(assets.seed, "src"), { recursive: true })
     await writeFile(join(assets.seed, "src", "a.js"), "a")
     for (const [folder, file] of [
-      ["phaser", "dist/phaser.min.js"],
-      ["phaser", "LICENSE.md"],
       ["three", "build/three.module.js"],
       ["three", "build/three.core.js"],
-      ["three", "examples/jsm/loaders/GLTFLoader.js"],
-      ["three", "examples/jsm/utils/BufferGeometryUtils.js"],
-      ["three", "examples/jsm/utils/SkeletonUtils.js"],
       ["three", "LICENSE"],
     ] as const) {
       // eslint-disable-next-line no-await-in-loop -- A few small files.
@@ -116,18 +110,13 @@ describe("the seed project's files", () => {
         ".gitattributes",
         ".gitignore",
         "src/a.js",
-        "vendor/phaser/phaser.min.js",
-        "vendor/phaser/LICENSE.md",
         "vendor/three/build/three.module.js",
         "vendor/three/build/three.core.js",
-        "vendor/three/examples/jsm/loaders/GLTFLoader.js",
-        "vendor/three/examples/jsm/utils/BufferGeometryUtils.js",
-        "vendor/three/examples/jsm/utils/SkeletonUtils.js",
         "vendor/three/LICENSE",
       ].toSorted(),
     )
-    expect(Buffer.from(files["vendor/phaser/phaser.min.js"]!).toString()).toBe(
-      "phaser:dist/phaser.min.js",
+    expect(Buffer.from(files["vendor/three/build/three.module.js"]!).toString()).toBe(
+      "three:build/three.module.js",
     )
     expect(real.seed).toContain("assets")
     // A copy without the seed's dotfile still keeps the libraries out of the repo.
@@ -143,4 +132,52 @@ describe("the seed project's files", () => {
     expect(refused).toMatchObject({ code: "CONFLICT" })
     expect((refused as Error).message).toMatch(/couldn't be read/)
   })
+})
+
+describe("the seed's game", () => {
+  // kit/sim.mjs plays whole rounds of the seed's rules on its arena with nothing drawn, as the
+  // page's ?watch does: the game a tour starts from has to play as a contest there.
+  it("plays as a contest in the kit's headless sim", async () => {
+    const { seed } = await repositoryAssets()
+    const { stdout } = await promisify(execFile)(
+      process.execPath,
+      ["kit/sim.mjs", "--seeds", "6", "--json"],
+      {
+        cwd: seed,
+      },
+    )
+    const { summary } = JSON.parse(stdout) as {
+      summary: { contest: boolean; problems: string[]; runners: number; shutouts: number }
+    }
+    expect(summary.problems).toEqual([])
+    expect(summary).toMatchObject({ contest: true, runners: 6, shutouts: 0 })
+  })
+
+  // kit/samples holds whole games a team may start from: each plays as a contest (the waves game,
+  // one runner against the kit's drones, without errors).
+  it.for(["heist", "crown", "overclock", "bounty", "race", "waves"])(
+    "%s, a sample, plays in the headless sim",
+    async (sample) => {
+      const { seed } = await repositoryAssets()
+      const { stdout } = await promisify(execFile)(
+        process.execPath,
+        [
+          "kit/sim.mjs",
+          "--seeds",
+          "4",
+          "--json",
+          "--game",
+          `kit/samples/${sample}/game.js`,
+          "--world",
+          `kit/samples/${sample}/world.js`,
+        ],
+        { cwd: seed },
+      )
+      const { summary } = JSON.parse(stdout) as {
+        summary: { contest: boolean; errors: string[]; problems: string[]; runners: number }
+      }
+      expect(summary.errors).toEqual([])
+      if (summary.runners > 1) expect(summary.problems).toEqual([])
+    },
+  )
 })

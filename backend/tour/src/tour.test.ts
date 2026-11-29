@@ -7,14 +7,18 @@ import type { NovaService } from "@novadeck/harness-nova/ticket"
 import type { Project } from "@novadeck/protocol"
 
 import {
-  drawSparks,
+  builderTaskFile,
+  gameFrame,
   keptLine,
   mateTask,
   nudgeLine,
   parts,
+  playtester,
   projectNote,
   sandboxNote,
   shellRule,
+  testerTask,
+  testerTaskFile,
   tourBrief,
   type Serving,
 } from "./brief.js"
@@ -167,36 +171,28 @@ describe("readying the tour", () => {
         "dev.mjs",
         "dev.py",
         "index.html",
-        "models/README.md",
-        "models/placeholder.gltf",
-        "models/shapes.bin",
+        "kit/README.md",
         "src/main.js",
-        "src/models.js",
-        "vendor/phaser/phaser.min.js",
-        "vendor/phaser/LICENSE.md",
+        "src/game.js",
+        "src/world.js",
         "vendor/three/build/three.module.js",
         "vendor/three/build/three.core.js",
-        "vendor/three/examples/jsm/loaders/GLTFLoader.js",
-        "vendor/three/examples/jsm/utils/BufferGeometryUtils.js",
-        "vendor/three/examples/jsm/utils/SkeletonUtils.js",
         "vendor/three/LICENSE",
       ]),
     )
-    // The tour's own maker of the model's shapes isn't part of the project.
-    expect(files).not.toContain("make-shapes.mjs")
     expect(await readFile(join(directory, "AGENTS.md"), "utf8")).toBe(sandboxNote("pi"))
     expect(await readFile(join(directory, "CLAUDE.md"), "utf8")).toBe("@AGENTS.md\n")
     expect(JSON.parse(await readFile(join(directory, ".claude", "settings.json"), "utf8"))).toEqual(
       { permissions: { defaultMode: "acceptEdits" } },
     )
-    // The model's binary is written as it is.
+    // The library is written as it is.
     const assets = await repositoryAssets()
-    expect(await readFile(join(directory, "models", "shapes.bin"))).toEqual(
-      await readFile(join(assets.seed, "models", "shapes.bin")),
+    expect(await readFile(join(directory, "vendor", "three", "build", "three.module.js"))).toEqual(
+      await readFile(join(assets.three, "build", "three.module.js")),
     )
-    expect((await stat(join(directory, "vendor", "phaser", "phaser.min.js"))).size).toBeGreaterThan(
-      100_000,
-    )
+    expect(
+      (await stat(join(directory, "vendor", "three", "build", "three.core.js"))).size,
+    ).toBeGreaterThan(100_000)
   })
 
   it("says there is no page where the dev server can't run here", async ({ resources }) => {
@@ -417,7 +413,7 @@ describe("readying the tour", () => {
 
 // The arguments the brief gives `open_agent` for its teammates, and how many it opens.
 const opened = (text: string): { count: string; with: string } | undefined => {
-  const found = /Call `open_agent` (\w+) times, with (agent "[^\n]*?), one per part/.exec(text)
+  const found = /Call `open_agent` (\w+), with (agent "[^\n]*?), one per builder/.exec(text)
   return found ? { count: found[1]!, with: found[2]! } : undefined
 }
 
@@ -445,7 +441,7 @@ describe("the sandbox repo", () => {
         "CLAUDE.md",
         "README.md",
         "dev.mjs",
-        "models/shapes.bin",
+        "kit/game.js",
         "src/main.js",
       ]),
     )
@@ -513,17 +509,53 @@ describe("the sandbox repo", () => {
 })
 
 describe("the brief's facts", () => {
-  it("has the lead open a teammate per part on the tour's model, the task quoted", async ({
+  it("has the lead open a builder per part on the tour's model, its task laid in the folder", async ({
     resources,
   }) => {
     const home = await scratchHome(resources)
     const { tour, brief } = tourIn(home)
     await tour.prepare()
     const text = brief()
-    expect(opened(text)?.count).toBe("three")
-    expect(parts).toHaveLength(3)
-    for (const part of parts) expect(text).toContain(`${part.role} (branch "${part.branch}"`)
-    expect(text).toContain("> You are [[role]], one of three teammates")
+    expect(opened(text)?.count).toBe("twice")
+    expect(parts).toHaveLength(2)
+    for (const part of parts)
+      expect(text).toContain(
+        `[[role]] ${part.role} [[branch]] ${part.branch} [[part]] ${part.owns}`,
+      )
+    expect(text).toContain(`"Read ${builderTaskFile} in the folder you start in and do it, with"`)
+    expect(text).toContain(gameFrame)
+    // The task itself is laid in the folder, out of git, not quoted in the brief.
+    const laid = await readFile(join(tourFolder(home), builderTaskFile), "utf8")
+    expect(laid).toContain("You are [[role]], one of two builders")
+    expect(text).not.toContain("You are [[role]], one of two builders")
+  })
+
+  it("has the builders pitch and argue before the person picks, then the lead plan", async ({
+    resources,
+  }) => {
+    const home = await scratchHome(resources)
+    const { tour, brief } = tourIn(home)
+    await tour.prepare()
+    const text = brief()
+    const pitched = text.indexOf('The first "Pitches:" a builder sends')
+    expect(pitched).toBeGreaterThan(text.indexOf("Call `open_agent` twice"))
+    expect(text.indexOf('subject "Which game shall we build?"')).toBeGreaterThan(pitched)
+    expect(text.indexOf("Write\n  PLAN.md")).toBeGreaterThan(pitched)
+  })
+
+  it("opens a playtester once both first versions are in, and steers on its directions", async ({
+    resources,
+  }) => {
+    const home = await scratchHome(resources)
+    const { tour, brief } = tourIn(home)
+    await tour.prepare()
+    const text = brief()
+    const tester = text.indexOf("Once both are in, call `open_agent` once more")
+    expect(tester).toBeGreaterThan(0)
+    expect(text).toContain(`"Read ${testerTaskFile} in the folder you start in and do it`)
+    const laid = await readFile(join(tourFolder(home), testerTaskFile), "utf8")
+    expect(laid).toContain(`You are the ${playtester.role} of a browser game`)
+    expect(text.indexOf('subject "Where should it go next?"')).toBeGreaterThan(tester)
   })
 
   it("names the serving command and the page's address where the game can be served", async ({
@@ -537,13 +569,14 @@ describe("the brief's facts", () => {
     const text = brief()
     expect(text).toContain('`command` "python3 dev.py 6123"')
     expect(text).toContain("http://127.0.0.1:6123/")
-    // It asks to run the server once the person has picked, before its team, and shows the page
-    // once the server has started; the teammates look at that page.
+    // It asks to run the server first, before its team, as the seed plays already, and shows the
+    // page once the server has started; the builders and the playtester look at that page.
     const serve = text.indexOf("Call `open_terminal`")
-    expect(serve).toBeGreaterThan(text.indexOf("Call `ask`"))
+    expect(serve).toBeGreaterThan(0)
     expect(serve).toBeLessThan(text.indexOf("Call `open_agent`"))
-    expect(text).toContain('`look` with page {"url": "http://127.0.0.1:6123/"}')
-    expect(text).toMatch(/When Novadeck says the server started, call `show`/)
+    expect(text).toMatch(/When\s+Novadeck says it started, call `show`/)
+    const laid = await readFile(join(tourFolder(home), builderTaskFile), "utf8")
+    expect(laid).toContain('`look` with page {"url": "http://127.0.0.1:6123/"}')
   })
 
   it("names neither where it can't", async ({ resources }) => {
@@ -565,32 +598,6 @@ describe("the brief's facts", () => {
     expect(opened(brief())?.with).toBe(
       'agent "pi", model "nova/gpt-6-luna", effort "medium" and no `cwd`',
     )
-  })
-
-  it("pitches games on the run's sparks, three different ones each time", () => {
-    const sparks = [
-      "a toy box; gravity flips; silly",
-      "a dream; draw your own path; calm",
-      "x; y; z",
-    ]
-    const text = tourBrief({
-      lead: "@fox",
-      mate: { agent: "pi", model: "m" },
-      serving: null,
-      sparks,
-    })
-    for (const spark of sparks) expect(text).toContain(`   - ${spark}\n`)
-    let seed = 7
-    const random = () => ((seed = (seed * 16_807) % 2_147_483_647) - 1) / 2_147_483_646
-    for (let run = 0; run < 50; run++) {
-      const drawn = drawSparks(random)
-      expect(drawn).toHaveLength(3)
-      for (const at of [0, 1, 2]) {
-        const column = drawn.map((spark) => spark.split("; ")[at])
-        expect(new Set(column).size).toBe(3)
-        expect(column).not.toContain("undefined")
-      }
-    }
   })
 
   it("never names the person, and tells its agents not to", async ({ resources }) => {
@@ -661,34 +668,67 @@ describe("what the briefs say of the shell", () => {
 })
 
 describe("the teammates' task", () => {
-  const task = mateTask("@fox", "http://127.0.0.1:5180/")
+  const task = mateTask("http://127.0.0.1:5180/")
 
-  it("leaves the role, branch and part for the lead to write in, and runs no git", () => {
-    for (const name of ["[[role]]", "[[branch]]", "[[part]]"]) expect(task).toContain(name)
+  it("leaves the role, branch, part, lens and other builder for the lead to write in, and runs no git", () => {
+    for (const name of ["[[role]]", "[[branch]]", "[[part]]", "[[lens]]", "[[other]]", "[[lead]]"])
+      expect(task).toContain(name)
     expect(task).toContain("run no git")
-    expect(task).toContain('`send` @fox "[[role]]: first version in"')
-    expect(task).toContain('`send` @fox "[[role]]: polished"')
+    expect(task).toContain('`send` [[lead]] "[[role]]: first version in"')
+    expect(task).toContain('`send` [[lead]] "[[role]]: polished"')
   })
 
-  it("has teammates talk to each other, ask the person once, and look at the page", () => {
-    expect(task).toContain("`send` each teammate your part touches one line")
-    expect(task).toContain("`ask` the person one question that decides what your part becomes")
-    expect(task).toContain("never its setting or story again, a colour, a number or")
+  it("has builders pitch to each other, settle three, then talk, ask the person once, and look", () => {
+    expect(task).toContain("`send` [[other]] both")
+    expect(task).toMatch(/`send` \[\[lead\]\] "Pitches:"/)
+    expect(task).toContain("if you are World, send [[lead]] nothing")
+    // Each pitch names its world and hero, so the person's pick shows in the game's look.
+    expect(task).toContain('"<title>: <world>\n   · <hero> · <the play>", in two different worlds')
+    expect(task).toContain("in at least two worlds")
+    expect(task).toContain("ask the person\nnothing, open no worktree and write no file")
+    expect(task).toContain("once\n   your lines on [[other]]'s are sent, settle three")
+    expect(task).toContain("wait for no more")
+    expect(task).toContain(
+      "`send` [[other]] one line: the zone and thing kinds and the words your file names",
+    )
+    expect(task).toContain(
+      "`ask` the person one question, once in the whole tour, that decides what your part becomes",
+    )
+    expect(task).toContain("never its world or hero again, a colour\n   or a number")
     expect(task).toContain("Don't wait")
     expect(task).toContain('`look` with page {"url": "http://127.0.0.1:5180/"}')
-    expect(mateTask("@fox", undefined)).not.toContain("`look` with page")
+    expect(mateTask(undefined)).not.toContain("`look` with page")
   })
 
-  it("waits for the person's direction where there is a page, and polishes alone where there's none", () => {
-    expect(task).toContain("picks where the game goes next")
-    const alone = mateTask("@fox", undefined)
-    expect(alone).not.toContain("picks where the game goes next")
-    expect(alone).toContain('`send` @fox "[[role]]: polished"')
+  it("fixes what the playtester reports and builds where the person said the game goes", () => {
+    expect(task).toContain("fix what the playtester reports in your file")
+    expect(task).toContain("where the person said the game goes next")
+    expect(mateTask(undefined)).toContain('`send` [[lead]] "[[role]]: polished"')
+    expect(task).toContain("wait on no check of\n[[other]]'s")
   })
 
   it("builds on the seed's kit", () => {
     expect(task).toContain("kit/README.md")
-    expect(task).toContain("never rewrite it")
+    expect(task).toContain("Start from the\n   game in kit/samples/ nearest the pick")
+    expect(task).toContain("looks nothing like the\n   grey box")
+    expect(task).toContain("never rewrite the\n   kit")
+  })
+})
+
+describe("the playtester's task", () => {
+  const task = testerTask("http://127.0.0.1:5180/")
+
+  it("plays the page, changes no file, and reports to the owners and the lead", () => {
+    expect(task).toContain("You change no file")
+    expect(task).toMatch(/For each, `show` with page \{"url":\s+<it>\} and `open` left off/)
+    // It can't press keys: it watches the round play itself, at its start, middle and end.
+    for (const at of [0, 50, 100, 200])
+      expect(task).toContain(`"http://127.0.0.1:5180/?watch&seed=1&t=${at}"`)
+    expect(task).toMatch(/`send` each builder whose file is at\s+fault one line/)
+    // Its second look comes once the builders are done: it tells only the lead.
+    expect(task).toContain("The\n   builders are done now: send them nothing.")
+    expect(task).toContain(`\`send\` [[lead]] "${playtester.role}: first version in"`)
+    expect(task).toContain(`\`send\` [[lead]] "${playtester.role}: polished"`)
   })
 })
 
@@ -717,9 +757,13 @@ describe("the person keeping the project", () => {
     expect(files).not.toContain(tourMarker)
     expect(files).not.toContain(".claude/settings.json")
     expect(await readdir(directory)).not.toContain(".claude")
+    expect(files).not.toContain(builderTaskFile)
+    expect(files).not.toContain(testerTaskFile)
     expect(await readFile(join(directory, "AGENTS.md"), "utf8")).toBe(projectNote)
     // The project itself is whole.
-    expect(files).toEqual(expect.arrayContaining(["src/main.js", "vendor/phaser/phaser.min.js"]))
+    expect(files).toEqual(
+      expect.arrayContaining(["src/main.js", "vendor/three/build/three.module.js"]),
+    )
   })
 
   it("leaves git as the person's own: clean, nothing of the tour's tracked or excluded", async ({
@@ -874,7 +918,7 @@ describe("the brief's wording", () => {
       serving: { command: "node dev.mjs", url: "http://127.0.0.1:5180/" },
     })
     expect(serving).toContain('subject "Where should it go next?"')
-    expect(serving).toContain("its part of that direction")
+    expect(serving).toMatch(/its\s+part of that direction/)
     const unserved = tourBrief({ lead: "@fox", mate, serving: null })
     expect(unserved).not.toContain("Where should it go next?")
   })

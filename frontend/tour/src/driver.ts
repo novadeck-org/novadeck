@@ -12,6 +12,7 @@ import {
   screenCoach,
   stepsOf,
   teamScreenLine,
+  tourSteps,
   waitOf,
   type Coach,
   type TourMove,
@@ -189,8 +190,10 @@ const holdEnd = (run: TourRun, step: TourStep): number | null => {
 // Whether a step holds once done: it waits on the person, or holds a while for its line.
 const holds = (step: TourStep): boolean => step.person === true || step.holdMs !== undefined
 
-// Whether a done step still holds, for the person to look at what it shows, or touch it.
-const holding = (run: TourRun, step: TourStep, now: number): boolean => {
+// Whether a done step still holds, for the person to look at what it shows, or touch it: not once
+// what comes next needs the screen now (`lets`), as an approval waiting on the person does.
+const holding = (run: TourRun, step: TourStep, now: number, signals: TourSignals): boolean => {
+  if (step.lets?.(signals) === true) return false
   const end = holdEnd(run, step)
   return holds(step) && (end === null || now < end)
 }
@@ -358,21 +361,17 @@ const reshape = (
   const played = stepsFor(next)
   const index = played.findIndex(({ id }) => id === here)
   if (index >= 0) return { run: { ...next, step: index }, steps: played }
-  // Its step dropped: on to the first the story still plays after it.
+  // Its step dropped: on to the first the story still plays after it, in the whole story's
+  // order, or to its end where none is left (or where the step is already past the story's end).
+  const whole = tourSteps.map(({ id }) => id)
   const after =
-    here === "run"
-      ? "team"
-      : here === "page"
-        ? "talk"
-        : here === "first"
-          ? "steer"
-          : here === "polish"
-            ? "finish"
-            : "play"
+    here === undefined
+      ? undefined
+      : whole.slice(whole.indexOf(here) + 1).find((id) => played.some((step) => step.id === id))
   return {
     run: {
       ...next,
-      step: played.findIndex(({ id }) => id === after),
+      step: after === undefined ? played.length : played.findIndex(({ id }) => id === after),
       stepAt: now,
       waitingSince: now,
       nudged: false,
@@ -424,7 +423,7 @@ const follow = (
     // A step that holds stays, its coach still said, until its time is up. Its time counts
     // only while the tour's project is on screen: away, it starts over, so the person sees what
     // it holds on, and the story never ends in another project.
-    if (holding(briefed, step, now) || (holds(step) && !signals.onScreen)) {
+    if (holding(briefed, step, now, signals) || (holds(step) && !signals.onScreen)) {
       const held = {
         ...briefed,
         doneAt: typeof briefed.doneAt === "number" && signals.onScreen ? briefed.doneAt : now,

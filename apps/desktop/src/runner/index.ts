@@ -30,13 +30,11 @@ const argument = (prefix: string): string | undefined =>
   process.argv.find((value) => value.startsWith(prefix))?.slice(prefix.length)
 
 // The tour's folders as the main process gave them (JSON), or none where they are missing or
-// not three paths: the runner then looks in the repository, and the tour says if it finds none.
+// not two paths: the runner then looks in the repository, and the tour says if it finds none.
 const tourAssetsOf = (text: string | undefined) => {
   try {
-    const { seed, phaser, three } = JSON.parse(text ?? "") as Record<string, unknown>
-    return typeof seed === "string" && typeof phaser === "string" && typeof three === "string"
-      ? { seed, phaser, three }
-      : undefined
+    const { seed, three } = JSON.parse(text ?? "") as Record<string, unknown>
+    return typeof seed === "string" && typeof three === "string" ? { seed, three } : undefined
   } catch {
     return undefined
   }
