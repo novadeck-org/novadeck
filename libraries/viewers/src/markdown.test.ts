@@ -376,3 +376,74 @@ describe("the markdown viewer", () => {
     expect(pane.children).toHaveLength(0)
   })
 })
+
+describe("the pictures a markdown document shows", () => {
+  const svg = (fill: string): Uint8Array<ArrayBuffer> =>
+    new TextEncoder().encode(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="${fill}"/></svg>`,
+    ) as Uint8Array<ArrayBuffer>
+  const text =
+    "# Shots\n\n![X1 load](X1/load.svg) ![X1 gone](X1/gone.svg) ![web](https://x.test/a.png)\n"
+  const pictures = new Map([
+    ["X1/load.svg", svg("#c4704f")],
+    ["X1/gone.svg", null],
+  ])
+  const words = (pane: HTMLElement) =>
+    [...pane.querySelectorAll<HTMLElement>(".cm-md-picture[data-state]")].map((holder) => [
+      holder.textContent,
+      holder.dataset.state,
+    ])
+
+  it("draws each in its place, and the words of one it can't have", async () => {
+    const { pane } = mount({ text, pictures }, { editable: false })
+    const drawn = pane.querySelector<HTMLImageElement>(".cm-md-picture img")!
+    expect(drawn.alt).toBe("X1 load")
+    await expect.poll(() => drawn.naturalWidth).toBe(40)
+    expect(words(pane)).toEqual([
+      ["X1 gone", "missing"],
+      ["web", "external"],
+    ])
+    // The text it replaces is gone from the line.
+    expect(pane.querySelector(".cm-content")!.textContent).not.toContain("X1/load.svg")
+  })
+
+  it("shows each faintly while it's read, then drawn", async () => {
+    const { pane, viewer } = mount({ text, pictures: new Map() }, { editable: false })
+    expect(words(pane)).toEqual([
+      ["X1 load", "reading"],
+      ["X1 gone", "reading"],
+      ["web", "external"],
+    ])
+    viewer.update({ text, pictures })
+    await expect.poll(() => pane.querySelector(".cm-md-picture img")).not.toBeNull()
+  })
+
+  it("keeps a picture whose bytes stay, and draws one saved again anew", () => {
+    const { pane, viewer } = mount({ text, pictures }, { editable: false })
+    const first = pane.querySelector<HTMLImageElement>(".cm-md-picture img")!
+    viewer.update({ text, pictures: new Map(pictures) })
+    expect(pane.querySelector(".cm-md-picture img")).toBe(first)
+    viewer.update({ text, pictures: new Map([...pictures, ["X1/load.svg", svg("#2d2a24")]]) })
+    const second = pane.querySelector<HTMLImageElement>(".cm-md-picture img")!
+    expect(second).not.toBe(first)
+    expect(second.src).not.toBe(first.src)
+  })
+
+  it("stays drawn where it's clicked in a document that takes no edits", () => {
+    const { pane, view } = mount({ text, pictures }, { editable: false })
+    view.focus()
+    view.dispatch({ selection: { anchor: text.indexOf("X1/load") } })
+    expect(pane.querySelector(".cm-md-picture img")).not.toBeNull()
+  })
+
+  it("reads as written where it's given none, and on the line being edited", () => {
+    const plain = mount({ text })
+    expect(plain.pane.querySelector(".cm-md-picture")).toBeNull()
+    const { pane, view } = mount({ text, pictures })
+    expect(pane.querySelector(".cm-md-picture img")).not.toBeNull()
+    view.focus()
+    view.dispatch({ selection: { anchor: text.indexOf("X1/load") } })
+    expect(pane.querySelector(".cm-md-picture")).toBeNull()
+    expect(pane.querySelector(".cm-content")!.textContent).toContain("![X1 load](X1/load.svg)")
+  })
+})

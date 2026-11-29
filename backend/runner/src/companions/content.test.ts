@@ -14,6 +14,7 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  truncateSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs"
@@ -24,6 +25,7 @@ import { loadProbe } from "@novadeck/harness-core/testing/probes"
 import {
   companionLimits,
   itemContent,
+  markdownLimits,
   modelLimits,
   partBytes,
   pdfLimits,
@@ -47,6 +49,7 @@ import {
   pointAt,
   readPlanFile,
   readTextPlan,
+  readMarkdownPicture,
   readPageFile,
   readPart,
   savePlan as savePlanIn,
@@ -1366,6 +1369,123 @@ describe("a file beside a web page", () => {
     writeFileSync(join(directory, "strip", "strip.css"), "a {}")
     const { path } = await readPageFile(page(directory), "./strip.css", 0)
     expect(path).toBe(join(directory, "strip", "strip.css"))
+  })
+})
+
+describe("a picture a Markdown document shows", () => {
+  const document = (directory: string) => ({ path: join(directory, "notes", "sheet.md") })
+  const read = async (directory: string, name: string, offset = 0) =>
+    (await readMarkdownPicture(document(directory), name, offset)).part
+  const bytes = (part: Awaited<ReturnType<typeof read>>) =>
+    part.state === "part" ? Buffer.from(part.data, "base64").toString("utf8") : part
+  const setUp = (directory: string): void => {
+    mkdirSync(join(directory, "notes", "X1"), { recursive: true })
+    writeFileSync(join(directory, "notes", "sheet.md"), "![load](X1/load.png)")
+  }
+
+  it("is read from the document's folder, under it or above it, by the address it writes", async ({
+    directory,
+  }) => {
+    setUp(directory)
+    writeFileSync(join(directory, "notes", "X1", "load.png"), "beside")
+    writeFileSync(join(directory, "above.png"), "above")
+    expect(bytes(await read(directory, "X1/load.png"))).toBe("beside")
+    expect(bytes(await read(directory, "./X1/load.png"))).toBe("beside")
+    expect(bytes(await read(directory, "X1\\load.png"))).toBe("beside")
+    expect(bytes(await read(directory, "../above.png"))).toBe("above")
+    // From an offset, as a long file is read in parts.
+    expect(bytes(await read(directory, "X1/load.png", 2))).toBe("side")
+  })
+
+  it("is read by an absolute path, wherever it is", async ({ directory }) => {
+    setUp(directory)
+    mkdirSync(join(directory, "shots"))
+    writeFileSync(join(directory, "shots", "a.webp"), "far")
+    expect(bytes(await read(directory, join(directory, "shots", "a.webp")))).toBe("far")
+  })
+
+  it("is only a picture, by its name and by the file a link leads to", async ({ directory }) => {
+    setUp(directory)
+    writeFileSync(join(directory, "notes", "notes.txt"), "private")
+    writeFileSync(join(directory, "notes", "draw.js"), "run()")
+    symlinkSync(join(directory, "notes", "notes.txt"), join(directory, "notes", "fake.png"))
+    for (const name of ["notes.txt", "draw.js", "fake.png", "", "X1"])
+      // eslint-disable-next-line no-await-in-loop -- One name after another.
+      expect(await read(directory, name), name).toEqual({ state: "unavailable", reason: "missing" })
+  })
+
+  it("is never on another computer's share, a device, or a drive's own folder", async ({
+    directory,
+  }) => {
+    setUp(directory)
+    const names = [
+      "//evil.test/share/a.png",
+      "\\\\evil.test\\share\\a.png",
+      "/\\evil.test\\share\\a.png",
+      "\\/evil.test/share/a.png",
+      "\\\\?\\C:\\a.png",
+      "C:a.png",
+    ]
+    for (const name of names)
+      // eslint-disable-next-line no-await-in-loop -- One name after another.
+      expect(await readMarkdownPicture(document(directory), name, 0), name).toEqual({
+        part: { state: "unavailable", reason: "missing" },
+      })
+  })
+
+  it("is never a file that may hold secrets, through a link either", async ({ directory }) => {
+    setUp(directory)
+    mkdirSync(join(directory, "notes", ".aws"))
+    writeFileSync(join(directory, "notes", ".aws", "a.png"), "secret")
+    symlinkSync(join(directory, "notes", ".aws", "a.png"), join(directory, "notes", "plain.png"))
+    expect(await read(directory, ".aws/a.png")).toEqual({ state: "unavailable", reason: "secret" })
+    expect(await read(directory, "plain.png")).toEqual({ state: "unavailable", reason: "secret" })
+  })
+
+  it("is only read for a Markdown document", async ({ directory }) => {
+    setUp(directory)
+    writeFileSync(join(directory, "notes", "page.html"), "<html></html>")
+    writeFileSync(join(directory, "notes", "a.png"), "png")
+    const page = { path: join(directory, "notes", "page.html") }
+    expect((await readMarkdownPicture(page, "a.png", 0)).part).toEqual({
+      state: "unavailable",
+      reason: "missing",
+    })
+    expect((await readMarkdownPicture({ path: null }, "a.png", 0)).part).toEqual({
+      state: "unavailable",
+      reason: "missing",
+    })
+  })
+
+  it("says it is missing, or not a file, and is no larger than a picture's limit", async ({
+    directory,
+  }) => {
+    setUp(directory)
+    mkdirSync(join(directory, "notes", "folder.png"))
+    writeFileSync(join(directory, "notes", "huge.png"), "")
+    truncateSync(join(directory, "notes", "huge.png"), markdownLimits.picture + 1)
+    expect(await read(directory, "gone.png")).toEqual({ state: "unavailable", reason: "missing" })
+    expect(await read(directory, "folder.png")).toEqual({
+      state: "unavailable",
+      reason: "not-a-file",
+    })
+    expect(await read(directory, "huge.png")).toEqual({
+      state: "unavailable",
+      reason: "too-large",
+    })
+  })
+
+  it("tells where the address leads, found or not yet, which the live stamp follows", async ({
+    directory,
+  }) => {
+    setUp(directory)
+    expect((await readMarkdownPicture(document(directory), "X1/later.png", 0)).path).toBe(
+      join(directory, "notes", "X1", "later.png"),
+    )
+    writeFileSync(join(directory, "notes", "X1", "load.png"), "png")
+    expect((await readMarkdownPicture(document(directory), "X1/load.png", 0)).path).toBe(
+      join(directory, "notes", "X1", "load.png"),
+    )
   })
 })
 

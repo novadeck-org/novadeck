@@ -12,8 +12,8 @@ const folder = `${studio}/strip`
 const text = (value: string): Uint8Array<ArrayBuffer> =>
   new TextEncoder().encode(value) as Uint8Array<ArrayBuffer>
 
-// A panel's picture: a sky, a ground and a face, in its own colours.
-const panel = (sky: string, ground: string, face: string): string =>
+// A panel's picture: a sky, a ground and a face, in its own colours (a Markdown sample shows them too).
+export const panel = (sky: string, ground: string, face: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200"><rect width="300" height="200" fill="${sky}"/>` +
   `<rect y="140" width="300" height="60" fill="${ground}"/><circle cx="150" cy="100" r="38" fill="${face}"/>` +
   '<circle cx="136" cy="94" r="5" fill="#2d2a24"/><circle cx="164" cy="94" r="5" fill="#2d2a24"/>' +

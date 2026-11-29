@@ -3,8 +3,9 @@ import { createKept, type Kept, type ViewerState } from "@novadeck/viewers"
 import { outline } from "@novadeck/viewers/text"
 import { useMemo, useRef } from "react"
 
-import type { MarkdownEditorHandle } from "../../document/editor/MarkdownEditor"
+import type { MarkdownEditorHandle, PictureSource } from "../../document/editor/MarkdownEditor"
 import { MarkdownDocument } from "../../document/MarkdownDocument"
+import type { ReadBeside } from "./previews"
 
 // Where each file's editor was left, by the item showing it, with the file it showed: the
 // same item shown another file, as the project window's is when the person opens one, opens
@@ -21,21 +22,30 @@ const keptFor = (path: string): Kept<ViewerState> => ({
   keep: (id, state) => savedFiles.keep(id, { path, state }),
 })
 
-// A Markdown file the agent showed, as a document, read-only: formatted, with its outline.
+// A Markdown file the agent showed, as a document, read-only: formatted, with its outline and
+// the pictures it shows, which the backend reads from where the file names them (`beside`).
 // It's the agent's file, not something to edit or note.
 export const DocumentViewer = ({
   id,
   name,
   content,
+  beside,
 }: {
   // The item showing it, whose editor opens again as it was left, while it shows this file.
   id: string
   // The item's name, which labels the document: it reads as the file.
   name: string
   content: FileContent
+  // Reads a picture the file shows; absent where the backend can't, when they read as text.
+  beside?: ReadBeside | undefined
 }): React.JSX.Element => {
   const editor = useRef<MarkdownEditorHandle | null>(null)
   const kept = useMemo(() => keptFor(content.path), [content.path])
+  // Each load of the file reads its pictures again: the backend loads it again as one changes.
+  const pictures = useMemo(
+    (): PictureSource | undefined => beside && { read: beside, loaded: content },
+    [beside, content],
+  )
   const text = content.lines.join("\n")
   const headings = outline(text)
   return (
@@ -62,6 +72,7 @@ export const DocumentViewer = ({
             readOnly
             text={text}
             label={name}
+            pictures={pictures}
             onReady={(handle) => {
               editor.current = handle
             }}

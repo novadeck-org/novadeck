@@ -1735,6 +1735,40 @@ describe("an item's content", () => {
     await expect(ending).resolves.toEqual({ done: true, value: undefined })
   })
 
+  it("reads the pictures a Markdown file shows, and reads it again as one is saved", async ({
+    fixture,
+  }) => {
+    const folder = fixture.directory
+    mkdirSync(join(folder, "X1"))
+    writeFileSync(join(folder, "X1", "load.png"), "first")
+    writeFileSync(join(folder, "sheet.md"), "![load](X1/load.png) ![later](X1/later.png)\n")
+    const shown = await fixture.items.show(fixture.terminal("moth"), {
+      file: { path: "sheet.md" },
+    })
+    const itemId = shown.ok ? shown.id : ""
+    const stream = fixture.items.content(itemId, undefined)
+    const stampOf = (content: ItemContent | undefined) =>
+      content?.state === "ready" ? content.stamp : undefined
+    const first = stampOf(await next(stream))
+    await expect(
+      fixture.items.part({ itemId, stamp: "", offset: 0, file: "X1/load.png" }),
+    ).resolves.toEqual({ state: "part", data: Buffer.from("first").toString("base64") })
+    await expect(
+      fixture.items.part({ itemId, stamp: "", offset: 0, file: "X1/later.png" }),
+    ).resolves.toEqual({ state: "unavailable", reason: "missing" })
+    const drawn = stampOf(await next(stream))
+    expect(drawn).not.toBe(first)
+    // A picture saved again is a change of the document, and so is one saved at last.
+    writeFileSync(join(folder, "X1", "load.png"), "second")
+    const again = stampOf(await next(stream))
+    expect(again).not.toBe(drawn)
+    writeFileSync(join(folder, "X1", "later.png"), "late")
+    expect(stampOf(await next(stream))).not.toBe(again)
+    const ending = stream.next()
+    fixture.items.close(itemId)
+    await expect(ending).resolves.toEqual({ done: true, value: undefined })
+  })
+
   it("lists a model past what the pane takes by its name, and says so", async ({ fixture }) => {
     const path = join(fixture.directory, "huge.stl")
     const handle = openSync(path, "w")

@@ -30,6 +30,7 @@
     "./showcase/folder-samples": "./src/showcase/folder-samples.ts",
     "./showcase/folders": "./src/showcase/folders.ts",
     "./showcase/html-samples": "./src/showcase/html-samples.ts",
+    "./showcase/markdown-samples": "./src/showcase/markdown-samples.ts",
     "./showcase/model-samples": "./src/showcase/model-samples.ts",
     "./showcase/simulation": "./src/showcase/simulation.ts",
     "./terminals/runtime": "./src/terminals/runtime.ts",
