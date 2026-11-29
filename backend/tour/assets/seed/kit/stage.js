@@ -1,7 +1,7 @@
 // The stage: renderer, scene, camera, lights with soft shadows, and the post-processing.
 // createStage({ look, camera, parent }) → { scene, camera, renderer, sun, post, cam, ... }.
 // Extra hooks other kit parts use: stage.timeScale (multiplies dt, 0 = frozen), stage.time,
-// stage.cameraOffset / stage.cameraRoll (shake), stage.setLook(name).
+// stage.cameraOffset / stage.cameraRoll (shake), stage.setLook(name), stage.render({ snap }) (a frame now).
 import * as THREE from "three"
 import { getLook } from "./looks.js"
 import { createPost } from "./post.js"
@@ -150,8 +150,12 @@ export const createStage = (options = {}) => {
         if (e.errors++ < 3) console.error("onFrame callback threw:", err)
       }
     }
+    paint(real)
+  }
+  // The camera moved on by dt (the camera keeps moving during hitstop), then the frame drawn.
+  const paint = (dt) => {
     camera.position.sub(lastShake)
-    rig.update(real) // the camera keeps moving during hitstop
+    rig.update(dt)
     lastShake.copy(stage.cameraOffset)
     camera.position.add(lastShake)
     camera.rotateZ(stage.cameraRoll - lastRoll)
@@ -162,10 +166,16 @@ export const createStage = (options = {}) => {
     sun.target.position.set(Math.round(t.x / texel) * texel, 0, Math.round(t.z / texel) * texel)
     sun.position.copy(sun.target.position).addScaledVector(sunDir, 60)
     rimLight.position.set(-sunDir.x * 30 + sun.target.position.x, 14, -sunDir.z * 30 + sun.target.position.z)
-    post.render(scene, camera, real, stage.time)
+    post.render(scene, camera, dt, stage.time)
     frame++
   }
   requestAnimationFrame(tick)
+  // A frame drawn now, without waiting for the next animation frame (which a hidden or background
+  // page may never get). snap: the camera jumps to where it's headed instead of easing there.
+  stage.render = ({ snap = false } = {}) => {
+    if (snap) { const lag = cam.lag; cam.lag = 0.01; for (let i = 0; i < 4; i++) rig.update(1); cam.lag = lag }
+    paint(0)
+  }
   stage.frames = () => frame
 
   // Aiming and clicking. Both work in CSS pixels, relative to the page.

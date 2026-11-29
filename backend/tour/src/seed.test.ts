@@ -1,6 +1,8 @@
+import { execFile } from "node:child_process"
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { promisify } from "node:util"
 
 import { TourError } from "./errors.js"
 import { repositoryAssets, seedFiles } from "./seed.js"
@@ -23,13 +25,16 @@ describe("the seed project's files", () => {
         "kit/audio.js",
         "kit/bots.js",
         "kit/cameras.js",
+        "kit/core.js",
         "kit/game.js",
         "kit/hud.js",
         "kit/input.js",
         "kit/juice.js",
         "kit/looks.js",
+        "kit/moves.js",
         "kit/particles.js",
         "kit/post.js",
+        "kit/sim.mjs",
         "kit/sky.js",
         "kit/stage.js",
         "kit/ui.js",
@@ -126,5 +131,25 @@ describe("the seed project's files", () => {
     expect(refused).toBeInstanceOf(TourError)
     expect(refused).toMatchObject({ code: "CONFLICT" })
     expect((refused as Error).message).toMatch(/couldn't be read/)
+  })
+})
+
+describe("the seed's game", () => {
+  // kit/sim.mjs plays whole rounds of the seed's rules on its arena with nothing drawn, as the
+  // page's ?watch does: the game a tour starts from has to play as a contest there.
+  it("plays as a contest in the kit's headless sim", async () => {
+    const { seed } = await repositoryAssets()
+    const { stdout } = await promisify(execFile)(
+      process.execPath,
+      ["kit/sim.mjs", "--seeds", "6", "--json"],
+      {
+        cwd: seed,
+      },
+    )
+    const { summary } = JSON.parse(stdout) as {
+      summary: { contest: boolean; problems: string[]; runners: number; shutouts: number }
+    }
+    expect(summary.problems).toEqual([])
+    expect(summary).toMatchObject({ contest: true, runners: 6, shutouts: 0 })
   })
 })
