@@ -307,10 +307,9 @@ export type Chips = {
   readonly everyone: readonly string[]
 }
 
-// The agents a row names: the lit agents first (the kept ones, else the selected terminal's),
-// then any writing this row now, then the most recent writer; past two, the rest fold into a
-// count. Only what is kept or selected ranks, never the agent under the pointer, or the chips
-// would shuffle beneath it.
+// The agents a row names: the kept agents first, then any writing this row now, then the most
+// recent writer; past two, the rest fold into a count. Only what is kept ranks, never the agent
+// under the pointer, or the chips would shuffle beneath it.
 export const chipsOf = (
   touched: Readonly<Record<string, number>>,
   writing: readonly string[],

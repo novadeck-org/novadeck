@@ -7,7 +7,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, memo } from "rea
 import { workspaceBox } from "../interaction/dom"
 import {
   keptWorking,
-  litSet,
   namedAgents,
   noAgents,
   stripHoverOf,
@@ -135,7 +134,6 @@ const FilesPanelView = ({
   onOpenFile,
   onOpenFolder,
   onLit,
-  selectedHandle,
   roster,
   squads,
   active,
@@ -160,11 +158,9 @@ const FilesPanelView = ({
   // Opens a folder of the project, by its path from the root, in the selected terminal's pane;
   // absent where the backend can't.
   onOpenFolder?: ((path: string) => Promise<void>) | undefined
-  // Told the agents the panel lights while it shows (the kept ones, else the selected terminal's),
-  // and none when it does not: what an open file preview emphasizes.
+  // Told the agents the panel keeps lit while it shows, and none when it does not: what an open
+  // file preview emphasizes.
   onLit?: ((lit: ReadonlySet<string>) => void) | undefined
-  // The handle of the workspace's selected terminal.
-  selectedHandle: string | undefined
   // The handles of the session's terminals in roster order, and its teams as handles, each lead
   // first: how the agents strip orders and groups the agents.
   roster: readonly string[]
@@ -435,11 +431,9 @@ const FilesPanelView = ({
       ? 1
       : 0
   if (drawnKey !== nowDrawn) setDrawnKey(nowDrawn)
-  // Rows rank their chips by what is kept or selected only, so pointing never reorders them.
-  const ranked = useMemo(
-    () => litSet(project, kept, selectedHandle),
-    [project, kept, selectedHandle],
-  )
+  // Rows rank their chips by what is kept only, so pointing never reorders them. The selected
+  // terminal lights nothing: with nobody kept, nothing is dimmed until a chip is pointed at.
+  const ranked = stillKept
   // The chips each row in view shows, folded by its room; an open folder names nobody: its files do.
   const chipsByPath = useMemo(() => {
     const chipWidth = (text: string): number =>
@@ -491,7 +485,6 @@ const FilesPanelView = ({
     onLit?.(showing ? ranked : noAgents)
     return () => onLit?.(noAgents)
   }, [onLit, showing, ranked])
-  const following = kept.size === 0 && ranked.size > 0 ? [...ranked][0] : undefined
   // The row that holds the tree's one Tab stop: the last one focused, or the first.
   const [stop, setStop] = useState<string | null>(null)
   const tabStop = rows.some((row) => row.node.path === stop) ? stop : (rows[0]?.node.path ?? null)
@@ -619,8 +612,8 @@ const FilesPanelView = ({
   useLayoutEffect(() => {
     if (focusWanted.current !== null && focusDrawn(focusWanted.current)) focusWanted.current = null
   })
-  // Escape in the strip or the tree lets go of every kept agent, back to following the selected
-  // terminal. With nothing kept it is left for whatever else listens.
+  // Escape in the strip or the tree lets go of every kept agent, back to the whole tree. With
+  // nothing kept it is left for whatever else listens.
   const onEscape = (event: React.KeyboardEvent): void => {
     if (event.key !== "Escape" || kept.size === 0) return
     event.stopPropagation()
@@ -786,7 +779,6 @@ const FilesPanelView = ({
         <FilesStrip
           slots={slots}
           kept={kept}
-          selected={following}
           onKeep={setKept}
           onLight={setStripHover}
           onKeyDown={onEscape}

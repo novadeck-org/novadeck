@@ -1,10 +1,9 @@
 import type { FilesProject } from "@novadeck/core/files"
 
-import { context, describe, expect, it } from "../test"
+import { describe, expect, it } from "../test"
 import {
   dimmedBy,
   keptWorking,
-  litSet,
   namedAgents,
   stripSlots,
   toggleAgent,
@@ -119,31 +118,19 @@ describe("Toggling the kept set", () => {
   })
 })
 
-describe("The lit set", () => {
-  context("when someone is kept", () => {
-    it("is the kept set, whatever terminal is selected", () => {
-      expect([...litSet(project(), new Set(["moth", "wren"]), "crow")]).toEqual(["moth", "wren"])
-    })
+describe("The kept agents still working", () => {
+  it("are the kept ones with work here", () => {
+    expect([...keptWorking(project(), new Set(["moth", "wren"]))]).toEqual(["moth", "wren"])
   })
 
-  context("when a kept agent no longer has work here", () => {
-    it("is not lit, and the selected terminal's agent is when nobody else is kept", () => {
-      expect([...litSet(project(), new Set(["moth", "owl"]), "crow")]).toEqual(["moth"])
-      expect([...litSet(project(), new Set(["owl"]), "crow")]).toEqual(["crow"])
-      expect([...keptWorking(project(), new Set(["owl", "wren"]))]).toEqual(["wren"])
-    })
+  it("leave out a kept agent that no longer has work here", () => {
+    expect([...keptWorking(project(), new Set(["moth", "owl"]))]).toEqual(["moth"])
+    expect(keptWorking(project(), new Set(["owl"])).size).toBe(0)
   })
 
-  context("when nobody is kept", () => {
-    it("is the selected terminal's agent when it has work here", () => {
-      expect([...litSet(project(), new Set(), "crow")]).toEqual(["crow"])
-    })
-
-    it("is nobody for an agent with no work, no selection or no project", () => {
-      expect(litSet(project(), new Set(), "owl").size).toBe(0)
-      expect(litSet(project(), new Set(), undefined).size).toBe(0)
-      expect(litSet(undefined, new Set(), "moth").size).toBe(0)
-    })
+  it("are nobody with nobody kept or no project", () => {
+    expect(keptWorking(project(), new Set()).size).toBe(0)
+    expect(keptWorking(undefined, new Set(["moth"])).size).toBe(0)
   })
 })
 

@@ -123,7 +123,6 @@ const settle = async (): Promise<void> => {
 
 const mount = async (
   project: FilesProject | undefined,
-  selectedHandle?: string,
   agents: { roster: string[]; squads: string[][] } = { roster: [], squads: [] },
   reads: Reads = backend(),
   onOpenFile: (path: string) => Promise<void> = () => Promise.resolve(),
@@ -133,7 +132,7 @@ const mount = async (
 ) => {
   let visible = true
   let turn = 0
-  const props = (next: FilesProject | undefined, handle: string | undefined) => ({
+  const props = (next: FilesProject | undefined) => ({
     project: next,
     list: reads.list,
     turn,
@@ -141,14 +140,13 @@ const mount = async (
     terminals,
     watch,
     onOpenFile,
-    selectedHandle: handle,
     roster: agents.roster,
     squads: agents.squads,
     active: true,
     visible,
     onHide: () => {},
   })
-  const view = render(createElement(FilesPanel, props(project, selectedHandle)))
+  const view = render(createElement(FilesPanel, props(project)))
   await settle()
   const rows = (): string[] =>
     Array.from(view.container.querySelectorAll(".files-name")).map((el) => el.textContent ?? "")
@@ -162,7 +160,7 @@ const mount = async (
   }
   let latest = project
   const redraw = async (): Promise<void> => {
-    view.rerender(createElement(FilesPanel, props(latest, selectedHandle)))
+    view.rerender(createElement(FilesPanel, props(latest)))
     await settle()
   }
   const show = async (next: boolean): Promise<void> => {
@@ -195,7 +193,7 @@ describe("The Files panel", () => {
     it("follows them while it shows, and lets go while it is hidden", async () => {
       const released = vi.fn<() => void>()
       const watch = vi.fn<() => () => void>(() => released)
-      const panel = await mount(undefined, undefined, undefined, undefined, undefined, watch)
+      const panel = await mount(undefined, undefined, undefined, undefined, watch)
       expect(watch).toHaveBeenCalledTimes(1)
       expect(released).not.toHaveBeenCalled()
 
@@ -348,8 +346,8 @@ describe("The Files panel", () => {
     })
   })
 
-  context("when an agent is lit", () => {
-    it("dims the rows it did not touch", async () => {
+  context("when no agent is kept", () => {
+    it("dims nothing and lights nobody", async () => {
       const panel = await mount(
         work({
           changes: {
@@ -357,20 +355,12 @@ describe("The Files panel", () => {
             "docs/readme.md": { kind: "modified", touched: { crow: recent } },
           },
         }),
-        "crow",
       )
 
-      expect(panel.row("readme.md").getAttribute("data-dim")).toBe("false")
-      expect(panel.row("new.ts").getAttribute("data-dim")).toBe("true")
-      expect(panel.row("package.json").getAttribute("data-dim")).toBe("true")
-      await nextFrame()
-      panel.view.unmount()
-    })
-
-    it("dims nothing when the selected agent has no work here", async () => {
-      const panel = await mount(work(), "wren")
-
-      expect(panel.row("package.json").getAttribute("data-dim")).toBe("false")
+      expect(panel.view.container.querySelector(".files-row[data-dim=true]")).toBeNull()
+      expect(panel.view.container.querySelector("[role=tree]")?.hasAttribute("data-lit")).toBe(
+        false,
+      )
       await nextFrame()
       panel.view.unmount()
     })
@@ -387,7 +377,7 @@ describe("The Files panel", () => {
         },
       })
     const agents = { roster: ["wren", "moth", "crow"], squads: [["moth", "crow"]] }
-    const mountTeam = (selected?: string) => mount(team(), selected, agents)
+    const mountTeam = () => mount(team(), agents)
     const chip = (panel: Awaited<ReturnType<typeof mount>>, handle: string): HTMLElement =>
       Array.from(
         panel.view.container.querySelectorAll<HTMLElement>(".files-strip .files-agent"),
@@ -428,7 +418,7 @@ describe("The Files panel", () => {
     })
 
     it("has no strip while nobody has worked here", async () => {
-      const panel = await mount(work({ changes: {}, writing: {} }), undefined, agents)
+      const panel = await mount(work({ changes: {}, writing: {} }), agents)
 
       expect(panel.view.container.querySelector(".files-strip")).toBeNull()
       await nextFrame()
@@ -489,13 +479,12 @@ describe("The Files panel", () => {
       panel.view.unmount()
     })
 
-    it("follows the selected terminal's agent until something is kept, and again after Escape", async () => {
-      const panel = await mountTeam("wren")
+    it("shows the whole tree undimmed until something is kept, and again after Escape", async () => {
+      const panel = await mountTeam()
 
-      expect(chip(panel, "wren").getAttribute("data-following")).toBe("true")
-      expect(dimmed(panel)).toEqual(["readme.md", "Cart.tsx", "new.ts", "useCart.ts"])
+      expect(fileRows(panel)).toEqual(everyFile)
+      expect(dimmed(panel)).toEqual([])
       press(panel, "crow")
-      expect(chip(panel, "wren").getAttribute("data-following")).toBe("false")
       expect(fileRows(panel)).toEqual(["readme.md", "useCart.ts"])
       expect(dimmed(panel)).toEqual([])
 
@@ -507,7 +496,7 @@ describe("The Files panel", () => {
 
       expect(pressed(panel)).toEqual([])
       expect(fileRows(panel)).toEqual(everyFile)
-      expect(dimmed(panel)).toEqual(["readme.md", "Cart.tsx", "new.ts", "useCart.ts"])
+      expect(dimmed(panel)).toEqual([])
       await nextFrame()
       panel.view.unmount()
     })
@@ -633,7 +622,7 @@ describe("The Files panel", () => {
 
     it("still reads again the open folders that the kept agents' work leaves out", async () => {
       const reads = backend()
-      const panel = await mount(team(), undefined, agents, reads)
+      const panel = await mount(team(), agents, reads)
       press(panel, "wren")
       expect(panel.rows()).toEqual(["package.json"])
       reads.folders.length = 0
@@ -879,7 +868,7 @@ describe("The Files panel", () => {
         folders: [],
         list: (folder) => backend(undefined, entries).list(folder),
       }
-      const panel = await mount(work(), undefined, undefined, reads)
+      const panel = await mount(work(), undefined, reads)
       await panel.click("dist")
 
       expect(
@@ -903,7 +892,7 @@ describe("The Files panel", () => {
         if (folder === "") throw new Error("gone")
         return listing
       })
-      const panel = await mount(undefined, undefined, undefined, reads)
+      const panel = await mount(undefined, undefined, reads)
 
       expect(panel.view.container.textContent).toContain("Can't read this project's files.")
       expect(panel.view.container.querySelector("[role=tree]")).toBeNull()
@@ -912,7 +901,7 @@ describe("The Files panel", () => {
     })
 
     it("says plainly that it is empty", async () => {
-      const panel = await mount(undefined, undefined, undefined, backend(undefined, []))
+      const panel = await mount(undefined, undefined, backend(undefined, []))
 
       expect(panel.view.container.textContent).toContain("This project's folder is empty.")
       await nextFrame()
@@ -920,7 +909,7 @@ describe("The Files panel", () => {
     })
 
     it("says it is empty though agents are said to have changed files in it", async () => {
-      const panel = await mount(work(), undefined, undefined, backend(undefined, []))
+      const panel = await mount(work(), undefined, backend(undefined, []))
 
       expect(panel.view.container.textContent).toContain("This project's folder is empty.")
       expect(panel.view.container.querySelector("[role=tree]")).toBeNull()
@@ -936,7 +925,6 @@ describe("The Files panel", () => {
           list: reads.list,
           turn: 0,
           onOpenFile: () => Promise.resolve(),
-          selectedHandle: undefined,
           roster: [],
           squads: [],
           active: false,
@@ -955,7 +943,7 @@ describe("The Files panel", () => {
       const reads = backend((folder, listing) =>
         folder === "" ? { ...listing, truncated: true } : listing,
       )
-      const panel = await mount(undefined, undefined, undefined, reads)
+      const panel = await mount(undefined, undefined, reads)
 
       expect(panel.view.container.querySelector("[data-note=truncated]")?.textContent).toBe(
         "More not shown",
@@ -969,7 +957,7 @@ describe("The Files panel", () => {
         (folder, listing) => (folder === "" ? { ...listing, truncated: true } : listing),
         ["truncated", "failed"],
       )
-      const panel = await mount(undefined, undefined, undefined, reads)
+      const panel = await mount(undefined, undefined, reads)
 
       expect(panel.rows()).toEqual(["failed", "truncated"])
       expect(panel.view.container.querySelectorAll("[data-note]")).toHaveLength(1)
@@ -990,7 +978,7 @@ describe("The Files panel", () => {
   context("when a folder is read", () => {
     it("reads it as it opens, and shows what it lists", async () => {
       const reads = backend()
-      const panel = await mount(undefined, undefined, undefined, reads)
+      const panel = await mount(undefined, undefined, reads)
       expect(reads.folders).toEqual([""])
 
       await panel.click("docs")
@@ -1007,7 +995,7 @@ describe("The Files panel", () => {
         if (folder === "docs" && broken) throw new Error("denied")
         return listing
       })
-      const panel = await mount(undefined, undefined, undefined, reads)
+      const panel = await mount(undefined, undefined, reads)
       await panel.click("docs")
 
       const note = panel.view.container.querySelector("[data-note=failed]")
@@ -1028,7 +1016,7 @@ describe("The Files panel", () => {
       const reads = backend((folder, listing) =>
         folder === "docs" ? { ...listing, truncated: true } : listing,
       )
-      const panel = await mount(undefined, undefined, undefined, reads)
+      const panel = await mount(undefined, undefined, reads)
       await panel.click("docs")
 
       expect(panel.view.container.querySelector("[data-note=truncated]")?.textContent).toBe(
@@ -1041,7 +1029,7 @@ describe("The Files panel", () => {
 
     it("reads the folders opened for the changes in them", async () => {
       const reads = backend()
-      await mount(work(), undefined, undefined, reads)
+      await mount(work(), undefined, reads)
 
       expect(reads.folders.toSorted()).toEqual(["", "src", "src/cart"])
     })
@@ -1056,7 +1044,7 @@ describe("The Files panel", () => {
   context("when the folders are read again", () => {
     it("does so when the panel is shown again, for the root and the open folders only", async () => {
       const reads = backend()
-      const panel = await mount(undefined, undefined, undefined, reads)
+      const panel = await mount(undefined, undefined, reads)
       await panel.click("docs")
       reads.folders.length = 0
 
@@ -1075,7 +1063,7 @@ describe("The Files panel", () => {
         folders: [],
         list: (folder) => backend(undefined, entries).list(folder),
       }
-      const panel = await mount(undefined, undefined, undefined, reads)
+      const panel = await mount(undefined, undefined, reads)
       await panel.click("src")
       await panel.click("cart")
       await panel.click("src")
@@ -1090,7 +1078,7 @@ describe("The Files panel", () => {
 
     it("does so when an agent's turn ends, and not when it ends while the panel is hidden", async () => {
       const reads = backend()
-      const panel = await mount(undefined, undefined, undefined, reads)
+      const panel = await mount(undefined, undefined, reads)
       reads.folders.length = 0
 
       await panel.endTurn()
@@ -1112,7 +1100,7 @@ describe("The Files panel", () => {
         folders: [],
         list: (folder) => backend(undefined, entries).list(folder),
       }
-      const panel = await mount(undefined, undefined, undefined, reads)
+      const panel = await mount(undefined, undefined, reads)
       await panel.click("docs")
       expect(panel.rows()).toContain("readme.md")
 
@@ -1141,7 +1129,7 @@ describe("The Files panel", () => {
           return { ...listing, entries: [{ name: "newer.md", folder: false, ignored: false }] }
         return new Promise<FolderListing>((resolve) => slow.push(resolve))
       })
-      const panel = await mount(undefined, undefined, undefined, reads)
+      const panel = await mount(undefined, undefined, reads)
       await panel.click("docs")
       await panel.endTurn()
       await panel.endTurn()
@@ -1174,7 +1162,7 @@ describe("The Files panel", () => {
 
     it("opens it on a click, and once on a double click's two", async () => {
       const opened: string[] = []
-      const panel = await mount(undefined, undefined, undefined, backend(), (path) => {
+      const panel = await mount(undefined, undefined, backend(), (path) => {
         opened.push(path)
         return Promise.resolve()
       })
@@ -1197,7 +1185,7 @@ describe("The Files panel", () => {
 
     it("opens it on Enter, by its path from the root, and a folder on Enter only toggles", async () => {
       const opened: string[] = []
-      const panel = await mount(undefined, undefined, undefined, backend(), (path) => {
+      const panel = await mount(undefined, undefined, backend(), (path) => {
         opened.push(path)
         return Promise.resolve()
       })
@@ -1214,7 +1202,7 @@ describe("The Files panel", () => {
 
     it("opens it once however long Enter is held", async () => {
       const opened: string[] = []
-      const panel = await mount(undefined, undefined, undefined, backend(), (path) => {
+      const panel = await mount(undefined, undefined, backend(), (path) => {
         opened.push(path)
         return Promise.resolve()
       })
@@ -1236,7 +1224,7 @@ describe("The Files panel", () => {
 
     it("reads its folder again when it can't be opened", async () => {
       const reads = backend()
-      const panel = await mount(undefined, undefined, undefined, reads, () =>
+      const panel = await mount(undefined, undefined, reads, () =>
         Promise.reject(new Error("gone")),
       )
       await panel.click("docs")
@@ -1300,12 +1288,7 @@ describe("The Files panel", () => {
 
   context("when the keyboard meets a folder with no rows inside", () => {
     it("keeps ArrowRight on an open empty folder where it is", async () => {
-      const panel = await mount(
-        undefined,
-        undefined,
-        undefined,
-        backend(undefined, [...files, "dist/"]),
-      )
+      const panel = await mount(undefined, undefined, backend(undefined, [...files, "dist/"]))
       document.body.append(panel.view.container)
       await panel.click("dist")
       const button = panel.row("dist").querySelector<HTMLElement>("[role=treeitem]")!
@@ -1357,7 +1340,6 @@ describe("The Files panel", () => {
             list: () => new Promise<FolderListing>(() => {}),
             turn: 0,
             onOpenFile: () => Promise.resolve(),
-            selectedHandle: undefined,
             roster: [],
             squads: [],
             active: true,
@@ -1382,7 +1364,7 @@ describe("The Files panel", () => {
       const reads = backend((folder, listing) =>
         folder === "docs" && hang ? new Promise<FolderListing>(() => {}) : listing,
       )
-      const panel = await mount(undefined, undefined, undefined, reads)
+      const panel = await mount(undefined, undefined, reads)
       await panel.click("docs")
       expect(panel.view.container.querySelector("[data-note=failed]")).toBeNull()
 
@@ -1686,15 +1668,7 @@ describe("The Files panel", () => {
     }
     const tree = ["packages/api/src/index.ts", "packages/web/index.ts", "README.md"]
     const mountWith = (feed: SyncFeed, entries: readonly string[] = tree) =>
-      mount(
-        undefined,
-        undefined,
-        undefined,
-        backend(undefined, entries),
-        undefined,
-        undefined,
-        feed,
-      )
+      mount(undefined, undefined, backend(undefined, entries), undefined, undefined, feed)
     // Whether a row wears the attention dot, on its repository's mark or on its icon.
     const dotted = (panel: Awaited<ReturnType<typeof mountWith>>, name: string): boolean =>
       panel.row(name).querySelector(".files-sync-dot") !== null
@@ -1921,7 +1895,6 @@ describe("The Files panel", () => {
       entries: readonly string[] = tree,
     ) =>
       mount(
-        undefined,
         undefined,
         undefined,
         backend(undefined, entries),
@@ -2868,7 +2841,7 @@ describe("The Files panel", () => {
     const many = Array.from({ length: 300 }, (_, at) => `f${String(at).padStart(3, "0")}.ts`)
     const long = async (height: number) => {
       treeHeight = height
-      const panel = await mount(undefined, undefined, undefined, backend(undefined, many))
+      const panel = await mount(undefined, undefined, backend(undefined, many))
       const tree = panel.view.container.querySelector<HTMLElement>("[role=tree]")!
       const scrollTo = (top: number): void => {
         act(() => {
@@ -2961,7 +2934,6 @@ describe("The Files panel", () => {
           list: reads.list,
           turn: 1,
           onOpenFile: () => Promise.resolve(),
-          selectedHandle: undefined,
           roster: [],
           squads: [],
           active: true,
@@ -2991,7 +2963,6 @@ describe("The Files panel", () => {
 
     it("counts a note among its siblings", async () => {
       const panel = await mount(
-        undefined,
         undefined,
         undefined,
         backend((folder, listing) => (folder === "" ? { ...listing, truncated: true } : listing)),

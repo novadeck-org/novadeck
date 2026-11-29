@@ -95,19 +95,6 @@ export const keptWorking = (
   return still.length === kept.size ? kept : new Set(still)
 }
 
-// What the person has lit, before any pointing: the kept agents with work here if there are
-// any, else the selected terminal's agent when it has work in this project, else nobody.
-export const litSet = (
-  project: FilesProject | undefined,
-  kept: ReadonlySet<string>,
-  selected: string | undefined,
-): ReadonlySet<string> => {
-  const still = keptWorking(project, kept)
-  if (still.size > 0) return still
-  if (!project || !selected || !workingAgents(project).has(selected)) return noAgents
-  return new Set([selected])
-}
-
 export const noAgents: ReadonlySet<string> = new Set()
 
 // Whether a row (a file, or a folder with files inside) is dimmed: someone is lit and none of

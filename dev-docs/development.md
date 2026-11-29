@@ -660,7 +660,7 @@ Agents:
   pulses the files that came in, and closing it marks the catch-up seen.
   A strip of agent chips above the tree lists the agents with work in the project, in the
   session's roster order, each light-able by a click (any number, Escape lets them go; with
-  none kept the selected terminal's agent is lit). The `messages` variant has a squad, as
+  none kept nobody is lit and nothing is dimmed, whatever terminal is selected). The `messages` variant has a squad, as
   Moth leads Crow there: the two share one track, and a click on `@moth` keeps both. A squad
   stands only while its lead has work too (else its workers are solo chips), and an agent in
   two teams sits in the first squad that names it. The `agents`, `inbox` and try demos have no

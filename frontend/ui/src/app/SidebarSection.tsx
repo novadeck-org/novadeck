@@ -79,10 +79,6 @@ export const SidebarSection = memo((): React.JSX.Element => {
   )
   // How the project's repositories stand against their origins, as the rail and the notices follow them too.
   const sync = useMemo(() => syncFeedOf(filesFeed, projectId), [filesFeed, projectId])
-  const selectedHandle = useWorkspaceState((workspace) => {
-    const { roster, selected } = currentState(workspace)
-    return roster.terminals.find((terminal) => terminal.id === selected)?.handle
-  })
   // The agents strip's order and squads, by handle (a terminal with none has no agent here).
   const roster = useWorkspaceState(
     (workspace) =>
@@ -317,7 +313,6 @@ export const SidebarSection = memo((): React.JSX.Element => {
             onOpenFile={onOpenFile}
             onOpenFolder={onOpenFolder}
             onLit={onLit}
-            selectedHandle={selectedHandle}
             roster={roster}
             squads={squads}
             active={sidebarPanel === "files"}
