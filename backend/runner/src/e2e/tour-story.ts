@@ -37,7 +37,7 @@ import {
 } from "./scenarios.js"
 
 // Novadeck's tour story (backend/tour/src/brief.ts): the lead asks to run the game's dev server
-// and opens two builders, Rules and Arena, with `open_agent`, each told in one line to read its
+// and opens two builders, Rules and World, with `open_agent`, each told in one line to read its
 // task (.tour/builder.md) with its role, branch, part, lens, the other builder and the lead
 // written in. Once the person approves the server, the lead shows its page. The builders pitch two
 // games each, argue over each other's, and Rules sends the lead the three they settle; the lead
@@ -271,20 +271,20 @@ export const ideas: Readonly<Record<Mate, readonly { label: string; summary: str
     { label: "Vault Rush", summary: "Grab gold from the vault and bank it before the bots do." },
     { label: "Hill King", summary: "Hold the glowing hill while bots shove you off it." },
   ],
-  arena: [
+  world: [
     { label: "Laser Tag", summary: "Tag bots through sweeping laser walls." },
     { label: "Floor Is Lava", summary: "Tiles melt under you; outlast the bots." },
   ],
 }
 
-/** The three the builders settle and Rules sends the lead: both of Rules', and Arena's first. */
-export const pitches = [...ideas.rules, ideas.arena[0]!] as const
+/** The three the builders settle and Rules sends the lead: both of Rules', and World's first. */
+export const pitches = [...ideas.rules, ideas.world[0]!] as const
 
 /** The one question each fake builder asks the person, and the answers it offers. */
 export const questions: Readonly<Record<Mate, { subject: string; labels: readonly string[] }>> = {
   rules: { subject: "How should a round end?", labels: ["First to ten", "Last one standing"] },
-  arena: {
-    subject: "What should the arena throw at you?",
+  world: {
+    subject: "What should the world throw at you?",
     labels: ["Moving walls", "Laser sweeps"],
   },
 }
@@ -314,7 +314,7 @@ export const fileOf = (part: Part): string => part.owns
 
 // The plan the fake lead writes: the game in a line, then each builder and its file.
 const planOf = (pick: string): string =>
-  `# Plan\n\nA neon arena game: ${pick}.\n\n${parts
+  `# Plan\n\nA neon game: ${pick}.\n\n${parts
     .map((part) => `- ${part.role} (branch ${part.branch}), ${part.owns}: ${part.does}.`)
     .join("\n")}\n`
 
@@ -703,13 +703,13 @@ export const storyRules = (run: E2E, directory: string): { rules: Rule[] } & Lea
             return { command, title }
           }),
         )
-      lead.queue.push(opener("rules"), opener("arena"), (from) => {
-        const [rules, arena] = openedBy(from)
+      lead.queue.push(opener("rules"), opener("world"), (from) => {
+        const [rules, world] = openedBy(from)
         team.rules = rules
-        team.arena = arena
+        team.world = world
         return sending(
           () => rules,
-          () => `Arena is ${arena}.`,
+          () => `World is ${world}.`,
         )(from)
       })
     } else
@@ -992,7 +992,7 @@ const play = async (
   const directory = prepared.directory
   const seed = await readdir(join(directory, "src"))
   // 1. The lead: the prepared command, rung its brief. It asks to run the game's dev server, and
-  // the person approves; it opens Rules and Arena at once, and shows the page once the server is
+  // the person approves; it opens Rules and World at once, and shows the page once the server is
   // up.
   const lead = await run.deck.openAt(directory, prepared.command)
   await begin(lead, setup, (id) => run.deck.tour.brief(id))
@@ -1039,13 +1039,13 @@ const play = async (
   expect(JSON.stringify(page)).toContain(url)
 
   // 2. Each builder reads its task from the file the lead's one line names, with its values
-  // written in: Rules is told Arena's handle comes in a message, Arena is given Rules'.
+  // written in: Rules is told World's handle comes in a message, World is given Rules'.
   await poll(
     () => (parts.every((part) => story.tasks()[mateOf(part)]) ? true : undefined),
     "both builders to read their tasks",
     90_000,
   )
-  const [rulesTerminal, arenaTerminal] = await Promise.all(
+  const [rulesTerminal, worldTerminal] = await Promise.all(
     parts.map((part) =>
       poll(
         () => mates.find((each) => each.summary().title === part.role),
@@ -1054,11 +1054,11 @@ const play = async (
       ),
     ),
   )
-  const builders = { rules: rulesTerminal!, arena: arenaTerminal! }
+  const builders = { rules: rulesTerminal!, world: worldTerminal! }
   const opening = builderOpening(instructions)
   expect(story.tasks().rules).toBe(builderMessage(instructions, "rules", opening.rulesOther))
-  expect(story.tasks().arena).toBe(
-    builderMessage(instructions, "arena", `@${builders.rules.handle}`),
+  expect(story.tasks().world).toBe(
+    builderMessage(instructions, "world", `@${builders.rules.handle}`),
   )
   for (const part of parts)
     expect(builders[mateOf(part)].summary()).toMatchObject({
@@ -1080,13 +1080,13 @@ const play = async (
       },
     },
   })
-  expect(among(builders.rules, builders.arena)).toBe(true)
-  expect(among(builders.arena, builders.rules)).toBe(true)
+  expect(among(builders.rules, builders.world)).toBe(true)
+  expect(among(builders.world, builders.rules)).toBe(true)
   expect(reported(lead, builders.rules, "Pitches:")).toBe(true)
-  // The lead gave Rules Arena's handle, as its brief says.
+  // The lead gave Rules World's handle, as its brief says.
   expect(
     messages(builders.rules).some(
-      (each) => each.from === lead.handle && each.text.includes(`@${builders.arena.handle}`),
+      (each) => each.from === lead.handle && each.text.includes(`@${builders.world.handle}`),
     ),
   ).toBe(true)
   expect(run.deck.worktrees.all()).toEqual([])

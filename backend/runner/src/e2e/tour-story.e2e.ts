@@ -7,7 +7,7 @@ import { folder, tell } from "./tour-story.js"
 
 // Novadeck's tour story (see tour-story.ts), with Nova as the tour's agent, on the fake tour
 // service (the fake model's, which gives the one ticket it accepts): the lead asks for a dev server
-// the person approves and opens two builders, Rules and Arena, who pitch to each other and send
+// the person approves and opens two builders, Rules and World, who pitch to each other and send
 // the lead three games to ask the person about; each builder then works in a worktree of its own,
 // tells the other what it exports and asks the person one thing while it works on; a Playtester
 // looks at the page and offers the directions the person picks the next one from; the person then

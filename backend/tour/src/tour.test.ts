@@ -681,15 +681,20 @@ describe("the teammates' task", () => {
   it("has builders pitch to each other, settle three, then talk, ask the person once, and look", () => {
     expect(task).toContain("`send` [[other]] both")
     expect(task).toMatch(/`send` \[\[lead\]\] "Pitches:"/)
-    expect(task).toContain("if you are Arena, send [[lead]] nothing")
+    expect(task).toContain("if you are World, send [[lead]] nothing")
+    // Each pitch names its world and hero, so the person's pick shows in the game's look.
+    expect(task).toContain('"<title>: <world>\n   · <hero> · <the play>", in two different worlds')
+    expect(task).toContain("in at least two worlds")
     expect(task).toContain("ask the person\nnothing, open no worktree and write no file")
     expect(task).toContain("once\n   your lines on [[other]]'s are sent, settle three")
     expect(task).toContain("wait for no more")
-    expect(task).toContain("`send` [[other]] one line: what you export to it or need from it")
+    expect(task).toContain(
+      "`send` [[other]] one line: the zone and thing kinds and the words your file names",
+    )
     expect(task).toContain(
       "`ask` the person one question, once in the whole tour, that decides what your part becomes",
     )
-    expect(task).toContain("never its setting again, a colour or a\n   number")
+    expect(task).toContain("never its world or hero again, a colour\n   or a number")
     expect(task).toContain("Don't wait")
     expect(task).toContain('`look` with page {"url": "http://127.0.0.1:5180/"}')
     expect(mateTask(undefined)).not.toContain("`look` with page")
@@ -704,7 +709,9 @@ describe("the teammates' task", () => {
 
   it("builds on the seed's kit", () => {
     expect(task).toContain("kit/README.md")
-    expect(task).toContain("never rewrite it")
+    expect(task).toContain("Start from the\n   game in kit/samples/ nearest the pick")
+    expect(task).toContain("looks nothing like the\n   grey box")
+    expect(task).toContain("never rewrite the\n   kit")
   })
 })
 

@@ -12,10 +12,12 @@ import { tourBriefMark } from "./notices.js"
  * messages it sends them (`mateTask`, inside the lead's script), with each one's part of the
  * plan written in by the lead.
  *
- * The story they play, in the seed project (`seed.ts`), a skeleton game that already runs on a
- * kit (`assets/seed/kit`): a neon arena against bots (`gameFrame`). The lead asks to run the
- * game's dev server and shows the page, then opens two builders (`parts`), who each pitch games
- * in that frame, argue over each other's, and settle three; the person picks one in the Inbox.
+ * The story they play, in the seed project (`seed.ts`), a plain greybox game that already runs on
+ * a kit of parts (`assets/seed/kit`: worlds, actors, weapons, abilities, bots that fight, HUD,
+ * sound), in a neon frame (`gameFrame`). The lead asks to run the game's dev server and shows the
+ * page, then opens two builders (`parts`), who each pitch games in that frame, each naming a world,
+ * a hero and the play, argue over each other's, and settle three; the person picks one in the
+ * Inbox, and so picks what the game looks like as well as how it plays.
  * The lead writes the plan (PLAN.md: the game, and which builder owns which file and functions);
  * the builders tell each other what they export and need, each asks the person one question while
  * it works on, and shows its first version. Then a playtester (`testerTask`) plays it with `look`,
@@ -104,13 +106,13 @@ given a task, do only that task.
 `
 
 /**
- * The game's frame, which the kit's skeleton fixes (`assets/seed`, kit/README.md): a neon arena on
- * a flat plane seen from above, the player on the keys against named bots that play like rivals,
- * rounds of about two minutes. What a run varies is the objective and its twist, which the two
- * builders dream up and argue over before the person picks.
+ * The game's frame, which the kit fixes (`assets/seed`, kit/README.md): a neon game seen from
+ * above in one of the kit's worlds, the player on the keys against named bots that play like
+ * rivals, rounds of about two minutes. What a run varies is the world, the hero and the play, which
+ * the two builders dream up and argue over before the person picks.
  */
 export const gameFrame =
-  "a neon arena on a flat plane, seen from above: you on the keys against bots that play like rival players, rounds of about two minutes"
+  "a neon game seen from above in one of the kit's worlds (night streets, rooftops over an abyss, a server vault, flooded docks, a synthwave wasteland): you on the keys against bots that play like rival players, rounds of about two minutes"
 
 /**
  * The folder's instructions once the person keeps the project (\`Tour.keep\`): the tour's rules
@@ -119,10 +121,10 @@ export const gameFrame =
 export const projectNote = `# Your game
 
 A small browser game that Novadeck's tour built: ${gameFrame}. See README.md for how to run it,
-and ${planFile} for the game's plan. The game's own rules are in src/rules.js and its arena in
-src/arena.js, both built on the kit in kit/ (${kitGuide} lists what they can call: actors, bots,
-zones, pickups, shooting, scoring, effects, sound, HUD). three.js is a file in vendor/, which is
-large: don't read it.
+and ${planFile} for the game's plan. The game itself is src/game.js (its rules) and src/world.js
+(its world, hero and look), both built on the kit in kit/ (${kitGuide} lists its parts: worlds,
+actors, weapons, abilities, pickups, bots that fight, HUD, sound, effects). three.js is a file in
+vendor/, which is large: don't read it.
 `
 
 /** What the lead is rung once the tour is over and the project is the person's: the tour's rules no longer hold. */
@@ -133,16 +135,16 @@ export const parts = [
   {
     role: "Rules",
     branch: "rules",
-    owns: "src/rules.js",
-    does: "the objective and how a round is won, the bots' goals, scoring, the player's abilities",
+    owns: "src/game.js",
+    does: "the objective and its places, the weapons, abilities and pickups on offer, scoring, the bots' goals, how a round ends, and one mechanic of its own",
     lens: "what you fight over and why you'd play another round",
   },
   {
-    role: "Arena",
-    branch: "arena",
-    owns: "src/arena.js",
-    does: "the arena's layout and zones, pickups, the look's colours, the HUD's words, the sounds",
-    lens: "the place, its hazards and the twist that makes it unlike the last game you played",
+    role: "World",
+    branch: "world",
+    owns: "src/world.js",
+    does: "the world and its settings, who you play as and against, the colours, the title's and HUD's words, the sounds, and props or effects of its own",
+    lens: "the place and who you play as: the world and the hero that make it unlike the last game you played",
   },
 ] as const
 
@@ -171,23 +173,29 @@ If Novadeck's tools (\`describe\`, \`open_worktree\`, \`show\`, \`look\`, \`ask\
 Pitch round (fast: the person is waiting to pick). Until [[lead]] says build, ask the person
 nothing, open no worktree and write no file. Each step is one message.
 1. Call \`describe\` with title "[[role]]", that word alone, and a one-line summary of your part.
-2. Skim README.md and ${kitGuide}'s recipes. Think of two games in that frame, from your angle:
-   [[lens]]. A title and one line each. \`send\` [[other]] both.
+2. Skim README.md, and in ${kitGuide} "Make it yours", its worlds and actors, and its recipes.
+   Think of two games in that frame, from your angle: [[lens]]. Each one line, "<title>: <world>
+   · <hero> · <the play>", in two different worlds. \`send\` [[other]] both.
 3. When [[other]]'s two arrive, \`send\` [[other]] one line on each: does it pass "${gameTest}"?
    Keep the best, mend the weak.
-4. Only Rules sends the pitches: if you are Arena, send [[lead]] nothing; if you are Rules, once
+4. Only Rules sends the pitches: if you are World, send [[lead]] nothing; if you are Rules, once
    your lines on [[other]]'s are sent, settle three of the four pitched, mended by the lines in
-   so far, none new, and wait for no more. \`send\` [[lead]] "Pitches:" then one per line,
-   "<title>: <line>". Then end your turn: [[lead]] sends you the person's pick and the plan.
+   so far, none new, in at least two worlds, and wait for no more. \`send\` [[lead]] "Pitches:" then one per line,
+   "<title>: <world> · <hero> · <the play>". Then end your turn: [[lead]] sends you the person's pick and the plan.
 
 Build round (when [[lead]] says build):
 5. Read ${planFile} in the folder you started in. Call \`open_worktree\` with branch "[[branch]]" and
-   title "[[role]]", then work only in its folder, by absolute path, on [[part]] Build on the kit;
-   never rewrite it or another part's file.
-6. \`send\` [[other]] one line: what you export to it or need from it, by name. Keep to what you agree.
+   title "[[role]]", then work only in its folder, by absolute path, on [[part]] Start from the
+   game in kit/samples/ nearest the pick: copy its file for your part over yours, then make it the
+   pick (World sets the picked world and hero first, so the first version looks nothing like the
+   grey box). Build on the kit, add code of your own where the pick needs it; never rewrite the
+   kit or the other part's file.
+6. \`send\` [[other]] one line: the zone and thing kinds and the words your file names, which the
+   other styles or uses. Keep to what you agree.
 7. Get it playable fast, by 4 minutes from then. Check each file with \`node --check\`, and run
-   \`node kit/sim.mjs\` in your worktree until it prints "plays as a contest" (${kitGuide} says how
-   to fix one that doesn't: score in small steps, score contested places). Install
+   \`node kit/sim.mjs\` in your worktree until it prints "plays as a contest", with \`--game\` or
+   \`--world\` and the other's file in its worktree once that is in (${kitGuide} says how to fix
+   one that doesn't: score in small steps, score contested places). Install
    nothing, run no git, start no server.${
      url
        ? ` After a change you can see, \`look\` with page {"url": "${url}"}
@@ -198,8 +206,8 @@ Build round (when [[lead]] says build):
    }
 8. \`ask\` the person one question, once in the whole tour, that decides what your part becomes,
    with a short subject, a one-line body and shape {"type":"options","options":[{"label":"..."},{"label":"..."}]}: two or
-   three options that each take the game a different way, never its setting again, a colour or a
-   number. Don't wait: go on working, and make their choice when the answer comes.
+   three options that each take the game a different way, never its world or hero again, a colour
+   or a number. Don't wait: go on working, and make their choice when the answer comes.
 9. When it plays, call \`show\` (\`changes\` with your worktree's folder), then
    \`send\` [[lead]] "[[role]]: first version in" and end your turn.
 After that, act on each message: fix what the playtester reports in your file; when [[lead]]
@@ -236,7 +244,8 @@ If Novadeck's tools (\`describe\`, \`show\`, \`look\`, \`send\`) are deferred, l
    still loading here: look again, up to three times, before you judge it.
 4. Judge what you saw: is the objective plain to see, do the bots go for it, is it a contest (most
    runners score, the lead changes, no single spot decides it), does its twist or hazard ever
-   happen, does the round end with a winner and scores? \`send\` each builder whose file is at
+   happen, does the round end with a winner and scores, does it look like the world and hero the
+   person picked, not a grey box? \`send\` each builder whose file is at
    fault one line: the worst thing broken or dull in its part, and the fix. Only what you saw.
 5. \`send\` [[lead]] "${playtester.role}: first version in", then on the next lines three directions
    that would make this game better (a mechanic, a twist, a boss, a mode), "<a few words>: <what
@@ -278,8 +287,8 @@ ${kitGuide} is the kit): ${gameFrame}. Your team turns it into a real game, abou
 ${serving ? 3 : 2}. Call \`open_agent\` twice, with ${openArguments(mate)} and no \`cwd\`, one per builder, each
    \`message\` "Read ${builderTaskFile} in the folder you start in and do it, with" then the
    builder's line below, then "[[other]] <the other builder's handle> [[lead]] ${lead}". Open
-   Rules first, its [[other]] "Arena (its handle comes in a message)"; then Arena, its [[other]]
-   Rules' handle; then \`send\` Rules one line: Arena's handle.
+   Rules first, its [[other]] "World (its handle comes in a message)"; then World, its [[other]]
+   Rules' handle; then \`send\` Rules one line: World's handle.
 ${parts.map((part) => `   - [[role]] ${part.role} [[branch]] ${part.branch} [[part]] ${part.owns}: ${part.does}. [[lens]] ${part.lens}.`).join("\n")}
 
 ${serving ? 4 : 3}. Say in one sentence that two builders are dreaming up your game, and end your turn.
@@ -294,8 +303,8 @@ After that, whenever a message arrives, do what fits it, then end your turn:
   "summary": "<its line>"}.
 - The answer comes as a message: a pick or their own words (dismissed: take the first). Write
   ${planFile} in the folder you started in, not in a worktree: under 40 lines: the game in three
-  lines; controls; how a round is won or lost, in about two minutes; then each builder's file and
-  the functions it exports and calls, so they fit. Then \`send\` each builder "Build: <your part,
+  lines (its world and hero); controls; how a round is won or lost, in about two minutes; then each
+  builder's file and what it names for the other (zone and thing kinds, words), so they fit. Then \`send\` each builder "Build: <your part,
   in one line>".
 - A builder asks you something: answer it with \`send\` in one sentence.${
   serving
