@@ -52,8 +52,8 @@ the box (what to press, and where) stays text.
 - [x] `diff.cue`: `[teasing] The code's in. Want to read it?`
 - [x] `diff`: `[smug] Every line it wrote. Nothing hidden.`
 - [x] `first`: `[proud] First versions are in. [smug] Watch your page change.`
-- [ ] `test.cue`: `[curious] Another agent just joined. Go see.`
-- [ ] `test`: `[smug] A playtester. [teasing] It breaks your game before you do.` ★
+- [x] `test.cue`: `[curious] Another agent just joined. Go see.`
+- [x] `test`: `[smug] A playtester. [teasing] It breaks your game before you do.` ★
 - [x] `steer`: `[smug] It plays. [teasing] Now say what it becomes.`
 - [x] `polish`: `[proud] Your call's in. [smug] Watch it grow.`
 - [x] `finish`: `[casual] They're finishing it. [smug] Almost yours.`
