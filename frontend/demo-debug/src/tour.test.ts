@@ -93,7 +93,7 @@ describe("the tour the debug panel shares with the demo", () => {
     await expect(tour.prepare()).resolves.toMatchObject({ removed: ["p1"] })
   })
 
-  it("drives the story: answers the pitch and Arena's question, quiets the team and Rules", () => {
+  it("drives the story: answers the pitch and World's question, quiets the team and Rules", () => {
     const tour = tourOf()
     const run = runner(tour)
     const sheets: unknown[] = []
@@ -104,11 +104,11 @@ describe("the tour the debug panel shares with the demo", () => {
     tour.stopped(() => stopped.push("stop"))
     run("Tour story: answer the pitch (first game)")
     run("Tour story: answer the pitch (own words)")
-    run("Tour story: answer Arena's question (Dash further)")
+    run("Tour story: answer World's question (Hazards that hurt)")
     run("Tour agent: stop")
     run("Tour story: the lead's team waits until nudged")
     run("Tour story: Rules stays quiet until nudged")
-    run("Tour story: Arena asks about the pickups")
+    run("Tour story: World asks what the world adds")
     expect(sheets).toEqual([0, "Space pirates"])
     expect(mates).toEqual([0])
     expect(stopped).toEqual(["stop"])

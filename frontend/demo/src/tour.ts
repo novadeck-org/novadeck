@@ -50,7 +50,7 @@ export type TourAgentPlan = {
   readonly permission?: boolean | undefined
   // The first builder, Rules, once its lead opened it, does nothing until nudged.
   readonly quietMate?: boolean | undefined
-  // Arena asks the person a question of its own while it works, and waits for the answer before
+  // World asks the person a question of its own while it works, and waits for the answer before
   // it polishes its work.
   readonly mateAsks?: boolean | undefined
   // The lead's program ends once it has bound, its shell back at the prompt (as Claude Code
@@ -152,7 +152,7 @@ export type DemoTour = Tour & {
   readonly goQuietTeam: (quiet?: boolean) => void
   // The next run's first builder, Rules, does nothing until nudged.
   readonly goQuietMate: (quiet?: boolean) => void
-  // The next run's Arena asks the person a question of its own, and waits for it.
+  // The next run's World asks the person a question of its own, and waits for it.
   readonly goMateAsks: (asks?: boolean) => void
   // The next run's lead's program ends once it has bound, its shell back.
   readonly goShell: (shell?: boolean) => void
@@ -165,7 +165,7 @@ export type DemoTour = Tour & {
   // Nothing while none waits.
   readonly answerSheet: (pick?: TourPick) => void
   readonly sheet: (listener: (pick: TourPick) => void) => () => void
-  // Answers Arena's own question as the person would, by its option or in their own
+  // Answers World's own question as the person would, by its option or in their own
   // words: nothing while none waits.
   readonly answerMate: (answer?: number | string) => void
   readonly mate: (listener: (answer: number | string) => void) => () => void
@@ -229,7 +229,7 @@ export const demoTour = (
   let story = true
   let approver: TourApprover = declined
   // The story's events, which its lead hears: the stop, or an answer to a held screen; and the
-  // person's answers to the lead's pitch and Arena's question.
+  // person's answers to the lead's pitch and World's question.
   const events = new Set<(event: "stop" | "answer" | "shell") => void>()
   const sheets = new Set<(pick: TourPick) => void>()
   const mates = new Set<(answer: number | string) => void>()
@@ -615,7 +615,7 @@ export const withTourAgent = (
           },
         }),
   }
-  // The files the agents' works change, as they merge: `src/rules.js` and `src/arena.js`.
+  // The files the agents' works change, as they merge: `src/game.js` and `src/world.js`.
   const previewed: NonNullable<Backend["works"]> | undefined = backend.works && {
     ...backend.works,
     preview: async (projectId, path): Promise<WorkPreview> => {

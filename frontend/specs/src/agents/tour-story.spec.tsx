@@ -151,7 +151,7 @@ const seePage = (): Promise<void> =>
 
 // The person clicks one of the builders the lead hired.
 const teamLine = "It hired its own team. One agent per part."
-const builders = ["Rules", "Arena"] as const
+const builders = ["Rules", "World"] as const
 const meetTeam = (timeout = 40_000): Promise<void> =>
   touchStep(teamLine, () => builders.map(windowNamed), {
     timeout,
@@ -250,7 +250,7 @@ const playToClosing = async (address?: string): Promise<void> => {
   await run.click()
   await expect.element(approval()).not.toBeInTheDocument()
 
-  // A terminal of its own opens, and the lead shows the game: the seed's skeleton arena, until
+  // A terminal of its own opens, and the lead shows the game: the seed's grey placeholder, until
   // the team's work lands. It waits for the person to click into it, however long.
   await expect.poll(() => windowNamed("Game server"), { timeout: 15_000 }).toBeDefined()
   await coachSaysAny([pageLine, "Your game's running. Go look."])
@@ -356,7 +356,7 @@ describe("The tour's story", () => {
       await expect.poll(() => sidebarPanel("Worktrees").query(), { timeout: 15_000 }).not.toBeNull()
       await sidebarPanel("Worktrees").click()
       await expect.element(page.getByText("rules", { exact: true }).first()).toBeVisible()
-      await expect.element(page.getByText("arena", { exact: true }).first()).toBeVisible()
+      await expect.element(page.getByText("world", { exact: true }).first()).toBeVisible()
       // Another project has none, as the setting says.
       await switchProject("storefront")
       await expect.poll(() => sidebarPanel("Worktrees").query()).toBeNull()
@@ -520,16 +520,16 @@ describe("The tour's story", () => {
     async () => {
       await startTour("/?channel=experimental&tourMate=asks")
       await allowRun()
-      // Arena asks while Rules works on: the tour points at the question, whatever step it is
+      // World asks while Rules works on: the tour points at the question, whatever step it is
       // at, until the person answers it, and opens the Inbox no more than anything else: it
       // points at its button.
       await playUntil(
         ["One of them waits on you. The rest keep working.", "A teammate has a question for you."],
         90_000,
       )
-      await pressRow("What should the pickups do?")
-      const sheet = page.getByRole("dialog", { name: "Arena" })
-      const pick = sheet.getByRole("button", { name: /Freeze the bots/ })
+      await pressRow("What should the world add?")
+      const sheet = page.getByRole("dialog", { name: "World" })
+      const pick = sheet.getByRole("button", { name: /Cover to hide behind/ })
       await standsStill(pick)
       await pick.click()
       // Answered, the story goes on where it was, to the game.

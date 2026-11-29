@@ -8,7 +8,6 @@ import { plainDemo } from "../index"
 import { demoTourFolder, isDemoTour, type DemoTour } from "../tour"
 import { demoRun } from "../tour-runs"
 import {
-  arenaFile,
   diffsOf,
   heroOf,
   hunkOf,
@@ -16,8 +15,9 @@ import {
   pageContent,
   pitches,
   playtester,
-  rulesFile,
+  gameFile,
   teamParts,
+  worldFile,
   tourEntries,
   written,
 } from "./content"
@@ -87,9 +87,9 @@ describe("the story's pieces", () => {
     expect(chosenHero(pickOption("Pirates"))).toMatchObject({ title: "Pirates", goal: "tag" })
     expect(chosenHero(pickOption(7))).toMatchObject({ title: pitches[0].title })
     expect(chosenHero(undefined)).toMatchObject({ title: pitches[0].title })
-    expect(chosenOption(pickOption(1), mateAskOptions)).toBe("Freeze the bots")
+    expect(chosenOption(pickOption(1), mateAskOptions)).toBe("Cover to hide behind")
     expect(chosenOption(pickOption("teleport"), mateAskOptions)).toBe("teleport")
-    expect(chosenOption(undefined, mateAskOptions)).toBe("Dash further")
+    expect(chosenOption(undefined, mateAskOptions)).toBe("Hazards that hurt")
   })
 
   it("asks where the game goes next with the playtester's three directions, which its report lists", () => {
@@ -113,31 +113,43 @@ describe("the story's pieces", () => {
     expect(lines).toEqual(directions.map(({ label, summary }) => `${label}: ${summary}`))
   })
 
-  it("draws the skeleton arena with its bots, and the game picked on it", () => {
-    expect(drawn(undefined)).toContain("ARENA")
+  it("draws the grey placeholder with its bots, and the game picked in its world", () => {
+    expect(drawn(undefined)).toContain("YOUR GAME GOES HERE")
     const heist = drawn(heroOf(0))
     expect(heist).toContain("NEON HEIST")
     expect(heist).not.toBe(drawn(heroOf(1)))
+    // Each pitch is in a world of its own, and own words find theirs.
+    expect(new Set([0, 1, 2].map((n) => heroOf(n).world)).size).toBe(3)
+    expect(heroOf("Pirates on the docks")).toMatchObject({ world: "docks", actor: "drone" })
     // The bots are there from the start.
-    expect(drawn(undefined).match(/fill="#ff5a3c"/g)).toHaveLength(4)
+    expect(drawn(undefined).match(/class="bot"/g)).toHaveLength(4)
   })
 
   it("changes the seed's two files, and only those, in the merged preview and the diffs", () => {
-    for (const path of [rulesFile, arenaFile]) {
-      expect(mainOf(path)?.length).toBeGreaterThan(3)
+    for (const path of [gameFile, worldFile]) {
+      expect(mainOf(path)?.length).toBeGreaterThan(4)
       expect(hunkOf(path, undefined)).toBeUndefined()
-      expect(hunkOf(path, heroOf(0))).toMatchObject({ at: 4, applies: true })
+      expect(hunkOf(path, heroOf(0))).toMatchObject({ at: 5, applies: true })
     }
     expect(mainOf("src/main.js")).toBeUndefined()
-    expect(hunkOf(rulesFile, heroOf(0))!.lines.join("\n")).toContain('"vault"')
-    const diffs = diffsOf([written.rules, written.arena], heroOf(2))
-    expect(Object.keys(diffs)).toEqual([rulesFile, arenaFile])
-    expect(diffs[arenaFile]!.run!.after).toContain("GRID TAG")
+    expect(hunkOf(gameFile, heroOf(0))!.lines.join("\n")).toContain('"vault"')
+    expect(hunkOf(worldFile, heroOf(0))!.lines.join("\n")).toContain('setting: "streets"')
+    const diffs = diffsOf([written.game, written.world], heroOf(2))
+    expect(Object.keys(diffs)).toEqual([gameFile, worldFile])
+    expect(diffs[worldFile]!.run!.after).toContain("GRID TAG")
+    expect(diffs[worldFile]!.run!.after).toContain('hero: "mech"')
+    // The counts the changes list shows are the diffs' own.
+    for (const file of [written.game, written.world]) {
+      const lines = diffsOf([file], heroOf(0))[file.path]!.run!.hunks.flatMap((hunk) => hunk.lines)
+      expect(lines.filter(({ kind }) => kind === "add")).toHaveLength(file.added)
+      expect(lines.filter(({ kind }) => kind === "remove")).toHaveLength(file.removed)
+    }
   })
 
   it("lists the new seed", () => {
-    expect(tourEntries).toContain(rulesFile)
-    expect(tourEntries).toContain(arenaFile)
+    expect(tourEntries).toContain(gameFile)
+    expect(tourEntries).toContain(worldFile)
+    expect(tourEntries).toContain("kit/settings/streets.js")
     expect(tourEntries).toContain("kit/README.md")
   })
 })
@@ -283,7 +295,7 @@ describe("the story in the demo", () => {
     )
   }
 
-  it("asks to run the game's server before anything else; allowed, opens a terminal of its own and shows the skeleton arena, then its builders", async () => {
+  it("asks to run the game's server before anything else; allowed, opens a terminal of its own and shows the grey placeholder, then its builders", async () => {
     const demo = await open()
     const { backend, at, lead, terminals, items, approvals } = demo
     // It opens nobody while the person has the approval to answer, however long they take.
@@ -313,18 +325,18 @@ describe("the story in the demo", () => {
     await until(demo, () => teamOf(demo).length === 2)
   })
 
-  it("opens Rules and Arena, which pitch each other and argue before Rules sends the lead the three, and builds nothing before the person picks", async () => {
+  it("opens Rules and World, which pitch each other and argue before Rules sends the lead the three, and builds nothing before the person picks", async () => {
     const demo = await open()
     await toPitch(demo)
-    const [rules, arena] = teamOf(demo) as [TerminalMetadata, TerminalMetadata]
+    const [rules, world] = teamOf(demo) as [TerminalMetadata, TerminalMetadata]
     expect(teamOf(demo).map((each) => each.name)).toEqual(teamParts.map(({ role }) => role))
     for (const mate of teamOf(demo)) expect(mate.titleSource?.kind).toBe("agent")
-    // The lead gave Rules Arena's handle; the builders traded two pitches each, and a take.
-    expect(between(demo.backend, demo.lead, rules.id)).toEqual([`Arena is ${arena.handle}.`])
-    expect(between(demo.backend, rules.id, arena.id)).toHaveLength(2)
-    expect(between(demo.backend, arena.id, rules.id)).toHaveLength(2)
+    // The lead gave Rules World's handle; the builders traded two pitches each, and a take.
+    expect(between(demo.backend, demo.lead, rules.id)).toEqual([`World is ${world.handle}.`])
+    expect(between(demo.backend, rules.id, world.id)).toHaveLength(2)
+    expect(between(demo.backend, world.id, rules.id)).toHaveLength(2)
     const first = messagesOf(demo.backend).find(
-      ({ from, to }) => from.kind === "agent" && to.kind === "agent" && to.terminalId === arena.id,
+      ({ from, to }) => from.kind === "agent" && to.kind === "agent" && to.terminalId === world.id,
     )
     expect(first?.from).toMatchObject({ terminalId: rules.id })
     // Rules sent the lead the three, and the lead asks the person.
@@ -346,32 +358,32 @@ describe("the story in the demo", () => {
   it("builds the game picked: each builder's worktree changes its own seed file, and they tell each other what they export", async () => {
     const demo = await open()
     await toSteer(demo, 1)
-    const [rules, arena] = teamOf(demo) as [TerminalMetadata, TerminalMetadata]
+    const [rules, world] = teamOf(demo) as [TerminalMetadata, TerminalMetadata]
     const hero = heroOf(1)
     expect(between(demo.backend, demo.lead, rules.id)).toContain(buildLine("Rules", hero))
-    expect(between(demo.backend, demo.lead, arena.id)).toContain(buildLine("Arena", hero))
+    expect(between(demo.backend, demo.lead, world.id)).toContain(buildLine("World", hero))
     const filesOf = (terminalId: string) =>
       demo.works().find((work) => work.terminalId === terminalId)?.files
-    expect(filesOf(rules.id)).toEqual([expect.objectContaining({ path: rulesFile })])
-    expect(filesOf(arena.id)).toEqual([expect.objectContaining({ path: arenaFile })])
+    expect(filesOf(rules.id)).toEqual([expect.objectContaining({ path: gameFile })])
+    expect(filesOf(world.id)).toEqual([expect.objectContaining({ path: worldFile })])
     expect(
       demo
         .items()
         .filter((item) => item.kind === "changes")
         .map((item) => item.holder),
-    ).toEqual([{ terminalId: rules.id }, { terminalId: arena.id }])
-    expect(between(demo.backend, rules.id, arena.id)).toContain(teammateLines.rules)
-    expect(between(demo.backend, arena.id, rules.id)).toContain(teammateLines.arena)
+    ).toEqual([{ terminalId: rules.id }, { terminalId: world.id }])
+    expect(between(demo.backend, rules.id, world.id)).toContain(teammateLines.game)
+    expect(between(demo.backend, world.id, rules.id)).toContain(teammateLines.world)
     for (const { role } of teamParts)
       expect(messagesOf(demo.backend).map(({ text }) => text)).toContain(firstVersion(role))
     // Its writes are in the Files feed, under its handle.
     const feed = demo.backend.files!.state.getSnapshot()
     const touched = Object.values(feed.projects).flatMap((project) =>
-      Object.entries(project.changes).filter(([path]) => path === rulesFile),
+      Object.entries(project.changes).filter(([path]) => path === gameFile),
     )
     expect(touched[0]?.[1].touched).toHaveProperty(rules.handle!)
     // The merged preview of the rules shows the game picked.
-    const preview = await demo.backend.works!.preview(demo.project, rulesFile)
+    const preview = await demo.backend.works!.preview(demo.project, gameFile)
     expect(preview.works).toHaveLength(1)
     expect(preview.works[0]!.hunks[0]!.lines.join("\n")).toContain('"hill"')
   })
@@ -397,7 +409,7 @@ describe("the story in the demo", () => {
   it("has each builder polish only once its part comes, then the playtester play once more before the lead ends", async () => {
     const demo = await open()
     await toSteer(demo)
-    const [rules, arena, tester] = teamOf(demo) as [
+    const [rules, world, tester] = teamOf(demo) as [
       TerminalMetadata,
       TerminalMetadata,
       TerminalMetadata,
@@ -409,7 +421,7 @@ describe("the story in the demo", () => {
     answerAsk(demo.backend, steerSubject, 2)
     await until(demo, () => said().includes(polishedNote(playtester.role)))
     expect(between(demo.backend, demo.lead, rules.id)).toContain(directions[2].parts.Rules)
-    expect(between(demo.backend, demo.lead, arena.id)).toContain(directions[2].parts.Arena)
+    expect(between(demo.backend, demo.lead, world.id)).toContain(directions[2].parts.World)
     for (const { role } of teamParts) expect(said()).toContain(polishedNote(role))
     expect(between(demo.backend, demo.lead, tester.id)).toEqual([replayLine])
     // The playtester's polish comes last, after the lead's word to play once more.
@@ -478,15 +490,15 @@ describe("the story in the demo", () => {
     expect(teamOf(demo)).toHaveLength(2)
   })
 
-  it("has Arena ask its own question while Rules works on, and polish only once it is answered and the lead sent its part", async () => {
+  it("has World ask its own question while Rules works on, and polish only once it is answered and the lead sent its part", async () => {
     const demo = await open((each) => each.goMateAsks())
     await toSteer(demo)
-    const arena = teamOf(demo).find((each) => each.name === "Arena")!
+    const world = teamOf(demo).find((each) => each.name === "World")!
     const asks = () => sheetOf(demo.backend).filter((entry) => !entry.settled)
     const own = () => asks().filter(({ ask }) => ask.subject === mateAskSubject)
     expect(own()).toHaveLength(1)
     expect(own()[0]).toMatchObject({
-      source: { terminalId: arena.id },
+      source: { terminalId: world.id },
       ask: { subject: mateAskSubject, shape: { type: "options" } },
     })
     const said = () => messagesOf(demo.backend).map(({ text }) => text)
@@ -494,14 +506,14 @@ describe("the story in the demo", () => {
     expect(said()).toEqual(expect.arrayContaining(teamParts.map(({ role }) => firstVersion(role))))
     answerAsk(demo.backend, steerSubject)
     await until(demo, () => said().includes(polishedNote("Rules")))
-    // Arena, which waits on the person's answer, did not polish.
+    // World, which waits on the person's answer, did not polish.
     await demo.at(60_000)
-    expect(said()).not.toContain(polishedNote("Arena"))
+    expect(said()).not.toContain(polishedNote("World"))
     expect(said()).not.toContain(replayLine)
     demo.tour.answerMate(1)
     await until(demo, () => said().includes(polishedNote(playtester.role)))
     expect(asks()).toHaveLength(0)
-    expect(said()).toContain(polishedNote("Arena"))
+    expect(said()).toContain(polishedNote("World"))
   })
 
   it("keeps Rules quiet until nudged, the pitches with it, and stops with the agent", async () => {

@@ -894,7 +894,7 @@ export const createDemoBackend = (terminals?: DemoTerminalSetup): Backend => {
   // `&tourPatienceMs=<n>` is how long the UI waits before nudging. The lead then asks to run the
   // game, opens its builders and plays the story on: `&tourStory=off` stops it after it names itself,
   // `&tourTeam=quiet` has it open its team only once nudged again, `&tourMate=quiet`
-  // keeps the first builder, Rules, idle until nudged, `&tourMate=asks` has Arena ask a question of its own,
+  // keeps the first builder, Rules, idle until nudged, `&tourMate=asks` has World ask a question of its own,
   // `&tourAgent=shell` has the lead's program end, its shell back, `&tourPage=none` is a computer with neither Node nor
   // Python (no server, no page), and `&tourKeep=fails` makes the first Keep building fail.
   if (isDemoTour(backend.tour)) {

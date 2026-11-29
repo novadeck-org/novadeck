@@ -26,8 +26,8 @@ import {
 
 // The story of the tour, as a runner would report it once the lead described itself: the lead
 // asks to run the game's server, and once the person has allowed that, shows its page, the
-// seed's skeleton arena. It opens two builders, Rules and Arena, who pitch each other games,
-// argue over them and settle three, which Rules sends the lead ("Pitches:"); the lead asks the
+// seed's grey placeholder. It opens two builders, Rules and World, who pitch each other games
+// (each a world, a hero and the play), argue over them and settle three, which Rules sends the lead ("Pitches:"); the lead asks the
 // person which one to build. With the pick it sends each builder its part; they tell each other
 // what they export, one of them asks the person a question of its own, and each shows its work
 // and tells the lead its first version is in. Once both are in, the lead opens a playtester,
@@ -54,10 +54,14 @@ export const serverName = "Game server"
 
 export const pitchSubject = "Which game shall we build?"
 
-// The builder that asks the person a question of its own, where the story is told to: Arena,
-// about what its pickups do.
-export const mateAskSubject = "What should the pickups do?"
-export const mateAskOptions = ["Dash further", "Freeze the bots", "Double your points"] as const
+// The builder that asks the person a question of its own, where the story is told to: World,
+// about what its world adds.
+export const mateAskSubject = "What should the world add?"
+export const mateAskOptions = [
+  "Hazards that hurt",
+  "Cover to hide behind",
+  "Lights on the goal",
+] as const
 
 // The lead's second question, once the playtester has played: where the game goes next, the
 // playtester's three directions, and what each builder is told its part is.
@@ -67,8 +71,8 @@ export const directions = [
     label: "A boss bot",
     summary: "One big bot guards the goal, with moves of its own.",
     parts: {
-      Rules: "Rules: add the boss bot, its health and its moves.",
-      Arena: "Arena: give the boss a lair, and its health bar in the HUD.",
+      Rules: "Rules: add the boss bot, its health, its gun and its moves.",
+      World: "World: make the boss a mech twice the size, and give it a lair.",
     },
   },
   {
@@ -76,15 +80,15 @@ export const directions = [
     summary: "Pickups that change how you play for a few seconds.",
     parts: {
       Rules: "Rules: make each pickup change the rules for five seconds.",
-      Arena: "Arena: place the pickups, and show the active one in the HUD.",
+      World: "World: give each pickup its look, and say the active one in the HUD.",
     },
   },
   {
     label: "Sudden death",
-    summary: "The last 30 seconds shrink the arena, and one touch knocks you out.",
+    summary: "The last 30 seconds close the world in, and one hit knocks you out.",
     parts: {
-      Rules: "Rules: in the last 30 seconds, one touch knocks you out.",
-      Arena: "Arena: shrink the floor in the last 30 seconds, and flash the HUD.",
+      Rules: "Rules: in the last 30 seconds, one hit knocks you out.",
+      World: "World: close the world in for the last 30 seconds, and flash the HUD.",
     },
   },
 ] as const
@@ -100,10 +104,10 @@ export const pitchesNote = `Pitches:\n${pitches.map(({ title, line }) => `${titl
 
 // What the lead sends a builder with the person's pick: its part of the plan.
 export const buildLine = (role: string, hero: Hero): string =>
-  `Build: ${hero.title}, ${role === "Rules" ? "its rules and bots in src/rules.js" : "its arena and HUD in src/arena.js"}. ${planFile} has the rest.`
+  `Build: ${hero.title}, ${role === "Rules" ? "its rules and bots in src/game.js" : "its world, hero and look in src/world.js"}. ${planFile} has the rest.`
 
 // What the playtester tells the builder at fault, and the lead, after its first round.
-export const playtestNote = "Rules: the bots only wander. Point botGoal at the goal."
+export const playtestNote = "Rules: the bots only wander. Point bot() at the goal."
 export const playtestReport = `${firstVersion(playtester.role)}\n${directions
   .map(({ label, summary }) => `${label}: ${summary}`)
   .join("\n")}`
@@ -318,7 +322,7 @@ type Story = {
   readonly quietTeam: boolean
   // The first builder, Rules, does nothing, once it is there, until nudged.
   readonly quietMate: boolean
-  // Arena asks the person a question of its own, and keeps working until it is answered; it
+  // World asks the person a question of its own, and keeps working until it is answered; it
   // doesn't polish its work before.
   readonly mateAsks: boolean
   // There is no page: this computer has neither Node nor Python.
@@ -340,11 +344,12 @@ export type Teammate = {
   readonly branch: string | null
 }
 
-// What the builders tell each other once they build, as their tasks ask: what each exports.
+// What the builders tell each other once they build, as their tasks ask: the zone and thing
+// kinds one makes and the other styles, and the words.
 export const teammateLines = {
-  rules:
-    "Rules: src/rules.js exports goal, botGoal(bot, state) and score(state). Call score each frame.",
-  arena: "Arena: src/arena.js exports build(scene) and the goal's spot. Read it for botGoal.",
+  game: 'Rules: src/game.js makes the goal as zones of kind "goal" and spawns "loot". Style both.',
+  world:
+    "World: src/world.js sets the world and hero, and styles goal and loot. Name new kinds to me.",
 } as const
 
 // Plays the story after the lead described itself, answering a function that stops it.
@@ -683,33 +688,33 @@ export const playTourStory = ({
   }
 
   // With the person's pick, the lead sends each builder its part; they tell each other what they
-  // export, and build. Arena, where asked to, asks the person a question of its own, working on
+  // export, and build. World, where asked to, asks the person a question of its own, working on
   // meanwhile.
   const startBuild = (chosen: Hero) => {
-    const [rules, arena] = builders
-    if (!rules || !arena) return
+    const [rules, world] = builders
+    if (!rules || !world) return
     sayInTurn([
       ["lead", buildLine(rules.role, chosen), rules],
-      ["lead", buildLine(arena.role, chosen), arena],
+      ["lead", buildLine(world.role, chosen), world],
     ])
-    later(tourStoryMs.talk, () => build(rules, [written.rules], Promise.resolve()))
+    later(tourStoryMs.talk, () => build(rules, [written.game], Promise.resolve()))
     // Resolved once the person has dealt with its question, or at once where it asks none.
     const question = new Promise<void>((answered) =>
       later(tourStoryMs.talk + tourStoryMs.work, () => {
-        const found = current(arena.key)
+        const found = current(world.key)
         if (!mateAsks || !found) return answered()
         asked(
-          mateAsk(arena.key, found, arena.harness, projectName(), Date.now()),
+          mateAsk(world.key, found, world.harness, projectName(), Date.now()),
           (on) => tour.mate((given) => on(pickOption(given))),
           () => answered(),
         )
       }),
     )
-    later(tourStoryMs.talk * 2, () => build(arena, [written.arena], question))
+    later(tourStoryMs.talk * 2, () => build(world, [written.world], question))
     later(tourStoryMs.talk * 3, () =>
       sayInTurn([
-        [rules, teammateLines.rules, arena],
-        [arena, teammateLines.arena, rules],
+        [rules, teammateLines.game, world],
+        [world, teammateLines.world, rules],
       ]),
     )
   }
@@ -734,25 +739,25 @@ export const playTourStory = ({
   // what it makes of the other's, and Rules sends the lead the three they settled. Each ends its
   // turn then; the lead asks the person.
   const pitchRound = () => {
-    const [rules, arena] = builders
-    if (!rules || !arena) return
+    const [rules, world] = builders
+    if (!rules || !world) return
     sayInTurn(
       [
-        [rules, builderPitches.Rules.join("\n"), arena],
-        [arena, builderPitches.Arena.join("\n"), rules],
-        [rules, pitchTakes.Rules, arena],
-        [arena, pitchTakes.Arena, rules],
+        [rules, builderPitches.Rules.join("\n"), world],
+        [world, builderPitches.World.join("\n"), rules],
+        [rules, pitchTakes.Rules, world],
+        [world, pitchTakes.World, rules],
         [rules, pitchesNote, "lead"],
       ],
       () => {
-        rest(arena, "Pitched with Rules.")
+        rest(world, "Pitched with Rules.")
         rest(rules, "Sent the lead our three.")
         later(tourStoryMs.talk, pick)
       },
     )
   }
 
-  // The lead opens its two builders, one after the other, sends Rules Arena's handle, and ends its
+  // The lead opens its two builders, one after the other, sends Rules World's handle, and ends its
   // turn: its builders are at their pitches, and each message that comes back wakes it. A lead at
   // rest is what the tour's wait on it counts.
   const team = () => {
@@ -785,9 +790,9 @@ export const playTourStory = ({
         })
       } else settle(mate, both)
       if (at < teamParts.length - 1) return later(tourStoryMs.open, () => open(at + 1))
-      // Both are there: Rules learns Arena's handle, and the lead rests.
-      const [rules, arena] = builders
-      if (rules && arena) say("lead", `Arena is ${arena.handle}.`, undefined, rules)
+      // Both are there: Rules learns World's handle, and the lead rests.
+      const [rules, world] = builders
+      if (rules && world) say("lead", `World is ${world.handle}.`, undefined, rules)
       turns.as(harness).finish(key, terminal(), "completed", {
         after: tourStoryMs.talk,
         reply: "Two builders are dreaming up your game.",
@@ -813,7 +818,7 @@ export const playTourStory = ({
 
   // The lead asks to run the game's server in a new terminal, which waits on the person's yes,
   // and opens nobody before they answer; allowed, a terminal of its own opens, it shows the
-  // game's page (the skeleton arena) and opens its team; declined, it opens its team and shows no
+  // game's page (the grey placeholder) and opens its team; declined, it opens its team and shows no
   // page.
   const serve = () => {
     const found = lead()

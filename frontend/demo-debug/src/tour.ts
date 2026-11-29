@@ -86,7 +86,7 @@ export const tourGroups = (tour: DemoTour): readonly DemoActionGroup[] => [
       },
       {
         label: "Tour story: the lead's team waits until nudged",
-        hint: "The next tour lead names itself and shows its page, then waits for the tour's nudge before it opens its builders, Rules and Arena",
+        hint: "The next tour lead names itself and shows its page, then waits for the tour's nudge before it opens its builders, Rules and World",
         run: () => tour.goQuietTeam(),
       },
       {
@@ -95,8 +95,8 @@ export const tourGroups = (tour: DemoTour): readonly DemoActionGroup[] => [
         run: () => tour.goQuietMate(),
       },
       {
-        label: "Tour story: Arena asks about the pickups",
-        hint: "In the next run Arena asks in the Inbox What should the pickups do? while Rules works on, and waits for the answer before it polishes; the tour points at the ask until it's answered",
+        label: "Tour story: World asks what the world adds",
+        hint: "In the next run World asks in the Inbox What should the world add? while Rules works on, and waits for the answer before it polishes; the tour points at the ask until it's answered",
         run: () => tour.goMateAsks(),
       },
       {
@@ -106,22 +106,22 @@ export const tourGroups = (tour: DemoTour): readonly DemoActionGroup[] => [
       },
       {
         label: "Tour story: answer the pitch (first game)",
-        hint: "While the lead's pitch waits in the Inbox (Which game shall we build?), answers it with its first game, Neon Heist, as the person would: the row goes, and the lead sends Rules and Arena their parts",
+        hint: "While the lead's pitch waits in the Inbox (Which game shall we build?), answers it with its first game, Neon Heist, as the person would: the row goes, and the lead sends Rules and World their parts",
         run: () => tour.answerSheet(),
       },
       {
         label: "Tour story: answer the pitch (second game)",
-        hint: "The same pitch answered with its second game: the game is called Static Hill, and its arena has a glowing zone to hold",
+        hint: "The same pitch answered with its second game: the game is called Static Hill, on the rooftops, with a glowing pad to hold",
         run: () => tour.answerSheet(1),
       },
       {
         label: "Tour story: answer the pitch (own words)",
-        hint: "The same pitch answered in your own words, Space pirates: the game is called Space pirates, a game of tag in the arena",
+        hint: "The same pitch answered in your own words, Space pirates: the game is called Space pirates, a game of tag in the night streets",
         run: () => tour.answerSheet("Space pirates"),
       },
       {
-        label: "Tour story: answer Arena's question (Dash further)",
-        hint: "While Arena's ask waits in the Inbox (What should the pickups do?), answers it with Dash further as the person would: the row goes, and Arena polishes its work and tells the lead",
+        label: "Tour story: answer World's question (Hazards that hurt)",
+        hint: "While World's ask waits in the Inbox (What should the world add?), answers it with Hazards that hurt as the person would: the row goes, and World polishes its work and tells the lead",
         run: () => tour.answerMate(0),
       },
       {
