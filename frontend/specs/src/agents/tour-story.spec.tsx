@@ -294,7 +294,8 @@ const playToClosing = async (address?: string): Promise<void> => {
     .toEqual(["files"])
   expect(captionNow()).not.toContain(filesLine)
   await openFiles()
-  await expect.element(page.getByRole("treeitem", { name: /^rules\.js,/ })).toBeVisible()
+  // src/game.js, the one Rules works on (kit/game.js has no agent's handle).
+  await expect.element(page.getByRole("treeitem", { name: /^game\.js,.*@/ })).toBeVisible()
 
   // Rules' changes, for the person to read: while its pane isn't showing them the box says
   // they're in and marks its window, whose press brings them.
