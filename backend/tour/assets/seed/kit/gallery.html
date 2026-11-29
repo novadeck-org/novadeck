@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>loading · gallery</title>
+    <!-- The kit's settings and actors, one shot each: ?setting=streets&actor=runner&seed=1
+         (&size=small|medium|large, &fx=0 for no effects, &live to keep it moving). With no
+         setting named it lists every setting × actor as links. -->
+    <style>
+      html, body { margin: 0; height: 100%; background: #05030c; color: #cfd3ff; font: 14px/1.5 ui-monospace, monospace; overflow: hidden }
+      #game { position: fixed; inset: 0 }
+      #label { position: fixed; left: 14px; top: 10px; z-index: 2; padding: 4px 10px; border-radius: 6px; background: rgba(5,3,12,.6); letter-spacing: .08em; text-transform: uppercase }
+      #index { padding: 24px; overflow: auto; height: 100%; box-sizing: border-box }
+      #index a { color: #7fe9ff; margin-right: 14px }
+    </style>
+    <script type="importmap">
+      { "imports": { "three": "../vendor/three/build/three.module.js" } }
+    </script>
+  </head>
+  <body>
+    <div id="game"></div>
+    <script type="module" src="gallery.js"></script>
+  </body>
+</html>
