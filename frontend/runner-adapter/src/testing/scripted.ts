@@ -400,7 +400,6 @@ export const scripted = ({
     transcripts: true,
     transcriptsAvailable,
     hibernateAfterMinutes: 60,
-    agentModes: false,
     agentMode: "herd",
     shippingGate: false,
     worktrees: true,

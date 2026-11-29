@@ -58,11 +58,11 @@ export const runnerSettings = z.strictObject({
   // runner before it drops the key, and a UI offers the switch only where the runner's settings
   // report it.
   keepMain: z.boolean().optional(),
-  // Whether Swarm may be picked, an Experimental feature, off until the person turns it on: while
-  // off, a Swarm `agentMode` works as a Herd. (Before revision 31 it held Solo back too.)
+  // Always true from revision 31, when every mode left Experimental: UIs before it read it as
+  // their "Agent modes" switch, which held Solo and Swarm back while off. A runner from 31 ignores
+  // a `set` of it.
   agentModes: z.boolean(),
-  // How agents work with each other (see `agentMode`); Swarm counts only while `agentModes` is
-  // on. Herd until the person picks another.
+  // How agents work with each other (see `agentMode`); Herd until the person picks another.
   agentMode,
   // Whether the shipping gate is on, an Experimental feature, off until the person turns it
   // on: Claude Code's and Codex's shell commands that ship work (push to another branch, land,

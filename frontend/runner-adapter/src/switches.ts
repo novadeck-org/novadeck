@@ -61,7 +61,6 @@ export const runnerSwitches = (
     forges: forgeStates,
     welcomed,
     hibernateAfterMinutes,
-    agentModes: modesOffered,
     agentMode: howAgentsWork,
     shippingGate: gated,
     worktrees: allowed,
@@ -77,7 +76,6 @@ export const runnerSwitches = (
     | "forges"
     | "welcomed"
     | "hibernateAfterMinutes"
-    | "agentModes"
     | "agentMode"
     | "shippingGate"
     | "worktrees"
@@ -91,7 +89,6 @@ export const runnerSwitches = (
   Backend,
   | "transcripts"
   | "hibernation"
-  | "agentModes"
   | "agentMode"
   | "shippingGate"
   | "worktrees"
@@ -121,7 +118,6 @@ export const runnerSwitches = (
 } => {
   const transcripts = createStore(kept ?? true)
   const hibernateAfter = createStore(hibernateAfterMinutes ?? null)
-  const agentModes = createStore(modesOffered ?? false)
   const agentMode = createStore<AgentMode>(howAgentsWork ?? "herd")
   const shippingGate = createStore(gated ?? false)
   const worktrees = createStore(allowed ?? false)
@@ -255,7 +251,6 @@ export const runnerSwitches = (
       hibernateAfter,
       settings.hibernateAfterMinutes,
     )
-    takes("agentModes", modesOffered, agentModes, settings.agentModes)
     takes("agentMode", howAgentsWork, agentMode, settings.agentMode)
     takes("shippingGate", gated, shippingGate, settings.shippingGate)
     takes("worktrees", allowed, worktrees, settings.worktrees)
@@ -302,21 +297,6 @@ export const runnerSwitches = (
                   runner.settings.set({ hibernateAfterMinutes: minutes }),
                 ),
               ).catch(() => hibernateAfter.update(() => before))
-            },
-          },
-        }
-      : {}),
-    ...(modesOffered !== undefined
-      ? {
-          agentModes: {
-            enabled: agentModes,
-            set: (enabled) => {
-              const before = agentModes.getSnapshot()
-              agentModes.update(() => enabled)
-              // Unsaved, the switch shows what the runner still does.
-              void track(
-                pendingWhile("agentModes", runner.settings.set({ agentModes: enabled })),
-              ).catch(() => agentModes.update(() => before))
             },
           },
         }

@@ -112,9 +112,8 @@ export const demoBackend = (
   const transcripts = createStore(true)
   // Idle agents are stopped after an hour unless the person chooses otherwise, as in the app.
   const hibernateAfter = createStore<number | null>(60)
-  // Agents work as a herd unless the person chooses Solo, as in the app.
-  const agentModes = createStore(false)
   const shippingGate = createStore(false)
+  // Agents work as a herd unless the person chooses Solo or Swarm, as in the app.
   const agentMode = createStore<AgentMode>("herd")
   // Agent worktrees start on, as in the app, so the demo shows the Worktrees panel they bring.
   const worktrees = createStore(true)
@@ -189,7 +188,6 @@ export const demoBackend = (
       set: (enabled) => transcripts.update(() => enabled),
     },
     hibernation: { after: hibernateAfter, set: (minutes) => hibernateAfter.update(() => minutes) },
-    agentModes: { enabled: agentModes, set: (enabled) => agentModes.update(() => enabled) },
     shippingGate: {
       enabled: shippingGate,
       set: (enabled) => shippingGate.update(() => enabled),

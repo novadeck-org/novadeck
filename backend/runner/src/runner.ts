@@ -42,7 +42,6 @@ import { watchWorking } from "./terminals/working.js"
 import { Voice } from "./voice/service.js"
 import { Works } from "./works/works.js"
 import { Projects } from "./workspaces/projects.js"
-import { effectiveAgentMode } from "./workspaces/settings.js"
 import {
   EarlierWorkspaceError,
   setAsideWorkspace,
@@ -535,7 +534,7 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
     transcripts: store.settings.runner().transcripts,
     // Read each time idle agents are looked at, so a change in Preferences counts at once.
     hibernateAfterMinutes: () => store.settings.runner().hibernateAfterMinutes,
-    agentMode: () => effectiveAgentMode(store.settings.runner()),
+    agentMode: () => store.settings.runner().agentMode,
     projectFolder: (sessionId) => store.project(store.session(sessionId).projectId).cwd,
     // Agents message each other within a project, and their messages are kept with it.
     messages: store,

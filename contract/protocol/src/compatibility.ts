@@ -80,9 +80,10 @@ export const compatibility: Compatibility = {
   // 30: the handshake names the runner (`server`: the `id` it keeps across restarts and updates,
   // and its `name`), so a client tells one runner from another where an epoch only tells its
   // lifetimes apart. Optional, so a UI reads a runner before it without one.
-  // 31: Solo needs no switch: settings' `agentModes` now holds back only Swarm, and the runner
-  // serves a saved Solo pick with it off. A runner before it serves Herd for Solo while the switch
-  // is off, so there a UI at 31's Solo pick takes once the runner updates.
+  // 31: agent modes leave Experimental: the runner serves the saved `agentMode` whatever settings'
+  // `agentModes` said, and reports `agentModes` true, so a UI before it offers its picker on
+  // Experimental. A runner before it serves Herd while its switch is off, so there a UI at 31's
+  // Solo or Swarm pick takes once the runner updates.
   revision: 31,
   oldestClient: 11,
   oldestRunner: 12,

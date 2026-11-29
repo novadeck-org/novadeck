@@ -75,8 +75,7 @@ describe("the agent mode map", () => {
 })
 
 describe("the Agents work as picker", () => {
-  const picker = (mode: AgentMode) =>
-    createElement(AgentModePicker, { mode, onChange: () => {}, swarm: true })
+  const picker = (mode: AgentMode) => createElement(AgentModePicker, { mode, onChange: () => {} })
   const note = "Agents already running follow it fully from their next session."
 
   it("says when running agents follow a change, once there is one", () => {

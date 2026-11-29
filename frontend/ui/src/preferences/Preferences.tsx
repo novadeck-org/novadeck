@@ -29,7 +29,6 @@ import {
   MessagesSquare,
   Monitor,
   Moon,
-  Network,
   Palette,
   PawPrint,
   Scaling,
@@ -502,7 +501,6 @@ export const Preferences = ({
   onFocusedAgent,
   transcripts,
   hibernation,
-  agentModes,
   agentMode,
   shippingGate,
   nova,
@@ -552,12 +550,6 @@ export const Preferences = ({
   hibernation?: {
     readonly minutes: number | null
     readonly onChange: (minutes: number | null) => void
-  }
-  // Whether Swarm may be picked, an Experimental feature the backend keeps; absent where it has
-  // none. The picker below offers Swarm only while it is on.
-  agentModes?: {
-    readonly enabled: boolean
-    readonly onChange: (enabled: boolean) => void
   }
   // How agents work with each other; absent where the backend has no such setting.
   agentMode?: {
@@ -794,12 +786,8 @@ export const Preferences = ({
   // The switch itself shows while on, and while off once revealed in this run.
   const showExperimentalSwitch =
     experimental !== undefined && (hasExperimental || experimental.revealed)
-  // The mode picker shows wherever the backend has the setting. Swarm is an Experimental mode,
-  // offered while its switch is on, by the same rule the runner serves it by, so the picker
-  // never shows Herd while agents work as Swarm. Experimental going off, or a stable channel,
-  // turns the switch off (`switchOffExperimental`).
+  // The mode picker shows wherever the backend has the setting.
   const showAgentMode = agentMode !== undefined
-  const offersSwarm = agentModes?.enabled === true
   // Agents holds the agents, how they run, their pull requests and their Experimental features;
   // a backend with none of them, as the website's demo, has no page for it. Shipping gate stands
   // there whenever Experimental is on, offered or not, as it always stood in the Experimental list.
@@ -832,22 +820,9 @@ export const Preferences = ({
     terminalFonts.value === builtInFont ? themeFamily || "JetBrains Mono" : terminalFonts.value
   const terminalLigatures = isBundled(terminalFamily)
   // Every Experimental switch, each with the page its feature is on. `onPage` rows also stand on
-  // that page, badged; the others' page shows what they turn on (the mode picker, Murmur), and
+  // that page, badged; the others' page shows what they turn on (Murmur), and
   // the Experimental page lists them all.
   const experimentalToggles: readonly ExperimentalToggle[] = [
-    {
-      id: "swarm-mode",
-      icon: Network,
-      page: "agents",
-      onPage: false,
-      label: "Swarm mode",
-      description: agentModes
-        ? "Adds Swarm to how agents work on the Agents page: one big goal, split across agents that open, lead and close each other without asking. While this is off, a Swarm pick works as Herd."
-        : "Not available here.",
-      checked: agentModes?.enabled ?? false,
-      onToggle: (enabled: boolean) => agentModes?.onChange(enabled),
-      disabled: !agentModes,
-    },
     {
       id: "shipping-gate",
       icon: ShieldCheck,
@@ -1082,12 +1057,7 @@ export const Preferences = ({
               {agentsRunning && (
                 <Section title="Running">
                   {showAgentMode && (
-                    <AgentModePicker
-                      mode={agentMode.mode}
-                      onChange={agentMode.onChange}
-                      swarm={offersSwarm}
-                      {...(offersSwarm ? { badge: <ExperimentalBadge /> } : {})}
-                    />
+                    <AgentModePicker mode={agentMode.mode} onChange={agentMode.onChange} />
                   )}
                   {(hibernation || awake) && (
                     <div className={settingsStackClasses}>

@@ -90,16 +90,6 @@ const agentModeOf = (text: string | undefined): AgentMode => {
   }
 }
 
-/**
- * How agents work with each other now: the saved pick, except Swarm while the Experimental Swarm
- * mode switch is off, which works as Herd. The saved pick is left as it is, so Swarm returns with
- * the switch.
- */
-export const effectiveAgentMode = (
-  settings: Pick<RunnerSettings, "agentModes" | "agentMode">,
-): AgentMode =>
-  settings.agentMode === "swarm" && !settings.agentModes ? defaultAgentMode : settings.agentMode
-
 /** What the person chose, kept in the store's settings table: the runner's, voice input's and murmur's. */
 export class Settings {
   constructor(private readonly queries: SQLTagStore) {}
@@ -179,7 +169,8 @@ export class Settings {
     // keeps its own order until the person drags its rows, and snoozes none until they do; idle
     // agents are stopped after the default wait until the person chooses another, or never;
     // agents get worktrees until the person turns them off, main is kept current until they turn that off, and work as a Herd until they pick
-    // Solo, or turn Swarm mode on and pick Swarm; Murmur runs only once its Experimental switch is on.
+    // Solo or Swarm; Murmur runs only once its Experimental switch is on. Every mode may be picked
+    // (`agentModes`, which UIs before revision 31 read as their Experimental switch).
     return {
       transcripts: saved.get("transcripts") !== "false",
       welcomed: saved.get("welcomed") === "true",
@@ -189,7 +180,7 @@ export class Settings {
       hibernateAfterMinutes: hibernateOf(saved.get("hibernateAfterMinutes")),
       worktrees: saved.get("worktrees") !== "false",
       keepMain: saved.get("keepMain") !== "false",
-      agentModes: saved.get("agentModes") === "true",
+      agentModes: true,
       agentMode: agentModeOf(saved.get("agentMode")),
       shippingGate: saved.get("shippingGate") === "true",
       nova: saved.get("nova") === "true",

@@ -128,17 +128,6 @@ const useAgentMode = (
   return agentMode && { mode, onChange: agentMode.set }
 }
 
-// Whether Swarm may be picked, for Preferences; undefined where the backend has none.
-const useAgentModes = (
-  agentModes: Backend["agentModes"],
-): { readonly enabled: boolean; readonly onChange: (enabled: boolean) => void } | undefined => {
-  const enabled = useSyncExternalStore(
-    agentModes?.enabled.subscribe ?? always,
-    () => agentModes?.enabled.getSnapshot() ?? false,
-  )
-  return agentModes && { enabled, onChange: agentModes.set }
-}
-
 // Whether Murmur shows and may run, for Preferences; undefined where the backend has no Murmur or
 // no switch for it.
 const useMurmurSwitch = (
@@ -275,7 +264,7 @@ type ExperimentalSetting = {
 // Preferences' Experimental switch: whether the desktop app follows experimental builds, which is
 // the IS_EXPERIMENTAL flag, asked of it each time Preferences opens; undefined where the app
 // offers no choice. The switch and the flag change at once, as the app remembers the choice.
-// Turning it off turns Swarm mode, the shipping gate, Nova and Murmur's switch off
+// Turning it off turns the shipping gate, Nova and Murmur's switch off
 // with it; a Murmur already installed keeps working (`switchOffExperimental`).
 // The switch is hidden while off until the person taps the version ten times; once revealed, or
 // on at any time in this run, it stays until the next launch (`experimentalRevealed`).
@@ -434,7 +423,6 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
   const { backend, commands, navigation, ui, workspace: workspaceStore } = useWorkspaceServices()
   const transcripts = useTranscripts(backend.transcripts)
   const hibernation = useHibernation(backend.hibernation)
-  const agentModes = useAgentModes(backend.agentModes)
   const agentMode = useAgentMode(backend.agentMode)
   const shippingGate = useShippingGate(backend.shippingGate)
   const nova = useNova(backend.nova)
@@ -735,7 +723,6 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
           onClose={closeDialog}
           {...(transcripts ? { transcripts } : {})}
           {...(hibernation ? { hibernation } : {})}
-          {...(agentModes ? { agentModes } : {})}
           {...(agentMode ? { agentMode } : {})}
           {...(shippingGate ? { shippingGate } : {})}
           {...(nova ? { nova } : {})}
