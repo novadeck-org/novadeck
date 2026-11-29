@@ -10,6 +10,9 @@ import {
   elapsedOf,
   asksLook,
   cardKindOf,
+  checkoutOf,
+  checkoutWords,
+  offMain,
   landingFoot,
   lookWords,
   moveCommand,
@@ -27,9 +30,9 @@ import {
   type UpdateRun,
 } from "./files-sync"
 
-// How each git repository stands against its origin's main, in the Files panel: the dot on a
-// repository's folder icon (the rail's attention dot), the row over a tree that starts inside one,
-// and the card the icon opens, one for each repository, its steps in order.
+// How each git repository stands against its origin's main, in the Files panel: the mark at the end
+// of a repository's row (its branch, and the rail's attention dot), the row over a tree that starts
+// inside one, and the card the mark opens, one for each repository, its steps in order.
 
 export type { SyncCardKind }
 
@@ -48,21 +51,70 @@ export const SyncDot = ({
   </span>
 )
 
-// A repository's icon where it asks a look: its tooltip says what the dot is about, and it is what
-// the card points at. A press anywhere on its row opens the card; the row's twisty folds it.
-export const RepoIcon = ({
+// The mark at the end of a repository's row: its branch icon, whose name unfolds beside it under
+// the pointer, as a terminal's handle does in its window's header, amber where the checkout is off
+// main. Where the repository asks a look (`kind`), it is a button that opens the card, wearing the
+// dot, and its tooltip says why; elsewhere it opens nothing. The row's own press folds it. It is no
+// control for the keyboard or a screen reader: the tree has one Tab stop, the row's label says what
+// the mark does, and the row's menu opens the card.
+export const RepoMark = ({
   repo,
-  children,
+  kind,
+  open,
+  dot,
+  onOpen,
 }: {
   repo: RepoSync
-  children: React.ReactNode
-}): React.JSX.Element => (
-  <Tooltip content={lookWords(repo)}>
-    <span className="files-icon" data-repo="true" data-sync-mark={repo.path} aria-hidden="true">
-      {children}
-    </span>
-  </Tooltip>
-)
+  kind: SyncCardKind | undefined
+  // Its card shows now.
+  open: boolean
+  // The dot, which the caller draws.
+  dot: React.ReactNode
+  onOpen: (repo: RepoSync, kind: SyncCardKind, anchor: HTMLElement) => void
+}): React.JSX.Element => {
+  const branch = checkoutOf(repo)
+  const where = checkoutWords(repo)
+  const inner = (
+    <>
+      <GitBranch size={12} strokeWidth={1.75} aria-hidden />
+      {branch !== undefined && <span className="files-repo-branch">{branch}</span>}
+      {dot}
+    </>
+  )
+  if (kind === undefined)
+    return (
+      <Tooltip
+        content={where && `${where[0]!.toUpperCase()}${where.slice(1)}`}
+        disabled={!where}
+        placement="right-start"
+      >
+        <span className="files-repo-mark" data-off={offMain(repo)} aria-hidden="true">
+          {inner}
+        </span>
+      </Tooltip>
+    )
+  return (
+    <Tooltip content={lookWords(repo)} placement="right-start">
+      <button
+        type="button"
+        className="files-repo-mark"
+        data-asks="true"
+        data-off={offMain(repo)}
+        data-sync-mark={repo.path}
+        data-open={open}
+        tabIndex={-1}
+        aria-hidden="true"
+        onClick={(event) => {
+          // A double click's second click is no second press: the card stays open.
+          if (event.detail > 1) return
+          onOpen(repo, kind, event.currentTarget)
+        }}
+      >
+        {inner}
+      </button>
+    </Tooltip>
+  )
+}
 
 // The row over a tree that starts inside a repository, there while the repository asks a look:
 // the branch, its name and the dot, drawn as the tree's rows are. A press opens its card.

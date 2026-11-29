@@ -1695,18 +1695,19 @@ describe("The Files panel", () => {
         undefined,
         feed,
       )
-    // Whether a row's icon wears the attention dot.
+    // Whether a row wears the attention dot, on its repository's mark or on its icon.
     const dotted = (panel: Awaited<ReturnType<typeof mountWith>>, name: string): boolean =>
-      panel.row(name).querySelector(".files-icon .files-sync-dot") !== null
+      panel.row(name).querySelector(".files-sync-dot") !== null
 
-    it("puts the attention dot on a repository's folder icon where it asks a look, and says it in words", async () => {
+    it("puts the attention dot on a repository's mark where it asks a look, and says it in words", async () => {
       const held = stand([
         repo({ landing: landing(), behind, ahead: 1, outgoing: { ...outgoing, count: 1 } }),
         repo({ path: "packages/web", name: "web", landing: landing({ dependencies: null }) }),
       ])
       const panel = await mountWith(held.feed)
       await panel.click("packages")
-      expect(dotted(panel, "api")).toBe(true)
+      expect(panel.row("api").querySelector(".files-repo-mark .files-sync-dot")).not.toBeNull()
+      expect(panel.row("api").querySelector(".files-icon .files-sync-dot")).toBeNull()
       // A plain catch-up asks nothing: no dot.
       expect(dotted(panel, "web")).toBe(false)
       expect(panel.row("api").querySelector(".files-row-select")?.getAttribute("aria-label")).toBe(
@@ -1721,6 +1722,32 @@ describe("The Files panel", () => {
     it("shows nothing for repositories that are up to date", async () => {
       const panel = await mountWith(stand([repo()]).feed)
       expect(panel.view.container.querySelector(".files-sync-dot, .files-sync-line")).toBeNull()
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("marks a repository's row as git's, with the branch its checkout is on, which opens nothing while it asks no look", async () => {
+      const held = stand([
+        repo({ checkout: "main" }),
+        repo({ path: "packages/web", name: "web", checkout: "feat/rows" }),
+      ])
+      const panel = await mountWith(held.feed)
+      await panel.click("packages")
+      // A plain folder stays one.
+      expect(panel.row("packages").querySelector(".lucide-folder-git")).toBeNull()
+      expect(panel.row("packages").querySelector(".files-repo-mark")).toBeNull()
+      const mark = (name: string) => panel.row(name).querySelector<HTMLElement>(".files-repo-mark")!
+      expect(panel.row("api").querySelector(".files-icon .lucide-folder-git")).not.toBeNull()
+      expect(mark("api").querySelector(".files-repo-branch")?.textContent).toBe("main")
+      expect(mark("api").dataset["off"]).toBe("false")
+      expect(mark("web").querySelector(".files-repo-branch")?.textContent).toBe("feat/rows")
+      expect(mark("web").dataset["off"]).toBe("true")
+      // Nothing to look at: the mark is no button, and the row's label says where the checkout is.
+      expect(mark("api").tagName).toBe("SPAN")
+      expect(mark("api").hasAttribute("data-sync-mark")).toBe(false)
+      expect(panel.row("web").querySelector(".files-row-select")?.getAttribute("aria-label")).toBe(
+        "web, on feat/rows",
+      )
       await nextFrame()
       panel.view.unmount()
     })
@@ -1762,7 +1789,7 @@ describe("The Files panel", () => {
       panel.view.unmount()
     })
 
-    it("opens the card with a press anywhere on the row, leaving the folder as it was, and a double click's second press doesn't close it", async () => {
+    it("opens the card with a press on the repository's mark, leaving the folder as it was, and a double click's second press doesn't close it", async () => {
       const held = stand([repo({ behind })])
       const panel = await mountWith(held.feed)
       if (!panel.row("api")) await panel.click("packages")
@@ -1786,12 +1813,17 @@ describe("The Files panel", () => {
         expect(document.querySelector(".files-card")).toBeNull()
       }
       await press(panel.row("api").querySelector<HTMLElement>("[data-sync-mark]")!)
-      await press(panel.row("api").querySelector<HTMLElement>(".files-name")!)
+      // The rest of the row is the folder's, as on every other row: it folds, and opens no card.
+      await click(panel.row("api").querySelector<HTMLElement>(".files-name")!, 1)
+      expect(document.querySelector(".files-card")).toBeNull()
+      expect(
+        panel.row("api").querySelector(".files-row-select")!.getAttribute("aria-expanded"),
+      ).not.toBe(folded)
       await nextFrame()
       panel.view.unmount()
     })
 
-    it("folds a row that opens its card with its twisty, and the whole row once it's in sync", async () => {
+    it("folds a repository's row with its twisty, whether or not it asks a look", async () => {
       const held = stand([repo({ behind })])
       const panel = await mountWith(held.feed)
       if (!panel.row("api")) await panel.click("packages")
@@ -2659,7 +2691,7 @@ describe("The Files panel", () => {
       panel.view.unmount()
     })
 
-    it("keeps the row over the tree in the tab order, and a row's icon out of it and out of what is read", async () => {
+    it("keeps the row over the tree in the tab order, and a row's mark out of it and out of what is read", async () => {
       const held = stand([
         repo({ path: "", name: "storefront", landing: landing() }),
         repo({ path: "packages/web", name: "web", landing: landing({ to: "c3" }) }),
@@ -2668,10 +2700,10 @@ describe("The Files panel", () => {
       const onLine = panel.view.container.querySelector<HTMLElement>(".files-sync-line button")!
       expect(onLine.tabIndex).toBe(0)
       await panel.click("packages")
-      // The icon is no control of its own: the row's menu is the keyboard's way to the card.
+      // The mark is the pointer's: the row's label says what it does, and the row's menu is the
+      // keyboard's way to the card.
       const inRow = panel.row("web").querySelector<HTMLElement>("[data-sync-mark]")!
-      expect(inRow.tagName).toBe("SPAN")
-      expect(inRow.hasAttribute("tabindex")).toBe(false)
+      expect(inRow.tabIndex).toBe(-1)
       expect(inRow.getAttribute("aria-hidden")).toBe("true")
       await nextFrame()
       panel.view.unmount()

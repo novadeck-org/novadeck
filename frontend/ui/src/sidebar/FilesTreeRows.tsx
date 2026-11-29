@@ -12,6 +12,7 @@ import {
   FilePlus,
   FileText,
   Folder,
+  FolderGit,
   FolderOpen,
   GitMerge,
   PanelRight,
@@ -20,7 +21,7 @@ import {
 import { useCallback } from "react"
 
 import { dimmedBy } from "./files-agents"
-import { asksLook, cardKindOf, lookWords } from "./files-sync"
+import { asksLook, cardKindOf, checkoutWords, lookWords } from "./files-sync"
 import {
   expandable,
   fileIconOf,
@@ -36,7 +37,7 @@ import {
   type FilesRow,
 } from "./files-tree"
 import type { Place } from "./files-window"
-import { RepoIcon, SyncDot, type SyncCardKind } from "./FilesSync"
+import { RepoMark, SyncDot, type SyncCardKind } from "./FilesSync"
 
 const plainIcons: Readonly<Record<FileIcon, LucideIcon>> = {
   code: FileCode,
@@ -181,6 +182,7 @@ const rowLabel = (row: FilesRow, everyone: readonly string[], sync: RepoSync | u
     row.node.name,
     row.node.kind,
     everyone.map((handle) => `@${handle}`).join(" "),
+    sync ? (checkoutWords(sync) ?? "") : "",
     sync ? lookWords(sync) : "",
   ]
     .filter(Boolean)
@@ -221,7 +223,7 @@ export const TreeRow = ({
   tabStop: boolean
   pulse: number | undefined
   shownTimes: number
-  // A click: opens a file, folds a folder.
+  // A click: opens a file, folds a folder, a repository's too.
   onActivate: (row: FilesRow) => void
   // Opens a folder row in the pane; absent where the backend can't.
   onOpenFolder: ((row: FilesRow) => void) | undefined
@@ -231,25 +233,27 @@ export const TreeRow = ({
   sync?: RepoSync | undefined
   // The card that hangs off this row now.
   syncOpen?: SyncCardKind | undefined
-  // The attention dot on its icon: its repository asks a look the person hasn't taken, or, closed,
-  // it hides a repository that does. `ring` flares it as it arrives, and `onRang` says it played.
+  // The attention dot: on its repository's mark where its repository asks a look the person hasn't
+  // taken, or on its icon where, closed, it hides a repository that does. `ring` flares it as it
+  // arrives, and `onRang` says it played.
   dot?: boolean
   // The dot is one a closed folder hides, not its own repository's.
   hidden?: boolean
   ring?: boolean
   onRang?: () => void
-  // Its row was pressed while its repository asks a look, or its menu asked: its card opens.
+  // Its repository's mark was pressed, or its menu asked: its card opens.
   onSync?: ((repo: RepoSync, kind: SyncCardKind, anchor: HTMLElement) => void) | undefined
 }): React.JSX.Element => {
   const { node, depth, open } = row
   const fileIcon = node.kind ? changedIcons[node.kind] : plainIcons[fileIconOf(node.name)]
-  const Icon = node.folder ? (open ? FolderOpen : Folder) : fileIcon
+  // A repository wears git's folder, open or closed: its twisty says which.
+  const Icon = sync ? FolderGit : node.folder ? (open ? FolderOpen : Folder) : fileIcon
   const everyone = chips?.everyone ?? []
   const branch = expandable(node)
   const openable = node.folder && onOpenFolder !== undefined
-  // While its repository's icon shows, the whole row opens its card (a small icon is a hard
-  // target), and only the twisty folds it.
-  const opens = sync && onSync && asksLook(sync) && !hidden ? cardKindOf(sync) : undefined
+  // Where its repository asks a look, its mark opens the card.
+  const opens = sync && onSync && asksLook(sync) ? cardKindOf(sync) : undefined
+  const syncDot = dot ? <SyncDot ring={ring ?? false} {...(onRang && { onRang })} /> : null
   const line = (
     <div
       role="none"
@@ -285,41 +289,18 @@ export const TreeRow = ({
         aria-expanded={branch ? open : undefined}
         aria-selected={node.folder ? undefined : selected}
         aria-label={rowLabel(row, everyone, sync)}
-        aria-haspopup={opens === undefined ? undefined : "dialog"}
         onClick={(event) => {
-          if (sync && onSync && opens !== undefined) {
-            // A double click's second click is no second press: the card stays open.
-            if (event.detail > 1) return
-            const icon = event.currentTarget.querySelector<HTMLElement>("[data-sync-mark]")
-            onSync(sync, opens, icon ?? event.currentTarget)
-          }
           // A double click's second click doesn't open the file again.
-          else if (node.folder || event.detail <= 1) onActivate(row)
+          if (node.folder || event.detail <= 1) onActivate(row)
         }}
       >
-        <span
-          className="files-twisty"
-          aria-hidden="true"
-          data-folds={(opens !== undefined && branch) || undefined}
-          onClick={(event) => {
-            if (opens === undefined) return
-            event.stopPropagation()
-            if (branch) onActivate(row)
-          }}
-        >
+        <span className="files-twisty" aria-hidden="true">
           {branch && <ChevronRight size={12} strokeWidth={1.5} data-open={open} />}
         </span>
-        {sync && opens !== undefined ? (
-          <RepoIcon repo={sync}>
-            <Icon size={14} strokeWidth={1.5} />
-            {dot && <SyncDot ring={ring ?? false} {...(onRang && { onRang })} />}
-          </RepoIcon>
-        ) : (
-          <span className="files-icon" aria-hidden="true">
-            <Icon size={14} strokeWidth={1.5} />
-            {dot && <SyncDot ring={ring ?? false} {...(onRang && { onRang })} />}
-          </span>
-        )}
+        <span className="files-icon" aria-hidden="true">
+          <Icon size={14} strokeWidth={1.5} />
+          {(!sync || hidden) && syncDot}
+        </span>
         <span className="files-name text-body">{node.name}</span>
         <Marks row={row} shownTimes={shownTimes} />
       </button>
@@ -337,6 +318,15 @@ export const TreeRow = ({
           )}
         </span>
       ) : null}
+      {sync && (
+        <RepoMark
+          repo={sync}
+          kind={opens}
+          open={syncOpen !== undefined}
+          dot={hidden ? null : syncDot}
+          onOpen={(repo, kind, anchor) => onSync?.(repo, kind, anchor)}
+        />
+      )}
     </div>
   )
   // What the row's menu offers, the only way in for pointers and keyboards alike: the pane (a

@@ -153,6 +153,9 @@ export const repoSync = z.strictObject({
   // Where one of its pull requests is on the forge's web, `{number}` for the pull request's:
   // null where Novadeck knows no forge for its origin.
   pullUrl: z.string().max(1024).nullable().optional(),
+  // The branch its checkout is on, which may be another than `branch` (main): null where its HEAD
+  // is detached. Absent from a runner before revision 29.
+  checkout: name.nullable().optional(),
 })
 export type RepoSync = z.infer<typeof repoSync>
 

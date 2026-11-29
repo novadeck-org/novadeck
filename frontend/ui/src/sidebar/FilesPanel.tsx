@@ -710,14 +710,11 @@ const FilesPanelView = ({
           anchorKey={`${card.kind}:${card.repo.path}`}
           // Its row moves as the tree scrolls, or as rows come and go above it.
           placeKey={`${rows.findIndex((row) => row.node.path === card.repo.path)}:${scroll.top}`}
-          // A press on a mark, or on the card's own row bar its twisty, is theirs: it opens its
-          // card, or closes the open one, and a double click's second press leaves it open.
+          // A press on a mark is its own: it opens its card, or closes the open one, and a double
+          // click's second press leaves it open.
           onInteractOutside={(event) => {
-            if (!(event.target instanceof Element)) return
-            const row = event.target.closest<HTMLElement>(".files-row-select")
-            const own =
-              row?.dataset["path"] === card.repo.path && !event.target.closest(".files-twisty")
-            if (own || event.target.closest("[data-sync-mark]")) event.preventDefault()
+            if (event.target instanceof Element && event.target.closest("[data-sync-mark]"))
+              event.preventDefault()
           }}
           onDismiss={closeCard}
           // Escape anywhere in the card goes back to its row; so does Tab past its last control,

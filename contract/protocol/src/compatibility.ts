@@ -75,7 +75,9 @@ export const compatibility: Compatibility = {
   // runner before it without the card.
   // 28: `companions.part` with `file` reads the pictures a Markdown file shows, as it does a web
   // page's files; a runner before it refuses them (NOT_FOUND), so a UI shows their alt text.
-  revision: 28,
+  // 29: `projects.sync` adds the branch a repository's checkout is on (`checkout`), which the Files
+  // tree shows on the repository's row. Optional, so a UI reads a runner before it without it.
+  revision: 29,
   oldestClient: 11,
   oldestRunner: 12,
 }

@@ -1,7 +1,7 @@
 import type { ProjectFiles, RepoSync, SyncLanding } from "@novadeck/core/files"
 import { vi } from "vitest"
 
-import { describe, expect, it } from "../test"
+import { context, describe, expect, it } from "../test"
 import {
   agoOf,
   createSyncFeed,
@@ -9,12 +9,15 @@ import {
   freshNotices,
   asksLook,
   cardKindOf,
+  checkoutOf,
+  checkoutWords,
   hasNews,
   hidesLook,
   landingNotice,
   landingFoot,
   lookKey,
   lookWords,
+  offMain,
   syncFeedOf,
   syncPollMs,
   syncSlowPollMs,
@@ -111,6 +114,31 @@ describe("the dot a repository wears", () => {
     )
     expect(landingFoot(landing({ filesTotal: 0, at: 0 }), 120_000)).toContain("no files changed")
     expect(landingFoot(landing({ ref: true, at: 0 }), 120_000)).toContain("your files didn't")
+  })
+})
+
+describe("the branch a repository's row names", () => {
+  it("is the one its checkout is on, off main another, and its commit where its HEAD is detached", () => {
+    expect([checkoutOf(repo({ checkout: "main" })), offMain(repo({ checkout: "main" }))]).toEqual([
+      "main",
+      false,
+    ])
+    expect(checkoutWords(repo({ checkout: "main" }))).toBe("on main")
+    expect(checkoutOf(repo({ checkout: "feat/rows" }))).toBe("feat/rows")
+    expect(offMain(repo({ checkout: "feat/rows" }))).toBe(true)
+    const detached = repo({ checkout: null, head: "a1b2c3d4e5f6" })
+    expect([checkoutOf(detached), offMain(detached)]).toEqual(["a1b2c3d", true])
+    expect(checkoutWords(detached)).toBe("detached at a1b2c3d")
+  })
+
+  context("from an older runner, which doesn't say", () => {
+    it("names none, and isn't off main", () => {
+      expect([checkoutOf(repo()), checkoutWords(repo()), offMain(repo())]).toEqual([
+        undefined,
+        undefined,
+        false,
+      ])
+    })
   })
 })
 

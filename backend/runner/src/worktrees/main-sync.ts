@@ -67,6 +67,8 @@ type Status = {
     readonly pull?: string
   } | null
   readonly head: string | null
+  /** The branch the checkout is on, null where its HEAD is detached. */
+  readonly checkout: string | null
   /** The command that moves main by hand, as the runner would. */
   readonly command: string
   readonly local: string | undefined
@@ -82,6 +84,9 @@ export const pullUrlOf = (repository: Repository): string | null =>
   repository.forge === "github"
     ? `https://${repository.host}/${repository.owner}/${repository.name}/pull/{number}`
     : null
+
+/** Where `git symbolic-ref HEAD` names a branch. */
+const heads = "refs/heads/"
 
 /** A branch name a shell reads as it is, which a command typed into one may carry. */
 const plainBranch = /^[\w./-]+$/
@@ -333,8 +338,8 @@ export class MainSync {
             ),
           )
     const [behindAll, ahead] = (counts ?? "0\t0").split(/\s+/).map((each) => Number(each) || 0)
-    const onBranch =
-      line(await git(home, ["symbolic-ref", "-q", "HEAD"], small)) === `refs/heads/${branch}`
+    const current = line(await git(home, ["symbolic-ref", "-q", "HEAD"], small))
+    const onBranch = current === `${heads}${branch}`
     // Off main too: the runner moves the local main branch there, and says so while it hasn't.
     const behind = behindAll ?? 0
     const origin = line(await git(home, ["remote", "get-url", "origin"], small))
@@ -398,6 +403,7 @@ export class MainSync {
       waiting,
       outgoing,
       head,
+      checkout: current?.startsWith(heads) ? current.slice(heads.length).slice(0, 200) : null,
       command: onBranch ? `git merge --ff-only ${main.name}` : `git fetch . ${main.name}:${branch}`,
       local,
       pullUrl: forge === undefined ? null : pullUrlOf(forge),
@@ -464,6 +470,7 @@ export class MainSync {
         head: status.head,
         home: found.home,
         pullUrl: status.pullUrl,
+        checkout: status.checkout,
       })
     }
     return { repos: repos.slice(0, reposLimit) }
