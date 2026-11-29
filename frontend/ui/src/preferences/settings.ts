@@ -33,6 +33,26 @@ export const settingRowClasses =
 // The terminal text sizes Preferences offers, in CSS pixels, one step apart.
 export const fontSizeRange = { min: 10, max: 32, fallback: 13 } as const
 
+// A text size one step from `size`, by `steps`, kept within the range.
+export const stepFontSize = (size: number, steps: number): number =>
+  Math.min(fontSizeRange.max, Math.max(fontSizeRange.min, Math.round(size) + steps))
+
+// The bell's volumes Preferences offers, as levels to pick rather than a percentage to drag.
+export const volumeLevels = [
+  { value: "quiet", label: "Quiet", volume: 0.25 },
+  { value: "normal", label: "Normal", volume: 0.6 },
+  { value: "loud", label: "Loud", volume: 0.85 },
+  { value: "max", label: "Max", volume: 1 },
+] as const
+export type VolumeLevel = (typeof volumeLevels)[number]
+
+// The level a saved volume reads as: the nearest one, the quieter on a tie. A volume saved
+// before the levels, as 0.45, keeps playing as it is until another level is picked.
+export const volumeLevelOf = (volume: number): VolumeLevel =>
+  volumeLevels.reduce((nearest, level) =>
+    Math.abs(level.volume - volume) < Math.abs(nearest.volume - volume) ? level : nearest,
+  )
+
 // What Preferences shows of the app's version: local and pull request builds carry 0.0.0,
 // which names no release.
 export const versionText = (version: string): string =>

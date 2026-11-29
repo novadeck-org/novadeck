@@ -71,15 +71,17 @@ import { novaDescription, novaLabel, novaNote, type NovaNote } from "./nova"
 import { matchRows, rowsOf, type PreferenceRow } from "./preferences-search"
 import {
   fallbackTab,
-  fontSizeRange,
   preferencesTabs,
   settingRowClasses,
   settingsCardClasses,
   settingsStackClasses,
   versionText,
+  volumeLevelOf,
+  volumeLevels,
   type PreferencesTab,
 } from "./settings"
 import { TerminalSample } from "./SettingsSamples"
+import { SizeStepper } from "./SizeStepper"
 import { useThemeMonoFamily } from "./theme-font"
 import { UninstallApp, type UninstallValue } from "./UninstallApp"
 import { useInstalledFonts } from "./useInstalledFonts"
@@ -136,10 +138,12 @@ const pageLabel = (id: string): string | undefined =>
 type Found = PreferenceRow<{ readonly page: string; readonly row: HTMLElement }>
 // What takes focus in a row search jumps to: its control, its switch first, as a card that shows
 // a choice beside its switch (Stop idle agents' wait) turns on and off by the switch; in a set of
-// options, the chosen one, where the arrow keys move on from it.
+// options, the chosen one, where the arrow keys move on from it; a number, its spin button, not
+// the buttons around it.
 const rowControls = '[role="switch"], [role="combobox"], [role="radio"], input, button'
 const rowControl = (row: HTMLElement): HTMLElement | null =>
   row.querySelector<HTMLElement>('[role="switch"]') ??
+  row.querySelector<HTMLElement>('[role="spinbutton"]') ??
   row.querySelector<HTMLElement>(
     'input[type="radio"]:checked, [role="radio"][aria-checked="true"]',
   ) ??
@@ -1432,24 +1436,11 @@ export const Preferences = ({
                 <div className={settingsStackClasses}>
                   <div className={`preference-row ${settingRowClasses}`}>
                     <SettingText id="font-size-label" icon={ALargeSmall} label="Text size" />
-                    <span className="flex shrink-0 items-center gap-3">
-                      <input
-                        type="range"
-                        min={fontSizeRange.min}
-                        max={fontSizeRange.max}
-                        step={1}
-                        value={value.fontSize}
-                        onChange={(event) =>
-                          onChange({ ...value, fontSize: Number(event.target.value) })
-                        }
-                        aria-labelledby="font-size-label"
-                        aria-valuetext={`${value.fontSize}px`}
-                        className="settings-range w-40 cursor-pointer"
-                      />
-                      <span aria-hidden="true" className="w-10 text-right tabular-nums">
-                        {value.fontSize}px
-                      </span>
-                    </span>
+                    <SizeStepper
+                      labelledBy="font-size-label"
+                      value={value.fontSize}
+                      onChange={(fontSize) => onChange({ ...value, fontSize })}
+                    />
                   </div>
                   <Select
                     className={`preference-row ${settingRowClasses} [&_[data-part=trigger]]:w-52`}
@@ -1649,30 +1640,41 @@ export const Preferences = ({
                           ) : (
                             <span id="sound-volume-label">Volume</span>
                           )}
-                          <span className="flex shrink-0 items-center gap-3">
-                            <input
-                              type="range"
-                              min={0}
-                              max={1}
-                              step={0.05}
-                              value={value.soundVolume}
-                              onChange={(event) =>
-                                onChange({ ...value, soundVolume: Number(event.target.value) })
-                              }
-                              aria-labelledby="sound-volume-label"
-                              aria-valuetext={`${Math.round(value.soundVolume * 100)}%`}
-                              {...(systemSounds
-                                ? { "aria-describedby": "sound-volume-description" }
-                                : {})}
-                              className="settings-range w-32 cursor-pointer"
+                          {/* Picking a level plays the bell at it, so it is heard as it is set;
+                              the level already chosen plays again, and takes its own volume
+                              where one saved before the levels stood near it. */}
+                          <span
+                            className="flex shrink-0"
+                            onClick={(event) => {
+                              // The segment's own click, read before it passes to its radio,
+                              // which checks itself first and comes here as a second click.
+                              if (!(event.target instanceof Element)) return
+                              if (event.target instanceof HTMLInputElement) return
+                              // The chosen segment holds the checked radio; its own data-state
+                              // is its tooltip's.
+                              const segment = event.target.closest(".segment")
+                              if (!segment?.querySelector("input:checked")) return
+                              const level = volumeLevelOf(value.soundVolume)
+                              if (level.volume !== value.soundVolume)
+                                onChange({ ...value, soundVolume: level.volume })
+                              hearSound?.(level.volume)
+                            }}
+                          >
+                            <SegmentGroup
+                              label="Volume"
+                              {...(systemSounds ? { describedBy: "sound-volume-description" } : {})}
+                              items={volumeLevels}
+                              value={volumeLevelOf(value.soundVolume).value}
+                              onValueChange={(next) => {
+                                const level = volumeLevels.find((each) => each.value === next)
+                                if (!level) return
+                                onChange({ ...value, soundVolume: level.volume })
+                                hearSound?.(level.volume)
+                              }}
+                              className="flex shrink-0 gap-1"
+                              itemClassName="flex h-7 min-w-14 items-center justify-center px-2.5 text-control"
+                              indicatorClassName="absolute"
                             />
-                            <button
-                              type="button"
-                              className="button min-h-8 shrink-0 px-3 text-control"
-                              onClick={() => hearSound?.(value.soundVolume)}
-                            >
-                              Hear it
-                            </button>
                           </span>
                         </div>
                       </>

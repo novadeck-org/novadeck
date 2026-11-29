@@ -16,7 +16,8 @@
    after the first under a hairline. `.settings-fieldset`: a fieldset that draws no box.
    `.settings-command`: a command to run or a path to read, in the mono face, selected
    whole by one click, breaking at spaces only.
-   `.settings-range`: a slider in the strong fill, muted when disabled.
+   `.settings-stepper`: a number picked a step at a time, a `.field` holding − and + as
+   `.settings-stepper-step`s around its `.settings-stepper-value`, which shows its focus.
    `.choice-card`: a choice drawn as a card that is checked or not, muted at rest, with
    an optional `.choice-card-tile` holding its icon, which takes the brand tile once
    checked. `.choice-card.solid`: a choice at full strength at rest that fills under the
@@ -65,7 +66,6 @@
    --choice-card-tile-border-color (line): the icon tile at rest. Checked, it takes
    --brand-tile-bg, --brand-tile-fg and --brand-tile-border-color.
    --choice-card-tile-disabled-opacity (0.7).
-   --settings-range-disabled-opacity (0.5).
    --settings-preview-bg (canvas): the ground of the terminal sample.
    The stack's cards read the choice card's tokens (--choice-card-*), as above. */
 
@@ -167,11 +167,28 @@
   border: 0;
 }
 
-.settings-range {
-  accent-color: var(--color-strong);
+.settings-stepper-step {
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  cursor: pointer;
+  transition: background-color var(--motion-feedback) var(--ease-interface);
 }
-.settings-range:disabled {
-  opacity: var(--settings-range-disabled-opacity, 0.5);
+.settings-stepper-step:hover:not(:disabled) {
+  background-color: var(--item-hover-bg, var(--color-soft));
+}
+.settings-stepper-step:disabled {
+  color: var(--color-muted);
+  cursor: default;
+  opacity: 0.5;
+}
+.settings-stepper-value {
+  border-inline: var(--border-width) solid var(--separator-bg, var(--color-line));
+  outline: none;
+}
+.settings-stepper:has(.settings-stepper-value:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color, var(--color-strong));
+  outline-offset: var(--focus-ring-offset);
 }
 
 .choice-card,
