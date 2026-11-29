@@ -222,6 +222,12 @@
   --whats-new-accent-bg: #dcebe6;
   --whats-new-accent-fg: #00665f;
 
+  /* Team wires: drawn flat, as the accent's other thin lines are on the paper, where a
+     bloom reads as a smudge; dark gives them back the recipe's glow. A shadow of no size
+     rather than none, since the agent mode map draws it as a drop-shadow(). */
+  --team-wire-glow: 0 0 0 transparent;
+  --team-wire-armed-glow: var(--team-wire-glow);
+
   /* Fixed: a live page assumes a white ground whatever the scheme, so the ground behind
      one while it loads stays white; section labels are set in the mono, after the small
      capitals of a terminal's chrome. */
@@ -402,6 +408,10 @@
   --progress-range-shadow:
     0 0 4px rgb(0 229 214 / 0.95), 0 0 12px rgb(0 229 214 / 0.65), 0 0 26px rgb(0 229 214 / 0.35);
   --progress-range-bloom: 26px;
+  /* The team wires take back the recipe's own glow of the cyan, which Canvas keeps the
+     same size on screen at any zoom. */
+  --team-wire-glow: initial;
+  --team-wire-armed-glow: initial;
 
   /* Avatars: the hues pale, to tint the slate and glow on the screen as they are. */
   --avatar-hue-1-fg: #c4a3f2;
