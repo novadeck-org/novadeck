@@ -554,6 +554,7 @@ describe("The tour's story", () => {
       await pressTabAction(tabAction("Close Playtester"))
       if (closeConfirmation().query()) await confirmClose()
       await expect.poll(() => windowNamed("Playtester")).toBeUndefined()
+      expect(document.querySelector(".react-flow__node.selected")).toBeNull()
       const flow = document.querySelector<HTMLElement>(".react-flow")!
       const inSight = (): boolean => {
         const edge = flow.getBoundingClientRect()
@@ -581,6 +582,9 @@ describe("The tour's story", () => {
           }),
         )
       await expect.poll(inSight).toBe(false)
+      // Still the finish's box, whose eye frames every window (the next beat's travels): the
+      // step holds a few seconds past its line.
+      expect(captionNow()).toContain("They're finishing it.")
       await showMe().click()
       await expect.poll(inSight).toBe(true)
     },
