@@ -2640,7 +2640,11 @@ text in `record.terminal.screen` (`@xterm/headless`), with its paste mode. The r
    the background, no request is pending; or Ready: a new session at its own prompt, with
    no turn yet; or Fresh, Drafting or Unknown, or Working on background work only (its
    harness's box takes a prompt then), with its box read empty off the screen, which
-   makes it Ready first, that work running on. Messages wait for its root session.
+   makes it Ready first, that work running on. A read counts the person's keys the
+   screen has had a calm window (750 ms) to show: a key that changed nothing there, as a
+   click on a TUI that tracks the mouse, is in the read once that window has passed, even
+   though the calm began before it; a later key may have text not yet drawn, and waits
+   for the next look. Messages wait for its root session.
 2. **Untouched.** The prompt is known empty (see [What counts](#what-counts)): the
    person sent no input since their last submission, a confirmed ring, the command-line
    prompt or the session binding, where Left, Home and End count as input as well

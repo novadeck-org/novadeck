@@ -234,10 +234,10 @@ export class Deliveries {
   }
 
   /**
-   * The terminal's screen shows its agent's own box empty and calm, read from `readAt` on, in
-   * the `epoch` it was read in, where its delivery is Drafting, Unknown or Fresh: Settled
-   * again where a turn completed (`completedAt`), else Ready.
-   * Not after a key of the person's since the read, whose text it may not have shown.
+   * The terminal's screen shows its agent's own box empty and calm, as every key before
+   * `readAt` left it, in the `epoch` it was read in, where its delivery is Drafting, Unknown
+   * or Fresh: Settled again where a turn completed (`completedAt`), else Ready.
+   * Not after a key of the person's from `readAt` on, whose text it may not have shown.
    */
   emptied(terminalId: string, epoch: number, readAt = this.host.now()): void {
     const live = this.host.sessions.get(terminalId)

@@ -65,8 +65,8 @@ export type DoorbellHost = {
    */
   readonly stamp: (terminalId: string) => string
   /**
-   * The screen, read at `readAt`, showed the box empty: Drafting, Unknown or Fresh becomes
-   * Ready, unless the person pressed a key since.
+   * The screen showed the box empty, as every key before `readAt` left it: Drafting, Unknown
+   * or Fresh becomes Ready, unless the person pressed a key since.
    */
   readonly emptied: (terminalId: string, readAt: number) => void
   /** Why it can't be rung now, as its screen shows; null once nothing keeps it. */
@@ -481,7 +481,10 @@ export class Doorbell {
       return undefined
     }
     if (stalled) {
-      await this.recover(terminalId, screen, now - calm, capped)
+      // The read shows every key its screen has had a calm window to answer: one since the
+      // calm began (a click, an Escape on an empty box) that changed nothing in a whole
+      // window is in it, and only a later one may have text not yet drawn.
+      await this.recover(terminalId, screen, Math.max(now - calm, now - this.calmMs), capped)
       return undefined
     }
     this.host.agentGone?.(terminalId)
@@ -587,7 +590,7 @@ export class Doorbell {
   private async recover(
     terminalId: string,
     screen: ScreenText,
-    calmSince: number,
+    readAt: number,
     capped = false,
   ): Promise<void> {
     const now = this.now()
@@ -644,7 +647,7 @@ export class Doorbell {
       this.backoff.delete(terminalId)
       this.notBefore.delete(terminalId)
       this.note(terminalId, "box read empty: Ready")
-      this.host.emptied(terminalId, calmSince)
+      this.host.emptied(terminalId, readAt)
       // Ready now: looked at again once this look is done, for the ring itself.
       this.later(terminalId, 0)
       return

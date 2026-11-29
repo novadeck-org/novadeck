@@ -88,6 +88,8 @@ const terminal = (
   let barEnd = Date.now() + (options.barredMs ?? 0)
   let toolsAt = Date.now() + (options.toolsWaitMs ?? 0)
   let reading: "empty" | "starting" | Waits = options.stalled ?? "empty"
+  // The person's latest key, which messaging holds against a read that may not show it.
+  let keyedAt = Number.NEGATIVE_INFINITY
   const emptied: number[] = []
   const blocks: (Waits | null)[] = []
   const plains: boolean[] = []
@@ -147,6 +149,8 @@ const terminal = (
     emptied: (_, readAt) => {
       emptied.push(readAt)
       emptiedAt.push(Date.now())
+      // As messaging: a read that may not show the person's latest key is dropped.
+      if (keyedAt >= readAt) return
       stalled = false
       ringable = true
     },
@@ -260,6 +264,12 @@ const terminal = (
     asked,
     emptiedAt,
     bump: () => (stamp += 1),
+    // The person pressed a key that left the screen as it was, as a click on a TUI that
+    // tracks the mouse: a new stamp, and a read from before it no longer counts.
+    key: () => {
+      keyedAt = Date.now()
+      stamp += 1
+    },
     screens: () => screens,
     screensAt,
     // A queued prompt bars the screen from being believed for this long from now.
@@ -727,6 +737,26 @@ describe("the doorbell on an idle terminal its state keeps from ringing", () => 
     read("empty")
     await vi.waitFor(() => expect(enters(written)).toBe(1))
     expect(blocks).toEqual(["draft", null])
+    doorbell.close()
+  })
+
+  it("rings after a key that changed nothing on the screen, once a calm window has passed since it", async () => {
+    const { host, written, emptied, emptiedAt, key } = terminal({
+      ringable: false,
+      stalled: "empty",
+    })
+    const doorbell = new Doorbell(host, host.queue, recheck)
+    doorbell.changed("t")
+    // The first look has begun the screen's calm; the key comes within it and draws nothing,
+    // so the calm still dates from before the key when the screen next reads empty.
+    await sleep(10)
+    const keyAt = Date.now()
+    key()
+    await vi.waitFor(() => expect(enters(written)).toBe(1), { timeout: 2_000 })
+    // Counted only from a read a calm window (30 ms) after the key: an earlier one may not
+    // have drawn its text yet.
+    expect(emptied.at(-1)).toBeGreaterThan(keyAt)
+    expect(emptiedAt.at(-1)! - keyAt).toBeGreaterThanOrEqual(30)
     doorbell.close()
   })
 
