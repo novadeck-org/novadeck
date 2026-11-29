@@ -46,6 +46,7 @@ import { HeaderSection } from "./HeaderSection"
 import { dropWords } from "./history-drops"
 import { InboxHost } from "./InboxHost"
 import { MainSyncNotices } from "./MainSyncNotices"
+import { MessageFlowSection } from "./MessageFlowSection"
 import { MoveSessionsProvider } from "./move-to"
 import { historyShown, filesShown } from "./routing"
 import { currentContext, currentState, currentTarget, sameItems, shallowEqual } from "./selectors"
@@ -425,6 +426,16 @@ export const WorkspaceApp = ({ panel }: Pick<AppProps, "panel"> = {}): React.JSX
                         !sidebarCollapsed &&
                         shell.sidebarVisible &&
                         sidebarPanel === "terminals"
+                      }
+                      tabList={tabList}
+                    />
+                    <MessageFlowSection
+                      panel={
+                        zen || sidebarCollapsed || !shell.sidebarVisible
+                          ? undefined
+                          : sidebarPanel === "terminals" || sidebarPanel === "sessions"
+                            ? sidebarPanel
+                            : undefined
                       }
                       tabList={tabList}
                     />

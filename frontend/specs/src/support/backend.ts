@@ -4,6 +4,7 @@ import type { SandboxState } from "@novadeck/core/desktop/sandbox"
 import type { InboxEntry, InboxSource } from "@novadeck/core/inbox"
 import type { Approval, Approvals, Backend, BackendSink, Notice } from "@novadeck/core/port"
 import { createStore, type Store } from "@novadeck/core/store"
+import { terminalKeyOfPath } from "@novadeck/core/types"
 import { createDemoBackend } from "@novadeck/demo"
 import { createDemoKeepAwake } from "@novadeck/demo-debug/desktop/keep-awake"
 import {
@@ -36,6 +37,7 @@ import { demoTurns } from "@novadeck/demo/agents/turns"
 import { isDemoInbox } from "@novadeck/demo/inbox"
 import { demoInboxEntriesAll } from "@novadeck/demo/inbox/fixtures"
 import { demoResolved, demoResolvedEntries } from "@novadeck/demo/inbox/resolved"
+import { isDemoMessages } from "@novadeck/demo/messages"
 import { demoTerminalId } from "@novadeck/demo/samples"
 import type { SampleArtifact } from "@novadeck/demo/showcase/artifacts"
 import { createShowcaseDemo } from "@novadeck/demo/showcase/demo"
@@ -552,6 +554,21 @@ export const worktreeHeadsTo = (branch: string, to: string): void => {
           { projectId: work.projectId, terminalId: work.terminalId, root: work.root },
           to,
         )
+  }
+}
+
+/** The demo's agent `from` messages the one `to`, by their handles, in the session that has the
+ * receiver: it lands once the doorbell has rung it, as the demo's messages deliver. */
+export const agentWrites = (from: string, to: string, text: string): void => {
+  for (const { backend } of started) {
+    const { messages } = backend
+    if (!isDemoMessages(messages)) continue
+    const path = Object.entries(messages.state.getSnapshot().terminals).find(
+      ([, listing]) => listing.handle === to,
+    )?.[0]
+    if (!path) continue
+    const { projectId, workspaceSessionId } = terminalKeyOfPath(path)
+    messages.send({ projectId, workspaceSessionId }, from, to, text)
   }
 }
 

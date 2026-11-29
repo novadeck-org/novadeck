@@ -21,10 +21,12 @@ import {
 } from "react"
 
 import { prefersReducedMotion } from "../../interaction/reduced-motion"
+import type { ViewFlow } from "../../terminals/FlowPulse"
 import type { TerminalLayoutControls } from "../../terminals/WindowShell"
 import { backgroundPointerHandlers } from "../background"
 import { createTileVisibility, useTileOnScreen, type TileVisibility } from "../tileVisibility"
 import { useTerminalVisibility } from "../useTerminalVisibility"
+import { GridFlow } from "./GridFlow"
 import { GridTeamWire } from "./GridTeamWire"
 import { arrangeGrid, gridGap, orderAfterDrag, slotAt, spanAt } from "./layout"
 import type { TileBox } from "./team-route"
@@ -301,6 +303,8 @@ type Held = {
   readonly y: number
 }
 
+const noFlows: readonly ViewFlow[] = []
+
 type Props = {
   // Every terminal and window, in an order that holds still as the sidebar's is changed: the
   // tiles are rendered in it, so a tile's page or terminal is never moved in the document,
@@ -315,6 +319,8 @@ type Props = {
   // Every team's wire runs through the gutters, at rest; the selected terminal's team's lights.
   teams: readonly Team[]
   team: Team | undefined
+  // The messages flowing between the terminals now: each runs through the gutters.
+  flows?: readonly ViewFlow[]
   onSelect: (id: string) => void
   hidden: Record<string, boolean>
   // How many cells each tile the person sized spans; the rest span one.
@@ -338,6 +344,7 @@ export const Grid = ({
   keepFolds,
   selected,
   teams,
+  flows = noFlows,
   team,
   navigation,
   onSelect,
@@ -681,6 +688,9 @@ export const Grid = ({
               width={width}
               hidden={dropPlace !== null}
             />
+          )}
+          {width > 0 && dropPlace === null && (
+            <GridFlow flows={flows} boxes={wired} gap={gridGap} width={width} />
           )}
           {width > 0 && (
             <div className="terminal-grid" style={{ height }}>

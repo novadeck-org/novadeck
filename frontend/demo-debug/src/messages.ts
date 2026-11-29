@@ -34,7 +34,7 @@ export const messageGroups = (messages: Backend["messages"]): readonly DemoActio
           actions: [
             {
               label: "News from a peer",
-              hint: "The selected terminal's latest peer writes to it: its row in Messages says Unread until opened",
+              hint: "The selected terminal's latest peer writes to it: as it lands, a pulse runs along the wire from the peer into it (the rail, or Grid's and Canvas's gutters), and its row in Messages says Unread until opened",
               run: ({ selected, note }) => {
                 if (
                   !writeTo(

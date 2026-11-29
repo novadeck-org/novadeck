@@ -44,6 +44,16 @@
   :is(.team-wire-shape, .grid-team-wire-shape, .canvas-team-wire-shape)[data-lit] > i {
     background: Highlight;
   }
+  /* Messages flowing along them (message-flow.css): the pulse and its landing in the
+     highlight, the trace of its way in the grey of disabled text, no glow. */
+  .message-flow-pulse > polyline {
+    forced-color-adjust: none;
+    filter: none;
+    stroke: Highlight;
+  }
+  .message-flow-pulse > .message-flow-trace {
+    stroke: GrayText;
+  }
   .sidebar-item[data-team]:not([data-selected="true"]),
   :is(.grid-terminal, .canvas-node)[data-team]:not(.selected) .terminal-window {
     outline: 1px solid Highlight;

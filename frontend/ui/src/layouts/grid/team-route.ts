@@ -37,7 +37,7 @@ export type TeamRoute = {
 }
 
 // The header's height in the Grid, whose middle is the line the wire meets a tile on.
-const headerLine = 27
+export const headerLine = 27
 
 // What turning a corner costs in pixels of detour, and what a run another route already
 // drew costs per pixel: little, so routes join into a trunk.
