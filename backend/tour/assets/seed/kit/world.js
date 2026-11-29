@@ -14,6 +14,7 @@ export const BASE_LEGEND = {
   "=": { solid: "cover" },
   ".": {},
   " ": {},
+  "~": { hazard: true }, // walkable floor a setting marks (water, a drop's edge): games may hurt on it
   P: { spot: "player" },
   B: { spot: "bot" },
 }
@@ -44,6 +45,8 @@ export const createWorld = (layout, legend = {}, options = {}) => {
       if (k.zone) zones.push({ ...k, kind: k.zone, char: ch, x: at.x, z: at.z, radius: k.radius ?? cell * 1.2, index: zones.filter((z) => z.kind === k.zone).length })
     }
   })
+  // Spots the setting gives in world coordinates (kit/settings: layout().spots).
+  for (const [kind, list] of Object.entries(options.spots ?? {})) for (const p of list) (spots[kind] ??= []).push({ x: p.x, z: p.z, ...(p.r != null && { r: p.r }) })
   if (unknown.size) console.warn(`arena.layout: no legend entry for ${[...unknown].map((c) => `"${c}"`).join(", ")}; drawn as floor.`)
 
   const at = (i, j) => (i < 0 || j < 0 || i >= cols || j >= depth ? WALL : grid[j * cols + i])
