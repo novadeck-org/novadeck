@@ -88,7 +88,8 @@ export const createBrain = (bot, game) => {
   const style = () => STYLES[p.role] ?? STYLES.runner
   const contest = (g) => {
     brain.why = "rules"
-    if (!bot.ranked || bot.temporary) return g
+    // crowd: false: a place nobody takes from anyone (a race's gate): no holding off for others.
+    if (!bot.ranked || bot.temporary || g?.crowd === false) return g
     const now = game.time
     if (retreat && retreat.until <= now) retreat = null
     const scoring = scoringNow(bot)

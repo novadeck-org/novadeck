@@ -11,8 +11,10 @@ import { describe, expect, it } from "./test.js"
 describe("the seed project's files", () => {
   it("are the seed's own and three.js under vendor, from the repository, and nothing else", async () => {
     const files = await seedFiles()
-    expect(Object.keys(files).toSorted()).toEqual(
-      [
+    const names = Object.keys(files)
+    // What the tour's briefs and the page name, and the parts every game is composed from.
+    expect(names).toEqual(
+      expect.arrayContaining([
         ".gitattributes",
         ".gitignore",
         "README.md",
@@ -20,34 +22,32 @@ describe("the seed project's files", () => {
         "dev.py",
         "index.html",
         "kit/README.md",
-        "kit/actors.js",
-        "kit/arena3d.js",
-        "kit/audio.js",
-        "kit/bots.js",
-        "kit/cameras.js",
-        "kit/core.js",
         "kit/game.js",
-        "kit/hud.js",
-        "kit/input.js",
-        "kit/juice.js",
-        "kit/looks.js",
-        "kit/moves.js",
-        "kit/particles.js",
-        "kit/post.js",
+        "kit/compose.js",
+        "kit/core.js",
         "kit/sim.mjs",
-        "kit/sky.js",
-        "kit/stage.js",
-        "kit/ui.js",
-        "kit/world.js",
-        "src/arena.js",
+        "kit/settings/index.js",
+        "kit/settings/greybox.js",
+        "kit/actors/index.js",
+        "kit/actors/capsule.js",
+        "src/game.js",
         "src/main.js",
-        "src/rules.js",
         "src/style.css",
+        "src/world.js",
         "vendor/three/build/three.module.js",
         "vendor/three/build/three.core.js",
         "vendor/three/LICENSE",
-      ].toSorted(),
+      ]),
     )
+    // Nothing else: the kit, the team's two files and their page, the library.
+    expect(
+      names.filter(
+        (name) =>
+          !/^(kit\/[\w/.-]+\.(js|mjs|md|html)|src\/[\w.-]+\.(js|css)|vendor\/three\/(build\/three\.(module|core)\.js|LICENSE)|README\.md|dev\.(mjs|py)|index\.html|\.gitignore|\.gitattributes)$/.test(
+            name,
+          ),
+      ),
+    ).toEqual([])
     // The seed's `.gitignore` is what keeps the library out of the sandbox's repo.
     expect(Buffer.from(files[".gitignore"]!).toString()).toContain("vendor/")
     // The page names no library it doesn't get.
@@ -152,4 +152,23 @@ describe("the seed's game", () => {
     expect(summary.problems).toEqual([])
     expect(summary).toMatchObject({ contest: true, runners: 6, shutouts: 0 })
   })
+
+  // kit/samples holds whole games a team may start from: each plays as a contest (the waves game,
+  // one runner against the kit's drones, without errors).
+  it.for(["heist", "crown", "overclock", "bounty", "race", "waves"])(
+    "%s, a sample, plays in the headless sim",
+    async (sample) => {
+      const { seed } = await repositoryAssets()
+      const { stdout } = await promisify(execFile)(
+        process.execPath,
+        ["kit/sim.mjs", "--seeds", "4", "--json", "--game", `kit/samples/${sample}/game.js`, "--world", `kit/samples/${sample}/world.js`],
+        { cwd: seed },
+      )
+      const { summary } = JSON.parse(stdout) as {
+        summary: { contest: boolean; errors: string[]; problems: string[]; runners: number }
+      }
+      expect(summary.errors).toEqual([])
+      if (summary.runners > 1) expect(summary.problems).toEqual([])
+    },
+  )
 })
