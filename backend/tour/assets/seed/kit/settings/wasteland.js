@@ -97,7 +97,7 @@ export const build = ({ THREE, stage, layout: L, params = {} }) => {
   const glowMap = P.createLightmap(W, D, { px: 512, margin: 30 })
   // baked shadows: what stands throws a long shadow back towards the camera (+z), away from the sun
   const shade = P.createLightmap(W, D, { px: 384, margin: 30 })
-  const sg = shade.canvas.getContext("2d")
+  const sg = shade.canvas.getContext("2d", { willReadFrequently: true })
   sg.fillStyle = "#fff"
   sg.fillRect(0, 0, shade.canvas.width, shade.canvas.height)
   const castShadow = (x, z, w, d, h) => shade.shade(x + h * 0.25, z + d / 2 + h * 0.9, w * 0.9, h * 1.8, 0.55, 0.6 + h * 0.15)

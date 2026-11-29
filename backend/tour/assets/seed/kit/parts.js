@@ -245,7 +245,8 @@ const createLightmap = (w, d, { px = 512, margin = 16 } = {}) => {
   const scale = px / Math.max(W, D)
   c.width = Math.ceil(W * scale)
   c.height = Math.ceil(D * scale)
-  const g = c.getContext("2d")
+  // a CPU-backed canvas: on software GL a GPU canvas defers its blurs to the first frame
+  const g = c.getContext("2d", { willReadFrequently: true })
   g.fillStyle = "#000"
   g.fillRect(0, 0, c.width, c.height)
   const toPx = (x, z) => [(x + W / 2) * scale, (z + D / 2) * scale]
