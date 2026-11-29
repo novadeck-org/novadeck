@@ -67,7 +67,7 @@ export const create = ({ THREE, tint = 0x19e6ff, name = "", player = false, scal
   bank.add(turret)
   mesh(G.turretBase, dark, 0, 0, 0, turret)
   const barrels = [-0.1, 0.1].map((x) => mesh(G.barrel, hull, x, 0.06, 0.32, turret))
-  const muzzleMat = P.additive(P.hdr(color, 3), 0)
+  const muzzleMat = P.additive(P.hdr(color, 1.6), 0)
   const muzzle = mesh(G.flash, muzzleMat, 0, 0.06, 0.75, turret)
   base.outlineAll([trim, hot])
 
@@ -99,7 +99,7 @@ export const create = ({ THREE, tint = 0x19e6ff, name = "", player = false, scal
       if (s.firing) recoil = 1
       recoil = Math.max(0, recoil - dt * 10)
       barrels.forEach((b, i) => { b.position.z = 0.32 - recoil * (i === Math.floor(t * 20) % 2 ? 0.14 : 0.04) })
-      muzzleMat.opacity = recoil > 0.5 ? recoil : 0
+      muzzleMat.opacity = recoil > 0.5 ? recoil * 0.7 : 0
       muzzle.scale.setScalar(0.6 + recoil)
       rider.rotation.x = dash * 0.25
     },

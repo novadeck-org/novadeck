@@ -65,7 +65,7 @@ export const create = ({ THREE, tint = 0xffb000, name = "", player = false, scal
   arm.add(cannon)
   mesh(G.cannon, frame, 0, -0.18, 0.45, cannon)
   mesh(P.GEO.unit, trim, 0, -0.05, 0.45, cannon).scale.set(0.05, 0.03, 0.8)
-  const muzzleMat = P.additive(P.hdr(color, 3), 0)
+  const muzzleMat = P.additive(P.hdr(color, 1.8), 0)
   const muzzle = mesh(G.flash, muzzleMat, 0, -0.18, 1.05, cannon)
   const pod = new THREE.Group()
   pod.position.set(-0.62, 0.78, -0.05)
@@ -113,7 +113,7 @@ export const create = ({ THREE, tint = 0xffb000, name = "", player = false, scal
       recoil = Math.max(0, recoil - dt * 6)
       cannon.position.z = -recoil * 0.22
       arm.rotation.x = -recoil * 0.15
-      muzzleMat.opacity = recoil > 0.55 ? recoil : 0
+      muzzleMat.opacity = recoil > 0.55 ? recoil * 0.7 : 0
       muzzle.scale.setScalar(0.7 + recoil * 1.2)
       tip.material.color.copy(color).multiplyScalar(Math.sin(t * 3) > 0.6 ? 3 : 0.6)
     },

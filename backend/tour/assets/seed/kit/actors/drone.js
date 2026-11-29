@@ -33,7 +33,7 @@ export const create = ({ THREE, tint = 0xff3b5c, name = "", player = false, scal
   const eye = mesh(G.eye, eyeMat, 0, 0.04, 0.24, turret)
   mesh(G.gun, frame, 0.14, -0.02, 0.28, turret)
   mesh(G.gun, frame, -0.14, -0.02, 0.28, turret)
-  const muzzleMat = P.additive(P.hdr(color, 3), 0)
+  const muzzleMat = P.additive(P.hdr(color, 1.6), 0)
   const muzzle = mesh(G.flash, muzzleMat, 0, -0.02, 0.62, turret)
   mesh(G.antenna, frame, -0.18, 0.42, -0.25, pod)
   const tip = mesh(G.tip, eyeMat, -0.18, 0.62, -0.25, pod)
@@ -88,7 +88,7 @@ export const create = ({ THREE, tint = 0xff3b5c, name = "", player = false, scal
       recoil = Math.max(0, recoil - dt * 10)
       eyeMat.color.copy(color).multiplyScalar(3 + recoil * 3)
       eye.scale.setScalar(1 + recoil * 0.3)
-      muzzleMat.opacity = recoil > 0.5 ? recoil : 0
+      muzzleMat.opacity = recoil > 0.5 ? recoil * 0.7 : 0
       muzzle.scale.setScalar(0.6 + recoil)
       tip.visible = Math.sin(t * 4) > 0.3
     },

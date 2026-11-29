@@ -82,7 +82,7 @@ export const layout = (seed = 1, params = {}) => {
 export const look = {
   sky: 0x02060a, horizon: 0x0a2430, fog: 0x030a10, ground: 0x0a1218,
   accent: 0x34ff9a, accent2: 0x4fc8ff, light: 0xd8f2ff, shadow: 0x02080c,
-  sun: [0.2, 1, 0.3], sunPower: 1.6, fogDensity: 0.01, bloom: 1.1, exposure: 1.1, saturation: 1.05, night: true,
+  sun: [0.2, 1, 0.3], sunPower: 1.6, fogDensity: 0.01, bloom: 0.75, exposure: 1.1, saturation: 1.05, night: true,
   hemi: [0x8ad8ff, 0x0a1a20, 1.3], rim: [0x34ff9a, 0.9],
   weather: "motes", camera: { height: 22, tilt: 0.6 },
 }
@@ -125,7 +125,7 @@ export const build = ({ THREE, stage, layout: L, params = {} }) => {
   // ---- cable trays over the rack rows, and the light bars hanging over the aisles
   const trayMat = new THREE.MeshLambertMaterial({ color: 0x1c2630, emissive: 0x04080a })
   const cableMats = [0x34ff9a, 0x4fc8ff].map((c) => new THREE.MeshBasicMaterial({ color: P.hdr(c, 1.3) }))
-  const barMat = new THREE.MeshBasicMaterial({ color: P.hdr(0xdff6ff, 1.8) })
+  const barMat = new THREE.MeshBasicMaterial({ color: P.hdr(0xdff6ff, 1.25) })
   const housing = new THREE.MeshLambertMaterial({ color: 0x1a2028, emissive: 0x05080a })
   const fittings = new THREE.Group()
   for (const r of L.racks) {
