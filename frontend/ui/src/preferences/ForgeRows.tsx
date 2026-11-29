@@ -68,7 +68,8 @@ export const ForgeRows = ({
           className={`${compactRowClasses} flex-wrap`}
           data-on={forgeOn(connection) || undefined}
         >
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+          {/* As wide as its words at least: long hosts wrap under it rather than squeeze it. */}
+          <div className="flex min-w-0 flex-[1_0_auto] items-center gap-3">
             <RowTile icon={icons[forge]} missing={!available} />
             <div className="flex min-w-0 flex-col gap-1">
               <span id={`forge-${forge}`} className="settings-label">
@@ -94,7 +95,7 @@ export const ForgeRows = ({
           )}
           {hosts.length > 0 && (
             <ul
-              className="m-0 flex min-w-0 flex-col items-end gap-1 p-0"
+              className="m-0 ml-auto flex min-w-0 flex-col items-end gap-1 p-0"
               aria-label={`${label} hosts`}
             >
               {hosts.map((line) => {
