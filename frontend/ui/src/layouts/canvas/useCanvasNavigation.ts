@@ -110,29 +110,29 @@ export const useCanvasNavigation = ({
     }
   }, [container])
   useEffect(() => {
-    if (
-      !initialized ||
-      navigation === lastNavigation.current ||
-      hidden[selected] ||
-      !getNode(selected)
-    )
-      return
-    const node = getNode(selected)
-    if (!node || node.hidden) return
-    lastNavigation.current = navigation
-    // Any other move of the camera ends a guided look's wait to fly in.
-    travels.current += 1
+    if (!initialized || navigation === lastNavigation.current) return
+    // Framing every window needs no selection: in Canvas, closing the selected window leaves
+    // none, and the frame then still comes.
     if (fitAllOnNavigate) {
+      lastNavigation.current = navigation
+      const shown = getNodes().filter((each) => !each.hidden)
+      // With every window hidden there is nothing to frame: the camera stays.
+      if (shown.length === 0) return
+      // Any other move of the camera ends a guided look's wait to fly in.
+      travels.current += 1
       visit.clear()
       void fitView({
         ...fitOptions,
-        nodes: getNodes()
-          .filter((each) => !each.hidden)
-          .map(({ id }) => ({ id })),
+        nodes: shown.map(({ id }) => ({ id })),
         duration: prefersReducedMotion() ? 0 : 180,
       })
       return
     }
+    if (hidden[selected]) return
+    const node = getNode(selected)
+    if (!node || node.hidden) return
+    lastNavigation.current = navigation
+    travels.current += 1
     if (travelOnNavigate) {
       createdPositions.current.delete(selected)
       const viewport = getViewport()
