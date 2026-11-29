@@ -496,6 +496,20 @@ describe("The tour's story", () => {
       expect(idAt(tick(shown, approving, 3_100).run!)).toBe("run")
     })
 
+    it("is done by the lead's approval alone, before it has named itself", () => {
+      const asking = signals(
+        { kind: "agent", working: true, named: false, answered: false },
+        true,
+        {
+          roles: cast,
+          approving: true,
+        },
+      )
+      const run = feed(atStep("start"), asking, 100).run!
+      // Done and let go in the same look, to the run's beat that points at the approval.
+      expect(idAt(run)).toBe("run")
+    })
+
     it("holds its full time from when the caption shows, however late", () => {
       const shown = caption(done(), line, 3_000).run!
       expect(shown).toMatchObject({ doneAt: 100, captionAt: 3_000 })

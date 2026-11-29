@@ -150,7 +150,10 @@ export const startStep: TourStep = {
   coach: { look: "lead", line: "That's your agent. It does the work. I talk." },
   // It describes itself, as its brief asks; or, where a cheap model skips that, its first turn
   // ends.
-  done: ({ lead }) => lead.kind === "agent" && (lead.named || lead.answered),
+  // Its approval counts too: a lead that asks before it names itself has begun all the same, and
+  // the `lets` release above needs this step over to reach the run's beat.
+  done: ({ lead, approving }) =>
+    approving || (lead.kind === "agent" && (lead.named || lead.answered)),
   wait: "nudge",
 }
 
@@ -527,8 +530,8 @@ const played = {
 export const tourSteps: readonly TourStep[] = played.page
 
 // The steps a run plays: without a page (no Node or Python 3 here, or the person declined the
-// run) the run, page, page-change, playtester and steer steps are left out (the playtester plays
-// the page), and the story ends as the team finishes. The Files and changes beats stay, as the
+// run) the run, page, page-change and playtester steps are left out (the playtester plays the
+// page; steer stays, see `noPage`), and the story ends as the team finishes. The Files and changes beats stay, as the
 // builders write all the same, and the person still picks the game.
 export const stepsOf = (page: boolean): readonly TourStep[] => played[page ? "page" : "noPage"]
 

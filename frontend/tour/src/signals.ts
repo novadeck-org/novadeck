@@ -48,10 +48,12 @@ export const modelsFolder = "models/"
 // A cheap model drops the colon now and then ("Rules polished."), so a dash or nothing does too.
 // "Polished" is the note only as its whole first line: "Arena polished for your pick" is the
 // person's answer made, not the direction built. "First version in" may run on.
-const firstVersionNote = /^\s*[a-z][\w ]{0,39}?\s*[:\-–—]?\s*first version in\b/i
-const polishedNote = /^\s*[a-z][\w ]{0,39}?\s*[:\-–—]?\s*polished\s*[.!]?\s*(?:\n|$)/i
+const firstVersionNote =
+  /^[\s*_#>]*(?!\w*ing\b)\w+(?:\s+\w+)?\s*[:\-–—]?[\s*_]*first version in\b(?!\s+progress\b)/i
+const polishedNote =
+  /^[\s*_#>]*(?!.*\bnot\b)\w+(?:\s+\w+)?\s*[:\-–—]?[\s*_]*polished\b(?!\s+(?:for|once|when|after|until|later)\b)(?=[\s*_]*(?:$|\n|[.!?,;:—–-]|\p{Extended_Pictographic}|\u2705))/iu
 // What a builder writes the lead once the two have settled their three pitches.
-const pitchesNote = /^\s*pitches\s*:/i
+const pitchesNote = /^[\s*_#>]*(?:\w+\s+){0,2}pitches\b[^\n]{0,40}:/i
 
 // The tabs a step looks at in a pane.
 export type PaneTab = "messages" | "page" | "model" | "changes"
@@ -447,8 +449,15 @@ export const tourSignals = (
           )?.id
         : undefined
       const talker = talkerOf(sources.messages, mates) ?? undefined
-      // The playtester: the teammate after the two builders, in the order they came up.
-      const tester = teammates[2]?.id
+      // The playtester: cast by what it does. The title it gives itself, as its task says
+      // ("Playtester"), is fair here as nothing else tells it from the builders before it has
+      // written; else the third of exactly three, the one that came up after the two builders.
+      const tester = (
+        teammates.find(
+          ({ titleSource, name }) =>
+            titleSource?.kind === "agent" && name.trim().toLowerCase() === "playtester",
+        ) ?? (teammates.length === 3 ? teammates[2] : undefined)
+      )?.id
       const lead = terminalId
       const leads = new Set([lead])
       // The teammate the story waits on and rings: one that hasn't said it is polished, quiet

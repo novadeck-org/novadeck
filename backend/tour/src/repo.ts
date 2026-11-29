@@ -140,13 +140,13 @@ const changedAt = async (path: string): Promise<number | undefined> => {
     bringing them home waits for that at most. */
 export type Settle = { readonly quietMs: number; readonly mostMs: number }
 
-/** Waits until none of `paths` changed in the last `quietMs`, or `mostMs` has gone by. */
-const settled = async (paths: readonly string[], { quietMs, mostMs }: Settle): Promise<void> => {
-  const until = Date.now() + mostMs
+// Waits until none of `paths` changed in the last `quietMs`, or the time `until` has come. A
+// file dated in the future (a clock skew) counts as changed now, never as quiet for good.
+const settled = async (paths: readonly string[], quietMs: number, until: number): Promise<void> => {
   for (;;) {
     // eslint-disable-next-line no-await-in-loop -- Each look waits for the one before.
     const latest = Math.max(0, ...(await Promise.all(paths.map(changedAt))).map((at) => at ?? 0))
-    const quiet = Date.now() - latest
+    const quiet = Math.max(0, Date.now() - latest)
     if (quiet >= quietMs || Date.now() >= until) return
     // eslint-disable-next-line no-await-in-loop -- As above.
     await new Promise((resolve) => setTimeout(resolve, Math.min(1_000, quietMs - quiet)))
@@ -178,26 +178,46 @@ export const bringHome = async (
   if (!head.ok) return
   const others = await worktreesOf(git, folder)
   // What each worktree changed, and what the folder changed since the same commit.
-  const changes = await Promise.all(
-    others.map(async (worktree) => {
-      const parted = await git(worktree, ["merge-base", "HEAD", head.out.trim()], small)
-      const base = parted.ok ? parted.out.trim() : "HEAD"
-      return {
-        worktree,
-        theirs: await changedSince(git, worktree, base),
-        ours: await changedSince(git, folder, base),
-      }
-    }),
-  )
-  const files = new Set(changes.flatMap(({ theirs }) => [...theirs]))
+  const list = () =>
+    Promise.all(
+      others.map(async (worktree) => {
+        const parted = await git(worktree, ["merge-base", "HEAD", head.out.trim()], small)
+        const base = parted.ok ? parted.out.trim() : "HEAD"
+        return {
+          worktree,
+          theirs: await changedSince(git, worktree, base),
+          ours: await changedSince(git, folder, base),
+        }
+      }),
+    )
+  const filesOf = (found: Awaited<ReturnType<typeof list>>) =>
+    new Set(found.flatMap(({ theirs }) => [...theirs]))
+  let changes = await list()
+  let files = filesOf(changes)
   // A teammate may still be writing (the story ended on its cap while one was at work): its file
-  // half done would come home broken, so the copies are let go quiet a moment first.
-  await settled(
-    [...files].flatMap((name) =>
-      changes.filter(({ theirs }) => theirs.has(name)).map(({ worktree }) => join(worktree, name)),
-    ),
-    settle,
-  )
+  // half done would come home broken, so the copies are let go quiet a moment first. A file it
+  // creates during that wait is no copy we looked at, so the lists are made again, until they
+  // stop growing or the time is spent.
+  const until = Date.now() + settle.mostMs
+  for (;;) {
+    // eslint-disable-next-line no-await-in-loop -- Each look waits for the one before.
+    await settled(
+      [...files].flatMap((name) =>
+        changes
+          .filter(({ theirs }) => theirs.has(name))
+          .map(({ worktree }) => join(worktree, name)),
+      ),
+      settle.quietMs,
+      until,
+    )
+    // eslint-disable-next-line no-await-in-loop -- As above.
+    const again = await list()
+    const grown = filesOf(again)
+    const stable = grown.size === files.size && [...grown].every((name) => files.has(name))
+    changes = again
+    files = grown
+    if (stable || Date.now() >= until) break
+  }
   await Promise.all(
     [...files].map(async (name) => {
       const own = join(folder, name)

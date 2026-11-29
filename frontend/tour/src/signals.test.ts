@@ -386,7 +386,7 @@ describe("The tour's story signals", () => {
     const trading = [
       message("m1", "02", "03", "Pitches: Neon Heist: grab the loot"),
       message("m2", "03", "02", "Mine: Hill of Static"),
-      message("m3", "02", "01", "Our pitches: nearly there"),
+      message("m3", "02", "01", "I'll send pitches soon"),
     ]
     expect(pitched(trading)).toBe(false)
     expect(
@@ -395,6 +395,13 @@ describe("The tour's story signals", () => {
         message("m4", "02", "01", "Pitches:\nNeon Heist: grab the loot and bank it"),
       ]),
     ).toBe(true)
+    // The note as a model dresses it: bold, a few words before, a clause after.
+    for (const text of [
+      "**Pitches:**\nA: b",
+      "Our three pitches:\nA: b",
+      "Pitches (settled with Arena):\nA: b",
+    ])
+      expect(pitched([message("m6", "02", "01", text)])).toBe(true)
     // From the lead or a terminal outside the team: none.
     expect(pitched([message("m5", "04", "01", "Pitches:\nA: b")])).toBe(false)
   })
@@ -431,21 +438,28 @@ describe("The tour's story signals", () => {
     expect(first.mates.talker).toMatchObject({ kind: "starting" })
   })
 
-  it("cast the teammate that came up third as the playtester, never by title", () => {
+  it("cast the playtester by the title it gave itself, else the third of three", () => {
     expect(tourSignals(teamWorkspace(), "01").roles.tester).toBeUndefined()
     const signals = tourSignals(playtestWorkspace(), "01")
     expect(signals.roles.tester).toBe("05")
     expect(signals.mates.tester).toMatchObject({ kind: "starting" })
     expect(signals.team).toMatchObject({ count: 3, ids: ["02", "03", "05"] })
-    // Named like a builder, it is still the third to come up.
-    const titled = playtestWorkspace()
-    const roster = titled.projects[0]!.history[0]!.state.roster
-    Object.assign(roster, {
-      terminals: roster.terminals.map((each) =>
-        each.id === "03" ? { ...each, name: "Playtester" } : each,
-      ),
-    })
-    expect(tourSignals(titled, "01").roles.tester).toBe("05")
+    const titling = (id: string, titleSource?: { kind: "agent"; by: string }) => {
+      const titled = playtestWorkspace()
+      const roster = titled.projects[0]!.history[0]!.state.roster
+      Object.assign(roster, {
+        terminals: roster.terminals.map((each) =>
+          each.id === id
+            ? { ...each, name: "playtester", ...(titleSource && { titleSource }) }
+            : each,
+        ),
+      })
+      return tourSignals(titled, "01").roles.tester
+    }
+    // A builder's name alone (not set by the agent) is no title it gave itself.
+    expect(titling("03")).toBe("05")
+    // The one that titled itself Playtester is it, whatever order they came up in.
+    expect(titling("03", { kind: "agent", by: "moth" })).toBe("03")
   })
 
   it("count the playtester's reports with the builders' first versions and polish", () => {
@@ -668,6 +682,24 @@ describe("a teammate's notes to its lead", () => {
       }).team
     expect(read("Rules polished.")).toMatchObject({ polished: 1 })
     expect(read("Rules - polished")).toMatchObject({ polished: 1 })
+    expect(read("Rules: polished — boss wave in")).toMatchObject({ polished: 1 })
+    expect(read("Rules: polished, built the boss")).toMatchObject({ polished: 1 })
+    expect(read("Rules: Polished ✅")).toMatchObject({ polished: 1 })
+    expect(read("**Rules: polished**")).toMatchObject({ polished: 1 })
+    expect(read("Playtester: polished\nBoss too hard")).toMatchObject({ polished: 1 })
+    expect(read("**Rules: first version in**")).toMatchObject({ firstIn: 1 })
+    expect(read("Rules first version in.")).toMatchObject({ firstIn: 1 })
+    expect(read("Rules: first version in, polished once Arena lands")).toMatchObject({
+      firstIn: 1,
+      polished: 0,
+    })
+    // Progress chatter and polish to come or not done are no note.
+    expect(read("Building first version in src/rules.js")).toMatchObject({ firstIn: 0 })
+    expect(read("Working on first version in src/rules.js")).toMatchObject({ firstIn: 0 })
+    expect(read("Rules: first version in progress")).toMatchObject({ firstIn: 0 })
+    expect(read("Rules not yet polished")).toMatchObject({ polished: 0 })
+    expect(read("Not polished.")).toMatchObject({ polished: 0 })
+    expect(read("Rules: polished once Arena lands")).toMatchObject({ polished: 0 })
     expect(read("Rules: polished")).toMatchObject({ polished: 1 })
     expect(read("Rules first version in")).toMatchObject({ firstIn: 1, polished: 0 })
     // A line that only mentions polishing, or goes on past the note, is none.

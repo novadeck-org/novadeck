@@ -231,6 +231,17 @@ describe("bringing the team's work home", () => {
     expect(await readFile(join(folder, "src", "main.js"), "utf8")).toBe("whole {}\n")
   })
 
+  it("brings home a file a teammate first created during the wait", async ({ resources }) => {
+    const { folder, game } = await team(resources)
+    await writeFile(join(game, "src", "main.js"), "half {\n")
+    const creating = new Promise<void>((resolve) =>
+      setTimeout(() => void writeFile(join(game, "src", "late.js"), "late\n").then(resolve), 300),
+    )
+    await bringHomeWith(runGit, folder, { quietMs: 600, mostMs: 5_000 })
+    await creating
+    expect(await readFile(join(folder, "src", "late.js"), "utf8")).toBe("late\n")
+  })
+
   it("commits on main what the dev server serves, the newest copy of each file", async ({
     resources,
   }) => {

@@ -362,11 +362,12 @@ const reshape = (
   const index = played.findIndex(({ id }) => id === here)
   if (index >= 0) return { run: { ...next, step: index }, steps: played }
   // Its step dropped: on to the first the story still plays after it, in the whole story's
-  // order, or to its end where none is left.
+  // order, or to its end where none is left (or where the step is already past the story's end).
   const whole = tourSteps.map(({ id }) => id)
-  const after = whole
-    .slice(whole.indexOf(here ?? "") + 1)
-    .find((id) => played.some((step) => step.id === id))
+  const after =
+    here === undefined
+      ? undefined
+      : whole.slice(whole.indexOf(here) + 1).find((id) => played.some((step) => step.id === id))
   return {
     run: {
       ...next,
