@@ -14,7 +14,7 @@ export const mainNotice = (repository: string, landing: Landing): string => {
   const shown = landing.files.slice(0, named)
   const more = landing.filesTotal - shown.length
   return noticeText("Main", {
-    facts: `main in ${repository} moved ${plural(landing.commits, "commit")} from origin; ${plural(landing.filesTotal, "file")} changed.`,
+    facts: `main in ${repository} moved ${plural(landing.commits, "commit")} from origin. ${plural(landing.filesTotal, "file")} changed.`,
     details: [
       ...shown,
       ...(more > 0 ? [`and ${more} more`] : []),

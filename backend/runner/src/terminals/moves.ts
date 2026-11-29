@@ -86,9 +86,8 @@ type Rename = { readonly was: string; readonly now: string }
 
 /** The renames as a fact: what each handle became. */
 const changes = (renames: readonly Rename[]): string =>
-  "Handles changed with the move: " +
-  renames.map(({ was, now }) => `${mention(was)} is now ${mention(now)}`).join(", ") +
-  "."
+  "Handles changed with the move. " +
+  renames.map(({ was, now }) => `${mention(was)} is now ${mention(now)}.`).join(" ")
 
 // What an agent whose handles changed does with the new ones.
 const useNew = "Use the new handles."
@@ -99,8 +98,8 @@ export const moveNotice = {
   left: (lead: string, renames: readonly Rename[] = []): string =>
     noticeText("Team", {
       facts:
-        `The user moved you to another session in Novadeck, so ${mention(lead)} no longer leads ` +
-        "you, and it can no longer see you." +
+        `The user moved you to another session in Novadeck. ${mention(lead)} no longer leads ` +
+        "you and can no longer see you." +
         (renames.length === 0 ? "" : " " + changes(renames)),
       ...(renames.length === 0 ? {} : { actions: [useNew] }),
     }),
@@ -108,8 +107,8 @@ export const moveNotice = {
   leftGone: (renames: readonly Rename[] = []): string =>
     noticeText("Team", {
       facts:
-        "The user moved you to another session in Novadeck, so your lead no longer leads you, " +
-        "and it can no longer see you." +
+        "The user moved you to another session in Novadeck. Your lead no longer leads you and " +
+        "can no longer see you." +
         (renames.length === 0 ? "" : " " + changes(renames)),
       ...(renames.length === 0 ? {} : { actions: [useNew] }),
     }),
@@ -117,9 +116,9 @@ export const moveNotice = {
   leftBy: (handle: string, title: string): string =>
     noticeText("Team", {
       facts:
-        `The user moved ${mention(handle)} · ${title} to another session in Novadeck: you no ` +
-        "longer lead it, and you can no longer see it. What you sent it that hadn't arrived is " +
-        "gone, unless it was already being delivered.",
+        `The user moved ${mention(handle)} · ${title} to another session in Novadeck. You no ` +
+        "longer lead that terminal. You can no longer see it. What you sent it that had not " +
+        "arrived is gone, unless it was already being delivered.",
     }),
   // To the first terminal of a moved group that keeps its lead, whose handle may have changed.
   ledAfter: (lead: string, renames: readonly Rename[] = []): string =>
@@ -134,7 +133,7 @@ export const moveNotice = {
     noticeText("Team", {
       facts:
         `The user moved you to another session in Novadeck. Your handle there is ${mention(handle)}. ` +
-        `${changes(renames)} The agents you knew there are out of reach, and you see this ` +
+        `${changes(renames)} The agents you knew there are out of reach. You see this ` +
         "session's agents now.",
       actions: [useNew],
     }),
@@ -142,15 +141,15 @@ export const moveNotice = {
   alone: (): string =>
     noticeText("Team", {
       facts:
-        "The user moved you to another session in Novadeck: the agents you knew there are out " +
-        "of reach, but for your team if it came along, and you see this session's agents now.",
+        "The user moved you to another session in Novadeck. The agents you knew there are out " +
+        "of reach, except your team if it came along. You see this session's agents now.",
     }),
   // To the lead an undo of a move puts back over the terminal.
   leadsAgain: (handle: string, title: string): string =>
     noticeText("Team", {
       facts:
-        `The user moved ${mention(handle)} · ${title} back to this session in Novadeck: you ` +
-        "lead it again, and you can see it.",
+        `The user moved ${mention(handle)} · ${title} back to this session in Novadeck. You ` +
+        "lead that terminal again and can see it.",
     }),
 }
 

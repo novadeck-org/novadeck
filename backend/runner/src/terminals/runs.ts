@@ -12,17 +12,17 @@ const shown = (command: string): string => quotedText(command, 200)
 export const runNotice = {
   opened: (handle: string, command: string): string =>
     noticeText("Terminals", {
-      facts: `The user approved running ${shown(command)}: it is open as ${mention(handle)} and the command started.`,
+      facts: `The user approved running ${shown(command)}. The terminal is open as ${mention(handle)}. The command started.`,
     }),
   declined: (command: string): string =>
     noticeText("Terminals", {
-      facts: `The user declined running ${shown(command)}: no terminal opened and nothing ran.`,
+      facts: `The user declined running ${shown(command)}. No terminal opened and nothing ran.`,
     }),
   // The client went away before the person answered.
   gone: (command: string): string =>
     noticeText("Terminals", {
       facts:
-        `Nothing ran: Novadeck's window went away before the user answered the ask to run ` +
+        `Nothing ran. Novadeck's window went away before the user answered the ask to run ` +
         `${shown(command)}.`,
       actions: ["Ask again if it still should."],
     }),

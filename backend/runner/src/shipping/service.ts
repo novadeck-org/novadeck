@@ -287,7 +287,7 @@ export class Shipping {
         host.notify(
           terminalId,
           noticeText("Shipping", {
-            facts: `This Codex session runs in a ${turn.sandbox} sandbox with approvals set to never, so it can't ask to escalate. A command a permit covers runs inside the sandbox, which decides whether it can.`,
+            facts: `This Codex session runs in a ${turn.sandbox} sandbox with approvals set to never, so it can't ask to escalate. A command a permit covers runs inside the sandbox. The sandbox decides whether it can run.`,
             actions: [],
           }),
         ),

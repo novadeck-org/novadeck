@@ -465,7 +465,7 @@ describe("an agent leading another terminal's agent where agents decide for them
       handle: "fox",
       title: "Terminal",
       ran: "Codex",
-      brief: "Your brief, message m1, is sent; its replies arrive by themselves.",
+      brief: "Your brief, message m1, is sent. Replies to it arrive by themselves.",
     })
     await settle()
     expect(asked).toEqual([])
@@ -553,7 +553,7 @@ describe("the person answering a request to lead", () => {
         always: true,
         text: leadNotice.led("fox", "Terminal", {
           ok: true,
-          text: "Your brief, message m1, is sent; its replies arrive by themselves.",
+          text: "Your brief, message m1, is sent. Replies to it arrive by themselves.",
         }),
       },
     ])
@@ -571,7 +571,7 @@ describe("the person answering a request to lead", () => {
     })
     await answer(true)
     const text = run.notices.at(-1)!.text
-    expect(text).toContain("Your brief, message m2, is held: the user paused messaging")
+    expect(text).toContain("Your brief, message m2, is held. The user paused messaging")
     expect(text).toContain("Your earlier message m0 to @fox won't arrive: the user released")
     expect(text).toContain("Your messages to @fox are held.")
     expect(text).not.toContain("is sent")
@@ -582,7 +582,7 @@ describe("the person answering a request to lead", () => {
     run.sending({ ok: true, id: "m3", state: "gone" })
     await answer(true)
     const text = run.notices.at(-1)!.text
-    expect(text).toContain("won't arrive: no brief went out")
+    expect(text).toContain("won't arrive. No brief went out")
     expect(text).not.toContain("is sent")
   })
 
@@ -1007,7 +1007,7 @@ describe("an agent joining another terminal's team", () => {
         text: teamNotice.nowJoined(
           "fox",
           "Terminal",
-          "Your introduction, message m1, is sent; its replies arrive by themselves.",
+          "Your introduction, message m1, is sent. Replies to it arrive by themselves.",
         ),
       },
     ])
@@ -1063,7 +1063,7 @@ describe("an agent joining another terminal's team", () => {
       handle: "fox",
       title: "Terminal",
       ran: "Codex",
-      introduction: "Your introduction, message m1, is sent; its replies arrive by themselves.",
+      introduction: "Your introduction, message m1, is sent. Replies to it arrive by themselves.",
     })
     await settle()
     expect(asked).toEqual([])

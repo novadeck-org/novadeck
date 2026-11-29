@@ -2458,6 +2458,28 @@ agent, a page or the user wrote is quoted in "double quotes", one clipped line; 
 one. An event notice keeps only what changed, plus at most one action if something is due:
 the standing rules, such as a lead's messages being instructions, are the delivery rules'.
 
+**How a notice reads.** Notices follow VOICE.md's plain rules, adjusted for a reader that is a
+model and takes every word as meant. This leaves out Nyx herself: no asides, no attitude, no jokes.
+
+- **Short sentences.** One idea a sentence, split rather than chained with commas, semicolons
+  and colons. A split sentence names its subject again ("The ask…", "Novadeck…"), so no "it",
+  "that" or "they" is left to guess. Splitting is never a reason to drop a word of meaning.
+- **Facts stay facts.** What Novadeck does, what a tool is for and what holds are said as
+  facts. An action line is the only place for an order, and only where there is something to
+  do. Rewording never turns a fact into an order: "Restarting the agent lets it use worktrees",
+  never "Restart the agent". An order is never turned into a fact either.
+- **Quantifiers and conditions stay word for word.** "Always", "every", "only", "never",
+  "unless", "whether or not", "until" and "still" carry the rule. Each one stays where it was,
+  attached to the same thing.
+- **"You" is the agent.** The person is "the user", another agent is named by its handle, and
+  Novadeck is "Novadeck".
+- **Plain words, no hype.** No idioms, no "please", "note that", "simply" or "just". Tool
+  names and parameters keep their exact spelling (`ask`, `open`, `show`), and so do parsed
+  leads such as `pageTroubleLead` and `worktreesOffLead`.
+- **Same meaning, measured.** A wording change to a notice that steers behaviour (the standing
+  notices, and any event notice with an action) goes through a blind A/B probe on every
+  harness, old text against new, before it ships.
+
 The kinds (`noticeKinds`) are what the header names. A kind is a family, named for what the
 notice is about rather than for the code that sends it: a new source of the same sort of news
 joins its family (another shared resource under `Resources`, another shown item's problems

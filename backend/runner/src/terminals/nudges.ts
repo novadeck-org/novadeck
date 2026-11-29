@@ -261,8 +261,8 @@ export const atTurnStart = (
 
 // The describe notice's instruction, which its first two forms share.
 const describeNow = (lead: string): string =>
-  `${lead}each one short line on what the work here is about, at a high level: its subject, ` +
-  "with no status, PR or issue numbers, or details."
+  `${lead}The title and the summary are each one short line on what the work here is ` +
+  "about, at a high level: its subject, with no status, PR or issue numbers, or details."
 
 /**
  * The nudge, worded as Novadeck's notice of the Describe kind: asking for a title and a
@@ -282,16 +282,16 @@ export const nudgeText = (current: {
     ? noticeText("Describe", {
         facts:
           "This terminal has no summary yet. Novadeck names this terminal with the title when " +
-          "nothing else has, and other agents read the summary in their agents listing.",
+          "nothing else has. Other agents read the summary in their agents listing.",
         actions: [
           describeNow(
-            "Once you've been given work, any task, investigation, review, design discussion or " +
-              "question you'll dig into, call Novadeck's describe tool now, before you go on with " +
-              "it, with a title and a summary, ",
+            "Work is any task, investigation, review, design discussion or question you'll dig " +
+              "into. Once you've been given work, call Novadeck's describe tool now, before you " +
+              "go on with it, with a title and a summary. ",
           ),
           "Until then, such as with only a greeting or a quick question you answer at once, let " +
-            "this notice be and make up no title or summary to quiet it: it comes with each " +
-            "prompt until you describe.",
+            "this notice be. Don't make up a title or summary to quiet it. This notice comes " +
+            "with each prompt until you describe.",
         ],
       })
     : current.title === null
@@ -300,10 +300,10 @@ export const nudgeText = (current: {
           facts:
             `This terminal's summary is ${JSON.stringify(shorten(current.summary, 200))}, but it ` +
             "has no title yet. Novadeck names this terminal with the title when nothing else " +
-            "has. It comes with each prompt until you describe.",
+            "has. This notice comes with each prompt until you describe.",
           actions: [
             describeNow(
-              "Call Novadeck's describe tool now, before you go on, with a title and a summary, ",
+              "Call Novadeck's describe tool now, before you go on, with a title and a summary. ",
             ),
           ],
         })
@@ -312,10 +312,10 @@ export const nudgeText = (current: {
             `This terminal's title is ${JSON.stringify(shorten(current.title, 80))} and its ` +
             `summary is ${JSON.stringify(shorten(current.summary, 200))}.`,
           actions: [
-            "If the work here is now about something else, or that holds status, PR or issue " +
-              "numbers, or details, update them with Novadeck's describe tool, a title and a " +
-              "summary, each one short line on its subject. Progress alone is no reason to " +
-              "update them.",
+            "If the work here is now about something else, or the title or summary holds " +
+              "status, PR or issue numbers, or details, update them with Novadeck's describe " +
+              "tool: a title and a summary, each one short line on its subject. Progress alone " +
+              "is no reason to update them.",
           ],
         })
 
@@ -330,23 +330,24 @@ export const companionNotice = noticeText("Show", {
     "Beside this terminal is a bar where you show the user what the task makes, with " +
     "Novadeck's show tool.",
   actions: [
-    "Show a deliverable, a file or page the task itself calls for that your reply can't carry, " +
-      "when it is done, not each file you touch: an image or screenshot, a rendered video, " +
-      "recording or screen capture, a rendered page or a dev server's address, a mockup or " +
-      "diagram, a rendered document such as a PDF, the one file the user asked you for, or an " +
-      "existing file or page, or the working tree's changes, that they ask to see.",
-    "Show a page you serve or just deployed, such as a dev server or a preview; a link to " +
-      "someone else's site, which often wants a sign-in in the pane, goes in your reply unless " +
-      "they ask to see it there.",
-    "A source file is one too while it is the file you are working on together, so show it and " +
-      "keep it shown; the files a change touches on the way aren't: to show a change, show the " +
-      "working tree's changes with changes, as diffs.",
+    "Show a deliverable when it is done, not each file you touch. A deliverable is a file or " +
+      "page the task itself calls for that your reply can't carry: an image or screenshot, a " +
+      "rendered video, recording or screen capture, a rendered page or a dev server's address, " +
+      "a mockup or diagram, a rendered document such as a PDF, or the one file the user asked " +
+      "you for. When they ask to see an existing file or page, or the working tree's changes, " +
+      "that is a deliverable too.",
+    "Show a page you serve or just deployed, such as a dev server or a preview. A link to " +
+      "someone else's site goes in your reply unless they ask to see it in the pane. Such " +
+      "sites often want a sign-in there.",
+    "A source file is a deliverable too while it is the file you are working on together, so " +
+      "show it and keep it shown. The files a change touches on the way aren't deliverables. To show a " +
+      "change, show the working tree's changes with changes, as diffs.",
     "Show a deliverable with open when you finish it or they asked to see it, so it opens at " +
-      "once; leave open off for anything supporting, which waits for them marked new.",
-    "Showing the same file or page again updates it, so one item per deliverable, and while " +
-      "they have it open each save shows at once.",
-    "close takes away what no longer applies, never what they may still be looking at unless " +
-      "they asked; showing lists what is there.",
+      "once. Leave open off for anything supporting, which waits for them marked new.",
+    "Showing the same file or page again updates it, so show each deliverable as one item. " +
+      "While they have it open, each save shows at once.",
+    "close is for what no longer applies. close is never for what they may still be looking " +
+      "at unless they asked. showing lists what is there.",
   ],
 })
 
@@ -369,22 +370,22 @@ export const inboxNotice = noticeText("Inbox", {
     "The user's Inbox gets a copy of your questions and reports for when they're away from " +
     "this terminal.",
   actions: [
-    "Make every question your turn ends waiting on (which option to take, say) an ask too, " +
-      "whether or not they're here, unless it's already an open ask. Not a closing offer like " +
-      '"anything else?", an action your harness already prompts them for, or a question you ' +
-      "ask with your harness's own question tool as you normally would: Novadeck shows that " +
-      "one as it is.",
+    "Make every question your turn ends waiting on, such as which option to take, an ask " +
+      "too, whether or not they're here, unless the question is already an open ask.",
+    'Three kinds of question need no ask: a closing offer like "anything else?", an action your ' +
+      "harness already prompts them for, and a question you ask with your harness's own " +
+      "question tool as you normally would. Novadeck shows that last one as it is.",
     "Something only the user can do (a sign-in, access to a service or repo, a key put in " +
       "place) is an ask with the action shape. Never ask for a secret value.",
-    "When the task you were given is finished, report it with done, your own short report; " +
-      "not when you answer a question or finish a step.",
+    "When the task you were given is finished, report it with done, your own short report. " +
+      "Not when you answer a question or finish a step.",
     "With a lead, use ask, tell and done all the same, and send your lead your report and " +
       "questions too. Approvals of actions are still only the user's.",
-    "What you put in the Inbox is an extra copy, made before your " +
-      "final reply, which says it all as fully as it would without Novadeck and never " +
-      "mentions the Inbox or what you put there.",
+    "What you put in the Inbox is an extra copy, made before your final reply. That reply " +
+      "says it all as fully as it would without Novadeck, and never mentions the Inbox or what " +
+      "you put there.",
     "When the user writes to you here, Novadeck takes your open asks out of their Inbox and " +
-      "tells you; ask again only what their message leaves open. If they answer one here and " +
+      "tells you. Ask again only what their message leaves open. If they answer one here and " +
       "no such notice came, withdraw it yourself.",
   ],
 })
@@ -408,18 +409,18 @@ const worktreeDefault =
   "this terminal's changes go in a worktree, not in its checkout, unless the user's own " +
   "words say otherwise (told to work in place, or in a given folder, you do). A worktree's " +
   "home is the branch its work belongs on: the one you give as home or name in from, else " +
-  "the checked-out branch when it starts from this folder's HEAD, else main; Novadeck shows " +
-  "it merged once home holds its work."
+  "the checked-out branch when it starts from this folder's HEAD, else main. Novadeck shows " +
+  "the worktree merged once its home holds its work."
 
 /** The on notice's action lines, which the gitless notice keeps whole. */
 const worktreeActions = [
   "Before you change a file, open a worktree with open_worktree, or take an existing one " +
-    "with take_worktree; one for each repository you change.",
+    "with take_worktree. Use one for each repository you change.",
   "Name branches as the repository's own instructions say.",
   "In a worktree, use absolute paths and git -C <worktree> for git rather than cd.",
   "The worktree's instruction files (AGENTS.md, CLAUDE.md and the like) aren't loaded from " +
-    "there; open_worktree lists them.",
-  "give_worktree hands a worktree to whoever continues the work; close_worktree removes one " +
+    "there. open_worktree lists them.",
+  "give_worktree hands a worktree to whoever continues the work. close_worktree removes one " +
     "that's merged or abandoned.",
 ]
 
@@ -442,7 +443,7 @@ export const worktreesGitlessNotice = noticeText("Worktrees", {
   facts:
     `Agent worktrees are on: for a repository's files, ${worktreeDefault} ` +
     "This terminal's folder isn't in a git repository, so files outside any repository are " +
-    "changed in place; open_worktree's repo takes a folder in a repository.",
+    "changed in place. open_worktree's repo takes a folder in a repository.",
   actions: worktreeActions,
 })
 
@@ -459,13 +460,13 @@ export const worktreesOffNotice = noticeText("Worktrees", {
  */
 export const worktreesEarlyNotice = noticeText("Worktrees", {
   facts:
-    "Agent worktrees are on, but this session started before they could be used (its process " +
-    "began before the worktrees folder was there or before they were turned on, so it can't " +
-    "write in them or has no worktree tools). Until it restarts, its changes go in the " +
-    "terminal's own checkout.",
+    "Agent worktrees are on, but this session started before they could be used. Its " +
+    "process began before the worktrees folder was there, or before worktrees were turned " +
+    "on, so it can't write in them or has no worktree tools. Until it restarts, its changes " +
+    "go in the terminal's own checkout.",
   actions: [
-    "Restarting the agent (exit and resume it, or start a new one) lets it use worktrees; " +
-      "/clear doesn't.",
+    "Restarting the agent lets it use worktrees. Exiting and resuming it restarts it, and so " +
+      "does starting a new one. /clear doesn't restart it.",
   ],
 })
 

@@ -266,7 +266,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       await expect.poll(() => asked).toHaveLength(2)
       first.abort()
       await one
-      expect(await prompt()).toContain("Nothing closed: Novadeck's window went away")
+      expect(await prompt()).toContain("Nothing closed. Novadeck's window went away")
       expect(manager.get(codex.id).exit).toBeNull()
     })
 

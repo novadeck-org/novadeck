@@ -667,7 +667,7 @@ describe("the notice an agent in the checkout gets", () => {
     expect(text).toBe(
       [
         "Novadeck · Main",
-        "main in api moved 3 commits from origin; 2 files changed.",
+        "main in api moved 3 commits from origin. 2 files changed.",
         "  src/a.ts",
         "  pnpm-lock.yaml",
         "  pnpm-lock.yaml is among them",

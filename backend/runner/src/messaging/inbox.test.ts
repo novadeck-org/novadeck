@@ -2288,7 +2288,7 @@ describe("asks the person's own prompt withdraws", () => {
     // What they left open is asked again in the reply, with an ask as its copy, and the
     // Inbox goes unmentioned; their message isn't taken for an answer it may not be.
     expect(notice).toContain(
-      "ask again as before: in your reply, with an ask as its copy, never mentioning the Inbox",
+      "as before: in your reply, with an ask as its copy, never mentioning the Inbox.",
     )
     expect(notice).not.toContain("Read their message as their reply")
   })
@@ -2403,7 +2403,7 @@ describe("asks the person dismisses", () => {
     const options = dismissedNotice([{ subject: "S", action: "options" }])
     expect(options).toBe(
       'Novadeck · Inbox\nThe user dismissed your ask "S" from their Inbox without answering it. ' +
-        "That is no answer: they chose none of its options.",
+        "That is no answer. The user chose none of the options.",
     )
     expect(dismissedNotice([{ subject: "S", action: "text" }])).toContain(
       "without answering it. That is no answer.",

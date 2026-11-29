@@ -511,11 +511,11 @@ export const withdrawnNotice = (subjects: readonly string[]): string => {
       "The user wrote to you, " +
       `so Novadeck took your open ${one ? "ask" : "asks"} out of their Inbox: ` +
       `${firstFew(named, noticedSubjects)}. ` +
-      `${one ? "It is" : "They are"} closed and can no longer be answered in the Inbox.`,
+      `${one ? "The ask is" : "The asks are"} closed and can no longer be answered in the Inbox.`,
     actions: [
-      `What ${one ? "it" : "they"} asked that their message leaves open and your turn ends ` +
-        "waiting on, ask again as before: in your reply, with an ask as its copy, never " +
-        "mentioning the Inbox.",
+      "Where their message leaves open something you asked and your turn ends waiting on " +
+        "it, ask it again as before: in your reply, with an ask as its copy, never mentioning " +
+        "the Inbox.",
     ],
   })
 }
@@ -545,7 +545,7 @@ export const dismissedNotice = (
     facts:
       `${head}your ${one ? "ask" : "asks"} ${list} from their Inbox without answering ` +
       `${one ? "it" : "them"}. That is no answer` +
-      (options ? `: they chose none of ${one ? "its" : "their"} options` : "") +
+      (options ? ". The user chose none of the options" : "") +
       ".",
   })
 }

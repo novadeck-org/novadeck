@@ -96,10 +96,10 @@ describe("the notice that an agent's context fills", () => {
     swarm.fill(720)
     expect(swarm.notices[0]!.text).toBe(
       "Novadeck · Context\nYour context is 72% full. You lead @glint and @umbra, own the " +
-        "worktree on audio and have an open ask to the user. When it fills, your harness " +
-        "compacts it into a summary and you carry on here. Or, if much of your task is left, " +
-        "an agent you open can carry it on with a fresh context: brief it on where things " +
-        "stand, then hand it what you lead and own. Pick whichever serves the rest of the task.",
+        "worktree on audio and have an open ask to the user. When the context fills, your " +
+        "harness compacts it into a summary, and you carry on here. Or, if much of your task is " +
+        "left, an agent you open can carry it on with a fresh context. Brief that agent on where " +
+        "things stand, then hand it what you lead and own. Pick whichever serves the rest of the task.",
     )
   })
 
@@ -130,7 +130,7 @@ describe("the context notice's words", () => {
   it("hands on only what the agent holds, in a swarm", () => {
     const none = { leads: [], worktrees: [], asks: 0 }
     expect(contextNotice(full, none, "swarm")).toContain(
-      "brief it on where things stand. Pick whichever",
+      "Brief that agent on where things stand. Pick whichever",
     )
     const led = contextNotice(full, { ...none, leads: ["fox"] }, "swarm")
     expect(led).toContain("You lead @fox.")
