@@ -151,7 +151,6 @@ const Harness = (): React.JSX.Element => {
         turn={turn}
         watch={works.watch}
         onOpenFile={openFile}
-        selectedHandle={undefined}
         roster={roster}
         squads={squads}
         active
