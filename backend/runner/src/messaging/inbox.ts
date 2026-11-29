@@ -1125,9 +1125,15 @@ export class Inbox {
 
   /** Whether the terminal has an ask open, waiting for the person's answer. */
   hasOpenAsk(terminalId: string): boolean {
+    return this.openAsks(terminalId) > 0
+  }
+
+  /** How many of the terminal's asks are open, waiting for the person's answer. */
+  openAsks(terminalId: string): number {
+    let open = 0
     for (const entry of this.byTerminal.get(terminalId)?.values() ?? [])
-      if (entry.state === "open" && entry.content.kind === "ask") return true
-    return false
+      if (entry.state === "open" && entry.content.kind === "ask") open += 1
+    return open
   }
 
   /** When the newest finished turn the terminal has stored ended, if it has one. */

@@ -1,17 +1,20 @@
+import type { AgentMode } from "@novadeck/protocol"
 import { vi } from "vitest"
 
 import { started } from "../../harnesses/activity.js"
 import { describe, expect, it } from "../../test.js"
-import { contextCheck } from "../context-notice.js"
+import { carriedBy, contextCheck, contextNotice, type Carried } from "../context-notice.js"
 import { noNudges } from "../nudges.js"
 import type { Record } from "../record.js"
 import { Bindings, type BindingsHost } from "./facts.js"
 
 // A terminal with a Claude Code session, and what each status line says.
-const setup = (bound = true) => {
+const setup = (bound = true, extra: { mode?: AgentMode; carried?: Carried } = {}) => {
   const notices: { to: string; text: string; always?: boolean }[] = []
   const host = {
     stopping: () => false,
+    ...(extra.mode && { agentMode: () => extra.mode }),
+    ...(extra.carried && { carried: () => extra.carried }),
     messaging: () => ({
       notice: (to: string, text: string, options?: { always?: boolean }) =>
         notices.push({ to, text, ...options }),
@@ -81,6 +84,25 @@ describe("the notice that an agent's context fills", () => {
     expect(run.notices).toHaveLength(1)
   })
 
+  it("says what the agent carries, and in a swarm the two ways on", () => {
+    const carried = { leads: ["glint", "umbra"], worktrees: ["audio"], asks: 1 }
+    const herd = setup(true, { mode: "herd", carried })
+    herd.fill(720)
+    expect(herd.notices[0]!.text).toBe(
+      "Novadeck · Context\nYour context is 72% full. You lead @glint and @umbra, own the " +
+        "worktree on audio and have an open ask to the user.",
+    )
+    const swarm = setup(true, { mode: "swarm", carried })
+    swarm.fill(720)
+    expect(swarm.notices[0]!.text).toBe(
+      "Novadeck · Context\nYour context is 72% full. You lead @glint and @umbra, own the " +
+        "worktree on audio and have an open ask to the user. When it fills, your harness " +
+        "compacts it into a summary and you carry on here. Or, if much of your task is left, " +
+        "an agent you open can carry it on with a fresh context: brief it on where things " +
+        "stand, then hand it what you lead and own. Pick whichever serves the rest of the task.",
+    )
+  })
+
   it("says nothing to a terminal with no agent bound", () => {
     const run = setup(false)
     run.fill(900)
@@ -92,5 +114,43 @@ describe("the context check", () => {
   it("changes nothing for an unreadable context", () => {
     expect(contextCheck(true, null)).toEqual({ told: true, fire: false })
     expect(contextCheck(false, { occupied: 5, capacity: 0 })).toEqual({ told: false, fire: false })
+  })
+})
+
+describe("the context notice's words", () => {
+  const full = { occupied: 800, capacity: 1000 }
+
+  it("is the fact alone where nothing is carried, outside a swarm", () => {
+    expect(contextNotice(full)).toBe("Novadeck · Context\nYour context is 80% full.")
+    expect(contextNotice(full, undefined, "solo")).toBe(
+      "Novadeck · Context\nYour context is 80% full.",
+    )
+  })
+
+  it("hands on only what the agent holds, in a swarm", () => {
+    const none = { leads: [], worktrees: [], asks: 0 }
+    expect(contextNotice(full, none, "swarm")).toContain(
+      "brief it on where things stand. Pick whichever",
+    )
+    const led = contextNotice(full, { ...none, leads: ["fox"] }, "swarm")
+    expect(led).toContain("You lead @fox.")
+    expect(led).toContain("then hand it what you lead. Pick")
+    const owned = contextNotice(full, { ...none, worktrees: ["a", "b"], asks: 3 }, "swarm")
+    expect(owned).toContain("You own the worktrees on a and b and have 3 open asks to the user.")
+    expect(owned).toContain("then hand it what you own. Pick")
+  })
+
+  it("names the agents a terminal leads, running or asleep, and its worktrees", () => {
+    const terminals = [
+      { summary: { handle: "umbra", ledBy: "t1" } },
+      { summary: { handle: "glint", ledBy: "t1" } },
+      { summary: { handle: "moth", ledBy: "t2" } },
+      { summary: { handle: "rook", ledBy: null } },
+    ]
+    expect(carriedBy("t1", terminals, [{ branch: "audio" }], 2)).toEqual({
+      leads: ["glint", "umbra"],
+      worktrees: ["audio"],
+      asks: 2,
+    })
   })
 })
