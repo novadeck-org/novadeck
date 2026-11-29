@@ -47,9 +47,18 @@ export const compose = ({ rules = {}, world = {} } = {}) => {
   }
   const style = (a, b) => Object.fromEntries([...new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])].map((k) => [k, { ...a?.[k], ...b?.[k] }]))
 
+  // The player starts on the side nearest the camera (+z), so the round opens ahead of them,
+  // not into the edge; the other starts are the bots'.
+  const spots = { ...layout.spots }
+  const starts = [...(spots.player ?? []), ...(spots.bot ?? [])]
+  if (starts.length > 1) {
+    const you = starts.reduce((a, b) => (b.z > a.z + 0.5 || (Math.abs(b.z - a.z) <= 0.5 && Math.abs(b.x) < Math.abs(a.x)) ? b : a))
+    spots.player = [you]
+    spots.bot = starts.filter((p) => p !== you)
+  }
   // The arena kit/core.js runs: the setting's layout with the world's looks and words.
   const arena = {
-    layout: layout.rows, cell: layout.cell ?? 2, spots: layout.spots ?? {}, places,
+    layout: layout.rows, cell: layout.cell ?? 2, spots, places,
     zones: style(rules.zones, world.zones),
     things: style({ ...KIT_THINGS, ...rules.things }, world.things),
     player: world.player, bots: world.bots, words: world.words, sounds: world.sounds, music: world.music,

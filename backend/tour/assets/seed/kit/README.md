@@ -202,6 +202,8 @@ way**: it shoots rivals it can see, keeps its gun's range, and uses its ability 
 - `{ flee: target }`: run from it, out of its sight where it can.
 - `{ wander: true }` (or nothing): roam.
 - `fight: false` on any goal: don't shoot (a carrier running home); `fight: rival`: shoot that one first.
+- `crowd: false` on any goal: go even when others are there already (a race's gate); without it
+  a bot that would be one too many at a place waits its turn or takes your second choice.
 - `aim: target, use: true`: turn to it and call `use` once lined up (`use: "always"` every step).
 
 Write `bot` as if each bot were alone. The kit makes six of them play it as a contest: a bot
@@ -370,24 +372,32 @@ winner(game) { return game.player.alive ? game.player : null },
 //   for (let i = 0; i < 2 + game.state.wave * 2; i++) game.addBot({ name: "Drone", actor: "drone", ranked: false, hp: 20, weapon: null, data: { drone: true }, moves: { speed: 4 + game.state.wave * 0.5, dashSpeed: 0 }, at: game.pick(game.spots("bot")) }) }
 ```
 
-**A race** (`race`: rooftops). Gates on the `point` spots in order round the middle; a gate pays
-1, a lap 3 more; draft behind a rival to run faster; a dash shoves.
+**A race** (`race`: rooftops). One gate lit at a time, in order round the middle; first through
+takes 3, anyone through in the 2 s after takes 1, then the next lights. `crowd: false` tells the
+bots a gate is no place to wait their turn at.
 
 ```js
-zones: { gate: { on: "point", radius: 2.6, label: "Gate" } },
+zones: { gate: { on: "point", radius: 2.8, label: "Gate" } },
 setup(game) {
   const c = game.spots("center")[0]
   game.state.gates = [...game.zones("gate")].sort((a, b) => Math.atan2(a.z - c.z, a.x - c.x) - Math.atan2(b.z - c.z, b.x - c.x))
-  game.state.gates.forEach((z, i) => { z.order = i; z.marker?.set({ label: String(i + 1) }) })
-  for (const a of game.actors) a.data.next = 0
+  game.state.gates.forEach((z, i) => (z.order = i))
+  light(game, 0)
 },
 enter(actor, zone, game) {
-  if (zone.order !== actor.data.next) return
-  actor.data.next = (zone.order + 1) % game.state.gates.length
-  game.score(actor, actor.data.next === 0 ? 4 : 1)
+  const s = game.state
+  if (zone !== s.gate || s.through.has(actor)) return
+  s.through.add(actor)
+  if (s.through.size > 1) return game.score(actor, 1)
+  game.score(actor, 3, `took gate ${zone.order + 1}`)
+  game.after(2, () => light(game, (zone.order + 1) % s.gates.length))
 },
 bump(hitter, hit) { if (hitter.dashing) { hit.knock(hitter, 20); hit.stun(0.7) } },
-bot(bot, game) { return { go: game.state.gates[bot.data.next], stop: 0.5, dash: true, dashRange: 12 } },
+bot(bot, game) {
+  const s = game.state, next = s.through.has(bot) ? s.gates[(s.gate.order + 1) % s.gates.length] : s.gate
+  return { go: next, stop: 0.5, dash: true, dashRange: 12, crowd: false }
+},
+// below: function light(game, n) { const s = game.state; s.gate = s.gates[n]; s.through = new Set(); for (const z of s.gates) z.marker?.set({ hidden: z !== s.gate }) }
 ```
 
 ## The world's grid (`game.world`)

@@ -229,7 +229,9 @@ export const createCore = ({ rules = {}, arena = {}, seed = 1, watch = false, pr
       a.alive = false
       a.mesh.visible = false
       a.trail.stop()
-      fx.burst("explosion", { x: a.x, y: 0.8, z: a.z }, { color })
+      // fx3d's explosion where there is a picture: tuned to read under any setting's bloom.
+      if (present.fx3d) present.fx3d.explosion(a.x, a.z, color, false)
+      else fx.burst("explosion", { x: a.x, y: 0.8, z: a.z }, { color })
       game.sound("explode", { at: a, volume: 0.8 })
       if (by && by !== a) game.say(by, " took out ", a)
       if (a.isPlayer || by?.isPlayer) juice.shake(a.isPlayer ? 0.7 : 0.35)
