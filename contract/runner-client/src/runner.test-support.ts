@@ -17,15 +17,25 @@ type Router = Record<string, unknown>
  * A runner that serves `router` (beside the handshake) to a client over ports held in memory,
  * one pair per connection. A test cuts the link with `drop()`, and the client reconnects.
  */
-export const fakeRunner = async (router: Router) => {
+export const fakeRunner = async (
+  router: Router,
+  options: {
+    /** Who each handshake says the runner is, as asked at each; none where it says undefined. */
+    readonly server?: () => { readonly id: string; readonly name: string } | undefined
+  } = {},
+) => {
   const epoch = crypto.randomUUID()
   const links: MessagePortLike[] = []
   const handshake = {
     wire: {
-      handshake: api.wire.handshake.handler(() => ({
-        epoch,
-        protocolVersion: compatibility.revision,
-      })),
+      handshake: api.wire.handshake.handler(() => {
+        const server = options.server?.()
+        return {
+          epoch,
+          protocolVersion: compatibility.revision,
+          ...(server !== undefined && { server }),
+        }
+      }),
     },
   }
   const handler = new RPCHandler({ ...router, ...handshake } as never)

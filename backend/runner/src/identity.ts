@@ -12,13 +12,13 @@ export const runnerNameMost = 64
 const fallbackName = "Novadeck"
 
 /**
- * `text` as a runner's name: on one line, its runs of white space and control characters made
- * one space, trimmed, and cut to `runnerNameMost` UTF-16 units, as the handshake counts them,
+ * `text` as a runner's name: on one line, its runs of white space, control and format characters
+ * (as a zero-width space, or a right-to-left override that would turn it round) made one space, trimmed, and cut to `runnerNameMost` UTF-16 units, as the handshake counts them,
  * never inside a character; empty where nothing is left.
  */
 export const runnerNameOf = (text: string): string => {
   let name = ""
-  for (const character of text.replace(/[\s\p{Cc}]+/gu, " ").trim()) {
+  for (const character of text.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim()) {
     if (name.length + character.length > runnerNameMost) break
     name += character
   }

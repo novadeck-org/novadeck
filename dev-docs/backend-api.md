@@ -94,8 +94,9 @@ without it.
 The CLI and the desktop app's runner share one lifecycle (`backend/runner/src/lifecycle.ts`);
 only where the transcript key comes from and the desktop's watch on its main process differ.
 
-- **Name.** `NOVADECK_RUNNER_NAME` names the runner where its handshake says who it is
-  (see [Wire contract](#wire-contract)), as `vps`; the machine's host name when unset.
+- **Name.** The CLI's `NOVADECK_RUNNER_NAME` names the runner where its handshake says who it
+  is (see [Wire contract](#wire-contract)), as `vps`; the machine's host name when unset. The
+  desktop app's runner always takes the host name.
 - **Data folder.** Everything the runner keeps lives beside `NOVADECK_DATABASE`
   (`~/.local/share/novadeck/` by default): `workspace.sqlite`, `shell/`, `uploads/`,
   `dialogs/`, `voice/`, `murmur/` and `transcript.key`. Keep the folder on a volume that
@@ -755,8 +756,8 @@ are valid only within one), its own revision of the contract as `protocolVersion
 ([Devices](#devices)), and, from revision 30, the runner itself as `server`: `{ id, name }`,
 where `id` is a UUID the runner mints once and keeps in its workspace (the `settings` table's
 `identity.id`), so it stays across restarts and updates and moves with the database, and `name`
-is `NOVADECK_RUNNER_NAME` or else the machine's host name, made one line of at most 64
-characters. An epoch tells a runner's lifetimes apart; the id tells runners apart, as two
+is the CLI's `NOVADECK_RUNNER_NAME` or else the machine's host name, made one line of at most 64
+UTF-16 units, its white space, control and format characters folded into single spaces. An epoch tells a runner's lifetimes apart; the id tells runners apart, as two
 machines or a port another runner took over. `runner.identity` holds what the runner last
 reached said, undefined from one before revision 30. WebSocket connections
 require the token in the handshake, never in a URL, and time out after ten seconds

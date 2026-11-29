@@ -23,6 +23,12 @@ describe("runnerNameOf", () => {
     expect(runnerNameOf("  build\tbox\n2 \u0007")).toBe("build box 2")
   })
 
+  it("folds format characters too, so no name looks empty or reads turned round", () => {
+    expect(runnerNameOf("\u200b")).toBe("")
+    expect(runnerNameOf("box\u202e2")).toBe("box 2")
+    expect(runnerIdentity(id, "\u200b\u2060", () => "box")).toEqual({ id, name: "box" })
+  })
+
   it("cuts a long name to the most the handshake takes, never inside a character", () => {
     // Two UTF-16 units each, as the handshake's limit counts them.
     expect(runnerNameOf("🦊".repeat(runnerNameMost))).toBe("🦊".repeat(runnerNameMost / 2))
