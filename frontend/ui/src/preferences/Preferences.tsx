@@ -794,11 +794,12 @@ export const Preferences = ({
   // The switch itself shows while on, and while off once revealed in this run.
   const showExperimentalSwitch =
     experimental !== undefined && (hasExperimental || experimental.revealed)
-  // The mode picker shows wherever the backend has the setting. Swarm is an Experimental mode: it
-  // is offered only with its switch on, and only where the Experimental page is there to turn it
-  // off.
+  // The mode picker shows wherever the backend has the setting. Swarm is an Experimental mode,
+  // offered while its switch is on, by the same rule the runner serves it by, so the picker
+  // never shows Herd while agents work as Swarm. Experimental going off, or a stable channel,
+  // turns the switch off (`switchOffExperimental`).
   const showAgentMode = agentMode !== undefined
-  const offersSwarm = agentModes?.enabled === true && hasExperimental
+  const offersSwarm = agentModes?.enabled === true
   // Agents holds the agents, how they run, their pull requests and their Experimental features;
   // a backend with none of them, as the website's demo, has no page for it. Shipping gate stands
   // there whenever Experimental is on, offered or not, as it always stood in the Experimental list.
