@@ -28,7 +28,7 @@ const run = async () => {
 
   const layout = setting.layout(seed, params)
   const look = setting.look
-  const stage = createStage({ look, camera: "top" })
+  const stage = createStage({ look, camera: "top", softwareScale: q.get("pr") ?? undefined })
   const view = setting.build({ THREE, stage, look, layout, params, seed })
   stage.scene.add(view.group)
 
@@ -45,7 +45,7 @@ const run = async () => {
       if (Math.abs(c.x - p.x) > 15 || c.z - p.z < -12 || c.z - p.z > 7) continue
       if (row[i] === "#" && layout.kinds?.[j * layout.cols + i] !== "edge") solid++; else if (row[i] === "." || row[i] === "~") open++
     } })
-    return Math.min(solid * 1.6, open)
+    return Math.min(solid * 1.2, open)
   }
   let target = centre
   if (!q.has("centre")) {
@@ -58,7 +58,7 @@ const run = async () => {
   }
   const byNear = (a, b) => Math.hypot(a.x - target.x, a.z - target.z) - Math.hypot(b.x - target.x, b.z - target.z)
   const lit = [...points].sort(byNear)[0]
-  if (lit) marks.push(view.mark(lit, { color: look.accent2, radius: 3.4 }).fill(0.62))
+  if (lit) { const m = view.mark(lit, { color: look.accent2, radius: 3.4 }); m.fill(0.62); marks.push(m) }
   const other = points.filter((p) => p !== lit).sort(byNear)[0]
   if (other) marks.push(view.mark(other, { color: look.accent, radius: 3.4 }))
   const focus = new THREE.Object3D()
@@ -75,7 +75,7 @@ const run = async () => {
   layout.rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] === "." || row[i] === "~") open.push({ x: (i + 0.5) * layout.cell - layout.size.w / 2, z: (j + 0.5) * layout.cell - layout.size.d / 2 }) })
   const near = open
     .map((p) => ({ ...p, d: Math.hypot(p.x - focus.position.x, p.z - focus.position.z) }))
-    .filter((p) => p.d > 2.5 && p.d < 11)
+    .filter((p) => p.d > 2.5 && p.d < 11 && p.z > focus.position.z - 7) // in front, where walls don't hide them
     .sort((a, b) => a.d - b.d)
   const places = []
   for (const p of near) if (places.every((o) => Math.hypot(o.x - p.x, o.z - p.z) > 3.2)) { places.push(p); if (places.length === 6) break }
@@ -96,7 +96,7 @@ const run = async () => {
   const step = (dt) => {
     t += dt
     view.update(dt, t)
-    for (const m of marks) m.update(dt)
+    for (const m of marks) m.update?.(dt)
     for (const { a, state } of actors) { a.update(dt, { ...state, time: t, firing: state.speed > 0.5 && Math.floor(t * 8) % 3 === 0, hurt: state.hurt ? 0.6 + 0.4 * Math.sin(t * 9) : 0 }); }
     fx?.update(dt)
   }
@@ -114,6 +114,9 @@ const run = async () => {
     for (let i = 0; i < 6; i++) step(1 / 60)
   }
   stage.render({ snap: true })
+  // wait for the GPU to have drawn it (a pixel read back), so the time is the frame's, not the queue's
+  const glc = stage.renderer.getContext()
+  glc.readPixels(0, 0, 1, 1, glc.RGBA, glc.UNSIGNED_BYTE, new Uint8Array(4))
   const ms = Math.round(performance.now()) // since the page began to load
   const built = Math.round(performance.now() - started)
   const label = document.createElement("div")
