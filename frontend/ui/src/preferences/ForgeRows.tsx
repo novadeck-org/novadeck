@@ -113,7 +113,7 @@ export const ForgeRows = ({
                     {line.signIn && onSignIn && (
                       <button
                         type="button"
-                        className="button link settings-host-action ml-1 text-control"
+                        className="button link settings-row-action ml-1 text-control"
                         aria-label={
                           running
                             ? `Signing in to ${line.host}`
