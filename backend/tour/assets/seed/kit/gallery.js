@@ -43,7 +43,7 @@ const run = async () => {
     layout.rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) {
       const c = cellAt(i, j)
       if (Math.abs(c.x - p.x) > 15 || c.z - p.z < -12 || c.z - p.z > 7) continue
-      if (row[i] === "#") solid++; else if (row[i] === "." || row[i] === "~") open++
+      if (row[i] === "#" && layout.kinds?.[j * layout.cols + i] !== "edge") solid++; else if (row[i] === "." || row[i] === "~") open++
     } })
     return Math.min(solid * 1.6, open)
   }
