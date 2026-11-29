@@ -12,7 +12,8 @@ import { EditorView, keymap } from "@codemirror/view"
 import { GFM, parser } from "@lezer/markdown"
 
 import type { Mount, Target, Viewer, ViewerState } from "./index.js"
-import { livePreview } from "./markdown/live-preview.js"
+import { dropPictures, livePreview, showPictures } from "./markdown/live-preview.js"
+import type { Pictures } from "./markdown/pictures.js"
 import { currentRanges, setRanges, type ClassedRange } from "./markdown/ranges.js"
 import {
   followScroll,
@@ -28,6 +29,7 @@ import { theme } from "./markdown/theme.js"
 export { rowAnnotations, type RowAnnotations } from "./markdown/annotations.js"
 export type { ClassedRange, Range } from "./markdown/ranges.js"
 export { findTables, type Table } from "./markdown/tables.js"
+export { loadPictures, samePictures, type Pictures, type ReadPicture } from "./markdown/pictures.js"
 
 // Markdown shown as a formatted document, and edited in place: formatting marks show only
 // on the lines being edited, tables edit cell by cell, and task lists tick. External changes
@@ -43,6 +45,12 @@ export type MarkdownContent = {
    * them; ranges alone, with the text it already has, don't.
    */
   readonly ranges?: readonly ClassedRange[]
+  /**
+   * The pictures the text shows, as the app read them (`loadPictures`), drawn in their place:
+   * absent, they read as the text writes them. A picture not among them yet shows faintly,
+   * as one still read; one the reading couldn't have, as its words.
+   */
+  readonly pictures?: Pictures | undefined
 }
 
 export type MarkdownOptions = {
@@ -171,9 +179,13 @@ export const mountMarkdown: Mount<MarkdownContent, MarkdownOptions, MarkdownView
 
   followersOf.set(view, followers)
 
+  // The pictures as the app last gave them, which a restored state shows too.
+  let pictures: Pictures | undefined
   // The text as the app has it now, applied as an outside change: not the person's to
   // undo, since undoing it would only write the old text back.
   const sync = (next: MarkdownContent): void => {
+    pictures = next.pictures
+    showPictures(view, pictures)
     const doc = view.state.doc.toString()
     if (doc === next.text) return
     view.dispatch({
@@ -235,7 +247,7 @@ export const mountMarkdown: Mount<MarkdownContent, MarkdownOptions, MarkdownView
       view.setState(state.markdown.state)
       begin(state.markdown)
       view.dispatch({ effects: setRanges.of(ranges) })
-      sync({ text, ranges })
+      sync({ text, ranges, pictures })
     },
     // A jump wins over a restore still under way.
     jumpTo: (target: Target) => {
@@ -263,6 +275,7 @@ export const mountMarkdown: Mount<MarkdownContent, MarkdownOptions, MarkdownView
       stopRestore()
       stopJump(view)
       stopFollowing()
+      dropPictures(view)
       view.destroy()
       root.remove()
     },

@@ -6,6 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises"
 import type { PlanSource } from "@novadeck/harness-core/events"
 import {
   isHtmlPath,
+  isMarkdownPath,
   companionLimits,
   onThisMachine,
   pageKey,
@@ -63,6 +64,7 @@ import {
   pointAt,
   probe,
   readPageFile,
+  readMarkdownPicture,
   readPart,
   type PlanText,
   type Pointed,
@@ -393,8 +395,9 @@ export class CompanionItems {
   private readonly modelFiles = new Map<string, ModelLoad>()
   /**
    * The files each web page item's pane has read from beside the page, by their real paths, as
-   * the client found them in the page: their stamps join the page's own, so one written again
-   * is a change of the item. Held for the page it was read for, and few.
+   * the client found them in the page, and the pictures a Markdown document's pane asked for, by
+   * where they lead, there or not yet: their stamps join the file's own, so one written again, or
+   * at last, is a change of the item. Held for the file it was read for, and few.
    */
   private readonly pageFiles = new Map<string, { page: string; paths: Set<string> }>()
   /** Agents' looks at pages, on their way to the client. */
@@ -1870,6 +1873,22 @@ export class CompanionItems {
       if (path !== undefined) this.pageRead(item, path)
       return part
     }
+    // A picture a Markdown document shows, by the address it writes.
+    if (
+      input.file !== undefined &&
+      item.kind === "file" &&
+      item.path !== null &&
+      isMarkdownPath(item.path)
+    ) {
+      const { part, path } = await readMarkdownPicture(
+        item,
+        input.file,
+        input.offset,
+        this.environment(),
+      )
+      if (path !== undefined) this.pageRead(item, path)
+      return part
+    }
     const largest = partsOf[item.kind]
     if (largest === undefined) throw new DomainError("NOT_FOUND", "That item isn't read in parts")
     const reveal = input.reveal !== undefined && input.reveal === item.path
@@ -1908,7 +1927,10 @@ export class CompanionItems {
     return model.files.get(name)
   }
 
-  /** Notes that a web page's pane read `path` from beside it, so its changes are the page's. */
+  /**
+   * Notes that a web page's pane read `path` from beside it, or a Markdown document's asked for
+   * a picture there, so its changes are the file's.
+   */
   private pageRead(item: ItemRecord, path: string): void {
     if (item.path === null) return
     const known = this.pageFiles.get(item.id)
@@ -1917,7 +1939,7 @@ export class CompanionItems {
     if (held.paths.size < pageLimits.files) held.paths.add(path)
   }
 
-  /** The stamps of the files a web page's pane read from beside it, as they are now. */
+  /** The stamps of the files a web page's or Markdown document's pane read, as they are now. */
   private async pageStamp(item: ItemRecord): Promise<string> {
     const held = this.pageFiles.get(item.id)
     if (item.kind !== "file" || held?.page !== item.path || held.paths.size === 0) return ""
@@ -1997,7 +2019,8 @@ export class CompanionItems {
 
   /**
    * A file as it reads now. A web page's stamp carries those of the files its pane drew it with
-   * (a digest of them, as a stamp is short), so a stylesheet saved beside it reads as a change.
+   * (a digest of them, as a stamp is short), so a stylesheet saved beside it reads as a change;
+   * a Markdown document's, those of the pictures it shows, so a screenshot saved again does.
    */
   private async readFile(item: ItemRecord, reveal: boolean): Promise<ItemContent> {
     const content = await loadFile(item, reveal, this.environment())

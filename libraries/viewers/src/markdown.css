@@ -6,7 +6,8 @@
    them.
 
    Hooks: data-readonly on a table while the viewer takes no edits; data-checked="true" on a
-   ticked checkbox.
+   ticked checkbox; data-state on a picture that shows its words instead (reading, missing or
+   external).
 
    Tokens, each optional (its fallback in brackets):
    --md-fg (the text's colour), --md-font (inherit), --md-font-size (inherit): the text,
@@ -148,6 +149,36 @@
 .cm-md-checkbox svg {
   width: 10px;
   height: 10px;
+}
+/* A picture the document shows, in its place in the line, as wide as it is up to the text's
+   width; side by side with others on its line while they fit. Where it can't be had, its
+   words, faint and framed, as a picture's place; while it's read, its words only faintly. */
+.cm-md-picture {
+  text-indent: 0;
+}
+/* Inline in an inline holder, so its width answers to the line's: in a box that shrinks to fit
+   it, a picture with no size of its own (an SVG with only a viewBox) would come out empty. */
+.cm-md-picture img {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  margin: 2px 4px 2px 0;
+  vertical-align: bottom;
+  border-radius: var(--md-radius, 4px);
+}
+.cm-md-picture[data-state] {
+  display: inline-block;
+  max-width: 100%;
+  margin: 2px 4px 2px 0;
+  padding: 0 6px;
+  border: var(--md-border-width, 1px) dashed var(--_line);
+  border-radius: var(--md-radius, 4px);
+  color: var(--_muted);
+  font-size: var(--md-small-size, 0.9em);
+}
+.cm-md-picture[data-state="reading"] {
+  border-color: transparent;
+  opacity: 0.6;
 }
 /* A done task recedes; its tick keeps full contrast. */
 .md-viewer .cm-md-task-done {

@@ -1,5 +1,6 @@
 import type { Backend } from "@novadeck/core/port"
 import { htmlSamples, stripAgain } from "@novadeck/demo/showcase/html-samples"
+import { markdownSamples, sheetAgain } from "@novadeck/demo/showcase/markdown-samples"
 import { isShowcase } from "@novadeck/demo/showcase/simulation"
 import { terminalOf } from "@novadeck/demo/workspace"
 
@@ -8,7 +9,8 @@ import type { DemoAction, DemoActionGroup } from "./types"
 // What the pane can be in for an HTML file, shown on the selected terminal's bar as an agent's
 // `show` would: each action shows a sample page of its own, drawn as a page in a sandboxed frame
 // with the stylesheet and pictures beside it, or why it isn't; the last rewrites the strip's
-// stylesheet, as an agent iterating on it would, so the page has another ground.
+// stylesheet, as an agent iterating on it would, so the page has another ground. And a Markdown
+// file with pictures, drawn in place as a document, whose first picture can be saved again.
 export const pageGroups = (companions: Backend["companions"]): readonly DemoActionGroup[] => {
   if (!companions || !isShowcase(companions)) return []
   const show =
@@ -20,6 +22,9 @@ export const pageGroups = (companions: Backend["companions"]): readonly DemoActi
     }
   // How many times the strip's stylesheet was rewritten: each a stamp of its own, on the next ground.
   let rewrites = 0
+  // How many times the sheet's first picture was saved again: each a stamp of its own, another sky.
+  let resaves = 0
+  const skies = ["#f1d3a1", "#c9e4c5", "#e8c9bf", "#bfd8e8"]
   const grounds = ["#dfe9f3", "#e5efe0", "#f1e0e8", "#f6f1e7"]
   return [
     {
@@ -69,6 +74,32 @@ export const pageGroups = (companions: Backend["companions"]): readonly DemoActi
             const frames = [...document.querySelectorAll<HTMLIFrameElement>("iframe.html-frame")]
             if (frames.length === 0) return note("Show a web page first.")
             for (const frame of frames) frame.src = "about:blank"
+          },
+        },
+      ],
+    },
+    {
+      section: "Agents",
+      title: "Markdown document",
+      actions: [
+        {
+          label: "Show a Markdown file with pictures",
+          hint: "The pane opens sheet.md as a document: three panels side by side under X1, a sun read by an absolute path, and two pictures that show their words in a dashed frame (one on the web, one not saved)",
+          run: show(markdownSamples.shown),
+        },
+        {
+          label: "Show a Markdown file whose pictures load slowly",
+          hint: "The pane opens slow-sheet.md with each picture's words showing faintly for about 1 s while it's read, then the pictures",
+          run: show(markdownSamples.slow),
+        },
+        {
+          label: "Save the sheet's first picture again",
+          hint: "X1/load.svg is written again with another sky: the pane draws that picture again in place, the others stay, as when an agent saves a screenshot again",
+          run: (context) => {
+            resaves += 1
+            return show(sheetAgain(`resaved-${resaves}`, skies[(resaves - 1) % skies.length]!))(
+              context,
+            )
           },
         },
       ],
