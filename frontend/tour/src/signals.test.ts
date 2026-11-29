@@ -659,3 +659,16 @@ describe("The tour's signals of the game story", () => {
     expect(tourSignals(workspace, "01").open.writer).toBeUndefined()
   })
 })
+
+describe("a teammate's notes to its lead", () => {
+  it("count with the role's colon, a dash, or none, as a cheap model writes them", () => {
+    const read = (text: string) =>
+      tourSignals(teamWorkspace(), "01", {
+        messages: messagesOf([message("m1", "02", "01", text)]),
+      }).team
+    expect(read("Rules polished.")).toMatchObject({ polished: 1 })
+    expect(read("Rules - polished")).toMatchObject({ polished: 1 })
+    expect(read("Rules: polished")).toMatchObject({ polished: 1 })
+    expect(read("Rules first version in")).toMatchObject({ firstIn: 1, polished: 0 })
+  })
+})

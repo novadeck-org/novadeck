@@ -1002,10 +1002,12 @@ describe("The tour's story", () => {
       expect(idAt(touch(done, there, 2).run!)).toBe("steer")
     })
 
-    it("gives way to the lead's next question, or a polish, where either came before the click", () => {
+    it("holds while the lead's next question waits, and gives way once it's answered or built", () => {
       const done = feed(atStep("test"), world(tester), 1).run!
+      // The question waits in the Inbox: the playtester is still the beat, until the click.
       const asking = world({ ...tester, steer: { asking: true, row: "s1", answered: false } })
-      expect(idAt(tick(done, asking, 2).run!)).toBe("steer")
+      expect(idAt(tick(done, asking, 2).run!)).toBe("test")
+      expect(idAt(touch(done, asking, 3).run!)).toBe("steer")
       const said = world({ ...tester, steer: { asking: false, row: null, answered: true } })
       expect(idAt(tick(done, said, 2).run!)).toBe("polish")
       // A builder polished before any say: the playtest is past, and the say waits its turn.
@@ -1047,13 +1049,14 @@ describe("The tour's story", () => {
       const done = feed(atStep("first"), first, 1).run!
       // However long it waits: the person hasn't looked.
       expect(idAt(tick(done, first, 1e9).run!)).toBe("first")
-      // The lead's next question has come: it takes the first versions' and the playtest's place.
+      // The lead's next question has come: it takes the first versions' place, and the playtest,
+      // the newcomer, comes before it.
       const nextAsk = world({
         roles: cast,
         team: withTester({ firstIn: 3 }),
         steer: { asking: true, row: "s1", answered: false },
       })
-      expect(idAt(tick(done, nextAsk, 2).run!)).toBe("steer")
+      expect(idAt(tick(done, nextAsk, 2).run!)).toBe("test")
     })
   })
 

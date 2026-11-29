@@ -336,7 +336,8 @@ export const firstStep: TourStep = {
 
 // Still act 3: once both builders' first versions are in, the lead opens a playtester, which
 // plays the game and tells the builders what's broken: silent until it's there, it waits for the
-// person to click its window, unless the lead's next question has come meanwhile.
+// person to click its window. The lead's next question waits in the Inbox meanwhile; only once the
+// person has answered it, or a builder has built the answer, has the playtest gone by.
 export const testStep: TourStep = {
   id: "test",
   act: 3,
@@ -350,7 +351,7 @@ export const testStep: TourStep = {
     note: "Click it.",
   },
   done: ({ roles }) => roles.tester !== undefined,
-  skip: ({ steer, team }) => steer.asking || steer.answered || team.polished > 0,
+  skip: ({ steer, team }) => steer.answered || team.polished > 0,
   // Never while a builder whose first version isn't in is at work. Quiet, it rings that builder,
   // then the lead, which opens the playtester once both are in.
   wait: (_, { team }) => (team.working && team.firstIn < team.count ? "patient" : "nudge"),

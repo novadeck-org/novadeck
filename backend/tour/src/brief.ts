@@ -168,14 +168,16 @@ tour. [[lead]] leads you; [[other]] is the other builder. The game is ${gameFram
 already runs one (README.md, ${kitGuide}). Your part: [[part]]
 If Novadeck's tools (\`describe\`, \`open_worktree\`, \`show\`, \`look\`, \`ask\`, \`send\`) are deferred, load them all first.
 
-Pitch round (fast: the person is waiting to pick):
-1. Call \`describe\` with title "[[role]]" and a one-line summary of your part.
+Pitch round (fast: the person is waiting to pick). Until [[lead]] says build, ask the person
+nothing, open no worktree and write no file. Each step is one message.
+1. Call \`describe\` with title "[[role]]", that word alone, and a one-line summary of your part.
 2. Skim README.md and ${kitGuide}'s recipes. Think of two games in that frame, from your angle:
    [[lens]]. A title and one line each. \`send\` [[other]] both.
 3. When [[other]]'s two arrive, \`send\` [[other]] one line on each: does it pass "${gameTest}"?
-   Keep the best, mend the weak, and settle three between you, each different.
-4. If you are Rules, \`send\` [[lead]] the three as "Pitches:" then one per line, "<title>: <line>".
-   Then end your turn: [[lead]] sends you the person's pick and the plan.
+   Keep the best, mend the weak.
+4. Once [[other]]'s lines on yours have come too, settle three, each different. If you are Rules,
+   \`send\` [[lead]] them as "Pitches:" then one per line, "<title>: <line>". Then end your turn:
+   [[lead]] sends you the person's pick and the plan.
 
 Build round (when [[lead]] says build):
 5. Read ${planFile} in the folder you started in. Call \`open_worktree\` with branch "[[branch]]" and
@@ -202,6 +204,14 @@ of where the person said the game goes next (still beatable in about two minutes
 changes and \`send\` [[lead]] "[[role]]: polished"; answer [[other]]; make the person's choice if
 it comes late and tell [[lead]] in one line.`
 
+/**
+ * The pages the playtester looks at: the game playing itself (`?watch`, the kit's autopilot),
+ * fast-forwarded to a round's start, middle and end (`t`, seconds of play), on one seed so they
+ * are one round.
+ */
+const watchUrls = (url: string): string =>
+  [0, 50, 100, 200].map((at) => `"${url}?watch&seed=1&t=${at}"`).join(", ")
+
 /** The playtester's task (`testerTaskFile`); the lead's message that opens it gives [[lead]]. */
 export const testerTask = (url: string): string => `# The playtester's task in Novadeck's tour
 
@@ -210,18 +220,25 @@ The message that sent you here gives [[lead]], your lead's handle.
 You are the Playtester of a browser game two builders are making for the person, in
 Novadeck's tour: ${gameFrame}. [[lead]] leads you. You change no file: you play and report.
 If Novadeck's tools (\`describe\`, \`show\`, \`look\`, \`send\`) are deferred, load them all first.
-1. Call \`describe\` with title "${playtester.role}" and summary "Plays the game and reports".
+1. Call \`describe\` with title "${playtester.role}", that word alone,
+   and summary "Plays the game and reports".
 2. Read ${planFile} in the folder you started in: who owns which file, and what the game should be.
-3. \`show\` with page {"url": "${url}"}, \`open\` left off (\`look\` sees only pages shown beside
-   you), then \`look\` with that page, start a round and play it with the keys, \`look\`ing as it
-   goes. If it says the page drew no frame in time, that's slow drawing here: try once more.
-4. \`send\` each builder whose file is at fault one line: the worst thing broken or dull in its
-   part, and the fix. Only what you saw.
+3. Watch a round: you can't press keys, so the page plays itself on autopilot, fast-forwarded to
+   a round's start, middle and end at ${watchUrls(url)}. For each, \`show\` with page {"url":
+   <it>} and \`open\` left off, then \`look\` with that page (\`look\` sees only the page shown
+   beside you, as it is shown). The picture shows the game, and the page's title its state (time,
+   scores, errors). If a look says the page drew no frame in time, that's slow drawing here: try
+   once more.
+4. Judge what you saw: is the objective plain to see, do the bots go for it and score, does its
+   twist or hazard ever happen, does the round end with a winner and scores? \`send\` each builder
+   whose file is at fault one line: the worst thing broken or dull in its part, and the fix. Only
+   what you saw.
 5. \`send\` [[lead]] "${playtester.role}: first version in", then on the next lines three directions
    that would make this game better (a mechanic, a twist, a boss, a mode), "<a few words>: <what
    changes>". End your turn.
-6. When [[lead]] says the person's pick is built, play once more, \`send\` an owner one line if
-   something broke, then \`send\` [[lead]] "${playtester.role}: polished" and end your turn.`
+6. When [[lead]] says the person's pick is built, watch the round once more the same way, \`send\`
+   an owner one line if something broke, then \`send\` [[lead]] "${playtester.role}: polished"
+   and end your turn.`
 
 /** The lead's script for a run. */
 export const tourBrief = ({

@@ -530,7 +530,7 @@ export const storyRules = (run: E2E, directory: string): { rules: Rule[] } & Lea
         !state.toLead
       ) {
         state.toLead = true
-        read(task, /the three as "Pitches:" then one per line/, "pitches to the lead")
+        read(task, /them as "Pitches:" then one per line/, "pitches to the lead")
         mine.queue.push(
           sending(
             () => lead,
@@ -596,28 +596,32 @@ export const storyRules = (run: E2E, directory: string): { rules: Rule[] } & Lea
     if (role !== "playtester" || !task) return undefined
     if (message) tasks.playtester ??= message
     const mine = minds.playtester
-    // A look takes a page shown beside the looker's own terminal: the task shows it first, with
-    // `open` left off, then looks at it.
-    const [url] = read(
+    // A look takes the page shown beside the looker's own terminal, as it is shown: the task
+    // shows each view of the round playing itself (its start, middle and end), then looks at it.
+    read(
       task,
-      /`show` with page \{"url": "([^"]+)"\}, `open` left off .*?then `look` with that page/,
+      /For each, `show` with page \{"url":\s+<it>\} and `open` left off/,
       "show before look",
-    ) as [string]
-    const showing = using("show", () => ({ page: { url } }))
-    const looking = using("look", () => ({ page: { url } }))
+    )
+    const watched = [...task.matchAll(/"(http[^"]+\?watch[^"]*)"/g)].map(([, each]) => each!)
+    if (watched.length < 3)
+      throw new Error(`The playtester's task names no round to watch: ${task}`)
+    const looks = watched.flatMap((each) => [
+      using("show", () => ({ page: { url: each } })),
+      using("look", () => ({ page: { url: each } })),
+    ])
     if (!mine.begun) {
       if (!fresh(one) || one.turns.some((turn) => turn.role === "assistant")) return undefined
       mine.begun = true
       news(mine, one)
       const [title, summary] = read(
         task,
-        /Call `describe` with title "([^"]+)" and summary "([^"]+)"/,
+        /Call `describe` with title "([^"]+)", that word alone,\s+and summary "([^"]+)"/,
         "describe",
       ) as [string, string]
       mine.queue.push(
         using("describe", () => ({ title, summary })),
-        showing,
-        looking,
+        ...looks,
         ...parts.map((part) =>
           sending(
             () => team[mateOf(part)],
@@ -635,7 +639,7 @@ export const storyRules = (run: E2E, directory: string): { rules: Rule[] } & Lea
         if (by(said.from, lead) && /pick is built/.test(said.text) && !replayed) {
           replayed = true
           mine.queue.push(
-            looking,
+            ...looks,
             sending(
               () => lead,
               () => polished(playtester),
@@ -1151,8 +1155,10 @@ const play = async (
     "the playtester's first report to reach the lead",
     90_000,
   )
-  expect(looks.length).toBeGreaterThanOrEqual(1)
-  expect(looks[0]).toMatchObject({ url })
+  // It watched the round play itself, at its start, middle and end.
+  expect(looks.filter((each) => each.url.startsWith(`${url}?watch`)).length).toBeGreaterThanOrEqual(
+    3,
+  )
   for (const part of parts) expect(among(tester, builders[mateOf(part)])).toBe(true)
 
   // 6. The lead asks the person where the game goes next, with the playtester's directions; the

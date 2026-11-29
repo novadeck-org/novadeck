@@ -45,8 +45,10 @@ export const modelsFolder = "models/"
 // What a teammate writes the lead as its work comes along, as its task words it ("<Role>: first
 // version in", "<Role>: polished"): right after the role's colon, so a message that only mentions
 // polishing to come ("first version in, polished once World lands") counts as no more than it is.
-const firstVersionNote = /^[^:\n]{1,40}:\s*first version/i
-const polishedNote = /^[^:\n]{1,40}:\s*polished\b/i
+// A cheap model drops the colon now and then ("Rules polished."), so a dash or nothing does too;
+// the role is a few words with no comma, so "first version in, polished once …" still isn't one.
+const firstVersionNote = /^\s*[a-z][\w .]{0,39}?\s*[:\-–—]?\s*first version/i
+const polishedNote = /^\s*[a-z][\w .]{0,39}?\s*[:\-–—]?\s*polished\b/i
 // What a builder writes the lead once the two have settled their three pitches.
 const pitchesNote = /^\s*pitches\s*:/i
 

@@ -680,7 +680,9 @@ describe("the teammates' task", () => {
 
   it("has builders pitch to each other, settle three, then talk, ask the person once, and look", () => {
     expect(task).toContain("`send` [[other]] both")
-    expect(task).toContain('`send` [[lead]] the three as "Pitches:"')
+    expect(task).toMatch(/`send` \[\[lead\]\] them as "Pitches:"/)
+    expect(task).toContain("ask the person\nnothing, open no worktree and write no file")
+    expect(task).toContain("Once [[other]]'s lines on yours have come too, settle three")
     expect(task).toContain("`send` [[other]] one line: what you export to it or need from it")
     expect(task).toContain("`ask` the person one question that decides what your part becomes")
     expect(task).toContain("never its setting again, a colour or a\n   number")
@@ -706,9 +708,11 @@ describe("the playtester's task", () => {
 
   it("plays the page, changes no file, and reports to the owners and the lead", () => {
     expect(task).toContain("You change no file")
-    expect(task).toContain('`show` with page {"url": "http://127.0.0.1:5180/"}, `open` left off')
-    expect(task).toContain("then `look` with that page")
-    expect(task).toContain("`send` each builder whose file is at fault one line")
+    expect(task).toMatch(/For each, `show` with page \{"url":\s+<it>\} and `open` left off/)
+    // It can't press keys: it watches the round play itself, at its start, middle and end.
+    for (const at of [0, 50, 100, 200])
+      expect(task).toContain(`"http://127.0.0.1:5180/?watch&seed=1&t=${at}"`)
+    expect(task).toMatch(/`send` each builder\s+whose file is at fault one line/)
     expect(task).toContain(`\`send\` [[lead]] "${playtester.role}: first version in"`)
     expect(task).toContain(`\`send\` [[lead]] "${playtester.role}: polished"`)
   })
