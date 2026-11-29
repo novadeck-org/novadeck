@@ -188,6 +188,13 @@ const InstallRow = ({
     shown.current = asking
     ;(asking ? run : install).current?.focus()
   }, [asking])
+  // An installer that starts meanwhile (from the welcome, or one still settling) closes the
+  // command as it renders: Install now reads as installing, and nothing runs it twice.
+  const [wasRunning, setWasRunning] = useState(running)
+  if (running !== wasRunning) {
+    setWasRunning(running)
+    if (running) setAsking(false)
+  }
   const noteId = `agent-${agent}-note`
   const commandId = `agent-${agent}-command`
   return (
@@ -206,7 +213,8 @@ const InstallRow = ({
           </span>
         )}
         {/* What Install reads out: the whole command, shown or not. */}
-        <span id={noteId} className="sr-only">
+        {/* A note to search too, so the command finds its agent. */}
+        <span id={noteId} className="settings-note sr-only">
           {running
             ? "Installing in a terminal of its own."
             : `Not installed. Install runs ${command}`}
@@ -247,9 +255,11 @@ const InstallRow = ({
               ref={run}
               type="button"
               className="button primary min-h-8 shrink-0 gap-1.5 px-3 text-control"
+              // Focused from a row that needs this agent while its command is open.
+              data-agent-install
               onClick={() => {
                 setAsking(false)
-                onInstall()
+                if (!running) onInstall()
               }}
             >
               <SquareTerminal size={13} aria-hidden="true" />
