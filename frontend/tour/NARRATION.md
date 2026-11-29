@@ -73,7 +73,7 @@ What she says while something outside the story holds the tour up.
 - [x] `question`: `[curious] A teammate has a question for you.`
 - [x] `permission`: `[serious for once] It's asking your permission. Read it first.`
 - [x] `ended`: `[flat] Your agent stopped. [offended] Ugh. Rude.` ★
-- [ ] `spent`: `[flat] Out of model time. [warm] The game's still yours.`
+- [x] `spent`: `[flat] Out of model time. [warm] The game's still yours.`
 - [x] `left`: `[puzzled] What? It didn't even start.`
 - [x] `left.team`: `[flat, unimpressed] A teammate quit.`
 
