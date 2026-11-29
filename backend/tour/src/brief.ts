@@ -33,9 +33,7 @@ export const nudgeLine =
   "Novadeck's tour is waiting on you: look at what you've done so far and carry on from the next step of the tour brief Novadeck sent you, or of the task your lead sent you. Don't redo a step."
 
 /** The seed's places the agents' tasks name. Changing one is changing the task that names it. */
-export const modelsGuide = "models/README.md"
 export const kitGuide = "kit/README.md"
-export const gameEntry = "src/main.js"
 export const planFile = "PLAN.md"
 /**
  * The teammates' tasks, laid in the tour's folder beside its rules, where git doesn't see them
@@ -98,28 +96,12 @@ export const shellRule = (agent: AgentName): string =>
  */
 export const sandboxNote = (agent: AgentName): string => `# Novadeck tour sandbox
 
-Novadeck made this repo for its tour: a start for a small browser game (README.md), with a kit of
-ready effects, sound and UI (${kitGuide}). Work only in this repo and in its worktrees under
-~/.novadeck/worktrees: don't read or change anything outside them, don't install anything, never
-run git, and never read anything in vendor/ (two large libraries). ${shellRule(agent)} If you were
+Novadeck made this repo for its tour: a small browser game that already runs (README.md), on a
+kit (${kitGuide}). Work only in this repo and in its worktrees under ~/.novadeck/worktrees: don't
+read or change anything outside them, don't install anything, never run git, and never read
+anything in vendor/ (three.js, a large library). ${shellRule(agent)} If you were
 given a task, do only that task.
 `
-
-/**
- * The folder's instructions once the person keeps the project (\`Tour.keep\`): the tour's rules
- * are gone, and what is left says what the project is.
- */
-export const projectNote = `# Your game
-
-A small browser game that Novadeck's tour built: see README.md for what is where and how to run
-it, and ${planFile} for the game's plan. The game is in src/, built on the kit in kit/ (${kitGuide}
-lists its parts: stage, effects, particles, shapes, sound, music, UI, input). Characters can be
-glTF models in models/ (${modelsGuide} says how to make one). three.js and Phaser are files in
-vendor/, which is large: don't read it.
-`
-
-/** What the lead is rung once the tour is over and the project is the person's: the tour's rules no longer hold. */
-export const keptLine = `Novadeck's tour is over, and this project is now the person's to build on. The tour brief's rules and steps no longer apply: from now on work as you normally would, on whatever the person asks. Novadeck committed the team's work on main in this folder ("The team's game"), and its worktrees hold nothing more.`
 
 /**
  * The game's frame, which the kit's skeleton fixes (`assets/seed`, kit/README.md): a neon arena on
@@ -129,6 +111,22 @@ export const keptLine = `Novadeck's tour is over, and this project is now the pe
  */
 export const gameFrame =
   "a neon arena on a flat plane, seen from above: you on the keys against bots that play like rival players, rounds of about two minutes"
+
+/**
+ * The folder's instructions once the person keeps the project (\`Tour.keep\`): the tour's rules
+ * are gone, and what is left says what the project is.
+ */
+export const projectNote = `# Your game
+
+A small browser game that Novadeck's tour built: ${gameFrame}. See README.md for how to run it,
+and ${planFile} for the game's plan. The game's own rules are in src/rules.js and its arena in
+src/arena.js, both built on the kit in kit/ (${kitGuide} lists what they can call: actors, bots,
+zones, pickups, shooting, scoring, effects, sound, HUD). three.js is a file in vendor/, which is
+large: don't read it.
+`
+
+/** What the lead is rung once the tour is over and the project is the person's: the tour's rules no longer hold. */
+export const keptLine = `Novadeck's tour is over, and this project is now the person's to build on. The tour brief's rules and steps no longer apply: from now on work as you normally would, on whatever the person asks. Novadeck committed the team's work on main in this folder ("The team's game"), and its worktrees hold nothing more.`
 
 /** The two builders the lead opens first: each pitches, argues, then builds its file. */
 export const parts = [
