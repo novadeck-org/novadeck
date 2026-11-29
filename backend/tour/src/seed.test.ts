@@ -161,7 +161,16 @@ describe("the seed's game", () => {
       const { seed } = await repositoryAssets()
       const { stdout } = await promisify(execFile)(
         process.execPath,
-        ["kit/sim.mjs", "--seeds", "4", "--json", "--game", `kit/samples/${sample}/game.js`, "--world", `kit/samples/${sample}/world.js`],
+        [
+          "kit/sim.mjs",
+          "--seeds",
+          "4",
+          "--json",
+          "--game",
+          `kit/samples/${sample}/game.js`,
+          "--world",
+          `kit/samples/${sample}/world.js`,
+        ],
         { cwd: seed },
       )
       const { summary } = JSON.parse(stdout) as {
