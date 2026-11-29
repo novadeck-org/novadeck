@@ -1,1 +1,1 @@
-export default { setting: "rooftops", hero: "runner", rivals: "runner", zones: { gate: { color: 0x29ffa8 } }, things: { boost: { shape: "star", color: 0xffe14d, size: 0.8 } }, words: { score: "Gates" }, music: "chiptune" }
+export default { setting: "wasteland", hero: "hoverbike", rivals: "hoverbike", zones: { gate: { color: 0x29ffa8 } }, things: { boost: { shape: "star", color: 0xffe14d, size: 0.8 } }, words: { score: "Gates" }, music: "chiptune" }
