@@ -96,7 +96,7 @@ export const layout = (seed = 1, params = {}) => {
 export const look = {
   sky: 0x030809, horizon: 0x16302e, fog: 0x0b1716, ground: 0x0c1212,
   accent: 0xffa040, accent2: 0x20e0c0, light: 0xffc890, shadow: 0x041010,
-  sun: [-0.4, 1, 0.6], sunPower: 1.4, fogDensity: 0.016, bloom: 1.05, exposure: 1.12, saturation: 1.05, night: true,
+  sun: [-0.4, 1, 0.6], sunPower: 1.4, fogDensity: 0.016, bloom: 0.85, exposure: 1.12, saturation: 1.05, night: true,
   hemi: [0x6a9a98, 0x1a1408, 1.4], rim: [0xffa040, 1.0],
   weather: "rain", camera: { height: 24, tilt: 0.62 },
 }

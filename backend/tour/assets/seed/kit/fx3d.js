@@ -204,11 +204,12 @@ export const createFx3d = (scene) => {
     }
   }
   const explosion = (x, z, c, big = false) => {
-    burst(x, 1.2, z, c, big ? 110 : 55, big ? 17 : 12)
-    burst(x, 1.2, z, 0xffffff, big ? 24 : 12, 8, 0.35, 0.4)
-    ring(x, z, c, 0.4, big ? 8 : 5, 0.5)
-    flash(x, z, c, big ? 18 : 11, 0.6)
-    glow(x, 1.4, z, c, big ? 8 : 5, 0.25)
+    // sized for the kit's camera, which sits closer than NIGHTHAUL's
+    burst(x, 1.2, z, c, big ? 90 : 45, big ? 15 : 10, 0.38)
+    burst(x, 1.2, z, 0xffffff, big ? 14 : 7, 7, 0.28, 0.35)
+    ring(x, z, c, 0.4, big ? 7 : 4.5, 0.5)
+    flash(x, z, c, big ? 13 : 8, 0.5, 0.6)
+    glow(x, 1.4, z, c, big ? 5 : 3.2, 0.22)
   }
   const muzzle = (x, z, dx, dz, c, big = false) => {
     const px = x + dx * 1.25, pz = z + dz * 1.25

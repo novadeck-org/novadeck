@@ -437,13 +437,13 @@ const createMark = (at, opts = {}, style = {}) => {
   base.position.y = 0.03
   base.renderOrder = 1
   root.add(base)
-  const rimMat = additive(hdr(color, 2.2), 1)
+  const rimMat = additive(hdr(color, 1.5), 1)
   const rim = new THREE.Mesh(new THREE.RingGeometry(R * 0.94, R, segs, 1, turn).rotateX(-Math.PI / 2), rimMat)
   rim.position.y = 0.06
   root.add(rim)
   const spin = new THREE.Group()
   root.add(spin)
-  const arcMat = additive(hdr(color, 1.8), 0.8)
+  const arcMat = additive(hdr(color, 1.3), 0.7)
   for (let i = 0; i < 3; i++) {
     const a = new THREE.Mesh(GEO.arc, arcMat)
     a.rotation.y = (i / 3) * Math.PI * 2
@@ -459,13 +459,13 @@ const createMark = (at, opts = {}, style = {}) => {
     fragmentShader: `uniform float uFill; uniform vec3 uColor; varying vec2 vP;
       void main(){ float a = fract(atan(vP.x, -vP.y) / 6.28318 + 1.0);
         float seg = step(0.14, fract(a * 32.0)); float on = step(a, uFill);
-        gl_FragColor = vec4(uColor * (on * 2.4 + 0.1) * seg, 1.0); }`,
+        gl_FragColor = vec4(uColor * (on * 1.3 + 0.1) * seg, 1.0); }`,
   })
   const gauge = new THREE.Mesh(new THREE.RingGeometry(R * 0.5, R * 0.6, 64).rotateX(-Math.PI / 2), gaugeMat)
   gauge.position.y = 0.08
   root.add(gauge)
   const posts = []
-  const postMat = basic(color, 2.6)
+  const postMat = basic(color, 1.6)
   for (let i = 0; i < (style.posts ?? 4); i++) {
     const a = (i / (style.posts ?? 4)) * Math.PI * 2 + Math.PI / 4
     const p = box(postMat, 0.22, 0.9, 0.22, Math.cos(a) * R, 0.45, Math.sin(a) * R, root)
@@ -483,14 +483,14 @@ const createMark = (at, opts = {}, style = {}) => {
   const pillar = new THREE.Mesh(GEO.beam, pillarMat)
   pillar.scale.set(R * 0.35, style.column ?? 16, R * 0.35)
   root.add(pillar)
-  const glow = floorGlow(color, R * 3.4, 0.4)
+  const glow = floorGlow(color, R * 3, 0.3)
   root.add(glow)
   let pulse = 0, fill = 0, time = 0
   const paint = () => {
-    rimMat.color.copy(color).multiplyScalar(2.2)
-    arcMat.color.copy(color).multiplyScalar(1.8)
+    rimMat.color.copy(color).multiplyScalar(1.5)
+    arcMat.color.copy(color).multiplyScalar(1.3)
     gaugeMat.uniforms.uColor.value.copy(color)
-    postMat.color.copy(color).multiplyScalar(2.6)
+    postMat.color.copy(color).multiplyScalar(1.6)
     pillarMat.uniforms.uColor.value.copy(color)
     glow.material.color.copy(color)
   }
@@ -504,10 +504,10 @@ const createMark = (at, opts = {}, style = {}) => {
       time += dt
       pulse = Math.max(0, pulse - dt * 2)
       spin.rotation.y += dt * (0.7 + fill * 2)
-      const k = 1 + pulse
-      pillarMat.uniforms.uStrength.value = (0.45 + fill * 0.5) * k
-      glow.material.opacity = (0.36 + 0.08 * Math.sin(time * 3)) * k
-      rim.scale.setScalar(1 + pulse * 0.08)
+      const k = 1 + Math.min(1, pulse) * 0.5
+      pillarMat.uniforms.uStrength.value = Math.min(0.7, (0.32 + fill * 0.2) * k)
+      glow.material.opacity = Math.min(0.42, (0.26 + 0.05 * Math.sin(time * 3)) * k)
+      rim.scale.setScalar(1 + Math.min(1, pulse) * 0.08)
     },
     remove() {
       root.parent?.remove(root)

@@ -15,8 +15,18 @@ export const createBase = (THREE, { tint = 0x19e6ff, player = false, radius = 0.
   const fade = [] // materials that camouflage fades
   const flash = [] // { mat, base } lit white on a hit
 
+  // A rim of the actor's colour round its silhouette, so it reads on any floor (NIGHTHAUL's
+  // runners pop the same way, from their coloured key and rim lights).
+  const rim = { value: color.clone().multiplyScalar(player ? 1.1 : 0.9) }
   const lambert = (c, emissive = 0x0b0915) => {
     const m = new THREE.MeshLambertMaterial({ color: c, emissive })
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.uRim = rim
+      shader.fragmentShader = shader.fragmentShader
+        .replace("void main() {", "uniform vec3 uRim;\nvoid main() {")
+        .replace("#include <opaque_fragment>", "outgoingLight += uRim * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.2);\n#include <opaque_fragment>")
+    }
+    m.customProgramCacheKey = () => "actor-rim"
     fade.push(m)
     flash.push({ mat: m, base: new THREE.Color(emissive) })
     return m
@@ -46,11 +56,11 @@ export const createBase = (THREE, { tint = 0x19e6ff, player = false, radius = 0.
   shadow.position.y = 0.05
   shadow.renderOrder = 3
   root.add(shadow)
-  const ring = new THREE.Mesh(P.GEO.ring, P.additive(P.hdr(color, player ? 1.5 : 1.1), player ? 0.95 : 0.7))
+  const ring = new THREE.Mesh(P.GEO.ring, P.additive(P.hdr(color, player ? 1.6 : 1.35), 0.9))
   ring.scale.setScalar(radius * 1.5)
   ring.position.y = 0.09
   root.add(ring)
-  const pool = P.floorGlow(color, radius * (player ? 9 : 7.5), player ? 0.3 : 0.22)
+  const pool = P.floorGlow(color, radius * (player ? 8 : 7), player ? 0.3 : 0.28)
   root.add(pool)
 
   const shield = new THREE.Mesh(P.GEO.shield, P.additive(P.hdr(0x7fe9ff, 1.1), 0.22, { wireframe: true }))
@@ -86,14 +96,14 @@ export const createBase = (THREE, { tint = 0x19e6ff, player = false, radius = 0.
         }
       }
       const solid = 1 - ghost
-      pool.material.opacity = (player ? 0.3 : 0.22) * (player ? 0.4 + 0.6 * solid : solid) * (1 + hurtK * 2)
-      ring.material.opacity = (player ? 0.95 : 0.7) * (player ? 0.35 + 0.65 * solid : solid * solid)
+      pool.material.opacity = (player ? 0.3 : 0.28) * (player ? 0.4 + 0.6 * solid : solid) * (1 + hurtK * 0.6)
+      ring.material.opacity = 0.9 * (player ? 0.35 + 0.65 * solid : solid * solid)
       ring.scale.setScalar(radius * 1.5 * (s.dashing ? 1.35 : 1))
       // the hit flash: everything solid washes towards white, then back
       const hv = s.hurt ?? s.hit
       const hurt = typeof hv === "number" ? Math.min(1, hv) : hv ? 1 : 0
       hurtK = Math.max(hurt, hurtK - dt * 5)
-      for (const f of flash) f.mat.emissive.copy(f.base).lerp(tmp.setRGB(1.4, 1.4, 1.6), hurtK * 0.85)
+      for (const f of flash) f.mat.emissive.copy(f.base).lerp(tmp.setRGB(0.9, 0.9, 1.0), hurtK * 0.7)
       // shield, spawn protection, carried data
       shield.visible = shieldFill.visible = !!s.shield
       if (s.shield) {

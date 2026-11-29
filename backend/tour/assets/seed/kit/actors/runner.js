@@ -4,7 +4,7 @@
 import { createBase, approach } from "./common.js"
 
 export const create = ({ THREE, tint = 0x19e6ff, name = "", player = false, weapon = "smg", scale = 1 } = {}) => {
-  const base = createBase(THREE, { tint, player, radius: 0.6, height: 2.3, scale: 1.1 })
+  const base = createBase(THREE, { tint, player, radius: 0.6, height: 2.6, scale: 1.25 })
   base.root.scale.setScalar(scale)
   const { P, lambert, glow } = base
   const geo = geometries(THREE)
@@ -13,9 +13,9 @@ export const create = ({ THREE, tint = 0x19e6ff, name = "", player = false, weap
   // NIGHTHAUL's runner faces +x: this turns it to face +z.
   const body = new THREE.Group()
   body.rotation.y = -Math.PI / 2
-  body.scale.setScalar(1.1)
+  body.scale.setScalar(1.25)
   base.model.add(body)
-  const suit = lambert(0x8a84b8, 0x1b1730)
+  const suit = lambert(0xa49ed4, 0x221d3c)
   const coat = lambert(new THREE.Color(0x4d4680).lerp(color, 0.25), 0x141028)
   coat.side = THREE.DoubleSide
   const trim = glow(color, 1.3)
@@ -51,7 +51,7 @@ export const create = ({ THREE, tint = 0x19e6ff, name = "", player = false, weap
   if (weapon === "rail") { part(metal, 1.5, 0.14, 0.16, 0.35); part(trim, 1.2, 0.04, 0.04, 0.5, 0.11); part(metal, 0.4, 0.24, 0.2, -0.15) }
   else if (weapon === "scatter") { part(metal, 0.7, 0.24, 0.34, 0.15); part(trim, 0.1, 0.12, 0.38, 0.5) }
   else { part(metal, 0.75, 0.2, 0.17, 0.18); part(metal, 0.14, 0.26, 0.12, 0.12, -0.18); part(trim, 0.3, 0.04, 0.19, 0.3, 0.08) }
-  const flashMat = P.additive(P.hdr(color, 3), 0)
+  const flashMat = P.additive(P.hdr(color, 1.6), 0)
   const muzzle = new THREE.Mesh(geo.flash, flashMat)
   muzzle.position.set(weapon === "rail" ? 1.2 : 0.7, 0, 0)
   gun.add(muzzle)
@@ -76,7 +76,7 @@ export const create = ({ THREE, tint = 0x19e6ff, name = "", player = false, weap
       if (s.firing) recoil = 1
       recoil = Math.max(0, recoil - dt * 9)
       gun.position.x = 0.52 - recoil * 0.12
-      flashMat.opacity = recoil > 0.5 ? recoil : 0
+      flashMat.opacity = recoil > 0.5 ? recoil * 0.7 : 0
       muzzle.scale.setScalar(0.6 + recoil)
       coreMat.color.set(0x29ffa8).multiplyScalar(s.carrying ? 1.6 + Math.sin(t * 6) * 0.4 : 0.3)
     },

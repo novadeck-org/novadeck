@@ -118,7 +118,7 @@ const ACCENTS = [0x00e5ff, 0xff2bd6, 0xffb000, 0x8b5cff, 0x29ffa8, 0xff3b5c]
 export const look = {
   sky: 0x05020f, horizon: 0x2a0d55, fog: 0x0e0620, ground: 0x0b0716,
   accent: 0xff2bd6, accent2: 0x00e5ff, light: 0x69d9ff, shadow: 0x0d0524,
-  sun: [-0.6, 1, 0.5], sunPower: 1.5, fogDensity: 0.012, bloom: 0.9, exposure: 1.1, saturation: 1.12, night: true,
+  sun: [-0.6, 1, 0.5], sunPower: 1.5, fogDensity: 0.012, bloom: 0.72, exposure: 1.1, saturation: 1.12, night: true,
   hemi: [0x7a78ff, 0x220a2e, 1.5], rim: [0xff3fbf, 1.3],
   weather: "rain", camera: { height: 24, tilt: 0.62 },
 }
@@ -354,7 +354,7 @@ export const build = ({ THREE, stage, layout: L, params = {} }) => {
   // ---- weather, traffic, steam
   const rain = P.createWeather(params.weather === null ? null : "rain", { count: stage?.quality === "low" ? 1400 : 2600, color: 0x5a80d8, strength: 0.2, box: [70, 30, 60] })
   if (rain) group.add(rain)
-  const traffic = makeTraffic(THREE, P, rng, W, D)
+  const traffic = makeTraffic(THREE, P, rng, W, D, mz.map((m) => m * cell - D / 2), mx.map((m) => m * cell - W / 2))
   group.add(traffic.group)
   const vents = []
   for (let n = 0; n < 8; n++) {
@@ -400,30 +400,30 @@ export const build = ({ THREE, stage, layout: L, params = {} }) => {
   }
 }
 
-const makeTraffic = (THREE, P, rng, W, D) => {
+const makeTraffic = (THREE, P, rng, W, D, lanesZ, lanesX) => {
   const group = new THREE.Group()
   const cars = []
   const geo = new THREE.BoxGeometry(2.2, 0.35, 0.9)
   const body = new THREE.MeshBasicMaterial({ color: 0x0b0a16 })
   const strip = new THREE.BoxGeometry(0.15, 0.2, 0.8)
   const trail = new THREE.PlaneGeometry(6, 0.35).rotateX(-Math.PI / 2)
-  const head = new THREE.MeshBasicMaterial({ color: P.hdr(0xcfe8ff, 2.5) })
-  for (let i = 0; i < 10; i++) {
+  const head = new THREE.MeshBasicMaterial({ color: P.hdr(0xcfe8ff, 1.4) })
+  for (let i = 0; i < 8; i++) {
     const car = new THREE.Group()
     const color = rng.pick([0x00e5ff, 0xff2bd6, 0xffb000])
     car.add(new THREE.Mesh(geo, body))
     const h = new THREE.Mesh(strip, head)
     h.position.x = 1.15
-    const tail = new THREE.Mesh(strip, new THREE.MeshBasicMaterial({ color: P.hdr(color, 2.5) }))
+    const tail = new THREE.Mesh(strip, new THREE.MeshBasicMaterial({ color: P.hdr(color, 1.6) }))
     tail.position.x = -1.15
-    const tr = new THREE.Mesh(trail, P.additive(color, 0.16, { map: P.glowTexture() }))
+    const tr = new THREE.Mesh(trail, P.additive(color, 0.1, { map: P.glowTexture() }))
     tr.position.x = -4
     car.add(h, tail, tr)
     const axis = i % 2, dir = rng.chance(0.5) ? 1 : -1
     car.rotation.y = axis === 0 ? (dir > 0 ? 0 : Math.PI) : dir > 0 ? -Math.PI / 2 : Math.PI / 2
     group.add(car)
     const span = (axis === 0 ? W : D) + 60
-    cars.push({ car, axis, dir, lane: axis === 0 ? rng.range(-D / 2, D / 2) : rng.range(-W / 2, W / 2), pos: rng() * span, span, speed: rng.range(13, 24), y: rng.range(12, 15) })
+    cars.push({ car, axis, dir, lane: rng.pick(axis === 0 ? lanesZ : lanesX) + rng.range(-0.8, 0.8), pos: rng() * span, span, speed: rng.range(13, 24), y: rng.range(5.2, 6.6) })
   }
   return {
     group,
