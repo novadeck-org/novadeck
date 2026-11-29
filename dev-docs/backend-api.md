@@ -2535,25 +2535,21 @@ one from an earlier runner.
   be in place (`Nova.ready`: the download Nova's switch started, joined, started or tried again);
   Nova switched off, a runner without shell files, which can't start it, and a download that
   fails are a `CONFLICT` ("Novadeck couldn't get Nova, so the tour can't start." and the
-  refusal's or the download's own words). The tour's project is a blank start for a browser game the
-  person chooses and can keep: plain JavaScript modules with no build step (`index.html`, the
-  game in `src/` from `src/main.js`, `src/models.js` to load a model by name, falling back to the
-  placeholder until it exists), three.js and Phaser to draw with, and every character, enemy and
-  unit a glTF model in `models/` built of four ready shapes in `models/shapes.bin`
-  (`models/README.md` says how; the page shows `models/placeholder.gltf` turning until the game
-  replaces it). Its files are the seed in `backend/tour/assets/seed/`
-  (real files; `make-shapes.mjs` beside it regenerates `shapes.bin` and is never written; a
-  `__pycache__/` folder, `*.pyc`, `.DS_Store` and `Thumbs.db` in it are skipped), and
-  the two libraries are written beside them as files under `vendor/` (`phaser.min.js` with its
-  license, and three's `three.module.js`, `three.core.js`, `GLTFLoader.js`,
-  `BufferGeometryUtils.js`, `SkeletonUtils.js` with its license). The seed's `.gitignore` keeps
+  refusal's or the download's own words). The tour's project is a browser game that already plays, which
+  the person's team reshapes and the person can keep: plain JavaScript modules with no build step
+  (`index.html`, `src/main.js` starting the kit in `kit/` with the game's two files,
+  `src/rules.js` and `src/arena.js`; `kit/README.md` is what agents read of the kit), a neon
+  arena on three.js where the player races named bots. Its files are the seed in
+  `backend/tour/assets/seed/` (real files; a `__pycache__/` folder, `*.pyc`, `.DS_Store` and
+  `Thumbs.db` in it are skipped), and three.js is written beside them as files under `vendor/`
+  (`three.module.js`, `three.core.js` and its license). The seed's `.gitignore` keeps
   `vendor/` out of the sandbox's git, so worktrees don't carry it and agents' searches skip it
   (the project's note tells agents never to read it). The runner reads the files in one place
-  (`seedFiles`, `tour/seed.ts`): from the repository (`assets/seed` and the packages'
-  folders in `node_modules`) in development, tests and a standalone runner, and from the folders
-  `RunnerOptions.tour` names (`TourAssets`: `seed`, `phaser`, `three`) where given. The packaged
-  desktop app ships them as `extraResources` (`tour/seed`, and each library's few files in its
-  package layout under `tour/phaser` and `tour/three`), the main process names them
+  (`seedFiles`, `tour/seed.ts`): from the repository (`assets/seed` and three's
+  folder in `node_modules`) in development, tests and a standalone runner, and from the folders
+  `RunnerOptions.tour` names (`TourAssets`: `seed`, `three`) where given. The packaged
+  desktop app ships them as `extraResources` (`tour/seed`, and three's few files in its
+  package layout under `tour/three`), the main process names them
   (`tourAssets()` in `apps/desktop/src/main/resources.ts`: the resources folder when packaged,
   the repository otherwise) and passes them to the runner utility process as one JSON argument
   (`--novadeck-tour=`). Files that can't be read are a `CONFLICT` in words for the person

@@ -416,9 +416,6 @@ importers:
       '@novadeck/protocol':
         specifier: workspace:*
         version: link:../../contract/protocol
-      phaser:
-        specifier: 3.90.0
-        version: 3.90.0
       three:
         specifier: 0.187.0
         version: 0.187.0
@@ -5262,9 +5259,6 @@ packages:
   perfect-freehand@1.2.3:
     resolution: {integrity: sha512-bHZSfqDHGNlPpgH2yxXgPHlQSPpEbo+qg7li0M78J9vNAi2yjwLeA4x79BEQhX44lEWpCLSFCeRZwpw0niiXPA==}
 
-  phaser@3.90.0:
-    resolution: {integrity: sha512-/cziz/5ZIn02uDkC9RzN8VF9x3Gs3XdFFf9nkiMEQT3p7hQlWuyjy4QWosU802qqno2YSLn2BfqwOKLv/sSVfQ==}
-
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
 
@@ -9864,10 +9858,6 @@ snapshots:
   perfect-debounce@2.1.0: {}
 
   perfect-freehand@1.2.3: {}
-
-  phaser@3.90.0:
-    dependencies:
-      eventemitter3: 5.0.4
 
   picocolors@1.1.1: {}
 

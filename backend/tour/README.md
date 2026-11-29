@@ -2,7 +2,7 @@
 
 Novadeck's onboarding tour on the runner's side: the folder each run gets (`~/.novadeck/tour`,
 then `tour-2` and on where the person kept one), made a git repo of the seed project
-(`assets/seed`, with Phaser and three.js written under `vendor/`), the line that starts
+(`assets/seed`, with three.js written under `vendor/`), the line that starts
 Nova there on the model Novadeck pays for (Nova's own ticket pays for it: the tour keeps none), and
 the briefs the doorbell rings its lead and artist. It runs only while Nova is switched on. The UI's half is `frontend/tour`
 (`@novadeck/tour`); the contract between them is protocol's `tour.*` procedures.
@@ -20,5 +20,4 @@ the briefs the doorbell rings its lead and artist. It runs only while Nova is sw
   gives in place of the notice rules (`briefOf`). That a brief fits one delivery, and that its
   launch line reads the same in every shell, are the runner's tests (`backend/runner/src/tour.test.ts`).
 - **The seed's files are real files**, read from `assets/seed` in the repository and from the
-  app's resources when packaged (`TourAssets`, which `apps/desktop` names);
-  `assets/make-shapes.mjs` regenerates the seed's `models/shapes.bin` and is never written.
+  app's resources when packaged (`TourAssets`, which `apps/desktop` names).

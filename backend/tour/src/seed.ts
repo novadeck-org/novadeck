@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url"
 
 import { TourError } from "./errors.js"
 
-// The seed project the tour writes: real files in `assets/seed`, and the two libraries its
-// page runs (Phaser, three.js) as files of their packages. Where they are differs by how the
+// The seed project the tour writes: real files in `assets/seed`, and the library its page runs
+// (three.js) as files of its package. Where they are differs by how the
 // runner runs: from the repository (development, tests, a standalone runner) or beside the
 // desktop app's resources, which the main process names (`TourAssets`).
 
@@ -14,33 +14,14 @@ import { TourError } from "./errors.js"
 export type TourAssets = {
   /** The seed project's own files. */
   readonly seed: string
-  /** The folder of the `phaser` package, or what the tour takes of it. */
-  readonly phaser: string
   /** The folder of the `three` package, or what the tour takes of it. */
   readonly three: string
 }
 
 /** What is taken of each library, by path inside its folder, and where it lands in `vendor/`. */
-const libraries: readonly (readonly [folder: "phaser" | "three", file: string, to: string])[] = [
-  ["phaser", "dist/phaser.min.js", "vendor/phaser/phaser.min.js"],
-  ["phaser", "LICENSE.md", "vendor/phaser/LICENSE.md"],
+const libraries: readonly (readonly [folder: "three", file: string, to: string])[] = [
   ["three", "build/three.module.js", "vendor/three/build/three.module.js"],
   ["three", "build/three.core.js", "vendor/three/build/three.core.js"],
-  [
-    "three",
-    "examples/jsm/loaders/GLTFLoader.js",
-    "vendor/three/examples/jsm/loaders/GLTFLoader.js",
-  ],
-  [
-    "three",
-    "examples/jsm/utils/BufferGeometryUtils.js",
-    "vendor/three/examples/jsm/utils/BufferGeometryUtils.js",
-  ],
-  [
-    "three",
-    "examples/jsm/utils/SkeletonUtils.js",
-    "vendor/three/examples/jsm/utils/SkeletonUtils.js",
-  ],
   ["three", "LICENSE", "vendor/three/LICENSE"],
 ]
 
@@ -64,12 +45,11 @@ const seedFolder = "../assets/seed"
 
 /**
  * Where the seed is when the runner runs from the repository or its build: `assets/seed`
- * beside the folder of this file (`src` or `dist`), and the libraries in
+ * beside the folder of this file (`src` or `dist`), and the library in
  * `node_modules`. The names are looked up at run time, so a bundler takes none of it in.
  */
 export const repositoryAssets = async (): Promise<TourAssets> => ({
   seed: fileURLToPath(new URL(seedFolder, import.meta.url)),
-  phaser: await packageFolder("phaser"),
   three: await packageFolder("three"),
 })
 
@@ -97,7 +77,7 @@ const listing = async (folder: string, prefix = ""): Promise<string[]> => {
 
 /**
  * The whole file set the tour writes beside its brief's files, by name: the seed's files, and
- * the libraries under `vendor/`. From `assets`, or from the repository where none is given. Where
+ * the library under `vendor/`. From `assets`, or from the repository where none is given. Where
  * any file can't be read, a `CONFLICT` says so for the person, as a half-written project would
  * be worse than none.
  */
@@ -119,7 +99,7 @@ export const seedFiles = async (
     ])
     const all = Object.fromEntries(files)
     // The seed's `.gitignore` keeps `vendor/` out of the sandbox's repo. A copy that lost it (a
-    // packager that leaves dotfiles out) gets the line back, as the libraries' size would
+    // packager that leaves dotfiles out) gets the line back, as the library's size would
     // otherwise be in every worktree and every search.
     all[".gitignore"] ??= Buffer.from("vendor/\n")
     // The same for its `.gitattributes`: without it git on Windows checks a worktree's text out
