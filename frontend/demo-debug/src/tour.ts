@@ -85,6 +85,11 @@ export const tourGroups = (tour: DemoTour): readonly DemoActionGroup[] => [
         run: () => tour.askPermission(),
       },
       {
+        label: "Tour agent: runs out of model time",
+        hint: "The next tour agent's turn fails once it has bound, as Nova's model service refuses it with its ticket's calls used: the tour says it's out of model time, points at its terminal, and ending the tour keeps the project",
+        run: () => tour.goSpent(),
+      },
+      {
         label: "Tour story: the lead's team waits until nudged",
         hint: "The next tour lead names itself and shows its page, then waits for the tour's nudge before it opens its builders, Rules and World",
         run: () => tour.goQuietTeam(),

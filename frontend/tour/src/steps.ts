@@ -580,6 +580,16 @@ export const endedCoach: Coach = {
   note: "Its terminal shows why. Start it again there and the tour goes on, or end the tour.",
 }
 
+// What the tour says once the tour's model service ran out under an agent of the team (its
+// ticket's calls used, the free model off): the team can't go on, and the game so far is the
+// person's. Ending the tour keeps it as a project of theirs, where their own agents carry on.
+export const spentCoach = (terminalId: string): Coach => ({
+  click: ["terminal"],
+  terminalId,
+  line: "Out of model time. The game's still yours.",
+  note: "The tour's free model calls ran out, so the team stops here. End the tour and the game stays as a project of yours: open your own agent in it and carry on.",
+})
+
 // What the tour says while an agent's program has ended and its shell is back, as Claude Code
 // leaves where the person doesn't trust the tour's folder: the tour starts over. The lead's
 // terminal where none is named.
@@ -608,6 +618,7 @@ export const narration = (): ReadonlyMap<string, string> => {
   add("question", questionCoach)
   add("permission", permissionCoach(""))
   add("ended", endedCoach)
+  add("spent", spentCoach(""))
   add("left", leftCoach())
   add("left.team", leftCoach(""))
   lines.set("closing", closingLine)

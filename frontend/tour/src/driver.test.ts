@@ -12,7 +12,7 @@ import {
   type TourRun,
 } from "./driver"
 import { noTeam, type LeadState, type TourSignals } from "./signals"
-import { screenCoach, startStep, stepsOf, tourSteps, type TourStep } from "./steps"
+import { screenCoach, spentCoach, startStep, stepsOf, tourSteps, type TourStep } from "./steps"
 import { context, describe, expect, it } from "./test"
 import { readTourRun } from "./useTourDriver"
 
@@ -774,6 +774,14 @@ describe("The tour's story", () => {
       expect(nextTick(run, stepsFor(run), arguing, patience)).toBeNull()
       expect(tick(run, arguing, patience * 10)).toMatchObject({ nudge: null, run: { step: 5 } })
       expect(tick(run, world({ team: crew() }), patience).nudge).toBe("t2")
+    })
+
+    it("says the model ran out, at the agent it ran out under, and rings no one while it is", () => {
+      const run = { ...atStep("ask"), waitingSince: 0 }
+      const spent = world({ team: crew(), spent: { terminalId: "t3" } })
+      expect(coachNow(run, stepsFor(run), spent)).toEqual(spentCoach("t3"))
+      expect(nextTick(run, stepsFor(run), spent, patience)).toBeNull()
+      expect(tick(run, spent, patience).nudge).toBeNull()
     })
 
     it("rings the lead once the builders sent it their pitches and the sheet hasn't come", () => {

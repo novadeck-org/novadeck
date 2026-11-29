@@ -611,6 +611,7 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
       {driver.closing && (
         <Suspense fallback={null}>
           <TourClosingCard
+            spent={driver.closing.spent === true}
             canRemove={tourProjectThere}
             keepError={driver.closing.keepError}
             onRetryKeep={driver.retryKeep}

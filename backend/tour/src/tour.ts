@@ -148,6 +148,9 @@ export class Tour {
   // The facts of the run last readied, which its brief is composed of when it is rung.
   private facts: BriefFacts | undefined
   private run: Run | undefined
+  // The keeping under way, which a new run waits for: until it is done, the folder being kept
+  // still holds the marker, and would be chosen again and emptied under it.
+  private keeping: Promise<void> | undefined
 
   // Each folder's run and its lead, which outlive the run in memory (see `leads`).
   private readonly records: TourRecords
@@ -185,6 +188,9 @@ export class Tour {
   }
 
   private async ready(): Promise<TourPrepared> {
+    // A run just ended may still be being kept (its work waited for and brought home): its
+    // folder stops being the tour's only then. Whether it was kept or not changes nothing here.
+    await this.keeping?.catch(() => undefined)
     const { nova } = this.host
     if (!nova) throw new TourError(noNova)
     try {
@@ -283,9 +289,23 @@ export class Tour {
    * is forgotten, so a later run starts in another folder and nothing of the tour's rules holds
    * here. With no run in memory (the runner started since) it keeps every folder of the tour's
    * that holds the marker and is open as a project; with none, it does nothing. A folder already
-   * kept is no one's to keep again, so a repeat is harmless.
+   * kept is no one's to keep again, so a repeat is harmless. The client asks it once the story
+   * ends, or once the person ends a tour whose model service ran out. Keepings run one after
+   * another; a run readied next waits for them, and one readied meanwhile is left as it is.
    */
-  async keep(): Promise<void> {
+  keep(): Promise<void> {
+    // After any keeping still under way, so a new run waits for every one of them.
+    const keeping = (this.keeping ?? Promise.resolve())
+      .catch(() => undefined)
+      .then(() => this.kept())
+      .finally(() => {
+        if (this.keeping === keeping) this.keeping = undefined
+      })
+    this.keeping = keeping
+    return keeping
+  }
+
+  private async kept(): Promise<void> {
     const { run } = this
     const folders = run ? [run.directory] : this.openFolders()
     for (const folder of folders) {
@@ -298,8 +318,11 @@ export class Tour {
       // eslint-disable-next-line no-await-in-loop -- As above.
       await keepTourFolder(folder)
     }
-    this.run = undefined
-    this.facts = undefined
+    // Only the run it kept: one readied meanwhile is left as it is.
+    if (this.run === run) {
+      this.run = undefined
+      this.facts = undefined
+    }
     if (run?.lead !== undefined) {
       try {
         this.host.notice(run.lead, keptLine)
