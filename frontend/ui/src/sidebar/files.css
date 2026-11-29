@@ -42,10 +42,9 @@
    (`.attention-dot.files-sync-dot`), and a press on it opens the card; a press on the rest of the
    row folds it, as on any folder. A closed folder hiding such a repository wears the dot on its
    icon. A tree
-   that starts inside a repository has a `.files-sync-line` over it instead, a row of the tree's
-   look: its branch icon with the dot, `.files-sync-branch` and `.files-sync-name`. The card is a
-   `.files-card`, the sheet recipe's card pointing at its
-   repository's row (or that line), holding a `.files-sheet` (data-tint="success" | "warning" |
+   that starts inside a repository has the same mark in the panel's header, beside its title
+   (data-alone). The card is a `.files-card`, the sheet recipe's card pointing at its
+   repository's row (or the panel's header), holding a `.files-sheet` (data-tint="success" | "warning" |
    "danger" | "ink", the tag's) that reads as a terminal's readout: a `.files-readout-head`, the sheet's
    head (the tag; the crumb, a nested repository's `.files-crumb-folder` and its `.sheet-title`;
    `.files-route`; close), a
@@ -105,7 +104,7 @@
 .files-row[data-ignored="true"]:not(:has(.files-sync-dot)) {
   opacity: var(--files-ignored-opacity, 0.5);
 }
-/* The row a card points at, highlighted as the line over the tree is while its card shows. */
+/* The row a card points at, highlighted while its card shows. */
 .files-row[data-pointed="true"] {
   --_bg: var(--item-highlighted-bg, var(--color-shell));
   --_border-color: var(--item-highlighted-border-color, var(--color-line));
@@ -444,26 +443,21 @@
   }
 }
 
-/* Over a tree that starts inside a repository, while it asks a look: a row of the tree's own look,
-   its branch icon (with the dot), the branch and the repository's name. */
-.files-sync-line {
-  flex: none;
-  height: 26px;
-  margin: 2px 0 4px;
-  font-size: var(--text-caption);
+/* The project's own repository's mark, in the panel's header beside its title (data-alone): the
+   same mark, a control of its own, in the icons' muted colour; its branch unfolds with its own
+   keyboard focus too, and its dot is cut out of the soft ground it wears under the pointer. */
+.files-repo-mark[data-alone] {
+  --_icon-fg: var(--item-icon-fg, var(--color-muted));
+  margin-right: 0;
 }
-.files-sync-line > .files-row-select {
-  gap: 6px;
-  padding-left: 12px;
+.files-repo-mark[data-alone]:focus-visible .files-repo-branch {
+  max-width: 12ch;
+  padding-left: 5px;
+  opacity: 1;
 }
-.files-sync-branch {
-  flex: none;
-  color: var(--color-ink);
-  font-family: var(--font-mono);
-  font-weight: 500;
-}
-.files-sync-name {
-  color: var(--color-muted);
+.files-repo-mark[data-alone][data-asks="true"]:is(:hover, :focus-visible, [data-open="true"]) {
+  --_bg: var(--color-soft);
+  background-color: var(--color-soft);
 }
 
 /* The card a repository's icon opens, a terminal's readout: a head strip, a log on the terminal's own ground and

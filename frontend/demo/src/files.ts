@@ -475,6 +475,8 @@ export type DemoFiles = ProjectFiles & {
   readonly move: () => void
   // Has the storefront's main have `count` commits origin lacks (0: none).
   readonly ahead: (count: number) => void
+  // Has the storefront's checkout on `branch` (main by default; null: its HEAD detached).
+  readonly branch: (branch: string | null) => void
   // Has a repository nested at `src/api`, with news (`behind`, `landed`) or none, its checkout on
   // `checkout` (main when left out; null: its HEAD detached; false: the runner, an older one, says
   // nothing of it), or no repository there (undefined).
@@ -562,6 +564,10 @@ export const createDemoFiles = (
   }
   let landed = false
   let aheadBy = 0
+  let onBranch: string | null = "main"
+  const branch = (to: string | null): void => {
+    onBranch = to
+  }
   let nested:
     | {
         readonly behind?: boolean
@@ -636,7 +642,7 @@ export const createDemoFiles = (
         head: `demo-${moved}`,
         home: "/projects/storefront",
         pullUrl: "https://github.com/novadeck/storefront/pull/{number}",
-        checkout: "main",
+        checkout: onBranch,
       },
     ]
     if (nested)
@@ -809,6 +815,7 @@ export const createDemoFiles = (
     stand,
     move,
     ahead,
+    branch,
     nest,
     degrade,
     write,
