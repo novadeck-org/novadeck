@@ -56,6 +56,7 @@ import { type CloseAnswer } from "./closes.js"
 import { coalesced } from "./coalesce.js"
 import { expectedAgent } from "./commands.js"
 import { Companion, type Checkout } from "./companion.js"
+import { carriedBy } from "./context-notice.js"
 import { Controls } from "./controls.js"
 import { conversationDetail } from "./conversation.js"
 import { Murmur } from "./descriptions.js"
@@ -492,6 +493,14 @@ export class Terminals {
       rebound: (record) => this.reporting.rebound(record),
       turns: () => ({ inbox: this.inbox, redactor }),
       looked: (record) => this.hibernation.look(record),
+      agentMode: () => options.agentMode?.() ?? defaultAgentMode,
+      carried: (id) => {
+        const sessionId = this.records.get(id)?.summary.sessionId
+        const running = [...this.records.values()].filter((each) => each.terminal.exit === null)
+        const asleep = sessionId === undefined ? [] : this.sleepers.sleepersOf(sessionId)
+        const owned = ownedWorktrees(this.options.worktrees, id)
+        return carriedBy(id, [...running, ...asleep], owned, this.inbox.openAsks(id))
+      },
       alive,
       pollMs: this.options.processPollMs,
     })

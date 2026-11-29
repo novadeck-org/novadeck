@@ -2,7 +2,12 @@ import { setTimeout as sleep } from "node:timers/promises"
 
 import type { ActivityEvent, HarnessEvent, SessionObserved } from "@novadeck/harness-core/events"
 import type { Install } from "@novadeck/harness-core/harness"
-import type { AgentName, TerminalSummary } from "@novadeck/protocol"
+import {
+  defaultAgentMode,
+  type AgentMode,
+  type AgentName,
+  type TerminalSummary,
+} from "@novadeck/protocol"
 
 import {
   type Activity,
@@ -23,7 +28,7 @@ import { limitOf, observeTelemetry, telemetrySummary } from "../../harnesses/tel
 import type { Messaging } from "../../messaging/messaging.js"
 import { standingDone } from "../../messaging/peers.js"
 import type { Companion } from "../companion.js"
-import { contextCheck, contextNotice } from "../context-notice.js"
+import { contextCheck, contextNotice, nothingCarried, type Carried } from "../context-notice.js"
 import { conversationOf } from "../conversation.js"
 import { afterTyped } from "../exits.js"
 import { failed } from "../failures.js"
@@ -78,6 +83,10 @@ export type BindingsHost = {
   readonly rebound: (record: Record) => void
   /** Where finished turns are stored: the Inbox's entries and the redactor that masks their text. */
   readonly turns: () => TurnsHost
+  /** How the person has agents work together, as the context notice words it; Herd without. */
+  readonly agentMode?: () => AgentMode
+  /** What a terminal's agent carries, as the context notice says it; nothing without. */
+  readonly carried?: (terminalId: string) => Carried
   /** The terminal's agent state moved (see `Hibernation.look`). */
   readonly looked: (record: Record) => void
   /** Whether process `pid` still runs. */
@@ -702,9 +711,9 @@ export class Bindings {
   }
 
   /**
-   * An agent whose context fills past 70% is told once how full it is (`contextNotice`), and
-   * again only once the context fell below 50%. Nothing is told where the harness doesn't say
-   * the context's capacity.
+   * An agent whose context fills past 70% is told once how full it is and what it carries
+   * (`contextNotice`), with, in a swarm, the two ways on; and again only once the context fell
+   * below 50%. Nothing is told where the harness doesn't say the context's capacity.
    */
   private watchContext(record: Record): void {
     const context = record.bound?.telemetry?.context ?? null
@@ -714,9 +723,15 @@ export class Bindings {
     if (fire && context?.capacity)
       this.host
         .messaging()
-        .notice(record.summary.id, contextNotice({ ...context, capacity: context.capacity }), {
-          always: true,
-        })
+        .notice(
+          record.summary.id,
+          contextNotice(
+            { ...context, capacity: context.capacity },
+            this.host.carried?.(record.summary.id) ?? nothingCarried,
+            this.host.agentMode?.() ?? defaultAgentMode,
+          ),
+          { always: true },
+        )
   }
 
   unwatch(record: Record): void {

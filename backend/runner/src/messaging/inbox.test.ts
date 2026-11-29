@@ -164,6 +164,17 @@ describe("Inbox asks and updates", () => {
     expect(inbox.hasOpenAsk(identity.terminalId)).toBe(false)
   })
 
+  it("counts a terminal's open asks", () => {
+    const { inbox, create } = setup()
+    expect(inbox.openAsks(identity.terminalId)).toBe(0)
+    const first = create()
+    create()
+    expect(inbox.openAsks(identity.terminalId)).toBe(2)
+    inbox.call(identity.terminalId, "ask", { withdraw: first })
+    expect(inbox.openAsks(identity.terminalId)).toBe(1)
+    expect(inbox.openAsks("another")).toBe(0)
+  })
+
   it("returns an id before an answer, normalizes its options, and permits only the caller's withdrawals", () => {
     const { inbox, create } = setup()
     const id = create()

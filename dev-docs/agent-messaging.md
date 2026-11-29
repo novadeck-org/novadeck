@@ -305,7 +305,20 @@ Four notices and two answers tell agents how work stands (`terminals/team-notice
   queued and arrives marked as from one (see "Message states"), which `messaging.test.ts` checks.
 - **How full the context is.** In every mode, once a bound agent's context reaches 70% of a known
   capacity, a `Context` notice says `Your context is 72% full.`, once; it is told again only after the
-  context fell below 50% (`Nudges.contextTold`).
+  context fell below 50% (`Nudges.contextTold`). It goes on with what the agent carries, each part
+  only where it holds one: `You lead @glint and @umbra, own the worktree on audio and have an open
+  ask to the user.` (`carriedBy`: the agents it leads, running or asleep, its worktrees' branches
+  and its open asks), which a fresh agent carrying its work on would need handed, or which end with
+  its session.
+- **Two ways on from a filling context.** In a swarm, the same notice then says how the agent can
+  go on, both its own to pick: `When it fills, your harness compacts it into a summary and you
+  carry on here. Or, if much of your task is left, an agent you open can carry it on with a fresh
+  context: brief it on where things stand, then hand it what you lead and own. Pick whichever
+  serves the rest of the task.`, where the hand-on names only what it leads or owns. Told
+  "N% full" alone, an agent compacts, as its harness does by itself; the second way is said as a
+  reason, never an order, and names no form of brief, so a compaction stays as good a pick and a
+  handoff follows whatever way the user's own setup has for one. Handing on is `open_agent`,
+  `hand_lead` and `give_worktree`, and the agent's own close once nothing waits on it.
 
 The rules that keep this safe:
 
