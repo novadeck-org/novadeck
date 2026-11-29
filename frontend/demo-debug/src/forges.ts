@@ -18,27 +18,27 @@ const scenarios: readonly {
   {
     label: "GitHub signed in, GitLab signed out",
     scenario: "start",
-    hint: `${where}: GitHub, github.com Signed in; GitLab, gitlab.com Signed out with a Sign in button; Azure DevOps not installed, with Install and its command (the state the demo starts in)`,
+    hint: `${where}: GitHub, github.com Signed in; GitLab, gitlab.com Signed out with a Sign in link; Azure DevOps not installed, with Install, which opens its command and Run in terminal (the state the demo starts in)`,
   },
   {
     label: "All signed in",
     scenario: "signed-in",
-    hint: `${where}: each forge's host Signed in, no buttons`,
+    hint: `${where}: each forge's host Signed in, nothing to press`,
   },
   {
     label: "All signed out",
     scenario: "signed-out",
-    hint: `${where}: each forge's host Signed out with a Sign in button; Sign in closes Preferences and runs the command in a terminal, and when it ends the host reads Signed in`,
+    hint: `${where}: each forge's host Signed out with a Sign in link; Sign in closes Preferences and runs the command in a terminal, and when it ends the host reads Signed in`,
   },
   {
     label: "CLI missing",
     scenario: "missing",
-    hint: `${where}: GitHub reads Not installed. Needs gh; GitLab and Azure DevOps offer Install with their command, which runs in a terminal, then the forge's host appears, Signed out`,
+    hint: `${where}: GitHub reads Not installed. Needs gh; GitLab and Azure DevOps offer Install, which opens their command, and Run in terminal runs it, then the forge's host appears, Signed out`,
   },
   {
     label: "Token refused",
     scenario: "refused",
-    hint: `${where}: each forge's host reads Token refused with the command that mends it shown under it`,
+    hint: `${where}: each forge's host reads Token refused with the command that mends it shown under its row`,
   },
   {
     label: "Token refused, nothing to run",
@@ -48,7 +48,7 @@ const scenarios: readonly {
   {
     label: "Several hosts",
     scenario: "several-hosts",
-    hint: `${where}: GitHub with two hosts, github.com Signed in and github.example.com Signed out with a Sign in button; the others Signed in`,
+    hint: `${where}: GitHub with two hosts, github.com Signed in and github.example.com Signed out with a Sign in link; the others Signed in`,
   },
 ]
 

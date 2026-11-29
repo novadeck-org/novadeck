@@ -952,7 +952,7 @@ describe("an agent that is not installed, in Preferences", () => {
 
     await act(async () => install()?.click())
     expect(asked).toEqual([])
-    expect(document.querySelector(".settings-agent-install code")?.textContent).toBe(command)
+    expect(document.querySelector(".settings-row-install code")?.textContent).toBe(command)
     await act(async () => button("Run in terminal")?.click())
     expect(asked).toEqual([["claude", command]])
   })
@@ -966,7 +966,7 @@ describe("an agent that is not installed, in Preferences", () => {
 
     await act(async () => install()?.click())
     await act(async () => button("Cancel")?.click())
-    expect(document.querySelector(".settings-agent-install")).toBeNull()
+    expect(document.querySelector(".settings-row-install")).toBeNull()
     expect(install()).not.toBeNull()
     expect(asked).toBe(0)
   })
