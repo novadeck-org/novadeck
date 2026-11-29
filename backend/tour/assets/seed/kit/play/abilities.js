@@ -50,7 +50,7 @@ export const useAbility = (game, actor, ab) => {
 // The EMP: knocks back, stuns and slows everyone in reach and in sight, and wipes their rounds.
 const emp = (game, actor, ab) => {
   game.fx3d.ring(actor.x, actor.z, actor.color, 0.6, ab.radius)
-  game.fx3d.flash(actor.x, actor.z, actor.color, ab.radius * 0.7)
+  game.fx3d.flash(actor.x, actor.z, actor.color, ab.radius * 0.5, 0.25)
   if (actor.isPlayer) game.juice.shake(0.35)
   for (const o of game.actors) {
     if (o === actor || !o.alive || o.safeT > 0) continue

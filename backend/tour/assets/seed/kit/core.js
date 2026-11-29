@@ -229,8 +229,13 @@ export const createCore = ({ rules = {}, arena = {}, seed = 1, watch = false, pr
       a.alive = false
       a.mesh.visible = false
       a.trail.stop()
-      // fx3d's explosion where there is a picture: tuned to read under any setting's bloom.
-      if (present.fx3d) present.fx3d.explosion(a.x, a.z, color, false)
+      // fx3d's pieces where there is a picture, sized for this camera (its explosion() is
+      // NIGHTHAUL's, made for a camera twice as far: its floor flash would cover a third of the view).
+      if (present.fx3d) {
+        present.fx3d.burst(a.x, 1.2, a.z, color, 55, 12)
+        present.fx3d.ring(a.x, a.z, color, 0.4, 3.5, 0.4)
+        present.fx3d.flash(a.x, a.z, color, 4, 0.35)
+      }
       else fx.burst("explosion", { x: a.x, y: 0.8, z: a.z }, { color })
       game.sound("explode", { at: a, volume: 0.8 })
       if (by && by !== a) game.say(by, " took out ", a)
