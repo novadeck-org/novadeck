@@ -1,15 +1,18 @@
 # Your game
 
-A neon arena game that already plays: you against five bots on a 3D arena seen from above, a
-two-minute round, scores, sound. The game in it now (Data Heist) is a placeholder to change.
+A neon arena game seen from above: you against five bots, a two-minute round, scores, sound. What
+runs now is a greybox placeholder (grey floor, white boxes, "Your game goes here"): the kit holds
+the parts, and your game is what you compose from them.
 
 ## What is where
 
-- `src/rules.js`: what the game is (the objective, the bots' goals, scoring, how a round ends).
-- `src/arena.js`: where it's played (the layout, pickups, colours, the HUD's words, sounds).
-- `kit/`: the engine that runs those two. `kit/README.md` lists everything they can use, with
-  recipes (king of the hill, capture points, tag, waves, a blaster, a race, power-ups). Read it;
-  don't change `kit/`.
+- `src/game.js`: what the game is (the objective, its places, weapons and abilities, pickups,
+  scoring, the bots' goals, how a round ends).
+- `src/world.js`: where it's played and how it looks (a setting, who plays as which actor,
+  colours, the title's and HUD's words, sounds, music).
+- `kit/`: the parts: detailed settings (streets, rooftops, vault, docks, wasteland), actors,
+  weapons, abilities, bots, HUD, sound, effects. `kit/README.md` lists everything the two files
+  can use, with recipes; `kit/samples/` holds whole games to start from. Don't change `kit/`.
 - `src/main.js`: starts the kit with the two files. Leave it.
 - `vendor/`: three.js r187 as files, which the kit runs on; kept out of git.
 
@@ -32,7 +35,7 @@ merged. Where two worktrees change the same file, the page shows the one changed
 node kit/sim.mjs    # 20 whole rounds in node, nothing drawn, a few seconds
 ```
 
-It plays the rules on the arena as `?watch` does and says whether the round is a contest: how many
+It plays src/game.js in src/world.js as `?watch` does and says whether the round is a contest: how many
 runners scored, how often the lead changed, how far ahead the winner was. `kit/README.md` → "Check
 it plays as a contest" says what to change when it isn't.
 

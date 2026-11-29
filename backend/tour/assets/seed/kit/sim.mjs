@@ -3,17 +3,19 @@
 // atan2 and exp differently in the last digit, so a seed's round can part from ?watch&seed=N's
 // after a crowded moment; the numbers over many rounds are what it measures.) It says whether
 // the game plays as a contest: how many runners scored, how often the lead changed, how far the
-// winner was ahead, how often anyone scored.
+// winner was ahead, how often anyone scored. The setting's layout is plain data, so the walls,
+// sight lines and spots are the page's own.
 //
-//   node kit/sim.mjs                   20 rounds of src/rules.js on src/arena.js
+//   node kit/sim.mjs                   20 rounds of src/game.js in src/world.js
 //   node kit/sim.mjs --seeds 50        more rounds (seeds 1 to 50)
 //   node kit/sim.mjs --seed 7          one round, with its scores every 20 s
 //   node kit/sim.mjs --seed 7 --trace  …and every 5 s what each runner is going for (--trace 1: every second)
-//   node kit/sim.mjs --rules other.js --arena other-arena.js --json
+//   node kit/sim.mjs --game other.js --world other-world.js --json
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { STEP, createCore, nothing } from "./core.js"
+import { compose } from "./compose.js"
 
 const here = fileURLToPath(new URL("..", import.meta.url))
 const args = process.argv.slice(2)
@@ -47,13 +49,16 @@ const load = async (file) => {
     process.exit(1)
   }
 }
-const rules = await load(flag("rules", resolve(here, "src/rules.js")))
-const arena = await load(flag("arena", resolve(here, "src/arena.js")))
+const rules = await load(flag("game", resolve(here, "src/game.js")))
+const world = await load(flag("world", resolve(here, "src/world.js")))
+const composed = compose({ rules, world })
+const arena = composed.arena
+for (const p of composed.problems) console.error(p)
 
 // One round of a seed, played as ?watch plays it: the player is a bot too.
 const play = (seed) => {
   const errors = []
-  const core = createCore({ rules, arena, seed, watch: true, present: { errors, quiet: true } })
+  const core = createCore({ rules, arena, seed, watch: true, present: { errors, quiet: true, look: composed.look } })
   const { game, step } = core
   // As ?watch does: the title's attract round set up, then a round from GO, no countdown.
   core.resetRound()
@@ -96,8 +101,9 @@ const doing = (a) => {
   const g = a.brain?.goal ?? {}
   const t = a.brain?.target
   const what = g.flee ? `flee ${named(g.flee)}` : t ? `go ${named(t)} ${Math.hypot(t.x - a.x, t.z - a.z).toFixed(1)} away` : "wander"
+  const foe = a.brain?.foe ? `  shooting ${a.brain.foe.name}` : ""
   const why = a.brain?.why && a.brain.why !== "rules" ? ` [${a.brain.why}]` : ""
-  return `  ${a.name.padEnd(10)} ${String(Math.round(a.score)).padStart(4)}  ${(a.persona?.role ?? "").padEnd(11)} ${what}${why}${a.tag ? `  tag ${a.tag}` : ""}${a.alive ? "" : "  (down)"}`
+  return `  ${a.name.padEnd(10)} ${String(Math.round(a.score)).padStart(4)}  ${(a.persona?.role ?? "").padEnd(11)} ${what}${why}${foe}${a.tag ? `  tag ${a.tag}` : ""}${a.alive ? "" : "  (down)"}`
 }
 const board = (game) => [...game.ranked()].sort((x, y) => y.score - x.score).map((a) => `${a.name} ${Math.round(a.score)}`).join(" · ")
 
@@ -108,7 +114,7 @@ const runners = rounds[0]?.runners ?? 0
 const enough = Math.ceil((runners * 2) / 3) // 4 of 6
 const shutout = Math.max(2, Math.ceil((runners * 5) / 6)) // 5 of 6 on 0
 const summary = {
-  game: rules.name ?? "Arena", rounds: n, runners,
+  game: rules.name ?? "Arena", setting: composed.setting.name, rounds: n, runners,
   scoredAvg: +(rounds.reduce((s, r) => s + r.scored, 0) / n).toFixed(2),
   roundsMostScored: rounds.filter((r) => r.scored >= enough).length,
   leadChangesAvg: +(rounds.reduce((s, r) => s + r.leadChanges, 0) / n).toFixed(2),
@@ -132,7 +138,7 @@ if (json) {
   console.log(JSON.stringify({ summary, rounds }, null, 1))
 } else {
   const pad = (v, w) => String(v).padStart(w)
-  console.log(`${summary.game}: ${n} round${n > 1 ? "s" : ""}, ${runners} runners, seeds ${seeds[0]}${n > 1 ? `–${seeds.at(-1)}` : ""}`)
+  console.log(`${summary.game} (${summary.setting}): ${n} round${n > 1 ? "s" : ""}, ${runners} runners, seeds ${seeds[0]}${n > 1 ? `–${seeds.at(-1)}` : ""}`)
   console.log(" seed  scored  lead changes  margin  board")
   for (const r of rounds) {
     console.log(`${pad(r.seed, 5)}  ${pad(`${r.scored}/${r.runners}`, 6)}  ${pad(r.leadChanges, 12)}  ${pad(r.margin, 6)}  ${r.board}${r.ended ? "" : `  (no end after ${r.seconds} s)`}`)

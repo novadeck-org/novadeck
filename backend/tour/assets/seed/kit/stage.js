@@ -58,6 +58,8 @@ export const createStage = (options = {}) => {
     }
   })()
   let quality = "high"
+  // A software renderer draws on the CPU: a lower resolution keeps it responsive.
+  const softwareScale = Math.min(1, Math.max(0.35, Number(opts.softwareScale) || 0.75))
   const stage = {
     scene, camera, renderer, sun, fill, post: post.settings, cam, canvas, look,
     time: 0, timeScale: 1, cameraOffset: new THREE.Vector3(), cameraRoll: 0, running: true,
@@ -86,6 +88,9 @@ export const createStage = (options = {}) => {
     fill.intensity = look.night ? 0.9 : 1.5
     rimLight.color.set(look.accent2)
     rimLight.intensity = look.night ? 1.0 : 0.35
+    // a setting's look may name its fill and rim lights outright (kit/settings/*.js)
+    if (Array.isArray(look.hemi)) { fill.color.set(look.hemi[0]); fill.groundColor.set(look.hemi[1]); fill.intensity = look.hemi[2] ?? 1 }
+    if (Array.isArray(look.rim)) { rimLight.color.set(look.rim[0]); rimLight.intensity = look.rim[1] ?? 1 }
     Object.assign(post.settings, { bloom: look.bloom, exposure: look.exposure, saturation: look.saturation })
     return stage
   }
@@ -115,7 +120,7 @@ export const createStage = (options = {}) => {
   const resize = () => {
     const w = Math.max(2, parent.clientWidth || innerWidth), h = Math.max(2, parent.clientHeight || innerHeight)
     // A software renderer draws on the CPU: half resolution keeps it responsive.
-    const pr = quality === "low" ? (softwareGL ? 0.5 : 1) : Math.min(devicePixelRatio || 1, 2)
+    const pr = quality === "low" ? (softwareGL ? softwareScale : 1) : Math.min(devicePixelRatio || 1, 2)
     renderer.setPixelRatio(pr)
     renderer.setSize(w, h, false)
     renderer.getDrawingBufferSize(size)
@@ -127,6 +132,9 @@ export const createStage = (options = {}) => {
   addEventListener("resize", resize)
   resize()
   stage.quality = quality
+  stage.softwareGL = softwareGL
+  // No shadow maps on a software renderer (or when asked): the settings bake their shadows.
+  if (softwareGL || opts.shadows === false) { renderer.shadowMap.enabled = false; sun.castShadow = false }
   if (softwareGL) stage.setQuality("low")
 
   // Steps down to "low" by itself when frames run slow (over 40 ms on average for 2 seconds).

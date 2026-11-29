@@ -43,7 +43,7 @@ void main(){
 }`
 
 const COMPOSITE = `uniform sampler2D tScene; uniform sampler2D tBloom;
-uniform float uBloom, uVignette, uGrain, uAberration, uSaturation, uExposure, uTime;
+uniform float uBloom, uVignette, uGrain, uAberration, uSaturation, uExposure, uTime, uScan, uLines;
 uniform vec4 uFlash; varying vec2 vUv;
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
@@ -58,13 +58,14 @@ void main(){
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(l), c, uSaturation);
   c *= 1.0 - uVignette * smoothstep(0.18, 0.62, sqrt(r2) * 1.15);
+  c *= 1.0 - uScan * 0.035 * (0.5 + 0.5 * sin(vUv.y * uLines * 3.14159)); // NIGHTHAUL's faint scanlines
   c += (hash(vUv * 1000.0 + fract(uTime) * 91.7) - 0.5) * 0.035 * uGrain;
   gl_FragColor = vec4(max(c, 0.0), 1.0);
   #include <colorspace_fragment>
 }`
 
 export const createPost = (renderer) => {
-  const settings = { bloom: 1, threshold: 0.8, vignette: 0.35, grain: 0.35, aberration: 0.5, saturation: 1.1, exposure: 1, enabled: true }
+  const settings = { bloom: 1, threshold: 0.8, vignette: 0.35, grain: 0.35, aberration: 0.5, saturation: 1.1, exposure: 1, scanlines: 1, enabled: true }
   const flash = { color: new THREE.Color(1, 1, 1), amount: 0 }
   let pulse = 0
   const sceneRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })
@@ -80,7 +81,7 @@ export const createPost = (renderer) => {
   const uUp = { tSrc: tex(null), uTexel: texel(), uGain: { value: 0.85 } }
   const uComp = {
     tScene: tex(sceneRT.texture), tBloom: tex(levels[0].texture), uBloom: { value: 1 }, uVignette: { value: 0 },
-    uGrain: { value: 0 }, uAberration: { value: 0 }, uSaturation: { value: 1 }, uExposure: { value: 1 }, uTime: { value: 0 },
+    uGrain: { value: 0 }, uAberration: { value: 0 }, uScan: { value: 0 }, uLines: { value: 360 }, uSaturation: { value: 1 }, uExposure: { value: 1 }, uTime: { value: 0 },
     uFlash: { value: new THREE.Vector4() },
   }
   const mats = { pre: pass(uPre, PREFILTER), down: pass(uDown, DOWN), up: pass(uUp, UP, true), comp: pass(uComp, COMPOSITE) }
@@ -151,6 +152,8 @@ export const createPost = (renderer) => {
     uComp.uSaturation.value = settings.saturation
     uComp.uExposure.value = settings.exposure * (1 + pulse * 0.25)
     uComp.uTime.value = time
+    uComp.uScan.value = settings.scanlines
+    uComp.uLines.value = sceneRT.height / 2
     uComp.uFlash.value.set(flash.color.r, flash.color.g, flash.color.b, flash.amount)
     run(mats.comp, null)
   }
