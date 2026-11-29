@@ -71,15 +71,17 @@ import { novaDescription, novaLabel, novaNote, type NovaNote } from "./nova"
 import { matchRows, rowsOf, type PreferenceRow } from "./preferences-search"
 import {
   fallbackTab,
-  fontSizeRange,
   preferencesTabs,
   settingRowClasses,
   settingsCardClasses,
   settingsStackClasses,
   versionText,
+  volumeLevelOf,
+  volumeLevels,
   type PreferencesTab,
 } from "./settings"
 import { TerminalSample } from "./SettingsSamples"
+import { SizeStepper } from "./SizeStepper"
 import { useThemeMonoFamily } from "./theme-font"
 import { UninstallApp, type UninstallValue } from "./UninstallApp"
 import { useInstalledFonts } from "./useInstalledFonts"
@@ -1432,24 +1434,11 @@ export const Preferences = ({
                 <div className={settingsStackClasses}>
                   <div className={`preference-row ${settingRowClasses}`}>
                     <SettingText id="font-size-label" icon={ALargeSmall} label="Text size" />
-                    <span className="flex shrink-0 items-center gap-3">
-                      <input
-                        type="range"
-                        min={fontSizeRange.min}
-                        max={fontSizeRange.max}
-                        step={1}
-                        value={value.fontSize}
-                        onChange={(event) =>
-                          onChange({ ...value, fontSize: Number(event.target.value) })
-                        }
-                        aria-labelledby="font-size-label"
-                        aria-valuetext={`${value.fontSize}px`}
-                        className="settings-range w-40 cursor-pointer"
-                      />
-                      <span aria-hidden="true" className="w-10 text-right tabular-nums">
-                        {value.fontSize}px
-                      </span>
-                    </span>
+                    <SizeStepper
+                      labelledBy="font-size-label"
+                      value={value.fontSize}
+                      onChange={(fontSize) => onChange({ ...value, fontSize })}
+                    />
                   </div>
                   <Select
                     className={`preference-row ${settingRowClasses} [&_[data-part=trigger]]:w-52`}
@@ -1649,31 +1638,21 @@ export const Preferences = ({
                           ) : (
                             <span id="sound-volume-label">Volume</span>
                           )}
-                          <span className="flex shrink-0 items-center gap-3">
-                            <input
-                              type="range"
-                              min={0}
-                              max={1}
-                              step={0.05}
-                              value={value.soundVolume}
-                              onChange={(event) =>
-                                onChange({ ...value, soundVolume: Number(event.target.value) })
-                              }
-                              aria-labelledby="sound-volume-label"
-                              aria-valuetext={`${Math.round(value.soundVolume * 100)}%`}
-                              {...(systemSounds
-                                ? { "aria-describedby": "sound-volume-description" }
-                                : {})}
-                              className="settings-range w-32 cursor-pointer"
-                            />
-                            <button
-                              type="button"
-                              className="button min-h-8 shrink-0 px-3 text-control"
-                              onClick={() => hearSound?.(value.soundVolume)}
-                            >
-                              Hear it
-                            </button>
-                          </span>
+                          {/* Picking a level plays the bell at it, so it is heard as it is set. */}
+                          <SegmentGroup
+                            label="Volume"
+                            items={volumeLevels}
+                            value={volumeLevelOf(value.soundVolume).value}
+                            onValueChange={(next) => {
+                              const level = volumeLevels.find((each) => each.value === next)
+                              if (!level) return
+                              onChange({ ...value, soundVolume: level.volume })
+                              hearSound?.(level.volume)
+                            }}
+                            className="flex shrink-0 gap-1"
+                            itemClassName="flex h-7 min-w-14 items-center justify-center px-2.5 text-control"
+                            indicatorClassName="absolute"
+                          />
                         </div>
                       </>
                     )}

@@ -867,7 +867,7 @@ describe("the Notifications page", () => {
 
     expect(panel()?.textContent).toContain("Ring the bell")
     expect(panel()?.textContent).toContain("Theme's bell (Felt)")
-    expect(panel()?.textContent).toContain("Hear it")
+    expect(panel()?.querySelector('[role="radiogroup"][aria-label="Volume"]')).not.toBeNull()
   })
 
   it("names the sound of the theme in effect", async () => {
@@ -1247,12 +1247,12 @@ describe("searching Preferences", () => {
     await eventually(() => expect(results()).toEqual([]))
   })
 
-  it("is focused by / from a slider, as from any control that doesn't type", async () => {
+  it("is focused by / from the text size, as from any control that doesn't type", async () => {
     await show({ tab: "terminal" })
-    const slider = document.querySelector<HTMLInputElement>('input[type="range"]')!
-    slider.focus()
+    const size = document.querySelector<HTMLElement>('[role="spinbutton"]')!
+    size.focus()
     await act(async () => {
-      slider.dispatchEvent(
+      size.dispatchEvent(
         new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true }),
       )
     })

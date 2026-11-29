@@ -81,6 +81,20 @@ const outputTextSize = (): number =>
     ).fontSize,
   )
 
+const textSize = (): Locator => preferencesDialog().getByRole("spinbutton", { name: "Text size" })
+
+/** Steps the terminal text size to `size` with the keyboard, from where it stands. */
+const setTextSize = async (size: number): Promise<void> => {
+  const now = Number(textSize().element().getAttribute("aria-valuenow"))
+  await textSize().click()
+  const key = size > now ? "{ArrowUp}" : "{ArrowDown}"
+  await userEvent.keyboard(key.repeat(Math.abs(size - now)))
+  await expect.element(textSize()).toHaveAttribute("aria-valuenow", String(size))
+}
+
+const volumeLevel = (name: "Quiet" | "Normal" | "Loud" | "Max"): Locator =>
+  preferencesDialog().getByRole("radiogroup", { name: "Volume" }).getByRole("radio", { name })
+
 const modeChoice = (name: "System" | "Light" | "Dark"): Locator =>
   preferencesDialog().getByRole("radiogroup", { name: "Mode" }).getByRole("radio", { name })
 
@@ -787,10 +801,8 @@ describe("Terminal text size preference", () => {
       const initial = outputTextSize()
       await openTerminal()
 
-      const slider = preferencesDialog().getByRole("slider", { name: "Text size" })
-      await slider.fill("24")
-      await expect.element(slider).toHaveValue("24")
-      await expect.element(slider).toHaveAttribute("aria-valuetext", "24px")
+      await setTextSize(24)
+      await expect.element(textSize()).toHaveAttribute("aria-valuetext", "24px")
       await closePreferences()
 
       await expect.poll(outputTextSize).toBeGreaterThan(initial)
@@ -798,9 +810,41 @@ describe("Terminal text size preference", () => {
       await reloadWorkspace()
       await expect.poll(outputTextSize).toBeGreaterThan(initial)
       await openTerminal()
+      await expect.element(textSize()).toHaveAttribute("aria-valuenow", "24")
+    })
+  })
+
+  context("when it is stepped", () => {
+    it("steps a pixel with − and +, and Reset brings back 13px", async () => {
+      await openWorkspace()
+      await openTerminal()
+      const reset = preferencesDialog().getByRole("button", { name: "Reset text size to 13px" })
+      await expect.element(reset).not.toBeInTheDocument()
+
+      await preferencesDialog().getByRole("button", { name: "Larger text" }).click()
+      await expect.element(textSize()).toHaveAttribute("aria-valuenow", "14")
+      await preferencesDialog().getByRole("button", { name: "Smaller text" }).click()
+      await preferencesDialog().getByRole("button", { name: "Smaller text" }).click()
+      await expect.element(textSize()).toHaveAttribute("aria-valuenow", "12")
+      await reset.click()
+      await expect.element(textSize()).toHaveAttribute("aria-valuenow", "13")
+      await expect.element(reset).not.toBeInTheDocument()
+    })
+
+    it("goes to its ends with Home and End, where − or + stands disabled", async () => {
+      await openWorkspace()
+      await openTerminal()
+      await textSize().click()
+      await userEvent.keyboard("{End}")
+      await expect.element(textSize()).toHaveAttribute("aria-valuenow", "32")
       await expect
-        .element(preferencesDialog().getByRole("slider", { name: "Text size" }))
-        .toHaveValue("24")
+        .element(preferencesDialog().getByRole("button", { name: "Larger text" }))
+        .toBeDisabled()
+      await userEvent.keyboard("{Home}")
+      await expect.element(textSize()).toHaveAttribute("aria-valuenow", "10")
+      await expect
+        .element(preferencesDialog().getByRole("button", { name: "Smaller text" }))
+        .toBeDisabled()
     })
   })
 })
@@ -980,12 +1024,10 @@ describe("Appearance preference", () => {
       await expect.element(viewModeChoice("Grid")).toBeChecked()
       await expect.element(viewModeChoice("Canvas")).toBeChecked()
       await expect
-        .element(appearance.getByRole("slider", { name: "Text size" }))
+        .element(appearance.getByRole("spinbutton", { name: "Text size" }))
         .not.toBeInTheDocument()
       await tab("Terminal").click()
-      await expect
-        .element(preferencesDialog().getByRole("slider", { name: "Text size" }))
-        .toHaveValue("13")
+      await expect.element(textSize()).toHaveAttribute("aria-valuenow", "13")
       await expect
         .element(preferencesDialog().getByRole("switch", { name: "Ligatures" }))
         .toBeVisible()
@@ -1051,33 +1093,45 @@ describe("Appearance preference", () => {
     it("is set where the app shows desktop notifications, its sound and volume only while it rings", async () => {
       await openWorkspace("/?desktop=on")
       await openNotifications()
-      const volume = () => preferencesDialog().getByRole("slider", { name: "Volume" })
-      const hear = () => preferencesDialog().getByRole("button", { name: "Hear it" })
+      const volume = () => preferencesDialog().getByRole("radiogroup", { name: "Volume" })
 
       await expect.element(soundSwitch()).toBeChecked()
       await expect.element(sound()).toBeVisible()
-      await expect.element(hear()).toBeVisible()
       await expect.element(volume()).toBeVisible()
       await soundSwitch().click()
       await expect.element(soundSwitch()).not.toBeChecked()
       await expect.element(sound()).not.toBeInTheDocument()
-      await expect.element(hear()).not.toBeInTheDocument()
       await expect.element(volume()).not.toBeInTheDocument()
       await soundSwitch().click()
       await expect.element(volume()).toBeVisible()
     })
 
-    it("keeps the volume it is set to, said as a percentage", async () => {
-      await openWorkspace("/?desktop=on")
-      await openNotifications()
-      const volume = () => preferencesDialog().getByRole("slider", { name: "Volume" })
+    it("keeps the volume level it is set to, and plays the bell at it as it is picked", async () => {
+      const played: number[] = []
+      const play = HTMLMediaElement.prototype.play
+      HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+        played.push(this.volume)
+        return Promise.resolve()
+      }
+      try {
+        await openWorkspace("/?desktop=on")
+        await openNotifications()
 
-      await expect.element(volume()).toHaveAttribute("aria-valuetext", "60%")
-      await volume().fill("0.3")
-      await expect.element(volume()).toHaveAttribute("aria-valuetext", "30%")
-      await closePreferences()
-      await openNotifications()
-      await expect.element(volume()).toHaveValue("0.3")
+        await expect.element(volumeLevel("Normal")).toBeChecked()
+        // The segment's words take the click; its radio input is hidden behind them.
+        await preferencesDialog()
+          .getByRole("radiogroup", { name: "Volume" })
+          .getByText("Quiet")
+          .click()
+        await expect.element(volumeLevel("Quiet")).toBeChecked()
+        await expect.poll(() => played.length).toBeGreaterThan(0)
+        expect(played.at(-1)).toBeLessThan(0.6)
+        await closePreferences()
+        await openNotifications()
+        await expect.element(volumeLevel("Quiet")).toBeChecked()
+      } finally {
+        HTMLMediaElement.prototype.play = play
+      }
     })
 
     it("is left out where the app shows no desktop notifications", async () => {
@@ -1144,7 +1198,8 @@ describe("Terminal's text sample", () => {
       await openWorkspace()
       await openTerminal()
 
-      await preferencesDialog().getByRole("slider", { name: "Text size" }).fill("32")
+      await textSize().click()
+      await userEvent.keyboard("{End}")
       const panels = preferencesDialog()
         .element()
         .querySelector<HTMLElement>(".preferences-panels")!
