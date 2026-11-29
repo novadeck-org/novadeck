@@ -72,6 +72,8 @@ describe("the tour group", () => {
     tour.answered(() => (answered += 1))
     run("Answer the startup screen")
     expect(answered).toBe(1)
+    run("Tour agent: runs out of model time")
+    expect(tour.take()).toEqual({ quiet: false, spent: true })
   })
 
   it("gives each action a hint that says what appears", () => {

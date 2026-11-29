@@ -10,6 +10,7 @@ import {
   permissionCoach,
   questionCoach,
   screenCoach,
+  spentCoach,
   stepsOf,
   teamScreenLine,
   tourSteps,
@@ -211,7 +212,8 @@ const waitedOn = (step: TourStep, signals: TourSignals): LeadState | null => {
 
 // Whether the agent a step waits on stands where its wait counts: there and quiet, not working on
 // a turn, nor holding at a screen of its own or a teammate's, nor with an agent asking the
-// person's permission or a teammate's question waiting on them, nor stopped. A turn that runs
+// person's permission or a teammate's question waiting on them, nor stopped, nor out of model
+// time (a nudge would only fail again). A turn that runs
 // long is no silence.
 const counting = (step: TourStep, signals: TourSignals): boolean => {
   const agent = waitedOn(step, signals)
@@ -221,7 +223,8 @@ const counting = (step: TourStep, signals: TourSignals): boolean => {
     signals.teamScreen === null &&
     signals.teamLeft === null &&
     signals.permission === null &&
-    signals.askingRow === null
+    signals.askingRow === null &&
+    signals.spent === null
   )
 }
 
@@ -496,6 +499,8 @@ export const coachNow = (
   if (lead.kind === "screen") return screenCoach(lead.screen)
   if (lead.kind === "ended") return endedCoach
   if (lead.kind === "left") return leftCoach(undefined)
+  // The model service ran out: nothing of the story can happen now.
+  if (signals.spent) return spentCoach(signals.spent.terminalId)
   // A teammate's own screen, as its harness's own question (folder trust, sign-in): the person
   // answers it in that terminal, which the tour points at.
   const held = signals.teamScreen

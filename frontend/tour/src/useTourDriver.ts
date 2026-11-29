@@ -290,8 +290,10 @@ export const useTourDriver = ({ backend, workspace, commands }: TourHost): TourD
       setRun(outcome.run)
       if (!outcome.run) dropRetry()
       // Its story done: the project is the person's to keep, so it is kept at once, whatever
-      // they do with the closing card; a refusal shows on the card.
-      if (outcome.end === "done") keep()
+      // they do with the closing card; a refusal shows on the card. Ended by the person too (as
+      // the tour asks once its model ran out): the tour's rules hold only while it runs, and its
+      // folder is then a project of theirs, where their own agents carry on.
+      if (outcome.end === "done" || outcome.end === "ended") keep()
       // Its closing card, in the project it ran in.
       if (outcome.end === "done") {
         const project = workspace

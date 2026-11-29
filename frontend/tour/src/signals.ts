@@ -132,6 +132,10 @@ export type TourSignals = {
   // something, as its harness's own permission dialog, or a message held for them: an unsettled
   // Inbox entry of type Unblock, whichever harness raised it. Null while none does.
   readonly permission: { readonly terminalId: string } | null
+  // An agent of the story (the lead first, then a teammate) whose last turn failed as the tour's
+  // model service ran out: its ticket's calls used, Novadeck's key out of credit, the free model
+  // off. The team can't go on; null while none has.
+  readonly spent: { readonly terminalId: string } | null
   // The items agents showed, by role: the id of the lead's page, the maker's model and the
   // writer's changes, each null until it is on that agent's bar (the writer's once its work has
   // changed a file, as it is cast).
@@ -173,6 +177,7 @@ export const noTeam: Pick<
   | "teamScreen"
   | "teamLeft"
   | "permission"
+  | "spent"
   | "shown"
   | "open"
   | "mates"
@@ -198,6 +203,7 @@ export const noTeam: Pick<
   teamScreen: null,
   teamLeft: null,
   permission: null,
+  spent: null,
   shown: { page: null, model: null, changes: null },
   open: {},
   mates: {},
@@ -222,6 +228,23 @@ export const leadState = (terminal: TerminalMetadata | undefined): LeadState => 
   const { startup, working, lastTurn } = terminal.agent
   if (startup) return { kind: "screen", screen: startup }
   return { kind: "agent", working, named, answered: lastTurn !== undefined }
+}
+
+// A failed turn's error as the tour's model service words running out, through Nova's proxy or
+// its provider: the ticket's calls used ("Your free Nova ticket has run out for this call", a
+// 402), the free model off ("Nova's free model is off right now", as a key out of credit is
+// told), a key's own cap ("Key limit exceeded"), or a quota or credit message. Not a rate limit
+// alone, which passes.
+const spentError =
+  /run out|limit exceeded|free model is off|insufficient.?(?:quota|credits?|balance)|out of (?:credits?|budget)|\bquota\b|\b402\b/i
+
+// The first of the terminals whose agent's last turn failed as the model service ran out.
+const spentOf = (terminals: readonly TerminalMetadata[]): TourSignals["spent"] => {
+  const spent = terminals.find(({ agent }) => {
+    const turn = agent?.lastTurn
+    return turn?.outcome === "failed" && spentError.test(turn.error ?? "")
+  })
+  return spent ? { terminalId: spent.id } : null
 }
 
 // Every message of the agents' threads, each once (a message shows in both ends' threads).
@@ -532,6 +555,7 @@ export const tourSignals = (
         teamScreen: heldOf(teammates),
         teamLeft: leftOf(teammates),
         permission: permissionOf(sources.inbox, new Set([lead, ...mates])),
+        spent: spentOf([terminal, ...teammates]),
         shown,
         open: Object.fromEntries(
           Object.entries(roles).map(([role, id]) => [role, openTab(project, id, shown)]),

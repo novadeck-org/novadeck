@@ -58,6 +58,9 @@ export type TourAgentPlan = {
   readonly shell?: boolean | undefined
   // This computer has neither Node nor Python: the lead runs no server and shows no page.
   readonly noPage?: boolean | undefined
+  // The lead's turn fails once it has bound, as Nova's model service refuses one whose ticket's
+  // calls are used: the tour can't go on.
+  readonly spent?: boolean | undefined
 }
 
 // Asks the person's leave for `from` to run a command in a new terminal, as the app's approval
@@ -156,6 +159,8 @@ export type DemoTour = Tour & {
   readonly goMateAsks: (asks?: boolean) => void
   // The next run's lead's program ends once it has bound, its shell back.
   readonly goShell: (shell?: boolean) => void
+  // The next run's lead's turn fails once it has bound, its ticket's calls used.
+  readonly goSpent: (spent?: boolean) => void
   // The running lead's program ends, its shell back at the prompt: "What? It didn't even start.".
   readonly exitToShell: () => void
   readonly shelled: (listener: () => void) => () => void
@@ -290,6 +295,9 @@ export const demoTour = (
     },
     goShell: (shell = true) => {
       plan = { ...plan, shell }
+    },
+    goSpent: (spent = true) => {
+      plan = { ...plan, spent }
     },
     exitToShell: () => events.forEach((each) => each("shell")),
     shelled: (listener) => hear((event) => event === "shell" && listener()),

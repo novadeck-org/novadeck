@@ -232,6 +232,19 @@ describe("The tour's driver", () => {
     })
   })
 
+  context("once the tour's model service ran out", () => {
+    it("says so, pointing at the agent it ran out under, and ends when the person ends it", async () => {
+      await startTour(`${offered}&tourAgent=spent&tourPatienceMs=60000`)
+      await coachSays("Out of model time. The game's still yours.")
+      await coachSays("End the tour and the game stays as a project of yours")
+      expect(document.querySelectorAll("[data-tour-click]")).toHaveLength(1)
+      await page.getByRole("button", { name: "End tour" }).click()
+      await expect.element(coach()).not.toBeInTheDocument()
+      // Its terminal stays, its error there to read.
+      expect(terminalTabNames()).toHaveLength(1)
+    })
+  })
+
   it("nudges an agent gone quiet, which then goes on", async () => {
     await startTour(`${offered}&tourAgent=quiet&tourPatienceMs=600`)
     await coachSays("That's your agent. It does the work. I talk.")

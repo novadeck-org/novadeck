@@ -204,6 +204,41 @@ describe("The tour's story signals", () => {
     })
   })
 
+  it("see the model service run out under the lead first, then a teammate, not on other failures", () => {
+    const failing = (errors: Readonly<Record<string, string>>): Workspace => {
+      const workspace = teamWorkspace()
+      const roster = workspace.projects[0]!.history[0]!.state.roster
+      Object.assign(roster, {
+        terminals: roster.terminals.map((each) =>
+          errors[each.id] === undefined
+            ? each
+            : {
+                ...each,
+                state: "running",
+                agent: {
+                  working: false,
+                  lastTurn: { outcome: "failed", error: errors[each.id], at: 1 },
+                },
+              },
+        ),
+      })
+      return workspace
+    }
+    const ticket = '402 {"error":{"message":"Your free Nova ticket has run out for this call."}}'
+    expect(tourSignals(failing({ "02": ticket }), "01").spent).toEqual({ terminalId: "02" })
+    expect(
+      tourSignals(failing({ "01": "503 Nova's free model is off right now.", "02": ticket }), "01")
+        .spent,
+    ).toEqual({ terminalId: "01" })
+    expect(
+      tourSignals(failing({ "03": "403 Key limit exceeded (total limit)" }), "01").spent,
+    ).toEqual({ terminalId: "03" })
+    // A rate limit passes, and so does any other failure.
+    expect(tourSignals(failing({ "02": "429 Rate limit reached" }), "01").spent).toBeNull()
+    expect(tourSignals(failing({ "02": "socket hang up" }), "01").spent).toBeNull()
+    expect(tourSignals(teamWorkspace(), "01").spent).toBeNull()
+  })
+
   it("see a teammate's question waiting as options, not one from outside the team", () => {
     const asking = { items: [askRow("02")] } as unknown as InboxState
     const elsewhere = { items: [askRow("04")] } as unknown as InboxState

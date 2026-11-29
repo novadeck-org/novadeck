@@ -57,6 +57,10 @@ export const leftToShell = (key: TerminalKey): BackendAction[] => [
   },
 ]
 
+// What pi says of a call Nova's model service refused as the ticket's calls are used.
+export const spentError =
+  '402 {"error":{"message":"Your free Nova ticket has run out for this call.","type":"insufficient_quota"}}'
+
 // The lead's process ended, as one that exits reports.
 export const exited = (key: TerminalKey): BackendAction => ({
   type: "terminal/status",
@@ -226,5 +230,13 @@ export const playTourAgent = ({ key, harness, tour, turns, dispatch, terminal, s
   }
   stops.add(tour.shelled(leave))
   if (plan.shell) later(tourPhaseMs.bind * 2, leave)
+  // Its turn fails as Nova's model service refuses it, its ticket's calls used, as
+  // `&tourAgent=spent` asks: it is still there, but nothing more is played.
+  const spend = () => {
+    if (over) return
+    stop()
+    verbs.finish(key, terminal(), "failed", { error: spentError, after: 1 })
+  }
+  if (plan.spent) later(tourPhaseMs.bind * 2, spend)
   return stop
 }

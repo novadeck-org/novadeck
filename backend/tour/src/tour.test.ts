@@ -799,6 +799,23 @@ describe("the person keeping the project", () => {
     expect(() => tour.brief("lead")).toThrow(/hasn't been readied/)
   })
 
+  it("readies the next run only once the last is kept, in a folder of its own", async ({
+    resources,
+  }) => {
+    const cwds: Record<string, string> = {}
+    const { tour, brief, home } = await readied(resources, { cwds })
+    cwds.next = tourFolder(home, 2)
+    brief()
+    // The person ends the tour and takes it again at once: the run being kept isn't emptied
+    // under it, and the new run is the one readied.
+    const kept = tour.keep()
+    const next = await tour.prepare()
+    await kept
+    expect(next.directory).toBe(tourFolder(home, 2))
+    expect(await readFile(join(tourFolder(home), "AGENTS.md"), "utf8")).toBe(projectNote)
+    expect(() => tour.brief("next")).not.toThrow()
+  })
+
   it("is harmless when asked again, and rings nothing the second time", async ({ resources }) => {
     const { tour, brief, notices, home } = await readied(resources)
     brief()

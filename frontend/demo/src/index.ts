@@ -895,7 +895,8 @@ export const createDemoBackend = (terminals?: DemoTerminalSetup): Backend => {
   // game, opens its builders and plays the story on: `&tourStory=off` stops it after it names itself,
   // `&tourTeam=quiet` has it open its team only once nudged again, `&tourMate=quiet`
   // keeps the first builder, Rules, idle until nudged, `&tourMate=asks` has World ask a question of its own,
-  // `&tourAgent=shell` has the lead's program end, its shell back, `&tourPage=none` is a computer with neither Node nor
+  // `&tourAgent=shell` has the lead's program end, its shell back, `&tourAgent=spent` has its
+  // turn fail as Nova's ticket runs out, `&tourPage=none` is a computer with neither Node nor
   // Python (no server, no page), and `&tourKeep=fails` makes the first Keep building fail.
   if (isDemoTour(backend.tour)) {
     const screen = params.get("tourScreen")
@@ -913,6 +914,7 @@ export const createDemoBackend = (terminals?: DemoTerminalSetup): Backend => {
     if (params.get("tourMate") === "quiet") backend.tour.goQuietMate()
     if (params.get("tourMate") === "asks") backend.tour.goMateAsks()
     if (params.get("tourAgent") === "shell") backend.tour.goShell()
+    if (params.get("tourAgent") === "spent") backend.tour.goSpent()
     if (params.get("tourPage") === "none") backend.tour.goNoPage()
     if (params.get("tourKeep") === "fails") backend.tour.failKeep()
     if (params.get("tourStart") === "fails") backend.tour.failNext()
