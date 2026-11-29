@@ -49,9 +49,10 @@ export const lookLoadMs = 6_000
 export const lookSettleMs = 800
 /**
  * How long a settled page may take to draw its next frame: one whose script is still busy (a
- * game building its first frame on a software GPU, say) draws once that script yields.
+ * game building its first frame on a busy machine's software GPU, say) draws once that script
+ * yields; an idle page draws at once, so only a busy one waits this long.
  */
-export const lookFrameMs = 2_000
+export const lookFrameMs = 6_000
 /** How long the picture itself may take; the whole look is over within a second or two of the sum. */
 export const lookPictureMs = 1_500
 
