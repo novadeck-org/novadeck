@@ -128,6 +128,16 @@ export const filesGroups = (files: DemoFiles | undefined): readonly DemoActionGr
               run: () => files.nest({ checkout: "feat/payments-retry" }),
             },
             {
+              label: "A nested repository with a detached HEAD",
+              hint: 'Open Files with src/ shown: src/api\'s branch icon is amber, and hovering it unfolds its commit, 4c1d9e2 (its tooltip says "Detached at 4c1d9e2")',
+              run: () => files.nest({ checkout: null }),
+            },
+            {
+              label: "A nested repository from an older runner",
+              hint: "Open Files with src/ shown: src/api wears the git folder icon and a grey branch icon that unfolds nothing, as a runner before revision 29 names no branch",
+              run: () => files.nest({ checkout: false }),
+            },
+            {
               label: "Checkout is up to date",
               hint: "Open Files: the row over the tree goes within a few seconds (the panel asks again every 20 s while shown, or when it is shown again)",
               run: () => {

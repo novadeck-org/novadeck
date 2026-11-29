@@ -1752,6 +1752,39 @@ describe("The Files panel", () => {
       panel.view.unmount()
     })
 
+    it("names a detached checkout by its commit, off main, and no branch from a runner that doesn't say", async () => {
+      const held = stand([
+        repo({ checkout: null, head: "a1b2c3d4e5f6" }),
+        repo({ path: "packages/web", name: "web" }),
+      ])
+      const panel = await mountWith(held.feed)
+      await panel.click("packages")
+      const mark = (name: string) => panel.row(name).querySelector<HTMLElement>(".files-repo-mark")!
+      expect(mark("api").querySelector(".files-repo-branch")?.textContent).toBe("a1b2c3d")
+      expect(mark("api").dataset["off"]).toBe("true")
+      expect(panel.row("api").querySelector(".files-row-select")?.getAttribute("aria-label")).toBe(
+        "api, detached at a1b2c3d",
+      )
+      // An older runner: the icon alone, and not off main.
+      expect(mark("web").querySelector(".files-repo-branch")).toBeNull()
+      expect(mark("web").dataset["off"]).toBe("false")
+      await nextFrame()
+      panel.view.unmount()
+    })
+
+    it("leaves focus with the row's item when a pointer presses its mark, so the keys go on in the tree", async () => {
+      const held = stand([repo({ behind })])
+      const panel = await mountWith(held.feed)
+      await panel.click("packages")
+      const mark = panel.row("api").querySelector<HTMLElement>("[data-sync-mark]")!
+      const pressed = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 })
+      act(() => mark.dispatchEvent(pressed))
+      expect(pressed.defaultPrevented).toBe(true)
+      expect(document.activeElement).toBe(panel.row("api").querySelector(".files-row-select"))
+      await nextFrame()
+      panel.view.unmount()
+    })
+
     it("puts the dot on a closed folder that hides a repository asking a look, and not on an open one", async () => {
       const held = stand([repo({ behind })])
       const panel = await mountWith(held.feed)
@@ -1849,6 +1882,9 @@ describe("The Files panel", () => {
       const panel = await mountWith(held.feed)
       // The outer repository asks nothing; it hides the nested one, which does.
       expect(dotted(panel, "packages")).toBe(true)
+      expect(panel.row("packages").querySelector(".files-icon .files-sync-dot")).not.toBeNull()
+      // Its own mark has no dot and opens nothing: it has nothing to show.
+      expect(panel.row("packages").querySelector(".files-repo-mark .files-sync-dot")).toBeNull()
       expect(panel.row("packages").querySelector("[data-sync-mark]")).toBeNull()
       await nextFrame()
       panel.view.unmount()

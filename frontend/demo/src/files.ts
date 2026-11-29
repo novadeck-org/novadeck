@@ -476,13 +476,14 @@ export type DemoFiles = ProjectFiles & {
   // Has the storefront's main have `count` commits origin lacks (0: none).
   readonly ahead: (count: number) => void
   // Has a repository nested at `src/api`, with news (`behind`, `landed`) or none, its checkout on
-  // `checkout` (main when left out; null: its HEAD detached), or no repository there (undefined).
+  // `checkout` (main when left out; null: its HEAD detached; false: the runner, an older one, says
+  // nothing of it), or no repository there (undefined).
   readonly nest: (
     news:
       | {
           readonly behind?: boolean
           readonly landed?: boolean
-          readonly checkout?: string | null
+          readonly checkout?: string | null | false
         }
       | undefined,
   ) => void
@@ -562,7 +563,11 @@ export const createDemoFiles = (
   let landed = false
   let aheadBy = 0
   let nested:
-    | { readonly behind?: boolean; readonly landed?: boolean; readonly checkout?: string | null }
+    | {
+        readonly behind?: boolean
+        readonly landed?: boolean
+        readonly checkout?: string | null | false
+      }
     | undefined
   let nestedLanded = false
   const move = (): void => {
@@ -645,8 +650,10 @@ export const createDemoFiles = (
         ahead: 0,
         landing: nestedLanded ? landingOf("demo-api", ["src/api/index.ts"]) : null,
         moved: 0,
-        head: "demo-api",
-        checkout: nested.checkout === undefined ? "main" : nested.checkout,
+        head: "4c1d9e2f0a7b",
+        ...(nested.checkout !== false && {
+          checkout: nested.checkout === undefined ? "main" : nested.checkout,
+        }),
       })
     return { repos }
   }

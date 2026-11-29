@@ -268,8 +268,8 @@ const FilesPanelView = ({
     () => new Map(repos.flatMap((repo) => (repo.path === "" ? [] : [[repo.path, repo] as const]))),
     [repos],
   )
-  // A folder row's dot: its repository's, or, closed, that of one it hides (`hidden`: its icon
-  // then folds the row as any folder's does, as the card it would open isn't what the dot is about).
+  // A folder row's dot: its repository's, on its repository's mark, or, closed, that of one it
+  // hides (`hidden`: on its icon, as the card its mark would open isn't what the dot is about).
   const dotOf = (
     line: FilesRow,
   ): { dot: boolean; hidden: boolean; ring: boolean; onRang?: () => void } => {

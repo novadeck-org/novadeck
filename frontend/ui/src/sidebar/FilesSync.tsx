@@ -104,6 +104,15 @@ export const RepoMark = ({
         data-open={open}
         tabIndex={-1}
         aria-hidden="true"
+        // A pointer's press leaves focus with the row, the tree's item, as a press on the row does,
+        // so the keys go on moving through the tree.
+        onMouseDown={(event) => {
+          event.preventDefault()
+          event.currentTarget
+            .closest(".files-row")
+            ?.querySelector<HTMLElement>(".files-row-select")
+            ?.focus({ preventScroll: true })
+        }}
         onClick={(event) => {
           // A double click's second click is no second press: the card stays open.
           if (event.detail > 1) return
