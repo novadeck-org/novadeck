@@ -130,6 +130,7 @@ export const createJuice = (stage) => {
       `text-shadow:0 2px 0 rgba(0,0,0,.55),0 0 14px ${css(o.color ?? 0xffffff)}88;white-space:nowrap;will-change:transform,opacity;letter-spacing:.02em`
     layer.append(el)
     const f = { el, pos: readPos(position, new THREE.Vector3()).clone(), t: 0, dur: Math.max(0.2, num(o.duration, 0.9)), rise: num(o.rise, 1.4), drift: (Math.random() - 0.5) * 30 }
+    stepFloat(f, 0) // placed now, not at the page's corner until the next frame
     floats.push(f)
     while (floats.length > 48) { const old = floats.shift(); old.el.remove(); pool.push(old.el) }
   }
