@@ -12,6 +12,8 @@ export type SegmentOption = {
 
 export type SegmentGroupProps = {
   readonly label: string
+  // The id of what describes the group, read with its name.
+  readonly describedBy?: string
   readonly tooltips?: boolean
   readonly items: readonly SegmentOption[]
   readonly value: string
@@ -27,6 +29,7 @@ export type SegmentGroupProps = {
 
 export const SegmentGroup = ({
   label,
+  describedBy,
   tooltips = false,
   items,
   value,
@@ -44,6 +47,7 @@ export const SegmentGroup = ({
       ids={{ item: itemId }}
       orientation="horizontal"
       aria-label={label}
+      aria-describedby={describedBy}
       className={cn("segmented relative", className)}
       value={value}
       disabled={disabled}

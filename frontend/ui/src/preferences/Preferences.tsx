@@ -138,10 +138,12 @@ const pageLabel = (id: string): string | undefined =>
 type Found = PreferenceRow<{ readonly page: string; readonly row: HTMLElement }>
 // What takes focus in a row search jumps to: its control, its switch first, as a card that shows
 // a choice beside its switch (Stop idle agents' wait) turns on and off by the switch; in a set of
-// options, the chosen one, where the arrow keys move on from it.
+// options, the chosen one, where the arrow keys move on from it; a number, its spin button, not
+// the buttons around it.
 const rowControls = '[role="switch"], [role="combobox"], [role="radio"], input, button'
 const rowControl = (row: HTMLElement): HTMLElement | null =>
   row.querySelector<HTMLElement>('[role="switch"]') ??
+  row.querySelector<HTMLElement>('[role="spinbutton"]') ??
   row.querySelector<HTMLElement>(
     'input[type="radio"]:checked, [role="radio"][aria-checked="true"]',
   ) ??
@@ -1638,21 +1640,42 @@ export const Preferences = ({
                           ) : (
                             <span id="sound-volume-label">Volume</span>
                           )}
-                          {/* Picking a level plays the bell at it, so it is heard as it is set. */}
-                          <SegmentGroup
-                            label="Volume"
-                            items={volumeLevels}
-                            value={volumeLevelOf(value.soundVolume).value}
-                            onValueChange={(next) => {
-                              const level = volumeLevels.find((each) => each.value === next)
-                              if (!level) return
-                              onChange({ ...value, soundVolume: level.volume })
+                          {/* Picking a level plays the bell at it, so it is heard as it is set;
+                              the level already chosen plays again, and takes its own volume
+                              where one saved before the levels stood near it. */}
+                          <span
+                            className="flex shrink-0"
+                            onClick={(event) => {
+                              // The segment's own click, read before it passes to its radio,
+                              // which checks itself first and comes here as a second click.
+                              if (!(event.target instanceof Element)) return
+                              if (event.target instanceof HTMLInputElement) return
+                              // The chosen segment holds the checked radio; its own data-state
+                              // is its tooltip's.
+                              const segment = event.target.closest(".segment")
+                              if (!segment?.querySelector("input:checked")) return
+                              const level = volumeLevelOf(value.soundVolume)
+                              if (level.volume !== value.soundVolume)
+                                onChange({ ...value, soundVolume: level.volume })
                               hearSound?.(level.volume)
                             }}
-                            className="flex shrink-0 gap-1"
-                            itemClassName="flex h-7 min-w-14 items-center justify-center px-2.5 text-control"
-                            indicatorClassName="absolute"
-                          />
+                          >
+                            <SegmentGroup
+                              label="Volume"
+                              {...(systemSounds ? { describedBy: "sound-volume-description" } : {})}
+                              items={volumeLevels}
+                              value={volumeLevelOf(value.soundVolume).value}
+                              onValueChange={(next) => {
+                                const level = volumeLevels.find((each) => each.value === next)
+                                if (!level) return
+                                onChange({ ...value, soundVolume: level.volume })
+                                hearSound?.(level.volume)
+                              }}
+                              className="flex shrink-0 gap-1"
+                              itemClassName="flex h-7 min-w-14 items-center justify-center px-2.5 text-control"
+                              indicatorClassName="absolute"
+                            />
+                          </span>
                         </div>
                       </>
                     )}

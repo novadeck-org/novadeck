@@ -1189,6 +1189,26 @@ describe("searching Preferences", () => {
     expect(document.activeElement?.getAttribute("aria-labelledby")).toBe("idle-agents-label")
   })
 
+  it("focuses the text size itself, not the buttons around it", async () => {
+    const props = (tab: ComponentProps<typeof Preferences>["tab"]) => ({
+      open: true,
+      tab,
+      value: { ...readPreferences(), fontSize: 16 },
+      onChange: () => {},
+      onClose: () => {},
+      onTabChange: (next: ComponentProps<typeof Preferences>["tab"]) =>
+        page.rerender(createElement(Preferences, props(next))),
+    })
+    const page = render(createElement(Preferences, props("appearance")))
+    mounted.push(page)
+    await nextFrame()
+    await type("text size")
+    await act(async () => (document.querySelector(".preferences-result") as HTMLElement).click())
+    await nextFrame()
+
+    expect(document.activeElement?.getAttribute("role")).toBe("spinbutton")
+  })
+
   it("focuses the chosen option of a set it opens, not the first", async () => {
     const props = (tab: ComponentProps<typeof Preferences>["tab"]) => ({
       open: true,
@@ -1355,5 +1375,69 @@ describe("an Experimental feature, while Experimental is on", () => {
     })
 
     expect(document.querySelector('[aria-labelledby$="shipping-gate-label"]')).toBeNull()
+  })
+})
+
+describe("the terminal text size's stepper", () => {
+  const sizeOf = (value: ReturnType<typeof readPreferences>[]) => value.map((each) => each.fontSize)
+  const spin = (): HTMLElement => document.querySelector<HTMLElement>('[role="spinbutton"]')!
+  const named = (name: string): HTMLButtonElement =>
+    document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!
+
+  it("steps once for a click with no pointer behind it, as a screen reader's", async () => {
+    const saved: ReturnType<typeof readPreferences>[] = []
+    await show({ tab: "terminal", onChange: (next) => saved.push(next) })
+    await act(async () => {
+      named("Larger text").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }))
+    })
+    expect(sizeOf(saved)).toEqual([14])
+  })
+
+  it("hands focus to the size as Reset brings back 13px and goes", async () => {
+    const saved: ReturnType<typeof readPreferences>[] = []
+    const props = (fontSize: number) => ({
+      open: true,
+      tab: "terminal" as const,
+      value: { ...readPreferences(), fontSize },
+      onTabChange: () => {},
+      onClose: () => {},
+      onChange: (next: ReturnType<typeof readPreferences>) => {
+        saved.push(next)
+        page.rerender(createElement(Preferences, props(next.fontSize)))
+      },
+    })
+    const page = render(createElement(Preferences, props(18)))
+    mounted.push(page)
+    await nextFrame()
+    const reset = named("Reset text size to 13px")
+    reset.focus()
+    await act(async () => reset.click())
+
+    expect(sizeOf(saved)).toEqual([13])
+    expect(document.activeElement).toBe(spin())
+  })
+})
+
+describe("the bell's volume levels", () => {
+  const level = (name: string): HTMLElement =>
+    [...document.querySelectorAll<HTMLElement>(".segment")].find(
+      (each) => each.textContent === name,
+    )!
+
+  it("plays the chosen level again, taking its volume where one saved before stood near it", async () => {
+    const saved: number[] = []
+    const heard: number[] = []
+    await show({
+      tab: "notifications",
+      notices: true,
+      value: { ...readPreferences(), sound: true, soundVolume: 0.45 },
+      onChange: (next) => saved.push(next.soundVolume),
+      hearSound: (volume) => heard.push(volume),
+    })
+    expect(level("Normal").querySelector<HTMLInputElement>("input")?.checked).toBe(true)
+    await act(async () => level("Normal").click())
+
+    expect(saved).toEqual([0.6])
+    expect(heard).toEqual([0.6])
   })
 })

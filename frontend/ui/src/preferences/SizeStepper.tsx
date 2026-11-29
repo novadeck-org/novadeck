@@ -22,9 +22,13 @@ export const SizeStepper = ({
 }): React.JSX.Element => {
   // The size a held button steps from, as renders between its steps would read an old one.
   const latest = useRef(value)
+  // The latest render's onChange, so a held button saves into what the page holds now.
+  const changed = useRef(onChange)
   useEffect(() => {
     latest.current = value
-  }, [value])
+    changed.current = onChange
+  }, [value, onChange])
+  const size = useRef<HTMLSpanElement>(null)
   const held = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const release = (): void => {
     clearTimeout(held.current)
@@ -41,7 +45,7 @@ export const SizeStepper = ({
     // At an end, a held button stops: once disabled, it may hear no pointer up.
     if (next === latest.current) return release()
     latest.current = next
-    onChange(next)
+    changed.current(next)
   }
   const hold = (steps: number): void => {
     release()
@@ -50,16 +54,16 @@ export const SizeStepper = ({
       held.current = setInterval(() => step(steps), holdEvery)
     }, holdDelay)
   }
-  const keys: Readonly<Record<string, number>> = {
+  const keys = (): Readonly<Record<string, number>> => ({
     ArrowUp: 1,
     ArrowRight: 1,
     ArrowDown: -1,
     ArrowLeft: -1,
     PageUp: 4,
     PageDown: -4,
-    Home: fontSizeRange.min - value,
-    End: fontSizeRange.max - value,
-  }
+    Home: fontSizeRange.min - latest.current,
+    End: fontSizeRange.max - latest.current,
+  })
   const button = (steps: 1 | -1): React.JSX.Element => {
     const Icon = steps > 0 ? Plus : Minus
     const end = steps > 0 ? fontSizeRange.max : fontSizeRange.min
@@ -76,6 +80,10 @@ export const SizeStepper = ({
           event.preventDefault()
           hold(steps)
         }}
+        // A click with no pointer behind it, as a screen reader's or voice control's, steps once.
+        onClick={(event) => {
+          if (event.detail === 0) step(steps)
+        }}
         onPointerUp={release}
         onPointerLeave={release}
         onPointerCancel={release}
@@ -91,7 +99,11 @@ export const SizeStepper = ({
           type="button"
           className="button link addon-action !mt-0 text-control"
           aria-label={`Reset text size to ${fontSizeRange.fallback}px`}
-          onClick={() => onChange(fontSizeRange.fallback)}
+          onClick={() => {
+            onChange(fontSizeRange.fallback)
+            // Reset goes once the size is back: its focus moves to the size.
+            size.current?.focus()
+          }}
         >
           Reset
         </button>
@@ -99,6 +111,7 @@ export const SizeStepper = ({
       <span className="field settings-stepper flex h-8 items-stretch overflow-hidden p-0">
         {button(-1)}
         <span
+          ref={size}
           role="spinbutton"
           tabIndex={0}
           aria-labelledby={labelledBy}
@@ -108,7 +121,7 @@ export const SizeStepper = ({
           aria-valuetext={`${value}px`}
           className="settings-stepper-value flex min-w-14 items-center justify-center text-control tabular-nums"
           onKeyDown={(event) => {
-            const steps = keys[event.key]
+            const steps = keys()[event.key]
             if (steps === undefined) return
             event.preventDefault()
             step(steps)
