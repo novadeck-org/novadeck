@@ -218,6 +218,19 @@ describe("bringing the team's work home", () => {
     return { folder, models, game }
   }
 
+  it("waits for a teammate still writing, so its file comes home whole", async ({ resources }) => {
+    const { folder, game } = await team(resources)
+    const file = join(game, "src", "main.js")
+    await writeFile(file, "half {\n")
+    // It finishes its edit a moment after keeping began.
+    const finishing = new Promise<void>((resolve) =>
+      setTimeout(() => void writeFile(file, "whole {}\n").then(resolve), 300),
+    )
+    await bringHomeWith(runGit, folder, { quietMs: 600, mostMs: 5_000 })
+    await finishing
+    expect(await readFile(join(folder, "src", "main.js"), "utf8")).toBe("whole {}\n")
+  })
+
   it("commits on main what the dev server serves, the newest copy of each file", async ({
     resources,
   }) => {

@@ -559,6 +559,8 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
   const tour = new Tour({
     git,
     findProgram,
+    // A teammate still writing as the story ended: keeping waits for its files to go quiet.
+    settle: { quietMs: 8_000, mostMs: 60_000 },
     // Each run's lead, beside the database, so a lead resumed in a runner started again still
     // opens its teammates.
     ...(options.database !== undefined &&

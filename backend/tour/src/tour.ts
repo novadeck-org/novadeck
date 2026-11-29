@@ -45,6 +45,7 @@ import {
   releaseSandbox,
   requireGit,
   type Git,
+  type Settle,
 } from "./repo.js"
 import { seedFiles, type TourAssets } from "./seed.js"
 import { findServing, freePort, versionOf, type FindProgram } from "./serving.js"
@@ -69,6 +70,11 @@ export type OpenPolicy = {
 export type TourHost = {
   /** Git, run as the runner runs it for a checkout (its environment, deadline and cap). */
   readonly git: Git
+  /**
+   * How long the team's files must be left alone before keeping brings them home, and how long
+   * it waits for that at most (`bringHome`); at once where omitted.
+   */
+  readonly settle?: Settle
   /** The program of that name on the PATH of `env`, by its absolute path, as terminals find it. */
   readonly findProgram: FindProgram
   readonly home?: string
@@ -286,7 +292,7 @@ export class Tour {
       if (!hasMarker(folder)) continue
       // While the tour's files are still kept out of git, so the commit takes none of them.
       // eslint-disable-next-line no-await-in-loop -- One folder at a time, as one is ever open.
-      await bringHome(this.host.git, folder)
+      await bringHome(this.host.git, folder, this.host.settle)
       // eslint-disable-next-line no-await-in-loop -- As above.
       await releaseSandbox(this.host.git, folder, projectNote)
       // eslint-disable-next-line no-await-in-loop -- As above.

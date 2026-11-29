@@ -136,6 +136,23 @@ const changedAt = async (path: string): Promise<number | undefined> => {
   return found?.isFile() ? found.mtimeMs : undefined
 }
 
+/** How long the team's copies must have been left alone before they come home, and how long
+    bringing them home waits for that at most. */
+export type Settle = { readonly quietMs: number; readonly mostMs: number }
+
+/** Waits until none of `paths` changed in the last `quietMs`, or `mostMs` has gone by. */
+const settled = async (paths: readonly string[], { quietMs, mostMs }: Settle): Promise<void> => {
+  const until = Date.now() + mostMs
+  for (;;) {
+    // eslint-disable-next-line no-await-in-loop -- Each look waits for the one before.
+    const latest = Math.max(0, ...(await Promise.all(paths.map(changedAt))).map((at) => at ?? 0))
+    const quiet = Date.now() - latest
+    if (quiet >= quietMs || Date.now() >= until) return
+    // eslint-disable-next-line no-await-in-loop -- As above.
+    await new Promise((resolve) => setTimeout(resolve, Math.min(1_000, quietMs - quiet)))
+  }
+}
+
 /**
  * Brings the tour's work home, for the person who keeps the project: the folder ends up holding
  * what the dev server (the seed's `dev.mjs`) last served, committed on `main` as "The team's
@@ -147,7 +164,11 @@ const changedAt = async (path: string): Promise<number | undefined> => {
  * agent runs git for any of it. Where the folder is no repo, nothing happens; where a step of
  * git fails, a `CONFLICT` says so.
  */
-export const bringHome = async (git: Git, folder: string): Promise<void> => {
+export const bringHome = async (
+  git: Git,
+  folder: string,
+  settle: Settle = { quietMs: 0, mostMs: 0 },
+): Promise<void> => {
   if (!existsSync(join(folder, ".git"))) return
   const step = async (args: readonly string[], at = folder): Promise<void> => {
     const run = await git(at, args, small)
@@ -169,6 +190,14 @@ export const bringHome = async (git: Git, folder: string): Promise<void> => {
     }),
   )
   const files = new Set(changes.flatMap(({ theirs }) => [...theirs]))
+  // A teammate may still be writing (the story ended on its cap while one was at work): its file
+  // half done would come home broken, so the copies are let go quiet a moment first.
+  await settled(
+    [...files].flatMap((name) =>
+      changes.filter(({ theirs }) => theirs.has(name)).map(({ worktree }) => join(worktree, name)),
+    ),
+    settle,
+  )
   await Promise.all(
     [...files].map(async (name) => {
       const own = join(folder, name)
