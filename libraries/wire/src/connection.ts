@@ -2,7 +2,7 @@ import type { AnyContractRouter, ContractRouterClient } from "@orpc/contract"
 
 import type { Channel } from "./channel.js"
 import { hasCode, normalize, serverWindow, WireError, type Incompatibility } from "./errors.js"
-import type { WireContract } from "./handshake.js"
+import type { ServerIdentity, WireContract } from "./handshake.js"
 import { gated, type Outputs } from "./since.js"
 import { sleep } from "./sleep.js"
 import type { Transport } from "./transport.js"
@@ -28,6 +28,8 @@ export type Session<C extends AnyContractRouter> = {
   readonly epoch: string
   /** The server's revision of the contract, as its handshake said. */
   readonly revision: number
+  /** Who the server is, as its handshake said; none from one that doesn't say. */
+  readonly server?: ServerIdentity
   readonly channel: Pick<Channel, "open" | "closed">
 }
 
@@ -179,6 +181,7 @@ class Connection<C extends AnyContractRouter & WireContract> implements Wire<C> 
         client: gated(client, contract, server, this.options.outputs),
         epoch: opened.epoch,
         revision: server,
+        ...(opened.server !== undefined && { server: opened.server }),
         channel,
       }
     } catch (error) {

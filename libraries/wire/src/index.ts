@@ -15,5 +15,5 @@ export {
   type Incompatibility,
   type WireErrorCode,
 } from "./errors.js"
-export { wireContract, type WireContract } from "./handshake.js"
+export { wireContract, type ServerIdentity, type WireContract } from "./handshake.js"
 export { readTolerantly } from "./read.js"

@@ -1,3 +1,4 @@
+export { type ServerIdentity } from "./handshake.js"
 export { KeyedChanges } from "./keyed.js"
 export { Latest } from "./latest.js"
 export { servePort, type ServedPort } from "./port.js"

@@ -63,6 +63,8 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
       join(homedir(), ".local", "share", "novadeck", "workspace.sqlite"),
   )
   const relay = environment.NOVADECK_RELAY?.trim()
+  // What the runner is called where its handshake names it: the machine's name unless set.
+  const name = environment.NOVADECK_RUNNER_NAME?.trim()
   // The transcript key: a file beside the database unless another is named, as a systemd
   // credential or a Docker secret.
   const keyFile = environment.NOVADECK_TRANSCRIPT_KEY_FILE?.trim()
@@ -105,5 +107,6 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
     }),
     // Another build of the relay than `@novadeck/relay`'s, as a packaged one.
     ...(relay ? { relay: resolve(relay) } : {}),
+    ...(name ? { name } : {}),
   }
 }

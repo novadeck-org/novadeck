@@ -119,6 +119,7 @@ const serve = (options: Partial<SessionsOptions> = {}) => {
           epoch: string
           protocolVersion: number
           device?: { id: string; name: string }
+          server?: { id: string; name: string }
         }>
       }
       echo: (input: string) => Promise<string>
@@ -279,6 +280,20 @@ describe("createSessions", () => {
     expect(admitted).toEqual([session])
     expect(session.authenticated).toBe(false)
     await expect(client.echo("hi")).rejects.toMatchObject({ code: "UNAUTHORIZED" })
+  })
+
+  it("tells each client who it is, where it's given, and nothing of it before a proof", async () => {
+    const server = { id: "6f1c2b9e-3d4a-4b5c-8d6e-7f8091a2b3c4", name: "workbox" }
+    const named = serve({ server }).open()
+    await expect(
+      named.client.wire.handshake({ protocolVersion: oldestClient - 1, token: "wrong" }),
+    ).rejects.not.toHaveProperty("data.server")
+    await expect(named.handshake()).resolves.toEqual({
+      epoch: expect.any(String),
+      protocolVersion: revision,
+      server,
+    })
+    await expect(serve().open().handshake()).resolves.not.toHaveProperty("server")
   })
 
   it("names its epoch, a fresh one by default", () => {

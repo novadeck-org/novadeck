@@ -10,4 +10,5 @@ export {
   type TerminalWatchItem,
   type WorkWatchItem,
 } from "./runner.js"
+export type { ServerIdentity as RunnerIdentity } from "@novadeck/wire"
 export { type AttachedTerminal, type AttachMode, type TerminalMode } from "./terminal.js"

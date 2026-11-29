@@ -8,6 +8,8 @@ export type ServerOptions = HttpOptions &
   Readonly<{
     token?: string
     database?: string
+    /** The name the runner's handshake gives; see `RunnerOptions.name`. */
+    name?: string
     /** Where the shell integration goes; see `RunnerOptions.shell`. */
     shell?: string
     /** Where pasted files go; see `RunnerOptions.uploads`. */
@@ -48,6 +50,7 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
   const keyFile = options.transcriptKeyFile
   const runner = createRunner({
     ...(options.database !== undefined && { database: options.database }),
+    ...(options.name !== undefined && { name: options.name }),
     ...(options.shell !== undefined && { shell: options.shell }),
     ...(options.uploads !== undefined && { uploads: options.uploads }),
     ...(options.dialogs !== undefined && { dialogs: options.dialogs }),
