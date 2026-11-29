@@ -17,7 +17,7 @@ export const createBase = (THREE, { tint = 0x19e6ff, player = false, radius = 0.
 
   // A rim of the actor's colour round its silhouette, so it reads on any floor (NIGHTHAUL's
   // runners pop the same way, from their coloured key and rim lights).
-  const rim = { value: color.clone().multiplyScalar(player ? 1.1 : 0.9) }
+  const rim = { value: color.clone().multiplyScalar(player ? 0.7 : 0.9) }
   const lambert = (c, emissive = 0x0b0915) => {
     const m = new THREE.MeshLambertMaterial({ color: c, emissive })
     m.onBeforeCompile = (shader) => {
@@ -56,11 +56,11 @@ export const createBase = (THREE, { tint = 0x19e6ff, player = false, radius = 0.
   shadow.position.y = 0.05
   shadow.renderOrder = 3
   root.add(shadow)
-  const ring = new THREE.Mesh(P.GEO.ring, P.additive(P.hdr(color, player ? 1.6 : 1.35), 0.9))
+  const ring = new THREE.Mesh(P.GEO.ring, P.additive(P.hdr(color, player ? 1.25 : 1.35), 0.9))
   ring.scale.setScalar(radius * 1.5)
   ring.position.y = 0.09
   root.add(ring)
-  const pool = P.floorGlow(color, radius * (player ? 8 : 7), player ? 0.3 : 0.28)
+  const pool = P.floorGlow(color, radius * 7, player ? 0.17 : 0.28)
   root.add(pool)
 
   const shield = new THREE.Mesh(P.GEO.shield, P.additive(P.hdr(0x7fe9ff, 1.1), 0.22, { wireframe: true }))
@@ -96,7 +96,7 @@ export const createBase = (THREE, { tint = 0x19e6ff, player = false, radius = 0.
         }
       }
       const solid = 1 - ghost
-      pool.material.opacity = (player ? 0.3 : 0.28) * (player ? 0.4 + 0.6 * solid : solid) * (1 + hurtK * 0.6)
+      pool.material.opacity = (player ? 0.17 : 0.28) * (player ? 0.4 + 0.6 * solid : solid) * (1 + hurtK * 0.6)
       ring.material.opacity = 0.9 * (player ? 0.35 + 0.65 * solid : solid * solid)
       ring.scale.setScalar(radius * 1.5 * (s.dashing ? 1.35 : 1))
       // the hit flash: everything solid washes towards white, then back
