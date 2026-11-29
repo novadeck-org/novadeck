@@ -925,7 +925,7 @@ App:
   (`talk`, once a teammate has written to another teammate, not the lead: the sender's Messages
   tab); "One of them waits on you. The rest keep working." (`mate-ask`, while a teammate's
   question is in the Inbox: the team's windows to look at, the Inbox to press); "See the files blink? That's an agent, writing."
-  (`files`, once a teammate's work has changed a file; the cue "Open your Files. I'll wait." marks the
+  (`files`, once a teammate's work has changed a file; the cue "Code's going in. Open your Files." marks the
   rail's Files button, and the line comes once the panel is on screen, which is all the step asks);
   "A model, made
   from nothing. Go on. Spin it." (`shape`, the model's tab, in the pane of the teammate that

@@ -176,7 +176,7 @@ const meetTester = (): Promise<void> =>
 // about the blinks comes only then, held a moment before the story goes on.
 const filesLine = "See the files blink? That's an agent, writing."
 const openFiles = async (): Promise<void> => {
-  if ((await coachSaysAny(["Open your Files. I'll wait.", filesLine])) !== filesLine) {
+  if ((await coachSaysAny(["Code's going in. Open your Files.", filesLine])) !== filesLine) {
     await expect.poll(() => clicked().length, { timeout: 15_000 }).toBeGreaterThan(0)
     await page.elementLocator(clicked()[0]!).click()
     await coachSays(filesLine, 15_000)
@@ -205,7 +205,7 @@ const personSteps: Readonly<Record<string, () => Promise<void>>> = {
   [talkCue]: hearTalk,
   [talkLine]: hearTalk,
   [askLine]: () => answerPitch(),
-  "Open your Files. I'll wait.": openFiles,
+  "Code's going in. Open your Files.": openFiles,
   [filesLine]: openFiles,
   "The code's in. Want to read it?": readDiff,
   [diffLine]: readDiff,
@@ -290,7 +290,7 @@ const playToClosing = async (address?: string): Promise<void> => {
 
   // The Files panel, where every agent's write blinks: the tour asks the person to open it and
   // points at its button, as it opens no panel itself; the line about the blinks waits for it.
-  await coachSays("Open your Files. I'll wait.", 60_000)
+  await coachSays("Code's going in. Open your Files.", 60_000)
   await expect
     .poll(() => clicked().map((each) => each.getAttribute("data-tour-rail") ?? each.id))
     .toEqual(["files"])

@@ -308,7 +308,10 @@ export const filesStep: TourStep = {
   coach: {
     click: ["files", "files-button"],
     opened: true,
-    cue: { line: "Open your Files. I'll wait.", note: "On the left. See what they're writing." },
+    cue: {
+      line: "Code's going in. Open your Files.",
+      note: "On the left. See what they're writing.",
+    },
     line: "See the files blink? That's an agent, writing.",
   },
   done: ({ team }) => team.written,

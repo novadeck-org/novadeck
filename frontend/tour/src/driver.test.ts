@@ -644,7 +644,7 @@ describe("The tour's story", () => {
       coach: {
         click: ["files", "files-button"],
         opened: true,
-        cue: { line: "Open your Files. I'll wait.", note: "On the left." },
+        cue: { line: "Code's going in. Open your Files.", note: "On the left." },
         line: "See the files blink? That's an agent, writing.",
       },
     }
@@ -665,7 +665,7 @@ describe("The tour's story", () => {
       const cue = stepRun(
         here,
         [opening],
-        { type: "caption", line: "Open your Files. I'll wait.", signals: all, now: 5_000 },
+        { type: "caption", line: "Code's going in. Open your Files.", signals: all, now: 5_000 },
         patience,
       ).run!
       expect(cue.captionAt).toBeNull()
@@ -853,7 +853,7 @@ describe("The tour's story", () => {
       expect(coach).toMatchObject({
         click: ["files", "files-button"],
         opened: true,
-        cue: { line: "Open your Files. I'll wait." },
+        cue: { line: "Code's going in. Open your Files." },
         line: "See the files blink? That's an agent, writing.",
       })
     })
