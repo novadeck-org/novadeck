@@ -67,7 +67,7 @@ export const createCore = ({ rules = {}, arena = {}, seed = 1, watch = false, pr
   const game = {
     THREE: present.THREE ?? nothing, stage, fx, juice, audio, ui, input, hud, world, rules, arena, words, random,
     fx3d: present.fx3d ?? nothing,
-    phase: "title", time: 0, timeLeft: rules.roundSeconds ?? 120, round: 0,
+    phase: "title", time: 0, timeLeft: rules.roundSeconds ?? 120, round: 0, watch,
     actors: [], bots: [], player: null, state: {},
     warn(where, error) {
       if (warned.has(where)) return
@@ -216,7 +216,8 @@ export const createCore = ({ rules = {}, arena = {}, seed = 1, watch = false, pr
       a.lastHitBy = by
       combat.hurt(a)
       a.flashT = 0.15
-      juice.float(`-${Math.round(n)}`, { x: a.x, y: 2.4, z: a.z }, { color: 0xff4d6d })
+      // A number floats for the hits you give and take, as NIGHTHAUL's; bots' fights stay quiet.
+      if (a.isPlayer || by?.isPlayer) juice.float(`-${Math.round(n)}`, { x: a.x, y: 2.4, z: a.z }, { color: a.isPlayer ? 0xff4d6d : 0xffffff })
       if (a.isPlayer) { juice.shake(0.3); stage.post.flash?.(0xff2050, 0.18); game.sound("hurt") }
       else if (by?.isPlayer) game.sound("hit", { volume: 0.6 })
       if (a.hp <= 0) {

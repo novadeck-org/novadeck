@@ -69,7 +69,8 @@ export const createFighter = (bot, game) => {
       }
     }
     if (hurtT > 0 && random() < 0.012 * (0.5 + p.skill)) out.dash = true
-    if (ab && bot.abilCd === 0) {
+    // Watching (?watch), your runner keeps its camo off: a viewer's pictures should show it.
+    if (ab && bot.abilCd === 0 && !(bot.isPlayer && game.watch && ab.key === "camo")) {
       if (ab.key === "camo") out.ability = (bot.hp < bot.maxHp / 2 && hurtT > 0) || (goal?.fight === false && t && random() < 0.02)
       else if (ab.key === "shield") out.ability = hurtT > 0.5 && random() < 0.06 * (0.4 + p.skill)
       else if (ab.key === "emp") {
