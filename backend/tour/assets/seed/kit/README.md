@@ -1,79 +1,109 @@
 # The kit
 
-A neon arena game that already runs: a 3D arena on a plane, a camera that follows you from above,
-you on WASD with acceleration, friction and a dash, five named bots that play as rivals (each with a
-role: hunter, collector, defender, opportunist), a round (title → 3-2-1 → about 2 minutes → end
-screen with the scores → play again), a HUD, sound and juice.
+A box of finished parts for a neon arena game seen from above, you against bots that play like
+rivals. It holds detailed worlds to play in (settings), robots and machines to play as (actors),
+guns, abilities, pickups, bots that fight and chase whatever you tell them to, a HUD, sound and
+effects. It is not a game: **you compose the game from the parts, and write what's new.**
 
 **You change two files. The kit runs them; leave `kit/` and `src/main.js` as they are.**
 
-- `src/rules.js`: what the game is. The objective, what the bots want, scoring, abilities, how
-  a round ends.
-- `src/arena.js`: where it's played. The layout, what lies in it, colours, the HUD's words,
-  sounds, music.
+- `src/game.js` (the Rules builder): what the game is. The objective and its places, weapons and
+  abilities on offer, pickups, scoring, what the bots want, how a round ends, and any mechanic of
+  your own.
+- `src/world.js` (the World builder): where it's played and how it looks. The setting and its
+  params, who plays as which actor, colours, the title's and HUD's words, sounds, music, and any
+  props or effects of your own.
 
-Both are plain objects (`export default { ... }`). Every field is optional: a missing one keeps
-the kit's default. An error in either shows in red at the bottom of the page.
-`?play` in the page's address skips the title; `?seed=3` makes a round repeatable.
-In the browser console, `game` is the running game (`game.player`, `game.bots`, `game.phase`).
+Both are plain objects (`export default { ... }`). Every field is optional: a missing one keeps the
+kit's default. An error in either shows in red at the bottom of the page. `?play` skips the title;
+`?seed=3` makes a round repeatable. In the browser console, `game` is the running game.
 
-## Watching a round
+The starting page is a **greybox**: a grey floor, white boxes, capsules, "Your game goes here".
+It is a placeholder, so your first version should look nothing like it.
 
-For a viewer that can only look at a page (a screenshot and the page's title, no keys, no clicks):
+## Make it yours
 
-- `?watch&seed=1`: the round starts at once, and the player is played by the same bot brain as the
-  rivals (`rules.bot(bot, game)`), so a round shows the objective the rules ask for. Nothing waits for input.
-- `&t=40`: fast-forwards 40 seconds of the round before the first frame (about 0.2 s for 100 s),
-  then it runs on live. Look at `?watch&seed=1&t=30`, `t=60`, `t=90`: the same seed is the same round
-  every time. Past the round's length (`t=200`) the end screen with the scores shows.
-- The page's title says where the round is: `play 0:42 · Juno-9 12 · You 9 · Kestrel 4`, and at
-  the end `end · Juno-9 wins · Juno-9 30 · You 20 …`. An error in `src/rules.js` or `src/arena.js`
-  comes first: `error: rules.update threw: …`. A title that starts with `loading` (or is `Arena`)
-  means the page hadn't started yet: look again.
+1. **Pick the place** in `src/world.js`: a `setting` (below) and its `params`, a `hero` and
+   `rivals` actor, the player's and bots' names and colours. This alone changes the whole look.
+2. **Pick the play** in `src/game.js`: an objective (the recipes below), its places (`zones`
+   on the setting's spots), `weapons`, `abilities` and `pickups` on offer, or none of them.
+3. **Write the twist**: the one rule nobody else's game has. A hook (`touch`, `bump`, `down`,
+   `update`, `hit`), a thing you spawn, a timer, a new weapon or ability (`fire`, `use`), a mesh of
+   your own (`world.js` `build`). The kit is the floor, not the ceiling.
+4. **Say it**: `name`, `tagline` and `how` in `src/game.js`; `words`, `title` and `sounds` in
+   `src/world.js`, so the title, HUD and end screen speak your game.
+5. **Check it**: `node kit/sim.mjs` until it prints "✓ plays as a contest", and look at
+   `?watch&seed=1&t=50`.
 
-## Check it plays as a contest
+`kit/samples/` holds whole games, each a `game.js` and a `world.js` exactly as `src/` would have
+them: Night Haul (`heist`, streets), Sky Crown (`crown`, rooftops), Overclock (`overclock`, vault),
+Bounty Run (`bounty`), Last Light (`waves`), Gate Run (`race`). Copy one into `src/` to start
+from it, or read them for how a mechanic is written. `node kit/sim.mjs --game kit/samples/crown/game.js --world kit/samples/crown/world.js` plays one.
 
-`node kit/sim.mjs` plays 20 whole rounds of your rules on your arena in node, with nothing drawn,
-in a few seconds, seeded as `?watch&seed=1` to `seed=20` are. (Node and the browser round some
-maths in the last digit differently, so a seed's round can part from the page's after a crowded
-moment: read the numbers over all the rounds, not one board.) Run it after every change to the
-objective or the scoring:
-
-```
-$ node kit/sim.mjs
-Data Heist: 20 rounds, 6 runners, seeds 1–20
- seed  scored  lead changes  margin  board
-    1     6/6             3      30  You 170 · Juno-9 140 · Sable 120 · …
-…
-scored: 6 of 6 a round · 4+ scored in 20/20 rounds · lead changes: 3.2 a round · rounds with 5+ on 0: 0 · …
-✓ plays as a contest
-```
-
-A contest: most runners score (4 of 6 in most rounds, never 5 on 0), the lead changes hands (2 or
-more times a round) and someone scores every few seconds (6 or more scoring moments a minute). It
-says what fell short. `--seed 7` plays one round with the scores every 20 s, `--seed 7 --trace 2`
-prints what each runner goes for every 2 s (and when the kit turned it away from a crowd), `--seeds
-50` plays more, `--json` gives it all as data, `--rules`/`--arena` take other files.
-
-When it isn't a contest yet, look at the scoring first:
-
-- **Nobody scores while it's contested** (`inside.length === 1`): score the zone's `holder` instead
-  (`game.hold(zone, dt)`, below). A contested place should pay out slower, never freeze.
-- **Points come in big lumps** (10 for a delivery, every 15 s): score in small steps (a point a
-  second while holding, a few for a steal, a bonus for the delivery), so the lead can change.
-- **One runner snowballs**: make pressure pay (a steal scores, the rich carry a bounty), or move
-  the objective (the live zone moves every 20 s).
-- **A place is far from some starts**: the default arena starts everyone on the edge; keep `P` and
-  `B` there, or the runner starting next to the objective wins.
-
-## Rules (`src/rules.js`)
+## The world (`src/world.js`)
 
 ```js
 export default {
-  name: "Data Heist", tagline: "Grab the data · bank it", controls: ["WASD move", "Space dash"],
-  roundSeconds: 120,  // the round's length
-  bots: 5,            // rivals (0–12)
-  moves: { speed: 9 },   // how every runner moves (see Moves); player: {...} for yours only
+  setting: "streets",            // greybox, streets, rooftops, vault, docks, wasteland
+  params: { size: "medium", density: 0.6 },  // the setting's knobs (below)
+  map: 1,                        // which of the setting's layouts: another number, another map
+  hero: "runner",                // your actor; rivals: "runner" or ["mech", "drone"] (bots take them in turn)
+  rivals: "runner",
+  player: { name: "You", color: 0x19e6ff },
+  bots: { names: ["Kestrel", ...], colors: [0xff2bd6, ...] },
+  accent: 0xff2bd6, accent2: 0x19e6ff,   // the setting's two neon colours, changed (HUD and title follow)
+  zones: { hill: { color: 0xffd84d, idle: 0x241a3a } },    // how the game's places look
+  things: { data: { shape: "shard", color: 0x29ffa8, size: 0.8 } },  // how the game's things look
+  words: { score: "Banked", time: "Shift ends", standings: "Ledger", unit: "shards", weapon: "Gun", ability: "Chrome" },
+  title: { kicker: "Sector 9 // live", button: "Jack in" },  // the title screen's small words
+  sounds: { pickup: "pickup", score: "coin" },  // the game's moments → the kit's sounds; false silences one
+  music: "synthwave",            // action, calm, spooky, heroic, chiptune, synthwave, ambient, or null
+  camera: { height: 26, tilt: 0.62 },  // how high above the player, how far behind per unit of height
+  build({ THREE, scene, group, layout, look, game }) { /* your own meshes */ return { update(dt, time) {} } },
+}
+```
+
+**Settings** (`kit/settings/`), each a complete, detailed world with its own sky and weather:
+
+| setting | what it is | params beyond `size` (small, medium, large) |
+| --- | --- | --- |
+| `greybox` | the plain placeholder: grey floor, white boxes | `density` |
+| `streets` | rainy night city blocks: towers with lit windows, signs, cars, stalls | `density`, `height` |
+| `rooftops` | platforms and bridges over a glowing abyss, billboards, wind | see the file's header |
+| `vault` | a server hall: rack rows, cable trenches, a holo floor, low light | see the file's header |
+| `docks` | a flooded harbour: water, containers, cranes, fog | see the file's header |
+| `wasteland` | synthwave dusk: sand, ruins, a sun disc, heat haze | see the file's header |
+
+Every setting has the same kinds of **spots**, so any game plays anywhere: `player` (1), `bot`
+(6+, round the edge), `point` (4–6 objective places with open ground round them, spread out),
+`item` (12–24 loose spots over the floor), `pickup` (6–10), `center` (1). Some add their own
+(vault: `terminal`). `game.spots("item")` lists them.
+
+**Actors** (`kit/actors/`): `capsule` (the placeholder), `runner` (NIGHTHAUL's street runner), and
+the others the folder holds (hover-bike, mech, spider drone). Each animates its own run, dash,
+hit, stun, camo and shield, and turns its gun to aim.
+
+`build` is for what the kit doesn't have: a mesh of your own, an effect, a sky. Use `game.THREE`
+or the `THREE` it gets; add meshes to `group`; return `update` to animate. Add no lights (every
+shader recompiles: a freeze); glow comes from colours brighter than 1 (`color.multiplyScalar(3)`
+with `toneMapped: false`).
+
+## The game (`src/game.js`)
+
+```js
+export default {
+  name: "Night Haul", tagline: "Grab the data · bank it", controls: ["WASD move", "Mouse aim & fire", "Space dash", "Q ability"],
+  how: [["Grab", "Run over data shards"], ["Bank", "Hold the lit uplink"]],  // the title's how-to lines
+  roundSeconds: 120,       // the round's length
+  bots: 5,                 // rivals (0–12)
+  moves: { speed: 9 },     // how every runner moves (see Moves); player: {...} yours, botMoves: {...} theirs
+  weapons: ["smg", "scatter", "rail"],   // none: no guns. The title offers them; bots carry them all
+  abilities: ["camo", "shield", "emp"],  // none: no abilities
+  pickups: ["health"],     // health, speed, power, armor: on the setting's pickup spots, back after a while
+  regen: true,             // health comes back after 4 s without a hit ({ delay, rate }, or false)
+  respawn: 3,              // seconds before the downed come back (false: they stay down)
+  zones: { uplink: { on: "point", count: 3, radius: 3.4, label: "Uplink" } },  // the game's places
+  things: { data: { shape: "shard" } },  // things the game spawns (looks: world.js things)
   init(game) {},                 // once, when the page loads: HUD pieces that stay (game.ui.bar)
   setup(game) {},                // each round's start: spawn things, set actor.data, start timers
   start(game) {},                // the moment of GO
@@ -81,380 +111,296 @@ export default {
   touch(actor, thing, game) {},  // an actor stands on a thing (every step while it does)
   enter(actor, zone, game) {}, leave(actor, zone, game) {},
   bump(hitter, hit, game) {},    // two actors collide; hitter is the one going harder into the other
-  use(actor, game) {},           // E / click / J (the player), or a bot's goal says use
+  hit(target, by, damage, game) {},  // about to take damage: return a number to change it, false to call it off
+  down(actor, by, game) {},      // hp hit 0; return false to stop the default (down, back after `respawn`)
+  ability(actor, key, game) {},  // an actor just used its ability
+  use(actor, game) {},           // E (the player), or a bot's goal says use
   dash(actor, game) {},          // an actor just dashed
-  down(actor, by, game) {},      // hp hit 0; return false to stop the default (blown up, back in 2.5 s)
   bot(bot, game) { return { go: ... } },  // what a bot wants now (see Bots); asked ~5 times a second
   winner(game) {},               // who won when time runs out (default: the top score)
   endText(game, winner, won) { return { title, subtitle } },
 }
 ```
 
-`this` in these functions is the rules object, so `init` can keep things on it (`this.bar = ...`).
+`this` in these functions is the game object, so `init` can keep things on it (`this.bar = ...`).
 
-## The game
+**Places** (`zones`): each kind sits on a kind of the setting's spots (`on: "point"`, the default),
+`count` of them, or on points of your own (`at: [{ x, z }]`). Extra fields stay on the zone
+(`{ on: "point", reward: 5 }` → `zone.reward`). The setting draws them in its own style.
+
+**Weapons** (after NIGHTHAUL's): `smg` (Wasp: relentless, mid range), `scatter` (Mauler: eight
+pellets, brutal up close), `rail` (Longbow: instant, heavy, slow). Your own, or one changed:
+`weapons: { smg: { damage: 12 }, flak: { name: "Flak", desc: "…", cooldown: 0.5, pellets: 4, damage: 14, speed: 40, spread: 0.2, range: 16 } }`,
+or a gun that does something else: `{ name: "Hook", cooldown: 2, fire(actor, game, aim) { ... } }`.
+Fields: `cooldown` (s), `pellets`, `damage`, `speed` (0 with `hitscan: true`), `spread` (radians),
+`range`, `knock`, `color`, `sound`, `ideal` (the range bots fight it at).
+
+**Abilities**: `camo` (Ghostskin: vanish, run faster, heal; firing or a hit breaks it), `shield`
+(Aegis: rounds bounce back off it), `emp` (Pulse: knocks, stuns and slows everyone near, wipes
+their rounds). Your own: `abilities: { blink: { name: "Blink", desc: "…", duration: 0, cooldown: 6, use(actor, game) { ... } } }`.
+On an actor: `actor.weapon`, `actor.ability` (keys), `actor.abilT` (seconds running), `actor.abilCd`,
+`actor.camo`, `actor.shielded`, `actor.damageK` (damage multiplier).
+
+The person picks a weapon and an ability on the title screen; the bots carry all of them in turn.
+Controls: WASD move, the mouse aims and its left button fires (J fires where you face, at the
+rival you face), Space dashes, Q or the right button uses the ability, E is `use`.
+
+## The `game`
 
 Every function above gets `game`:
 
 - `game.player`, `game.bots`, `game.actors` (player first); `game.ranked()` the ones on the board.
-- `game.phase` (`"title"`, `"countdown"`, `"play"`, `"end"`), `game.time` (seconds into the round),
-  `game.timeLeft`, `game.round`.
-- `game.state`: an empty object each round, for the rules' own state.
-- `game.spawn(kind, at, { value, data, radius })` → a thing on the floor, drawn as
-  `arena.things[kind]`. `at` is anything with `x` and `z` (a spot, an actor, a zone).
-  A thing has `kind`, `x`, `z`, `value`, `data`, `remove()`, `move(x, z)`.
-- `game.things(kind)`: the things lying there. `game.zones(kind)`: the zones (see Arena).
-- `game.spots(kind)`: the places the layout marks with `{ spot: kind }`. `game.randomSpot()`.
+- `game.phase` (`"title"`, `"countdown"`, `"play"`, `"end"`), `game.time`, `game.timeLeft`, `game.round`.
+- `game.state`: an empty object each round, for your own state.
+- `game.spawn(kind, at, { value, data, radius })` → a thing on the floor, drawn as `world.things[kind]`.
+  `at` is anything with `x` and `z`. A thing has `kind`, `x`, `z`, `value`, `data`, `remove()`, `move(x, z)`.
+- `game.things(kind)`, `game.zones(kind)`, `game.spots(kind)`, `game.randomSpot()`.
 - `game.nearest(from, list, filter?)`, `game.dist(a, b)`, `game.pick(list)`, `game.random()`.
-- `game.score(actor, n, why?)`: adds to the score with a floating number; `why` also goes to the
-  feed. Changing `actor.score` by hand works too (no number floats).
-- `game.hold(zone, dt, { rate: 1, contested: 0.5 })`: scores the zone's `holder` (see Zones):
-  `rate` points a second alone, `contested` times that while rivals are in it too, as whole
-  points that float up. Returns the holder (or `null`). Call it from `update`.
-- `game.leader()`: the top scorer. `game.end(winner?)` ends the round now (`game.end(null)`: nobody won).
+- `game.score(actor, n, why?)`: adds with a floating number; `why` also goes to the feed.
+- `game.hold(zone, dt, { rate: 1, contested: 0.5 })`: scores the zone's `holder`, slower while
+  rivals are in it too. Call it from `update`. Returns the holder (or `null`).
+- `game.leader()`, `game.end(winner?)` (`game.end(null)`: nobody won).
 - `game.after(seconds, fn)`, `game.every(seconds, fn)`: on the game's clock, gone at the round's end.
-- `game.shoot(from, at, { speed: 32, damage: 25, range: 26, knock: 8, color, onHit(target, shot) })`:
-  a glowing shot from an actor towards `at` (an angle, or anything with `x`/`z`). It stops at walls,
-  flies over cover, and hits the first actor: `onHit`, or by default `knock` and `damage`.
-- `game.addBot({ name, color, hp, moves, data, at, ranked: false })`: a bot joining mid-round
-  (enemies, waves), off the board with `ranked: false`; gone at the round's end.
-- `game.say(...parts)`: a line in the feed; actors in it show as their names in their colours
-  (`game.say(a, " stole from ", b)`). `game.toast(text)`, `game.banner(text, sub)`.
-- `game.mark(target, { label, color })`: a marker on it, at the screen's edge when it's off screen;
-  `.set({ label, hidden })`, `.remove()`. Zones with a `label` get one by themselves.
-- `game.sound(name, { at, volume })`: plays `arena.sounds[name]` (or a kit sound of that name),
-  quieter the further `at` is from the player.
-- `game.words`: `arena.words`. `game.arena`: the arena object. `game.world`: the grid (below).
-- `game.ui`, `game.fx`, `game.juice`, `game.audio`, `game.stage`: the kit's parts (end of this file).
+- `game.shoot(from, at, { speed, damage, range, knock, color, onHit(target, shot) })`: one round
+  from an actor towards `at` (an angle or a point); `game.clearShots(filter?)` wipes rounds in flight.
+- `game.addBot({ name, actor, color, hp, moves, data, at, weapon, ability, team, scale, ranked: false })`:
+  a bot joining mid-round (waves, a boss), off the board with `ranked: false`; `actor: "drone"`
+  picks its model; `weapon: null` leaves it unarmed. Gone at the round's end.
+- `game.say(...parts)`: a line in the feed, actors as their names in their colours.
+  `game.toast(text, { color })`, `game.banner(text, sub)`.
+- `game.mark(target, { label, color })`: a marker on it, at the screen's edge when it's off screen.
+- `game.sound(name, { at, volume })`: `world.sounds[name]` or a kit sound of that name.
+- `game.words`, `game.arena`, `game.world` (below), `game.combat` (weapons, abilities, the loadout).
+- `game.fx3d`, `game.fx`, `game.juice`, `game.ui`, `game.audio`, `game.stage`, `game.THREE`: the
+  kit's parts (end of this file).
 
 ## Actors
 
 The player and every bot. Fields: `name`, `color`, `isPlayer`, `isBot`, `x`, `z`, `vx`, `vz`,
-`facing` and `aim` (angles), `score`, `scoredAt` (`game.time` it last scored), `hp`, `maxHp`,
-`alive`, `dashing`, `dashReady`, `stunT`, `safeT` (seconds of spawn protection left), `guardT`
-(seconds it can't be dashed back after landing a dash: no tag-backs), `persona` (bots: `role`,
-`skill`, `aggro` and `nerve` from 0 to 1, `greed` from 2 to 6), `data` (an empty object each
-round, for the rules), `tag` (a short text over its head, such as `"◆ 3"` or `"IT"`), and the
-moves below.
+`facing` and `aim` (angles), `score`, `hp`, `maxHp`, `alive`, `dashing`, `dashReady`, `stunT`,
+`safeT` (spawn protection left), `persona` (bots: `role`, `skill`, `aggro`, `nerve` 0..1, `greed`
+2..6), `data` (an empty object each round, yours), `tag` (a short text over its head, `"◆ 3"`),
+`team` (bots from addBot), and the combat fields above.
 
-- `actor.knock(from, power)`: shoved away from `from` (sparks, a shake if it's you).
-- `actor.stun(seconds)`: can't move or dash. `actor.damage(n, by)`: loses hp; at 0, `rules.down`.
-- `actor.kill(by, respawnSeconds | false)`, `actor.respawn(at?)`, `actor.remove()` (bots from addBot).
-- `actor.boost(field, factor, seconds)`: e.g. `boost("speed", 1.5, 4)`; back to normal after.
+- `actor.knock(from, power)`, `actor.stun(seconds)`, `actor.damage(n, by)`,
+  `actor.kill(by, respawnSeconds | false)`, `actor.respawn(at?)`, `actor.remove()`.
+- `actor.boost(field, factor, seconds)`: e.g. `boost("speed", 1.5, 4)`.
 
-**Moves** (`rules.moves`, all actors; `rules.player`, yours; `rules.botMoves`, the bots'; or set
-them on an actor at any time, with `actor.base` holding the round's start values):
-`speed` 9, `accel` 12, `friction` 7, `dashSpeed` 28 (0: no dash), `dashTime` 0.16,
-`dashCooldown` 1.2, `radius` 0.55, `maxHp` 100.
+**Moves** (`moves`, all; `player`, yours; `botMoves`, theirs; or set on an actor, with
+`actor.base` the round's start values): `speed` 9, `accel` 12, `friction` 7, `dashSpeed` 28 (0:
+no dash), `dashTime` 0.16, `dashCooldown` 1.2, `radius` 0.55, `maxHp` 100.
 
 ## Bots
 
-`rules.bot(bot, game)` returns a goal; the kit finds the way (paths round walls, steering round
-the others, getting unstuck) and plays it with the bot's skill and role. A goal is one of:
+`bot(bot, game)` returns a goal; the kit finds the way, steers round the others, gets unstuck,
+and plays it with the bot's skill and role. With guns in the game, **every bot also fights on its
+way**: it shoots rivals it can see, keeps its gun's range, and uses its ability when it pays.
 
-- `{ go: target, stop: 0.5 }`: go to an actor, a thing, a zone or any `{ x, z }`, until `stop` away.
-  `circle: true` keeps moving round it once there (holding a zone). `dash: true` dashes in when
-  close (`dashRange`, 6). `pace: 0.5` walks slower.
+- `{ go: target, stop: 0.5 }`: go to an actor, a thing, a zone or any `{ x, z }`. `circle: true`
+  keeps moving round it there. `dash: true` dashes in when close (`dashRange`, 6). `pace: 0.5` walks slower.
+- `{ hunt: rival }`: go after it and fight it at the gun's best range.
 - `{ flee: target }`: run from it, out of its sight where it can.
-- `{ wander: true }` (or nothing): roam the arena.
-- Add `aim: target, use: true` to any of them: turns towards it with a human's aim and reaction,
-  then calls `rules.use` once lined up and in sight (`lead: shotSpeed` aims ahead of a mover,
-  `cone` the angle it fires within, 0.25). `use: "always"` uses every step.
+- `{ wander: true }` (or nothing): roam.
+- `fight: false` on any goal: don't shoot (a carrier running home); `fight: rival`: shoot that one first.
+- `aim: target, use: true`: turn to it and call `use` once lined up (`use: "always"` every step).
 
-Write `bot` as if each bot were alone: "go to the best node", "chase the carrier". The kit makes
-six of them play it as a contest:
+Write `bot` as if each bot were alone. The kit makes six of them play it as a contest: a bot
+that would be one too many pressing a place asks your `bot` again with that place hidden (your
+second choice); bots stuck in a scrum where nobody scores step out; roles (`hunter`, `collector`,
+`defender`, `opportunist`) play the same goal their own way and fight their own way (hunters go
+after the leader, opportunists the wounded); a bot behind the leader runs up to 12% faster.
 
-- **Room.** A bot that would be one too many pressing a place (other runners already there or on
-  their way, and nearer) asks your `bot` again with that place hidden from `game.zones`,
-  `game.things` and `game.nearest`: your own second choice (the next node, another gem). With none
-  (one hill, one carrier) it waits at the edge for a gap. Runners scoring there don't count as a
-  crowd, so a shared bank stays shared; the runner the others are after (a carrier) always goes
-  as asked.
-- **Scrums.** In a crowd where nobody scores for longer than its role stands, a bot steps out of
-  that place for a few seconds and plays your goals elsewhere.
-- **Roles** (`bot.persona.role`), one of each in turn: `hunter` (presses in where the others are,
-  and rams a nearby leader when your goal doesn't send it after someone), `collector` (goes for
-  what nobody else is), `defender` (holds a place longest), `opportunist` (waits at the edge of a
-  scrum for its gap). Your `bot` can read the role too: `if (bot.persona.role === "defender")
-  return { go: base, circle: true }`. The player's runner under `?watch` is `runner`, an all-rounder.
-- **Catch-up.** A bot behind the leader runs up to 12% faster, a bot in the lead 7% slower. Your
-  own runner is never changed.
-- **No tag-backs.** A runner that lands a dash can't be dashed back for a second (`guardT`): what
-  it won it gets a moment to use. Rules without `bump` still get one: a dash knocks the other aside.
+## Watching a round
 
-## Arena (`src/arena.js`)
+For a viewer that can only look at a page (a screenshot and the title):
 
-```js
-export default {
-  look: "neon", accent: 0xff2bd6, accent2: 0x19e6ff,  // a kit look, and its two neon colours
-  layout: ["#####", "#P.B#", "#####"],   // the map from above, one character a 2-unit cell
-  legend: { U: { zone: "uplink", radius: 3.2 }, D: { spot: "data" } },
-  zones: { uplink: { color: 0x29ffa8, label: "Uplink", column: 4 } },
-  things: { data: { shape: "gem", color: 0xffe14d, size: 1, mark: false } },
-  walls: { height: 2.4, outer: 3.4, cover: 1.1 },
-  player: { name: "You", color: 0x19e6ff },
-  bots: { names: ["Kestrel", ...], colors: [0xff2bd6, ...] },
-  words: { score: "Score", time: "Time", standings: "Standings", unit: "pts" },
-  sounds: { pickup: "pickup", score: "coin", bank: "levelup" },
-  music: "synthwave", weather: "rain", camera: { height: 24, tilt: 0.62 },
-}
+- `?watch&seed=1`: the round starts at once and the player is played by the bot brain, so a
+  round shows the objective played. Nothing waits for input; nothing animates in the HUD.
+- `&t=40`: fast-forwards 40 seconds first (about 0.3 s for 100 s); the first frame is drawn
+  before the page's `load`. `t=200` shows the end screen.
+- The title says where the round is: `play 0:42 · Juno-9 12 · You 9 · …`, at the end
+  `end · Juno-9 wins · …`. An error comes first: `error: rules.update threw: …`, or
+  `error: src/game.js:12: Unexpected token`. A title of `loading` means the page hadn't started.
+
+## Check it plays as a contest
+
+`node kit/sim.mjs` plays 20 whole rounds of `src/game.js` in `src/world.js` in node, nothing
+drawn, in a few seconds, seeded as `?watch&seed=1` to `seed=20` are; guns, abilities and the
+setting's walls play as they do on the page.
+
+```
+$ node kit/sim.mjs
+Night Haul (Streets): 20 rounds, 6 runners, seeds 1–20
+…
+✓ plays as a contest
 ```
 
-- **Layout**: rows of the same length. `#` wall (stops running, sight and shots), `=` cover (stops
-  running, not sight or shots), `.` floor, `P` the player's start, `B` a bot's start (several:
-  they spread out; `P` and `B` are taken, use other letters for your own). The kit adds a wall
-  round the edge. Any other character is what `legend` says: `{ spot: kind }` marks a place
-  (`game.spots(kind)`), `{ zone: kind, radius, label, color, ...anything }` makes a zone there,
-  and the extra fields stay on it (`{ zone: "gate", order: 1 }` → `zone.order`).
-- **Zones**: a glowing ring on the floor with a light column. A zone has `kind`, `x`, `z`, `radius`,
-  `label`, `inside` (the actors in it now), `holder` (the one alone in it, or when it's contested
-  the strongest presence there: in longest, then nearest the middle, never a stunned one; `null`
-  when empty), `contested` (more than one inside), `owner` and `data` (yours to set),
-  `setColor(c)` (none: back to its own), `fill(0..1)` (an arc round the ring, for progress),
-  `pulse()`, `marker` (its label's marker, `marker.set({ hidden: true })`).
-- **Things**: `shape` is `gem`, `cube`, `orb`, `coin`, `ring`, `crystal`, `shard` or `star`; they
-  spin and bob over a glow. `mark: "Boost"` puts a marker on each one.
-- **Sounds**: the game's moments to the kit's sounds. The kit plays `pickup`, `score`, `dash`, `bump`,
-  `hit`, `hurt`, `explode`, `shoot`, `countdown`, `go`, `tick` (last 10 s), `win`, `lose`; your rules
-  can play any name you add here. `false` silences one. Kit sounds: `shoot`, `laser`, `hit`, `hurt`,
-  `explode`, `jump`, `land`, `pickup`, `coin`, `powerup`, `heal`, `magic`, `step`, `dash`, `click`,
-  `select`, `error`, `alarm`, `win`, `lose`, `levelup`.
-- **Looks**: `neon`, `dusk`, `day`, `frost`, `ember`, `void`, `meadow`, `toxic`; `fog` changes its
-  haze. **Music**: `action`, `calm`, `spooky`, `heroic`, `chiptune`, `synthwave`, `ambient`.
-  **Weather**: `rain`, `snow`, `embers`, `dust`, `fireflies`, or `null`.
+A contest: most runners score (4 of 6 in most rounds, never 5 on 0), the lead changes hands (2+
+times a round), someone scores every few seconds. It says what fell short. `--seed 7` plays one
+round with the scores every 20 s, `--trace 2` prints what each runner goes for (and shoots at),
+`--seeds 50` plays more, `--json` gives it all as data, `--game`/`--world` take other files.
+
+When it isn't a contest yet:
+
+- **Nobody scores while it's contested**: score the zone's `holder` (`game.hold`). A contested
+  place should pay out slower, never freeze.
+- **Points come in big lumps**: score in small steps, so the lead can change.
+- **One runner snowballs**: make pressure pay (a takedown scores, the rich carry a bounty), or
+  move the objective.
+- **Guns decide it all**: take-downs that pay too much drown the objective; pay 1–2 for a
+  takedown and more for the objective.
 
 ## Recipes
 
-Each is a whole `src/rules.js` (or the part to add), tested on the default arena and with
-`node kit/sim.mjs`: all of them play as contests there.
+Each is the part of `src/game.js` (and the `src/world.js` lines) that makes the game; the whole
+game is in `kit/samples/<name>/`. All play as contests in the sim.
 
-**King of the hill.** One hill is live at a time and moves every 20 s; its holder scores, slower
-while it's contested. Arena: a few `H` round the map, `legend: { H: { zone: "hill", radius: 4 } }`,
-`zones: { hill: { color: 0xffe14d, idle: 0x2a2450, label: "Hill" } }`.
+**Heist with guns** (`heist`: streets, runners). Shards on `item` spots; carry them; hold the lit
+uplink to bank them one at a time; get downed and your haul spills.
 
 ```js
-setup(game) { moveHill(game); game.every(20, () => moveHill(game)) },
+weapons: ["smg", "scatter", "rail"], abilities: ["camo", "shield", "emp"], pickups: ["health"],
+zones: { uplink: { on: "point", radius: 3.4, label: "Uplink" } },
+setup(game) {
+  for (const spot of game.spots("item")) game.spawn("data", spot)
+  for (const a of game.actors) a.data.carry = 0
+  light(game, game.pick(game.zones("uplink")))
+  game.every(25, () => light(game, game.pick(game.zones("uplink").filter((z) => z !== game.state.uplink))))
+},
+touch(actor, thing, game) { if (thing.kind === "data") { thing.remove(); actor.data.carry++ } },
 update(game, dt) {
-  const hill = game.state.hill
-  const holder = game.hold(hill, dt) // a point a second alone, half that while contested
-  if (holder !== hill.owner) { hill.owner = holder; hill.setColor(holder?.color ?? game.arena.zones.hill.color); if (holder) game.say(holder, " holds the hill") }
+  const up = game.state.uplink, h = up.holder
+  if (h?.data.carry && (h.data.bankT = (h.data.bankT ?? 0) + dt / (up.contested ? 2 : 1)) >= 0.3) { h.data.bankT = 0; h.data.carry--; game.score(h, 1) }
+  for (const a of game.actors) a.tag = a.data.carry ? `◆ ${a.data.carry}` : ""
 },
-bump(hitter, hit) { if (hitter.dashing) { hit.knock(hitter, 18); hit.stun(0.4) } },
+down(actor, by, game) {  // the haul spills where they fell
+  for (let i = 0; i < actor.data.carry; i++) game.spawn("data", { x: actor.x + Math.cos(i) * 1.5, z: actor.z + Math.sin(i) * 1.5 })
+  actor.data.carry = 0
+  if (by && by !== actor) game.score(by, 1)
+},
 bot(bot, game) {
-  const hill = game.state.hill, king = hill.holder
-  if (king && king !== bot && bot.dashReady && game.dist(bot, king) < 7) return { go: king, stop: 0, dash: true }
-  return { go: hill, stop: 1.5, circle: true }
+  if (bot.data.carry >= bot.persona.greed + 2) return { go: game.state.uplink, stop: 1.5, circle: true }
+  const rich = game.nearest(bot, game.actors, (a) => a.data.carry >= 6)
+  if (rich && bot.persona.role === "hunter") return { hunt: rich }
+  const shard = game.nearest(bot, game.things("data"))
+  return shard ? { go: shard, stop: 0 } : { wander: true }
 },
-// below the rules object:
-function moveHill(game) {
-  const hills = game.zones("hill"), old = game.state.hill
-  const hill = game.pick(hills.filter((z) => z !== old))
-  game.state.hill = hill
-  for (const z of hills) { z.owner = null; z.setColor(z === hill ? undefined : game.arena.zones.hill.idle); z.marker?.set({ hidden: z !== hill }) }
-  if (old) game.toast("The hill moved")
-}
+// below: function light(game, up) { game.state.uplink = up; for (const z of game.zones("uplink")) { z.setColor(z === up ? 0xffb000 : 0x3a2a12); z.marker?.set({ hidden: z !== up }) } }
 ```
 
-**Capture points.** Arena: three zones, `X: { zone: "node", label: "Node X" }` and so on.
+**King of the hill with rams** (`crown`: rooftops, no guns). One pad lit at a time, moving every
+18 s; its holder scores; a dash into the king knocks them off and pays.
 
 ```js
-update(game, dt) {
-  for (const z of game.zones("node")) {
-    const taker = z.holder // alone, or the strongest presence when contested
-    if (taker && taker !== z.owner) {
-      if (taker !== z.data.taker) { z.data.taker = taker; z.data.p = 0 }
-      z.data.p += dt / (z.contested ? 4 : 1.5) // 1.5 s alone takes it; contested, slower
-      if (z.data.p >= 1) { z.owner = taker; z.data.p = 0; z.setColor(taker.color); z.pulse(); game.say(taker, ` took ${z.label}`) }
-    } else if (!taker) z.data.p = Math.max(0, (z.data.p ?? 0) - dt / 4)
-    z.fill(z.data.p ?? 0)
-    if (z.owner) z.owner.score += dt // a point a second for each node held
-  }
-},
-bump(hitter, hit) { if (hitter.dashing) { hit.knock(hitter, 22); hit.stun(0.7) } },
-bot(bot, game) {
-  const node = game.nearest(bot, game.zones("node"), (z) => z.owner !== bot) // the kit spreads bots over the nodes
-  if (!node) return { go: game.nearest(bot, game.zones("node")), stop: 1, circle: true } // all mine: guard one
-  const rival = node.holder !== bot && node.holder
-  if (rival && bot.dashReady && game.dist(bot, rival) < 6) return { go: rival, stop: 0, dash: true }
-  return { go: node, stop: 1.5, circle: true }
-},
-```
-
-**Carry to the relay.** One core; carry it to the lit relay and stand in it to deliver (slower
-while contested, never frozen); dash into the carrier to steal it, which scores too. Arena: three
-`relay` zones (`W: { zone: "relay", radius: 3.2, label: "West" }`…), `C: { spot: "core" }`,
-`zones: { relay: { color: 0xc7ff46, idle: 0x392348 } }`, `things: { core: { shape: "crystal", color: 0xffc247, mark: "Core" } }`.
-
-```js
-setup(game) { spawnCore(game); light(game, game.pick(game.zones("relay"))) },
-touch(actor, thing, game) {
-  if (thing.kind !== "core" || game.state.carrier) return
-  thing.remove(); game.state.carrier = actor; actor.tag = "◆ CORE"; game.say(actor, " has the core")
-},
-update(game, dt) {
-  const c = game.state.carrier, relay = game.state.relay
-  if (!c || !relay.inside.includes(c)) { relay.data.p = Math.max(0, (relay.data.p ?? 0) - dt); relay.fill(relay.data.p); return }
-  relay.data.p = (relay.data.p ?? 0) + dt / (relay.contested ? 2.5 : 1) // 1 s alone; contested, slower, never frozen
-  relay.fill(relay.data.p)
-  if (relay.data.p < 1) return
-  game.score(c, 10, "delivered the core")
-  c.tag = ""; game.state.carrier = null; relay.data.p = 0
-  spawnCore(game)
-  light(game, game.pick(game.zones("relay").filter((z) => z !== relay)))
-},
+abilities: ["shield", "emp"], moves: { speed: 12, accel: 8, friction: 3.5, dashSpeed: 36, dashCooldown: 1.4 },
+zones: { crown: { on: "point", radius: 3.8, label: "Crown" } },
+setup(game) { move(game); game.every(18, () => move(game)) },
+update(game, dt) { const king = game.hold(game.state.pad, dt, { rate: 1.5 }); for (const a of game.actors) a.tag = a === king ? "♛" : "" },
 bump(hitter, hit, game) {
   if (!hitter.dashing) return
-  hit.knock(hitter, 16)
-  if (game.state.carrier !== hit) return
-  game.state.carrier = hitter; hit.tag = ""; hitter.tag = "◆ CORE"; hit.stun(0.6) // the kit keeps it from being stolen straight back
-  game.score(hitter, 2, `stole the core from ${hit.name}`) // pressure pays
+  if (hit.shielded) { hitter.knock(hit, 22); return }  // a shield shrugs off a ram
+  hit.knock(hitter, 30); hit.stun(0.6)
+  if (hit === game.state.pad.holder) game.score(hitter, 2, "dethroned the king")
 },
 bot(bot, game) {
-  const c = game.state.carrier, relay = game.state.relay
-  if (c === bot) return { go: relay, stop: 0.8 }
-  if (c) return bot.persona.role === "defender" ? { go: relay, stop: 1, circle: true } : { go: c, stop: 0, dash: true } // the kit keeps the crowd off
-  return { go: game.things("core")[0], stop: 0 }
+  const king = game.state.pad.holder
+  if (king && king !== bot && bot.dashReady && game.dist(bot, king) < 8) return { go: king, stop: 0, dash: true, dashRange: 8 }
+  return { go: game.state.pad, stop: 1.6, circle: true }
 },
-// below the rules object:
-function spawnCore(game) { game.spawn("core", game.spots("core")[0]) }
-function light(game, relay) {
-  game.state.relay = relay
-  for (const z of game.zones("relay")) { z.setColor(z === relay ? game.arena.zones.relay.color : game.arena.zones.relay.idle); z.marker?.set({ hidden: z !== relay }) }
-}
+// below: function move(game) { const pads = game.zones("crown"); game.state.pad = game.pick(pads.filter((z) => z !== game.state.pad)); for (const z of pads) z.marker?.set({ hidden: z !== game.state.pad }) }
 ```
 
-**Tag.** Everyone but "it" scores a point a second; "it" tags by running into someone, and takes
-up to 5 of their points.
+**Capture points with guns** (`overclock`: vault, mechs). Three cores; stand in one alone to take
+it; each core you own pays a point every 2 s; a takedown pays 2, the leader's 4.
 
 ```js
-setup(game) { tagIt(game, game.pick(game.bots)) },
-update(game, dt) { for (const a of game.ranked()) if (a !== game.state.it) a.score += dt },
-bump(hitter, hit, game) {
-  if (hitter !== game.state.it || game.time < game.state.since + 1) return
-  const took = Math.min(5, Math.floor(hit.score)) // a tag takes up to 5 points off the tagged
-  hit.score -= took; hitter.score += took
-  tagIt(game, hit); hit.stun(1); hitter.knock(hit, 10)
-},
-bot(bot, game) {
-  const it = game.state.it
-  // "It" hunts the leaders it can reach; the rest keep away from it.
-  if (bot === it) return { go: game.nearest(bot, game.ranked(), (a) => a.score >= game.leader().score - 8) ?? game.nearest(bot, game.actors), stop: 0, dash: true }
-  return game.dist(bot, it) < 9 ? { flee: it } : { wander: true }
-},
-// below the rules object:
-function tagIt(game, actor) {
-  const old = game.state.it
-  if (old) { old.tag = ""; old.speed = old.base.speed }
-  game.state.it = actor; game.state.since = game.time
-  actor.tag = "IT"; actor.speed = actor.base.speed * 1.15
-  game.say(actor, " is it")
-}
-```
-
-**Waves (survive).** `bots: 0`; drones come in growing waves; dash through them.
-
-```js
-bots: 0, // no rivals: only the drones
-init(game) { this.shield = game.ui.bar("Shield", { color: 0x19e6ff, max: 100 }) },
-setup(game) { game.state.wave = 0; nextWave(game); game.every(20, () => nextWave(game)) },
-update(game) { this.shield.set(game.player.hp) },
-bot(bot, game) {
-  // The drones run at you; your own runner (under ?watch) dashes through the nearest one.
-  if (bot.isPlayer) return { go: game.nearest(bot, game.actors, (a) => a.data.drone) ?? { x: 0, z: 0 }, stop: 0, dash: true }
-  return { go: game.player, stop: 0 }
-},
-bump(hitter, hit, game) {
-  const drone = [hitter, hit].find((a) => a.data.drone), you = [hitter, hit].find((a) => a.isPlayer)
-  if (!drone || !you) return
-  if (you.dashing) drone.damage(100, you)
-  else { you.damage(15, drone); you.knock(drone, 12) }
-},
-down(actor, by, game) {
-  if (actor.isPlayer) { game.end(null); return false } // nobody won: you lost
-  game.score(game.player, 10); actor.kill(by, false); actor.remove(); return false
-},
-winner(game) { return game.player }, // still up when time ran out
-endText(game, winner, won) { return { title: won ? "You survived" : "Signal lost", subtitle: `Wave ${game.state.wave}` } },
-// below the rules object:
-function nextWave(game) {
-  game.state.wave++
-  game.banner(`Wave ${game.state.wave}`)
-  for (let i = 0; i < 2 + game.state.wave * 2; i++)
-    game.addBot({ name: "Drone", color: 0xff3b3b, ranked: false, hp: 1, data: { drone: true },
-      moves: { speed: 5 + game.state.wave * 0.6, dashSpeed: 0 }, at: game.pick(game.spots("bot")) })
-}
-```
-
-**A blaster.** E or a click fires where the mouse points; bots shoot rivals they can see. A
-take-down scores 5, more for a rich target.
-
-```js
-use(actor, game) {
-  if (game.time < (actor.data.reload ?? 0)) return
-  actor.data.reload = game.time + 0.3
-  game.shoot(actor, actor.aim, { speed: 34, damage: 34, range: 24 })
-},
-down(actor, by, game) { if (by) game.score(by, 5 + Math.floor(actor.score / 10)) }, // a bounty on the rich; then the default: blown up, back in 2.5 s
-bot(bot, game) {
-  const foe = game.nearest(bot, game.actors, (a) => game.dist(bot, a) < 16 && game.world.sight(bot, a))
-  if (foe) return { go: foe, stop: 8, circle: true, aim: foe, use: true, lead: 34 }
-  // Nobody in sight: hunters go after the leader, the rest roam (or the game's own goals).
-  const lead = game.leader()
-  return bot.persona.role === "hunter" && lead !== bot ? { go: lead, stop: 10 } : { wander: true }
-},
-```
-
-**A race.** Arena: gates `1`–`4` round the map, `legend: { 1: { zone: "gate", order: 1, radius: 2.5, label: "1" }, ... }`.
-A runner tucked in behind another runs faster (a slipstream), and a dash shoves a rival off the line.
-
-```js
-setup(game) { for (const a of game.actors) { a.data.next = 1; a.data.lap = 0 } },
-update(game) {
-  for (const a of game.actors) {
-    const front = game.nearest(a, game.actors, (o) => game.dist(a, o) < 5 && Math.cos(Math.atan2(o.z - a.z, o.x - a.x) - a.facing) > 0.7)
-    a.speed = a.base.speed * (front ? 1.2 : 1)
+weapons: ["scatter", "rail"], abilities: ["shield", "emp"], pickups: ["health", "armor"],
+moves: { speed: 7.5, radius: 0.75, maxHp: 150 },
+zones: { core: { on: "point", count: 3, radius: 3.4, label: "Core" } },
+update(game, dt) {
+  for (const z of game.zones("core")) {
+    const taker = z.holder
+    if (taker && taker !== z.owner) {
+      if (taker !== z.data.taker) { z.data.taker = taker; z.data.p = 0 }
+      z.data.p += dt / (z.contested ? 4 : 1.6)
+      if (z.data.p >= 1) { z.owner = taker; z.data.p = 0; z.setColor(taker.color); game.say(taker, ` took ${z.label}`) }
+    }
+    z.fill(z.data.p ?? 0)
+    if (z.owner && (z.data.pay = (z.data.pay ?? 0) + dt) >= 2) { z.data.pay -= 2; game.score(z.owner, 1) }
   }
 },
-enter(actor, zone, game) {
-  if (zone.kind !== "gate" || zone.order !== actor.data.next) return
-  const gates = game.zones("gate").length
-  actor.data.next = (zone.order % gates) + 1
-  game.score(actor, 1)
-  if (zone.order === gates) { actor.data.lap++; game.say(actor, ` finished lap ${actor.data.lap}`); if (actor.data.lap === 5) game.end(actor) }
-  actor.tag = `Lap ${actor.data.lap + 1}`
-},
-bump(hitter, hit) { if (hitter.dashing) { hit.knock(hitter, 20); hit.stun(0.8) } },
+down(actor, by, game) { if (by && by !== actor) game.score(by, actor === game.leader() ? 4 : 2) },
 bot(bot, game) {
-  const gate = game.zones("gate").find((z) => z.order === bot.data.next)
-  const ahead = game.nearest(bot, game.actors, (a) => a.score >= bot.score && game.dist(bot, a) < 5)
-  if (ahead && bot.dashReady && bot.persona.aggro > 0.4) return { go: ahead, stop: 0, dash: true }
-  return { go: gate, stop: 0.5, dash: true, dashRange: 12 }
+  const core = game.nearest(bot, game.zones("core"), (z) => z.owner !== bot)  // the kit spreads bots over them
+  if (!core) return { go: game.nearest(bot, game.zones("core")), stop: 1.5, circle: true }
+  return { go: core, stop: 1.5, circle: true, fight: core.holder !== bot ? core.holder ?? true : true }
 },
 ```
 
-**Power-ups.** Arena: `things: { boost: { shape: "star", color: 0x29ffa8, mark: "Boost" } }`.
+**Deathmatch with bounties** (`bounty`: any setting). A takedown pays 1, plus the victim's streak;
+the leader pays 3.
 
 ```js
-setup(game) { game.every(8, () => game.spawn("boost", game.randomSpot())) },
-touch(actor, thing, game) {
-  if (thing.kind !== "boost") return
-  thing.remove()
-  actor.boost("speed", 1.5, 4)
-  game.sound("powerup", { at: actor })
-  if (actor.isPlayer) game.toast("Overdrive!")
+weapons: ["smg", "scatter", "rail"], abilities: ["camo", "shield", "emp"], pickups: ["health", "power"],
+down(actor, by, game) {
+  const streak = actor.data.streak ?? 0
+  actor.data.streak = 0
+  if (!by || by === actor) return
+  by.data.streak = (by.data.streak ?? 0) + 1
+  game.score(by, actor === game.leader() ? 3 : 1 + streak)
+},
+bot(bot, game) {
+  const lead = game.leader()
+  if (lead && lead !== bot && bot.persona.role === "hunter") return { hunt: lead }
+  return { hunt: game.nearest(bot, game.actors) }
 },
 ```
 
-## The world (`game.world`)
+**Waves** (`waves`: you alone against growing drone waves). `bots: 0`, `respawn: false`.
 
-`world.sight(a, b)` (walls block it), `world.clear(a, b, radius)` (a straight walk),
-`world.path(a, b)` → waypoints or null, `world.solid(x, z)`, `world.circleFree(x, z, r)`,
-`world.width`, `world.height` (the arena is centred on 0, 0; x along a row, z down the rows).
+```js
+bots: 0, respawn: false, weapons: ["smg", "scatter"], abilities: ["emp"],
+setup(game) { game.state.wave = 0; wave(game); game.every(20, () => wave(game)) },
+update(game) { if (!game.player.alive) game.end(null) },
+bump(hitter, hit, game) { const d = [hitter, hit].find((a) => a.data.drone); if (d && (hitter.isPlayer || hit.isPlayer)) game.player.damage(12, d) },
+down(actor, by, game) { if (!actor.data.drone) return; game.score(game.player, 1); actor.kill(by, false); actor.remove(); return false },
+bot(bot, game) { return bot.isPlayer ? { hunt: game.nearest(bot, game.actors, (a) => a.data.drone) } : { go: game.player, stop: 0, fight: false } },
+winner(game) { return game.player.alive ? game.player : null },
+// below: function wave(game) { game.state.wave++; game.banner(`Wave ${game.state.wave}`)
+//   for (let i = 0; i < 2 + game.state.wave * 2; i++) game.addBot({ name: "Drone", actor: "drone", ranked: false, hp: 20, weapon: null, data: { drone: true }, moves: { speed: 4 + game.state.wave * 0.5, dashSpeed: 0 }, at: game.pick(game.spots("bot")) }) }
+```
+
+**A race** (`race`: rooftops). Gates on the `point` spots in order round the middle; a gate pays
+1, a lap 3 more; draft behind a rival to run faster; a dash shoves.
+
+```js
+zones: { gate: { on: "point", radius: 2.6, label: "Gate" } },
+setup(game) {
+  const c = game.spots("center")[0]
+  game.state.gates = [...game.zones("gate")].sort((a, b) => Math.atan2(a.z - c.z, a.x - c.x) - Math.atan2(b.z - c.z, b.x - c.x))
+  game.state.gates.forEach((z, i) => { z.order = i; z.marker?.set({ label: String(i + 1) }) })
+  for (const a of game.actors) a.data.next = 0
+},
+enter(actor, zone, game) {
+  if (zone.order !== actor.data.next) return
+  actor.data.next = (zone.order + 1) % game.state.gates.length
+  game.score(actor, actor.data.next === 0 ? 4 : 1)
+},
+bump(hitter, hit) { if (hitter.dashing) { hit.knock(hitter, 20); hit.stun(0.7) } },
+bot(bot, game) { return { go: game.state.gates[bot.data.next], stop: 0.5, dash: true, dashRange: 12 } },
+```
+
+## The world's grid (`game.world`)
+
+`world.sight(a, b)` (walls block it, cover doesn't), `world.clear(a, b, radius)` (a straight
+walk), `world.path(a, b)` → waypoints or null, `world.solid(x, z)`, `world.circleFree(x, z, r)`,
+`world.raycast(x, z, dx, dz, max)`, `world.width`, `world.height` (centred on 0, 0; x across, z down).
 
 ## The kit's parts
 
-For effects beyond the defaults:
-
+- `game.fx3d`: the combat effects. `.beam(x1, z1, x2, z2, color)`, `.spark(x, z, color, dx, dz, n)`,
+  `.explosion(x, z, color, big)`, `.muzzle(x, z, dx, dz, color, big)`, `.ring(x, z, color, from, to)`,
+  `.flash(x, z, color, size)`, `.glow(x, y, z, color, size)`, `.burst(x, y, z, color, n, speed)`.
 - `game.fx.burst(name, { x, y, z }, { color, count })`: `explosion`, `hit`, `sparks`, `smoke`,
   `magic`, `heal`, `pickup`, `confetti`, `dust`, `portal`, `lightning`.
 - `game.juice.shake(0..1)`, `.hitstop(seconds)`, `.slowmo(0.3, seconds)`, `.punch(object, 1.3)`,
@@ -462,6 +408,7 @@ For effects beyond the defaults:
 - `game.ui.bar(label, { color, max })` → `.set(v)`; `game.ui.counter(label)` → `.set(n)`;
   `game.ui.toast(text)`, `game.ui.banner(text, { sub })`, `game.ui.prompt(text)` (`null` hides it).
 - `game.audio.play(sound, { volume, pitch })`, `game.audio.music(mood)`, `game.audio.intensity = 0..1`.
-- `game.stage.post.bloom`, `.vignette`, `.saturation`; `game.stage.post.flash(color, amount)`.
-- `game.THREE` and `game.stage.scene` for meshes of your own. Add no lights while it runs (every
-  shader recompiles: a freeze of up to a second); glow comes from colours brighter than 1.
+  Sounds: `smg`, `scatter`, `rail`, `hit`, `hurt`, `kill`, `death`, `explosion`, `respawn`, `dash`,
+  `camo`, `shield`, `emp`, `deflect`, `pickup`, `heal`, `coin`, `bank`, `powerup`, `alarm`, `win`,
+  `lose`, `levelup`, `click`, `select`, `error`, `magic`, `jump`, `land`, `step`.
+- `game.stage.scene`, `game.stage.post.bloom` / `.vignette` / `.saturation`, `game.THREE`.

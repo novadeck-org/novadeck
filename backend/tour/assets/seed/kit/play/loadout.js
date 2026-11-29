@@ -100,8 +100,8 @@ export const loadout = (ui, game, title, audio) => {
     }
     pan.append(grp)
   }
-  pickRow(words.weapon ?? "Weapon", c.weapons, "weapon")
-  pickRow(words.ability ?? "Ability", c.abilities, "ability")
+  pickRow(game.words.weapon ?? "Weapon", c.weapons, "weapon")
+  pickRow(game.words.ability ?? "Ability", c.abilities, "ability")
   const go = el("button", "go", words.button ?? "Deploy")
   go.type = "button"
   pan.append(go)

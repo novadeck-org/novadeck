@@ -37,8 +37,9 @@ export const createCombat = (game) => {
     if (a.isPlayer) { a.weapon = combat.loadout.weapon; a.ability = combat.loadout.ability }
     else if (!a.armed) {
       // A lobby carries every gun and ability: bots take them in turn from a seeded start.
-      a.weapon = a.weapon ?? pick(weaponKeys, i + Math.floor(game.random() * 3))
-      a.ability = a.ability ?? pick(abilityKeys, i + Math.floor(game.random() * 3))
+      // null (game.addBot({ weapon: null })) stays unarmed.
+      if (a.weapon === undefined) a.weapon = pick(weaponKeys, i + Math.floor(game.random() * 3))
+      if (a.ability === undefined) a.ability = pick(abilityKeys, i + Math.floor(game.random() * 3))
     }
     a.armed = true
     a.fireCd = 0; a.abilT = 0; a.abilCd = 0; a.slowT = 0; a.quietT = 0; a.damageK = 1; a.shots = 0

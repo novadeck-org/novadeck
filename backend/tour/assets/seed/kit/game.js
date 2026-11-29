@@ -16,7 +16,7 @@ import { createUI } from "./ui.js"
 import { createInput } from "./input.js"
 import { createHud } from "./hud.js"
 import { STEP, createCore, mulberry32 } from "./core.js"
-import { compose } from "./compose.js"
+import { compose, actors } from "./compose.js"
 import { createThings } from "./play/things.js"
 import { createFx3d } from "./fx3d.js"
 import { loadout } from "./play/loadout.js"
@@ -62,7 +62,8 @@ export const startGame = ({ rules = {}, world: worldFile = {} } = {}) => {
 
   // The actors' models: the hero for the player, the rivals in turn for the bots.
   const actorModel = (color, o) => {
-    const kind = o.kind === "hero" ? made.hero : typeof o.kind === "number" ? made.rivals[o.kind % made.rivals.length] : made.rivals[0]
+    // The hero for the player, the rivals in turn for the bots, or one by name (game.addBot({ actor: "drone" })).
+    const kind = o.kind === "hero" ? made.hero : typeof o.kind === "number" ? made.rivals[o.kind % made.rivals.length] : actors[o.kind] ?? made.rivals[0]
     const model = kind.create({ THREE, tint: color, name: o.name, player: !!o.player, scale: o.scale ?? 1 })
     const holder = new THREE.Group()
     holder.add(model.object)
