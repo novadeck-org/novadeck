@@ -623,7 +623,7 @@ export const createCore = ({ rules = {}, arena = {}, seed = 1, watch = false, pr
     const saved = []
     const quiet = (o, names) => { for (const n of names) if (typeof o?.[n] === "function" && o !== nothing) { saved.push([o, n, o[n]]); o[n] = () => {} } }
     quiet(fx, ["burst"]); quiet(juice, ["shake", "hitstop", "slowmo", "punch", "float", "flash"])
-    quiet(audio, ["play", "music"]); quiet(hud, ["feed", "big"]); quiet(ui, ["toast", "banner"]); quiet(stage.post, ["flash", "pulse"])
+    quiet(game.fx3d, ["tracer", "endTracer", "beam", "spark", "burst", "explosion", "muzzle", "ring", "flash", "glow"]); quiet(audio, ["play", "music"]); quiet(hud, ["feed", "big"]); quiet(ui, ["toast", "banner"]); quiet(stage.post, ["flash", "pulse"])
     fast = true
     let n = 0
     try {

@@ -18,7 +18,7 @@ import { createHud } from "./hud.js"
 import { STEP, createCore, mulberry32 } from "./core.js"
 import { compose } from "./compose.js"
 import { createThings } from "./play/things.js"
-import { createFx3d } from "./play/effects.js"
+import { createFx3d } from "./fx3d.js"
 import { loadout } from "./play/loadout.js"
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
@@ -58,7 +58,7 @@ export const startGame = ({ rules = {}, world: worldFile = {} } = {}) => {
   const built = made.setting.build({ THREE, stage, look, layout, params: made.params, random, low })
   stage.scene.add(built.group)
   const things = createThings({ THREE, stage, random })
-  const fx3d = createFx3d({ THREE, stage, fx, low })
+  const fx3d = createFx3d(stage.scene)
 
   // The actors' models: the hero for the player, the rivals in turn for the bots.
   const actorModel = (color, o) => {
@@ -108,7 +108,6 @@ export const startGame = ({ rules = {}, world: worldFile = {} } = {}) => {
 
   // ---- the round's logic, on this picture
   let clock = null
-  const shotGeo = new THREE.CapsuleGeometry(0.1, 0.9, 2, 6).rotateX(Math.PI / 2)
   const core = createCore({
     rules, arena, seed, watch,
     present: {
@@ -119,15 +118,10 @@ export const startGame = ({ rules = {}, world: worldFile = {} } = {}) => {
         remove: (mesh) => things.remove(mesh),
       }),
       actorMesh: actorModel,
-      shotMesh: (s, angle) => {
-        const mesh = new THREE.Mesh(shotGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(s.color).multiplyScalar(3), toneMapped: false }))
-        mesh.position.set(s.x, 1.1, s.z)
-        mesh.rotation.y = Math.PI / 2 - angle
-        stage.scene.add(mesh)
-        return mesh
-      },
-      dropShot: (s) => { stage.scene.remove(s.mesh); s.mesh.material.dispose() },
-      moveShot: (s) => s.mesh.position.set(s.x, 1.1, s.z),
+      // A shot is fx3d's tracer, flown to its range or the first wall; it stops early on a hit.
+      shotMesh: (s) => fx3d.tracer({ x: s.x, z: s.z, dx: s.dx, dz: s.dz, speed: s.speed, range: Math.min(s.left, game.world.raycast(s.x, s.z, s.dx, s.dz, s.left)), color: s.color, kind: s.kind === "shot" ? "smg" : s.kind }),
+      dropShot: (s) => fx3d.endTracer(s.mesh, s.x, s.z),
+      moveShot: () => {},
       ready: (g) => { clock = ui.timer(g.words.time, g.timeLeft).stop() },
       idle: () => { pendingDash = pendingUse = pendingAbility = false },
       playerInput,

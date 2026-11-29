@@ -65,8 +65,8 @@ const CSS = `
 .ar-cross{position:fixed;left:0;top:0;width:26px;height:26px;margin:-13px 0 0 -13px;pointer-events:none;border:2px solid var(--b);border-radius:50%;opacity:.8;box-shadow:0 0 8px var(--b);display:none}
 .ar-cross::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;background:#fff;border-radius:50%}
 .ar-cross.hit{border-color:#fff;transform:scale(1.3)}
-.ar-death{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);text-align:center;text-shadow:0 2px 10px #000;display:none}
-.ar-death h2{font-size:clamp(32px,6vw,58px);letter-spacing:.2em;color:#ff3b5c;margin:0}
+.ar-death{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);text-align:center;text-shadow:0 2px 10px #000;display:none}
+.ar-death h2{font-size:clamp(20px,3vw,30px);letter-spacing:.3em;color:#ff3b5c;margin:0;text-transform:uppercase}
 .ar-death p{margin:4px 0 0;font-family:ui-monospace,monospace;color:var(--dim)}
 .ar-tag.me .n{font-size:12px}
 .ar-mark{position:absolute;left:0;top:0;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px;will-change:transform}
@@ -177,15 +177,16 @@ export const createHud = (ui, stage) => {
       const p = m.target, x = p?.view?.x ?? p?.x, z = p?.view?.z ?? p?.z
       if (!Number.isFinite(x) || p?.removed || m.o.hidden) { m.el.style.display = "none"; continue }
       const s = stage.worldToScreen({ x, y: m.o.height ?? 2.5, z })
-      const pad = 34
-      const inside = s.visible && s.x > pad && s.x < w - pad && s.y > pad && s.y < h - pad
+      // The edges, kept clear of the clock and the board at the top and the vitals at the bottom.
+      const pad = 34, top = 76, bottom = 96
+      const inside = s.visible && s.x > pad && s.x < w - pad && s.y > top && s.y < h - bottom
       m.el.style.display = "flex"
       m.el.classList.toggle("edge", !inside)
       let sx = s.x, sy = s.y
       if (!inside) {
         let dx = s.x - w / 2, dy = s.y - h / 2
         if (!s.visible) { dx = -dx; dy = -dy }
-        const k = Math.min((w / 2 - pad) / Math.abs(dx || 1e-6), (h / 2 - pad) / Math.abs(dy || 1e-6))
+        const k = Math.min((w / 2 - pad) / Math.abs(dx || 1e-6), (dy < 0 ? h / 2 - top : h / 2 - bottom) / Math.abs(dy || 1e-6))
         sx = w / 2 + dx * k; sy = h / 2 + dy * k
         m.el.style.setProperty("--r", `${Math.atan2(dy, dx) + Math.PI / 2}rad`)
       }
