@@ -645,9 +645,9 @@ Agents:
   look (main behind origin, commits to push, a catch-up that changed a lockfile), the rail's
   attention dot sits on that branch icon, and a press on it opens its one card (a press on the rest
   of the row folds it, as on any folder); the
-  sample project is one repository, so its own shows on a row over the tree ("main storefront" with
-  a branch icon). "Checkout is behind main" brings that row (its card says why, lists the waiting
-  merges and moves main with Run), "Checkout can't update" makes Run print git's refusal,
+  sample project is one repository, so its own mark sits beside the panel's title (a branch icon
+  that unfolds "main"). "Checkout is behind, Keep main current off" puts the dot on it (its card
+  lists the waiting merges and moves main with Run), "Checkout can't update" makes Run print git's refusal,
   "Checkout is ahead of origin" makes it a push card (with "Checkout is behind main" too: the pull
   first, then the push), "A nested repository has news" puts the dot on `src/api`'s branch icon (and on `src`
   while it is closed), "A nested repository, nothing new", "A nested repository off main", "A nested repository with a

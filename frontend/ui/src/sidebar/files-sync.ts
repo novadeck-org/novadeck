@@ -8,7 +8,7 @@ import type {
 import { createStore, type Store } from "@novadeck/core/store"
 
 // What the Files panel tells of each git repository's sync with its origin (see `RepoSync`): the
-// feed that follows the backend's word, and the words the marks, the cards and the line say it in.
+// feed that follows the backend's word, and the words the marks and the cards say it in.
 
 // How often the backend is asked again how the repositories stand while anything follows them: a
 // fetch that moved main, or the person's own pull or commit (the commit it is at changes), shows
@@ -338,7 +338,7 @@ export const lockPathIn = (repo: RepoSync, file: string): string =>
 // The last part of a path.
 export const baseName = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
 
-// Whether the repository the project's own folder is in has news: the line above the tree.
+// The repository the project's own folder is, whose mark sits in the panel's header.
 export const rootRepo = (repos: readonly RepoSync[]): RepoSync | undefined =>
   repos.find((repo) => repo.path === "")
 

@@ -18,6 +18,7 @@ import { textWidth } from "./files-fonts"
 import {
   behindStanding,
   asksLook,
+  cardKindOf,
   hidesLook,
   lookKey,
   rootRepo,
@@ -46,7 +47,7 @@ import {
 } from "./files-tree"
 import { placesOf, rowHeight, scrollToLine, windowOf } from "./files-window"
 import { FilesStrip } from "./FilesStrip"
-import { SyncCard, SyncLine, cardLabel, type SyncCardKind } from "./FilesSync"
+import { RepoMark, SyncCard, SyncDot, cardLabel, type SyncCardKind } from "./FilesSync"
 import { NoteRow, TreeRow, type Pointed } from "./FilesTreeRows"
 import { panelLabels } from "./panel-labels"
 import { SidebarPanel } from "./SidebarPanel"
@@ -62,23 +63,24 @@ const noListings: Listings = new Map()
 
 const parentOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf("/")))
 
-// A repository's row as the tree draws it now, or, for the project's own, the line over the tree.
+// A repository's row as the tree draws it now, or, for the project's own, the panel's header, whose
+// mark opened it: the card hangs off the header's end, past the panel, as off a row's.
 const rowOf = (path: string): HTMLElement | null =>
   path === ""
-    ? document.querySelector<HTMLElement>(".files-sync-line")
+    ? document.querySelector<HTMLElement>("#files-panel .sidebar-panel-header")
     : (document
         .querySelector<HTMLElement>(`.files-row-select[data-path="${CSS.escape(path)}"]`)
         ?.closest<HTMLElement>(".files-row") ?? null)
 
 // Where focus goes back to from a repository's card: its row's button in the tree, or, for the
-// project's own repository, the mark on the line over the tree that opened it.
+// project's own repository, the mark in the panel's header that opened it.
 const returnOf = (row: HTMLElement, path: string): HTMLElement | null => {
   const at = row.isConnected ? row : rowOf(path)
   return (
     at?.querySelector<HTMLElement>(".files-row-select") ??
-    at?.querySelector<HTMLElement>(`[data-sync-mark="${CSS.escape(path)}"]`) ??
-    at?.querySelector<HTMLElement>("button") ??
-    // The line went with what it said (a push that landed): the tree's Tab stop.
+    // The header's mark, a button whether or not it still opens a card.
+    at?.querySelector<HTMLElement>(".files-repo-mark[data-alone]") ??
+    // Neither is drawn: the tree's Tab stop.
     document.querySelector<HTMLElement>(".files-row-select[tabindex='0']") ??
     null
   )
@@ -281,8 +283,8 @@ const FilesPanelView = ({
     return { dot: hides, hidden: hides, ring: false }
   }
   // The card a mark opened: what landed as it was when the person opened it, or what is behind as
-  // it stands. `row` is the row it points at: the repository's in the tree, or the line over a
-  // tree that starts inside one.
+  // it stands. `row` is the row it points at: the repository's in the tree, or the panel's
+  // header for a tree that starts inside one.
   const [card, setCard] = useState<
     { readonly kind: SyncCardKind; readonly repo: RepoSync; readonly row: HTMLElement } | undefined
   >()
@@ -521,7 +523,7 @@ const FilesPanelView = ({
     // closes it.
     closeCard()
     if (same) return
-    const row = anchor.closest<HTMLElement>(".files-row, .files-sync-line") ?? anchor
+    const row = anchor.closest<HTMLElement>(".files-row, .sidebar-panel-header") ?? anchor
     // Only where the checkout's files changed: a main that moved as a branch alone changed none.
     if (kind === "new" && repo.landing && repo.landing.ref !== true) pulse(repo.landing.files)
     setCard({ kind, repo, row })
@@ -678,10 +680,24 @@ const FilesPanelView = ({
     lineOf: keyOf,
     viewport: treeHeight,
   })
+  // The project's own repository, where its folder is one: its mark sits in the panel's header.
+  const root = rootRepo(repos)
   return (
     <SidebarPanel
       id="files-panel"
       title={panelLabels.files}
+      titleExtra={
+        root && (
+          <RepoMark
+            repo={root}
+            kind={asksLook(root) ? cardKindOf(root) : undefined}
+            open={cardOpen && card.repo.path === ""}
+            dot={asksLook(root) && <SyncDot ring={rings(root)} onRang={rang(root)} />}
+            alone
+            onOpen={openCard}
+          />
+        )
+      }
       active={active}
       onClose={onHide}
       actions={
@@ -776,19 +792,6 @@ const FilesPanelView = ({
           onKeyDown={onEscape}
         />
       )}
-      {(() => {
-        const root = rootRepo(repos)
-        return (
-          <SyncLine
-            repo={root}
-            open={cardOpen && card.repo.path === ""}
-            dot={root !== undefined && asksLook(root)}
-            ring={root !== undefined && rings(root)}
-            onRang={root ? rang(root) : () => undefined}
-            onOpen={openCard}
-          />
-        )
-      })()}
       {rootRead === "failed" ? (
         <p className="files-empty text-control">Can't read this project's files.</p>
       ) : rootRead === undefined ? null : rootEmpty ? (

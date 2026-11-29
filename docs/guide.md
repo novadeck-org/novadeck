@@ -118,8 +118,8 @@ fetches, and the Files panel puts a dot on the repository, whose card has the gi
 
 In the **Files** panel, a repository wears git's folder icon, and its row ends in a branch icon:
 hover it to see the branch its checkout is on (the icon is amber when that isn't `main`). The panel
-puts a dot on that branch icon when the repository needs you (or on a row over the tree, where the
-project is one repository): `main` is behind and Novadeck left it alone, `main` has commits origin
+puts a dot on that branch icon when the repository needs you (where the project is one repository,
+its branch icon sits beside the panel's title instead): `main` is behind and Novadeck left it alone, `main` has commits origin
 doesn't, or `main` caught up and a lockfile changed. Hover the branch icon to see which; click it for
 the repository's card, which has every step in order (a click on the rest of the row opens and
 closes the folder, as on any folder). When `main` is behind, the card says
