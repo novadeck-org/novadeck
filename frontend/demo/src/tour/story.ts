@@ -39,10 +39,14 @@ import {
 // panel.
 
 // How long each step takes: short and fixed, so specs run fast. The person's answers, and their
-// yes to the command, wait as long as they take. The playtester's first round is long enough
+// yes to the command, wait as long as they take. The lead asks to run its command a moment after
+// it named itself (`ask`), as a real one takes a while to: the tour's first line holds for its
+// box to show and be read, but gives way to an approval at once, so an ask in the first moment
+// would skip it on a slow screen. The playtester's first round is long enough
 // for the tour to come to it after the first versions' beat, as a real one's game takes a while.
 export const tourStoryMs = {
   open: 300,
+  ask: 2_000,
   bind: 300,
   work: 300,
   talk: 300,
@@ -850,7 +854,7 @@ export const playTourStory = ({
       terminalId: key.terminalId,
       handle: handleOf(found, harness),
     })
-    later(tourStoryMs.open, () => (noPage ? hireTeam() : serve()))
+    later(tourStoryMs.ask, () => (noPage ? hireTeam() : serve()))
   }
 
   return () => {
