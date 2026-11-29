@@ -306,6 +306,9 @@ export type Inbox = {
   readonly answer: (id: string, answer: InboxAnswer) => void
   // Marks an entry opened.
   readonly see: (id: string) => void
+  // Optional. Reads these updates together, as answering each read would, in as few calls as
+  // the backend takes. Absent where reading each in turn costs nothing more.
+  readonly read?: (ids: readonly string[]) => void
   // Optional. Dismisses an agent's open ask without answering it: it stays, resolved, and its
   // agent is told. Absent where asks can't be dismissed.
   readonly dismiss?: (id: string) => void

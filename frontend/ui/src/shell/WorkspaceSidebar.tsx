@@ -6,7 +6,7 @@ import type { Work, WorkClosing } from "@novadeck/core/works"
 import { Plus } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 
-import { HeldPill, InboxCount, InboxList } from "../inbox/InboxList"
+import { HeldPill, InboxCount, InboxList, MarkAllRead } from "../inbox/InboxList"
 import { shortcutBindings } from "../interaction/shortcuts"
 import { HistoryPanel } from "../sidebar/HistoryPanel"
 import { panelLabels } from "../sidebar/panel-labels"
@@ -163,6 +163,7 @@ export const WorkspaceSidebar = ({
       title={panelLabels.inbox}
       count={<InboxCount />}
       titleExtra={<HeldPill />}
+      actions={<MarkAllRead />}
       active={sidebarPanel === "inbox"}
       onClose={onHide}
     >

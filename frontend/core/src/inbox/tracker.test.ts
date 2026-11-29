@@ -266,6 +266,45 @@ describe("The Inbox's answer tracker", () => {
     })
   })
 
+  describe("an answer for several entries", () => {
+    const other: InboxEntry = { ...reported, id: "update:01:200" }
+
+    it("shows them all answering, with one change as it starts and one as it takes", async () => {
+      const { tracker, changed } = setup()
+      const answer = pending()
+      tracker.callAll([reported.id, other.id], answer.work)
+
+      expect(changed).toHaveBeenCalledTimes(1)
+      expect(tracker.view([reported, other]).answering).toEqual({
+        [reported.id]: true,
+        [other.id]: true,
+      })
+      answer.resolve()
+      await flush()
+      expect(changed).toHaveBeenCalledTimes(2)
+      expect(tracker.view([]).answering).toEqual({})
+    })
+
+    it("fails them all with the reason, but one a later call took over speaks for itself", async () => {
+      const { tracker, changed } = setup()
+      const onError = vi.fn<() => void>()
+      const answer = pending()
+      tracker.callAll([reported.id, other.id], answer.work, { onError })
+      const again = pending()
+      tracker.call(other.id, again.work)
+      changed.mockClear()
+
+      answer.reject(new Error("The runner is gone."))
+      await flush()
+      expect(onError).toHaveBeenCalledOnce()
+      expect(changed).toHaveBeenCalledOnce()
+      expect(tracker.view([reported, other])).toMatchObject({
+        answering: { [other.id]: true },
+        failed: { [reported.id]: "The runner is gone." },
+      })
+    })
+  })
+
   describe("a failure", () => {
     it("takes the entry out of answering", () => {
       const { tracker, changed } = setup()

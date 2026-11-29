@@ -700,6 +700,42 @@ describe("The runner's Inbox", () => {
       expect(inbox.state.getSnapshot().answering).toEqual({})
     })
 
+    it("reads several reports in one call, and leaves out what asks, is read or is on its way", async () => {
+      const { inbox, streams, entries } = setup(two())
+      entries.push([
+        report("done-1"),
+        report("done-2", fox),
+        report("done-3"),
+        report("read", { settled: { how: "read", at: 5 } }),
+        entry({ id: "ask-1" }),
+      ])
+      await settle()
+      inbox.answer("done-3", { kind: "update", action: "read" })
+      streams.inbox.read.mockClear()
+
+      inbox.read?.(["done-1", "done-2", "done-3", "read", "ask-1", "missing"])
+      expect(inbox.state.getSnapshot().answering).toMatchObject({
+        "done-1": true,
+        "done-2": true,
+      })
+      await settle()
+      expect(streams.inbox.read).toHaveBeenCalledExactlyOnceWith(["done-1", "done-2"])
+    })
+
+    it("says a batch read failed on each of its reports, to be read again", async () => {
+      const { inbox, streams, entries } = setup(two())
+      entries.push([report("done-1"), report("done-2", fox)])
+      await settle()
+      streams.inbox.read.mockRejectedValueOnce(new Error("The runner is gone."))
+
+      inbox.read?.(["done-1", "done-2"])
+      await settle()
+      expect(inbox.state.getSnapshot()).toMatchObject({
+        answering: {},
+        failed: { "done-1": "The runner is gone.", "done-2": "The runner is gone." },
+      })
+    })
+
     it("resolves a failed turn that is no longer the agent's current end, and reads its stored entry", async () => {
       const ws = workspaceOf(
         agentTerminal(1, {

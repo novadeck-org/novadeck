@@ -598,9 +598,27 @@ export const createRunnerInbox = (
     })
   }
 
+  // Reads told and done entries together, as Mark all read does: one runner call per batch
+  // the runner takes, where answering each would be a save and a listing for every one.
+  const read = (ids: readonly string[]): void => {
+    if (!binding) return
+    const { answering } = state.getSnapshot()
+    const readable = ids.filter((id) => {
+      const item = find(id)
+      return (
+        item?.kind === "update" &&
+        !item.settled &&
+        !answering[id] &&
+        (item.update.type === "told" || item.update.type === "done")
+      )
+    })
+    for (const batch of batchesOf(readable)) tracker.callAll(batch, () => streams.inbox.read(batch))
+  }
+
   return {
     state,
     answer,
+    read,
     see: (id) => {
       if (find(id)) tracker.see(id)
     },

@@ -69,6 +69,17 @@ export type InboxTracker = {
       readonly onError?: () => void
     },
   ) => void
+  // Runs one answer for several entries at once, as `call` runs one for each: they show
+  // answering together, and take or fail together, with one change said for them all.
+  readonly callAll: (
+    ids: readonly string[],
+    work: () => Promise<unknown>,
+    options?: {
+      readonly settles?: boolean
+      readonly silent?: boolean
+      readonly onError?: () => void
+    },
+  ) => void
   // Marks answers as sent, for the ones the backend sends itself.
   readonly submit: (ids: readonly string[]) => void
   readonly fail: (id: string, message: string) => void
@@ -118,6 +129,63 @@ export const createInboxTracker = ({
     changed()
   }
 
+  const callAll: InboxTracker["callAll"] = (
+    ids,
+    work,
+    { settles = false, silent = false, onError } = {},
+  ) => {
+    for (const id of ids) {
+      clearTimeout(settling.get(id))
+      settling.delete(id)
+      failed.delete(id)
+      submitted.add(id)
+      inFlight.add(id)
+    }
+    changed()
+    const binds = round
+    const self = {}
+    for (const id of ids) latest.set(id, self)
+    // The entries this call still speaks for: none once the binding changed, and not one
+    // a later call took over.
+    const current = (): string[] =>
+      binds === round ? ids.filter((id) => latest.get(id) === self) : []
+    const landed = (): string[] => {
+      const mine = current()
+      for (const id of mine) {
+        latest.delete(id)
+        inFlight.delete(id)
+      }
+      return mine
+    }
+    track(work()).then(
+      () => {
+        const mine = landed()
+        if (mine.length === 0) return
+        changed()
+        if (!settles) return
+        for (const id of mine)
+          settling.set(
+            id,
+            setTimeout(() => {
+              settling.delete(id)
+              if (submitted.delete(id)) changed()
+            }, settleMs),
+          )
+      },
+      (error: unknown) => {
+        const mine = landed()
+        if (mine.length === 0) return
+        onError?.()
+        const message = silent ? undefined : answerFailure(error)
+        for (const id of mine) {
+          submitted.delete(id)
+          if (message !== undefined) failed.set(id, message)
+        }
+        changed()
+      },
+    )
+  }
+
   return {
     view: (found) => {
       const ids = new Set(found.map((entry) => entry.id))
@@ -146,44 +214,8 @@ export const createInboxTracker = ({
       seen.add(id)
       changed()
     },
-    call: (id, work, { settles = false, silent = false, onError } = {}) => {
-      clearTimeout(settling.get(id))
-      settling.delete(id)
-      failed.delete(id)
-      submitted.add(id)
-      inFlight.add(id)
-      changed()
-      const binds = round
-      const self = {}
-      latest.set(id, self)
-      const current = () => binds === round && latest.get(id) === self
-      track(work()).then(
-        () => {
-          if (!current()) return
-          latest.delete(id)
-          inFlight.delete(id)
-          changed()
-          if (!settles) return
-          settling.set(
-            id,
-            setTimeout(() => {
-              settling.delete(id)
-              if (submitted.delete(id)) changed()
-            }, settleMs),
-          )
-        },
-        (error: unknown) => {
-          if (!current()) return
-          latest.delete(id)
-          inFlight.delete(id)
-          onError?.()
-          if (silent) {
-            submitted.delete(id)
-            changed()
-          } else fail(id, answerFailure(error))
-        },
-      )
-    },
+    call: (id, work, options) => callAll([id], work, options),
+    callAll,
     submit: (ids) => {
       for (const id of ids) submitted.add(id)
     },
