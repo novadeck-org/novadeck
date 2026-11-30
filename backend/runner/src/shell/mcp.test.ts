@@ -1369,7 +1369,9 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
     expect(text).toMatch(/^Described this terminal\. Before you go on: this is a swarm/)
     expect(text).toContain("look once at the task for parts that can go on side by side")
     expect(text).toContain("Open an agent in its own Novadeck terminal for each such part")
-    expect(text).toContain("If no part is, carry on alone.")
+    // Where no part is, the agent goes on as it normally would, subagents and all.
+    expect(text).toContain("If no part is, carry on as you normally would, subagents included.")
+    expect(text).not.toContain("carry on alone")
     answer = { ok: true }
     expect(await said()).toBe("Described this terminal.")
   })
@@ -2184,18 +2186,20 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
           expect(text).not.toContain("In a swarm, a part of your task")
         }
       }
-      // In a swarm, a part that goes on beside the agent goes to a Novadeck agent it leads,
-      // and a subagent stays its pick for its own context: one rule, not two that pull apart.
+      // In a swarm, a part that needs a terminal of its own goes to a Novadeck agent it leads,
+      // told by what it needs, not by running beside the agent, as subagents do too; subagents,
+      // a skill's among them, stay its pick as in Herd.
       for (const text of swarm) {
         expect(text).toContain(
-          "In a swarm, a part of your task that can go on beside you, such as work that outlasts your turn, needs its own worktree, or holds something others use",
+          "In a swarm, a part of your task that needs its own worktree, holds something others use",
         )
         expect(text).toContain(
           "goes to an agent in its own Novadeck terminal that you open with open_agent.",
         )
         expect(text).toContain(
-          "A subagent within your turn stays yours to pick as you normally would for what serves your own work and context",
+          "Subagents that you, the user or a skill want used for the rest of your task, such as to do it faster, stay yours to pick as you normally would",
         )
+        expect(text).not.toContain("can go on beside you, such as work that outlasts your turn")
         expect(text).not.toContain("are yours to pick as you normally would, except")
       }
     } finally {

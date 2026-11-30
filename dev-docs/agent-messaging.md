@@ -203,14 +203,15 @@ Herd it words Novadeck's texts only; Swarm also changes what Novadeck asks the p
   agents for parts of a task that can run side by side, lead them or let them work on as peers,
   and close the agents they opened once their work is done; an agent another agent opened
   closes its own terminal once nothing waits on it, team or none, while the terminals the person
-  opened stay theirs to close. Such a part (work that outlasts the agent's turn, needs its own worktree, holds
-  something others use, or that the person may want to watch or talk to) goes to a Novadeck
-  agent rather than a subagent, which stays the agent's own pick for what serves its own
-  context, such as a search or a check it needs the answer to before it goes on (`ownAgents`
+  opened stay theirs to close. Such a part (one that needs its own worktree, holds something
+  others use, goes on once the agent is done, or that the person may want to watch or talk to)
+  goes to a Novadeck agent rather than a subagent; subagents the agent, the person or a skill
+  want for the rest of its task stay its own pick, as in Herd. What sends a part to a Novadeck
+  agent is what it needs, not that it runs beside the agent, as subagents do too (`ownAgents`
   in `shell/mcp.ts`; see "Agent" and "team" below). As its work starts with no team around it
   (neither a lead of its own nor terminals it leads), `describe`'s answer asks it to look once
   for such parts, each worth a brief of its own, and to open an agent for each, or carry on
-  alone (`Calls.plans`, `planning` in `shell/mcp.ts`; see "Terminal titles"). An agent joins a
+  as it normally would, subagents included (`Calls.plans`, `planning` in `shell/mcp.ts`; see "Terminal titles"). An agent joins a
   team whose work its task sits inside, leaves once its part is done and the lead has nothing
   more for it, and hands the lead to a member better placed to lead the rest. Once its own task
   is finished and reported, it looks once for the person's work still under way that it could
@@ -3502,7 +3503,8 @@ in `terminals/describe-request.ts` and `Calls.describe` (`terminals/calls.ts`), 
   In Swarm, a title the agent hasn't given before (its first, or another subject's) is where
   its work starts: when no team is around it, neither a lead of its own nor terminals it
   leads, the answer goes on to ask it to look once for parts that can go on side by side,
-  each worth a brief, and to open an agent for each, or carry on alone
+  each worth a brief, and to open an agent for each, or carry on as it normally would,
+  subagents included
   (`DescribeAnswer.plan`, `Calls.plans`, `planning` in `shell/mcp.ts`). A teammate gets no
   such line, as its lead's brief already split the work; nor does Herd or Solo.
   Its optional `waitingFor`, one line of up to 200 characters, is the exception to "no

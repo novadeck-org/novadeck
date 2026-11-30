@@ -662,8 +662,11 @@ const teamMeans: { readonly [mode in AgentMode]: string } = {
 // Who picks the agents for an agent's own task, as the user set it (`AgentMode`). In Herd and
 // Solo they are its own pick, as its harness has it pick them. In a swarm, a part that can go
 // on beside it goes to a Novadeck agent: left to its own pick, a bare Claude Code given "you can
-// spawn other agents" took subagents only, and opened Novadeck agents only once told to. A
-// subagent stays its pick for what serves its own context, so the carve-out above still holds.
+// spawn other agents" took subagents only, and opened Novadeck agents only once told to. Which
+// part goes there is told by what it needs (a worktree, something shared, a life past the
+// agent's, the user's eye), not by running beside the agent: subagents run beside it too, and
+// "a part that can go on beside you, such as work that outlasts your turn" kept agents in a swarm
+// from the subagents their skills call for. Subagents stay its pick as in Herd, skills' too.
 const ownAgents: { readonly [mode in AgentMode]: string } = {
   herd:
     "Agents that you, the user or a skill want used for your own task, such as to do it " +
@@ -674,14 +677,12 @@ const ownAgents: { readonly [mode in AgentMode]: string } = {
     "faster, are yours to pick as you normally would, except that a team is always a Novadeck " +
     "one; subagents you start within your own turn are never a team.",
   swarm:
-    "In a swarm, a part of your task that can go on beside you, such as work that outlasts " +
-    "your turn, needs its own worktree, or holds something others use (a server, a port, a " +
-    "full build), or that the user may want to watch or talk to, goes to an agent in its own " +
-    "Novadeck terminal that you open with open_agent. A subagent within your turn " +
-    "stays yours to pick as you normally would for what serves your own work and context, " +
-    "such as a search, a read-through or a check whose answer you need before you go on, and " +
-    "where the user or a skill asks for one; a team is always a Novadeck one, and subagents " +
-    "you start within your own turn are never a team.",
+    "In a swarm, a part of your task that needs its own worktree, holds something others use " +
+    "(a server, a port, a full build), goes on once you are done, or that the user may want " +
+    "to watch or talk to, goes to an agent in its own Novadeck terminal that you open with " +
+    "open_agent. Subagents that you, the user or a skill want used for the rest of your " +
+    "task, such as to do it faster, stay yours to pick as you normally would; a team is " +
+    "always a Novadeck one, and subagents you start within your own turn are never a team.",
 }
 
 // Both, as the user set the mode. Carried by the server's instructions for Claude Code and by
@@ -1199,8 +1200,8 @@ const together: { readonly [mode in AgentMode]: string } = {
     "ask it." +
     meets.herd +
     " How you organise is yours to shape, and it changes as the work does. When a task has " +
-    "parts that can run side by side, open agents for them, or hand them to agents already " +
-    "here. Leading is for when you direct an agent and want its reports back: an agent you " +
+    "parts that can run side by side as work of their own, open agents for them, or hand them " +
+    "to agents already here. Leading is for when you direct an agent and want its reports back: an agent you " +
     "open with a brief is yours to lead, and release lets it work on as a peer. A team suits " +
     "work that needs one: join one when your task sits inside its work, as its lead then " +
     "directs you and hears from you; leave it once your part is done and its lead has nothing " +
@@ -1470,12 +1471,15 @@ const team: Tool<Listing> = {
 // `plans`): one look for parts that can go on side by side, each worth an agent of its own, or
 // none. Told "you can spawn other agents if you need to", a bare Claude Code in a swarm built a
 // whole game alone; told "feel free to bring in more agents", it opened three and led them.
+// Where no part is, the agent goes on as it normally would: "carry on alone" read as no
+// subagents either, even ones its skills call for.
 const planning =
   " Before you go on: this is a swarm, so look once at the task for parts that can go on " +
   "side by side with yours, each in files of its own, with a way to tell it is done, and big " +
   "enough to be worth a brief, such as a client beside a server, or art, sound and tests " +
   "beside the game. Open an agent in its own Novadeck terminal for each such part, with a " +
-  "complete brief, keeping a part for yourself. If no part is, carry on alone."
+  "complete brief, keeping a part for yourself. If no part is, carry on as you normally " +
+  "would, subagents included."
 
 const describe: Tool<{
   readonly worktree?: { readonly branch: string; readonly title: string }
