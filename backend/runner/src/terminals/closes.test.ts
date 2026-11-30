@@ -45,18 +45,20 @@ describe("what an agent is told about a close that waits for the person", () => 
 
   it("tells the outcome of the person's answer, or of a request that ended without it", () => {
     expect(closeNotice.confirmed("fox", "api", "Codex")).toBe(
-      "Novadeck · Terminals\nThe user confirmed closing @fox · api, which ran Codex, and it is closed. Messages " +
+      "Novadeck · Terminals\nThe user confirmed closing @fox · api, which ran Codex. It is closed. Messages " +
         "waiting for it never arrive.",
     )
-    expect(closeNotice.confirmed("fox", "api", undefined)).toContain("closing @fox · api, and")
+    expect(closeNotice.confirmed("fox", "api", undefined)).toContain(
+      "closing @fox · api. It is closed.",
+    )
     expect(closeNotice.declined("fox", "api")).toBe(
-      "Novadeck · Terminals\nThe user kept @fox · api open: it was not closed.",
+      "Novadeck · Terminals\nThe user kept @fox · api open. Novadeck did not close it.",
     )
     expect(closeNotice.vanished("fox")).toBe(
-      "Novadeck · Terminals\n@fox closed, or its shell ended, before the user answered, so there is nothing left to confirm.",
+      "Novadeck · Terminals\n@fox closed, or its shell ended, before the user answered. Nothing is left to confirm.",
     )
     expect(closeNotice.gone("fox")).toBe(
-      "Novadeck · Terminals\nNothing closed: Novadeck's window went away before the user answered the ask to close @fox.\n→ Ask again if it still should.",
+      "Novadeck · Terminals\nNothing closed. Novadeck's window went away before the user answered the ask to close @fox.\n→ Ask again if it still should.",
     )
   })
 })

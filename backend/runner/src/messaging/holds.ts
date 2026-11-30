@@ -33,8 +33,8 @@ export const holdFact = (
 ): string =>
   `Your ${ids.length === 1 ? "message" : "messages"} ${named(ids)} to ${mention(to)} ` +
   `${ids.length === 1 ? "has" : "have"} not arrived since ${clock(since)} ` +
-  `(${waits ? waitReasons[waits] : "its agent is idle, but Novadeck can't wake it yet"}); ` +
-  "the user is shown this in Novadeck's Inbox."
+  `(${waits ? waitReasons[waits] : "its agent is idle, but Novadeck can't wake it yet"}). ` +
+  "The user is shown this in Novadeck's Inbox."
 
 /** A hold as a notice of its own, as a hook prints it; tool results embed `holdFact`. */
 export const holdNotice = (...hold: Parameters<typeof holdFact>): string =>

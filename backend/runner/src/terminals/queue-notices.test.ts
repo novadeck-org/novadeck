@@ -62,12 +62,12 @@ describe("queue notices", () => {
     notices.tick()
     expect(sent.map(({ to }) => to).toSorted()).toEqual(["t-fox", "t-moth", "t-owl"])
     expect(sent.find(({ to }) => to === "t-owl")?.text).toBe(
-      `${header}Your PR #12's "macos-latest" check has been queued 14 min; ` +
-        `"macos-latest" runners held by @fox's PR #10 (running 9 min) and @moth's PR #11 (running 4 min).`,
+      `${header}Your PR #12's "macos-latest" check has been queued 14 min. ` +
+        `The "macos-latest" runners are held by @fox's PR #10 (running 9 min) and @moth's PR #11 (running 4 min).`,
     )
     expect(sent.find(({ to }) => to === "t-fox")?.text).toBe(
-      `${header}@owl's PR #12's "macos-latest" check has been queued 14 min; ` +
-        `"macos-latest" runners held by your PR #10 (running 9 min) and @moth's PR #11 (running 4 min).`,
+      `${header}@owl's PR #12's "macos-latest" check has been queued 14 min. ` +
+        `The "macos-latest" runners are held by your PR #10 (running 9 min) and @moth's PR #11 (running 4 min).`,
     )
   })
 

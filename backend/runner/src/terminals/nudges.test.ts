@@ -275,19 +275,19 @@ describe("a nudge", () => {
     ).toBe(true)
     expect(companionNotice).not.toContain("report")
     expect(companionNotice).toContain(
-      "or an existing file or page, or the working tree's changes, that they ask to see",
+      "When they ask to see an existing file or page, or the working tree's changes, that is a deliverable too.",
     )
-    expect(companionNotice).toContain("to show a change, show the working tree's changes")
+    expect(companionNotice).toContain("To show a change, show the working tree's changes")
     for (const words of ["whatever they ask to see", "once a piece of work is done"])
       expect(companionNotice).not.toContain(words)
     for (const kind of ["an image or screenshot", "a mockup or diagram", "a rendered document"])
       expect(companionNotice).toContain(kind)
     for (const word of [
       "show tool",
-      "deliverable, a file or page the task itself calls for that your reply can't carry",
+      "A deliverable is a file or page the task itself calls for that your reply can't carry",
       "not each file you touch",
       "a page you serve or just deployed",
-      "a link to someone else's site",
+      "A link to someone else's site",
       "diff",
       "open",
       "close",
@@ -302,21 +302,21 @@ describe("a nudge", () => {
     ).toBe(true)
     for (const words of [
       "The user's Inbox gets a copy of your questions and reports for when they're away from this terminal",
-      "Make every question your turn ends waiting on (which option to take, say) an ask too, whether or not they're here, unless it's already an open ask",
-      'Not a closing offer like "anything else?"',
+      "Make every question your turn ends waiting on, such as which option to take, an ask too, whether or not they're here, unless the question is already an open ask.",
+      'Three things get no ask: a closing offer like "anything else?"',
       "an action your harness already prompts them for",
       "a question you ask with your harness's own question tool as you normally would",
-      "Novadeck shows that one as it is",
+      "Novadeck shows that last one as it is",
       "With a lead, use ask, tell and done all the same, and send your lead your report and questions too",
       "Approvals of actions are still only the user's",
       "What you put in the Inbox is an extra copy, made before your final reply",
-      "made before your final reply, which says it all as fully as it would without Novadeck and never mentions the Inbox or what you put there",
+      "That reply says it all as fully as it would without Novadeck, and never mentions the Inbox or what you put there",
       "is an ask with the action shape",
       "Never ask for a secret value",
       "report it with done, your own short report",
-      "not when you answer a question or finish a step",
+      "Not when you answer a question or finish a step",
       "When the user writes to you here, Novadeck takes your open asks out of their Inbox and tells you",
-      "ask again only what their message leaves open",
+      "Ask again only what their message leaves open",
       "If they answer one here and no such notice came, withdraw it yourself",
     ])
       expect(inboxNotice).toContain(words)
@@ -353,10 +353,10 @@ describe("a nudge", () => {
     expect(text).toBe(
       "Novadeck · Describe\nThis terminal's title is " +
         '"Users API" and its summary is "Users API. Paging done, #12 in CI.".\n' +
-        "→ If the work here is now about something else, or that holds status, PR or issue " +
-        "numbers, or details, update them with Novadeck's describe tool, a title and a " +
-        "summary, each one short line on its subject. Progress alone is no reason to update " +
-        "them.",
+        "→ If the work here is now about something else, or the title or summary holds " +
+        "status, PR or issue numbers, or details, update them with Novadeck's describe tool: " +
+        "a title and a summary, each one short line on its subject. Progress alone is no " +
+        "reason to update them.",
     )
   })
 
@@ -379,7 +379,7 @@ describe("a nudge", () => {
   it("asks for a title and a summary at once, before the agent goes on with its work", () => {
     const text = nudgeText({ summary: null, title: null })
     expect(text).toContain(
-      "question you'll dig into, call Novadeck's describe tool now, before you go on with it, with a title and a summary",
+      "Once you've been given work, call Novadeck's describe tool now, before you go on with it, with a title and a summary. The title and the summary are each one short line",
     )
     expect(text).toContain("Novadeck names this terminal with the title when nothing else has")
     expect(text).not.toContain("When it suits")
@@ -388,13 +388,12 @@ describe("a nudge", () => {
   it("lets an agent given no work yet let the first-summary ask be, with no placeholder to quiet it", () => {
     const text = nudgeText({ summary: null, title: null })
     expect(text).toContain(
-      "Once you've been given work, any task, investigation, review, design discussion or " +
-        "question you'll dig into, call",
+      "Work is any task, investigation, review, design discussion or question you'll dig into.",
     )
     expect(text).toContain(
       "Until then, such as with only a greeting or a quick question you answer at once, let " +
-        "this notice be and make up no title or summary to quiet it: it comes with each " +
-        "prompt until you describe.",
+        "this notice be. Don't make up a title or summary to quiet it. This notice comes " +
+        "with each prompt until you describe.",
     )
   })
 })
@@ -411,7 +410,7 @@ describe("the worktrees notice", () => {
       "unless the user's own words say otherwise (told to work in place, or in a given folder, you do)",
       "→ Before you change a file, open a worktree with open_worktree",
       "A worktree's home is the branch its work belongs on",
-      "Novadeck shows it merged once home holds its work",
+      "Novadeck shows the worktree merged once its home holds its work",
       "→ Name branches as the repository's own instructions say",
       "absolute paths and git -C <worktree> for git rather than cd",
       "open_worktree lists them",
@@ -431,7 +430,7 @@ describe("the worktrees notice", () => {
 
   it("is the on notice whole, with the fact that files outside any repository are changed in place", () => {
     expect(worktreesGitlessNotice).toContain(
-      "This terminal's folder isn't in a git repository, so files outside any repository are changed in place; open_worktree's repo takes a folder in a repository.",
+      "This terminal's folder isn't in a git repository, so files outside any repository are changed in place. open_worktree's repo takes a folder in a repository.",
     )
     // Everything the on notice offers stays: the default, the user's words, home, every action.
     const lines = (text: string) => text.split("\n").filter((each) => each.startsWith("→ "))
@@ -489,6 +488,8 @@ describe("the worktrees notice", () => {
     expect(worktreesDue(true, off, true)).toBe("on")
     expect(worktreesDue(true, "digest of another wording", true)).toBe("on")
     expect(worktreesDue(false, on, true)).toBe("off")
+    // Told in an earlier wording, before an update, and turned off before the next turn.
+    expect(worktreesDue(false, "digest of another wording", true)).toBe("off")
   })
 
   it("is the early notice for a session that started before the folder, then the on notice", () => {
@@ -502,13 +503,13 @@ describe("the worktrees notice", () => {
     expect(worktreesDue(false, off, true, false)).toBeNull()
     expect(worktreesOnNotice).not.toContain("Claude Code")
     expect(worktreesEarlyNotice).toContain(
-      "before the worktrees folder was there or before they were turned on",
+      "before the worktrees folder was there, or before worktrees were turned on",
     )
     expect(worktreesEarlyNotice).toContain(
       "Until it restarts, its changes go in the terminal's own checkout",
     )
     expect(worktreesEarlyNotice).toContain(
-      "Restarting the agent (exit and resume it, or start a new one)",
+      "Restarting the agent lets it use worktrees. Exiting and resuming it restarts it, and so does starting a new one.",
     )
     expect(worktreesEarlyNotice).toContain("/clear doesn't")
     expect(

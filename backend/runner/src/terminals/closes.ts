@@ -84,16 +84,16 @@ export const onTheWayLine = (coming: readonly OnTheWay[]): string => {
   if (waiting.length > 0)
     lines.push(
       waiting.length === 1
-        ? `Its message ${listed(waiting)} to you hadn't reached you: it arrives marked as from ` +
-            "a closed terminal, and no reply reaches its sender."
-        : `Its messages ${listed(waiting)} to you hadn't reached you: they arrive marked as ` +
-            "from a closed terminal, and no reply reaches their sender.",
+        ? `Its message ${listed(waiting)} to you had not reached you. The message arrives ` +
+            "marked as from a closed terminal. No reply reaches its sender."
+        : `Its messages ${listed(waiting)} to you had not reached you. The messages arrive ` +
+            "marked as from a closed terminal. No reply reaches their sender.",
     )
   if (held.length > 0)
     lines.push(
       `Its ${held.length === 1 ? "message" : "messages"} ${listed(held)} to you ` +
-        `${held.length === 1 ? "is" : "are"} held by the user in Novadeck: ` +
-        `${held.length === 1 ? "it arrives" : "they arrive"} only if they let ` +
+        `${held.length === 1 ? "is" : "are"} held by the user in Novadeck. ` +
+        `${held.length === 1 ? "The message arrives" : "The messages arrive"} only if the user lets ` +
         `${held.length === 1 ? "it" : "them"} go, marked as from a closed terminal.`,
     )
   return lines.join(" ")
@@ -138,25 +138,25 @@ export const closeNotice = {
   ): string =>
     noticeText("Terminals", {
       facts:
-        `The user confirmed closing ${named(handle, title, ran)}, and it is closed. Messages ` +
+        `The user confirmed closing ${named(handle, title, ran)}. It is closed. Messages ` +
         "waiting for it never arrive." +
         (coming.length > 0 ? " " + onTheWayLine(coming) : ""),
     }),
   declined: (handle: string, title: string): string =>
     noticeText("Terminals", {
-      facts: `The user kept ${mention(handle)} · ${title} open: it was not closed.`,
+      facts: `The user kept ${mention(handle)} · ${title} open. Novadeck did not close it.`,
     }),
   // Another close, or its own exit, ended it first.
   vanished: (handle: string): string =>
     noticeText("Terminals", {
       facts:
-        `${mention(handle)} closed, or its shell ended, before the user answered, so there is ` +
-        "nothing left to confirm.",
+        `${mention(handle)} closed, or its shell ended, before the user answered. ` +
+        "Nothing is left to confirm.",
     }),
   gone: (handle: string): string =>
     noticeText("Terminals", {
       facts:
-        `Nothing closed: Novadeck's window went away before the user answered the ask to close ` +
+        `Nothing closed. Novadeck's window went away before the user answered the ask to close ` +
         `${mention(handle)}.`,
       actions: ["Ask again if it still should."],
     }),

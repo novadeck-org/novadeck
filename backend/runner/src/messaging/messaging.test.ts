@@ -5189,8 +5189,8 @@ describe("a lead's message mid-turn", () => {
 
   it("names every sender, oldest first", () => {
     expect(waitingFact(["@fox", "the user"], 2)).toBe(
-      "Novadeck · Messages\n@fox and the user sent you 2 messages while this turn runs; " +
-        "they arrive when the turn ends.",
+      "Novadeck · Messages\n@fox and the user sent you 2 messages while this turn runs. " +
+        "The messages arrive when the turn ends.",
     )
     expect(waitingFact(["@fox", "@owl", "the user"], 3)).toContain("@fox, @owl and the user")
   })
@@ -5501,7 +5501,7 @@ describe("a long hold of the doorbell", () => {
       const notice = holdNotice([first, second], handle, "draft", since)
       expect(notice).toBe(
         `Novadeck · Messages\nYour messages ${first}, ${second} to @${handle} have not arrived since ` +
-          `${clock(since)} (waits: there's text in its box, rung once it is empty); the user ` +
+          `${clock(since)} (waits: there's text in its box, rung once it is empty). The user ` +
           "is shown this in Novadeck's Inbox.",
       )
       time.now += 1

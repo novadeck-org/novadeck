@@ -22,7 +22,8 @@ import type { Person, Withdrawals } from "./withdrawals.js"
 
 /** What a doorbell prompt's hook adds when its messages couldn't come now. */
 const stillWaiting = noticeText("Messages", {
-  facts: "Agent messages are still waiting for this session; they will come on a later turn.",
+  facts:
+    "Agent messages are still waiting for this session. The messages will come on a later turn.",
 })
 
 /** What a doorbell prompt's hook adds when nothing waits for it any more. */
@@ -33,14 +34,14 @@ const nothingWaiting = noticeText("Messages", {
 /** What a reply line's hook adds when its messages couldn't come now: the replies stand. */
 const repliesWaiting = noticeText("Messages", {
   facts:
-    "The Inbox replies in this prompt are the user's own; their full messages are still " +
+    "The Inbox replies in this prompt are the user's own. Their full messages are still " +
     "waiting and come on a later turn.",
 })
 
 /** What a reply line's hook adds when its messages came another way. */
 const repliesCame = noticeText("Messages", {
   facts:
-    "The Inbox replies in this prompt are the user's own; their full messages already " +
+    "The Inbox replies in this prompt are the user's own. Their full messages already " +
     "reached you.",
 })
 
@@ -52,7 +53,7 @@ export const waitingFact = (senders: readonly string[], count: number): string =
   noticeText("Messages", {
     facts:
       `${listedSenders(senders)} sent you ${count === 1 ? "a message" : `${count} messages`} ` +
-      `while this turn runs; ${count === 1 ? "it arrives" : "they arrive"} when the turn ends.`,
+      `while this turn runs. ${count === 1 ? "The message arrives" : "The messages arrive"} when the turn ends.`,
   })
 
 // "@tusk", "@tusk and the user", "@tusk, @owl and the user".

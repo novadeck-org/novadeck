@@ -400,7 +400,7 @@ describe("an agent closing another agent's terminal", () => {
       closeNotice.confirmed("fox", "Terminal", "Codex", [{ id: "m-7", sent: "01:48" }]),
     )
     expect(notice?.text).toMatch(
-      /it is closed\. Messages waiting for it never arrive\. Its message m-7 \(sent 01:48\) to you hadn't reached you: it arrives marked as from a closed terminal/,
+      /It is closed\. Messages waiting for it never arrive\. Its message m-7 \(sent 01:48\) to you had not reached you\. The message arrives marked as from a closed terminal/,
     )
   })
 

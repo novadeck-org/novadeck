@@ -289,7 +289,7 @@ Four notices and two answers tell agents how work stands (`terminals/team-notice
 - **A message waits for the turn's end.** In every mode, while a root turn runs, the next
   root call that a lead's message would reach (a tool call; Antigravity's next model call) is
   told of messages that came for it since and wait for the turn's end, a peer's or the
-  user's: `@fox sent you a message while this turn runs; it arrives when the turn ends.`, a
+  user's: `@fox sent you a message while this turn runs. The message arrives when the turn ends.`, a
   `Messages` notice beside the call's result, with no action (`waitingFact`). Each message is
   told once, kept in memory only, so a restart may tell of one again; the lead's messages,
   which the call delivers, and Novadeck's notices are left out. Where a harness has no such
@@ -309,10 +309,10 @@ Four notices and two answers tell agents how work stands (`terminals/team-notice
   and its open asks), which a fresh agent carrying its work on would need handed, or which end with
   its session.
 - **Two ways on from a filling context.** In a swarm, the same notice then says how the agent can
-  go on, both its own to pick: `When it fills, your harness compacts it into a summary and you
-  carry on here. Or, if much of your task is left, an agent you open can carry it on with a fresh
-  context: brief it on where things stand, then hand it what you lead and own. Pick whichever
-  serves the rest of the task.`, where the hand-on names only what it leads or owns. Told
+  go on, both its own to pick: `When the context fills, your harness compacts it into a summary,
+  and you carry on here. Or, if much of your task is left, an agent you open can carry it on with
+  a fresh context, once briefed on where things stand, and handed what you lead and own. Pick
+  whichever serves the rest of the task.`, where the hand-on names only what it leads or owns. Told
   "N% full" alone, an agent compacts, as its harness does by itself; the second way is said as a
   reason, never an order, and names no form of brief, so a compaction stays as good a pick and a
   handoff follows whatever way the user's own setup has for one. Handing on is `open_agent`,
@@ -2458,6 +2458,28 @@ agent, a page or the user wrote is quoted in "double quotes", one clipped line; 
 one. An event notice keeps only what changed, plus at most one action if something is due:
 the standing rules, such as a lead's messages being instructions, are the delivery rules'.
 
+**How a notice reads.** Notices follow VOICE.md's plain rules, adjusted for a reader that is a
+model and takes every word as meant. This leaves out Nyx herself: no asides, no attitude, no jokes.
+
+- **Short sentences.** One idea a sentence, split rather than chained with commas, semicolons
+  and colons. A split sentence names its subject again ("The ask…", "Novadeck…"), so no "it",
+  "that" or "they" is left to guess. Splitting is never a reason to drop a word of meaning.
+- **Facts stay facts.** What Novadeck does, what a tool is for and what holds are said as
+  facts. An action line is the only place for an order, and only where there is something to
+  do. Rewording never turns a fact into an order: "Restarting the agent lets it use worktrees",
+  never "Restart the agent". An order is never turned into a fact either.
+- **Quantifiers and conditions stay word for word.** "Always", "every", "only", "never",
+  "unless", "whether or not", "until" and "still" carry the rule. Each one stays where it was,
+  attached to the same thing.
+- **"You" is the agent.** The person is "the user", and "they" once a notice has named them;
+  another agent is named by its handle, and Novadeck is "Novadeck".
+- **Plain words, no hype.** No idioms, no "please", "note that", "simply" or "just". Tool
+  names and parameters keep their exact spelling (`ask`, `open`, `show`), and so do parsed
+  leads such as `pageTroubleLead` and `worktreesOffLead`.
+- **Same meaning, measured.** A wording change to a notice that steers behaviour (the standing
+  notices, and any event notice with an action) goes through a blind A/B probe on every
+  harness, old text against new, before it ships.
+
 The kinds (`noticeKinds`) are what the header names. A kind is a family, named for what the
 notice is about rather than for the code that sends it: a new source of the same sort of news
 joins its family (another shared resource under `Resources`, another shown item's problems
@@ -3621,12 +3643,14 @@ again on each call.
     Antigravity, the folder only) is told the on notice; any other, and one whose start
     couldn't be read, is told `worktreesEarlyNotice` instead, held as the on notice is: agent
     worktrees are on, but the session's process began before the folder was there or before
-    they were turned on, so keep working in the terminal's own checkout; restarting the
-    agent (exit and resume it, or start a new one) lets it use worktrees, `/clear` doesn't.
+    they were turned on, so until it restarts its changes go in the terminal's own checkout;
+    restarting the agent (exiting and resuming it, or starting a new one) lets it use worktrees,
+    `/clear` doesn't.
     A resume or a wake from hibernation starts a new process and is judged anew at its first
     turn. A folder that can't be made is told the same way, and tried again at each turn.
-  - **Off.** A session last told the notice "on" hears `worktreesOffNotice` once at its next
-    turn: "agent worktrees are off now: work in your terminal's own checkout; worktrees you
+  - **Off.** A session last told the on or gitless notice, or any notice in an earlier
+    wording (told before an update, which may have offered the tools), hears
+    `worktreesOffNotice` once at its next turn: "agent worktrees are off now: work in your terminal's own checkout; worktrees you
     already have stay as they are." A session never told hears nothing. A notice that
     doesn't fit, or misses the hook's deadline, isn't spent.
 

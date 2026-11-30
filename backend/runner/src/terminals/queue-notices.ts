@@ -198,8 +198,8 @@ const recipients = (
     queued.terminalId,
     noticeText("Resources", {
       facts:
-        `Your PR #${pull.number}'s ${kind} check has been queued ${minutes(since, now)}; ` +
-        `${kind} runners held by ${held(queued.terminalId)}.`,
+        `Your PR #${pull.number}'s ${kind} check has been queued ${minutes(since, now)}. ` +
+        `The ${kind} runners are held by ${held(queued.terminalId)}.`,
     }),
   )
   for (const holder of holders)
@@ -208,7 +208,7 @@ const recipients = (
       noticeText("Resources", {
         facts:
           `${mention(queued.handle)}'s PR #${pull.number}'s ${kind} check has been queued ` +
-          `${minutes(since, now)}; ${kind} runners held by ${held(holder.terminalId)}.`,
+          `${minutes(since, now)}. The ${kind} runners are held by ${held(holder.terminalId)}.`,
       }),
     )
   return told

@@ -103,8 +103,8 @@ export const leadNotice = {
   openedLed: (lead: string): string =>
     noticeText("Team", {
       facts:
-        `${mention(lead)} started you and leads you. It gave you no task yet; its first ` +
-        "message comes by itself.",
+        `${mention(lead)} started you and leads you. ${mention(lead)} gave you no task yet. ` +
+        "Its first message comes by itself.",
       actions: [reportBack],
     }),
   // To the led terminal, once the brief that was its lead's only message to lead by landed.
@@ -115,18 +115,18 @@ export const leadNotice = {
     }),
   declined: (handle: string, title: string): string =>
     noticeText("Team", {
-      facts: `The user did not let you lead ${mention(handle)} · ${title}: nothing changed.`,
+      facts: `The user did not let you lead ${mention(handle)} · ${title}. Nothing changed.`,
     }),
   vanished: (handle: string): string =>
     noticeText("Team", {
       facts:
-        `${mention(handle)} or you closed, or its shell ended, before the user answered, so ` +
-        "nothing changed.",
+        `${mention(handle)} or you closed, or ${mention(handle)}'s shell ended, before the user ` +
+        "answered. Nothing changed.",
     }),
   gone: (handle: string): string =>
     noticeText("Team", {
       facts:
-        `Nothing changed: Novadeck's window went away before the user answered the ask to lead ` +
+        `Nothing changed. Novadeck's window went away before the user answered the ask to lead ` +
         `${mention(handle)}.`,
       actions: ["Ask again if it still should."],
     }),
@@ -142,17 +142,19 @@ export const leadNotice = {
   // To the led terminal, as the person ended the link.
   personReleased: (lead: string): string =>
     noticeText("Team", {
-      facts: `The user released you from ${mention(lead)}: it no longer leads you.`,
+      facts: `The user released you from ${mention(lead)}. ${mention(lead)} no longer leads you.`,
     }),
   // To the led terminal, as the person ended the link to a lead that no longer runs.
   personReleasedFromGone: (): string =>
-    noticeText("Team", { facts: "The user released you from your lead: it no longer leads you." }),
+    noticeText("Team", {
+      facts: "The user released you from your lead. Your lead no longer leads you.",
+    }),
   // To the former lead, as the person ended the link.
   personReleasedFrom: (handle: string, title: string): string =>
     noticeText("Team", {
       facts:
-        `The user released ${mention(handle)} · ${title}: you no longer lead it. What you sent ` +
-        "it that hadn't arrived is gone, unless it was already being delivered.",
+        `The user released ${mention(handle)} · ${title}. You no longer lead that terminal. What ` +
+        "you sent it that had not arrived is gone, unless it was already being delivered.",
     }),
 }
 
@@ -203,17 +205,19 @@ const briefText = (
 ): { readonly text: string; readonly again?: string } => {
   const lines = [
     sent.state === "gone"
-      ? `Your brief matched message ${sent.id}, an earlier identical one that won't arrive: ` +
-        "no brief went out."
+      ? `Your brief matched message ${sent.id}, an earlier identical one that won't arrive. ` +
+        "No brief went out."
       : !marked
         ? `Your brief matched message ${sent.id}, which you sent ${mention(handle)} moments ` +
           "before you led it, so no lead-marked brief went out."
         : sent.state === "held"
-          ? `Your brief, message ${sent.id}, is held: ` +
-            (sent.held === "release"
-              ? (sent.why ?? "it waits for the user to release its thread in Novadeck.")
-              : "the user paused messaging in Novadeck, and it goes once they resume it.")
-          : `Your brief, message ${sent.id}, is sent; its replies arrive by themselves.`,
+          ? sent.held === "release"
+            ? // A release hold's reason follows a colon, as in send's answer.
+              `Your brief, message ${sent.id}, is held: ` +
+              (sent.why ?? "it waits for the user to release its thread in Novadeck.")
+            : `Your brief, message ${sent.id}, is held. The user paused messaging in ` +
+              "Novadeck. The brief goes once the user resumes messaging."
+          : `Your brief, message ${sent.id}, is sent. Replies to it arrive by themselves.`,
   ]
   for (const gone of sent.gone ?? [])
     lines.push(`Your earlier message ${gone.id} to ${mention(gone.to)}${wontArrive(gone)}`)

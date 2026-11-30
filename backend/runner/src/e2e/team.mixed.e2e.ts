@@ -171,7 +171,7 @@ for (const lead of team)
 
         const after = await run.model.waitFor((call) => closed(call, reporter), { after: calls })
         expect(result(after)).toMatch(
-          /Its message m-[a-z0-9]+ \(sent \d\d:\d\d\) to you hadn't reached you: it arrives marked as from a closed terminal/,
+          /Its message m-[a-z0-9]+ \(sent \d\d:\d\d\) to you had not reached you\. The message arrives marked as from a closed terminal/,
         )
         // At the end of the lead's turn, the report arrives, marked.
         const read = await run.model.waitFor(
