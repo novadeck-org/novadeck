@@ -526,7 +526,7 @@
     animation: none !important;
   }
   .tour-caption-panel,
-  .tour-caption .tour-show,
+  .tour-caption[data-shown] .tour-show,
   .tour-wipe-name {
     animation: none;
   }

@@ -416,6 +416,15 @@ const useMarks = (
       }
       const marks = marksOf(coach, targets)
       const subject = coach?.click?.[0] ?? coach?.look
+      // Where the step's targets end in a sidebar panel's rail button, the box's button opens
+      // that panel (the driver's `show`): there is nothing more to bring once anything the
+      // panel holds is what's marked.
+      const rail =
+        coach?.click?.findIndex((each) => each === "inbox-button" || each === "files-button") ?? -1
+      const framed =
+        rail > 0
+          ? firstTarget(coach?.click?.slice(0, rail) ?? [], targets).index >= 0
+          : subject !== undefined && inFullView(subject, targets)
       remark(lookMark, looked, marks.look)
       remark(clickMark, clicked, marks.click)
       marked.current = { subject: marks.subject ? marks.click : [] }
@@ -423,7 +432,7 @@ const useMarks = (
         ...lookAt(marks.look[0] ?? marks.click[0]),
         lost: marks.lost,
         present: marks.subject || (coach?.click === undefined && marks.look.length > 0),
-        framed: subject !== undefined && inFullView(subject, targets),
+        framed,
       }
       setRead((current) =>
         current.coach === coach && sameScene(current.scene, next)

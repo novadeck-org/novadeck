@@ -637,6 +637,11 @@ describe("The tour's story", () => {
       expect(captionNow()).toContain("They're finishing it.")
       await showMe().click()
       await expect.poll(inSight).toBe(true)
+      // Every window whole on screen, however small, the box has nothing more to bring: its eye
+      // goes while it holds (a frame of the whole team may sit below a readable zoom).
+      await expect
+        .poll(() => !captionNow().includes("They're finishing it.") || showMe().query() === null)
+        .toBe(true)
     },
   )
 })
