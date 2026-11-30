@@ -14,9 +14,11 @@ sends its answer back, which reaches Claude whether it is still working or waiti
 
 Goals:
 
-- Any agent in a Novadeck terminal can message any other in its project and Novadeck
-  session, and tell reliably which terminal is meant, even after its own context was
-  compacted.
+- Any agent in a Novadeck terminal can message any other in its project, in any of its
+  Novadeck sessions, and one in another project on the same runner by its address
+  (`moth@api`, see [Across projects](#across-projects)), and tell reliably which terminal is
+  meant, even after its own context was compacted. What it lists by default stays its own
+  project and session.
 - A message reaches its recipient whether it is working or idle at its prompt.
 - Another agent's words never reach a model as the person's prompt, and never outrank
   them. An agent can direct the agents it opens, which is how a person chats with one
@@ -27,8 +29,8 @@ Goals:
 
 Non-goals: harness features such as Claude Code agent teams, native subagent messages,
 Claude Code channels or `codex queue` as the mechanism (each is harness-specific; they
-may later speed delivery up, never replace it); tmux; agents on other machines;
-broadcast rooms; and agents starting conversations nobody asked for.
+may later speed delivery up, never replace it); tmux; agents on other machines, for
+now (planned: see [Across projects](#across-projects)); broadcast rooms; and agents starting conversations nobody asked for.
 
 ## Principles
 
@@ -531,6 +533,49 @@ others are never listed or reached.
   `send(from, …)`.
 - `open_terminal` and `open_agent` answer with the new terminal's handle and title, as `@fox · api-server`.
 
+### Across projects
+
+A bare handle reaches its terminal in any session of the caller's project: a handle is
+unique in a project, so it names one terminal there. Terminals made before that was so may
+share one across sessions: the caller's own session's comes first, and several elsewhere are
+refused as ambiguous. `agents` still lists only the caller's
+own session, and `team`, `lead`, `close_terminal` and `give_worktree` still take only
+terminals of it; sessions are how the person lays out their views, and an agent never needs
+to name one.
+
+A terminal of another project on the same runner is reached by its **address**, its handle
+and that project's **word**: `moth@api`. A project's word is its name, lowercase, each run of
+anything but letters and digits one dash ("API Server" is `api-server`), at most 64
+characters, read each time, so a
+rename counts at once and an address written before it is refused. Knowing the address is
+enough: nothing is switched on per pair of projects, and the person sees and can stop every
+thread, as within one. An address with the caller's own project's word reaches that terminal
+as its bare handle does.
+
+- **Refusals name little.** A word no project has, or that several share, is refused with
+  the other projects' words only; a handle that project's running terminals don't have, with
+  their addresses only, and a pointer to `agents` with `in` for what each works on. Neither
+  describes terminals as a wrong local handle does.
+- **Delivered,** a message from another project is signed with its sender's address,
+  `from="moth@api"`, so a reply is a send to it. Within one project the sender stays its bare
+  handle. The words are kept with the message as they were when it was sent
+  (`from_project_word`, `to_project_word`), and the runner API names a party's project word
+  where it is another project's (`project`, since revision 32), and says whether a thread's
+  peer is open (`peerOpen`), as the person's view of one session can't: the Messages pane
+  shows a peer open elsewhere at rest, and only a closed one gone.
+- **Authority:** a message across projects is always a peer's. A lead is its own session's.
+- **Listing:** `agents` ends with one line naming the other projects' words, and nothing more
+  of them. `agents` with `in`, a project's name or word, lists that project's running
+  terminals instead: the caller's own in every session, by handle; another's by address
+  (`@moth@api`), its lead marks left out, which name terminals of that project. An asleep one
+  takes its first line only. `handles` takes addresses too, to look a terminal of another
+  project up whole.
+- **Threads** keep both terminals' projects (`first_project`, `second_project`), one project
+  twice within one. Removing either project removes the thread and its messages.
+
+Other machines are planned but not built: `moth@api@vps` over paired peer runners, each the
+only authority over its own agents.
+
 ### Messages
 
 A message has an id, the sender's handle and agent session, the recipient's handle and
@@ -566,7 +611,8 @@ agent session; never a name the model passes.
 - **Retention.** A message stays while either of its terminals exists, running or kept;
   once neither does, it is deleted when its latest activity (sent or delivered) is a
   day old, with the threads only it kept. Removing a project deletes its messages and
-  threads at once, with the project.
+  threads at once, with the project, and a thread with a terminal of it, though the other
+  is in another project.
 
 ## Agent interface
 

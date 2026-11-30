@@ -1,4 +1,9 @@
-import { waitsText, type MessageParty, type MessagePeer } from "@novadeck/core/messages"
+import {
+  partyHandle,
+  waitsText,
+  type MessageParty,
+  type MessagePeer,
+} from "@novadeck/core/messages"
 import { handleText } from "@novadeck/core/terminals/handle"
 import { useShown } from "@novadeck/toolkit/shown"
 import { ChevronLeft, ChevronRight, ExternalLink, Pause } from "lucide-react"
@@ -71,12 +76,15 @@ const onVisibility = (listener: () => void): (() => void) => {
 }
 
 const party = (who: MessageParty): string =>
-  who.kind === "person" ? "You" : handleText(who.handle)
+  who.kind === "person" ? "You" : handleText(partyHandle(who))
 
 const nameOf = (conversation: Conversation, found: MessagePeer | undefined): string =>
   conversation.key === youKey ? "You" : (found?.name ?? handleText(conversation.peer))
 
-const liveOf = (found: MessagePeer | undefined): AvatarLive => found?.live ?? "gone"
+// How a peer's critter shows: as this session's roster has it, else, for a terminal open in
+// another session or project, at rest; only one that closed is gone.
+const liveOf = (found: MessagePeer | undefined, open: boolean): AvatarLive =>
+  found?.live ?? (open ? "idle" : "gone")
 
 const noteText: Readonly<Record<Note, string>> = {
   queued: "Waiting",
@@ -162,7 +170,7 @@ const Row = ({
           handle={conversation.peer}
           person={you}
           size={30}
-          live={you ? "idle" : liveOf(peer)}
+          live={you ? "idle" : liveOf(peer, conversation.open)}
           program={you ? undefined : peer?.program}
           nova={you ? undefined : peer?.nova}
         />
@@ -224,7 +232,9 @@ const Bubble = ({
               person={message.from.kind === "person"}
               size={22}
               live={
-                message.from.kind === "person" ? "idle" : liveOf(peers[message.from.terminalId])
+                message.from.kind === "person"
+                  ? "idle"
+                  : liveOf(peers[message.from.terminalId], conversation.open)
               }
             />
           )}
@@ -358,7 +368,7 @@ const Chat = ({
   }, [lines])
   const gone =
     !you &&
-    liveOf(peer) === "gone" &&
+    liveOf(peer, conversation.open) === "gone" &&
     conversation.messages.some(
       (message) => partyOf(message.from) === self && message.state === "gone",
     )
@@ -378,7 +388,7 @@ const Chat = ({
           handle={conversation.peer}
           person={you}
           size={26}
-          live={you ? "idle" : liveOf(peer)}
+          live={you ? "idle" : liveOf(peer, conversation.open)}
           program={you ? undefined : peer?.program}
           nova={you ? undefined : peer?.nova}
         />

@@ -24,6 +24,7 @@ import {
   messages,
   own,
   pointsBack,
+  prompted,
   result,
   replies,
   ring,
@@ -196,6 +197,54 @@ for (const setup of setups) {
         ["fox", "moth", "delivered"],
       ])
       expect(messages(t2)).toEqual(messages(t1))
+    })
+
+    it("reaches an agent of another project by its address, and its answer finds the way back", async ({
+      e2e: run,
+    }) => {
+      // Both terminals are each project's first, @moth: only the address tells them apart.
+      run.model.use(
+        sends("Ask the tour's moth for its colour", "moth@tour", "What is your colour?"),
+        own((call) => (sent(call, "moth@tour") ? { text: "Asked." } : undefined)),
+        own(async (call) =>
+          delivered(call, "moth@e2e")
+            ? sends("What is your colour?", "moth@e2e", "Mine is teal.")(call)
+            : undefined,
+        ),
+        own((call) => (sent(call, "moth@e2e") ? { text: "Answered." } : undefined)),
+        own((call) =>
+          delivered(call, "moth@tour") ? { text: "The tour's moth says teal." } : undefined,
+        ),
+      )
+      const t1 = await start(run, setup)
+      // Another project, in the same folder, so the harness trusts it as it does the first.
+      const t2 = await run.deck.openAt(run.sandbox.project, setup.agent)
+      await t2.reached("ready", { timeoutMs: 60_000 })
+      await prompted(t2, setup)
+      expect([t1.handle, t2.handle]).toEqual(["moth", "moth"])
+      const calls = run.model.mark()
+
+      await t1.submit("Ask the tour's moth for its colour")
+
+      // t2 is rung, and its model reads the message as from t1's address.
+      const rung = await run.model.waitFor((call) => delivered(call, "moth@e2e"), { after: calls })
+      expect(deliveries(rung)).toEqual([{ from: "moth@e2e", text: "What is your colour?" }])
+      // The answer, sent to that address, reaches t1 as from t2's.
+      const answer = await run.model.waitFor((call) => delivered(call, "moth@tour"), {
+        after: calls,
+      })
+      expect(deliveries(answer)).toEqual([{ from: "moth@tour", text: "Mine is teal." }])
+      await t1.until("The tour's moth says teal.")
+      await t1.poll(
+        () => (messages(t1).every((one) => one.state === "delivered") ? true : undefined),
+        "both messages delivered",
+      )
+      expect(t1.messages().threads.map((thread) => thread.peer)).toEqual([
+        expect.objectContaining({ kind: "agent", terminalId: t2.id, project: "tour" }),
+      ])
+      expect(t2.messages().threads.map((thread) => thread.peer)).toEqual([
+        expect.objectContaining({ kind: "agent", terminalId: t1.id, project: "e2e" }),
+      ])
     })
 
     gated(it, lacking(setup, "approval"))(

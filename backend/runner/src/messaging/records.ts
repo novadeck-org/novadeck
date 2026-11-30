@@ -1,3 +1,4 @@
+import type { Place } from "./addresses.js"
 import type { Message, Thread } from "./messages.js"
 
 /**
@@ -14,6 +15,11 @@ export type MessageRecords = {
   removeThreads(ids: readonly string[]): void
   messagingPaused(): boolean
   pauseMessaging(paused: boolean): void
+  /**
+   * The projects agents may message across, read each time, so a rename counts at once;
+   * none where the records hold no projects.
+   */
+  projects?(): readonly Place[]
 }
 
 /** Messages kept in memory only, for a runner without a store. */

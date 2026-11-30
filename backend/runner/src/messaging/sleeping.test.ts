@@ -526,11 +526,16 @@ describe("an agent stopped to rest while it ran", () => {
 })
 
 describe("a terminal moved to another session", () => {
-  it("is seen by the terminals of its new session, with its new handle and lead, and no longer by the old", () => {
+  it("is listed with the terminals of its new session, with its new handle and lead, and no longer with the old", () => {
     const { messaging } = setup()
     messaging.register("C", { projectId: "p", sessionId: "t" }, "owl", null)
     bind(messaging, "C", "claude", "s-c")
-    expect(messaging.send("A", { to: "owl", text: "hi" }).ok).toBe(false)
+    // Another session of the project: not listed, but its handle reaches it.
+    expect(messaging.agents("A")).toMatchObject({
+      ok: true,
+      text: expect.not.stringContaining("@owl"),
+    })
+    expect(messaging.send("A", { to: "owl", text: "hi" }).ok).toBe(true)
     messaging.move("B", { projectId: "p", sessionId: "t" }, "kite", "C")
     expect(messaging.leadOf("B")?.handle).toBe("owl")
     expect(messaging.send("C", { to: "kite", text: "hi" }).ok).toBe(true)

@@ -495,7 +495,7 @@ const rows = (path: string) => {
       terminals: all("SELECT id AS value FROM terminals"),
       handles: all("SELECT DISTINCT project_id AS value FROM project_handles"),
       messages: all("SELECT project_id AS value FROM messages"),
-      threads: all("SELECT project_id AS value FROM message_threads"),
+      threads: all("SELECT first_project AS value FROM message_threads"),
     }
   } finally {
     database.close()
@@ -564,8 +564,8 @@ describe("runner client project removal", () => {
       earlier.createSession({ id: sessions[project], projectId: ids[project], name: project })
       earlier.saveThread({
         id: `t-${project}`,
-        projectId: ids[project],
         between: ["a", "b"],
+        projects: [ids[project], ids[project]],
         hops: 1,
         heldFrom: null,
         heldFor: null,

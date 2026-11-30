@@ -425,7 +425,8 @@ Agents:
   says while messages wait for it. "News from a peer" has its latest peer write to it: as it lands, a
   pulse runs along the wire from the peer's tab into its own (in Grid and Canvas, through the
   gutters between their windows), and the peer's row in its Messages list says Unread until the
-  person opens it; "News from a
+  person opens it; "News from another project" has `kite@website` write, whose row names it
+  by that address; "News from a
   repeated handle" has `foxz` (or `mothz`) write, whose critter is its word's. The variant's
   Messages pane has the rest at rest: the person's entries (an answered ask, an unread tell,
   an open ask with Answer), a thread folded to one line, messages waiting, delivering and

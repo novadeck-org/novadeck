@@ -284,14 +284,19 @@ export class MessageStore {
   }
 
   /**
-   * Forgets a removed project's messages and threads, once its terminals are gone. The
-   * records keep them until the project's own are deleted, with them.
+   * Forgets a removed project's messages and threads, once its terminals are gone: a thread
+   * with a terminal of it, though the other is in another project, goes with its messages.
+   * The records keep them until the project's own are deleted, with them.
    */
   forgetProject(projectId: string): void {
+    const threads = new Set(
+      [...this.threadById.values()]
+        .filter((thread) => thread.projects.includes(projectId))
+        .map((thread) => thread.id),
+    )
     for (const message of this.byId.values())
-      if (message.projectId === projectId) this.forget(message)
-    for (const thread of this.threadById.values())
-      if (thread.projectId === projectId) this.forgetThread(thread.id)
+      if (message.projectId === projectId || threads.has(message.thread)) this.forget(message)
+    for (const id of threads) this.forgetThread(id)
   }
 
   /**

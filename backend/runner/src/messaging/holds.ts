@@ -13,6 +13,7 @@ import {
   senderTerminal,
   stopBlocks,
   type Message,
+  address,
 } from "./messages.js"
 import { noticeText } from "./notice-format.js"
 import type { Sessions } from "./sessions.js"
@@ -121,7 +122,7 @@ export class Holds {
     const now = this.host.now()
     const held = new Map<
       string,
-      { live: Live; waits: Waits | null; since: number; ids: string[] }
+      { recipient: string; waits: Waits | null; since: number; ids: string[] }
     >()
     for (const message of this.host.store.messages()) {
       if (senderTerminal(message.from) !== terminalId) continue
@@ -130,13 +131,18 @@ export class Holds {
       if (!to || since === undefined || now - since < longHoldMs) continue
       const waits = this.waitsOf(to)
       if (!this.host.store.tellHold(message.id, since)) continue
-      const each = held.get(to.terminalId) ?? { live: to, waits, since, ids: [] }
+      const each = held.get(to.terminalId) ?? {
+        recipient: address(to.handle, message.to.project),
+        waits,
+        since,
+        ids: [],
+      }
       each.since = Math.min(each.since, since)
       each.ids.push(message.id)
       held.set(to.terminalId, each)
     }
-    return [...held.values()].map(({ live, waits, since, ids }) =>
-      holdFact(ids, live.handle, waits, since),
+    return [...held.values()].map(({ recipient, waits, since, ids }) =>
+      holdFact(ids, recipient, waits, since),
     )
   }
 
@@ -212,7 +218,7 @@ export class Holds {
   holdWhy(message: Message): string | undefined {
     if (this.host.store.holdOf(message) !== "release") return undefined
     const thread = this.host.store.thread(message.thread)
-    const peer = mention(message.to.handle)
+    const peer = mention(address(message.to.handle, message.to.project))
     if (thread?.heldFor !== "loop") return `your thread with ${peer} waits for the user's release.`
     if (!this.idled.has(message.id))
       return (

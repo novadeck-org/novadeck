@@ -47,8 +47,8 @@ const message = (fields: Partial<Message> = {}): Message => ({
 
 const thread = (fields: Partial<Thread> = {}): Thread => ({
   id: "t-1",
-  projectId: "p",
   between: ["a", "b"],
+  projects: ["p", "p"],
   hops: 1,
   heldFrom: null,
   heldFor: null,

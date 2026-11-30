@@ -30,19 +30,29 @@ const deliveryState = openEnum(
 // Who a message is from or for: a terminal's agent, by the terminal's id (`terminalId`; its
 // `handle` is how the party reads, and may be another terminal's later), or the person, whose Inbox answers reach agents as messages and whose Inbox history shows the
 // agents' asks to them. A sender's `agent` is null where none had bound there; a
-// recipient's is always the agent it was for.
+// recipient's is always the agent it was for. `project` is the party's project's word, as
+// an address across projects names it (`moth@api`), where the other party is in another
+// project; absent within one (since 32).
 const personParty = z.strictObject({ kind: z.literal("person") })
+const projectWord = z.string().min(1).max(256)
 const messageParty = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("agent"),
     terminalId: id,
     handle,
     agent: agentNameRead.nullable(),
+    project: projectWord.optional(),
   }),
   personParty,
 ])
 const messageRecipient = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("agent"), terminalId: id, handle, agent: agentNameRead }),
+  z.strictObject({
+    kind: z.literal("agent"),
+    terminalId: id,
+    handle,
+    agent: agentNameRead,
+    project: projectWord.optional(),
+  }),
   personParty,
 ])
 
@@ -75,6 +85,9 @@ const agentMessage = z.strictObject({
 const messageThread = z.strictObject({
   id: threadId,
   peer: messageParty,
+  // Whether an agent peer's terminal is open now, running or asleep, in whatever session or
+  // project, where the person's view may not hold it (since 32).
+  peerOpen: z.boolean().optional(),
   hops: z.number().int().nonnegative(),
   idle: z.number().int().nonnegative(),
   held: z.boolean(),

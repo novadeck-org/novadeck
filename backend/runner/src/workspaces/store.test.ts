@@ -259,7 +259,7 @@ describe("workspace metadata", () => {
     expect(first.id).toMatch(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(24)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(25)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       expect(() =>
         database
@@ -372,8 +372,8 @@ describe("workspace metadata", () => {
     const otherGiven = workspace.giveHandle(other.id)
     const thread: Thread = {
       id: "t-1",
-      projectId: removed.id,
       between: ["a", "b"],
+      projects: [removed.id, removed.id],
       hops: 1,
       heldFrom: null,
       heldFor: null,
@@ -381,7 +381,7 @@ describe("workspace metadata", () => {
       stoppedAt: null,
     }
     workspace.saveThread(thread)
-    workspace.saveThread({ ...thread, id: "t-2", projectId: kept.id })
+    workspace.saveThread({ ...thread, id: "t-2", projects: [kept.id, kept.id] })
     workspace.saveMessage(message("m-1", "queued"))
     workspace.saveMessage({ ...message("m-2", "queued"), projectId: kept.id, thread: "t-2" })
     // The person's and Novadeck's messages belong to their project, with no thread.
@@ -496,13 +496,13 @@ describe("workspace metadata", () => {
     const path = join(directory(), "workspace.sqlite")
     const future = new DatabaseSync(path)
     future.exec(
-      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 25",
+      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 26",
     )
     future.close()
     expect(() => new WorkspaceStore(path)).toThrow(/newer/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(25)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(26)
       expect(database.prepare("SELECT value FROM future_data").get()?.value).toBe("saved")
     } finally {
       database.close()
@@ -554,7 +554,7 @@ describe("workspace metadata", () => {
     new WorkspaceStore(path).close()
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(24)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(25)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       // Every old table is gone, and so are the old names.
       expect(Object.keys(rowsOf(database)).toSorted()).toEqual(
@@ -779,13 +779,14 @@ describe("workspace metadata", () => {
       expect(rows("SELECT key, value FROM settings")).toEqual([{ key: "example", value: "1" }])
       expect(
         rows(
-          `SELECT id, project_id, first_terminal, second_terminal, hops, held_from, held_for,
-            last_at, stopped_at FROM message_threads`,
+          `SELECT id, first_project, second_project, first_terminal, second_terminal, hops,
+            held_from, held_for, last_at, stopped_at FROM message_threads`,
         ),
       ).toEqual([
         {
           id: "th",
-          project_id: "p",
+          first_project: "p",
+          second_project: "p",
           first_terminal: "t",
           second_terminal: "u",
           hops: 3,
@@ -1289,8 +1290,8 @@ describe("workspace metadata", () => {
     workspace.saveTerminal(numbered("a", "moth"))
     workspace.saveThread({
       id: "th",
-      projectId: "p",
       between: ["a", "b"],
+      projects: ["p", "p"],
       hops: 1,
       heldFrom: null,
       heldFor: null,
@@ -1347,11 +1348,15 @@ describe("workspace metadata", () => {
       expect(run(message({ ...person }))).toThrow(/CHECK/)
       expect(run(message({ ...person, response: "'{}'" }))).toThrow(/CHECK/)
       expect(run(message({ ...person, response: `'{"askId":5}'` }))).toThrow(/CHECK/)
-      // The thread and project are known, and the same.
+      // The thread and project are known.
       expect(run(message({ thread_id: "'nope'" }))).toThrow(/FOREIGN KEY/)
       expect(run(message({ project_id: "'nope'" }))).toThrow(/FOREIGN KEY/)
-      expect(run("INSERT INTO projects (id, name, cwd) VALUES ('q', 'Other', '/')")).not.toThrow()
-      expect(run(message({ project_id: "'q'" }))).toThrow(/FOREIGN KEY/)
+      // An address across projects names both of them, and only an agent's message has one.
+      const across = { id: "'w'", from_project_word: "'api'", to_project_word: "'web'" }
+      expect(run(message({ ...across, from_project_word: "NULL" }))).toThrow(/CHECK/)
+      expect(run(message({ ...across, to_project_word: "NULL" }))).toThrow(/CHECK/)
+      expect(run(message({ ...across, ...person, ...asked }))).toThrow(/CHECK/)
+      expect(run(message(across))).not.toThrow()
       // Nothing else without its parent.
       expect(run("INSERT INTO sessions (id, project_id, name) VALUES ('t', 'nope', 'S')")).toThrow(
         /FOREIGN KEY/,
@@ -1368,7 +1373,14 @@ describe("workspace metadata", () => {
         ),
       ).toThrow(/FOREIGN KEY/)
       expect(
-        run("INSERT INTO message_threads VALUES ('t2', 'nope', 'a', 'b', 1, NULL, NULL, 1, NULL)"),
+        run(
+          "INSERT INTO message_threads VALUES ('t2', 'a', 'b', 'nope', 'p', 1, NULL, NULL, 1, NULL)",
+        ),
+      ).toThrow(/FOREIGN KEY/)
+      expect(
+        run(
+          "INSERT INTO message_threads VALUES ('t2', 'a', 'b', 'p', 'nope', 1, NULL, NULL, 1, NULL)",
+        ),
       ).toThrow(/FOREIGN KEY/)
       expect(run("INSERT INTO inbox_entries VALUES ('e', 'nope', 'a', 1, '{}')")).toThrow(
         /FOREIGN KEY/,
@@ -1948,8 +1960,8 @@ describe("workspace metadata", () => {
       // and adds a step in store.ts's migrations, from schemas/<version before>.sql, which
       // is added for it. Then record the new digest here.
       expect({ version, digest }).toEqual({
-        version: 24,
-        digest: "f53afc6a491ec6932496bfad652dd288de4c06ce766fd0d92be46e24bb73f2c1",
+        version: 25,
+        digest: "56b268f8355c64d06b379750b1c062ba12205ebc8bee01e4b7e54e2eb11f9c82",
       })
     } finally {
       database.close()
@@ -2270,6 +2282,129 @@ main...feature', 'changes', '/p',
       }
     })
     expect(carried).toEqual(created)
+  })
+
+  it("gives each thread both its projects in the step from 24, keeping every message", ({
+    directory,
+  }) => {
+    const path = join(directory(), "workspace.sqlite")
+    const old = new DatabaseSync(path)
+    old.exec(`${readFileSync(new URL("schemas/24.sql", import.meta.url), "utf8")}
+      PRAGMA user_version = 24;
+      INSERT INTO projects (position, id, name, cwd) VALUES (1, 'p', 'P', '/p');
+      INSERT INTO message_threads (id, project_id, first_terminal, second_terminal, hops,
+        held_from, held_for, last_at, stopped_at)
+        VALUES ('t-1', 'p', 'a', 'b', 2, 2, 'loop', 20, NULL);
+      INSERT INTO messages (id, project_id, thread_id, hop, from_kind, from_terminal, from_handle,
+        from_agent, from_agent_session, to_terminal, to_handle, to_agent, to_agent_session, text,
+        sent_at, state, delivered_at, notified, stopped, from_lead, to_lead, response)
+        VALUES ('m-1', 'p', 't-1', 1, 'agent', 'a', 'moth', 'claude', 's-a', 'b', 'fox', 'codex',
+          's-b', 'hello', 10, 'delivered', 11, 0, 0, 0, 0, NULL),
+        ('m-2', 'p', NULL, 0, 'person', NULL, NULL, NULL, NULL, 'b', 'fox', 'codex', 's-b',
+          'yes', 12, 'queued', NULL, 0, 0, 0, 0, '{"askId":"ask-1","subject":"Go?"}');`)
+    old.close()
+    const migrated = new WorkspaceStore(path)
+    expect(migrated.threads()).toEqual([
+      {
+        id: "t-1",
+        between: ["a", "b"],
+        projects: ["p", "p"],
+        hops: 2,
+        heldFrom: 2,
+        heldFor: "loop",
+        lastAt: 20,
+        stoppedAt: null,
+      },
+    ])
+    const messages = migrated.messages()
+    expect(messages.map(({ id, projectId, from, to }) => ({ id, projectId, from, to }))).toEqual([
+      {
+        id: "m-1",
+        projectId: "p",
+        from: { kind: "agent", terminalId: "a", handle: "moth", agent: "claude", sessionId: "s-a" },
+        to: { terminalId: "b", handle: "fox", agent: "codex", sessionId: "s-b" },
+      },
+      {
+        id: "m-2",
+        projectId: "p",
+        from: { kind: "person" },
+        to: { terminalId: "b", handle: "fox", agent: "codex", sessionId: "s-b" },
+      },
+    ])
+    migrated.close()
+    const fresh = join(directory(), "fresh.sqlite")
+    new WorkspaceStore(fresh).close()
+    const [carried, created] = [path, fresh].map((file) => {
+      const database = new DatabaseSync(file)
+      try {
+        return normalisedSchemaOf(database)
+      } finally {
+        database.close()
+      }
+    })
+    expect(carried).toEqual(created)
+  })
+
+  it("keeps a thread across two projects until either goes, with its messages' address words", async ({
+    directory,
+    store: open,
+  }) => {
+    const path = join(directory(), "workspace.sqlite")
+    const store = open(path)
+    const api = await store.createProject({ id: randomUUID(), name: "Api", cwd: directory() })
+    const web = await store.createProject({ id: randomUUID(), name: "Web", cwd: directory() })
+    store.saveThread({
+      id: "t-1",
+      between: ["a", "b"],
+      projects: [api.id, web.id],
+      hops: 1,
+      heldFrom: null,
+      heldFor: null,
+      lastAt: 10,
+      stoppedAt: null,
+    })
+    store.saveMessage({
+      id: "m-1",
+      projectId: api.id,
+      thread: "t-1",
+      hop: 1,
+      from: {
+        kind: "agent",
+        terminalId: "a",
+        handle: "moth",
+        agent: "claude",
+        sessionId: "s-a",
+        project: "api",
+      },
+      to: { terminalId: "b", handle: "fox", agent: "codex", sessionId: "s-b", project: "web" },
+      text: "hello",
+      sentAt: 10,
+      state: "queued",
+      deliveredAt: null,
+      notified: false,
+      stopped: false,
+      fromLead: false,
+      toLead: false,
+    })
+    expect(store.threads().map(({ projects }) => projects)).toEqual([[api.id, web.id]])
+    expect(store.messages().map(({ from, to }) => [from, to])).toEqual([
+      [
+        {
+          kind: "agent",
+          terminalId: "a",
+          handle: "moth",
+          agent: "claude",
+          sessionId: "s-a",
+          project: "api",
+        },
+        { terminalId: "b", handle: "fox", agent: "codex", sessionId: "s-b", project: "web" },
+      ],
+    ])
+    // The recipient's project goes: the thread and its message go with it, though the
+    // message's own project stays.
+    store.removeProject(web.id)
+    expect(store.threads()).toEqual([])
+    expect(store.messages()).toEqual([])
   })
 
   it("raises a session's revision with every change, and changes its state in part", async ({
@@ -2987,8 +3122,8 @@ describe("saved terminals", () => {
           const sent = { ...message(id, "queued"), projectId: project.id, thread: id }
           workspace.saveThread({
             id,
-            projectId: project.id,
             between: ["a", "b"],
+            projects: [project.id, project.id],
             hops: 1,
             heldFrom: null,
             heldFor: null,
@@ -3005,8 +3140,8 @@ describe("saved terminals", () => {
         () => {
           const between = ["a", "b"] as const
           const thread = {
-            projectId: project.id,
             between,
+            projects: [project.id, project.id] as const,
             hops: 1,
             heldFrom: null,
             heldFor: null,
@@ -3714,8 +3849,8 @@ describe("the messages", () => {
     const original = kept(path)
     const thread: Thread = {
       id: "t-1",
-      projectId: "p",
       between: ["a", "b"],
+      projects: ["p", "p"],
       hops: 2,
       heldFrom: null,
       heldFor: null,
@@ -3812,8 +3947,8 @@ describe("the messages", () => {
     const original = kept(path)
     original.saveThread({
       id: "t-1",
-      projectId: "p",
       between: ["a", "b"],
+      projects: ["p", "p"],
       hops: 3,
       heldFrom: null,
       heldFor: null,

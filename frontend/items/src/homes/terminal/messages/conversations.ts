@@ -1,8 +1,9 @@
-import type {
-  AgentMessage,
-  MessageParty,
-  MessageThread,
-  TerminalThreads,
+import {
+  partyHandle,
+  type AgentMessage,
+  type MessageParty,
+  type MessageThread,
+  type TerminalThreads,
 } from "@novadeck/core/messages"
 
 // A terminal's messages as the pane reads them: a list of its conversations, each one
@@ -16,6 +17,8 @@ import type {
 export type Conversation = {
   readonly key: string
   readonly peer: string
+  // Whether the other terminal is open now, as its latest thread says, wherever it is.
+  readonly open: boolean
   readonly messages: readonly AgentMessage[]
   readonly asked: ReadonlyMap<string, AgentMessage>
 }
@@ -24,7 +27,7 @@ export const youKey = "you"
 
 // A party's handle as the pane shows it: an agent's terminal handle, or `you` for the person.
 export const handleOf = (party: MessageParty): string =>
-  party.kind === "agent" ? party.handle : youKey
+  party.kind === "agent" ? partyHandle(party) : youKey
 
 // Who a party is: an agent's terminal id, or `you` for the person. A handle names a party
 // only as it reads; two terminals may have had it.
@@ -51,8 +54,9 @@ export const conversationsOf = (terminal: TerminalThreads): readonly Conversatio
     const named = [latest?.from, latest?.to, threads[0]!.peer].find(
       (party) => party?.kind === "agent" && party.terminalId === key,
     )
-    const peer = named?.kind === "agent" ? named.handle : youKey
-    return { key, peer, messages, asked }
+    const peer = named?.kind === "agent" ? partyHandle(named) : youKey
+    const open = threads.some((thread) => thread.peerOpen === true)
+    return { key, peer, open, messages, asked }
   })
 }
 
