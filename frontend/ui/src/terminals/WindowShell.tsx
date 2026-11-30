@@ -1,3 +1,4 @@
+import type { Machine } from "@novadeck/core/machines"
 import { isWindow } from "@novadeck/core/roster"
 import {
   idleNote,
@@ -81,6 +82,8 @@ export type WindowShellProps = {
   lead?: { handle: string; name: string }
   // The terminals this one directs while it leads: how many, and who in words.
   leads?: { count: number; names: string }
+  // The machine it runs on, where that isn't here (machines.ts).
+  machine?: Machine
   rename: TerminalRename | null
   onBeginRename: () => void
   onRenameDraft: (value: string) => void
@@ -116,6 +119,7 @@ export const WindowShell = ({
   needSnoozedRequests,
   lead,
   leads,
+  machine,
   rename,
   onBeginRename,
   onRenameDraft,
@@ -307,6 +311,23 @@ export const WindowShell = ({
               <Tooltip content={`Directs the agents in ${leads.names}`}>
                 <span className="terminal-lead nodrag nopan" data-terminal-leads={leads.count}>
                   leads {leads.count}
+                </span>
+              </Tooltip>
+            )}
+            {machine && !renaming && (
+              <Tooltip
+                content={
+                  machine.reachable
+                    ? `Runs on ${machine.name}`
+                    : `Runs on ${machine.name}, which can't be reached. It keeps running there, and Novadeck reconnects on its own.`
+                }
+              >
+                <span
+                  className="terminal-lead terminal-machine nodrag nopan"
+                  data-terminal-machine={machine.name}
+                  data-reachable={machine.reachable}
+                >
+                  on {machine.name}
                 </span>
               </Tooltip>
             )}

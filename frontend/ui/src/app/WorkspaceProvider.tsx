@@ -113,6 +113,7 @@ const createServices = (
     chat,
     navigation,
     newTerminal: backend.newTerminal,
+    machines: backend.machines,
     pickDirectory: backend.pickDirectory,
     crashLoop: backend.crashLoop,
     resetTitle: backend.resetTitle,

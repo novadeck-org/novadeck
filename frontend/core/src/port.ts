@@ -15,6 +15,7 @@ import type { AgentName } from "./harnesses"
 import type { History } from "./history"
 import type { Inbox } from "./inbox"
 import type { Companions } from "./items"
+import type { Machines } from "./machines"
 import type { Messages } from "./messages"
 import type { ProjectSeed, WorkspaceSeed } from "./seed"
 import type { NoticeSound } from "./sounds"
@@ -341,6 +342,8 @@ export type BackendFields = {
     // `directory` is the row's, for the terminal to show until the backend says more; it
     // goes with no `title` or `launch`.
     closed?: string
+    // The machine to run it on, one `machines` lists; here where left out.
+    machine?: string
   }) => TerminalMetadata
   // Called inside every workspace store commit, before listeners, and once with []
   // for the initial workspace. That initial call runs during a render (a useState
@@ -437,6 +440,9 @@ export type BackendFields = {
     readonly enabled: Store<boolean>
     readonly set: (enabled: boolean) => void
   }
+  // Optional. The other machines a terminal can run on instead of here (machines.ts). No runner
+  // offers them yet: absent there, and only the demo lists any.
+  readonly machines?: Machines
   // Optional. The forges whose pull requests the Worktrees panel shows on works, every one on
   // (a runner from before them reports each as it was switched). Absent where the backend has none.
   readonly forges?: Forges

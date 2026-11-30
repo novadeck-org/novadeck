@@ -44,6 +44,7 @@ import { withHistory } from "./history"
 import { createDemoInbox, isDemoInbox } from "./inbox"
 import { demoInboxEntries, demoEntries, demoPlanStates } from "./inbox/fixtures"
 import { inboxLeadMessages, inboxTranscripts, withInboxLead } from "./inbox/transcripts"
+import { createDemoMachines } from "./machines"
 import { checkoutMessages, createDemoMessages, isDemoMessages } from "./messages"
 import { withMoves } from "./moves"
 import { createDemoNova } from "./nova"
@@ -144,7 +145,7 @@ export const demoBackend = (
     seed,
     // Every backend built here is the demo's, which shows features still being designed.
     demo: true,
-    newTerminal: ({ target, directory, title, launch }) => {
+    newTerminal: ({ target, directory, title, launch, machine }) => {
       const session = sessionOf(latest, target)
       const highest = Math.max(
         0,
@@ -156,7 +157,11 @@ export const demoBackend = (
       const number = Math.max(numbers.get(address) ?? highest, highest) + 1
       numbers.set(address, number)
       const terminal = createMockTerminal(target, number, directory, launch?.command)
-      return title ? { ...terminal, name: title } : terminal
+      return {
+        ...terminal,
+        ...(title ? { name: title } : {}),
+        ...(machine !== undefined && { machine }),
+      }
     },
     commit: (workspace, actions) => {
       // A removed project is forgotten with its sessions' numbering; the engine closes
@@ -197,6 +202,7 @@ export const demoBackend = (
     agentMode: { mode: agentMode, set: (mode) => agentMode.update(() => mode) },
     worktrees: { enabled: worktrees, set: (enabled) => worktrees.update(() => enabled) },
     keepMain: { enabled: keepMain, set: (enabled) => keepMain.update(() => enabled) },
+    machines: createDemoMachines(),
     agents: {
       state: agents,
       set: (agent, connected) =>

@@ -1,6 +1,7 @@
 import { useSortable } from "@dnd-kit/react/sortable"
 import { subagentMarks, subagentsBadge, subagentsDetail } from "@novadeck/core/agents/subagents"
 import { nextTurnAge, turnAge } from "@novadeck/core/agents/turn-age"
+import type { Machine } from "@novadeck/core/machines"
 import { messageBadgeLabel, type MessageBadge } from "@novadeck/core/messages"
 import { isWindow } from "@novadeck/core/roster"
 import { programWord } from "@novadeck/core/terminals/agent-look"
@@ -40,6 +41,7 @@ import { Check, Eye, EyeOff, Pencil, X, type LucideIcon } from "lucide-react"
 import { lazy, Suspense, type ReactNode } from "react"
 
 import { workspaceShortcutBindings } from "../interaction/shortcuts"
+import { MachineIcon, machineWords } from "./MachineIcon"
 import { isProjectWindow } from "./project-window"
 import { SubagentBranches, SubagentLine } from "./TabSubagents"
 import { TerminalRenameInput, type TerminalRename } from "./TerminalRenameInput"
@@ -69,6 +71,7 @@ const actionClasses = "terminal-tab-action icon-button small dim quiet"
 export const TerminalTab = ({
   terminal,
   icon: Icon,
+  machine,
   avatar,
   index,
   selected,
@@ -107,6 +110,8 @@ export const TerminalTab = ({
   terminal: Tile
   // What it presents as: its program, or what the window shows.
   icon: LucideIcon
+  // The machine it runs on, where that isn't here: drawn into its icon, said in its description.
+  machine?: Machine | undefined
   // The critter that stands in the icon's place (Agent avatars): its handle,
   // and whether its agent works, rests or has gone, as Messages draws it.
   avatar?: { readonly handle: string; readonly live: AvatarLive } | undefined
@@ -172,7 +177,7 @@ export const TerminalTab = ({
   const icon = avatar ? (
     <Avatar handle={avatar.handle} live={avatar.live} size={24} />
   ) : (
-    <Icon size={14} strokeWidth={1.5} />
+    <MachineIcon icon={Icon} machine={machine} />
   )
   const label = terminalLabel(terminal.name, shell?.handle)
   // The detail line shows the state: a glyph (a spinner while a program runs) before the
@@ -220,7 +225,12 @@ export const TerminalTab = ({
   const folded = foldTeam?.folded
     ? `${foldTeam.count === 1 ? "its teammate is" : `its ${foldTeam.count} teammates are`} folded out of this list`
     : undefined
-  const description = [[note, messages, kinds].filter(Boolean).join(", "), teamWords, folded]
+  const description = [
+    [note, messages, kinds].filter(Boolean).join(", "),
+    machineWords(machine),
+    teamWords,
+    folded,
+  ]
     .filter(Boolean)
     .map((part) => capital(part!))
     .join(". ")

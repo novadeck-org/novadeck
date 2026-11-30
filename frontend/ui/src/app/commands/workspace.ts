@@ -3,6 +3,7 @@ import { descendantsOf } from "@novadeck/core/derivations"
 import type { ProjectWindowTarget } from "@novadeck/core/desktop/project-windows"
 import type { AgentName } from "@novadeck/core/harnesses"
 import type { ClosedTerminal } from "@novadeck/core/history"
+import { defaultMachine } from "@novadeck/core/machines"
 import type { RemovedElsewhere, TerminalRequest } from "@novadeck/core/port"
 import { hasTile } from "@novadeck/core/roster"
 import { activeProject, activeSession, type WorkspaceAction } from "@novadeck/core/state"
@@ -59,13 +60,16 @@ import { createShellCommands, shellEdits, type ShellCommands } from "./shell"
 // `title` and `command` open the terminal named so, running the command at its first prompt,
 // as an installer is (see `preferences/installs.ts`). `directory` opens it there instead of in the
 // project's folder, and `quiet` adds it to the session without selecting it or moving the view,
-// for a terminal something else follows (the Files card's dependency install).
+// for a terminal something else follows (the Files card's dependency install). `machine` opens it on
+// another machine the backend lists, or here (null); left out, beside the selected terminal, on its
+// machine while that can be reached (machines.ts).
 type AddTerminalOptions = {
   fromKeyboard?: boolean
   title?: string
   command?: string
   directory?: string
   quiet?: boolean
+  machine?: string | null
 }
 
 // Workspace operations shared by the pointer UI and keyboard shortcuts. Each reads the
@@ -207,6 +211,7 @@ const holding = (
 
 export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands => {
   const { workspace, ui, chat, navigation, newTerminal, pickDirectory, crashLoop, effects } = ctx
+  const { machines } = ctx
   const { history } = ctx
   const { murmur } = ctx
   const { go, navigateWorkspace } = navigation
@@ -682,17 +687,25 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
         shell.setKeyboardFocus({ id, view: currentState(workspace.getSnapshot()).view })
       select(id)
     },
-    add: ({ fromKeyboard = false, title, command, directory, quiet = false } = {}) => {
+    add: ({ fromKeyboard = false, title, command, directory, quiet = false, machine } = {}) => {
       recent.setSwitcher(null)
       const snapshot = workspace.getSnapshot()
       const project = activeProject(snapshot)!
-      const { view } = currentState(snapshot)
+      const { view, roster, selected } = currentState(snapshot)
       const target = currentTarget(snapshot)
+      const on =
+        machine === undefined && machines
+          ? defaultMachine(
+              machines.list.getSnapshot(),
+              roster.terminals.find((each) => each.id === selected)?.machine,
+            )
+          : (machine ?? undefined)
       const terminal = newTerminal({
         target,
         directory: directory ?? project.directory,
         ...(title !== undefined && { title }),
         ...(command !== undefined && { launch: { command } }),
+        ...(on !== undefined && { machine: on }),
       })
       if (quiet) {
         workspace.transact([{ type: "terminal/add", target, terminal, select: false }])

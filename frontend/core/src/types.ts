@@ -280,6 +280,9 @@ export type TerminalMetadata = {
   busy?: boolean
   // Who its name is from, where its backend tells.
   titleSource?: TitleSource
+  // The machine it runs on, by the name `machines` lists it under (machines.ts); absent for one
+  // that runs here.
+  machine?: string
   // Never present: a window has one, which tells tiles apart (see `isWindow`).
   itemId?: never
 } & TerminalStatus

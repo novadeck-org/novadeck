@@ -56,6 +56,8 @@ export type CommandContext = {
   readonly ui: UiStore
   readonly navigation: WorkspaceNavigator
   readonly newTerminal: Backend["newTerminal"]
+  // The other machines a new terminal can open on, where the backend lists any.
+  readonly machines?: Backend["machines"] | undefined
   // What the chat keeps: drafts, replies, sends and the terminals answered in.
   readonly chat: Chat
   readonly pickDirectory?: Backend["pickDirectory"] | undefined
