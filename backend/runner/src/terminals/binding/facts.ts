@@ -514,17 +514,19 @@ export class Bindings {
    * the words recorded alone as the response, just as a reply that won is recorded, and
    * Antigravity drew its interruption under them every time (probed 2026-10-11, 1.2.14,
    * the call streamed 1.5 s after the words); a step's time is no help, as the cut-off
-   * one came 56 to 94 ms after the key, where a reply that just won lands too. Only on
-   * Windows, the one place a reply that won the race was seen to fire no Stop (Antigravity
-   * 1.2.14): elsewhere its Stop tells.
+   * one came 56 to 94 ms after the key, where a reply that just won lands too. A reply
+   * that won fired no Stop on Windows (Antigravity 1.2.14) and on macOS (1.5.20, CI
+   * 2026-11-30), so where the harness draws its word (Antigravity's, pi's) the read runs
+   * on every platform; one that draws none has only its transcript, which can't tell a
+   * reply that won from words the Escape cut off, and keeps the read to Windows as before.
    */
   unstoppedReply(record: Record, agent: AgentName): Promise<string | undefined> | undefined {
-    if (process.platform !== "win32") return undefined
+    const { interrupted } = harnesses[agent].box
+    if (!interrupted && process.platform !== "win32") return undefined
     const escaped = record.bound?.activity.lastTurn?.escaped
     const items = harnesses[agent].transcripts?.items
     if (harnesses[agent].records || !escaped || escaped.held || escaped.settled) return undefined
     if (!record.transcript || !items) return undefined
-    const { interrupted } = harnesses[agent].box
     return lastReply(record.transcript, items)
       .then(async (reply) => {
         if (reply === undefined || !interrupted) return reply

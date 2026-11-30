@@ -1311,8 +1311,10 @@ but the label a run shows (`novadeckTool` in the harness core).
   completed at once, its record of the interruption keeps it interrupted, and with
   neither within `escapeVerdictMs` (1.5 s from the key) the Stop stands as the end.
   Antigravity fires no Stop for a turn it stopped, so its Stop is the end at once. With no
-  Stop in the window the turn stays interrupted, and a Stop after it ends the turn as any
-  other. A turn taken as completed is corrected to interrupted by its harness's record of
+  Stop in the window the turn stays interrupted, unless its transcript holds a reply since
+  the prompt and its screen shows no "Interrupted" line under it (a reply that won fired
+  no Stop on Windows and macOS: dev-docs/harness-coverage.md), and a Stop after it ends
+  the turn as any other. A turn taken as completed is corrected to interrupted by its harness's record of
   the interruption told within the window, and a Stop Novadeck continued after the Escape
   continues the turn as it would have. A Stop that reached the runner before the key is a
   plain finish, which Codex's `Interrupt` can then turn interrupted; clients hold a finish
