@@ -14,8 +14,6 @@ import {
 import { tmpdir } from "node:os"
 import { basename, join, relative } from "node:path"
 
-import { vi } from "vitest"
-
 import { git as realGit } from "../checkouts/git.js"
 import { describe, expect, it as base } from "../test.js"
 import { withOrigin } from "../testing/origin.js"
@@ -163,6 +161,22 @@ describe("opening a worktree", () => {
     expect(opened).toMatchObject({ ok: true, existing: true, title: "After" })
     expect(git(f.repo, "config", "--get", "branch.titled.novadeckTitle")).toBe("After")
   })
+
+  // The moves of main the runner tells of as they land, so a test waits for a move itself: one
+  // a fetch starts runs about ten git commands after it, which a slow Windows runner takes
+  // seconds over. `next` is asked before what starts the move.
+  const landings = () => {
+    const tos: string[] = []
+    const waiting: ((to: string) => void)[] = []
+    return {
+      tos,
+      landed: (_commonDir: string, _from: string, to: string) => {
+        tos.push(to)
+        for (const resolve of waiting.splice(0)) resolve(to)
+      },
+      next: () => new Promise<string>((resolve) => waiting.push(resolve)),
+    }
+  }
 
   // A fetcher that records the fetches it runs, which `every` makes due always when 0.
   const recordingFetcher = (
@@ -505,11 +519,13 @@ describe("opening a worktree", () => {
     await f.store.createProject({ id: "p2", name: "Q", cwd: origin.repo })
     const common = join(origin.repo, ".git")
     const keep = { on: false }
+    const moves = landings()
     const worktrees = new Worktrees(f.store, {
       exists: (id) => f.live.has(id),
       root: f.root,
       followed: () => Promise.resolve([common]),
       keepMain: () => keep.on,
+      landed: moves.landed,
     })
     resources.defer(() => void worktrees.stop())
     const opened = await worktrees.open({
@@ -526,8 +542,9 @@ describe("opening a worktree", () => {
     await worktrees.tidy(true)
     expect(worktrees.fetchedAt(common)).toBeTypeOf("number")
     expect(git(origin.repo, "rev-parse", "origin/main")).toBe(landed)
-    // Off, a fetch is never followed: the checkout and its main stay, now and after a pause.
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    // Off, a fetch is never followed: the checkout and its main stay. Whether it is followed is
+    // settled as the fetch ends, so a stray move would already be on its way; the landings
+    // checked at the end catch one however late it lands.
     expect(git(origin.repo, "rev-parse", "HEAD")).toBe(before)
     // A new worktree still starts from the fetched origin/main.
     const next = await worktrees.open({
@@ -542,8 +559,13 @@ describe("opening a worktree", () => {
     // On again, the next fetch moves the checkout.
     keep.on = true
     const later = origin.land("d.txt")
+    const moved = moves.next()
     await worktrees.fetchMerged(common)
-    await vi.waitFor(() => expect(git(origin.repo, "rev-parse", "HEAD")).toBe(later))
+    expect(await moved).toBe(later)
+    expect(git(origin.repo, "rev-parse", "HEAD")).toBe(later)
+    // The one move is this one: moves of a repository run one after another, so a stray one
+    // started while the switch was off would have landed before it.
+    expect(moves.tos).toEqual([later])
   })
 
   it("moves the local main of a repository whose checkout is on another branch, with no worktrees", async ({
@@ -552,18 +574,22 @@ describe("opening a worktree", () => {
   }) => {
     const origin = withOrigin((cleanup) => resources.defer(cleanup))
     const common = join(origin.repo, ".git")
+    const moves = landings()
     const worktrees = new Worktrees(f.store, {
       exists: (id) => f.live.has(id),
       root: f.root,
       followed: () => Promise.resolve([common]),
       keepMain: () => true,
+      landed: moves.landed,
     })
     resources.defer(() => void worktrees.stop())
     git(origin.repo, "checkout", "--quiet", "-b", "feature")
     const head = git(origin.repo, "rev-parse", "HEAD")
     const landed = origin.land("b.txt")
+    const moved = moves.next()
     await worktrees.tidy(true)
-    await vi.waitFor(() => expect(git(origin.repo, "rev-parse", "refs/heads/main")).toBe(landed))
+    expect(await moved).toBe(landed)
+    expect(git(origin.repo, "rev-parse", "refs/heads/main")).toBe(landed)
     expect(git(origin.repo, "rev-parse", "HEAD")).toBe(head)
   })
 

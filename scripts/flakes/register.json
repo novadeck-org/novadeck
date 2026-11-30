@@ -1034,6 +1034,31 @@
       "status": "known",
       "cause": "Unknown, macOS only, seen once: the / menu showed in the slice, the Down arrow reached opencode 208 ms later (the trace logs both keys), and for 15 s no slice change came, the menu still on screen. Not reproduced on Linux in 6 runs on two loaded cores; there opencode takes a Down even sent with the / (5 of 5), the terminal fires drawn only once output is on the screen, and the slices read after it, so neither a dropped key nor a missed redraw is shown.",
       "seen": ["main's E2E dispatch 46412545523 (OpenCode (macOS, 3/3)), passed on retry"]
+    },
+    {
+      "id": "runner-worktrees-keep-main-move-waited-1s",
+      "jobs": ["^Test \\((?:macOS|Linux|Windows)(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/worktrees/worktrees.test.ts > opening a worktree > fetches but moves nothing while Keep main current is off, tracked worktrees working as ever",
+      "signature": "AssertionError: expected '[0-9a-f]+…' to be '[0-9a-f]+…'",
+      "status": "fixed",
+      "cause": "The test's own: the move of main that a fetch starts isn't waited for by the fetch, and runs about ten git commands after it (fast-forward.ts), which the test waited for with vi.waitFor's default 1 s. On a loaded Windows runner those take seconds, so the wait ran out, and the test's cleanup then removed the repository under the move (its log's \"A repository's branch changed while Novadeck moved it\"). Both tests now wait for the move itself, through the runner's `landed` report, with no timer; the Keep main current one also checks that nothing landed while the switch was off. Reproduced with a git that sleeps 120 ms per command: both failed with CI's error before, and pass after.",
+      "seen": [
+        "feat/tour-person-steers run 46163169453 (Windows)",
+        "feat/keep-awake-footer run 46180175455 (Windows)",
+        "feat/runner-identity run 46255782316 (Windows)"
+      ]
+    },
+    {
+      "id": "runner-worktrees-main-ref-move-waited-1s",
+      "jobs": ["^Test \\((?:macOS|Linux|Windows)(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/worktrees/worktrees.test.ts > opening a worktree > moves the local main of a repository whose checkout is on another branch, with no worktrees",
+      "signature": "AssertionError: expected '[0-9a-f]+…' to be '[0-9a-f]+…'",
+      "status": "fixed",
+      "cause": "The same 1 s wait as runner-worktrees-keep-main-move-waited-1s, for the move of local main a fetch starts, fixed the same way. It failed with the 120 ms-per-command git too.",
+      "seen": [
+        "feat/nova-flag-and-tickets run 46080934108 (Windows 3/3)",
+        "a git slowed to 120 ms per command, locally"
+      ]
     }
   ]
 }
