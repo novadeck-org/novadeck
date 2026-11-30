@@ -476,7 +476,8 @@ export type ShortcutGroup = {
 export const shortcutGroups = (platform: Platform): readonly ShortcutGroup[] => [
   {
     title: "Navigating",
-    description: "After Shift+Esc, until you type, press Enter or Esc, or click.",
+    description:
+      "These keys work after you press Shift+Esc. They stop when you type, click, or press Enter or Esc.",
     items: [
       { label: "Terminal in that direction", display: ["↑", "↓", "←", "→"] },
       { label: "Previous / next view", display: ["Shift", "←", "→"] },

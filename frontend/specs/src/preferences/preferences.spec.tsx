@@ -707,7 +707,7 @@ describe("Shortcut list", () => {
       await expect
         .element(
           preferencesDialog().getByText(
-            "After Shift+Esc, until you type, press Enter or Esc, or click.",
+            "These keys work after you press Shift+Esc. They stop when you type, click, or press Enter or Esc.",
           ),
         )
         .toBeVisible()
