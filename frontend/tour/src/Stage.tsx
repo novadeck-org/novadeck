@@ -13,7 +13,14 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 
-import { firstTarget, outOfSight, targetElements, windowSelector, type TargetsOf } from "./anchors"
+import {
+  firstTarget,
+  inFullView,
+  outOfSight,
+  targetElements,
+  windowSelector,
+  type TargetsOf,
+} from "./anchors"
 import { captionDelayMs, hasPointed } from "./caption"
 import { placeBox, sameBox, type Box } from "./place"
 import { tourActs, type Coach, type TourAct } from "./steps"
@@ -99,6 +106,9 @@ type Scene = {
   // The step's subject itself is drawn (the first of its click targets, or what it looks at
   // where it marks nothing to press), not only what opens it: its line may be said.
   readonly present: boolean
+  // All of the step's subject is in full view, whole and readable: the caption box's button, and
+  // the box itself, have nothing to bring.
+  readonly framed: boolean
 }
 
 const noScene: Scene = {
@@ -108,11 +118,13 @@ const noScene: Scene = {
   dialogs: [],
   lost: false,
   present: false,
+  framed: false,
 }
 
 const sameScene = (a: Scene, b: Scene): boolean =>
   a.lost === b.lost &&
   a.present === b.present &&
+  a.framed === b.framed &&
   sameBox(a.subject, b.subject) &&
   sameBox(a.area, b.area) &&
   sameBoxes(a.windows, b.windows) &&
@@ -367,6 +379,7 @@ const lookAt = (subject: HTMLElement | undefined): Scene => {
       .filter(drawn),
     lost: false,
     present: false,
+    framed: false,
   }
 }
 
@@ -396,11 +409,13 @@ const useMarks = (
     const looked = new Set<HTMLElement>()
     const clicked = new Set<HTMLElement>()
     const tick = (): void => {
-      const marks = marksOf(coach, {
+      const targets = {
         ...where,
         terminalId: coach?.terminalId ?? where.roles.lead ?? "",
         tab: coach?.tab,
-      })
+      }
+      const marks = marksOf(coach, targets)
+      const subject = coach?.click?.[0] ?? coach?.look
       remark(lookMark, looked, marks.look)
       remark(clickMark, clicked, marks.click)
       marked.current = { subject: marks.subject ? marks.click : [] }
@@ -408,6 +423,7 @@ const useMarks = (
         ...lookAt(marks.look[0] ?? marks.click[0]),
         lost: marks.lost,
         present: marks.subject || (coach?.click === undefined && marks.look.length > 0),
+        framed: subject !== undefined && inFullView(subject, targets),
       }
       setRead((current) =>
         current.coach === coach && sameScene(current.scene, next)
@@ -698,9 +714,9 @@ const footlessControls = (area: Box): readonly Box[] => [
 ]
 
 // The step's caption box: its line (or its cue) lettered in Nyx's box from the skits, a note
-// under it for a moment the person has to act on, and, where the step has something to bring
-// into view, a button that does; placed by its own size beside what it names.
-
+// under it for a moment the person has to act on, and, while what the step is about isn't in their
+// full view, a button that brings it (as a press anywhere on the box does then); placed by its own
+// size beside what it names.
 const CaptionBox = ({
   coach,
   said,
@@ -784,27 +800,35 @@ const CaptionBox = ({
     sized.observe(element)
     return () => sized.disconnect()
   }, [scene, area, clear, coach.overWindows, showing])
+  // Its button only while it has something to do: what the step brings isn't in full view yet,
+  // or what it's about went out of sight a while. Its coming is the moment to press it; the
+  // person there, it goes.
+  const offering = offers && ((bring && !scene.framed) || lostLong)
   // No box on screen while its step has nothing to point at.
   if (!showing) return <></>
   return (
+    // While it offers, a press anywhere on the box is a press on its button: "Go look." is what
+    // the person reaches for. The button stays the one to tab to, and its own press (a click, or
+    // a key on it) comes here as any press in the box does.
     <section
       ref={box}
       aria-label="Tour step"
       className="tour-caption"
       data-shown={shown || undefined}
+      data-offers={offering || undefined}
       style={place ? { left: place.left, top: place.top } : { visibility: "hidden" }}
+      onClick={offering ? onShow : undefined}
     >
       <div className="tour-caption-head">
         <div className="tour-caption-panel" data-tilt={tilt}>
           <p className="tour-caption-line">{said.line}</p>
         </div>
-        {offers && (bring || lostLong) && (
+        {offering && (
           <Tooltip content="Show me">
             <button
               type="button"
               aria-label="Show me"
               className="tour-button tour-button-go tour-show"
-              onClick={onShow}
             >
               <Eye aria-hidden="true" size={18} strokeWidth={2.25} />
             </button>

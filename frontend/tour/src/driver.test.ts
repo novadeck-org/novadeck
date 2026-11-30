@@ -902,7 +902,7 @@ describe("The tour's story", () => {
       expect(coachNow(atStep("diff"), tourSteps, changed)).toMatchObject({
         click: ["writer-pane", "writer"],
         tab: "changes",
-        cue: { line: "The code's in. Want to read it?", note: "Open it: the eye, or its window." },
+        cue: { line: "The code's in. Want to read it?", note: "Click here, or open its window." },
         line: "Every line it wrote. Nothing hidden.",
       })
       expect(showAgain(atStep("diff"), tourSteps, changed)).toEqual({

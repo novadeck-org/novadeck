@@ -167,9 +167,10 @@
     #000 100%
   );
 }
-/* The line's panel, with the button that brings what it's about into view beside it, where the
-   step has something to bring (or what it's about went out of sight): an ink tag with an eye, the
-   one part of the box that takes a press besides its note. */
+/* The line's panel, with the button that brings what it's about into view beside it, while it
+   isn't in the person's full view (or went out of sight): an ink tag with an eye. While the button
+   is there, the whole box takes a press for it (`data-offers`), as "Go look." asks; else only its
+   note takes one. */
 .tour-caption-head {
   display: flex;
   align-items: center;
@@ -187,6 +188,38 @@
   height: 38px;
   padding: 0;
   pointer-events: auto;
+}
+.tour-caption[data-offers] .tour-caption-panel {
+  pointer-events: auto;
+  cursor: pointer;
+  transition: scale 120ms ease-out;
+}
+.tour-caption[data-offers] .tour-caption-note {
+  cursor: pointer;
+}
+.tour-caption[data-offers]:hover .tour-caption-panel {
+  scale: 1.03;
+}
+.tour-caption[data-offers]:hover .tour-show {
+  background: color-mix(in srgb, var(--tour-neon) 18%, var(--tour-night));
+}
+/* Left untouched a while after the box shows, the button hops once, to say it's there to press;
+   gone, as the person brings the subject themselves, it never does. */
+.tour-caption[data-shown] .tour-show {
+  animation: tour-hop 640ms ease-out 6s;
+}
+@keyframes tour-hop {
+  0%,
+  60%,
+  100% {
+    translate: 0 0;
+  }
+  25% {
+    translate: 0 -8px;
+  }
+  45% {
+    translate: 0 -2px;
+  }
 }
 /* What the person has to do, where a moment asks it of them: ink on paper, under the box. */
 .tour-caption-note {
@@ -493,6 +526,7 @@
     animation: none !important;
   }
   .tour-caption-panel,
+  .tour-caption .tour-show,
   .tour-wipe-name {
     animation: none;
   }

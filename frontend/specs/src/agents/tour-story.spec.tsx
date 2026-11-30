@@ -537,9 +537,15 @@ describe("The tour's story", () => {
       // It waits: the view stays where the person took it.
       await new Promise((resolve) => setTimeout(resolve, 2_000))
       expect(clicked()).toEqual([])
-      await show.click()
+      // A press on the box's line, not only its eye, brings it: "Go listen." is what a person
+      // reaches for.
+      await coach()
+        .getByText(new RegExp(`^(${talkCue}|${talkLine})$`))
+        .click()
       await expectClickAt(() => paneOf("Rules"))
       await coachSays(talkLine)
+      // There now, the box has nothing more to bring: its eye goes.
+      await expect.element(show).not.toBeInTheDocument()
       await hearTalk()
     },
   )
