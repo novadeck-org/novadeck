@@ -40,8 +40,10 @@ export type FilesNode = {
   readonly writing: readonly string[]
   // A file an agent changed, or a folder with one inside.
   readonly changed: boolean
-  // A folder's reading: not yet, read, or it couldn't be. Files have none.
-  readonly read: "unread" | "read" | "failed" | undefined
+  // A folder's reading: not yet, read, or it couldn't be. Files have none. A folder only agents'
+  // work has, as one an agent made in its own worktree, isn't in the project's folder to read:
+  // it is "absent" rather than failed, and lists only what they changed.
+  readonly read: "unread" | "read" | "failed" | "absent" | undefined
   // The folder holds more than it lists.
   readonly truncated: boolean
   readonly children: readonly FilesNode[]
@@ -111,7 +113,14 @@ export const buildTree = (
   for (const [handle, path] of Object.entries(writingBy))
     writing.set(path, [...(writing.get(path) ?? []), handle])
 
-  const make = (path: string, name: string, folder: boolean, hidden: boolean): FilesNode => {
+  // `listed`: the folder above lists it, or may (it is cut short), so it is on disk.
+  const make = (
+    path: string,
+    name: string,
+    folder: boolean,
+    hidden: boolean,
+    listed: boolean,
+  ): FilesNode => {
     if (!folder) {
       const change = changes[path]
       return {
@@ -139,7 +148,14 @@ export const buildTree = (
       touched: latestPerAgent(inside),
       writing: [...new Set(inside.flatMap((child) => child.writing))],
       changed: inside.some((child) => child.changed),
-      read: listing === undefined ? "unread" : listing === "failed" ? "failed" : "read",
+      read:
+        listing === undefined
+          ? "unread"
+          : listing === "failed"
+            ? listed
+              ? "failed"
+              : "absent"
+            : "read",
       truncated: typeof listing === "object" && listing.truncated,
       children: inside,
     }
@@ -147,19 +163,22 @@ export const buildTree = (
   const childrenOf = (folder: string, hidden: boolean): readonly FilesNode[] => {
     const listing = listings.get(folder)
     // A name both listed and changed is one node; a path with something below it is a folder.
-    const names = new Map<string, { folder: boolean; ignored: boolean }>()
+    // A name only changes have is on disk all the same where the listing is cut short.
+    const cut = typeof listing === "object" && listing.truncated
+    const names = new Map<string, { folder: boolean; ignored: boolean; listed: boolean }>()
     for (const entry of typeof listing === "object" ? listing.entries : [])
-      names.set(entry.name, { folder: entry.folder, ignored: entry.ignored })
+      names.set(entry.name, { folder: entry.folder, ignored: entry.ignored, listed: true })
     for (const [name, isFolder] of changed.get(folder) ?? []) {
       const known = names.get(name)
       names.set(name, {
         folder: isFolder || (known?.folder ?? false),
         ignored: known?.ignored ?? false,
+        listed: known !== undefined || cut,
       })
     }
     return [...names]
       .map(([name, entry]) =>
-        make(childOf(folder, name), name, entry.folder, hidden || entry.ignored),
+        make(childOf(folder, name), name, entry.folder, hidden || entry.ignored, entry.listed),
       )
       .toSorted(byOrder)
   }

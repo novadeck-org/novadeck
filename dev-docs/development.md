@@ -641,7 +641,9 @@ Agents:
   folder" row, a muted "More not shown" row, and a line in place of the tree. "The project's folder
   is empty" and "The project lists only part" make the root hold nothing (the line "This project's
   folder is empty.") or two entries and a "More not shown" row; "Files read normally again"
-  ends them all. Every sample project has a small tree of its own. `node_modules` is the demo's
+  ends them all. "Agent makes a folder in its worktree" adds `src/receipts/Receipt.tsx` in a folder
+  the project's own reads can't find, as one an agent made in its worktree: it opens with no
+  "Can't read this folder" row. Every sample project has a small tree of its own. `node_modules` is the demo's
   empty folder: it opens onto a muted "Empty" row.
   A repository's row wears a git folder icon and, at its end, a branch icon whose name unfolds
   beside it under the pointer (amber where the checkout is off main). Where a repository asks a

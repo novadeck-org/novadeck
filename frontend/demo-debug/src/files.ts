@@ -61,6 +61,14 @@ export const filesGroups = (files: DemoFiles | undefined): readonly DemoActionGr
               run: () => files.degrade("src/cart", "fail"),
             },
             {
+              label: "Agent makes a folder in its worktree",
+              hint: "Open Files: src/receipts opens with Receipt.tsx, added by the selected storefront agent (Crow if none), and no \"Can't read this folder\" row, though the project's folder doesn't have src/receipts to read",
+              run: ({ selected, workspace }) => {
+                files.degrade("src/receipts", "fail")
+                files.write(handleOf(selected(), workspace()), "src/receipts/Receipt.tsx")
+              },
+            },
+            {
               label: "A folder lists only part",
               hint: 'Open Files, then show the panel again or end an agent\'s turn: src/components, once open, lists two files and a muted "More not shown" row',
               run: () => files.degrade("src/components", "truncate"),

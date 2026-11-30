@@ -25,6 +25,7 @@ import {
   writtenPaths,
   type FilesNode,
   type FilesRow,
+  type FolderRead,
 } from "./files-tree"
 
 const project = (parts: Partial<FilesProject> = {}): FilesProject => ({
@@ -148,6 +149,57 @@ describe("The Files tree", () => {
       ).toEqual([])
     })
 
+    context("and only an agent's work has it", () => {
+      // site/ and site/pages/ exist in an agent's worktree, not in the project's folder, so
+      // reading them there fails.
+      const added = project({
+        changes: { "site/pages/a.ts": { kind: "added", touched: { crow: 1 } } },
+      })
+      const open = new Set(["site", "site/pages"])
+      const notes = (listings: Parameters<typeof buildTree>[0]) =>
+        visibleLines(buildTree(listings, added), open).filter(isNote)
+
+      it("counts it absent, with no note that it can't be read", () => {
+        const listings = new Map<string, FolderRead>([
+          ["", { entries: [], truncated: false }],
+          ["site", "failed"],
+          ["site/pages", "failed"],
+        ])
+        const [site] = buildTree(listings, added)
+
+        expect(site).toMatchObject({ read: "absent" })
+        expect(site!.children[0]).toMatchObject({ read: "absent" })
+        expect(notes(listings)).toEqual([])
+        expect(paths(visibleRows(buildTree(listings, added), open))).toEqual([
+          "site",
+          "site/pages",
+          "site/pages/a.ts",
+        ])
+      })
+
+      it("counts it absent while the folder above isn't read yet", () => {
+        expect(notes(new Map<string, FolderRead>([["site/pages", "failed"]]))).toEqual([])
+      })
+
+      it("still says so of a folder the one above lists", () => {
+        const listings = new Map<string, FolderRead>([
+          ["", { entries: [{ name: "site", folder: true, ignored: false }], truncated: false }],
+          ["site", "failed"],
+        ])
+
+        expect(notes(listings)).toEqual([{ note: "failed", path: "site", depth: 1 }])
+      })
+
+      it("still says so where the folder above lists only part, as it may be there", () => {
+        const listings = new Map<string, FolderRead>([
+          ["", { entries: [], truncated: true }],
+          ["site", "failed"],
+        ])
+
+        expect(notes(listings)).toContainEqual({ note: "failed", path: "site", depth: 1 })
+      })
+    })
+
     it("ends the root with a note when it lists only part", () => {
       const tree = treeOf()
       expect(visibleLines(tree, new Set(), true).at(-1)).toEqual({
@@ -212,7 +264,7 @@ describe("The Files tree", () => {
     })
 
     it("drops those of a folder that vanished", () => {
-      const listings = new Map([
+      const listings = new Map<string, FolderRead>([
         ["", listing(["a"])],
         ["a", listing([])],
         ["gone", listing([])],
@@ -222,7 +274,7 @@ describe("The Files tree", () => {
     })
 
     it("returns the same listings where nothing vanished", () => {
-      const listings = new Map([["", listing(["a"])]])
+      const listings = new Map<string, FolderRead>([["", listing(["a"])]])
 
       expect(keepListings(listings, buildTree(listings))).toBe(listings)
     })
