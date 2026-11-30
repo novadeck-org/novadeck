@@ -151,8 +151,9 @@ const caffeinated = async (pid: number): Promise<readonly number[]> => {
  * (a fresh `powershell.exe`) is the slow one: in Claude Code's trace its command ran 61 s, and
  * in pi's five it was still running when the minute ran out, so those tests give it twice that.
  * In each of those traces `powershell.exe` was still there with no server under it. What it waits
- * on is not known: each Windows test prints its launch's times (`windowsScript`), which tell a
- * slow PowerShell start from a slow `Start-Process`.
+ * on is not known: on Windows this prints the launch's times (`windowsScript`) as it ends,
+ * passed or not, which tell a slow PowerShell start from a slow `Start-Process`. It prints them
+ * here, as the test's own `onTestFinished` runs after the fixture has removed the sandbox.
  */
 const launch = async (
   run: E2E,
@@ -164,28 +165,33 @@ const launch = async (
   const pids = join(run.sandbox.project, "detached.pids")
   const answered = new Set<string>()
   await terminal.prompt("Run the detach script")
-  await terminal.poll(
-    async () => {
-      if (existsSync(pids) && readFileSync(pids, "utf8").trim().split("\n").length >= count)
-        return true
-      const [request] = (await terminal.detail()).requests
-      if (request?.dialog?.type === "choices" && !answered.has(request.ref)) {
-        answered.add(request.ref)
-        const yes = request.dialog.options.find(
-          (each) => allowLabel(setup).test(each.label) && each.text === null,
-        )
-        if (yes)
-          await terminal.answer(request.ref, {
-            dialog: request.dialog.id,
-            type: "choice",
-            option: yes.id,
-          })
-      }
-      return undefined
-    },
-    "the servers to start",
-    timeoutMs,
-  )
+  try {
+    await terminal.poll(
+      async () => {
+        if (existsSync(pids) && readFileSync(pids, "utf8").trim().split("\n").length >= count)
+          return true
+        const [request] = (await terminal.detail()).requests
+        if (request?.dialog?.type === "choices" && !answered.has(request.ref)) {
+          answered.add(request.ref)
+          const yes = request.dialog.options.find(
+            (each) => allowLabel(setup).test(each.label) && each.text === null,
+          )
+          if (yes)
+            await terminal.answer(request.ref, {
+              dialog: request.dialog.id,
+              type: "choice",
+              option: yes.id,
+            })
+        }
+        return undefined
+      },
+      "the servers to start",
+      timeoutMs,
+    )
+  } finally {
+    const times = join(run.sandbox.project, "launch.times")
+    if (existsSync(times)) console.log(`Windows launch times:\n${readFileSync(times, "utf8")}`)
+  }
 }
 
 // The scripted model: a first turn binds every harness to its terminal, then the script runs.
@@ -560,18 +566,7 @@ const endWindowsServers = (run: E2E): void => {
 }
 
 // The scripted model on Windows: a first turn binds every harness, then the agent runs `line`.
-// The test prints when each launcher went and each server told, passed or not, as `finished`
-// runs it: the measure of where a slow launch's time goes.
-const scriptedWindows = (
-  run: E2E,
-  setup: AgentSetup,
-  line: string,
-  finished: (done: () => void) => void,
-) => {
-  const times = join(run.sandbox.project, "launch.times")
-  finished(() => {
-    if (existsSync(times)) console.log(`Windows launch times:\n${readFileSync(times, "utf8")}`)
-  })
+const scriptedWindows = (run: E2E, setup: AgentSetup, line: string) => {
   const { shell } = setup
   run.model.use(
     replies("Say ok", "Okay then."),
@@ -606,12 +601,7 @@ for (const setup of setups) {
         async ({ e2e: run, onTestFinished }) => {
           onTestFinished(() => endWindowsServers(run))
           const word = shortWord()
-          scriptedWindows(
-            run,
-            setup,
-            `node detach.mjs ${word} ${windowsVariants.join(" ")}`,
-            onTestFinished,
-          )
+          scriptedWindows(run, setup, `node detach.mjs ${word} ${windowsVariants.join(" ")}`)
           const terminal = await start(run, setup)
           await turn(terminal, "Say ok", "Okay then.")
           await launch(run, setup, terminal, windowsVariants.length, windowsLaunchMs)
@@ -626,12 +616,7 @@ for (const setup of setups) {
           async ({ e2e: run, onTestFinished }) => {
             onTestFinished(() => endWindowsServers(run))
             const word = shortWord()
-            scriptedWindows(
-              run,
-              setup,
-              `node detach.mjs ${word} ${windowsVariants.join(" ")}`,
-              onTestFinished,
-            )
+            scriptedWindows(run, setup, `node detach.mjs ${word} ${windowsVariants.join(" ")}`)
             const terminal = command ? await opened(run, setup, command) : await start(run, setup)
             await turn(terminal, "Say ok", "Okay then.")
             await launch(run, setup, terminal, windowsVariants.length, windowsLaunchMs)
@@ -654,12 +639,7 @@ for (const setup of setups) {
       async ({ e2e: run, onTestFinished }) => {
         onTestFinished(() => endWindowsServers(run))
         const word = shortWord()
-        scriptedWindows(
-          run,
-          setup,
-          `node detach.mjs ${word} ${windowsVariants.join(" ")}`,
-          onTestFinished,
-        )
+        scriptedWindows(run, setup, `node detach.mjs ${word} ${windowsVariants.join(" ")}`)
         const terminal = await opened(run, setup, itsCommand)
         await turn(terminal, "Say ok", "Okay then.")
         await launch(run, setup, terminal, windowsVariants.length, windowsLaunchMs)
