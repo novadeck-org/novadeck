@@ -865,7 +865,7 @@
       "test": "src/e2e/detached.e2e.ts > ",
       "signature": "Timed out after \\d+ ms waiting for \\w+: the servers to start",
       "status": "known",
-      "cause": "The test's PowerShell `Start-Process` launcher takes a minute or more on a loaded Windows runner (61 s in run 45668938761, still running at 60 s in pi's traces); why isn't known. The Windows launch now has 120 s, within the test's 180 s.",
+      "cause": "The test's PowerShell `Start-Process` launcher takes a minute or more on a loaded Windows runner (61 s in run 45668938761, still running at 60 s in pi's traces); in each failure's trace `powershell.exe` was still there with no server under it, so the minute goes in PowerShell before the server starts. Why isn't known. The Windows launch has had 120 s since #1308 (11-27): no Windows job failed on it since, and 60 passing runs of the tests sampled took 16 to 63 s. Each Windows test now prints its launch's times (node's spawns, PowerShell's first line with whether a module analysis cache was there, Start-Process returning, each server's pid), which tell a slow PowerShell start from a slow Start-Process.",
       "seen": [
         "fix/nightly-pi-1125 run 45566919880 (pi Windows 1/3)",
         "main run 45668938761 (Claude Code Windows 2/3)",

@@ -150,7 +150,9 @@ const caffeinated = async (pid: number): Promise<readonly number[]> => {
  * `timeoutMs` is how long the servers have to be up. On Windows the `Start-Process` launcher
  * (a fresh `powershell.exe`) is the slow one: in Claude Code's trace its command ran 61 s, and
  * in pi's five it was still running when the minute ran out, so those tests give it twice that.
- * What makes a PowerShell start take a minute on the runner is not known.
+ * In each of those traces `powershell.exe` was still there with no server under it. What it waits
+ * on is not known: each Windows test prints its launch's times (`windowsScript`), which tell a
+ * slow PowerShell start from a slow `Start-Process`.
  */
 const launch = async (
   run: E2E,
@@ -468,20 +470,31 @@ const windowsLaunchMs = 120_000
 /**
  * What the agent runs on Windows, as `node detach.mjs <word> [<name>...]`: each named server, by
  * a launcher that exits at once, then a word once all are up. Node runs in every harness's
- * shell, and takes no shell's quoting.
+ * shell, and takes no shell's quoting. It notes in `launch.times` when each launcher went, when
+ * `Start-Process`'s PowerShell ran its first line and when the cmdlet returned, and when each
+ * server told its pid, for the test to print: where a launch's minute goes (see `launch`).
  */
 const windowsScript = `
 import { spawn } from "node:child_process"
-import { existsSync, readFileSync } from "node:fs"
+import { appendFileSync, existsSync, readFileSync } from "node:fs"
 const [word, ...names] = process.argv.slice(2)
 const node = process.execPath
+const note = (what) => appendFileSync("launch.times", what + " " + new Date().toISOString() + "\\n")
+const psNote = (what) =>
+  "[IO.File]::AppendAllText('launch.times', " + what + " + ' ' + [DateTime]::UtcNow.ToString('o') + [Environment]::NewLine)"
 const apart = (name) =>
   "require('child_process').spawn(process.execPath, ['detached-server.mjs', '" + name + "', '" + word + "'], { detached: true, stdio: 'ignore' }).unref()"
 const launchers = {
   start: ["cmd.exe", ['/d /s /c "start "" /b "' + node + '" detached-server.mjs start ' + word + '"'], true],
   startProcess: [
     "powershell.exe",
-    ["-NoProfile", "-Command", "Start-Process -WindowStyle Hidden -FilePath '" + node + "' -ArgumentList 'detached-server.mjs','startProcess','" + word + "'"],
+    [
+      "-NoProfile",
+      "-Command",
+      psNote("'PowerShell runs its first line, LOCALAPPDATA ' + $env:LOCALAPPDATA + ', ' + ($env:PSModulePath -split ';').Count + ' module folders, a module analysis cache ' + [IO.File]::Exists($env:LOCALAPPDATA + '\\\\Microsoft\\\\Windows\\\\PowerShell\\\\ModuleAnalysisCache') + ','") +
+        "; Start-Process -WindowStyle Hidden -FilePath '" + node + "' -ArgumentList 'detached-server.mjs','startProcess','" + word + "'; " +
+        psNote("'Start-Process returned'"),
+    ],
   ],
   detached: [node, ["-e", apart("detached")]],
   person: [node, ["-e", apart("person")]],
@@ -490,10 +503,15 @@ const told = () => (existsSync("detached.pids") ? readFileSync("detached.pids", 
 const before = told()
 for (const name of names) {
   const [file, args, verbatim] = launchers[name]
+  note("spawns " + name + ",")
   spawn(file, args, { stdio: "ignore", windowsHide: true, windowsVerbatimArguments: verbatim === true })
 }
+let seen = before
 const up = setInterval(() => {
-  if (told() < before + names.length) return
+  const now = told()
+  if (now > seen) note(now - before + " of " + names.length + " servers told their pids,")
+  seen = now
+  if (now < before + names.length) return
   clearInterval(up)
   console.log("launched")
 }, 50)
@@ -537,7 +555,18 @@ const endWindowsServers = (run: E2E): void => {
 }
 
 // The scripted model on Windows: a first turn binds every harness, then the agent runs `line`.
-const scriptedWindows = (run: E2E, setup: AgentSetup, line: string) => {
+// The test prints when each launcher went and each server told, passed or not, as `finished`
+// runs it: the measure of where a slow launch's time goes.
+const scriptedWindows = (
+  run: E2E,
+  setup: AgentSetup,
+  line: string,
+  finished: (done: () => void) => void,
+) => {
+  const times = join(run.sandbox.project, "launch.times")
+  finished(() => {
+    if (existsSync(times)) console.log(`Windows launch times:\n${readFileSync(times, "utf8")}`)
+  })
   const { shell } = setup
   run.model.use(
     replies("Say ok", "Okay then."),
@@ -572,7 +601,12 @@ for (const setup of setups) {
         async ({ e2e: run, onTestFinished }) => {
           onTestFinished(() => endWindowsServers(run))
           const word = shortWord()
-          scriptedWindows(run, setup, `node detach.mjs ${word} ${windowsVariants.join(" ")}`)
+          scriptedWindows(
+            run,
+            setup,
+            `node detach.mjs ${word} ${windowsVariants.join(" ")}`,
+            onTestFinished,
+          )
           const terminal = await start(run, setup)
           await turn(terminal, "Say ok", "Okay then.")
           await launch(run, setup, terminal, windowsVariants.length, windowsLaunchMs)
@@ -587,7 +621,12 @@ for (const setup of setups) {
           async ({ e2e: run, onTestFinished }) => {
             onTestFinished(() => endWindowsServers(run))
             const word = shortWord()
-            scriptedWindows(run, setup, `node detach.mjs ${word} ${windowsVariants.join(" ")}`)
+            scriptedWindows(
+              run,
+              setup,
+              `node detach.mjs ${word} ${windowsVariants.join(" ")}`,
+              onTestFinished,
+            )
             const terminal = command ? await opened(run, setup, command) : await start(run, setup)
             await turn(terminal, "Say ok", "Okay then.")
             await launch(run, setup, terminal, windowsVariants.length, windowsLaunchMs)
@@ -610,7 +649,12 @@ for (const setup of setups) {
       async ({ e2e: run, onTestFinished }) => {
         onTestFinished(() => endWindowsServers(run))
         const word = shortWord()
-        scriptedWindows(run, setup, `node detach.mjs ${word} ${windowsVariants.join(" ")}`)
+        scriptedWindows(
+          run,
+          setup,
+          `node detach.mjs ${word} ${windowsVariants.join(" ")}`,
+          onTestFinished,
+        )
         const terminal = await opened(run, setup, itsCommand)
         await turn(terminal, "Say ok", "Okay then.")
         await launch(run, setup, terminal, windowsVariants.length, windowsLaunchMs)
