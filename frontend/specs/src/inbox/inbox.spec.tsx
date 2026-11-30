@@ -469,6 +469,10 @@ describe("An Inbox entry's sheet", () => {
   context("when an agent asks with options", () => {
     it("numbers them with its pick, and takes a hard-to-undo one on a second press", async () => {
       await openInbox()
+      // The list is still filling in, and a row that lands above this one moves another row
+      // under the pointer partway through the click.
+      await lookAway()
+      await expect.element(rows()).toHaveLength(settledRows)
       await row("How should failed payment webhooks retry").click()
       const open = sheet("Dev server")
 

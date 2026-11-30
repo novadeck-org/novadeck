@@ -560,9 +560,13 @@ export const worktreeHeadsTo = (branch: string, to: string): void => {
 /** The demo's agent `from` messages the one `to`, by their handles, in the session that has the
  * receiver: it lands once the doorbell has rung it, as the demo's messages deliver. */
 export const agentWrites = (from: string, to: string, text: string): void => {
+  // StrictMode's two backends can share one demo's messages: each is written to once, or the
+  // agent would send the message twice.
+  const written = new Set<unknown>()
   for (const { backend } of started) {
     const { messages } = backend
-    if (!isDemoMessages(messages)) continue
+    if (!isDemoMessages(messages) || written.has(messages)) continue
+    written.add(messages)
     const path = Object.entries(messages.state.getSnapshot().terminals).find(
       ([, listing]) => listing.handle === to,
     )?.[0]

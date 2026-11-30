@@ -164,7 +164,7 @@ jobs:
       # failures' upload below still runs, rather than the whole job being cancelled.
       - name: Run ${{ matrix.name }}
         run: ${{ matrix.command }}
-        timeout-minutes: ${{ runner.os == 'macOS' && (matrix.command == 'npm run test:macos2' && 45 || matrix.command == 'npm run test:macos3' && 45 || matrix.command == 'npm run test:macos1' && 40 || 30) || runner.os == 'Windows' && matrix.shard == 0 && 22 || matrix.browser && matrix.shard && 22 || (matrix.browser || matrix.shard) && 17 || 7 }}
+        timeout-minutes: ${{ runner.os == 'macOS' && (matrix.command == 'npm run test:macos2' && 45 || matrix.command == 'npm run test:macos3' && 45 || matrix.command == 'npm run test:macos1' && 40 || 30) || runner.os == 'Windows' && matrix.shard == 0 && 22 || runner.os == 'Windows' && matrix.browser && matrix.shard && 27 || matrix.browser && matrix.shard && 22 || (matrix.browser || matrix.shard) && 17 || 7 }}
         env:
           NOVADECK_REQUIRE_FISH: ${{ steps.setup.outputs.fish == 'true' && '1' || '' }}
           # A re-run with debug logging records Playwright traces of failed UI specs.
@@ -220,10 +220,11 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.windows != 'false' }}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    # The two browser parts run the specs' Mac pass too (frontend/specs' `eachPlatform`), about
-    # three minutes on Windows 2/3's 11.5, so their tests have 22 minutes, as Linux's; the one job
-    # of the system packages has as long. The job has ten minutes more than its tests.
-    timeout-minutes: ${{ matrix.browser && 32 || 27 }}
+    # The two browser parts run the specs' Mac pass too (frontend/specs' `eachPlatform`), and
+    # Windows 2/3 grew to about 21 minutes (the nights of 11-27 to 11-29), so their tests have 27
+    # minutes; the one job of the system packages has 22. The job has ten minutes more than its
+    # tests.
+    timeout-minutes: ${{ matrix.browser && 37 || 27 }}
     env:
       # The packages the plan says to test, which `test:system` reads.
       NOVADECK_TEST_PACKAGES: ${{ needs.plan.outputs.windows-packages }}
