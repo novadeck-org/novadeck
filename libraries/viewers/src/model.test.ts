@@ -285,12 +285,15 @@ describe("a model's still", () => {
 describe("the 3D model viewer", () => {
   it("fits the model at first and says where its camera is", async () => {
     const viewer = mount(content("stl", stl()))
-    await expect.poll(() => viewOf(viewer)).toBeDefined()
+    // The file's first viewer loads the frame's bundle, three.js with it: on a loaded macOS
+    // runner that took over the 5 s a poll has (the next case took 7 s once it was loaded).
+    await expect.poll(() => viewOf(viewer), { timeout: 12_000 }).toBeDefined()
     const view = viewOf(viewer)!
     // Looking at the cube's middle, turned to Y up.
     expect(view.target.map((each) => Math.round(each))).toEqual([5, 5, -5])
     expect(view.grid).toBe(true)
-  })
+    // Past the browser's 15 s, so the poll's 12 s isn't cut short by a slow mount before it.
+  }, 30_000)
 
   it("opens where an earlier viewer of it was, and keeps it as the model is written again", async () => {
     const first = mount(content("stl", stl()))
