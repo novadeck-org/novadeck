@@ -200,17 +200,18 @@ Herd it words Novadeck's texts only; Swarm also changes what Novadeck asks the p
   the tools and what each is for, and nudges only where models are stubborn. A swarm may have
   no team, one or several, as the work needs; a team is one shape it takes, where an agent
   directs others and wants their reports back. Besides settling overlaps directly, agents open
-  agents for parts of a task that can run side by side, lead them or let them work on as peers,
+  agents for parts of a task that need a terminal of their own, lead them or let them work on as peers,
   and close the agents they opened once their work is done; an agent another agent opened
   closes its own terminal once nothing waits on it, team or none, while the terminals the person
-  opened stay theirs to close. Such a part (work that outlasts the agent's turn, needs its own worktree, holds
-  something others use, or that the person may want to watch or talk to) goes to a Novadeck
-  agent rather than a subagent, which stays the agent's own pick for what serves its own
-  context, such as a search or a check it needs the answer to before it goes on (`ownAgents`
+  opened stay theirs to close. Such a part (one that needs its own worktree, holds something
+  others use, keeps running after the agent is done, or that the person may want to watch or talk to)
+  goes to a Novadeck agent rather than a subagent; subagents the agent, the person or a skill
+  want for the rest of its task stay its own pick, as in Herd. What sends a part to a Novadeck
+  agent is what it needs, not that it runs beside the agent, as subagents do too (`ownAgents`
   in `shell/mcp.ts`; see "Agent" and "team" below). As its work starts with no team around it
   (neither a lead of its own nor terminals it leads), `describe`'s answer asks it to look once
   for such parts, each worth a brief of its own, and to open an agent for each, or carry on
-  alone (`Calls.plans`, `planning` in `shell/mcp.ts`; see "Terminal titles"). An agent joins a
+  as it normally would, subagents included (`Calls.plans`, `planning` in `shell/mcp.ts`; see "Terminal titles"). An agent joins a
   team whose work its task sits inside, leaves once its part is done and the lead has nothing
   more for it, and hands the lead to a member better placed to lead the rest. Once its own task
   is finished and reported, it looks once for the person's work still under way that it could
@@ -997,9 +998,10 @@ stayed subagents: "use the code-reviewer agent", "three Explore agents", "a coup
 sentence, opened Novadeck terminals for it in 6 and Antigravity's own team once).
 
 In Swarm that own-task sentence gives way to its swarm form (`ownAgents`, `agentsHere` keyed by
-mode): a part of the agent's task that can go on beside it goes to a Novadeck agent it leads,
-and a subagent stays its pick for its own work and context, and where the person or a skill asks
-for one. Left to the own-task sentence, a bare Claude Code (Sonnet, no user settings, skills or
+mode): a part of the agent's task that needs a terminal of its own (its own worktree, something
+others use, running on after the agent is done, or the person's eye) goes to a Novadeck agent it
+leads, and subagents the agent, the person or a skill want for the rest stay its pick, as in Herd.
+Left to the own-task sentence, a bare Claude Code (Sonnet, no user settings, skills or
 hooks; 2026-11-27) told "build a multiplayer browser game … you can spawn other agents if you
 need to" in Swarm took two subagents and opened no Novadeck agent in about 35 minutes, as an Opus
 session with the person's own skills had for a card game (three subagents); told "… in their own
@@ -3502,7 +3504,8 @@ in `terminals/describe-request.ts` and `Calls.describe` (`terminals/calls.ts`), 
   In Swarm, a title the agent hasn't given before (its first, or another subject's) is where
   its work starts: when no team is around it, neither a lead of its own nor terminals it
   leads, the answer goes on to ask it to look once for parts that can go on side by side,
-  each worth a brief, and to open an agent for each, or carry on alone
+  each worth a brief, and to open an agent for each, or carry on as it normally would,
+  subagents included
   (`DescribeAnswer.plan`, `Calls.plans`, `planning` in `shell/mcp.ts`). A teammate gets no
   such line, as its lead's brief already split the work; nor does Herd or Solo.
   Its optional `waitingFor`, one line of up to 200 characters, is the exception to "no
