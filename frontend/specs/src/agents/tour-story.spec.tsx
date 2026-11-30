@@ -173,13 +173,22 @@ const meetTester = (): Promise<void> =>
   touchStep(testLine, () => [windowNamed("Playtester")], { cue: testCue })
 
 // The person opens Files from its button, as the box asks, which is all the step asks: its line
-// about the blinks comes only then, held a moment before the story goes on.
+// about the blinks comes only then, held a moment before the story goes on. The line waits for
+// the act's wipe and a settled view first (#1379), and a team that polishes meanwhile skips the
+// step (`filesStep.skip`): the story then goes on without the line, to its next step or the
+// closing card, as it did where the person said no to the run and the builders finished fast.
+const filesCue = "Code's going in. Open your Files."
 const filesLine = "See the files blink? That's an agent, writing."
 const openFiles = async (): Promise<void> => {
-  if ((await coachSaysAny(["Code's going in. Open your Files.", filesLine])) !== filesLine) {
+  if ((await coachSaysAny([filesCue, filesLine])) !== filesLine) {
     await expect.poll(() => clicked().length, { timeout: 15_000 }).toBeGreaterThan(0)
     await page.elementLocator(clicked()[0]!).click()
-    await coachSays(filesLine, 15_000)
+    const movedOn = (): boolean => {
+      const now = captionNow()
+      return (now !== "" && !now.includes(filesCue)) || closing().query() !== null
+    }
+    await expect.poll(movedOn, { timeout: 15_000 }).toBe(true)
+    if (!captionNow().includes(filesLine)) return
   }
   await expect.poll(captionNow, { timeout: 20_000 }).not.toContain(filesLine)
 }
@@ -205,7 +214,7 @@ const personSteps: Readonly<Record<string, () => Promise<void>>> = {
   [talkCue]: hearTalk,
   [talkLine]: hearTalk,
   [askLine]: () => answerPitch(),
-  "Code's going in. Open your Files.": openFiles,
+  [filesCue]: openFiles,
   [filesLine]: openFiles,
   "The code's in. Want to read it?": readDiff,
   [diffLine]: readDiff,
