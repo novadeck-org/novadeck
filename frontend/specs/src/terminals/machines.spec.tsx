@@ -11,7 +11,8 @@ import { context, describe, expect, it } from "../test"
 
 const vps = { name: "vps", reachable: true }
 
-const machinesButton = () => sidebar().getByRole("button", { name: "New terminal on" })
+const machinesButton = () =>
+  sidebar().getByRole("button", { name: "Choose the machine for a new terminal" })
 const menuItem = (name: RegExp) => page.getByRole("menuitem", { name })
 const textOf = (name: RegExp) => () => menuItem(name).element().textContent
 const tabCount = () => document.querySelectorAll("#terminal-sidebar .terminal-tab").length

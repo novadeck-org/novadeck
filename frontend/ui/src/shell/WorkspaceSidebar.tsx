@@ -150,12 +150,12 @@ const CreateTerminal = ({
         title="New terminal on"
         opensOn="click"
         placement="bottom-end"
-        tooltip="New terminal on another machine"
+        tooltip="Choose the machine"
         items={machineItems(machines)}
         trigger={
           <button
             className="button sidebar-create w-[34px] shrink-0 justify-center px-0"
-            aria-label="New terminal on"
+            aria-label="Choose the machine for a new terminal"
             data-terminals-machines
           >
             <ChevronDown size={14} />

@@ -61,8 +61,10 @@ import { createShellCommands, shellEdits, type ShellCommands } from "./shell"
 // as an installer is (see `preferences/installs.ts`). `directory` opens it there instead of in the
 // project's folder, and `quiet` adds it to the session without selecting it or moving the view,
 // for a terminal something else follows (the Files card's dependency install). `machine` opens it on
-// another machine the backend lists, or here (null); left out, beside the selected terminal, on its
-// machine while that can be reached (machines.ts).
+// another machine the backend lists, or here (null). Left out, a plain shell, as "+ Terminal" and
+// its shortcut open, goes beside the selected terminal, on its machine while that can be reached
+// (machines.ts); one opened to run a command or in a folder goes here, as an installer's, a
+// sign-in's or the Files card's are for this computer.
 type AddTerminalOptions = {
   fromKeyboard?: boolean
   title?: string
@@ -693,8 +695,9 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
       const project = activeProject(snapshot)!
       const { view, roster, selected } = currentState(snapshot)
       const target = currentTarget(snapshot)
+      const plain = title === undefined && command === undefined && directory === undefined
       const on =
-        machine === undefined && machines
+        machine === undefined && machines && plain
           ? defaultMachine(
               machines.list.getSnapshot(),
               roster.terminals.find((each) => each.id === selected)?.machine,
@@ -740,6 +743,8 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
       const opener = roster.terminals.some((each) => each.id === request.from)
         ? request.from
         : undefined
+      // On the asking terminal's machine, where its directory is.
+      const machine = roster.terminals.find((each) => each.id === request.from)?.machine
       // Opened by the asking terminal, as its backend will say, so it lists under it at once,
       // after any it opened just before.
       const terminal = {
@@ -747,6 +752,7 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
           target,
           directory: request.directory,
           launch: request.command === undefined ? {} : { command: request.command },
+          ...(machine !== undefined && { machine }),
         }),
         ...(opener !== undefined && { openedBy: opener }),
       }

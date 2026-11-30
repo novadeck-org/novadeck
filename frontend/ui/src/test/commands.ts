@@ -47,6 +47,8 @@ export type CommandsOptions = {
   readonly history?: CommandContext["history"]
   // The backend's move of a terminal to another session, when it has one.
   readonly moveTerminal?: CommandContext["moveTerminal"]
+  // The other machines the backend lists, when it lists any.
+  readonly machines?: CommandContext["machines"]
   // The desktop app's project windows, when it opens them.
   readonly windows?: CommandContext["windows"]
   // Reads a project from the runner again, when the backend can.
@@ -87,6 +89,7 @@ export const openCommands = ({
   murmur,
   history,
   moveTerminal,
+  machines,
   windows,
   syncProject,
 }: CommandsOptions = {}) => {
@@ -195,6 +198,7 @@ export const openCommands = ({
     murmur,
     history,
     moveTerminal,
+    machines,
     windows,
     syncProject,
   }
