@@ -13,6 +13,7 @@ import {
   senderTerminal,
   stopBlocks,
   type Message,
+  address,
 } from "./messages.js"
 import { noticeText } from "./notice-format.js"
 import type { Sessions } from "./sessions.js"
@@ -212,7 +213,7 @@ export class Holds {
   holdWhy(message: Message): string | undefined {
     if (this.host.store.holdOf(message) !== "release") return undefined
     const thread = this.host.store.thread(message.thread)
-    const peer = mention(message.to.handle)
+    const peer = mention(address(message.to.handle, message.to.project))
     if (thread?.heldFor !== "loop") return `your thread with ${peer} waits for the user's release.`
     if (!this.idled.has(message.id))
       return (

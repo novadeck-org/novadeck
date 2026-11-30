@@ -1319,8 +1319,9 @@ const posted = (answer: Posted): string => {
 const send: Tool<Sent> = {
   name: "send",
   description: (mode, gated) =>
-    "Send a message to the agent in another Novadeck terminal of this project and session, by the " +
-    "terminal's exact handle as agents lists it (such as @fox), or several handles (@fox @owl) " +
+    "Send a message to the agent in another Novadeck terminal of this project, in any of its " +
+    "sessions, by the terminal's exact handle (such as @fox), or of another project by its " +
+    "handle and that project's name (@fox@api), or several (@fox @owl) " +
     "or team, which is the terminals you lead or, if you lead none, your lead and its other " +
     "members; anything else is refused, with the terminals described. Send to several only when " +
     "each of them needs the message: a problem goes to whoever owns that area, with your lead " +
@@ -1338,9 +1339,9 @@ const send: Tool<Sent> = {
       to: {
         type: "string",
         description:
-          "The terminal's exact handle, such as @fox, as agents lists it; or several (@fox " +
-          "@owl), or team: the terminals you lead, or, if you lead none, your lead and its " +
-          "other members.",
+          "The terminal's exact handle, such as @fox, as agents lists it, or @fox@api in another " +
+          "project; or several (@fox @owl), or team: the terminals you lead, or, if you lead " +
+          "none, your lead and its other members.",
       },
       text: { type: "string", description: "The message, up to 4 KB." },
     },
@@ -1397,7 +1398,9 @@ const agents: Tool<Listing> = {
     "its work, its repository, branch and pull request, what its work waits on, its latest " +
     "done and tell reports, its running background shells, the items open on its bar, and a " +
     "failed last turn; with the machine's load, which pull requests' checks hold CI runners " +
-    "where a forge is on, and your own messages not yet delivered. Give handles to look up " +
+    "where a forge is on, your own messages not yet delivered, and the other projects' names. " +
+    "Give in, a project's name, to list its terminals instead, your own project's in every " +
+    "session. Give handles (@fox, or @fox@api in another project) to look up " +
     "terminals whole instead, a peer as a teammate: each worktree with its pull request and " +
     "checks, the folders its work writes in, its asks open in the user's Inbox, its latest " +
     "reports in full, and the messages between you. To follow your own team's work, call team " +
@@ -1413,14 +1416,20 @@ const agents: Tool<Listing> = {
         type: "array",
         items: { type: "string" },
         description:
-          "Handles of terminals to look up whole, as the listing names them (@fox); leave " +
-          "it out for the listing.",
+          "Handles of terminals to look up whole, as the listing names them (@fox, or @fox@api " +
+          "in another project); leave it out for the listing.",
+      },
+      in: {
+        type: "string",
+        description:
+          "A project's name, to list its terminals instead: another project's, or your own " +
+          "in every session; leave it out for your session.",
       },
     },
     additionalProperties: false,
   },
   call: "agents",
-  request: (args) => picked(args, ["handles"]),
+  request: (args) => picked(args, ["handles", "in"]),
   // The runner renders the listing, as it renders a refused send's.
   said: (answer) => answer.text,
   failed: "Novadeck couldn't list the terminals.",

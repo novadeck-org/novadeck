@@ -42,7 +42,7 @@ describe("the debug panel's Messages group", () => {
     expect(run({ ...key, terminalId: "nope" })).toHaveLength(1)
   })
 
-  it("has a handle given again write to the selected terminal", () => {
+  it("has a terminal of another project write to the selected terminal, by its address", () => {
     const sessions = checkoutMessages(Date.now(), [target]).map((box) => ({
       ...box,
       terminals: box.terminals.map((each, index) =>
@@ -52,6 +52,31 @@ describe("the debug panel's Messages group", () => {
     const messages = createDemoMessages(sessions)
     const [group] = messageGroups(messages)
     void group!.actions[1]!.run({
+      selected: () => key,
+      note: () => {},
+    } as unknown as DemoActionContext)
+    const peers = messages.state
+      .getSnapshot()
+      .terminals[terminalKeyPath(key)]!.threads.map((thread) => thread.peer)
+    expect(peers).toContainEqual({
+      kind: "agent",
+      handle: "kite",
+      agent: null,
+      project: "website",
+      terminalId: "demo-kite@website",
+    })
+  })
+
+  it("has a handle given again write to the selected terminal", () => {
+    const sessions = checkoutMessages(Date.now(), [target]).map((box) => ({
+      ...box,
+      terminals: box.terminals.map((each, index) =>
+        index === 0 ? { ...each, terminalId: "01" } : each,
+      ),
+    }))
+    const messages = createDemoMessages(sessions)
+    const [group] = messageGroups(messages)
+    void group!.actions[2]!.run({
       selected: () => key,
       note: () => {},
     } as unknown as DemoActionContext)

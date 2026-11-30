@@ -23,8 +23,8 @@ const writeTo = (
 }
 
 // The panel's group for what a terminal's Messages pane shows that the demo's agents don't
-// send by themselves: news from a peer since the person last opened its conversation, and
-// a handle a later round gave again, with its number. Only the demo's messages can be sent.
+// send by themselves: news from a peer since the person last opened its conversation, from a
+// terminal of another project, and a handle a later round gave again, with its number. Only the demo's messages can be sent.
 export const messageGroups = (messages: Backend["messages"]): readonly DemoActionGroup[] =>
   isDemoMessages(messages)
     ? [
@@ -45,6 +45,21 @@ export const messageGroups = (messages: Backend["messages"]): readonly DemoActio
                   )
                 )
                   note("Select a terminal with messages from a peer first (?demo=messages).")
+              },
+            },
+            {
+              label: "News from another project",
+              hint: "A terminal of another project writes to the selected one: its row in Messages names it by its address, @kite@website, never as a terminal of this project",
+              run: ({ selected, note }) => {
+                if (
+                  !writeTo(
+                    messages,
+                    selected(),
+                    () => "kite@website",
+                    "The API you call changed its auth header. Details in docs/auth.md.",
+                  )
+                )
+                  note("Select a terminal in the messages demo first (?demo=messages).")
               },
             },
             {

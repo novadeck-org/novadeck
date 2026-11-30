@@ -33,6 +33,11 @@ type Sender =
       readonly handle: string
       readonly agent: AgentName | null
       readonly sessionId: string | null
+      /**
+       * Its project's word, as an address names it (`moth@api`), where its recipient is in
+       * another project; absent where both are in one.
+       */
+      readonly project?: string
     }
   | { readonly kind: "person" }
   | { readonly kind: "novadeck" }
@@ -51,7 +56,13 @@ export const senderTerminal = (from: Sender): string | undefined =>
  */
 export const senderParty = (from: Sender): MessageParty =>
   from.kind === "agent"
-    ? { kind: "agent", terminalId: from.terminalId, handle: from.handle, agent: from.agent }
+    ? {
+        kind: "agent",
+        terminalId: from.terminalId,
+        handle: from.handle,
+        agent: from.agent,
+        ...(from.project !== undefined && { project: from.project }),
+      }
     : { kind: "person" }
 
 /** A message's recipient as the wire names it. */
@@ -60,7 +71,15 @@ export const addresseeParty = (to: Addressee): MessageRecipient => ({
   terminalId: to.terminalId,
   handle: to.handle,
   agent: to.agent,
+  ...(to.project !== undefined && { project: to.project }),
 })
+
+/**
+ * A terminal as an agent in another project writes it, `moth@api`, given its project's word;
+ * its bare handle within one project.
+ */
+export const address = (handle: string, project: string | undefined): string =>
+  project === undefined ? handle : `${handle}@${project}`
 
 /** Whether a message is one of Novadeck's own automatic notices (`Messaging.notice`), no peer's. */
 export const isNotice = (message: Pick<Message, "from">): boolean =>
@@ -86,6 +105,8 @@ type Addressee = {
   readonly handle: string
   readonly agent: AgentName
   readonly sessionId: string | null
+  /** Its project's word, as its sender addressed it, where that is another project. */
+  readonly project?: string
 }
 
 /**
@@ -94,6 +115,7 @@ type Addressee = {
  */
 export type Message = {
   readonly id: string
+  /** Its sender's project: an agent's, or, for the person's and Novadeck's, its recipient's. */
   readonly projectId: string
   readonly thread: string
   /** Its place in its thread, from 1. */
@@ -153,9 +175,10 @@ export type Message = {
  */
 export type Thread = {
   readonly id: string
-  readonly projectId: string
   /** Its two terminals, in the order its first message went. */
   readonly between: readonly [string, string]
+  /** Their projects, in the same order: one project twice, or two. */
+  readonly projects: readonly [string, string]
   readonly hops: number
   readonly heldFrom: number | null
   readonly heldFor: "loop" | null
@@ -735,7 +758,12 @@ export const wrap = (
       const attribute = leads[index] ? ` lead="${mark}"` : ""
       const closed = fromClosed(messages[index]!) ? ` closed="${closedSender}"` : ""
       // The person and Novadeck are named as agents see them.
-      const name = from.kind === "agent" ? from.handle : from.kind === "person" ? "you" : "novadeck"
+      const name =
+        from.kind === "agent"
+          ? address(from.handle, from.project)
+          : from.kind === "person"
+            ? "you"
+            : "novadeck"
       return `<message id="${id}" from="${name}"${agent}${attribute}${closed} thread="${thread}" sent="${clock(sentAt)}">${escapeText(text)}</message>`
     }),
     "</novadeck-messages>",

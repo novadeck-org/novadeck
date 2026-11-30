@@ -27,15 +27,22 @@ export type InboxHistory =
 // Who a message is from or for: a terminal's agent, by the terminal's id (`terminalId`; its
 // `handle` such as `moth` only reads as the party, and may be another terminal's later;
 // `agent` is the agent's name, null while none had bound there), or the person. The core
-// can't import the protocol's wire contracts, so this mirrors its `MessageParty`.
+// can't import the protocol's wire contracts, so this mirrors its `MessageParty`. `project`
+// is the party's project's word where the other party is in another project.
 export type MessageParty =
   | {
       readonly kind: "agent"
       readonly terminalId: string
       readonly handle: string
       readonly agent: string | null
+      readonly project?: string
     }
   | { readonly kind: "person" }
+
+// An agent party as the other reads it: its handle, and `@` its project's word where that is
+// another project (`moth@api`), so it is never taken for a terminal of this project.
+export const partyHandle = (party: Extract<MessageParty, { kind: "agent" }>): string =>
+  party.project === undefined ? party.handle : `${party.handle}@${party.project}`
 
 export type AgentMessage = {
   readonly id: string

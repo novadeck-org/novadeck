@@ -15,7 +15,7 @@ import { isFromLead } from "./leasing.js"
 import { addressed, feed, type Live } from "./live.js"
 import type { Loops } from "./loops.js"
 import type { MessageStore } from "./message-store.js"
-import { isNotice, undelivered, type Message } from "./messages.js"
+import { address, isNotice, undelivered, type Message } from "./messages.js"
 import { noticeText } from "./notice-format.js"
 import type { Sessions } from "./sessions.js"
 import type { Person, Withdrawals } from "./withdrawals.js"
@@ -62,7 +62,9 @@ const listedSenders = (senders: readonly string[]): string =>
 
 /** Who sent a message, as a notice names them. */
 const senderName = (message: Message): string =>
-  message.from.kind === "agent" ? mention(message.from.handle) : "the user"
+  message.from.kind === "agent"
+    ? mention(address(message.from.handle, message.from.project))
+    : "the user"
 
 /** A lease is given only with this long left before its hook's deadline, in milliseconds. */
 export const leaseMargin = 300

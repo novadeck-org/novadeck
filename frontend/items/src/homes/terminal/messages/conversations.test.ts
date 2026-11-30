@@ -96,6 +96,21 @@ describe("a terminal's conversations", () => {
     expect(conversations[0]!.messages.map(({ text }) => text)).toEqual(["Morning", "After lunch"])
   })
 
+  it("name a peer of another project by its address, never as a terminal of this one", () => {
+    const owl = {
+      kind: "agent",
+      terminalId: "id-far",
+      handle: "owl",
+      agent: null,
+      project: "api",
+    } as const
+    const far = { ...message("moth", "owl", 1 * minute, "Hi"), to: owl }
+    const conversations = conversationsOf(
+      messagesOf({ ...thread("t-far", "owl", [far]), peer: owl }),
+    )
+    expect(conversations.map(({ key, peer }) => [key, peer])).toEqual([["id-far", "owl@api"]])
+  })
+
   context("listed", () => {
     it("put the person's entries first while a question or news waits, then latest first", () => {
       const conversations = conversationsOf(

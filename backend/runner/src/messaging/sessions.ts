@@ -97,6 +97,19 @@ export class Sessions {
   }
 
   /**
+   * The other running terminals in the terminal's project, in any of its Novadeck sessions,
+   * which a bare handle reaches; a handle is unique in a project.
+   */
+  inProject(live: Live): Live[] {
+    return this.of(live.projectId).filter((peer) => peer.terminalId !== live.terminalId)
+  }
+
+  /** The running terminals of a project, in all its sessions. */
+  of(projectId: string): Live[] {
+    return [...this.live.values()].filter((peer) => peer.projectId === projectId)
+  }
+
+  /**
    * A terminal starts, or starts again, with the handle its record keeps, and the id of
    * the terminal that leads it (`ledBy`), if one does. It sees, and is seen by, the
    * terminals of its project and Novadeck session.

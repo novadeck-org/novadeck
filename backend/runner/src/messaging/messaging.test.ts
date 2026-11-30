@@ -2181,13 +2181,16 @@ describe("listing", () => {
     expect(text).toContain('  "Users API with paging" · api feat/paging, 1 ahead')
   })
 
-  it("lets only terminals of one project and Novadeck session see each other", () => {
+  it("lists only the terminals of the caller's session, and sends to any session of its project", () => {
     const { messaging, follow, send } = create()
-    messaging.register("O", { projectId: "p", sessionId: "other" }, "moth", null)
+    messaging.register("O", { projectId: "p", sessionId: "other" }, "owl", null)
     follow("O", binding("codex", "s-o", "9"))
     const listed = messaging.agents("A")
     expect(listed.ok && listed.text.match(/^- @\w+/gm)).toEqual(["- @fox"])
-    expect(send("O", "fox", "hi")).toMatchObject({ ok: false })
+    expect(send("O", "fox", "hi")).toMatchObject({ ok: true, to: "fox" })
+    expect(send("A", "owl", "hi")).toMatchObject({ ok: true, to: "owl" })
+    // Its team is still its session's.
+    expect(messaging.sendAny("O", { to: "team", text: "hi" })).toMatchObject({ ok: false })
   })
 
   it("gives the runner API a terminal's threads, messages and states", () => {
@@ -6130,8 +6133,8 @@ describe("the loop hold", () => {
     // A hold that began on a refused send, with no held message of its own.
     records.saveThread({
       id: "t-refused",
-      projectId: "p",
       between: ["A", "B"],
+      projects: ["p", "p"],
       hops: 2,
       heldFrom: 3,
       heldFor: "loop",
@@ -6250,8 +6253,8 @@ describe("a hold carried over from the twelve-message rule", () => {
     const records = memoryMessages()
     records.saveThread({
       id: "t-old",
-      projectId: "p",
       between: ["A", "B"],
+      projects: ["p", "p"],
       hops: 3,
       heldFrom: 3,
       heldFor: null,
@@ -7183,5 +7186,121 @@ describe("the person's words the shipping gate takes", () => {
       { ...started(claude), cause: "doorbell", nonce: "n1" } as ActivityEvent,
     ])
     expect(messaging.personSaid("A")).toBeUndefined()
+  })
+})
+
+describe("across projects", () => {
+  // The project here, "Novadeck", and two more: "API Server", and "Web", the name of two.
+  const places = [
+    { id: "p", name: "Novadeck" },
+    { id: "q", name: "API Server" },
+    { id: "w1", name: "Web" },
+    { id: "w2", name: "web" },
+  ]
+  const across = () => {
+    const records = { ...memoryMessages(), projects: () => places }
+    const made = create(records)
+    made.messaging.register("Z", elsewhere, "owl", null)
+    made.follow("Z", binding("codex", "s-z", "9"))
+    return made
+  }
+
+  it("reaches a terminal of another project by its handle and the project's word", () => {
+    const { messaging, send, records } = across()
+    expect(send("A", "owl@api-server", "hi")).toMatchObject({ ok: true, to: "owl@api-server" })
+    expect(send("A", "@owl@API-Server", "again")).toMatchObject({ ok: true, to: "owl@api-server" })
+    // The thread is the two terminals', in their two projects, and the reply finds its way back.
+    expect(records.threads()).toMatchObject([{ between: ["A", "Z"], projects: ["p", "q"] }])
+    expect(send("Z", "moth@novadeck", "back")).toMatchObject({ ok: true, to: "moth@novadeck" })
+    expect(records.threads()).toHaveLength(1)
+    expect(messages(messaging, "Z").map(({ from, to }) => [from, to])).toMatchObject([
+      [{ handle: "moth" }, { handle: "owl" }],
+      [{ handle: "moth" }, { handle: "owl" }],
+      [{ handle: "owl" }, { handle: "moth" }],
+    ])
+    // Its own project's word reaches a terminal of its own, as a bare handle does.
+    expect(send("A", "fox@novadeck", "hi")).toMatchObject({ ok: true, to: "fox" })
+  })
+
+  it("signs a message from another project with its sender's address", () => {
+    vi.useFakeTimers()
+    try {
+      const { send, prompt, codex, follow } = across()
+      const owl = binding("codex", "s-z", "9")
+      follow("Z", owl)
+      const { id } = sent(send("A", "owl@api-server", "Review a.ts"))
+      expect(context(prompt("Z", owl).stdout)).toContain(
+        `<message id="${id}" from="moth@novadeck" agent="Claude Code"`,
+      )
+      // Within one project, the sender stays its bare handle.
+      const local = sent(send("A", "fox", "hi"))
+      expect(context(prompt("B", codex).stdout)).toContain(`<message id="${local.id}" from="moth"`)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("refuses an address whose project is none, or several, naming the projects only", () => {
+    const { send } = across()
+    expect(send("A", "owl@nope", "hi")).toEqual({
+      ok: false,
+      reason: 'No project here is named "nope". Other projects: api-server, web.',
+    })
+    expect(send("A", "owl@web", "hi")).toEqual({
+      ok: false,
+      reason:
+        '2 projects are named "web", so an address can\'t tell them apart; ask the user which ' +
+        "one they mean. Other projects: api-server, web.",
+    })
+    expect(send("A", "kite@api-server", "hi")).toEqual({
+      ok: false,
+      reason:
+        '"kite" is no terminal\'s handle in project api-server. Its terminals: owl@api-server. ' +
+        'To see what each works on, call agents with in: "api-server".',
+    })
+  })
+
+  it("ends the listing with the other projects, and lists one with in", () => {
+    const { messaging } = across()
+    const listed = messaging.agents("A")
+    expect(listed.ok && listed.text.split("\n").at(-1)).toBe(
+      "Other projects: api-server, web. Message a terminal there as handle@project.",
+    )
+    expect(messaging.agents("A", undefined, { in: "API Server" })).toEqual({
+      ok: true,
+      text: [
+        "You are @moth in Novadeck.",
+        "Terminals in project api-server:",
+        "- @owl@api-server: Codex, idle, peer",
+      ].join("\n"),
+    })
+    expect(messaging.agents("A", undefined, { in: "nope" })).toEqual({
+      ok: false,
+      reason: 'No project here is named "nope". Other projects: api-server, web.',
+    })
+    expect(messaging.beyond("A", { in: "api-server" })).toEqual(["Z"])
+    expect(messaging.beyond("A", { handles: ["owl@api-server"] })).toEqual(["Z"])
+  })
+
+  it("lists its own project in every session with in, a sleeper on one line", () => {
+    const { messaging } = across()
+    messaging.rest("O", { projectId: "p", sessionId: "other" }, "kite", null, {
+      agent: "claude",
+      sessionId: "s-o",
+    })
+    const listed = messaging.agents("A", undefined, { in: "novadeck" })
+    expect(listed).toMatchObject({ ok: true })
+    const said = listed.ok ? listed.text : ""
+    expect(said).toContain("Terminals in this project, in every session:")
+    expect(said).toMatch(/^- @fox: Codex, idle, peer$/m)
+    expect(said).toMatch(/^- @kite: Claude Code, asleep/m)
+    expect(said).not.toContain("owl")
+  })
+
+  it("looks up a terminal of another project by its address", () => {
+    const { messaging } = across()
+    const looked = messaging.agents("A", undefined, { handles: ["owl@api-server"] })
+    expect(looked).toMatchObject({ ok: true })
+    expect(looked.ok && looked.text).toMatch(/^- @owl@api-server: Codex, idle, peer$/m)
   })
 })

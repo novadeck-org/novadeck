@@ -1,5 +1,5 @@
 {
-  "revision": 31,
+  "revision": 32,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -8290,7 +8290,8 @@
                             },
                             {"type":"null"}
                           ]
-                        }
+                        },
+                        "project": {"type":"string","minLength":1,"maxLength":256}
                       },
                       "required": ["kind","terminalId","handle","agent"],
                       "additionalProperties": false
@@ -8337,7 +8338,8 @@
                                   },
                                   {"type":"null"}
                                 ]
-                              }
+                              },
+                              "project": {"type":"string","minLength":1,"maxLength":256}
                             },
                             "required": ["kind","terminalId","handle","agent"],
                             "additionalProperties": false
@@ -8365,7 +8367,8 @@
                                 "type": "string",
                                 "enum": ["claude","codex","agy","opencode","pi","newer"],
                                 "x-open": {"since":3,"unknown":"placeholder"}
-                              }
+                              },
+                              "project": {"type":"string","minLength":1,"maxLength":256}
                             },
                             "required": ["kind","terminalId","handle","agent"],
                             "additionalProperties": false
@@ -8648,7 +8651,8 @@
                             },
                             {"type":"null"}
                           ]
-                        }
+                        },
+                        "project": {"type":"string","minLength":1,"maxLength":256}
                       },
                       "required": ["kind","terminalId","handle","agent"],
                       "additionalProperties": false
@@ -8695,7 +8699,8 @@
                                   },
                                   {"type":"null"}
                                 ]
-                              }
+                              },
+                              "project": {"type":"string","minLength":1,"maxLength":256}
                             },
                             "required": ["kind","terminalId","handle","agent"],
                             "additionalProperties": false
@@ -8723,7 +8728,8 @@
                                 "type": "string",
                                 "enum": ["claude","codex","agy","opencode","pi","newer"],
                                 "x-open": {"since":3,"unknown":"placeholder"}
-                              }
+                              },
+                              "project": {"type":"string","minLength":1,"maxLength":256}
                             },
                             "required": ["kind","terminalId","handle","agent"],
                             "additionalProperties": false

@@ -192,6 +192,7 @@ describe("what peers read of a terminal", () => {
     const peers = new TerminalPeers(
       {
         messaging: {
+          beyond: () => [],
           agents: (_terminalId: string, about: (id: string) => Whereabouts) => {
             where = about("t1")
             return { ok: true }
@@ -351,6 +352,7 @@ describe("a tell and a shown page of each harness's agent, as agents lists them"
       const peers = new TerminalPeers(
         {
           messaging: {
+            beyond: () => [],
             agents: (_terminalId: string, about: (id: string) => Whereabouts) => {
               where = about("t1")
               return { ok: true }
@@ -427,6 +429,7 @@ describe("the worktrees a terminal owns, as agents lists them", () => {
     const peers = new TerminalPeers(
       {
         messaging: {
+          beyond: () => [],
           agents: (_terminalId: string, about: (id: string) => Whereabouts) => {
             where = about("t1")
             return { ok: true }
@@ -500,6 +503,7 @@ describe("what peers read of a terminal's reports and rest", () => {
     const peers = new TerminalPeers(
       {
         messaging: {
+          beyond: () => [],
           agents: (_terminalId: string, about: (id: string) => Whereabouts) => {
             where = about("t1")
             return { ok: true }
@@ -660,6 +664,7 @@ describe("where a peer's agent works now", () => {
     const peers = new TerminalPeers(
       {
         messaging: {
+          beyond: () => [],
           agents: (_terminalId: string, about: (id: string) => Whereabouts) => {
             where = about("t1")
             return { ok: true }
@@ -749,6 +754,7 @@ describe("the host's load in the agents listing", () => {
     const peers = new TerminalPeers(
       {
         messaging: {
+          beyond: () => [],
           agents: () => ({ ok: true, text: "You are @fox in Novadeck." }),
         } as unknown as Messaging,
         caller: () => record,

@@ -2076,7 +2076,7 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
     expect(listed?.result).toEqual({ content: [{ type: "text", text }], isError: false })
   })
 
-  it("takes only handles for agents, so an older one's terminal or full asks for the listing", async () => {
+  it("takes only handles and a project for agents, so an older one's terminal or full asks for the listing", async () => {
     calls.length = 0
     answer = { ok: true, text: "listed" }
     await session(terminal(), [
@@ -2088,8 +2088,14 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
         method: "tools/call",
         params: { name: "agents", arguments: { handles: ["@fox", "owl"], full: true } },
       },
+      { id: 6, method: "tools/call", params: { name: "agents", arguments: { in: "api" } } },
     ])
-    expect(calls.map(({ request }) => request)).toEqual([{}, {}, { handles: ["@fox", "owl"] }])
+    expect(calls.map(({ request }) => request)).toEqual([
+      {},
+      {},
+      { handles: ["@fox", "owl"] },
+      { in: "api" },
+    ])
     const [, tools] = await session(terminal(), [initialize, list])
     const described = tools?.result?.tools as {
       name: string
@@ -2099,7 +2105,10 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
     const agents = described.find((tool) => tool.name === "agents")
     expect(agents?.inputSchema).toEqual({
       type: "object",
-      properties: { handles: expect.objectContaining({ type: "array" }) },
+      properties: {
+        handles: expect.objectContaining({ type: "array" }),
+        in: expect.objectContaining({ type: "string" }),
+      },
       additionalProperties: false,
     })
     expect(agents?.description).toContain("To follow your own team's work, call team instead.")
@@ -2380,7 +2389,7 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
     }[]
     const send = described.find((tool) => tool.name === "send")!
     expect(send.description).toContain(
-      "several handles (@fox @owl) or team, which is the terminals you lead or, if you lead none, your lead and its other members",
+      "or several (@fox @owl) or team, which is the terminals you lead or, if you lead none, your lead and its other members",
     )
     expect(send.description).toContain("Send to several only when each of them needs the message")
     expect(send.description).toContain(

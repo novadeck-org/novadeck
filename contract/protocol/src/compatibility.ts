@@ -84,7 +84,10 @@ export const compatibility: Compatibility = {
   // `agentModes` said, and reports `agentModes` true, so a UI before it offers its picker on
   // Experimental. A runner before it serves Herd while its switch is off, so there a UI at 31's
   // Solo or Swarm pick takes once the runner updates.
-  revision: 31,
+  // 32: agents message across sessions and projects: a message's parties may name their
+  // project's word (`project`), where they are in different projects. Optional, so a UI
+  // before it reads them as it did.
+  revision: 32,
   oldestClient: 11,
   oldestRunner: 12,
 }

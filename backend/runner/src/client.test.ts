@@ -564,8 +564,8 @@ describe("runner client project removal", () => {
       earlier.createSession({ id: sessions[project], projectId: ids[project], name: project })
       earlier.saveThread({
         id: `t-${project}`,
-        projectId: ids[project],
         between: ["a", "b"],
+        projects: [ids[project], ids[project]],
         hops: 1,
         heldFrom: null,
         heldFor: null,

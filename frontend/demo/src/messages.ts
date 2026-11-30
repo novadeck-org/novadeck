@@ -25,24 +25,36 @@ const person = "you"
 
 type DemoParty =
   | { readonly kind: "person" }
-  | { readonly kind: "agent"; readonly handle: string; readonly agent: null }
+  | {
+      readonly kind: "agent"
+      readonly handle: string
+      readonly agent: null
+      readonly project?: string
+    }
 
-export const partyOf = (handle: string): DemoParty =>
-  handle === person ? { kind: "person" } : { kind: "agent", handle, agent: null }
+// A party by how it reads: `you`, a handle of the session, or `owl@api`, a terminal of
+// another project, as agents address one.
+export const partyOf = (written: string): DemoParty => {
+  if (written === person) return { kind: "person" }
+  const [handle, project] = written.split("@") as [string, string | undefined]
+  return { kind: "agent", handle, agent: null, ...(project !== undefined && { project }) }
+}
 
 type SessionTerminals = DemoSessionMessages["terminals"]
 
 // A party as the runner lists it: an agent's terminal by its id in the session, or one the
-// session no longer has (the id its handle stands for) by a stand-in.
+// session no longer has, or of another project, (the id its handle stands for) by a stand-in.
 const identified = (party: DemoParty, terminals: SessionTerminals): MessageParty =>
   party.kind === "person"
     ? party
-    : {
-        ...party,
-        terminalId:
-          terminals.find((each) => each.handle === party.handle)?.terminalId ??
-          `demo-${party.handle}`,
-      }
+    : party.project !== undefined
+      ? { ...party, terminalId: `demo-${party.handle}@${party.project}` }
+      : {
+          ...party,
+          terminalId:
+            terminals.find((each) => each.handle === party.handle)?.terminalId ??
+            `demo-${party.handle}`,
+        }
 
 // The runner's loop hold: a thread is held at its sixth idle message in a row, and a pair
 // keeps at most ten messages waiting held for release.

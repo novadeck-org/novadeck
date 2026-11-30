@@ -123,8 +123,9 @@ export class Messaging {
     const now = options.now ?? Date.now
     const loops = options.loops ?? new Loops(now)
     const step: Deliveries["step"] = (live, event) => this.deliveries.step(live, event)
+    const records = options.records ?? memoryMessages()
     // Built first, it reads the records; what it forgets, the other parts forget too.
-    const store = new MessageStore(options.records ?? memoryMessages(), now, {
+    const store = new MessageStore(records, now, {
       exists: options.exists ?? ((terminalId) => this.sessions.has(terminalId)),
       forgot: (messageId) => {
         this.leading.forgot(messageId)
@@ -177,6 +178,7 @@ export class Messaging {
       now,
       holds: this.holds,
       leading: this.leading,
+      projects: () => records.projects?.() ?? [],
     })
     this.relays = new Relays({ sessions, store, now })
     this.hookAnswers = new HookAnswers({
@@ -592,6 +594,14 @@ export class Messaging {
 
   peer(terminalId: string, to: string, about?: About): PeerAnswer {
     return this.sending.peer(terminalId, to, about)
+  }
+
+  reach(terminalId: string, to: string): PeerAnswer {
+    return this.sending.reach(terminalId, to)
+  }
+
+  beyond(terminalId: string, request: unknown): readonly string[] {
+    return this.sending.beyond(terminalId, request)
   }
 
   agents(terminalId: string, about?: About, request?: unknown): AgentsAnswer {

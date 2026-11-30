@@ -101,7 +101,10 @@ const projectOf = ({ pinned, ...project }: ProjectRow): Project => ({
 // 23: a session keeps a revision, raised by every write, so clients that share it can tell a
 //     newer state from what they hold.
 // 24: devices, each with its own credential to reach a standalone runner by (`devices`).
-const schemaVersion = 24
+// 25: agents message across projects: a thread keeps both its terminals' projects
+// (`first_project`, `second_project`), and a message the project words of its address
+// (`from_project_word`, `to_project_word`).
+const schemaVersion = 25
 const schema = `
   CREATE TABLE projects (
     position INTEGER PRIMARY KEY,
@@ -216,10 +219,13 @@ const schema = `
   -- Agent messaging (dev-docs/agent-messaging.md).
   CREATE TABLE message_threads (
     id TEXT PRIMARY KEY,
-    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-    -- Its two terminals, in the order its first message went.
+    -- Its two terminals, in the order its first message went, and their projects in the
+    -- same order: one project twice, or two where its agents message across projects.
+    -- Removing either project removes it, with its messages.
     first_terminal TEXT NOT NULL,
     second_terminal TEXT NOT NULL,
+    first_project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    second_project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     hops INTEGER NOT NULL,
     -- The hop from which its messages are held for the person, null when none is; held_for
     -- says why ('loop').
@@ -227,15 +233,16 @@ const schema = `
     held_for TEXT CHECK (held_for IN ('loop')),
     last_at REAL NOT NULL,
     -- When the person stopped it; null if they have not, or released it since.
-    stopped_at REAL,
-    UNIQUE (id, project_id)
+    stopped_at REAL
   ) STRICT;
-  CREATE INDEX message_threads_project ON message_threads(project_id);
+  CREATE INDEX message_threads_first_project ON message_threads(first_project);
+  CREATE INDEX message_threads_second_project ON message_threads(second_project);
   CREATE TABLE messages (
     id TEXT PRIMARY KEY,
+    -- Its sender's project: an agent's, or, for the person's and Novadeck's, its recipient's.
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     -- The thread between two agents it belongs to; null for the person's and Novadeck's.
-    thread_id TEXT,
+    thread_id TEXT REFERENCES message_threads(id) ON DELETE CASCADE,
     hop INTEGER NOT NULL,
     -- Who sent it. Only an agent's has a terminal, handle and thread: the person's carries
     -- the id of the Inbox entry it answers in its response, Novadeck's has nothing else.
@@ -262,12 +269,16 @@ const schema = `
     -- Whether its recipient was its sender's lead when it was sent.
     to_lead INTEGER NOT NULL,
     response TEXT,
-    FOREIGN KEY (thread_id, project_id) REFERENCES message_threads(id, project_id)
-      ON DELETE CASCADE,
+    -- Where its two terminals are in different projects, each one's project as the other
+    -- addresses it (moth@api), as the address was when it was sent; null within one project.
+    from_project_word TEXT,
+    to_project_word TEXT,
     CHECK (from_kind <> 'person' OR json_type(response, '$.askId') IS 'text'),
     CHECK ((from_kind = 'agent') = (from_terminal IS NOT NULL)),
     CHECK ((from_kind = 'agent') = (from_handle IS NOT NULL)),
-    CHECK ((from_kind = 'agent') = (thread_id IS NOT NULL))
+    CHECK ((from_kind = 'agent') = (thread_id IS NOT NULL)),
+    CHECK ((from_project_word IS NULL) = (to_project_word IS NULL)),
+    CHECK (from_project_word IS NULL OR from_kind = 'agent')
   ) STRICT;
   CREATE INDEX messages_thread ON messages(thread_id);
   CREATE INDEX messages_project ON messages(project_id);
@@ -1311,6 +1322,81 @@ const migrations: Readonly<Record<number, Step>> = {
       revoked_at REAL
     ) STRICT;
   `,
+  // Threads keep both terminals' projects, and messages the project words of an address
+  // across projects. Every thread kept so far is within one project, which becomes both of
+  // its projects, and no message has project words. The two tables are made again, as a
+  // message's foreign key to its thread changes; messages go first, as they reference
+  // threads, and the old tables' indexes go with their names before the new ones take them.
+  24: `
+    ALTER TABLE messages RENAME TO messages_24;
+    ALTER TABLE message_threads RENAME TO message_threads_24;
+    DROP INDEX messages_thread;
+    DROP INDEX messages_project;
+    DROP INDEX message_threads_project;
+    CREATE TABLE message_threads (
+      id TEXT PRIMARY KEY,
+      first_terminal TEXT NOT NULL,
+      second_terminal TEXT NOT NULL,
+      first_project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      second_project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      hops INTEGER NOT NULL,
+      held_from INTEGER,
+      held_for TEXT CHECK (held_for IN ('loop')),
+      last_at REAL NOT NULL,
+      stopped_at REAL
+    ) STRICT;
+    CREATE INDEX message_threads_first_project ON message_threads(first_project);
+    CREATE INDEX message_threads_second_project ON message_threads(second_project);
+    CREATE TABLE messages (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      thread_id TEXT REFERENCES message_threads(id) ON DELETE CASCADE,
+      hop INTEGER NOT NULL,
+      from_kind TEXT NOT NULL CHECK (from_kind IN ('agent', 'person', 'novadeck')),
+      from_terminal TEXT,
+      from_handle TEXT,
+      from_agent TEXT,
+      from_agent_session TEXT,
+      to_terminal TEXT NOT NULL,
+      to_handle TEXT NOT NULL,
+      to_agent TEXT NOT NULL,
+      to_agent_session TEXT,
+      text TEXT NOT NULL,
+      sent_at REAL NOT NULL,
+      state TEXT NOT NULL,
+      delivered_at REAL,
+      notified INTEGER NOT NULL,
+      stopped INTEGER NOT NULL,
+      from_lead INTEGER NOT NULL,
+      to_lead INTEGER NOT NULL,
+      response TEXT,
+      from_project_word TEXT,
+      to_project_word TEXT,
+      CHECK (from_kind <> 'person' OR json_type(response, '$.askId') IS 'text'),
+      CHECK ((from_kind = 'agent') = (from_terminal IS NOT NULL)),
+      CHECK ((from_kind = 'agent') = (from_handle IS NOT NULL)),
+      CHECK ((from_kind = 'agent') = (thread_id IS NOT NULL)),
+      CHECK ((from_project_word IS NULL) = (to_project_word IS NULL)),
+      CHECK (from_project_word IS NULL OR from_kind = 'agent')
+    ) STRICT;
+    CREATE INDEX messages_thread ON messages(thread_id);
+    CREATE INDEX messages_project ON messages(project_id);
+    INSERT INTO message_threads (rowid, id, first_terminal, second_terminal, first_project,
+      second_project, hops, held_from, held_for, last_at, stopped_at)
+    SELECT rowid, id, first_terminal, second_terminal, project_id, project_id, hops, held_from,
+      held_for, last_at, stopped_at
+    FROM message_threads_24;
+    INSERT INTO messages (rowid, id, project_id, thread_id, hop, from_kind, from_terminal,
+      from_handle, from_agent, from_agent_session, to_terminal, to_handle, to_agent,
+      to_agent_session, text, sent_at, state, delivered_at, notified, stopped, from_lead,
+      to_lead, response)
+    SELECT rowid, id, project_id, thread_id, hop, from_kind, from_terminal, from_handle,
+      from_agent, from_agent_session, to_terminal, to_handle, to_agent, to_agent_session, text,
+      sent_at, state, delivered_at, notified, stopped, from_lead, to_lead, response
+    FROM messages_24;
+    DROP TABLE messages_24;
+    DROP TABLE message_threads_24;
+  `,
 }
 // SQLite's primary result codes that say a step doesn't fit the database it met, or that
 // it is damaged, as against a full disk, an I/O error or a lock, after which a later start
@@ -1759,13 +1845,16 @@ type MessageRow = {
   from_lead: number
   to_lead: number
   response: string | null
+  from_project_word: string | null
+  to_project_word: string | null
 }
 
 type ThreadRow = {
   id: string
-  project_id: string
   first_terminal: string
   second_terminal: string
+  first_project: string
+  second_project: string
   hops: number
   held_from: number | null
   held_for: "loop" | null
@@ -1785,6 +1874,7 @@ const senderOf = (row: MessageRow): Message["from"] => {
     // A newer build's harness this one doesn't know: the sender stays, unnamed.
     agent: isAgentName(row.from_agent) ? row.from_agent : null,
     sessionId: row.from_agent_session,
+    ...(row.from_project_word !== null && { project: row.from_project_word }),
   }
 }
 
@@ -1809,6 +1899,7 @@ const messageOf = (row: MessageRow): Message => ({
     // Checked by `messages`, which leaves out a message to an agent this build doesn't know.
     agent: row.to_agent as AgentName,
     sessionId: row.to_agent_session,
+    ...(row.to_project_word !== null && { project: row.to_project_word }),
   },
   text: row.text,
   sentAt: row.sent_at,
@@ -2800,14 +2891,16 @@ export class WorkspaceStore
     void this.queries.run`
       INSERT INTO messages (id, project_id, thread_id, hop, from_kind, from_terminal, from_handle,
         from_agent, from_agent_session, to_terminal, to_handle, to_agent, to_agent_session, text,
-        sent_at, state, delivered_at, notified, stopped, from_lead, to_lead, response)
+        sent_at, state, delivered_at, notified, stopped, from_lead, to_lead, response,
+        from_project_word, to_project_word)
       VALUES (${message.id}, ${message.projectId}, ${agent ? message.thread : null}, ${message.hop},
         ${kind}, ${agent ? agent.terminalId : null}, ${agent ? agent.handle : null},
         ${agent ? agent.agent : null}, ${agent ? agent.sessionId : null}, ${to.terminalId},
         ${to.handle}, ${to.agent}, ${to.sessionId}, ${message.text}, ${message.sentAt},
         ${message.state}, ${message.deliveredAt}, ${message.notified ? 1 : 0},
         ${message.stopped ? 1 : 0}, ${message.fromLead ? 1 : 0}, ${message.toLead ? 1 : 0},
-        ${message.response ? JSON.stringify(message.response) : null})
+        ${message.response ? JSON.stringify(message.response) : null},
+        ${agent?.project ?? null}, ${agent ? (to.project ?? null) : null})
       ON CONFLICT (id) DO UPDATE SET to_agent_session = excluded.to_agent_session, state = excluded.state,
         delivered_at = excluded.delivered_at, notified = excluded.notified,
         stopped = excluded.stopped, response = excluded.response
@@ -2823,8 +2916,8 @@ export class WorkspaceStore
   threads(): Thread[] {
     return (this.queries.all`SELECT * FROM message_threads` as ThreadRow[]).map((row) => ({
       id: row.id,
-      projectId: row.project_id,
       between: [row.first_terminal, row.second_terminal],
+      projects: [row.first_project, row.second_project],
       hops: row.hops,
       heldFrom: row.held_from,
       heldFor: row.held_for,
@@ -2835,9 +2928,10 @@ export class WorkspaceStore
 
   saveThread(thread: Thread): void {
     const [first, second] = thread.between
+    const [firstProject, secondProject] = thread.projects
     void this.queries.run`
-      INSERT INTO message_threads (id, project_id, first_terminal, second_terminal, hops, held_from, held_for, last_at, stopped_at)
-      VALUES (${thread.id}, ${thread.projectId}, ${first}, ${second}, ${thread.hops},
+      INSERT INTO message_threads (id, first_terminal, second_terminal, first_project, second_project, hops, held_from, held_for, last_at, stopped_at)
+      VALUES (${thread.id}, ${first}, ${second}, ${firstProject}, ${secondProject}, ${thread.hops},
         ${thread.heldFrom}, ${thread.heldFor}, ${thread.lastAt}, ${thread.stoppedAt})
       ON CONFLICT (id) DO UPDATE SET hops = excluded.hops, held_from = excluded.held_from,
         held_for = excluded.held_for, last_at = excluded.last_at, stopped_at = excluded.stopped_at

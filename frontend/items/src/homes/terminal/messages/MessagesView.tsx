@@ -1,4 +1,9 @@
-import { waitsText, type MessageParty, type MessagePeer } from "@novadeck/core/messages"
+import {
+  partyHandle,
+  waitsText,
+  type MessageParty,
+  type MessagePeer,
+} from "@novadeck/core/messages"
 import { handleText } from "@novadeck/core/terminals/handle"
 import { useShown } from "@novadeck/toolkit/shown"
 import { ChevronLeft, ChevronRight, ExternalLink, Pause } from "lucide-react"
@@ -71,7 +76,7 @@ const onVisibility = (listener: () => void): (() => void) => {
 }
 
 const party = (who: MessageParty): string =>
-  who.kind === "person" ? "You" : handleText(who.handle)
+  who.kind === "person" ? "You" : handleText(partyHandle(who))
 
 const nameOf = (conversation: Conversation, found: MessagePeer | undefined): string =>
   conversation.key === youKey ? "You" : (found?.name ?? handleText(conversation.peer))

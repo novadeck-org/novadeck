@@ -23,6 +23,7 @@ import {
 } from "../messaging/peers.js"
 import {
   lookedHandles,
+  placeOf,
   lookedMost,
   namedHandles,
   type AgentsAnswer,
@@ -268,15 +269,17 @@ export class TerminalPeers {
     const ids: string[] = []
     const known: string[] = []
     for (const handle of handles) {
-      const found = this.options.messaging.peer(caller.summary.id, handle)
+      // A send's recipient, wherever it reaches: in another session, or another project.
+      const found = this.options.messaging.reach(caller.summary.id, handle)
       const holder = found.ok ? this.options.terminal(found.terminalId) : undefined
       if (!found.ok || !holder) continue
       const { title, handleGivenAt: givenAt = 0 } = holder.summary
       const target = { id: found.terminalId, givenAt }
       if (!unknownTo(knew, target, (since) => this.exchanged(caller, target.id, since))) continue
       // A handle no terminal held while the session ran names only this one to it: there is
-      // nothing to mistake it for, and never will be, so the session knows it from here.
-      const former = this.options.former?.(caller.summary.sessionId, handle, givenAt)
+      // nothing to mistake it for, and never will be, so the session knows it from here. The
+      // holder's project's History says, which is the caller's unless it named another.
+      const former = this.options.former?.(holder.summary.sessionId, found.handle, givenAt)
       if (!former || former.closedAt <= knew.since) {
         known.push(target.id)
         continue
@@ -349,16 +352,26 @@ export class TerminalPeers {
     const stranger = this.strangers(caller, handles)
     if (stranger) return { ok: false, reason: stranger }
     // A lookup quotes reports at length, as `team` does.
-    const about = await this.whereabouts(caller.summary.sessionId, handles.length > 0)
+    // What it lists beyond the caller's session, as `in` or an address names, is described too.
+    const beyond = this.options.messaging
+      .beyond(call.terminalId, call.request)
+      .flatMap((id) => this.options.terminal(id) ?? [])
+    const about = await this.whereabouts(caller.summary.sessionId, handles.length > 0, beyond)
     const answer = this.options.messaging.agents(
       call.terminalId,
       (id) => about.get(id),
       call.request,
     )
     // A lookup shows only the terminals it names, which `strangers` introduced; its
-    // refusal of a handle shows them all, as the listing does.
+    // refusal of a handle shows them all, as the listing does. A project's listing shows its
+    // terminals.
     if (handles.length === 0 || !answer.ok) this.listed(caller)
-    if (handles.length > 0 || !answer.ok) return answer
+    if (beyond.length > 0 && handles.length === 0)
+      this.introductions.show(
+        caller,
+        beyond.map((terminal) => terminal.summary.id),
+      )
+    if (handles.length > 0 || !answer.ok || placeOf(call.request) !== undefined) return answer
     const host = this.options.hostLoad?.(
       call.terminalId,
       this.options.running(caller.summary.sessionId),
@@ -442,68 +455,72 @@ export class TerminalPeers {
    * told the person; and what its shell runs.
    * A report's body is read only with `bodies`, as `team` quotes it.
    */
-  private async whereabouts(sessionId: string, bodies = false): Promise<Map<string, Whereabouts>> {
+  private async whereabouts(
+    sessionId: string,
+    bodies = false,
+    beyond: readonly PeerRecord[] = [],
+  ): Promise<Map<string, Whereabouts>> {
     // Read once, and only where a `done` needs it.
     let delivered: ReadonlyMap<string, number> | undefined
+    const running = this.options.running(sessionId)
+    const records = [
+      ...running,
+      ...beyond.filter((record) => !running.some((each) => each.summary.id === record.summary.id)),
+    ]
     const entries = await Promise.all(
-      this.options
-        .running(sessionId)
-        .map(peerOf)
-        .map(async (terminal) => {
-          const { cwd, activity } = terminal.summary
-          // Where its agent works now, when that is another checkout than its terminal's.
-          const now = terminal.activity ? await this.current(terminal.work, cwd) : null
-          const happenings = this.options.happenings(terminal.summary.id, bodies)
-          const owned = await this.owned(terminal.summary.id)
-          const done = happenings.findLast((each) => each.kind === "done")
-          const where: Whereabouts = {
-            ...(terminal.summary.nova === true && { nova: true }),
-            // Its session's default title ("Terminal") says nothing of it, so no listing names it.
-            title: terminal.summary.titleSource.kind === "default" ? null : terminal.summary.title,
-            summary: terminal.naming.summary,
-            git: await this.git(now ?? cwd),
-            working: activity?.state === "working" || terminal.summary.shellCommand != null,
-            // A sleeper has no process to tell: its summary keeps when its last turn ended.
-            since:
-              activity?.lastTurn?.at ?? terminal.activity?.turnAt ?? terminal.summary.lastTurnAt,
-            waiting: waitingOf(terminal.activity, this.options.cards?.(terminal.summary.id)),
-            waitsOn: activity?.waiting ? waitsOnNote(activity.waiting, Date.now()) : null,
-            startup: terminal.summary.startup?.screen ?? null,
-            happenings,
-            standing:
-              done !== undefined &&
-              standingDone(
-                { tell: null, done: { subject: "", at: done.at } },
-                terminal.work?.personAt,
-                (delivered ??= this.options.messaging.deliveredAt()).get(terminal.summary.id) ??
-                  null,
-              ) !== null,
-            background: backgroundOf(activity, Date.now()),
-            // A sleeper's bar is read too; `peerOf` shows it only for an agent that runs.
-            shown: this.options.bar(terminal.summary.id).map((item) => ({
-              kind: item.kind,
-              label: shownLabel(item, this.options.projectFolder(sessionId)),
-              secret: item.secret,
-              at: item.shownAt,
-            })),
-            worktrees: owned,
-            waitingFor: terminal.waitingFor ?? null,
-            folders: workedFolders(
-              terminal.work?.folders ?? {},
-              this.options.projectFolder(sessionId) ?? cwd,
-              owned,
-            ),
-            shell: {
-              running: terminal.summary.busy,
-              command: terminal.summary.busy ? shownCommand(terminal.summary.process?.argv) : null,
-            },
-          }
-          return [terminal.summary.id, where] as const
-        }),
+      records.map(peerOf).map(async (terminal) => {
+        const { cwd, activity } = terminal.summary
+        // Where its agent works now, when that is another checkout than its terminal's.
+        const now = terminal.activity ? await this.current(terminal.work, cwd) : null
+        const happenings = this.options.happenings(terminal.summary.id, bodies)
+        const owned = await this.owned(terminal.summary.id)
+        const done = happenings.findLast((each) => each.kind === "done")
+        const where: Whereabouts = {
+          ...(terminal.summary.nova === true && { nova: true }),
+          // Its session's default title ("Terminal") says nothing of it, so no listing names it.
+          title: terminal.summary.titleSource.kind === "default" ? null : terminal.summary.title,
+          summary: terminal.naming.summary,
+          git: await this.git(now ?? cwd),
+          working: activity?.state === "working" || terminal.summary.shellCommand != null,
+          // A sleeper has no process to tell: its summary keeps when its last turn ended.
+          since: activity?.lastTurn?.at ?? terminal.activity?.turnAt ?? terminal.summary.lastTurnAt,
+          waiting: waitingOf(terminal.activity, this.options.cards?.(terminal.summary.id)),
+          waitsOn: activity?.waiting ? waitsOnNote(activity.waiting, Date.now()) : null,
+          startup: terminal.summary.startup?.screen ?? null,
+          happenings,
+          standing:
+            done !== undefined &&
+            standingDone(
+              { tell: null, done: { subject: "", at: done.at } },
+              terminal.work?.personAt,
+              (delivered ??= this.options.messaging.deliveredAt()).get(terminal.summary.id) ?? null,
+            ) !== null,
+          background: backgroundOf(activity, Date.now()),
+          // A sleeper's bar is read too; `peerOf` shows it only for an agent that runs.
+          shown: this.options.bar(terminal.summary.id).map((item) => ({
+            kind: item.kind,
+            label: shownLabel(item, this.options.projectFolder(terminal.summary.sessionId)),
+            secret: item.secret,
+            at: item.shownAt,
+          })),
+          worktrees: owned,
+          waitingFor: terminal.waitingFor ?? null,
+          folders: workedFolders(
+            terminal.work?.folders ?? {},
+            this.options.projectFolder(terminal.summary.sessionId) ?? cwd,
+            owned,
+          ),
+          shell: {
+            running: terminal.summary.busy,
+            command: terminal.summary.busy ? shownCommand(terminal.summary.process?.argv) : null,
+          },
+        }
+        return [terminal.summary.id, where] as const
+      }),
     )
     // Whose work is based on whose: read across the terminals once all are known.
     const stacks = await stacksOf(
-      this.options.running(sessionId).map((terminal) => ({
+      records.map((terminal) => ({
         terminalId: terminal.summary.id,
         handle: terminal.summary.handle,
         worktrees: entries.find(([id]) => id === terminal.summary.id)?.[1].worktrees ?? [],
