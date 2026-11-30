@@ -467,6 +467,37 @@ describe("Dropping files on the chat", () => {
     await expect.element(attachments(chat)).not.toBeInTheDocument()
   })
 
+  it("takes a drop from the moment it shows, before it has painted", async () => {
+    await openChatDemo()
+    // Files dropped in the task the press shows the chat in, as the person may drop them the
+    // moment it shows: a zone set by an effect after paint wasn't there yet (2026-11-30).
+    let pressed = false
+    terminalTab("Build")
+      .element()
+      .addEventListener("pointerdown", () => (pressed = true), { capture: true })
+    const shown = new Promise<void>((resolve) => {
+      const watch = new MutationObserver(() => {
+        const log = conversation(chatOf("Build")).query()
+        if (!pressed || !log?.checkVisibility()) return
+        watch.disconnect()
+        dropOn(conversation(chatOf("Build")), [
+          new File(["notes"], "notes.txt", { type: "text/plain" }),
+        ])
+        resolve()
+      })
+      watch.observe(document.body, { childList: true, subtree: true, attributes: true })
+    })
+    await terminalTab("Build").click()
+    await shown
+    await expect
+      .element(
+        chatOf("Build")
+          .getByRole("alert")
+          .getByText("Only PNG, JPEG, GIF or WebP images can be attached."),
+      )
+      .toBeVisible()
+  })
+
   it("takes no file but an image, and says so", async () => {
     await openChatDemo()
     const chat = await openChat("Build")

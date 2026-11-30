@@ -1010,9 +1010,11 @@
       "jobs": ["^Test \\(macOS(?:, [1-3][/-]3)?\\)$"],
       "test": "src/agents/chat.spec.tsx > Dropping files on the chat > takes no file but an image, and says so",
       "signature": "Cannot find element with locator: getByRole\\('region', \\{ name: /\\^Build",
-      "status": "known",
-      "cause": "Unknown, macOS only, not reproduced in 11 runs with and without CPU load: the Build terminal's region wasn't found after the drop. The path is synchronous and the composer isn't remounted after openChat; the recorded error is cut at 1000 characters.",
+      "status": "fixed",
+      "cause": "A race in the product: the chat's drop zone was set by an effect after paint (the Composer's useEffect), so a chat just shown took no drop for a few milliseconds (6 locally); its drop fell to the terminal's own zone, which a covering chat refuses, and no refusal came. This is the only drop spec that drops with no await after openChat, and on macOS openChat's visibility check landed in that gap now and then, on the first try only (a failed element wait takes the 30 s budget, hence ~32 s with its retry). The chat's section now owns the zone from the commit it shows in (useFileDrop's ref) and the box sets what it does in layout effects; 'takes a drop from the moment it shows, before it has painted' drops in that very task: it failed every run before the fix and passes after.",
       "seen": [
+        "main's nightly run 46412539578 (macOS 3/3), the last sighting, before the fix",
+        "fix/nightly-specs-mac-windows run 46395407852 (macOS 3/3)",
         "main's nightly run 45573870960 (macOS 3/3)",
         "feat/pi-harness run 45500179157 (macOS 3/3)"
       ]

@@ -19,6 +19,7 @@ import { isAgentName, opensMenu } from "@novadeck/core/harnesses"
 import type { Store } from "@novadeck/core/store"
 import type { AgentStatus } from "@novadeck/core/types"
 import { useMounted } from "@novadeck/requests/use-mounted"
+import { useFileDrop, type FileDropZone } from "@novadeck/toolkit/file-drops"
 import type { Mention } from "@novadeck/toolkit/mentions"
 import {
   memo,
@@ -335,6 +336,24 @@ const ChatBody = ({
   const { peek, setPeek } = turns
   const scroller = useRef<HTMLDivElement>(null)
   const chatSection = useRef<HTMLElement>(null)
+  // Files dropped anywhere on the chat go to its box (Composer), whose zone this is from the
+  // commit the chat shows in: an effect would leave a chat on screen that takes no drop till then.
+  const drops = useRef<FileDropZone | null>(null)
+  const dropsTo = useCallback((zone: FileDropZone | null) => {
+    drops.current = zone
+  }, [])
+  const dropZone = useFileDrop({
+    accepts: () => drops.current?.accepts() ?? false,
+    over: (count) => drops.current?.over(count),
+    drop: (data) => drops.current?.drop(data),
+  })
+  const sectionRef = useCallback(
+    (element: HTMLElement | null) => {
+      chatSection.current = element
+      dropZone(element)
+    },
+    [dropZone],
+  )
   const heldId = turns.held?.id ?? null
   const peeking = peek !== null && peek === heldId
   const thread = useRef<HTMLDivElement>(null)
@@ -719,7 +738,7 @@ const ChatBody = ({
   return (
     <SliceKeys.Provider value={sliceKeys ?? null}>
       <section
-        ref={chatSection}
+        ref={sectionRef}
         className="chat"
         data-compact={compact || undefined}
         aria-label={`${terminalName} chat`}
@@ -998,7 +1017,7 @@ const ChatBody = ({
           refused={(text, options) => !passing.on && refused(text, options)}
           passing={passing.on}
           history={history}
-          dropArea={chatSection}
+          dropArea={dropsTo}
           onPress={(keys) => {
             const went = passing.press(keys)
             if (went && keys === "\r" && draft.startsWith("/")) echoes.echo(draft.trim())
