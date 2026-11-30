@@ -378,30 +378,29 @@ const HeldPillView = (): React.JSX.Element | null => {
 }
 
 // The header's button that reads every update at once, where the person would rather not open
-// or look over each: shown only while some update is unread. What asks stays as it is. Its
-// name says how many, the tooltip too, so the words seen are the words a voice control hears.
-const MarkAllReadView = (): React.JSX.Element | null => {
+// or look over each. What asks stays as it is. It keeps its place with nothing unread, faint and
+// doing nothing (aria-disabled keeps the focus and the tooltip), so it's always where they left
+// it. Its name says how many, the tooltip too, so the words seen are the words a voice control
+// hears.
+const MarkAllReadView = (): React.JSX.Element => {
   const { state, readAll } = useInboxContext()
   const count = state.items.filter((entry) => readable(entry, state, true)).length
-  if (count === 0) return null
-  const label = count === 1 ? "Mark 1 update read" : `Mark ${count} updates read`
+  const label =
+    count === 0
+      ? "Nothing unread"
+      : count === 1
+        ? "Mark 1 update read"
+        : `Mark ${count} updates read`
   return (
     <Tooltip content={label}>
       <button
         className="icon-button dim quiet size-7"
         type="button"
         aria-label={label}
+        aria-disabled={count === 0 || undefined}
         data-inbox-read-all
-        onClick={(event) => {
-          // The button goes with the reads: the keyboard stays in the header, on Hide.
-          const button = event.currentTarget
-          const focused = button.ownerDocument.activeElement === button
-          const hide = button.closest("header")?.querySelector<HTMLElement>(".sidebar-close")
-          readAll()
-          if (focused)
-            requestAnimationFrame(() => {
-              if (!button.isConnected) hide?.focus()
-            })
+        onClick={() => {
+          if (count > 0) readAll()
         }}
       >
         <CheckCheck size={14} strokeWidth={1.6} />

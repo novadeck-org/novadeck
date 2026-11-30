@@ -421,11 +421,14 @@ describe("The Inbox's list", () => {
       inbox.view.unmount()
     })
 
-    it("offers Mark all read only while an update is unread", async () => {
+    it("keeps Mark all read in its place, and lets it act only while an update is unread", async () => {
       const button = (inbox: ReturnType<typeof mount>): HTMLElement | null =>
         inbox.view.container.querySelector("[data-inbox-read-all]")
       const asking = mount([permission("a", 1), agentAsk("b", 2)])
-      expect(button(asking)).toBeNull()
+      expect(button(asking)?.getAttribute("aria-label")).toBe("Nothing unread")
+      expect(button(asking)?.getAttribute("aria-disabled")).toBe("true")
+      act(() => button(asking)!.click())
+      expect(asking.answered).toEqual([])
       await nextFrame()
       asking.view.unmount()
 
@@ -438,6 +441,17 @@ describe("The Inbox's list", () => {
         })),
       )
       expect(button(inbox)?.getAttribute("aria-label")).toBe("Mark 1 update read")
+      expect(button(inbox)?.hasAttribute("aria-disabled")).toBe(false)
+      act(() =>
+        inbox.state.update((current) => ({
+          ...current,
+          items: current.items.map((entry) =>
+            entry.id === "u2" ? { ...entry, settled: { how: "read", at: 4 } } : entry,
+          ),
+        })),
+      )
+      expect(button(inbox)?.getAttribute("aria-label")).toBe("Nothing unread")
+      expect(button(inbox)?.getAttribute("aria-disabled")).toBe("true")
       await nextFrame()
       inbox.view.unmount()
     })
