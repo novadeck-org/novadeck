@@ -169,20 +169,27 @@ describe("The tour's driver", () => {
   })
 
   context("while the agent asks the person something of its own first", () => {
+    // How long the demo's agent holds its screen before answering it itself. Nyx's lines wait
+    // for the act's wipe (1.3 s) and a settled view (0.5 s, then up to 2.5 s for smooth frames),
+    // so the screen has to outlast that on a slow runner, or it's answered before she speaks.
+    const screenMs = 10_000
+
     it("says so, with its screen's own words, and goes on once it's answered", async () => {
-      await startTour(`${offered}&tourScreen=sign-in&tourScreenMs=1500`)
+      await startTour(`${offered}&tourScreen=sign-in&tourScreenMs=${screenMs}`)
       await coachSays("It wants an answer first. From you.")
       await coachSays("Answer it here, in its terminal")
-      await expect.poll(terminalTabNames, leadNamed).toContain("Game lead")
+      await expect
+        .poll(terminalTabNames, { timeout: screenMs + leadNamed.timeout })
+        .toContain("Game lead")
     })
 
     it("says it's the agent's own question, such as folder trust, to answer in its terminal", async () => {
-      await startTour(`${offered}&tourScreen=startup&tourScreenMs=1500`)
+      await startTour(`${offered}&tourScreen=startup&tourScreenMs=${screenMs}`)
       await coachSays("Answer it here, in its terminal")
     })
 
     it("says Novadeck can't follow it until a screen of its hooks is answered", async () => {
-      await startTour(`${offered}&tourScreen=hooks&tourScreenMs=1500`)
+      await startTour(`${offered}&tourScreen=hooks&tourScreenMs=${screenMs}`)
       await coachSays("Novadeck can't follow it until that's answered")
     })
   })

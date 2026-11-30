@@ -942,8 +942,9 @@
       "test": "src/inbox/inbox.spec.tsx > An Inbox entry's sheet > ",
       "signature": "toMatchTextContent|Cannot find element with locator: getByRole\\('dialog', \\{ name: 'Dev server' \\}\\)|expected false to be true",
       "status": "fixed",
-      "cause": "The sheet's card ignores a press for 400 ms after the context over it moves it (movedGuardMs, ConsoleSheet.tsx), and on a loaded runner the context came in after the spec's stillness check, so a press was held back. The spec presses again while what a press brings hasn't shown, one press at a time, and the failing-reply case waits for the list to settle first, as its siblings do. Not reproduced: reasoned from the guard and the failure text.",
+      "cause": "The sheet's card ignores a press for 400 ms after the context over it moves it (movedGuardMs, ConsoleSheet.tsx), and on a loaded runner the context came in after the spec's stillness check, so a press was held back. The spec presses again while what a press brings hasn't shown, one press at a time, and the failing-reply case waits for the list to settle first, as its siblings do. Not reproduced: reasoned from the guard and the failure text. It came back in the one case still left without that wait (numbers them with its pick): its screenshot shows the error row that lands at the top open instead, as a row moved under the click. That case now waits for the settled rows too.",
       "seen": [
+        "main's nightly run 46322015556 (Windows 1/3), numbers them with its pick, after the fix",
         "main's nightly run 45885955229 (Windows 1/3), numbers them with its pick",
         "main's nightly run 45687457349 (Windows 1/3), keeps the sheet and says why"
       ]
