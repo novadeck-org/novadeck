@@ -1116,7 +1116,8 @@ export type LaunchCues = {
   readonly askReview: () => void
   // The cart drawer's agent writes its drawer's timings as a Markdown table, mid-turn, and works
   // on (so it can still ask its question): its window draws the table as Claude Code does at its
-  // width, its Agent Chat as a table, about 0.3 s after the cue. Not once it asks or finished.
+  // width, its Agent Chat as a table, about 0.3 s after the cue. Not while its question waits on
+  // the person, nor after everyone finished; once written, never again.
   readonly table: () => void
   // The plan's agent shows its plan, the file it writes it in, in the pane beside its window,
   // after `goThere`, given, as the shows above.
@@ -1540,12 +1541,21 @@ export const createLaunch = (turns: DemoTurns, now: number) => {
     },
     showPlan: (goThere) => upsert(plan, launch.plan, goThere),
     table: () => {
-      if (tabled || ended) return
-      tabled = on(launch.table, (key, found) => {
-        // Its build is done by the time it writes, as its scrollback keeps it.
-        frozen.add(launch.table)
-        turns.work(key, found, { says: tableMs, words: tableReply })
-      })
+      if (tabled || ended || !busy(terminal(launch.table))) return
+      tabled = true
+      // Written once its moment comes, if it's still at work: one a cue took meanwhile (its
+      // question, the review, the ripple) writes none, and the cue can be pressed again.
+      setTimeout(() => {
+        tabled =
+          !!sink &&
+          !ended &&
+          on(launch.table, (key, found) => {
+            // Its build's line stops where it was, as a command's output stays in the scrollback
+            // above what the agent writes next.
+            frozen.add(launch.table)
+            turns.work(key, found, { says: 0, words: tableReply })
+          })
+      }, tableMs)
     },
     checksPass: () => {
       const works = worksOf()

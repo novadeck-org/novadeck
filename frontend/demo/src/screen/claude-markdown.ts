@@ -8,9 +8,11 @@ import { span, wrap, type Line } from "./vt"
 // at 114, 80, 60 and 40 columns): its paragraphs after `● `, and the table boxed, every row ruled,
 // each column as wide as its widest cell where the screen has room, else shrunk in proportion
 // to how much its cells would wrap, never below its longest word, its cells wrapped in place
-// and centred top to bottom, the header centred. Where even that can't fit, or a cell would
-// take more than four lines, the table is drawn as a list, one `Header: value` per line and
-// a rule between rows. The demo's other replies are plain text, as before: no demo agent says
+// and centred top to bottom, the header centred. Where its longest words can't fit either, they
+// are cut to columns that do. Where a cell would then take more than four lines, or the box is
+// still too wide, the table is drawn as a list, one `Header: value` per line and a rule between
+// rows. Only the table is Claude Code's: prose around it is drawn as plain text, inline
+// Markdown and all. The demo's other replies are plain text, as before: no demo agent says
 // other Markdown, and this draws only what was checked.
 
 // Claude Code's own measures: a column is at least `least` wide, the table leaves `margin`
@@ -52,10 +54,19 @@ const partsOf = (text: string): Part[] => {
     if (prose.length) parts.push({ kind: "text", text: prose.join("\n") })
     prose = []
   }
+  // Inside a fenced block a table is code, not a table.
+  let fenced = false
   for (let at = 0; at < lines.length; at += 1) {
     const line = lines[at]!
     const next = lines[at + 1]
-    if (line.trim().startsWith("|") && next !== undefined && delimiter.test(next)) {
+    if (line.trim().startsWith("```")) fenced = !fenced
+    if (
+      !fenced &&
+      line.trim().startsWith("|") &&
+      next !== undefined &&
+      delimiter.test(next) &&
+      cellsOf(next).length === cellsOf(line).length
+    ) {
       flush()
       const header = cellsOf(line)
       const align = cellsOf(next).map(alignOf)
@@ -213,7 +224,8 @@ const boxed = (table: Table, width: number): string[] | undefined => {
   const lines = [rule(["┌", "┬", "┐"])]
   laid.forEach((row, index) => {
     lines.push(...rowLines(row, index === 0))
-    if (index < laid.length - 1) lines.push(between)
+    // Under the header always, and between rows.
+    if (index === 0 || index < laid.length - 1) lines.push(between)
   })
   lines.push(rule(["└", "┴", "┘"]))
   if (Math.max(...lines.map((line) => cells(line))) > width - margin) return undefined
@@ -225,13 +237,14 @@ const boxed = (table: Table, width: number): string[] | undefined => {
 const listed = (table: Table, width: number): Line[] => {
   const room = width - margin
   const divider: Line = [span("─".repeat(Math.min(room, 40)))]
-  // A table with no rows lists its header's cells alone.
-  if (!table.rows.length) return table.header.map((cell) => [span(cell)])
+  // A table with no rows lists its header's cells as values with no header.
+  const rows = table.rows.length ? table.rows : [table.header]
+  const headers = table.rows.length ? table.header : []
   const lines: Line[] = []
-  for (const row of table.rows) {
+  for (const row of rows) {
     const drawn: Line[] = []
     row.forEach((cell, column) => {
-      const header = table.header[column] ?? ""
+      const header = headers[column] ?? ""
       const value = cell.replace(/\s+/g, " ").trim()
       if (!header && !value) return
       const first = header ? room - cells(`${header}: `) : room

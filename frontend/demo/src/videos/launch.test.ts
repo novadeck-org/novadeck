@@ -166,7 +166,7 @@ describe("the launch demo", () => {
     expect(screen(launch.shows)).toBe(stopped)
   })
 
-  it("stops the table's agent's count once it wrote its table, as a finished build's stays", async () => {
+  it("stops the table's agent's count once it wrote its table, as a command's output stays above", async () => {
     const launched = createLaunch(demoTurns(), 0)
     const under = launched.under({ commit: () => {}, start: () => () => {} } as never)
     const workspace = workspaceFromSeed(under.seed, { view: "grid", windowedView: "grid", now: 0 })
@@ -186,6 +186,7 @@ describe("the launch demo", () => {
     await vi.advanceTimersByTimeAsync(1600)
     expect(screen()).not.toBe(before)
     launchCuesOf(launched.over(under))!.table()
+    await vi.advanceTimersByTimeAsync(400)
     const written = screen()
     await vi.advanceTimersByTimeAsync(3100)
     expect(screen()).toBe(written)
@@ -774,7 +775,7 @@ describe("the launch demo", () => {
         .getSnapshot()
         .items.filter((item) => item.role === "assistant" && item.text === tableReply)
     cues.table()
-    await vi.advanceTimersByTimeAsync(300)
+    await vi.advanceTimersByTimeAsync(400)
     expect(said()).toHaveLength(1)
     const { items } = backend.conversations!.conversation(key(launch.table)).getSnapshot()
     // The latest of its conversation, where the chat's view rests.
@@ -803,6 +804,13 @@ describe("the launch demo", () => {
         .getSnapshot()
         .items.filter((item) => item.text === tableReply)
     expect(text(questioned)).toEqual([])
+    // Nor where its question comes before the table is written: the cue can come again later.
+    const raced = open()
+    raced.cues.table()
+    raced.cues.question()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(text(raced)).toEqual([])
+    expect(raced.agent(launch.question)?.attention).toMatchObject({ kind: "question" })
     const finished = open()
     finished.cues.finishAll()
     await vi.advanceTimersByTimeAsync(3000)

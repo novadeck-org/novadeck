@@ -139,7 +139,7 @@ export const launchGroups = (
             },
             {
               label: "8e · Agent replies with a table",
-              hint: "Cart drawer, a Claude Code agent, writes its drawer's timings as a Markdown table (six columns, five rows) about 0.3 s on, and works on. Its window draws it as Claude Code does at its width: boxed with a rule under every row, filling a Grid window, the words before it scrolled away. Agent Chat sets it with its words, a line a row. Not once it asked its question (4c)",
+              hint: "Cart drawer, a Claude Code agent, writes its drawer's timings as a Markdown table (six columns, five rows) about 0.3 s on, and works on. Its window draws it as Claude Code does at its width: boxed with a rule under every row, filling a Grid window, the words before it scrolled away. Agent Chat sets it with its words, a line a row. Not while its question (4c) waits, nor after 7; once written, never again",
               run: () => cues.table(),
             },
             {

@@ -142,6 +142,18 @@ describe("Claude Code's drawing of a reply that holds a table", () => {
     expect(route.find((part) => part.text === "Route:")!.style).toEqual(["bold"])
   })
 
+  it("rules a table with no rows under its header, and boxes no table inside a fenced block", () => {
+    expect(drawn(claudeReplyBlock("| Route | Page |\n| --- | --- |"), 114)).toEqual([
+      "",
+      "● ┌───────┬──────┐",
+      "  │ Route │ Page │",
+      "  ├───────┼──────┤",
+      "  └───────┴──────┘",
+    ])
+    expect(holdsTable("```\n| a | b |\n| --- | --- |\n```")).toBe(false)
+    expect(holdsTable("| a | b |\n| --- |")).toBe(false)
+  })
+
   it("draws a Claude Code reply's table so, and any other reply, or harness's, as plain text", () => {
     const item = (text: string) =>
       ({
