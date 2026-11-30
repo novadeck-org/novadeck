@@ -10,8 +10,8 @@ export type DemoNova = Nova & {
   readonly show: (enabled: boolean, fetch: NovaFetchState) => void
 }
 
-// pi 1.6.0's Linux archive, as the runner's pin names it.
-const size = 58_977_130
+// pi 1.7.0's Linux archive, as the runner's pin names it.
+const size = 59_006_255
 const steps = 20
 const stepMs = 150
 
