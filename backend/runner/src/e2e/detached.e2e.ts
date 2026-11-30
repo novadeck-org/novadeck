@@ -150,10 +150,13 @@ const caffeinated = async (pid: number): Promise<readonly number[]> => {
  * `timeoutMs` is how long the servers have to be up. On Windows the `Start-Process` launcher
  * (a fresh `powershell.exe`) is the slow one: in Claude Code's trace its command ran 61 s, and
  * in pi's five it was still running when the minute ran out, so those tests give it twice that.
- * In each of those traces `powershell.exe` was still there with no server under it. What it waits
- * on is not known: on Windows this prints the launch's times (`windowsScript`) as it ends,
- * passed or not, which tell a slow PowerShell start from a slow `Start-Process`. It prints them
- * here, as the test's own `onTestFinished` runs after the fixture has removed the sandbox.
+ * In each of those traces `powershell.exe` was still there with no server under it. The times
+ * this prints (`windowsScript`) as the launch ends, passed or not (here, as the test's own
+ * `onTestFinished` runs after the fixture has removed the sandbox), placed it in #1397's run:
+ * PowerShell ran its first line within 1.7 s everywhere, and `Start-Process` itself returned in
+ * 0.2 s under Codex and Antigravity but took 11 to 29 s under Claude Code, pi and opencode, whose
+ * shell on Windows is Git Bash. A plain `CreateProcess` timed just before it tells whether that is
+ * `Start-Process`'s ShellExecute or any process start under Git Bash.
  */
 const launch = async (
   run: E2E,
@@ -477,7 +480,8 @@ const windowsLaunchMs = 120_000
  * What the agent runs on Windows, as `node detach.mjs <word> [<name>...]`: each named server, by
  * a launcher that exits at once, then a word once all are up. Node runs in every harness's
  * shell, and takes no shell's quoting. It notes in `launch.times` when each launcher went, when
- * `Start-Process`'s PowerShell ran its first line and when the cmdlet returned, and when each
+ * `Start-Process`'s PowerShell ran its first line, how long a plain process start took there and
+ * when the cmdlet returned, and when each
  * server told its pid, for the test to print: where a launch's minute goes (see `launch`).
  */
 const windowsScript = `
@@ -503,6 +507,8 @@ const launchers = {
       "-NoProfile",
       "-Command",
       psNote("'PowerShell runs its first line, LOCALAPPDATA ' + $env:LOCALAPPDATA + ', ' + ($env:PSModulePath -split ';').Count + ' module folders, a module analysis cache ' + [IO.File]::Exists($env:LOCALAPPDATA + '\\\\Microsoft\\\\Windows\\\\PowerShell\\\\ModuleAnalysisCache') + ','") +
+        "; $plain = [Diagnostics.Stopwatch]::StartNew(); $info = New-Object Diagnostics.ProcessStartInfo 'cmd.exe', '/d /c exit'; $info.UseShellExecute = $false; $info.CreateNoWindow = $true; [Diagnostics.Process]::Start($info).WaitForExit(); " +
+        psNote("'a plain CreateProcess of cmd took ' + $plain.ElapsedMilliseconds + ' ms,'") +
         "; Start-Process -WindowStyle Hidden -FilePath '" + node + "' -ArgumentList 'detached-server.mjs','startProcess','" + word + "'; " +
         psNote("'Start-Process returned'"),
     ],

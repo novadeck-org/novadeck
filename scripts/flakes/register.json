@@ -863,12 +863,13 @@
       "jobs": [
         "^Pi \\(Windows(?:, [1-4][/-][2-4])?\\)$",
         "^pi \\(Windows(?:, [1-4][/-][2-4])?\\)$",
-        "^Claude Code \\(Windows(?:, [1-4][/-][2-4])?\\)$"
+        "^Claude Code \\(Windows(?:, [1-4][/-][2-4])?\\)$",
+        "^OpenCode \\(Windows(?:, [1-4][/-][2-4])?\\)$"
       ],
       "test": "src/e2e/detached.e2e.ts > ",
       "signature": "Timed out after \\d+ ms waiting for \\w+: the servers to start",
       "status": "known",
-      "cause": "The test's PowerShell `Start-Process` launcher takes a minute or more on a loaded Windows runner (61 s in run 45668938761, still running at 60 s in pi's traces); in each failure's trace `powershell.exe` was still there with no server under it, so the minute goes in PowerShell before the server starts. Why isn't known. The Windows launch has had 120 s since #1308 (11-27): no Windows job failed on it since, and 60 passing runs of the tests sampled took 16 to 63 s. Each Windows test now prints its launch's times (node's spawns, PowerShell's first line with whether a module analysis cache was there, Start-Process returning, each server's pid), which tell a slow PowerShell start from a slow Start-Process.",
+      "cause": "The test's PowerShell `Start-Process` launcher is slow under the harnesses whose shell on Windows is Git Bash. In PR #1397's run 46521404783 PowerShell ran its first line within 1.7 s of its spawn everywhere (no module analysis cache in any sandbox, so that isn't it), and `Start-Process` itself returned in 0.2 s under Codex and Antigravity (PowerShell / cmd shells) but took 11 to 29 s under Claude Code, pi and opencode (Git Bash), every time. On a loaded runner that grew past the old 60 s (61 s in run 45668938761; in each failure's trace `powershell.exe` was still there with no server under it). The Windows launch has had 120 s since #1308 (11-27): no Windows job failed on it since. Why `Start-Process` waits under Git Bash isn't known yet: the launcher now also times a plain CreateProcess (no ShellExecute) just before it, which tells ShellExecute's wait from any process start being slow there.",
       "seen": [
         "fix/nightly-pi-1125 run 45566919880 (pi Windows 1/3)",
         "main run 45668938761 (Claude Code Windows 2/3)",
