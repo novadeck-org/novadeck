@@ -696,6 +696,8 @@ export const NovadeckPlugin = async ({ client, directory, worktree }) => {
           variant: input.variant ?? null,
           continuation: own,
           transcript_path: transcript(id),
+          // The release, as SessionStart names it, for a session its prompt binds.
+          version,
         })
         const text = own ? undefined : delivery(answer)
         if (text)

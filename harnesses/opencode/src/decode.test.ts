@@ -36,6 +36,45 @@ describe("opencode's reports, as Novadeck's plugin made them (probed 2026-11-22,
     ])
   })
 
+  // A SessionStart the relay couldn't get to the runner is lost, and the prompt's own report,
+  // which the plugin runs right after it, tells the same root session.
+  it("observes the root session again with each prompt of the person's, before its turn", () => {
+    const prompts = reportsOf(session, "UserPromptSubmit").filter(
+      (payload) => payload.continuation !== true,
+    )
+    expect(prompts).toHaveLength(4)
+    for (const payload of prompts)
+      expect(decoded("UserPromptSubmit", payload).slice(0, 2)).toEqual([
+        // As a fresh start, which binds where nothing is but never replaces another session.
+        expect.objectContaining({
+          type: "session-observed",
+          sessionId: root,
+          evidence: "startup",
+          cwd,
+          transcript: `/home/person/.config/novadeck/shell/plugins/opencode/sessions/${root}.jsonl`,
+        }),
+        expect.objectContaining({ type: "turn-started", cause: "prompt" }),
+      ])
+    // The plugin's own prompt, a Stop's delivery, and a subagent's, observe nothing.
+    const continuation = reportsOf(session, "UserPromptSubmit").find(
+      (payload) => payload.continuation === true,
+    )
+    expect(decoded("UserPromptSubmit", continuation!)).toEqual([])
+    expect(decoded("UserPromptSubmit", { ...prompts[0]!, session_id: "ses_child", root })).toEqual(
+      [],
+    )
+  })
+
+  it("names the release it runs with a prompt, as its SessionStart does", () => {
+    const [first] = reportsOf(session, "UserPromptSubmit")
+    expect(decoded("UserPromptSubmit", { ...first!, version: "1.19.6" })).toContainEqual(
+      expect.objectContaining({ type: "telemetry-observed", version: "1.19.6" }),
+    )
+    expect(decoded("UserPromptSubmit", first!)).not.toContainEqual(
+      expect.objectContaining({ version: expect.anything() }),
+    )
+  })
+
   it("starts a turn with each prompt the person gave, without the deliveries the plugin added", () => {
     const starts = factsOf(session).filter((fact) => fact.type === "turn-started")
     expect(starts.map((fact) => fact.type === "turn-started" && fact.prompt)).toEqual([
