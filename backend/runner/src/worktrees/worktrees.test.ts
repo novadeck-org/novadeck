@@ -542,10 +542,10 @@ describe("opening a worktree", () => {
     await worktrees.tidy(true)
     expect(worktrees.fetchedAt(common)).toBeTypeOf("number")
     expect(git(origin.repo, "rev-parse", "origin/main")).toBe(landed)
-    // Off, a fetch is never followed: the checkout and its main stay, now and after a pause.
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    // Off, a fetch is never followed: the checkout and its main stay. Whether it is followed is
+    // settled as the fetch ends, so a stray move would already be on its way; the landings
+    // checked at the end catch one however late it lands.
     expect(git(origin.repo, "rev-parse", "HEAD")).toBe(before)
-    expect(moves.tos).toEqual([])
     // A new worktree still starts from the fetched origin/main.
     const next = await worktrees.open({
       title: "More work",
@@ -563,6 +563,9 @@ describe("opening a worktree", () => {
     await worktrees.fetchMerged(common)
     expect(await moved).toBe(later)
     expect(git(origin.repo, "rev-parse", "HEAD")).toBe(later)
+    // The one move is this one: moves of a repository run one after another, so a stray one
+    // started while the switch was off would have landed before it.
+    expect(moves.tos).toEqual([later])
   })
 
   it("moves the local main of a repository whose checkout is on another branch, with no worktrees", async ({

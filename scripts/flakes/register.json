@@ -1054,8 +1054,11 @@
       "test": "src/worktrees/worktrees.test.ts > opening a worktree > moves the local main of a repository whose checkout is on another branch, with no worktrees",
       "signature": "AssertionError: expected '[0-9a-f]+…' to be '[0-9a-f]+…'",
       "status": "fixed",
-      "cause": "Not seen on CI yet: the same 1 s wait as runner-worktrees-keep-main-move-waited-1s, for the move of local main a fetch starts, fixed the same way. It failed with the 120 ms-per-command git too.",
-      "seen": ["a git slowed to 120 ms per command, locally"]
+      "cause": "The same 1 s wait as runner-worktrees-keep-main-move-waited-1s, for the move of local main a fetch starts, fixed the same way. It failed with the 120 ms-per-command git too.",
+      "seen": [
+        "feat/nova-flag-and-tickets run 46080934108 (Windows 3/3)",
+        "a git slowed to 120 ms per command, locally"
+      ]
     }
   ]
 }
