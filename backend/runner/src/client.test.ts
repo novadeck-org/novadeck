@@ -495,7 +495,7 @@ const rows = (path: string) => {
       terminals: all("SELECT id AS value FROM terminals"),
       handles: all("SELECT DISTINCT project_id AS value FROM project_handles"),
       messages: all("SELECT project_id AS value FROM messages"),
-      threads: all("SELECT project_id AS value FROM message_threads"),
+      threads: all("SELECT first_project AS value FROM message_threads"),
     }
   } finally {
     database.close()
