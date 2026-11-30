@@ -677,7 +677,7 @@ describe("The Inbox's history", () => {
   const dismissButton = (subject: string) =>
     page.getByRole("button", { name: new RegExp(`^Dismiss: .*${subject}`) })
 
-  it("offers no Mark all read and no Clear settled", async () => {
+  it("offers no Clear settled", async () => {
     await openInbox()
     await lookAway()
     // The list is still filling in, and a row that lands above this one moves its buttons
@@ -686,9 +686,6 @@ describe("The Inbox's history", () => {
     await rows().filter({ hasText: "webhooks" }).hover()
     await dismissButton("webhooks").click()
 
-    await expect
-      .element(page.getByRole("button", { name: "Mark all read" }))
-      .not.toBeInTheDocument()
     await expect
       .element(page.getByRole("button", { name: "Clear settled" }))
       .not.toBeInTheDocument()

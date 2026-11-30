@@ -424,8 +424,8 @@
 
 /* Mark all read with nothing unread: it keeps its place, faint, and the pointer lights nothing. */
 .icon-button.dim[data-inbox-read-all][aria-disabled="true"] {
-  --_bg: transparent;
-  --_fg: var(--color-muted);
+  --_bg: var(--icon-button-bg, transparent);
+  --_fg: var(--icon-button-fg, var(--color-muted));
 }
 .icon-button.dim[data-inbox-read-all][aria-disabled="true"] > svg {
   opacity: var(--inbox-read-all-idle-opacity, 0.3);

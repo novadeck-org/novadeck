@@ -424,10 +424,21 @@ describe("The Inbox's list", () => {
     it("keeps Mark all read in its place, and lets it act only while an update is unread", async () => {
       const button = (inbox: ReturnType<typeof mount>): HTMLElement | null =>
         inbox.view.container.querySelector("[data-inbox-read-all]")
-      const asking = mount([permission("a", 1), agentAsk("b", 2)])
+      // A backend that reads many at once, which an empty read would still call.
+      const asking = mount(
+        [permission("a", 1), agentAsk("b", 2)],
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+        true,
+      )
       expect(button(asking)?.getAttribute("aria-label")).toBe("Nothing unread")
       expect(button(asking)?.getAttribute("aria-disabled")).toBe("true")
       act(() => button(asking)!.click())
+      expect(asking.batches).toEqual([])
       expect(asking.answered).toEqual([])
       await nextFrame()
       asking.view.unmount()
