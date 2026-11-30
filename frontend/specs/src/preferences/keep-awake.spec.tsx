@@ -101,6 +101,9 @@ describe("the footer's coffee cup", () => {
       await turnOn()
       await cup().click()
       await row("For 3 hours").click()
+      // Taken before the reload, as its siblings check: a slow page can close the menu after
+      // the click, and a reload meanwhile would come back to no choice.
+      await expect.element(cup()).toHaveAttribute("data-chosen")
       await cleanup()
       await openWorkspace("/?awake=desktop")
       await cup().click()
