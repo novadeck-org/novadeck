@@ -63,11 +63,12 @@ describe("Terminals on other machines", () => {
       await openWorkspace()
       listMachines([vps])
       await openOn(/^vps/)
-      await expect.poll(() => badges("vps").length).toBe(1)
-      await userEvent.keyboard("{Control>}{Shift>}T{/Shift}{/Control}")
+      await expect.poll(selectedMachine).toBe("vps")
+      // The button, not the shortcut, whose keys differ on a Mac: both open the same default.
+      await newTerminalButton().click()
       await expect.poll(() => badges("vps").length).toBe(2)
       // Picking this computer opens one here, unmarked, whatever is selected.
-      expect(selectedMachine()).toBe("vps")
+      await expect.poll(selectedMachine).toBe("vps")
       const tabs = tabCount()
       await openOn(/^laptop/)
       await expect.poll(tabCount).toBe(tabs + 1)
