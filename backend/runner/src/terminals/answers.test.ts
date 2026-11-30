@@ -371,6 +371,7 @@ const terminal = (
   })
   const answers = new Answers(host, queue, {
     stillMs: 5,
+    revealStillMs: 5,
     readMs: 100,
     pollMs: 5,
     answeredMs: 100,
@@ -1527,6 +1528,18 @@ describe("answering over Codex's /diff pager, which hides the dialog under it", 
     await answers.answer("t", "r1", { dialog: id, type: "choice", option: yes!.id })
     expect(tui.written).toEqual(["q", "y"])
     expect(calls).toContain("done")
+  })
+
+  it("never presses q to set a question aside, as a Stop or a Send would: Escape there answers it", async () => {
+    const { answers, queue, tui } = terminal({
+      real: { adapter: harnesses.codex.dialogs!, rows: states.permissionHeld!.rows },
+      escape: "skips",
+      asking: () => [{ ref: "r1", kind: "question" }],
+    })
+    await fails(queue.run("t", (entry) => answers.setAside(entry, "t", ["r1"], "hi"))).catch(
+      () => undefined,
+    )
+    expect(tui.written).toEqual([])
   })
 
   it("presses q once, dropping the person's keys, where the pager hides no dialog of its", async () => {

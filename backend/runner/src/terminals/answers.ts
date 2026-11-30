@@ -116,6 +116,11 @@ export type AnswersOptions = {
   /** How far apart the two reads that say the screen settled are, in milliseconds. */
   readonly stillMs?: number
   /**
+   * How long a screen that holds a dialog out of view stays the same before the answer presses
+   * the keys that bring it into view, in milliseconds: as long as the tracker waits for its own.
+   */
+  readonly revealStillMs?: number
+  /**
    * How long the agent is given to take the words that follow an answer as a prompt, from
    * when its screen settled, in milliseconds.
    */
@@ -201,6 +206,7 @@ export class Answers {
   private readonly holdMs: number
   private readonly readMs: number
   private readonly stillMs: number
+  private readonly revealStillMs: number
   private readonly followMs: number
   private readonly calmMs: number
 
@@ -217,6 +223,7 @@ export class Answers {
     this.holdMs = options.holdMs ?? 600_000
     this.readMs = options.readMs ?? 3_000
     this.stillMs = options.stillMs ?? 100
+    this.revealStillMs = options.revealStillMs ?? 500
     this.followMs = options.followMs ?? 10_000
     this.calmMs = options.calmMs ?? 6_000
   }
@@ -676,15 +683,24 @@ export class Answers {
     return first.rows.join("\n") === second.rows.join("\n") ? second : undefined
   }
 
+  /** Whether the screen still shows `rows` after `ms`. */
+  private async stays(terminalId: string, rows: readonly string[], ms: number): Promise<boolean> {
+    await sleep(ms)
+    const later = await this.host.screen(terminalId)
+    if (!later) throw new DomainError("TERMINAL_NOT_FOUND")
+    return later.rows.join("\n") === rows.join("\n")
+  }
+
   /**
    * The dialog on a settled screen, read again for up to `readMs` before it is refused: a
    * redraw may be half done. It must read for this request alone. A dialog that showed and
    * never read turns raw where it `locks`. Nothing is pressed, but where `revealing` is given
    * and a view of the harness's own holds a dialog out of sight, reading as none: its
-   * `reveal` keys, which answer nothing, once (`revealing` told first), and the read waits
-   * `readMs` again. The request's dialog read before that view came over it (Codex's `/diff`
-   * pager, drawn again over an approval already read), and the person answering it needs it
-   * in view, whether or not a window shows the terminal.
+   * `reveal` keys, which answer nothing, once (`revealing` told first) and only on a screen
+   * still for `revealStillMs`, as the tracker presses its own; then the read waits `readMs`
+   * again. That view came over the request's dialog after it was read (Codex's `/diff` pager,
+   * drawn again over an approval already read), and the tracker hasn't shown it raw yet, which
+   * it does once that view has been still a moment: an answer then is refused before this.
    */
   private async readDialog(
     terminalId: string,
@@ -743,7 +759,10 @@ export class Answers {
           read === undefined && revealing && !revealed
             ? adapter.reveal?.(rows, settled.cursor)
             : undefined
-        if (keys !== undefined) {
+        // Only on a screen that stays: one a key already changed, not yet redrawn, would take a
+        // second Escape (pi's, opencode's) on the dialog it brought back, which answers it.
+        // eslint-disable-next-line no-await-in-loop -- As above.
+        if (keys !== undefined && (await this.stays(terminalId, rows, this.revealStillMs))) {
           revealing!()
           revealed = true
           if (!this.host.press(terminalId, keys)) throw new DomainError("TERMINAL_NOT_FOUND")

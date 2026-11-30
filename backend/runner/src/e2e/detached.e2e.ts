@@ -479,7 +479,12 @@ import { spawn } from "node:child_process"
 import { appendFileSync, existsSync, readFileSync } from "node:fs"
 const [word, ...names] = process.argv.slice(2)
 const node = process.execPath
-const note = (what) => appendFileSync("launch.times", what + " " + new Date().toISOString() + "\\n")
+// A note PowerShell's own append holds the file against is lost, never the launch.
+const note = (what) => {
+  try {
+    appendFileSync("launch.times", what + " " + new Date().toISOString() + "\\n")
+  } catch {}
+}
 const psNote = (what) =>
   "[IO.File]::AppendAllText('launch.times', " + what + " + ' ' + [DateTime]::UtcNow.ToString('o') + [Environment]::NewLine)"
 const apart = (name) =>

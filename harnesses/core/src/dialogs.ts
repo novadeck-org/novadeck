@@ -139,7 +139,8 @@ export type DialogAdapter = {
    * view. A screen that may hold one is judged strictly, for the keys are typed into the
    * person's composer anywhere else. The runner presses them by itself only for a terminal no
    * client has in sight, so a person reading it is never moved, and for an answer given from
-   * outside the terminal, which needs its dialog in view. Absent for Antigravity, which draws
+   * outside the terminal to a dialog such a view came over after it read, before the tracker
+   * showed it raw. Absent for Antigravity, which draws
    * its dialogs over its own views (`/help`, `/skills`). `cursor` is where the terminal's
    * cursor is, which tells which pane has the focus where a TUI shows two (Codex's `/side`
    * sidebar, whose focus holds the root's dialog out of view).
