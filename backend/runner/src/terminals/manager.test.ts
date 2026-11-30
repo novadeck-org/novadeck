@@ -2159,6 +2159,9 @@ describe("a turn the person's Escape ended", () => {
         expect(inside.bindings.unstoppedReply(record, agent) !== undefined, agent).toBe(
           agent === "pi" || process.platform === "win32",
         )
+        // Its verdict is not what this asks: it ends here, not after the test.
+        clearTimeout(record.verdict as ReturnType<typeof setTimeout>)
+        record.verdict = undefined
       }
     } finally {
       rmSync(directory, { recursive: true, force: true })
