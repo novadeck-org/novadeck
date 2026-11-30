@@ -2002,8 +2002,9 @@ describe("a turn the person's Escape ended", () => {
     }
   })
 
-  // Each case can wait out the whole window, and a timeout would leave the platform stubbed.
-  it("reads completed with no Stop, on Windows, where Antigravity's transcript holds the reply and its screen shows no interruption", async ({
+  // Each case can wait out the whole window: a reply that won fired no Stop on Windows
+  // (1.2.14) and on macOS (1.5.20), so the read runs on every platform.
+  it("reads completed with no Stop where Antigravity's transcript holds the reply and its screen shows no interruption", async ({
     terminals,
   }) => {
     const manager = terminals.manager(ptyOptions)
@@ -2013,6 +2014,7 @@ describe("a turn the person's Escape ended", () => {
     )
     const inside = manager as unknown as Inside & {
       typing: { screenOf: (id: string) => Promise<unknown> }
+      bindings: { unstoppedReply: (record: unknown, agent: string) => Promise<unknown> | undefined }
     }
     const record = inside.records.get(terminal.id)! as {
       transcript: string | null
@@ -2113,9 +2115,6 @@ describe("a turn the person's Escape ended", () => {
       // 2026-10-11, 1.2.14, the call streamed 1.5 s after the words, every run).
       ["the words before a call the Escape cut off", cutOff, cutOffScreen, "interrupted"],
     ] as const
-    // The wait for the screen runs on Windows only.
-    const platform = Object.getOwnPropertyDescriptor(process, "platform")!
-    Object.defineProperty(process, "platform", { value: "win32" })
     try {
       for (const [what, lines, screen, outcome] of cases) {
         record.transcript = join(directory, `${randomUUID()}.jsonl`)
@@ -2142,8 +2141,29 @@ describe("a turn the person's Escape ended", () => {
         )
         expect(record.bound?.activity.lastTurn?.outcome, what).toBe(outcome)
       }
+      // A harness that draws no word of the interruption has only its transcript, which
+      // can't tell a reply that won from words the Escape cut off: off Windows, no read.
+      // One that draws its word (pi's "Operation aborted") reads as Antigravity does.
+      for (const agent of ["opencode", "pi"] as const) {
+        const other = { agent, sessionId: "s", instance: null } as const
+        record.bound = { binding: other, activity: fresh(0, false, false), telemetry: null }
+        inside.bindings.applyFact(record, {
+          ...other,
+          type: "turn-started",
+          cause: "prompt",
+          startedAt: 10,
+        })
+        inside.messaging.escaped = () => ({ ...other, type: "turn-escaped", startedAt: 20 })
+        inside.bindings.escaped(record)
+        expect(record.bound?.activity.lastTurn?.escaped, agent).toBeDefined()
+        expect(inside.bindings.unstoppedReply(record, agent) !== undefined, agent).toBe(
+          agent === "pi" || process.platform === "win32",
+        )
+        // Its verdict is not what this asks: it ends here, not after the test.
+        clearTimeout(record.verdict as ReturnType<typeof setTimeout>)
+        record.verdict = undefined
+      }
     } finally {
-      Object.defineProperty(process, "platform", platform)
       rmSync(directory, { recursive: true, force: true })
     }
   }, 60_000)
@@ -2232,7 +2252,7 @@ describe("a turn the person's Escape ended", () => {
           })
         // eslint-disable-next-line no-await-in-loop -- As above.
         await vi.advanceTimersByTimeAsync(escapeVerdictMs)
-        // On Windows the verdict reads the reply and then the screen for up to
+        // Antigravity's verdict reads the reply and then the screen for up to
         // `escapeScreenMs` of real time, so it lands after the window: the chat is read
         // once it has.
         // eslint-disable-next-line no-await-in-loop -- As above.
@@ -2312,7 +2332,7 @@ describe("a turn the person's Escape ended", () => {
       } finally {
         vi.useRealTimers()
       }
-      // On Windows the verdict reads the screen for up to `escapeScreenMs` first.
+      // Antigravity's verdict reads the screen for up to `escapeScreenMs` first.
       await vi.waitFor(() => expect(record.interruptions).toHaveLength(1), {
         timeout: escapeScreenMs + 2000,
       })
