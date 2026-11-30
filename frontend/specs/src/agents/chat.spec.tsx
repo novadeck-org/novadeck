@@ -467,23 +467,30 @@ describe("Dropping files on the chat", () => {
     await expect.element(attachments(chat)).not.toBeInTheDocument()
   })
 
-  it("takes a drop from the moment it shows, before it has painted", async () => {
+  it("takes a drop in the very task it shows in", async () => {
     await openChatDemo()
-    // Files dropped in the task the press shows the chat in, as the person may drop them the
-    // moment it shows: a zone set by an effect after paint wasn't there yet (2026-11-30).
+    // Files dropped as the chat the press shows is committed, before anything else runs: a zone
+    // set by an effect after paint wasn't there yet where that commit's effects waited for a later
+    // task (2026-11-30, the macOS retries of the spec below). Where React runs them at once, as it
+    // may, this passes either way.
     let pressed = false
     terminalTab("Build")
       .element()
       .addEventListener("pointerdown", () => (pressed = true), { capture: true })
-    const shown = new Promise<void>((resolve) => {
+    const shown = new Promise<void>((resolve, reject) => {
       const watch = new MutationObserver(() => {
-        const log = conversation(chatOf("Build")).query()
-        if (!pressed || !log?.checkVisibility()) return
-        watch.disconnect()
-        dropOn(conversation(chatOf("Build")), [
-          new File(["notes"], "notes.txt", { type: "text/plain" }),
-        ])
-        resolve()
+        try {
+          const log = conversation(chatOf("Build")).query()
+          if (!pressed || !log?.checkVisibility()) return
+          watch.disconnect()
+          dropOn(conversation(chatOf("Build")), [
+            new File(["notes"], "notes.txt", { type: "text/plain" }),
+          ])
+          resolve()
+        } catch (failure) {
+          watch.disconnect()
+          reject(failure)
+        }
       })
       watch.observe(document.body, { childList: true, subtree: true, attributes: true })
     })
