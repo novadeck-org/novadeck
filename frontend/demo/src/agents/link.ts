@@ -51,6 +51,9 @@ export type DemoAgentVerbs = {
       // Writes words `says` ms in, as an agent writing out the question it asked does: its status
       // then carries `wordsAt`, which ends the hold on an ask of the terminal being viewed.
       readonly says?: number
+      // What it writes then, mid-turn, where given: its chat and its screen show the words as
+      // its text, and it goes on working.
+      readonly words?: string
     },
   ) => void
   // Stops the agent's turn on `count` requests of `kind`, each answerable from the chat

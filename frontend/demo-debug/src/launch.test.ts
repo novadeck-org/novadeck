@@ -33,6 +33,7 @@ const cues = (): { [Name in keyof LaunchCues]: ReturnType<typeof fire> } => ({
   writeFiles: fire(),
   askReview: fire(),
   showPlan: fire(),
+  table: fire(),
   finishAll: fire(),
 })
 
@@ -70,6 +71,7 @@ describe("the debug panel's Launch group", () => {
       ["8b ·", "showPlan"],
       ["8c ·", "command"],
       ["8d ·", "agyPlan"],
+      ["8e ·", "table"],
       ["9a ·", "checksPass"],
       ["9b ·", "writeFiles"],
     ] as const
