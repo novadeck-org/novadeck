@@ -104,8 +104,17 @@ const terminal = (
      * facts, with the keys "R" to bring it into view (which do, unless `stuck`).
      */
     held?: boolean | "stuck"
-    /** A real adapter reads the screen, and the screen is these rows: no fake TUI. */
-    real?: { adapter: DialogAdapter; rows: readonly string[] }
+    /**
+     * A real adapter reads the screen, and the screen is these rows: no fake TUI. `press` gives
+     * the rows a key leaves, or undefined where it changes nothing.
+     */
+    real?: {
+      adapter: DialogAdapter
+      rows: readonly string[]
+      press?: (keys: string) => readonly string[] | undefined
+    }
+    /** The request's facts, where a real adapter reads its dialog; `ls`'s by default. */
+    facts?: RequestFacts
     /** Runs after each write, as the TUI redraws. */
     after?: (tui: FakeTui) => void
     /**
@@ -126,6 +135,8 @@ const terminal = (
   } = {},
 ) => {
   const tui = new FakeTui()
+  let realRows = options.real?.rows ?? []
+  const asks = options.facts ?? facts
   const calls: string[] = []
   const locks: string[] = []
   let closed = false
@@ -292,13 +303,13 @@ const terminal = (
       ref === "r2"
         ? options.twinWaits?.() === false
           ? undefined
-          : { facts, actor: null, adapter: adapter(), others: [] }
+          : { facts: asks, actor: null, adapter: adapter(), others: [] }
         : ref === "r1" && (options.waiting?.() ?? true)
           ? {
               facts:
                 options.turnEndsAfter !== undefined && ++asked > options.turnEndsAfter
-                  ? { ...facts, turnEnded: true as const }
-                  : facts,
+                  ? { ...asks, turnEnded: true as const }
+                  : asks,
               actor: null,
               adapter: options.adapter === false ? undefined : adapter(),
               others: (
@@ -307,10 +318,10 @@ const terminal = (
             }
           : undefined,
     ringing: () => undefined,
-    screen: () =>
-      Promise.resolve(options.real ? screen({ rows: [...options.real.rows] }) : tui.screen()),
+    screen: () => Promise.resolve(options.real ? screen({ rows: [...realRows] }) : tui.screen()),
     press: (_terminal, data) => {
       tui.write(data)
+      realRows = options.real?.press?.(data) ?? realRows
       if (data === "R" && options.held === true) tui.state = "ask"
       options.after?.(tui)
       return true
@@ -374,7 +385,7 @@ const terminal = (
     queue,
     calls,
     locks,
-    read: () => adapter().read(tui.rows(), facts),
+    read: () => adapter().read(options.real ? realRows : tui.rows(), asks),
     host,
     busy: () => busy,
     holds: () => holds,
@@ -1472,6 +1483,7 @@ describe("answering over Codex's /diff pager, which hides the dialog under it", 
       asking: () => [{ ref: "r1", kind: "question" }],
       // The tracker shows it raw, as nothing reads there.
       shown: false,
+      raw: true,
     })
 
   it("refuses an answer, pressing nothing and locking nothing: the dialog reads raw", async () => {
@@ -1482,6 +1494,48 @@ describe("answering over Codex's /diff pager, which hides the dialog under it", 
     ).toBe("CONFLICT")
     expect(tui.written).toEqual([])
     expect(locks).toEqual([])
+  })
+
+  // The approval read in view, and the pager came over it before the answer (macOS CI run
+  // 46091895829): its `q` brings the dialog back, and the answer goes by the read in view.
+  const approval: RequestFacts = {
+    kind: "permission",
+    tool: "Bash",
+    input: { command: "echo approved > probe-out.txt", description: "Echo outside the sandbox" },
+    cwd: null,
+  }
+  const over = (shows: "permissionAfterQ" | "plainHeld") =>
+    terminal({
+      facts: approval,
+      real: {
+        adapter: harnesses.codex.dialogs!,
+        rows: states.permissionHeld!.rows,
+        press: (keys) =>
+          keys === "q" ? states[shows]!.rows : keys === "y" ? states.plainAfterQ!.rows : undefined,
+      },
+    })
+  const inView = () => {
+    const read = harnesses.codex.dialogs!.read(states.permissionAfterQ!.rows, approval)
+    return { read, id: identifiedRead(read!)!.id }
+  }
+
+  it("closes the pager with q over a dialog read before it, then answers the dialog in view", async () => {
+    const { answers, tui, calls } = over("permissionAfterQ")
+    const { read, id } = inView()
+    const yes = read!.dialog.type === "choices" ? read!.dialog.options[0]! : undefined
+    expect(yes?.label).toMatch(/^Yes, proceed/)
+    await answers.answer("t", "r1", { dialog: id, type: "choice", option: yes!.id })
+    expect(tui.written).toEqual(["q", "y"])
+    expect(calls).toContain("done")
+  })
+
+  it("presses q once, dropping the person's keys, where the pager hides no dialog of its", async () => {
+    const { answers, tui, calls } = over("plainHeld")
+    expect(
+      await fails(answers.answer("t", "r1", { dialog: inView().id, type: "choice", option: "1" })),
+    ).toBe("CONFLICT")
+    expect(tui.written).toEqual(["q"])
+    expect(calls).toContain("discard")
   })
 
   it("refuses to set a question aside, as a Stop or a Send would, pressing no Escape", async () => {

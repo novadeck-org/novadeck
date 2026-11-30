@@ -396,7 +396,15 @@ export class Answers {
       })
       if (!hold.holding()) throw new DomainError("TERMINAL_NOT_FOUND")
       // A dialog set aside that doesn't read is left as it is, for the person to answer.
-      const found = await this.readDialog(terminalId, ref, adapter, self, answer.type !== "aside")
+      const found = await this.readDialog(
+        terminalId,
+        ref,
+        adapter,
+        self,
+        answer.type !== "aside",
+        false,
+        answer.type === "aside" ? undefined : () => (revealing = true),
+      )
       rows = found.rows
       let { read } = found
       if (answer.type === "aside") {
@@ -476,7 +484,7 @@ export class Answers {
         // The hold must outlast every wait of the answer.
         const needs = steps.reduce(
           (total, step) => total + ("until" in step ? step.timeoutMs : this.typedMs),
-          this.readMs * (held ? 2 : 1) + this.answeredMs + this.settleMs + 5_000,
+          this.readMs * (held || revealing ? 2 : 1) + this.answeredMs + this.settleMs + 5_000,
         )
         if (needs > this.holdMs)
           throw new DomainError(
@@ -671,7 +679,12 @@ export class Answers {
   /**
    * The dialog on a settled screen, read again for up to `readMs` before it is refused: a
    * redraw may be half done. It must read for this request alone. A dialog that showed and
-   * never read turns raw where it `locks`; nothing is pressed either way.
+   * never read turns raw where it `locks`. Nothing is pressed, but where `revealing` is given
+   * and a view of the harness's own holds a dialog out of sight, reading as none: its
+   * `reveal` keys, which answer nothing, once (`revealing` told first), and the read waits
+   * `readMs` again. The request's dialog read before that view came over it (Codex's `/diff`
+   * pager, drawn again over an approval already read), and the person answering it needs it
+   * in view, whether or not a window shows the terminal.
    */
   private async readDialog(
     terminalId: string,
@@ -681,9 +694,11 @@ export class Answers {
     locks: boolean,
     /** Only a dialog on screen counts, not one held out of view and read from the facts. */
     onScreen = false,
+    revealing?: () => void,
   ): Promise<{ rows: readonly string[]; read: DialogRead }> {
-    const until = Date.now() + this.readMs
+    let until = Date.now() + this.readMs
     let rows: readonly string[] = []
+    let revealed = false
     for (;;) {
       // eslint-disable-next-line no-await-in-loop -- The screen is looked at in turn.
       const settled = await this.still(terminalId)
@@ -723,6 +738,16 @@ export class Answers {
               "The dialog on screen reads for more than one request.",
             )
           return { rows, read }
+        }
+        const keys =
+          read === undefined && revealing && !revealed
+            ? adapter.reveal?.(rows, settled.cursor)
+            : undefined
+        if (keys !== undefined) {
+          revealing!()
+          revealed = true
+          if (!this.host.press(terminalId, keys)) throw new DomainError("TERMINAL_NOT_FOUND")
+          until = Date.now() + this.readMs
         }
       }
       if (Date.now() >= until) break
