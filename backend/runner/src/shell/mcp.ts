@@ -660,10 +660,10 @@ const teamMeans: { readonly [mode in AgentMode]: string } = {
 }
 
 // Who picks the agents for an agent's own task, as the user set it (`AgentMode`). In Herd and
-// Solo they are its own pick, as its harness has it pick them. In a swarm, a part that can go
-// on beside it goes to a Novadeck agent: left to its own pick, a bare Claude Code given "you can
-// spawn other agents" took subagents only, and opened Novadeck agents only once told to. Which
-// part goes there is told by what it needs (a worktree, something shared, a life past the
+// Solo they are its own pick, as its harness has it pick them. In a swarm, a part that needs a
+// terminal of its own goes to a Novadeck agent: left to its own pick, a bare Claude Code given
+// "you can spawn other agents" took subagents only, and opened Novadeck agents only once told
+// to. Which part goes there is told by what it needs (a worktree, something shared, a life past the
 // agent's, the user's eye), not by running beside the agent: subagents run beside it too, and
 // "a part that can go on beside you, such as work that outlasts your turn" kept agents in a swarm
 // from the subagents their skills call for. Subagents stay its pick as in Herd, skills' too.
@@ -678,8 +678,8 @@ const ownAgents: { readonly [mode in AgentMode]: string } = {
     "one; subagents you start within your own turn are never a team.",
   swarm:
     "In a swarm, a part of your task that needs its own worktree, holds something others use " +
-    "(a server, a port, a full build), goes on once you are done, or that the user may want " +
-    "to watch or talk to, goes to an agent in its own Novadeck terminal that you open with " +
+    "(a server, a port, a full build), keeps running after you are done, or that the user " +
+    "may want to watch or talk to, goes to an agent in its own Novadeck terminal that you open with " +
     "open_agent. Subagents that you, the user or a skill want used for the rest of your " +
     "task, such as to do it faster, stay yours to pick as you normally would; a team is " +
     "always a Novadeck one, and subagents you start within your own turn are never a team.",
@@ -1200,8 +1200,8 @@ const together: { readonly [mode in AgentMode]: string } = {
     "ask it." +
     meets.herd +
     " How you organise is yours to shape, and it changes as the work does. When a task has " +
-    "parts that can run side by side as work of their own, open agents for them, or hand them " +
-    "to agents already here. Leading is for when you direct an agent and want its reports back: an agent you " +
+    "parts that need a terminal of their own, open agents for them, or hand them to agents " +
+    "already here. Leading is for when you direct an agent and want its reports back: an agent you " +
     "open with a brief is yours to lead, and release lets it work on as a peer. A team suits " +
     "work that needs one: join one when your task sits inside its work, as its lead then " +
     "directs you and hears from you; leave it once your part is done and its lead has nothing " +

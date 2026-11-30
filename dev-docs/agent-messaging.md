@@ -200,11 +200,11 @@ Herd it words Novadeck's texts only; Swarm also changes what Novadeck asks the p
   the tools and what each is for, and nudges only where models are stubborn. A swarm may have
   no team, one or several, as the work needs; a team is one shape it takes, where an agent
   directs others and wants their reports back. Besides settling overlaps directly, agents open
-  agents for parts of a task that can run side by side, lead them or let them work on as peers,
+  agents for parts of a task that need a terminal of their own, lead them or let them work on as peers,
   and close the agents they opened once their work is done; an agent another agent opened
   closes its own terminal once nothing waits on it, team or none, while the terminals the person
   opened stay theirs to close. Such a part (one that needs its own worktree, holds something
-  others use, goes on once the agent is done, or that the person may want to watch or talk to)
+  others use, keeps running after the agent is done, or that the person may want to watch or talk to)
   goes to a Novadeck agent rather than a subagent; subagents the agent, the person or a skill
   want for the rest of its task stay its own pick, as in Herd. What sends a part to a Novadeck
   agent is what it needs, not that it runs beside the agent, as subagents do too (`ownAgents`
@@ -998,9 +998,10 @@ stayed subagents: "use the code-reviewer agent", "three Explore agents", "a coup
 sentence, opened Novadeck terminals for it in 6 and Antigravity's own team once).
 
 In Swarm that own-task sentence gives way to its swarm form (`ownAgents`, `agentsHere` keyed by
-mode): a part of the agent's task that can go on beside it goes to a Novadeck agent it leads,
-and a subagent stays its pick for its own work and context, and where the person or a skill asks
-for one. Left to the own-task sentence, a bare Claude Code (Sonnet, no user settings, skills or
+mode): a part of the agent's task that needs a terminal of its own (its own worktree, something
+others use, running on after the agent is done, or the person's eye) goes to a Novadeck agent it
+leads, and subagents the agent, the person or a skill want for the rest stay its pick, as in Herd.
+Left to the own-task sentence, a bare Claude Code (Sonnet, no user settings, skills or
 hooks; 2026-11-27) told "build a multiplayer browser game … you can spawn other agents if you
 need to" in Swarm took two subagents and opened no Novadeck agent in about 35 minutes, as an Opus
 session with the person's own skills had for a card game (three subagents); told "… in their own

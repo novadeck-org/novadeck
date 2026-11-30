@@ -2194,7 +2194,7 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
           "In a swarm, a part of your task that needs its own worktree, holds something others use",
         )
         expect(text).toContain(
-          "goes to an agent in its own Novadeck terminal that you open with open_agent.",
+          "keeps running after you are done, or that the user may want to watch or talk to, goes to an agent in its own Novadeck terminal that you open with open_agent.",
         )
         expect(text).toContain(
           "Subagents that you, the user or a skill want used for the rest of your task, such as to do it faster, stay yours to pick as you normally would",
@@ -2310,6 +2310,11 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
           "How you organise is yours to shape, and it changes as the work does.",
         )
         expect(text).not.toContain("Teams are how a swarm gets the user's work done")
+        // Parts go to agents by what they need, as subagents run side by side too.
+        expect(text).toContain(
+          "When a task has parts that need a terminal of their own, open agents for them, or hand them to agents already here.",
+        )
+        expect(text).not.toContain("parts that can run side by side")
         expect(text).toContain("Leading is for when you direct an agent and want its reports back")
         expect(text).toContain("release lets it work on as a peer")
         expect(text).toContain(
