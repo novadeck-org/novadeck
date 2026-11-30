@@ -809,14 +809,16 @@
         "^Core scenarios \\(macOS\\)$"
       ],
       "test": "src/e2e/",
-      "signature": "can't reach working: timed out after \\d+ ms\\. \\w+: ready → drafting\\. Its agent: no agent|its transcript to hold a assistant item\\. Its agent: no agent|its request to show a questions dialog\\. Its agent: no agent|to show (?:Standing by|Reported it done)\\.\\. Its agent: no agent",
+      "signature": "can't reach (?:working|settled): timed out after \\d+ ms\\. \\w+: (?:unbound → )?ready → drafting(?:; messages [\\w-]+(?:, [\\w-]+)* delivered)?\\. Its agent: no agent|its transcript to hold a assistant item\\. Its agent: no agent|its request to show a questions dialog\\. Its agent: no agent|to show (?:Standing by|Reported it done)\\.\\. Its agent: no agent",
       "status": "fixed",
-      "cause": "A product bug in Novadeck's opencode plugin: on a new session it read opencode's server (backfill) before reporting SessionStart, while the prompt's own hook went straight out, so on a loaded Windows runner the prompt's UserPromptSubmit reached the runner while the terminal had no bound agent (3 s late in run 45722060140, never in others). A fresh session now binds at once, and a prompt waits for its session's bind, whose backfill read is capped at 2 s.",
+      "cause": "A product bug in Novadeck's opencode plugin: on a new session it read opencode's server (backfill) before reporting SessionStart, while the prompt's own hook went straight out, so on a loaded Windows runner the prompt's UserPromptSubmit reached the runner while the terminal had no bound agent (3 s late in run 45722060140, never in others). A fresh session now binds at once, and a prompt waits for its session's bind, whose backfill read is capped at 2 s. It came back (2026-11-30, three Windows runs) from a second cause: the plugin's SessionStart, sent as opencode makes the session at its first prompt, never reached the runner; the prompt's own report, which the plugin runs after it, started about 2.2 s after the Enter, so the lost one most likely ran out the relay's 2 s limit for a report (Windows has no relay log to say). Only SessionStart bound an opencode session, so the terminal had no agent for the whole session. The prompt's UserPromptSubmit now observes its root session too, as Antigravity's reports do, so a lost SessionStart binds at the prompt.",
       "seen": [
         "main run 45693565400 (opencode Windows 1/2), chat",
         "feat/tour-nova run 45722060140 (OpenCode Windows 1/2), chat",
         "feat/agy-1.5.17 run 45600155064 (opencode Windows 3/3), answers",
-        "fix/agy-stop-before-close run 45704231487 (Mixed Windows), team.mixed"
+        "fix/agy-stop-before-close run 45704231487 (Mixed Windows), team.mixed",
+        "main's E2E dispatch 46412545523 (OpenCode Windows 1/3), chat; (Mixed Windows), team.mixed",
+        "fix/bump-harness-pins run 46381711740 (OpenCode Windows 1/3), tasks"
       ]
     },
     {
@@ -1023,6 +1025,15 @@
       "status": "known",
       "cause": "Unknown, not reproduced in 15 runs: for 29 s the Build Studio taskbar icon stayed under the sidebar's tab list, so the Canvas window sat behind the sidebar after layout settled, as in ui-companions-canvas-taskbar-click.",
       "seen": ["main's nightly run 45732931191 (macOS 3/3), retried and passed"]
+    },
+    {
+      "id": "e2e-opencode-macos-slice-mark-stuck",
+      "jobs": ["^OpenCode \\(macOS(?:, [1-3][\\/-]3)?\\)$"],
+      "test": "src/e2e/slices.e2e.ts > live slice of opencode > shows a menu and a command's view, and clears with them",
+      "signature": "The slice never showed the mark move",
+      "status": "known",
+      "cause": "Unknown, macOS only, seen once: the / menu showed in the slice, the Down arrow reached opencode 208 ms later (the trace logs both keys), and for 15 s no slice change came, the menu still on screen. Not reproduced on Linux in 6 runs on two loaded cores; there opencode takes a Down even sent with the / (5 of 5), the terminal fires drawn only once output is on the screen, and the slices read after it, so neither a dropped key nor a missed redraw is shown.",
+      "seen": ["main's E2E dispatch 46412545523 (OpenCode (macOS, 3/3)), passed on retry"]
     }
   ]
 }

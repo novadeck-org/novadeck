@@ -36,6 +36,30 @@ describe("opencode's reports, as Novadeck's plugin made them (probed 2026-11-22,
     ])
   })
 
+  // A SessionStart the relay couldn't get to the runner is lost, and the prompt's own report,
+  // which the plugin runs right after it, tells the same root session.
+  it("observes the root session again with each prompt of the person's, before its turn", () => {
+    const [first] = reportsOf(session, "UserPromptSubmit")
+    const told = decoded("UserPromptSubmit", first!)
+    expect(told.slice(0, 2)).toEqual([
+      expect.objectContaining({
+        type: "session-observed",
+        sessionId: root,
+        evidence: "conversation-observed",
+        root: true,
+        cwd,
+        transcript: `/home/person/.config/novadeck/shell/plugins/opencode/sessions/${root}.jsonl`,
+      }),
+      expect.objectContaining({ type: "turn-started", cause: "prompt" }),
+    ])
+    // The plugin's own prompt, a Stop's delivery, and a subagent's, observe nothing.
+    const continuation = reportsOf(session, "UserPromptSubmit").find(
+      (payload) => payload.continuation === true,
+    )
+    expect(decoded("UserPromptSubmit", continuation!)).toEqual([])
+    expect(decoded("UserPromptSubmit", { ...first!, session_id: "ses_child", root })).toEqual([])
+  })
+
   it("starts a turn with each prompt the person gave, without the deliveries the plugin added", () => {
     const starts = factsOf(session).filter((fact) => fact.type === "turn-started")
     expect(starts.map((fact) => fact.type === "turn-started" && fact.prompt)).toEqual([

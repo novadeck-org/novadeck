@@ -31,13 +31,14 @@ import { folderOf, kindOf, writers } from "./tools.js"
  *
  * SessionStart binds the root session that runs in the terminal: at its first prompt as
  * opencode makes it (`startup`), at launch for a `--session` or `--continue` (`resume`), as
- * the person moves to another one (`switch`), and after a compaction (`compact`). A turn
- * starts with UserPromptSubmit, the person's prompt, and ends with Stop, which opencode's
- * `session.idle` fires however the turn ended: its `error` says an Escape (`Aborted`) or a
- * failure, and `rejected` a permission the person refused, which ends the turn with no error
- * of its own (probed 2026-11-22, 1.19.6). A Stop that delivers messages starts the next turn
- * itself, through opencode's API, as opencode takes no answer that keeps a turn going; that turn's
- * own prompt hook is the plugin's (`continuation`), not the person's, and `Lapsed` says the
+ * the person moves to another one (`switch`), and after a compaction (`compact`). Each prompt
+ * of the person's observes that session again, so one SessionStart lost on its way leaves no
+ * terminal without its agent. A turn starts with UserPromptSubmit, the person's prompt, and
+ * ends with Stop, which opencode's `session.idle` fires however the turn ended: its `error`
+ * says an Escape (`Aborted`) or a failure, and `rejected` a permission the person refused,
+ * which ends the turn with no error of its own (probed 2026-11-22, 1.19.6). A Stop that
+ * delivers messages starts the next turn itself, through opencode's API, as opencode takes no
+ * answer that keeps a turn going; that turn's own prompt hook is the plugin's (`continuation`), not the person's, and `Lapsed` says the
  * plugin couldn't start it. Its permission and question
  * dialogs come with ids of their own, and their replies name them: each request is resolved by
  * its reply, never guessed from a tool's result.
@@ -103,7 +104,22 @@ const decodeReport = ({ event, seq, instance, payload }: Report): readonly Harne
       if (actor !== null || payload.continuation === true) return []
       const prompt = typeof payload.prompt === "string" ? payload.prompt : ""
       const agent = text(payload.agent)
+      const cwd = absolute(payload.cwd)
+      const transcript = absolute(payload.transcript_path)
       return [
+        // The session the prompt went to runs here, as its SessionStart said just before. A
+        // report the relay can't get to the runner within its limit is lost, and SessionStart
+        // comes as opencode makes the session, at its busiest: on a loaded Windows runner it
+        // never arrived, and the terminal had no agent for the whole session (E2E, 2026-11-30).
+        // The plugin reports only a root session's prompt, so it binds as a switch would.
+        {
+          type: "session-observed",
+          ...base,
+          evidence: "conversation-observed",
+          root: true,
+          ...(cwd !== undefined && { cwd }),
+          ...(transcript !== undefined && { transcript }),
+        },
         promptStart(base, prompt, false),
         // Its plan agent plans: it may only read, and writes no file but its plans.
         ...(agent !== undefined
