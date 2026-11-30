@@ -2288,8 +2288,11 @@ describe("asks the person's own prompt withdraws", () => {
     // What they left open is asked again in the reply, with an ask as its copy, and the
     // Inbox goes unmentioned; their message isn't taken for an answer it may not be.
     expect(notice).toContain(
-      "as before: in your reply, with an ask as its copy, never mentioning the Inbox.",
+      "Where their message leaves open something those asks asked, and your turn ends waiting " +
+        "on it, ask it again as before: in your reply, with an ask as its copy, never " +
+        "mentioning the Inbox.",
     )
+    expect(withdrawnNotice(["Pick a colour"])).toContain("something that ask asked")
     expect(notice).not.toContain("Read their message as their reply")
   })
 })

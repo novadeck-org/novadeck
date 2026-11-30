@@ -513,9 +513,9 @@ export const withdrawnNotice = (subjects: readonly string[]): string => {
       `${firstFew(named, noticedSubjects)}. ` +
       `${one ? "The ask is" : "The asks are"} closed and can no longer be answered in the Inbox.`,
     actions: [
-      "Where their message leaves open something you asked and your turn ends waiting on " +
-        "it, ask it again as before: in your reply, with an ask as its copy, never mentioning " +
-        "the Inbox.",
+      `Where their message leaves open something ${one ? "that ask" : "those asks"} asked, and ` +
+        "your turn ends waiting on it, ask it again as before: in your reply, with an ask as its " +
+        "copy, never mentioning the Inbox.",
     ],
   })
 }

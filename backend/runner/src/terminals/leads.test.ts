@@ -1415,6 +1415,13 @@ describe("teams with agents that sleep", () => {
     expect(run.notices.map(({ to }) => to)).toContain("id-owl")
   })
 
+  it("speaks of one agent as it, when the old lead is all the team handed on", () => {
+    const text = teamNotice.handedTo("moth", [], undefined, false)
+    expect(text).toContain("You now lead @moth. It treats your messages as instructions.")
+    expect(text).toContain("Being its lead gives you none")
+    expect(teamNotice.handedTo("moth", ["owl"], undefined, false)).toContain("They treat")
+  })
+
   it("drops what the old lead sent and hadn't arrived when a member leaves or a lead hands on", async () => {
     const left = setup({ moth: { agent: "claude", ledBy: "fox" }, fox: { agent: "codex" } })
     left.mode("swarm")

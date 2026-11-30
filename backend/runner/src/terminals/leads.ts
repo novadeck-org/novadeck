@@ -216,7 +216,7 @@ const briefText = (
               `Your brief, message ${sent.id}, is held: ` +
               (sent.why ?? "it waits for the user to release its thread in Novadeck.")
             : `Your brief, message ${sent.id}, is held. The user paused messaging in ` +
-              "Novadeck. The brief goes once the user resumes it."
+              "Novadeck. The brief goes once the user resumes messaging."
           : `Your brief, message ${sent.id}, is sent. Replies to it arrive by themselves.`,
   ]
   for (const gone of sent.gone ?? [])

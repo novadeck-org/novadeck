@@ -98,8 +98,8 @@ describe("the notice that an agent's context fills", () => {
       "Novadeck · Context\nYour context is 72% full. You lead @glint and @umbra, own the " +
         "worktree on audio and have an open ask to the user. When the context fills, your " +
         "harness compacts it into a summary, and you carry on here. Or, if much of your task is " +
-        "left, an agent you open can carry it on with a fresh context. Brief that agent on where " +
-        "things stand, then hand it what you lead and own. Pick whichever serves the rest of the task.",
+        "left, an agent you open can carry it on with a fresh context, once briefed on where " +
+        "things stand, and handed what you lead and own. Pick whichever serves the rest of the task.",
     )
   })
 
@@ -130,14 +130,14 @@ describe("the context notice's words", () => {
   it("hands on only what the agent holds, in a swarm", () => {
     const none = { leads: [], worktrees: [], asks: 0 }
     expect(contextNotice(full, none, "swarm")).toContain(
-      "Brief that agent on where things stand. Pick whichever",
+      "once briefed on where things stand. Pick whichever",
     )
     const led = contextNotice(full, { ...none, leads: ["fox"] }, "swarm")
     expect(led).toContain("You lead @fox.")
-    expect(led).toContain("then hand it what you lead. Pick")
+    expect(led).toContain("and handed what you lead. Pick")
     const owned = contextNotice(full, { ...none, worktrees: ["a", "b"], asks: 3 }, "swarm")
     expect(owned).toContain("You own the worktrees on a and b and have 3 open asks to the user.")
-    expect(owned).toContain("then hand it what you own. Pick")
+    expect(owned).toContain("and handed what you own. Pick")
   })
 
   it("names the agents a terminal leads, running or asleep, and its worktrees", () => {

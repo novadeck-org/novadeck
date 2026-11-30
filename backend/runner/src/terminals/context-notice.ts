@@ -79,11 +79,11 @@ const carriedFacts = ({ leads, worktrees, asks }: Carried): string => {
 // agent compacts: nothing showed it another way on.
 const swarmWays = ({ leads, worktrees }: Carried): string => {
   const what = [...(leads.length > 0 ? ["lead"] : []), ...(worktrees.length > 0 ? ["own"] : [])]
-  const handed = what.length === 0 ? "" : `, then hand it what you ${what.join(" and ")}`
+  const handed = what.length === 0 ? "" : `, and handed what you ${what.join(" and ")}`
   return (
     " When the context fills, your harness compacts it into a summary, and you carry on here. " +
     "Or, if much of your task is left, an agent you open can carry it on with a fresh " +
-    `context. Brief that agent on where things stand${handed}. Pick whichever serves the rest of the task.`
+    `context, once briefed on where things stand${handed}. Pick whichever serves the rest of the task.`
   )
 }
 

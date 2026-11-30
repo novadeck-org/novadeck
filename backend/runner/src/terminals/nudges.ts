@@ -372,9 +372,9 @@ export const inboxNotice = noticeText("Inbox", {
   actions: [
     "Make every question your turn ends waiting on, such as which option to take, an ask " +
       "too, whether or not they're here, unless the question is already an open ask.",
-    'Three kinds of question need no ask: a closing offer like "anything else?", an action your ' +
-      "harness already prompts them for, and a question you ask with your harness's own " +
-      "question tool as you normally would. Novadeck shows that last one as it is.",
+    'Three things get no ask: a closing offer like "anything else?", an action your harness ' +
+      "already prompts them for, and a question you ask with your harness's own question tool " +
+      "as you normally would. Novadeck shows that last one as it is.",
     "Something only the user can do (a sign-in, access to a service or repo, a key put in " +
       "place) is an ask with the action shape. Never ask for a secret value.",
     "When the task you were given is finished, report it with done, your own short report. " +
@@ -491,7 +491,8 @@ export const worktreesDigests: { readonly [state in Worktrees]: string } = {
  * printed (`lasting`) is told once: when it begins, when a compaction took the notice
  * (`told` is then empty), or when the setting flipped on or the wording changed since,
  * across a runner restart too. One that doesn't hold it (Antigravity's) is told at each
- * turn. Off, only a session that was told the on or gitless notice hears so, once. A session whose agent
+ * turn. Off, only a session that was told the on or gitless notice, or any notice in an earlier
+ * wording, hears so, once. A session whose agent
  * process started before the folder did (`ready` false) hears the early notice in the
  * same way instead, and the on notice once its process restarts. One whose terminal's folder
  * is in no git repository (`inRepository` false) hears the gitless one in the on notice's
@@ -504,9 +505,12 @@ export const worktreesDue = (
   ready = true,
   inRepository: boolean | undefined = undefined,
 ): Worktrees | null => {
-  // Either notice offers the tools, so either is taken back.
+  // The on and gitless notices offer the tools, so either is taken back, and so is any earlier
+  // wording of a notice (a session told it before an update), which may have offered them too.
   if (!enabled)
-    return told === worktreesDigests.on || told === worktreesDigests.gitless ? "off" : null
+    return told === undefined || told === worktreesDigests.off || told === worktreesDigests.early
+      ? null
+      : "off"
   // Where the folder can't be told, a session told it was in none stays so, else the on notice.
   const gitless = inRepository === undefined ? told === worktreesDigests.gitless : !inRepository
   const state = !ready ? "early" : gitless ? "gitless" : "on"

@@ -137,9 +137,13 @@ export const teamNotice = {
         (under === undefined
           ? ""
           : ` You take ${mention(from)}'s place under ${mention(under)}, who leads you.`) +
-        " They treat your messages as instructions. They report back to you with send. You " +
-        "can close them at once, and you can release them. Being their lead gives you none of " +
-        "the user's approvals of actions.",
+        (members.length === 0
+          ? " It treats your messages as instructions. It reports back to you with send. You " +
+            "can close it at once, and you can release it. Being its lead gives you none of " +
+            "the user's approvals of actions."
+          : " They treat your messages as instructions. They report back to you with send. You " +
+            "can close them at once, and you can release them. Being their lead gives you none of " +
+            "the user's approvals of actions."),
     }),
   // To each agent the caller led, besides the new lead.
   newLead: (from: string, to: string, byUser: boolean): string =>

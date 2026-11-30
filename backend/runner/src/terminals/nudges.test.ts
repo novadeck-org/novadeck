@@ -303,7 +303,7 @@ describe("a nudge", () => {
     for (const words of [
       "The user's Inbox gets a copy of your questions and reports for when they're away from this terminal",
       "Make every question your turn ends waiting on, such as which option to take, an ask too, whether or not they're here, unless the question is already an open ask.",
-      'Three kinds of question need no ask: a closing offer like "anything else?"',
+      'Three things get no ask: a closing offer like "anything else?"',
       "an action your harness already prompts them for",
       "a question you ask with your harness's own question tool as you normally would",
       "Novadeck shows that last one as it is",
@@ -488,6 +488,8 @@ describe("the worktrees notice", () => {
     expect(worktreesDue(true, off, true)).toBe("on")
     expect(worktreesDue(true, "digest of another wording", true)).toBe("on")
     expect(worktreesDue(false, on, true)).toBe("off")
+    // Told in an earlier wording, before an update, and turned off before the next turn.
+    expect(worktreesDue(false, "digest of another wording", true)).toBe("off")
   })
 
   it("is the early notice for a session that started before the folder, then the on notice", () => {
