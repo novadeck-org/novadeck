@@ -105,6 +105,22 @@ describe("demo turns", () => {
       expect(agent(key("06"))).toEqual({ working: true })
     })
 
+    it("says its `words` mid-turn, in its chat, and works on", () => {
+      const { turns, held, agent, chat } = open()
+      const said = () =>
+        chat
+          .conversation(key("06"))
+          .getSnapshot()
+          .items.filter((item) => item.text === "Halfway there.")
+      turns.work(key("06"), held(key("06")), { says: 500, words: "Halfway there." })
+      vi.advanceTimersByTime(499)
+      expect(said()).toEqual([])
+      vi.advanceTimersByTime(1)
+      expect(said()).toMatchObject([{ role: "assistant", kind: "text" }])
+      expect(agent(key("06"))).toMatchObject({ working: true })
+      expect(agent(key("06"))?.lastTurn).toBeUndefined()
+    })
+
     it("makes a terminal that runs no agent Claude Code first, and keeps usage", () => {
       const { turns, held, agent } = open()
       expect(held(key("02"))?.process).toBe("vite")

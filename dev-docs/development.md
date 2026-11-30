@@ -251,7 +251,9 @@ stays waiting, and a second press ends whoever is still working), and for the we
 one agent asking another by message to review its change, which it answers, 8b an agent showing
 its plan in the pane, and 8c a Codex agent asking in Codex's words to run its tests, which once
 allowed runs them and reports done (8a and 8c share Search index, so each does nothing once the
-other has run), 9a a check passing and a teammate's pull request opening in the Worktrees panel
+other has run), 8e Cart drawer writing a Markdown table mid-turn and working on, which its window
+draws as Claude Code boxes it at its width (`screen/claude-markdown.ts`) and Agent Chat as a table,
+9a a check passing and a teammate's pull request opening in the Worktrees panel
 (its worktrees and their pull requests come with agent worktrees on, as the demo starts; the
 lead's three teammates' worktrees head to its branch, so they
 hang under it on the team wire, from 5a), and 9b the agents writing files in the Files panel (the

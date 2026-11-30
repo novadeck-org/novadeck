@@ -101,6 +101,9 @@ export const launch = {
   // Asks another agent, by message, to review its change; the reviewer answers.
   reviews: 1,
   reviewer: 2,
+  // Writes a table mid-turn, and works on: the one window in full view in the Grid's first
+  // frame, so the same agent as the one that asks a question (it still can, after).
+  table: 1,
 } as const
 
 const jobs: readonly Job[] = [
@@ -933,6 +936,22 @@ const reviewAsk =
 const reviewAnswer =
   "Reviewed. One thing to fix: the drawer doesn't trap focus, so Tab moves to the page behind it. The rest reads well, and the open and close are smooth."
 
+// What the table's agent writes mid-turn: its drawer's timings, as a Markdown table. At a Grid
+// window's 114 columns and 19 rows Claude Code boxes it with a rule under every row, so the box
+// fills the window and the words before it scroll away (Claude Code 2.1.332 was probed with this
+// very text), where Agent Chat sets it with its words, a line a row.
+export const tableReply = [
+  "The drawer opens from the header on every page. I timed it on a throttled phone (4x CPU, Fast 4G), median of 20 opens, the first and the repeats:",
+  "",
+  "| Route | Page | First | Repeat | JS | Note |",
+  "| --- | --- | --- | --- | --- | --- |",
+  "| / | Home | 182 ms | 41 ms | 6.2 kB | Prefetch on hover |",
+  "| /products/[slug] | Product | 204 ms | 44 ms | 6.2 kB | Add to cart opens |",
+  "| /categories/[slug] | Category | 176 ms | 39 ms | 6.2 kB | Same as home |",
+  "| /search | Search | 231 ms | 52 ms | 6.2 kB | Results re-render |",
+  "| /checkout | Checkout | n/a | n/a | 0 kB | Cart is the page |",
+].join("\n")
+
 // The plan the plan's agent writes, in the file Claude Code keeps its plans in.
 const planPath = "/home/dev/.claude/plans/order-emails.md"
 const planArtifact = (): SampleArtifact => ({
@@ -1024,6 +1043,8 @@ const finishesAfterMs = 200
 const commandRunsMs = 2000
 // How long the lead takes to read a teammate's report, when it rests, before it ends its turn.
 const ackMs = 1500
+// How long the table's agent takes to write its table once the cue fires.
+const tableMs = 300
 
 // The video's beats, one cue each, for the debug panel's "Launch" group to fire at the frame a
 // capture wants (see `launchGroups`). Each does nothing twice, nor before it can: a cue
@@ -1093,6 +1114,11 @@ export type LaunchCues = {
   // exchange reads in either one's Messages pane. Neither is woken once the ripple ran, nor one
   // that waits on the person.
   readonly askReview: () => void
+  // The cart drawer's agent writes its drawer's timings as a Markdown table, mid-turn, and works
+  // on (so it can still ask its question): its window draws the table as Claude Code does at its
+  // width, its Agent Chat as a table, about 0.3 s after the cue. Not while its question waits on
+  // the person, nor after everyone finished; once written, never again.
+  readonly table: () => void
   // The plan's agent shows its plan, the file it writes it in, in the pane beside its window,
   // after `goThere`, given, as the shows above.
   readonly showPlan: (goThere?: (key: TerminalKey) => void) => void
@@ -1267,6 +1293,7 @@ export const createLaunch = (turns: DemoTurns, now: number) => {
   let opened = false
   let teammateAsked = false
   let reviewAsked = false
+  let tabled = false
   let checksPassed = false
   let failed = false
   let finished = false
@@ -1513,6 +1540,23 @@ export const createLaunch = (turns: DemoTurns, now: number) => {
       if (isDemoFiles(files)) files.release()
     },
     showPlan: (goThere) => upsert(plan, launch.plan, goThere),
+    table: () => {
+      if (tabled || ended || !busy(terminal(launch.table))) return
+      tabled = true
+      // Written once its moment comes, if it's still at work: one a cue took meanwhile (its
+      // question, the review, the ripple) writes none, and the cue can be pressed again.
+      setTimeout(() => {
+        tabled =
+          !!sink &&
+          !ended &&
+          on(launch.table, (key, found) => {
+            // Its build's line stops where it was, as a command's output stays in the scrollback
+            // above what the agent writes next.
+            frozen.add(launch.table)
+            turns.work(key, found, { says: 0, words: tableReply })
+          })
+      }, tableMs)
+    },
     checksPass: () => {
       const works = worksOf()
       if (!works) return

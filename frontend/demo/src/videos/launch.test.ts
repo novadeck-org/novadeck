@@ -16,7 +16,7 @@ import { isDemoInbox } from "../inbox"
 import { isDemoMessages } from "../messages"
 import { demoTerminalId } from "../samples"
 import { createDemo } from "../variants"
-import { createLaunch, launch, launchCuesOf, launchTranscripts } from "./launch"
+import { createLaunch, launch, launchCuesOf, launchTranscripts, tableReply } from "./launch"
 import { launchFiles } from "./launch-files"
 
 const shop = { projectId: "northwind", workspaceSessionId: "initial" }
@@ -164,6 +164,33 @@ describe("the launch demo", () => {
     const stopped = screen(launch.shows)
     await vi.advanceTimersByTimeAsync(3100)
     expect(screen(launch.shows)).toBe(stopped)
+  })
+
+  it("stops the table's agent's count once it wrote its table, as a command's output stays above", async () => {
+    const launched = createLaunch(demoTurns(), 0)
+    const under = launched.under({ commit: () => {}, start: () => () => {} } as never)
+    const workspace = workspaceFromSeed(under.seed, { view: "grid", windowedView: "grid", now: 0 })
+    under.commit(workspace, [])
+    const stop = under.start!({ dispatch: () => {}, open: () => {} })
+    const terminal = under.seed.projects[0]!.sessions[0]!.terminals.find(
+      (each) => each.id === key(launch.table).terminalId,
+    )!
+    const screen = (): string =>
+      launched
+        .introOf(terminal, key(launch.table))!
+        .getSnapshot()
+        .flatMap((block) => block(114))
+        .map((line) => line.map((part) => part.text).join(""))
+        .join("\n")
+    const before = screen()
+    await vi.advanceTimersByTimeAsync(1600)
+    expect(screen()).not.toBe(before)
+    launchCuesOf(launched.over(under))!.table()
+    await vi.advanceTimersByTimeAsync(400)
+    const written = screen()
+    await vi.advanceTimersByTimeAsync(3100)
+    expect(screen()).toBe(written)
+    stop()
   })
 
   it("shows a spread of states: one agent asking, one failed, one done, the rest working", async () => {
@@ -738,6 +765,58 @@ describe("the launch demo", () => {
     expect(rows()).toHaveLength(before)
     for (const each of terminals())
       expect(each).toMatchObject({ agent: { working: false, lastTurn: expect.anything() } })
+  })
+
+  it("has the cart drawer's agent write a table mid-turn within a second, and work on", async () => {
+    const { backend, cues, agent } = open()
+    const said = () =>
+      backend
+        .conversations!.conversation(key(launch.table))
+        .getSnapshot()
+        .items.filter((item) => item.role === "assistant" && item.text === tableReply)
+    cues.table()
+    await vi.advanceTimersByTimeAsync(400)
+    expect(said()).toHaveLength(1)
+    const { items } = backend.conversations!.conversation(key(launch.table)).getSnapshot()
+    // The latest of its conversation, where the chat's view rests.
+    expect(items.at(-1)).toMatchObject({ role: "assistant", kind: "text", text: tableReply })
+    // Its turn goes on: no turn ended, nothing to read, and the chat's turn still running.
+    expect(agent(launch.table)).toMatchObject({ working: true })
+    expect(agent(launch.table)?.lastTurn).toBeUndefined()
+    // Written once, however often it's pressed.
+    cues.table()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(said()).toHaveLength(1)
+    expect(agent(launch.table)).toMatchObject({ working: true })
+    // At work still, it asks its question when 4c comes.
+    cues.question()
+    expect(agent(launch.question)?.attention).toMatchObject({ kind: "question" })
+  })
+
+  it("writes no table once its agent asked its question, nor after everyone finished", async () => {
+    const questioned = open()
+    questioned.cues.question()
+    questioned.cues.table()
+    await vi.advanceTimersByTimeAsync(1000)
+    const text = (opened: ReturnType<typeof open>) =>
+      opened.backend
+        .conversations!.conversation(key(launch.table))
+        .getSnapshot()
+        .items.filter((item) => item.text === tableReply)
+    expect(text(questioned)).toEqual([])
+    // Nor where its question comes before the table is written: the cue can come again later.
+    const raced = open()
+    raced.cues.table()
+    raced.cues.question()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(text(raced)).toEqual([])
+    expect(raced.agent(launch.question)?.attention).toMatchObject({ kind: "question" })
+    const finished = open()
+    finished.cues.finishAll()
+    await vi.advanceTimersByTimeAsync(3000)
+    finished.cues.table()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(text(finished)).toEqual([])
   })
 
   it("shows the page, then the changes, in the pane beside the order-status window", () => {

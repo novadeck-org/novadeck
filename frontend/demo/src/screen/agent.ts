@@ -3,6 +3,7 @@ import type { AgentStatus } from "@novadeck/core/types"
 import { cells } from "@novadeck/emulator/width"
 
 import type { ChatAgent } from "../samples"
+import { claudeReplyBlock, holdsTable } from "./claude-markdown"
 import type { Block, Tail } from "./screen"
 import { box, characters, rule, span, wrap, type Line, type Span, type Style } from "./vt"
 
@@ -290,6 +291,8 @@ export const itemBlock = (item: ChatItem, agent: ChatAgent): Block => {
       gap,
       ...wrap([span(item.text)], width, { first: [span("  ")], rest: [span("  ")] }),
     ]
+  // Claude Code boxes a table its reply holds.
+  if (agent === "claude" && holdsTable(item.text)) return claudeReplyBlock(item.text)
   return textBlock(item.text)
 }
 

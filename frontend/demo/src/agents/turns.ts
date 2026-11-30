@@ -40,6 +40,8 @@ export type TurnEvent =
       readonly images?: readonly ChatImage[]
     }
   | { readonly type: "tool"; readonly key: TerminalKey }
+  // Words it wrote mid-turn, going on working after them.
+  | { readonly type: "say"; readonly key: TerminalKey; readonly text: string }
   | {
       readonly type: "end"
       readonly key: TerminalKey
@@ -302,17 +304,16 @@ export const demoTurns = (requestedMs = demoTurnMs) => {
           ...(says === undefined
             ? []
             : [
-                setTimeout(
-                  () =>
-                    status(key, {
-                      working: true,
-                      ...(how?.planning ? { planning: true as const } : {}),
-                      ...(how?.subagents ? { subagents } : {}),
-                      ...shellsOf(how?.shells, Date.now()),
-                      wordsAt: Date.now(),
-                    }),
-                  says,
-                ),
+                setTimeout(() => {
+                  status(key, {
+                    working: true,
+                    ...(how?.planning ? { planning: true as const } : {}),
+                    ...(how?.subagents ? { subagents } : {}),
+                    ...shellsOf(how?.shells, Date.now()),
+                    wordsAt: Date.now(),
+                  })
+                  if (how?.words) emit({ type: "say", key, text: how.words })
+                }, says),
               ]),
         ]
         if (timers.length > 0) active.set(terminalKeyId(key), timers)

@@ -593,6 +593,9 @@ export const createDemoChat = (
           ring: null,
         },
       )
+    } else if (event.type === "say") {
+      // Its words mid-turn, as the transcript records text between calls.
+      append(key, text("assistant", event.text))
     } else if (event.type === "rest") {
       // What was sent while it worked goes with the turn.
       queues.delete(terminalKeyId(key))
