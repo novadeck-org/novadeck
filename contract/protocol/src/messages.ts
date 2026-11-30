@@ -85,6 +85,9 @@ const agentMessage = z.strictObject({
 const messageThread = z.strictObject({
   id: threadId,
   peer: messageParty,
+  // Whether an agent peer's terminal is open now, running or asleep, in whatever session or
+  // project, where the person's view may not hold it (since 32).
+  peerOpen: z.boolean().optional(),
   hops: z.number().int().nonnegative(),
   idle: z.number().int().nonnegative(),
   held: z.boolean(),

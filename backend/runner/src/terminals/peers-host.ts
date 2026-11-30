@@ -365,13 +365,14 @@ export class TerminalPeers {
     // A lookup shows only the terminals it names, which `strangers` introduced; its
     // refusal of a handle shows them all, as the listing does. A project's listing shows its
     // terminals.
-    if (handles.length === 0 || !answer.ok) this.listed(caller)
+    const place = placeOf(call.request)
+    if (place === undefined && (handles.length === 0 || !answer.ok)) this.listed(caller)
     if (beyond.length > 0 && handles.length === 0)
       this.introductions.show(
         caller,
         beyond.map((terminal) => terminal.summary.id),
       )
-    if (handles.length > 0 || !answer.ok || placeOf(call.request) !== undefined) return answer
+    if (handles.length > 0 || !answer.ok || place !== undefined) return answer
     const host = this.options.hostLoad?.(
       call.terminalId,
       this.options.running(caller.summary.sessionId),
@@ -519,8 +520,9 @@ export class TerminalPeers {
       }),
     )
     // Whose work is based on whose: read across the terminals once all are known.
+    // Work based on work is the caller's session's, as its listing says it.
     const stacks = await stacksOf(
-      records.map((terminal) => ({
+      running.map((terminal) => ({
         terminalId: terminal.summary.id,
         handle: terminal.summary.handle,
         worktrees: entries.find(([id]) => id === terminal.summary.id)?.[1].worktrees ?? [],

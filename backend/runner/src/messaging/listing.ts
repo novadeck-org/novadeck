@@ -12,6 +12,8 @@ type Standing = {
   /** How many idle messages in a row the thread has (see `Holds.run`). */
   readonly idled: (id: string) => number
   readonly holdOf: (message: Message) => ReturnType<typeof holdOf>
+  /** Whether a terminal is open now, running or asleep, in whatever session or project. */
+  readonly open: (terminalId: string) => boolean
   readonly now: number
 }
 
@@ -64,6 +66,7 @@ export const listedThreads = (
     return {
       id,
       peer,
+      ...(peer.kind === "agent" && { peerOpen: standing.open(peer.terminalId) }),
       hops: thread?.hops ?? inThread.length,
       idle: standing.idled(id),
       held: thread?.heldFrom != null,

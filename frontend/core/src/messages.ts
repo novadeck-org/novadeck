@@ -115,6 +115,9 @@ export type DeliveryContent = {
 export type MessageThread = {
   readonly id: string
   readonly peer: MessageParty
+  // Whether an agent peer's terminal is open now, in whatever session or project: one this
+  // session's roster doesn't hold may still be.
+  readonly peerOpen?: boolean
   readonly hops: number
   readonly idle: number
   readonly held: boolean

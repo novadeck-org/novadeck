@@ -5,15 +5,25 @@
 /** A project as addresses name it: its id, and the name the person gave it. */
 export type Place = { readonly id: string; readonly name: string }
 
+/** The most characters a project's word has, whatever its name. */
+export const projectWordMost = 64
+
 /**
  * A project's name as an address writes it: lowercase, each run of anything but letters and
- * digits one dash, none at either end ("Novadeck Website" is `novadeck-website`). A name of
- * nothing but such characters keeps them, its spaces as dashes, so it still has a word.
+ * digits one dash, none at either end ("Novadeck Website" is `novadeck-website`), cut to
+ * `projectWordMost` characters, never inside one. A name of nothing but such characters keeps
+ * them, its spaces as dashes, so it still has a word.
  */
 export const projectWord = (name: string): string => {
   const lower = name.normalize("NFKC").toLowerCase()
   const word = lower.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "")
-  return word || lower.trim().replace(/\s+/g, "-")
+  const whole = word || lower.trim().replace(/\s+/g, "-")
+  let cut = ""
+  for (const character of whole) {
+    if (cut.length + character.length > projectWordMost) break
+    cut += character
+  }
+  return cut.replace(/-+$/, "") || cut
 }
 
 /** `to` as an agent wrote it, bare: a handle, and the project's word after its `@`, if any. */

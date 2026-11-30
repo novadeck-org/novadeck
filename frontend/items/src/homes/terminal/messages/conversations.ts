@@ -17,6 +17,8 @@ import {
 export type Conversation = {
   readonly key: string
   readonly peer: string
+  // Whether the other terminal is open now, as its latest thread says, wherever it is.
+  readonly open: boolean
   readonly messages: readonly AgentMessage[]
   readonly asked: ReadonlyMap<string, AgentMessage>
 }
@@ -53,7 +55,8 @@ export const conversationsOf = (terminal: TerminalThreads): readonly Conversatio
       (party) => party?.kind === "agent" && party.terminalId === key,
     )
     const peer = named?.kind === "agent" ? partyHandle(named) : youKey
-    return { key, peer, messages, asked }
+    const open = threads.some((thread) => thread.peerOpen === true)
+    return { key, peer, open, messages, asked }
   })
 }
 

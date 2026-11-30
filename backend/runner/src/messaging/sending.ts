@@ -226,7 +226,10 @@ const addressees = (to: string | readonly string[]): Addressees => {
   }
 }
 
-/** The most characters an address may have: a handle's 64, its `@`, and a project's word. */
+/**
+ * The most characters an address may have as written: a handle's 64, its `@`, and a
+ * project's name, which its word reads loosely.
+ */
 const addressMost = 64 + 1 + 200
 
 const sendRequest = z.strictObject({
@@ -429,8 +432,20 @@ export class Sending {
     const named = project === null ? [] : projectsNamed(places, project)
     const place = named.length === 1 ? named[0]! : undefined
     if (project === null || place?.id === live.projectId) {
-      const recipient = sessions.inProject(live).find((peer) => peer.handle === handle)
-      return recipient ? { ok: true, recipient } : { ok: false }
+      // A handle names one terminal of a project, but terminals made before that was so may
+      // share one across sessions: the caller's own session's comes first, and several
+      // elsewhere name none.
+      const holders = sessions.inProject(live).filter((peer) => peer.handle === handle)
+      const recipient =
+        holders.find((peer) => peer.sessionId === live.sessionId) ??
+        (holders.length === 1 ? holders[0] : undefined)
+      if (recipient) return { ok: true, recipient }
+      return holders.length > 1
+        ? {
+            ok: false,
+            reason: `${holders.length} terminals in other sessions of this project are named ${mention(handle)}; ask the user which one they mean.`,
+          }
+        : { ok: false }
     }
     if (!place)
       return {
@@ -592,7 +607,17 @@ export class Sending {
     // The recipient as the caller addresses it: `@moth`, or `@moth@api` in another project.
     const named = mention(address(recipient.handle, words?.to))
     const deliverable = deliverableAgent(recipient)
-    if (!deliverable.ok) return answer(refused(deliverable.reason))
+    if (!deliverable.ok)
+      return answer(
+        refused(
+          words
+            ? deliverable.reason.replace(
+                mention(recipient.handle),
+                mention(address(recipient.handle, words.to)),
+              )
+            : deliverable.reason,
+        ),
+      )
     const { agent } = deliverable
     const now = this.host.now()
     const known = threadBetween(store.threads(), terminalId, recipient.terminalId, now)
@@ -1154,6 +1179,7 @@ export class Sending {
       .toSorted((a, b) => a.sentAt - b.sentAt)
     const threads = listedThreads(terminalId, mine, {
       thread: (id) => store.thread(id),
+      open: (id) => this.host.sessions.has(id),
       idled: (id) => holds.run(id)?.count ?? 0,
       holdOf: (message) => store.holdOf(message),
       now: this.host.now(),

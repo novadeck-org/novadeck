@@ -111,6 +111,19 @@ describe("a terminal's conversations", () => {
     expect(conversations.map(({ key, peer }) => [key, peer])).toEqual([["id-far", "owl@api"]])
   })
 
+  it("know whether the other terminal is still open, wherever the roster can't see it", () => {
+    const conversations = conversationsOf(
+      messagesOf(
+        { ...thread("t-owl", "owl", [message("owl", "moth", 1 * minute, "Hi")]), peerOpen: true },
+        { ...thread("t-fox", "fox", [message("fox", "moth", 2 * minute, "Bye")]), peerOpen: false },
+      ),
+    )
+    expect(conversations.map(({ key, open }) => [key, open])).toEqual([
+      ["id-owl", true],
+      ["id-fox", false],
+    ])
+  })
+
   context("listed", () => {
     it("put the person's entries first while a question or news waits, then latest first", () => {
       const conversations = conversationsOf(

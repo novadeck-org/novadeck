@@ -536,14 +536,17 @@ others are never listed or reached.
 ### Across projects
 
 A bare handle reaches its terminal in any session of the caller's project: a handle is
-unique in a project, so it names one terminal there. `agents` still lists only the caller's
+unique in a project, so it names one terminal there. Terminals made before that was so may
+share one across sessions: the caller's own session's comes first, and several elsewhere are
+refused as ambiguous. `agents` still lists only the caller's
 own session, and `team`, `lead`, `close_terminal` and `give_worktree` still take only
 terminals of it; sessions are how the person lays out their views, and an agent never needs
 to name one.
 
 A terminal of another project on the same runner is reached by its **address**, its handle
 and that project's **word**: `moth@api`. A project's word is its name, lowercase, each run of
-anything but letters and digits one dash ("API Server" is `api-server`), read each time, so a
+anything but letters and digits one dash ("API Server" is `api-server`), at most 64
+characters, read each time, so a
 rename counts at once and an address written before it is refused. Knowing the address is
 enough: nothing is switched on per pair of projects, and the person sees and can stop every
 thread, as within one. An address with the caller's own project's word reaches that terminal
@@ -557,7 +560,9 @@ as its bare handle does.
   `from="moth@api"`, so a reply is a send to it. Within one project the sender stays its bare
   handle. The words are kept with the message as they were when it was sent
   (`from_project_word`, `to_project_word`), and the runner API names a party's project word
-  where it is another project's (`project`, since revision 32).
+  where it is another project's (`project`, since revision 32), and says whether a thread's
+  peer is open (`peerOpen`), as the person's view of one session can't: the Messages pane
+  shows a peer open elsewhere at rest, and only a closed one gone.
 - **Authority:** a message across projects is always a peer's. A lead is its own session's.
 - **Listing:** `agents` ends with one line naming the other projects' words, and nothing more
   of them. `agents` with `in`, a project's name or word, lists that project's running

@@ -2209,6 +2209,7 @@ describe("listing", () => {
         {
           id: expect.stringMatching(/^t-/),
           peer: { kind: "agent", terminalId: "A", handle: "moth", agent: "claude" },
+          peerOpen: true,
           hops: 1,
           idle: 0,
           held: false,
@@ -7295,6 +7296,43 @@ describe("across projects", () => {
     expect(said).toMatch(/^- @fox: Codex, idle, peer$/m)
     expect(said).toMatch(/^- @kite: Claude Code, asleep/m)
     expect(said).not.toContain("owl")
+  })
+
+  it("prefers the caller's own session where older terminals of the project share a handle", () => {
+    const { messaging, follow, send } = across()
+    // Made before handles were unique in a project: a fox in another session too.
+    messaging.register("X", { projectId: "p", sessionId: "other" }, "fox", null)
+    follow("X", binding("codex", "s-x", "7"))
+    expect(sent(send("A", "fox", "hi"))).toMatchObject({ to: "fox" })
+    expect(messages(messaging, "B")).toHaveLength(1)
+    expect(messages(messaging, "X")).toHaveLength(0)
+    // From a third session, two foxes elsewhere name neither.
+    messaging.register("T", { projectId: "p", sessionId: "third" }, "kite", null)
+    follow("T", binding("claude", "s-t", "6"))
+    expect(send("T", "fox", "hi")).toEqual({
+      ok: false,
+      reason:
+        "2 terminals in other sessions of this project are named @fox; ask the user which one they mean.",
+    })
+  })
+
+  it("names another project's terminal by its address when it can't take the message", () => {
+    const { messaging, send } = across()
+    messaging.register("N", elsewhere, "kite", null)
+    expect(send("A", "kite@api-server", "hi")).toEqual({
+      ok: false,
+      reason: "@kite@api-server has no agent running there that Novadeck can deliver to.",
+    })
+  })
+
+  it("tells the runner API whether a thread's peer is open, wherever it is", () => {
+    const { messaging, send } = across()
+    sent(send("A", "owl@api-server", "hi"))
+    expect(messaging.list("A", "moth").threads).toMatchObject([
+      { peer: { handle: "owl", project: "api-server" }, peerOpen: true },
+    ])
+    messaging.unregister("Z")
+    expect(messaging.list("A", "moth").threads).toMatchObject([{ peerOpen: false }])
   })
 
   it("looks up a terminal of another project by its address", () => {
