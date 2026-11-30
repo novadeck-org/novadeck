@@ -23,8 +23,9 @@
    resolved, and how it ended on its second line), data-arrived while it has just joined the
    list, and, being an item, data-selected for the one whose sheet is open. A row that asks
    keeps its subject bright until it is resolved, opened or not (an update's too). While a sheet is open what
-   asks nothing steps back. The header's `.inbox-held` pill says rows wait to join; an empty
-   panel shows `.inbox-empty`.
+   asks nothing steps back. The header's `.inbox-held` pill says rows wait to join, and its
+   Mark all read button (`[data-inbox-read-all]`, an icon button) stays with nothing unread,
+   aria-disabled and faint; an empty panel shows `.inbox-empty`.
 
    The sheet is the sheet recipe's card holding an `.inbox-sheet` (data-type, data-tint as the
    row's, data-state="asking" | "answered" | "settled"): its
@@ -58,6 +59,7 @@
    --inbox-snoozed-icon-fg (muted): a snoozed row's wash, its dashed bar and its icons.
    --inbox-held-fg (strong), --inbox-held-bg (the strong colour at 10%),
    --inbox-held-border-color (the strong colour at 30%): the pill of waiting rows.
+   --inbox-read-all-idle-opacity (0.3): Mark all read's icon with nothing unread.
    --inbox-workspace-opacity (0.55): the workspace behind an open sheet.
    Cards take the button, badge, field, toggle and tone recipes' tokens. */
 
@@ -418,4 +420,13 @@
   .console-sep {
     display: none;
   }
+}
+
+/* Mark all read with nothing unread: it keeps its place, faint, and the pointer lights nothing. */
+.icon-button.dim[data-inbox-read-all][aria-disabled="true"] {
+  --_bg: var(--icon-button-bg, transparent);
+  --_fg: var(--icon-button-fg, var(--color-muted));
+}
+.icon-button.dim[data-inbox-read-all][aria-disabled="true"] > svg {
+  opacity: var(--inbox-read-all-idle-opacity, 0.3);
 }
