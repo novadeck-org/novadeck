@@ -950,6 +950,15 @@
       ]
     },
     {
+      "id": "ui-message-flow-sent-twice",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/agents/message-flow.spec.tsx > A message reaching an agent > ",
+      "signature": "AssertionError: expected \\+0 to be 1|expected 2 to be 1",
+      "status": "fixed",
+      "cause": "The spec's agentWrites sent the message once for each backend the page started, and StrictMode's two shared one demo's messages, so the agent sent it twice (t-crow-raven-1 and -2), 40 ms apart: two pulses ran together, and the spec, polling for exactly one, saw one only in the moment between their ends. Reproduced on Linux (2 to 7 of 10); agentWrites now writes to each messages once (10 of 10, and 4 of 4 under CPU load).",
+      "seen": ["#1386 run 46383181777 (macOS 3/3)"]
+    },
+    {
       "id": "ui-inbox-history-dismiss-before-settled",
       "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/inbox/inbox.spec.tsx > The Inbox's history > offers no Mark all read and no Clear settled",
