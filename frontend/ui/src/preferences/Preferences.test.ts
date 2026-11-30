@@ -210,7 +210,7 @@ describe("the Agents tab", () => {
   it("says the Files card has the command to run, not an Update button", async () => {
     await show({ tab: "agents", keepMain: { enabled: true, onChange: () => {} } })
     const text = keepMainSwitch()?.closest("[role=tabpanel]")?.textContent ?? ""
-    expect(text).toContain("with the command to run it")
+    expect(text).toContain("with the command that moves it")
     expect(text).not.toContain("Update button")
   })
 
@@ -301,7 +301,7 @@ describe("the Agents work as choice", () => {
       "Agents open agents for parts of a task on their own, and lead, release and close them without asking.",
     )
     expect(panel()?.textContent).toContain(
-      "An agent another agent opened closes itself when it's done; terminals you opened stay yours.",
+      "An agent opened by another agent closes itself when it's done.",
     )
     expect(map()?.getAttribute("data-mode")).toBe("swarm")
   })
@@ -373,7 +373,7 @@ describe("the Nova row", () => {
       "It also adds a Help menu to the footer, with a short tour",
     )
     expect(document.getElementById("nova-description")?.textContent).toContain(
-      "nova doesn't start, nor the tour.",
+      "but nova and the tour don't start.",
     )
   })
 

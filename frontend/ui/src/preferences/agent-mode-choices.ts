@@ -28,7 +28,7 @@ export const agentModeChoices: readonly AgentModeChoice[] = [
     lead: "Best when you run several agents side by side.",
     facts: [
       "Agents settle shared files, ports and CI between them.",
-      "Agents open other agents only when you ask or leave them free to; leading, joining or closing another agent's terminal asks you first.",
+      "Agents open other agents only when you ask them to or allow it. Leading, joining or closing another agent's terminal asks you first.",
     ],
     map: "Agents are linked to each other, and @owl tells @fern it holds port 5173. Nothing reaches you.",
   },
@@ -38,8 +38,9 @@ export const agentModeChoices: readonly AgentModeChoice[] = [
     lead: "Best for a big goal you want split up and finished without managing it.",
     facts: [
       "Agents open agents for parts of a task on their own, and lead, release and close them without asking.",
-      "An agent another agent opened closes itself when it's done; terminals you opened stay yours.",
-      "They decide what you left open instead of waiting.",
+      "An agent opened by another agent closes itself when it's done.",
+      "Agents don't close terminals you opened.",
+      "Agents make the choices you left to them instead of waiting for you.",
     ],
     map: "@owl opened @wren and @lark for parts of its task, and settles the port with @fern as a peer.",
   },

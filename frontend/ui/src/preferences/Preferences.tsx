@@ -830,7 +830,7 @@ export const Preferences = ({
       onPage: true,
       label: "Shipping gate",
       description: shippingGate
-        ? "Agents need your OK to push to a branch that isn't theirs, land into another branch, open a PR or merge. To give it, say so in their terminal, or press Allow on the card in the chat or the Inbox. Without it, they're stopped and told to ask. It covers Claude Code, Codex, Antigravity, OpenCode and Pi agents started after you turn it on. Antigravity and OpenCode skip it when told to skip all permissions, and Antigravity in Windows' cmd asks in its own permission dialog instead."
+        ? "Agents need your OK to push to a branch that isn't theirs, land into another branch, open a pull request or merge. To give it, say so in their terminal, or press Allow on the card in the chat or the Inbox. Without it, they're stopped and told to ask. It covers Claude Code, Codex, Antigravity, OpenCode and Pi agents started after you turn it on. Antigravity and OpenCode skip it when told to skip all permissions, and Antigravity in Windows' cmd asks in its own permission dialog instead."
         : "Not available here.",
       checked: shippingGate?.enabled ?? false,
       onToggle: (enabled: boolean) => shippingGate?.onChange(enabled),
@@ -858,7 +858,7 @@ export const Preferences = ({
       page: "addons",
       onPage: false,
       label: MURMUR_NAME,
-      description: `A small model on this computer's graphics names your terminals, in place of the agents' own titles. This adds ${MURMUR_NAME} to the Addons page, where you install it. Off: you can't install it. One already installed stays in Addons and keeps naming until you uninstall it.`,
+      description: `A small model on this computer's graphics names your terminals, in place of the agents' own titles. This adds ${MURMUR_NAME} to the Addons page, where you install it. Off: you can't install it. One already installed stays in Addons and keeps naming your terminals until you uninstall it.`,
       checked: murmurSwitch?.enabled ?? false,
       onToggle: (enabled: boolean) => murmurSwitch?.onChange(enabled),
       disabled: !murmurSwitch,
@@ -1107,7 +1107,7 @@ export const Preferences = ({
                             id="awake-label"
                             icon={Coffee}
                             label="Keep awake while agents work"
-                            description="Agents' long tasks finish while you're away: this computer doesn't go to sleep on its own while an agent works, which uses more battery. The screen still turns off and locks, and closing a laptop's lid still puts it to sleep. On Linux, it works on GNOME. The coffee cup in the footer sets how long."
+                            description="This computer doesn't go to sleep on its own while an agent works, so long tasks finish while you're away. Staying awake uses more battery. The screen still turns off and locks, and closing a laptop's lid still puts it to sleep. On Linux, this works on GNOME. The coffee cup in the footer sets how long it stays awake."
                             descriptionId="awake-description"
                           />
                           <Switch
@@ -1157,7 +1157,7 @@ export const Preferences = ({
                             id="keep-main-label"
                             icon={GitMerge}
                             label="Keep main current"
-                            description="After each fetch, Novadeck moves main up to origin's when nothing of yours is in the way. Turn this off to move it yourself: the Files panel then shows how far behind it is, with the command to run it."
+                            description="After each fetch, Novadeck moves main up to origin's main when nothing of yours is in the way. Turn this off to move it yourself. The Files panel then shows how far main is behind origin's main, with the command that moves it."
                             descriptionId="keep-main-description"
                           />
                           <Switch
@@ -1256,8 +1256,8 @@ export const Preferences = ({
                     id="view-modes-description"
                     className={`mt-1.5 px-0.5 ${sectionDescriptionClasses}`}
                   >
-                    The layouts you switch between in the header. Keep at least one; with one, the
-                    header has no switch.
+                    The layouts you switch between in the header. Keep at least one. With only one,
+                    the header shows no switch.
                   </p>
                   <div className="view-preference-options mt-2.5 grid grid-cols-3 gap-2 max-[360px]:gap-1.5">
                     {viewModes.map((mode) => {

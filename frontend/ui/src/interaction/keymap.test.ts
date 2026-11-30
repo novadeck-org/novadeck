@@ -703,7 +703,7 @@ describe("keymap", () => {
         ],
       ])
       expect(shortcutGroups("mac").map(({ description }) => description)).toEqual([
-        "After Shift+Esc, until you type, press Enter or Esc, or click.",
+        "These keys work after you press Shift+Esc. They stop when you type, click, or press Enter or Esc.",
         "These also work while typing in a terminal.",
       ])
     })
