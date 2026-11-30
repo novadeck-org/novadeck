@@ -186,6 +186,7 @@ export type WorkspaceAction =
       busy?: boolean
       nova?: boolean
       titleSource?: TitleSource
+      machine?: string
     }
   | { type: "terminal/close"; target: WorkspaceTarget; terminalId: string }
   // The backend moved a terminal from session `from` to `to` of its project, still running:
@@ -703,6 +704,7 @@ export const workspaceReducer = (workspace: Workspace, action: WorkspaceAction):
           ...(action.busy !== undefined && { busy: action.busy }),
           ...(action.nova !== undefined && { nova: action.nova }),
           ...(action.titleSource !== undefined && { titleSource: action.titleSource }),
+          ...(action.machine !== undefined && { machine: action.machine }),
         })
         return roster === state.roster
           ? state

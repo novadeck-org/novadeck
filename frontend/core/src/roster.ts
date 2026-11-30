@@ -136,11 +136,13 @@ type TerminalFacts = Pick<
   | "restorable"
   | "busy"
   | "nova"
+  | "machine"
 >
 
 // What the backend says of a terminal now: its name or directory, its handle, and who
 // its name is from, its lead (null once it has none), who opened it and whether an agent
-// has run there, and whether closing it can be undone and a program runs in its shell.
+// has run there, whether closing it can be undone and a program runs in its shell, and the
+// machine it runs on.
 export const updateTerminal = (
   roster: TerminalRoster,
   terminalId: string,
@@ -149,7 +151,7 @@ export const updateTerminal = (
   const current = roster.terminals.find((terminal) => terminal.id === terminalId)
   if (!current) return roster
   const { name, directory, handle, handleGivenAt, titleSource, ledBy, openedBy } = change
-  const { agentRan, restorable, busy, nova } = change
+  const { agentRan, restorable, busy, nova, machine } = change
   const facts: Partial<TerminalFacts> = {
     ...(name !== undefined && name !== current.name && { name }),
     ...(directory !== undefined && directory !== current.directory && { directory }),
@@ -164,6 +166,7 @@ export const updateTerminal = (
     ...(restorable !== undefined && restorable !== (current.restorable ?? false) && { restorable }),
     ...(busy !== undefined && busy !== (current.busy ?? false) && { busy }),
     ...(nova !== undefined && nova !== (current.nova ?? false) && { nova }),
+    ...(machine !== undefined && machine !== current.machine && { machine }),
   }
   if (!Object.keys(facts).length) return roster
   return {
@@ -370,6 +373,8 @@ const withStatus = (terminal: TerminalMetadata, status: TerminalStatus): Termina
     ...(terminal.busy ? { busy: true } : {}),
     ...(terminal.nova ? { nova: true } : {}),
     ...(terminal.titleSource ? { titleSource: terminal.titleSource } : {}),
+    // Where it runs outlives any status too: a lost shell starts again there.
+    ...(terminal.machine !== undefined ? { machine: terminal.machine } : {}),
     ...statusFields(status),
   }
 }

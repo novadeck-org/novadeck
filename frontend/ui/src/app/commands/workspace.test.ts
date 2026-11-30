@@ -824,6 +824,50 @@ describe("workspace commands", () => {
     })
   })
 
+  context("while the backend lists other machines", () => {
+    // Terminal 01 runs on vps; 02 runs here.
+    const onVps = () => {
+      const workspace = workspaceFixture()
+      workspace.projects[0]!.history[0]!.state.roster.terminals[0]!.machine = "vps"
+      const machines = { here: "laptop", list: createStore([{ name: "vps", reachable: true }]) }
+      return { workspace, machines }
+    }
+
+    it("opens a plain shell beside the selected terminal, on its machine", () => {
+      const app = openCommands(onVps())
+      app.commands.add()
+      expect(app.allocated.at(-1)).toMatchObject({ machine: "vps" })
+    })
+
+    it("opens one here when the person picks this computer", () => {
+      const app = openCommands(onVps())
+      app.commands.add({ machine: null })
+      expect(app.allocated.at(-1)).not.toHaveProperty("machine")
+    })
+
+    it("opens one to run a command here, as an installer's is for this computer", () => {
+      const app = openCommands(onVps())
+      app.commands.add({ title: "Install Claude Code", command: "npm i -g claude" })
+      app.commands.add({ directory: "/work/app", command: "pnpm install", quiet: true })
+      expect(app.allocated.slice(-2).map((input) => input.machine)).toEqual([undefined, undefined])
+    })
+
+    it("opens one beside a terminal that runs here, here", () => {
+      const app = openCommands({
+        ...onVps(),
+        url: "/projects/project/sessions/initial/grid?terminal=02",
+      })
+      app.commands.add()
+      expect(app.allocated.at(-1)).not.toHaveProperty("machine")
+    })
+
+    it("opens one an agent asks for on the asking terminal's machine", () => {
+      const app = openCommands(onVps())
+      app.commands.openRequested(asking({ from: "01" }).asked)
+      expect(app.allocated.at(-1)).toMatchObject({ machine: "vps", directory: "/work/app" })
+    })
+  })
+
   context("when an agent asks for a terminal", () => {
     it("adds it beside the asking terminal as the + button would, without taking focus", () => {
       const app = openCommands({ url: "/projects/project/sessions/initial/canvas?terminal=01" })

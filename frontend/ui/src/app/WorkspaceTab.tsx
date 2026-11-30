@@ -23,6 +23,7 @@ import { currentContext, currentState, currentTarget, sameTarget, shallowEqual }
 import { useFoldTeam, useTabFold, useTeamLevel } from "./team-fold"
 import { useTerminalBar } from "./terminal-bar"
 import { agentAvatarsOn } from "./ui-store"
+import { useMachineOf } from "./useMachines"
 import { useTerminalMarks } from "./useTerminalMarks"
 
 // One terminal's or window's sidebar tab. It selects only what concerns its own tile, so
@@ -91,10 +92,12 @@ const TabOfTile = memo(
     const avatars = useUiState(agentAvatarsOn)
     const level = useTeamLevel(id)
     const foldTeam = useFoldTeam(terminal)
+    const machine = useMachineOf(terminal)
     return (
       <TerminalTab
         terminal={terminal}
         icon={(isWindow(terminal) ? windowProfile(item) : terminalProfile(terminal)).icon}
+        machine={machine}
         avatar={
           avatars && !isWindow(terminal) && terminal.handle
             ? { handle: terminal.handle, live: critterLive(terminal) }

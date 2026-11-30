@@ -1,6 +1,7 @@
 import { allTeams, sameTeams } from "@novadeck/core/derivations"
 import type { ClosedTerminal, HistoryState } from "@novadeck/core/history"
 import { itemIdOf } from "@novadeck/core/items"
+import { defaultMachine } from "@novadeck/core/machines"
 import { orderedIds } from "@novadeck/core/roster"
 import { activeProject } from "@novadeck/core/state"
 import { createStore } from "@novadeck/core/store"
@@ -30,6 +31,7 @@ import { currentState, currentTarget, sameItems, sameTarget } from "./selectors"
 import { SessionsSection } from "./SessionsSection"
 import { toggleTeamFold, useReorderTiles } from "./team-fold"
 import { useWorktreesShown } from "./use-worktrees-shown"
+import { useMachines } from "./useMachines"
 import { renderTab } from "./WorkspaceTab"
 import { worktreesFoldContext, WorktreesWireContext } from "./worktrees-wire"
 
@@ -286,6 +288,26 @@ export const SidebarSection = memo((): React.JSX.Element => {
   )
   const sidebarPanel = useUiState((state) => state.location.route.panel)
   const visible = useUiState((state) => sidebarVisible(state.shell, desktop))
+  // Where the backend lists other machines, "+ Terminal" offers them; it opens beside the
+  // selected terminal unless the person picks.
+  const machineList = useMachines()
+  const selectedMachine = useWorkspaceState((workspace) => {
+    const state = currentState(workspace)
+    return state.roster.terminals.find((each) => each.id === state.selected)?.machine
+  })
+  const here = backend.machines?.here
+  const machines = useMemo(
+    () =>
+      here === undefined || machineList.length === 0
+        ? undefined
+        : {
+            here,
+            list: machineList,
+            on: defaultMachine(machineList, selectedMachine),
+            onCreateOn: (machine: string | null) => add({ machine }),
+          },
+    [here, machineList, selectedMachine, add],
+  )
   return (
     <WorkspaceSidebar
       projectId={projectId}
@@ -325,6 +347,7 @@ export const SidebarSection = memo((): React.JSX.Element => {
       worktrees={worktrees}
       onHide={hideSidebar}
       onCreate={() => add()}
+      machines={machines}
       renderTab={renderTab}
       onReorder={reorderTiles}
     />

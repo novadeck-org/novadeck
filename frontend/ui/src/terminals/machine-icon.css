@@ -1,0 +1,37 @@
+/* A program icon with the machine it runs on drawn into it (MachineIcon.tsx). The icon keeps its
+   own 24-unit grid; a circle around its bottom-right corner (centre 19.5, radius 6.4 units) is cut
+   away, and the server is drawn in that gap on the same grid, with the same stroke, so the gap
+   reads as part of one icon, as lucide's compound icons leave one. */
+.machine-icon {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.machine-icon-program {
+  /* 6.4 of 24 units, at 14px. */
+  mask-image: radial-gradient(
+    circle at 81.25% 81.25%,
+    transparent 3.73px,
+    currentColor calc(3.73px + 0.5px)
+  );
+}
+
+.machine-icon-server {
+  position: absolute;
+  inset: 0;
+}
+
+/* Its machine can't be reached: the program dims, and the server says why in the warning ink. */
+.machine-icon[data-reachable="false"] .machine-icon-program {
+  opacity: 0.5;
+}
+
+.machine-icon[data-reachable="false"] .machine-icon-server {
+  color: var(--color-warning-fg);
+}
+
+/* Where it runs, after the name in a window's header, as its lead is said. */
+.terminal-machine[data-reachable="false"] {
+  color: var(--color-warning-fg);
+}

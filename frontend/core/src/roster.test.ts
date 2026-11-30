@@ -35,6 +35,7 @@ describe("a terminal's status", () => {
       busy: true,
       nova: true,
       titleSource: { kind: "agent", by: "fox" },
+      machine: "vps",
     } satisfies Required<Pick<TerminalMetadata, IdentityKey>>
     const roster = createRoster([
       {

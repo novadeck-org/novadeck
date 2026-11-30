@@ -39,6 +39,7 @@ import {
 } from "react"
 
 import { shortcutBindings } from "../interaction/shortcuts"
+import { MachineIcon } from "../terminals/MachineIcon"
 import { presentedProgram, terminalProfile, windowProfile } from "../terminals/processes/profiles"
 import { renameView } from "../terminals/rename-state"
 import { unreadEnd } from "../terminals/unread-state"
@@ -77,6 +78,7 @@ import { useFoldTeam } from "./team-fold"
 import { useBarShells, useShellsHome, useTerminalBar } from "./terminal-bar"
 import { agentAvatarsOn, chatViewOn } from "./ui-store"
 import { useWorktreesShown } from "./use-worktrees-shown"
+import { useMachineOf } from "./useMachines"
 import { useTerminalMarks } from "./useTerminalMarks"
 
 const noChatConversation = createStore(noConversation)
@@ -284,10 +286,12 @@ export const WorkspaceTerminal = memo(
     const avatar = useUiState(agentAvatarsOn) ? terminal.handle : undefined
     const processWindow = presentedProgram(terminal)
     const mic = useMicButton(terminal, terminalKey)
+    const machine = useMachineOf(terminal)
     const frame: Omit<WindowShellProps, "children"> = {
       ...useWindowFrame(terminal, controls),
       ...(lead ? { lead } : {}),
       ...(leads ? { leads } : {}),
+      ...(machine ? { machine } : {}),
       ...(mic ? { dictation: mic } : {}),
       ...(terminal.state === "running" && terminal.agent && plainTitle(terminal)
         ? { titleExtra: <NameChip terminalId={terminalId} context={chatContext} /> }
@@ -295,7 +299,7 @@ export const WorkspaceTerminal = memo(
       icon: avatar ? (
         <Avatar handle={avatar} live={critterLive(terminal)} size={24} />
       ) : (
-        <Icon size={14} strokeWidth={1.5} />
+        <MachineIcon icon={Icon} machine={machine} />
       ),
       ...(processWindow ? { processWindow } : {}),
     }

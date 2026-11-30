@@ -52,6 +52,7 @@ import { historyGroups } from "./history"
 import { inboxGroups } from "./inbox"
 import { installGroups } from "./installs"
 import { launchGroups } from "./launch"
+import { machinesGroups } from "./machines"
 import { messageGroups } from "./messages"
 import { modelGroups } from "./models"
 import { murmurGroups } from "./murmur"
@@ -380,6 +381,7 @@ export const createDebugDemo = (launch: DemoLaunch): Backend => {
           ...filesGroups(isDemoFiles(inner.files) ? inner.files : undefined),
           ...worksGroups(inner.works),
           ...forgesGroups(launch, inner),
+          ...machinesGroups(inner),
           ...novaGroups(inner),
         ],
       },

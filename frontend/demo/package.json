@@ -21,6 +21,7 @@
     "./inbox": "./src/inbox.ts",
     "./inbox/fixtures": "./src/inbox/fixtures.ts",
     "./inbox/resolved": "./src/inbox/resolved.ts",
+    "./machines": "./src/machines.ts",
     "./messages": "./src/messages.ts",
     "./nova": "./src/nova.ts",
     "./samples": "./src/samples.ts",

@@ -1,9 +1,11 @@
 import type { AgentName } from "@novadeck/core/harnesses"
 import type { ClosedTerminal } from "@novadeck/core/history"
+import type { Machine } from "@novadeck/core/machines"
 import type { AgentConnection } from "@novadeck/core/port"
 import type { SidebarPanel as PanelId } from "@novadeck/core/types"
 import type { Work, WorkClosing } from "@novadeck/core/works"
-import { Plus } from "lucide-react"
+import { ContextMenu, type ContextMenuAction } from "@novadeck/toolkit/ContextMenu"
+import { ChevronDown, Laptop, Plus, Server } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 
 import { HeldPill, InboxCount, InboxList, MarkAllRead } from "../inbox/InboxList"
@@ -70,6 +72,98 @@ type Props = Omit<ComponentProps<typeof TerminalTabs>, "ids"> & {
     | undefined
   onHide: () => void
   onCreate: () => void
+  // The other machines a new terminal can open on, where the backend lists any: "+ Terminal" then
+  // gets a menu of them (machines.ts). `on` is where it opens unless the person picks: undefined
+  // for here.
+  machines?:
+    | {
+        here: string
+        list: readonly Machine[]
+        on: string | undefined
+        onCreateOn: (machine: string | null) => void
+      }
+    | undefined
+}
+
+// The machines "+ Terminal"'s menu offers: here, then the others, one that can't be reached shown
+// but not chosen. The shortcut sits on the one it opens on.
+const machineItems = ({
+  here,
+  list,
+  on,
+  onCreateOn,
+}: NonNullable<Props["machines"]>): ContextMenuAction[] => {
+  const keys = <kbd className="hint">{shortcutBindings().newTerminal.display.join(" ")}</kbd>
+  return [
+    {
+      // Not a hostname a machine could have: every value is a menu item's key.
+      value: " here",
+      label: here,
+      icon: <Laptop size={14} strokeWidth={1.5} />,
+      detail: (
+        <>
+          this computer
+          {on === undefined && keys}
+        </>
+      ),
+      onSelect: () => onCreateOn(null),
+    },
+    ...list.map((machine): ContextMenuAction => ({
+      value: machine.name,
+      label: machine.name,
+      icon: <Server size={14} strokeWidth={1.5} />,
+      disabled: !machine.reachable,
+      ...(machine.reachable ? on === machine.name && { detail: keys } : { detail: "can't reach" }),
+      onSelect: () => onCreateOn(machine.name),
+    })),
+  ]
+}
+
+// "+ Terminal", and beside it, where there are other machines, the menu that picks one.
+const CreateTerminal = ({
+  onCreate,
+  machines,
+}: Pick<Props, "onCreate" | "machines">): React.JSX.Element => {
+  const split = machines !== undefined && machines.list.length > 0
+  const button = (
+    <button
+      className={`${sidebarCreateClasses} ${split ? "min-w-0 flex-1" : ""}`}
+      aria-label="New terminal"
+      data-terminals-create
+      onClick={onCreate}
+    >
+      <Plus size={14} className="shrink-0" />
+      <span className="min-w-0 truncate">Terminal</span>
+      {!split && (
+        <kbd className="hint mb-[-2px] ml-auto shrink-0 whitespace-nowrap">
+          {shortcutBindings().newTerminal.display.join(" ")}
+        </kbd>
+      )}
+    </button>
+  )
+  if (!split) return button
+  return (
+    <div className="flex shrink-0 gap-1">
+      {button}
+      <ContextMenu
+        label="New terminal on"
+        title="New terminal on"
+        opensOn="click"
+        placement="bottom-end"
+        tooltip="Choose the machine"
+        items={machineItems(machines)}
+        trigger={
+          <button
+            className="button sidebar-create w-[34px] shrink-0 justify-center px-0"
+            aria-label="Choose the machine for a new terminal"
+            data-terminals-machines
+          >
+            <ChevronDown size={14} />
+          </button>
+        }
+      />
+    </div>
+  )
 }
 // A closed terminal's icon: its agent's, or its last program's, or a plain terminal's.
 const historyIcon = (row: ClosedTerminal): React.JSX.Element => {
@@ -91,6 +185,7 @@ export const WorkspaceSidebar = ({
   worktrees,
   onHide,
   onCreate,
+  machines,
   renderTab,
   onReorder,
 }: Props): React.JSX.Element => (
@@ -130,18 +225,7 @@ export const WorkspaceSidebar = ({
       active={sidebarPanel === "terminals"}
       onClose={onHide}
     >
-      <button
-        className={sidebarCreateClasses}
-        aria-label="New terminal"
-        data-terminals-create
-        onClick={onCreate}
-      >
-        <Plus size={14} className="shrink-0" />
-        <span className="min-w-0 truncate">Terminal</span>
-        <kbd className="hint mb-[-2px] ml-auto shrink-0 whitespace-nowrap">
-          {shortcutBindings().newTerminal.display.join(" ")}
-        </kbd>
-      </button>
+      <CreateTerminal onCreate={onCreate} machines={machines} />
       <TerminalTabs
         key={`${projectId}/${workspaceSessionId}`}
         ids={orderedIds}

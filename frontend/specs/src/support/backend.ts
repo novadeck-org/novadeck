@@ -2,6 +2,7 @@ import type { ChatItem, Conversation, Conversations } from "@novadeck/core/conve
 import type { PortableInstall } from "@novadeck/core/desktop/portable"
 import type { SandboxState } from "@novadeck/core/desktop/sandbox"
 import type { InboxEntry, InboxSource } from "@novadeck/core/inbox"
+import type { Machine } from "@novadeck/core/machines"
 import type { Approval, Approvals, Backend, BackendSink, Notice } from "@novadeck/core/port"
 import { createStore, type Store } from "@novadeck/core/store"
 import { terminalKeyOfPath } from "@novadeck/core/types"
@@ -37,6 +38,7 @@ import { demoTurns } from "@novadeck/demo/agents/turns"
 import { isDemoInbox } from "@novadeck/demo/inbox"
 import { demoInboxEntriesAll } from "@novadeck/demo/inbox/fixtures"
 import { demoResolved, demoResolvedEntries } from "@novadeck/demo/inbox/resolved"
+import { isDemoMachines } from "@novadeck/demo/machines"
 import { isDemoMessages } from "@novadeck/demo/messages"
 import { demoTerminalId } from "@novadeck/demo/samples"
 import type { SampleArtifact } from "@novadeck/demo/showcase/artifacts"
@@ -755,4 +757,11 @@ export const addTeammate = (lead: string): void => {
           },
         ])
       }
+}
+
+/** The backend lists `list` as the other machines a terminal can run on (none at first, as on
+ * every runner yet). */
+export const listMachines = (list: readonly Machine[]): void => {
+  for (const { backend } of started)
+    if (isDemoMachines(backend.machines)) backend.machines.set(list)
 }

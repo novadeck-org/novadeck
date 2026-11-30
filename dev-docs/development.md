@@ -1031,6 +1031,17 @@ App:
   name line ends in "#812" tinted by its state (its page opens from the row's actions under the
   pointer), and the work's changes item (in the showcase, select its row) has
   a "#812" chip in its row, which opens the page in the browser.
+- **Machines:** the App section's group for other machines a project's terminals run on
+  (`frontend/core/src/machines.ts`), which no runner offers yet, so the demo lists none until it
+  runs one of these. "One other machine" and "Two other machines" list vps (and gpu-box): "+
+  Terminal" gets a ⌄ beside it, whose menu opens a terminal on laptop (this computer) or on one of
+  them, the shortcut's keys on the row it opens on (the selected terminal's machine). A terminal
+  there has a server cut into its icon's corner, in the tab and the window header, and "on vps"
+  after its name. "gpu-box can't be reached" greys out its menu row with "can't reach" and dims its
+  terminals' icons, their server and "on gpu-box" in the warning ink. "No other machines" leaves "+
+  Terminal" alone. "Selected runs on vps" and "Selected runs on gpu-box" move the selected terminal
+  there (listing the machine where it isn't), for the marks on a terminal the demo already has.
+  Specs list machines with `listMachines` from `support/backend.ts`.
 - **Nova:** the App section's group for Nova (Preferences > Experimental >
   Nova, which needs the experimental channel). "Off", "Starting",
   "Downloading, size unknown", "Downloading", "Ready" and "Failed" put the row in that state
