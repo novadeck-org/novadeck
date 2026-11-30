@@ -38,7 +38,8 @@ import { folderOf, kindOf, writers } from "./tools.js"
  * says an Escape (`Aborted`) or a failure, and `rejected` a permission the person refused,
  * which ends the turn with no error of its own (probed 2026-11-22, 1.19.6). A Stop that
  * delivers messages starts the next turn itself, through opencode's API, as opencode takes no
- * answer that keeps a turn going; that turn's own prompt hook is the plugin's (`continuation`), not the person's, and `Lapsed` says the
+ * answer that keeps a turn going; that turn's own prompt hook is the plugin's (`continuation`),
+ * not the person's, and `Lapsed` says the
  * plugin couldn't start it. Its permission and question
  * dialogs come with ids of their own, and their replies name them: each request is resolved by
  * its reply, never guessed from a tool's result.
@@ -111,12 +112,13 @@ const decodeReport = ({ event, seq, instance, payload }: Report): readonly Harne
         // report the relay can't get to the runner within its limit is lost, and SessionStart
         // comes as opencode makes the session, at its busiest: on a loaded Windows runner it
         // never arrived, and the terminal had no agent for the whole session (E2E, 2026-11-30).
-        // The plugin reports only a root session's prompt, so it binds as a switch would.
+        // As a fresh start: it binds where nothing is, confirms the session bound, and never
+        // replaces another, so a nested `opencode run` whose process no report names takes
+        // nothing from the agent the terminal runs.
         {
           type: "session-observed",
           ...base,
-          evidence: "conversation-observed",
-          root: true,
+          evidence: "startup",
           ...(cwd !== undefined && { cwd }),
           ...(transcript !== undefined && { transcript }),
         },
@@ -126,6 +128,16 @@ const decodeReport = ({ event, seq, instance, payload }: Report): readonly Harne
           ? [{ type: "mode-observed" as const, ...base, planning: agent === "plan" }]
           : []),
         ...modelOf(base, payload.model, payload.variant),
+        // The release it runs, as SessionStart tells it, for a session bound here.
+        ...(versionName(payload.version) !== undefined
+          ? [
+              {
+                type: "telemetry-observed" as const,
+                ...base,
+                version: versionName(payload.version)!,
+              },
+            ]
+          : []),
       ]
     }
     // The runner continued the turn as it leased the Stop its delivery. That the plugin couldn't

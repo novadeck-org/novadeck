@@ -560,6 +560,44 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       expect(manager.reportedSession(terminal.id, "opencode")).toBe("ses_1")
     })
 
+    // A nested `opencode run` in the bound agent's shell prompts a session of its own; where no
+    // report names a process, its prompt takes nothing from the agent the terminal runs.
+    it("keeps the bound opencode session through another session's prompt", async ({ shell }) => {
+      const bin = reporter(shell.home, [
+        { agent: "opencode", sessionId: "ses_1", seq: 1, source: "startup" },
+        {
+          agent: "opencode",
+          sessionId: "ses_1",
+          seq: 2,
+          source: "",
+          event: "UserPromptSubmit",
+          fields: { prompt: "hi" },
+        },
+        {
+          agent: "opencode",
+          sessionId: "ses_2",
+          seq: 3,
+          source: "",
+          event: "UserPromptSubmit",
+          fields: { prompt: "nested" },
+        },
+        // Heard after the nested prompt: it ends the bound session's turn only where that
+        // session is still bound.
+        { agent: "opencode", sessionId: "ses_1", seq: 4, source: "", event: "Stop" },
+      ])
+      const manager = shell.manager({
+        env: { HOME: shell.home, PS1: "$ ", PATH: `${bin}:${process.env.PATH}` },
+      })
+      const terminal = await create(manager, shell)
+      manager.write({ terminalId: terminal.id, data: "report\r" }, "owner")
+      await expect
+        .poll(() => manager.list(terminal.sessionId)[0]?.activity?.lastTurn?.outcome, {
+          timeout: 10_000,
+        })
+        .toBe("completed")
+      expect(manager.reportedSession(terminal.id, "opencode")).toBe("ses_1")
+    })
+
     it("keeps a plan the agent drafts beside its terminal, read as it changes", async ({
       shell,
     }) => {
