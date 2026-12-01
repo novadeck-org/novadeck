@@ -254,15 +254,53 @@ const ago = (at: unknown): string =>
 const runNow = (): string => {
   try {
     const run = JSON.parse(sessionStorage.getItem("novadeck.tour") ?? "null") as {
+      readonly terminalId?: unknown
       readonly stepId?: unknown
       readonly touched?: unknown
       readonly doneAt?: unknown
     } | null
     if (!run) return "none kept"
-    return `step ${String(run.stepId)}, touched ${ago(run.touched)}, done ${ago(run.doneAt)}`
+    return `step ${String(run.stepId)}, touched ${ago(run.touched)}, done ${ago(run.doneAt)}; its clock: ${clockNow(run.terminalId)}`
   } catch {
     return "unreadable"
   }
+}
+
+/** When an epoch-ms time is, from now: "in 3 s", "4 s ago", or "none". */
+const when = (at: unknown): string => {
+  if (typeof at !== "number") return "none"
+  const seconds = Math.round((at - Date.now()) / 1000)
+  return seconds > 0 ? `in ${seconds} s` : `${-seconds} s ago`
+}
+
+/**
+ * The run's clock as the driver keeps it beside the run (frontend/tour's `clockKey`), for a
+ * failure to say: its next tick and how many times that was set since one last fired, when one
+ * last fired and how late, the last event it took, and whether the page was shown and had focus
+ * at its last write. A clock kept for another run says so.
+ */
+const clockNow = (terminalId: unknown): string => {
+  const clock = JSON.parse(sessionStorage.getItem("novadeck.tour.clock") ?? "null") as {
+    readonly terminalId?: unknown
+    readonly due?: unknown
+    readonly armed?: unknown
+    readonly fired?: unknown
+    readonly late?: unknown
+    readonly event?: { readonly type?: unknown; readonly at?: unknown; readonly onScreen?: unknown }
+    readonly visible?: unknown
+    readonly focused?: unknown
+  } | null
+  if (!clock) return "none kept"
+  const { event } = clock
+  return [
+    clock.terminalId === terminalId ? null : `another run's (${String(clock.terminalId)})`,
+    `next tick ${when(clock.due)}, set ${String(clock.armed ?? 0)} times since one fired`,
+    `last fired ${when(clock.fired)}${typeof clock.late === "number" ? `, ${clock.late} ms late` : ""}`,
+    `last event ${event ? `${String(event.type)} ${when(event.at)} (on screen: ${String(event.onScreen)})` : "none"}`,
+    `the page ${String(clock.visible)}, ${clock.focused === true ? "focused" : "not focused"}`,
+  ]
+    .filter((part) => part !== null)
+    .join(", ")
 }
 
 /**
