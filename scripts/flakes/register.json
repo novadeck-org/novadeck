@@ -957,7 +957,7 @@
       "id": "ui-inbox-sheet-press-held-back",
       "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/inbox/inbox.spec.tsx > An Inbox entry's sheet > ",
-      "signature": "toMatchTextContent|Cannot find element with locator: getByRole\\('dialog', \\{ name: 'Dev server' \\}\\)|expected false to be true|Test timed out in 30000ms",
+      "signature": "toMatchTextContent|Cannot find element with locator: getByRole\\('dialog', \\{ name: 'Dev server' \\}\\)|expected false to be true|Test timed out in \\d+ms",
       "status": "fixed",
       "cause": "The sheet's card ignores a press for 400 ms after the context over it moves it (movedGuardMs, ConsoleSheet.tsx), and on a loaded runner the context came in after the spec's stillness check, so a press was held back. The spec presses again while what a press brings hasn't shown, one press at a time, and the failing-reply case waits for the list to settle first, as its siblings do. Not reproduced: reasoned from the guard and the failure text. It came back in the one case still left without that wait (numbers them with its pick): its screenshot shows the error row that lands at the top open instead, as a row moved under the click. That case now waits for the settled rows too. It came back after that (#1399, 11-30) as a 30 s timeout: the press again never came, as an element's wait with no timeout of its own takes what is left of the spec's budget (a failing one waited 59.9 s in a 60 s spec), so pressUntil's first wait used it all. Each press now waits 8 s for what it brings (15 s on the last), and the two cases that press so get 60 s.",
       "seen": [

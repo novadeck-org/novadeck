@@ -187,8 +187,11 @@ const openFiles = async (): Promise<void> => {
     }
     // Skipped while its cue shows, untouched (frontend/tour's driver), the step takes its mark
     // with it: the story has gone on, with nothing left to press.
-    await expect.poll(() => movedOn() || clicked().length > 0, { timeout: 15_000 }).toBe(true)
-    if (movedOn()) return
+    let moved = false
+    await expect
+      .poll(() => (moved = movedOn()) || clicked().length > 0, { timeout: 15_000 })
+      .toBe(true)
+    if (moved) return
     await page.elementLocator(clicked()[0]!).click()
     await expect.poll(movedOn, { timeout: 15_000 }).toBe(true)
     if (!captionNow().includes(filesLine)) return

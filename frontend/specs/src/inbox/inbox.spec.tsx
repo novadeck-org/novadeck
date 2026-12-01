@@ -87,16 +87,23 @@ const press = async (open: ReturnType<typeof sheet>, name: RegExp | string): Pro
 // the press is taken for one aimed at where the card was, as a person would press again. Only a
 // press that brings nothing is repeated, so a row that needs two presses gets them one at a time.
 // `brings` waits `timeout` for it: an element's wait with none takes what is left of the spec's
-// budget, which left no time for a press again (2026-11-30, Windows).
+// budget, which left no time for a press again (2026-11-30, Windows). A press the card took
+// changes its row (armed for a second press, or sending), however slow what it brings is to show:
+// that one is never pressed again, as a second press would send.
 const pressUntil = async (
   open: ReturnType<typeof sheet>,
   name: RegExp | string,
   brings: (timeout: number) => Promise<void>,
   triesLeft = 3,
 ): Promise<void> => {
+  const state = (): string => {
+    const pressed = answer(open, name).query()
+    return `${pressed?.getAttribute("data-armed")} ${pressed?.getAttribute("data-pressed")}`
+  }
+  const before = state()
   await press(open, name)
   await brings(triesLeft === 1 ? 15_000 : 8_000).catch((error: unknown) => {
-    if (triesLeft === 1) throw error
+    if (triesLeft === 1 || open.query() === null || state() !== before) throw error
     return pressUntil(open, name, brings, triesLeft - 1)
   })
 }
