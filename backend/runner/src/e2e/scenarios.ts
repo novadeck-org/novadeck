@@ -189,6 +189,8 @@ export const whenLeased = (
       return false
     }
   }
+  // Read now, while the runner holds the terminal: a timeout's message can't ask a closed one.
+  const { handle } = terminal.summary()
   return new Promise<void>((resolve, reject) => {
     let timer: NodeJS.Timeout | undefined
     const stop = deck.terminals.messaging.subscribe(() => {
@@ -201,7 +203,6 @@ export const whenLeased = (
     })
     timer = setTimeout(() => {
       stop()
-      const { handle } = terminal.summary()
       reject(
         new Error(
           `${from} → ${to} was never leased in ${timeoutMs} ms. ${transitions(handle, terminal.history())}`,
