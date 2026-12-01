@@ -244,16 +244,23 @@ export const demoTour = (
   }
   // Whether the next download asked for fails, as one with no connection does.
   let failDownload = false
+  // A failure on its way: one at a time, and gone once anything else is asked for, so a late one
+  // never lands on the download a Try again started.
+  let failure: ReturnType<typeof setTimeout> | undefined
+  const cancelFailure = (): void => {
+    clearTimeout(failure)
+    failure = undefined
+  }
   const playFailure = (): void => {
+    cancelFailure()
     pi.show(true, { state: "downloading", received: 19_000_000, size: 58_977_130 })
-    setTimeout(
-      () =>
-        pi.show(true, {
-          state: "failed",
-          error: "Couldn't reach github.com. Check your connection.",
-        }),
-      400,
-    )
+    failure = setTimeout(() => {
+      failure = undefined
+      pi.show(true, {
+        state: "failed",
+        error: "Couldn't reach github.com. Check your connection.",
+      })
+    }, 400)
   }
   const tour: DemoTour = {
     failNext: (how = "folder") => {
@@ -277,13 +284,24 @@ export const demoTour = (
     // As the runner since Nova left Experimental: the offer starts Nova's download, and tries a
     // failed one again; one set to fail (`startWithout("fails")`) fails the next try too.
     download: () => {
-      if (!failDownload) return pi.download()
+      if (!failDownload) {
+        // The failure's "downloading" is only a show: a real one starts in its place.
+        if (failure !== undefined) {
+          cancelFailure()
+          pi.show(true, { state: "off" })
+        }
+        return pi.download()
+      }
       failDownload = false
       playFailure()
     },
-    showAgent: (state) => pi.show(true, state),
+    showAgent: (state) => {
+      cancelFailure()
+      pi.show(true, state)
+    },
     startWithout: (how) => {
       if (how === "download") {
+        cancelFailure()
         pi.show(true, { state: "off" })
         return pi.download()
       }
