@@ -396,6 +396,7 @@ export const scriptedRunner = ({
     tour: {
       prepare: api.tour.prepare.handler(unplayed("tour.prepare")),
       fetch: api.tour.fetch.handler(unplayed("tour.fetch")),
+      available: api.tour.available.handler(() => true),
       brief: api.tour.brief.handler(unplayed("tour.brief")),
       nudge: api.tour.nudge.handler(unplayed("tour.nudge")),
       artist: api.tour.artist.handler(unplayed("tour.artist")),

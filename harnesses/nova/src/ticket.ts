@@ -95,6 +95,32 @@ export const ticketSpent = async (
   return typeof spent === "boolean" ? spent : undefined
 }
 
+/**
+ * Whether Nova's free model is there to offer (`GET <endpoint>/status`): the service's own
+ * `available`, false once the money Novadeck set aside for it is spent or it's switched off. A
+ * service that can't be reached is no model to offer either, as nothing Nova runs would reach it;
+ * one that answers without saying (an older one without the route, a failure) is taken as there,
+ * as it was before it could say. Never throws.
+ */
+export const freeModelOpen = async (
+  endpoint: string,
+  request: typeof fetch = fetch,
+): Promise<boolean> => {
+  let response: Response
+  try {
+    response = await request(`${endpoint}/status`, { signal: AbortSignal.timeout(3_000) })
+  } catch {
+    return false
+  }
+  if (!response.ok) return true
+  const body: unknown = await response.json().catch(() => undefined)
+  const available =
+    typeof body === "object" && body !== null
+      ? (body as Record<string, unknown>).available
+      : undefined
+  return typeof available === "boolean" ? available : true
+}
+
 /** The variables a terminal of Nova's is given the service in, for `ticket`. */
 export const serviceEnv = (endpoint: string, ticket: string): Readonly<Record<string, string>> => ({
   [novaService.baseUrl]: endpoint,
@@ -141,6 +167,11 @@ export class NovaTickets {
       readonly now?: () => number
     } = {},
   ) {}
+
+  /** Whether Nova's free model is there to offer now (`freeModelOpen`). */
+  open(): Promise<boolean> {
+    return freeModelOpen(this.options.endpoint ?? serviceEndpoint(), this.options.request)
+  }
 
   /**
    * The service's variables for a Nova starting now, with the ticket kept or a new one; `tour`

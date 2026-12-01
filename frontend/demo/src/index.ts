@@ -907,7 +907,8 @@ export const createDemoBackend = (terminals?: DemoTerminalSetup): Backend => {
   // keeps the first builder, Rules, idle until nudged, `&tourMate=asks` has World ask a question of its own,
   // `&tourAgent=shell` has the lead's program end, its shell back, `&tourAgent=spent` has its
   // turn fail as Nova's ticket runs out, `&tourPage=none` is a computer with neither Node nor
-  // Python (no server, no page), and `&tourKeep=fails` makes the first Keep building fail.
+  // Python (no server, no page), `&tourKeep=fails` makes the first Keep building fail, and
+  // `&tourModel=spent` has Nova's free model out of money, so the tour isn't offered after Welcome.
   if (isDemoTour(backend.tour)) {
     const screen = params.get("tourScreen")
     if (tourScreens.includes(screen as TourScreen)) backend.tour.holdAt(screen as TourScreen)
@@ -928,6 +929,7 @@ export const createDemoBackend = (terminals?: DemoTerminalSetup): Backend => {
     if (params.get("tourPage") === "none") backend.tour.goNoPage()
     if (params.get("tourKeep") === "fails") backend.tour.failKeep()
     if (params.get("tourStart") === "fails") backend.tour.failNext()
+    if (params.get("tourModel") === "spent") backend.tour.spendFreeModel()
     if (params.get("tourStart") === "tickets") backend.tour.failNext("tickets")
     const piAs = params.get("tourPi")
     if (piAs === "download" || piAs === "fails") backend.tour.startWithout(piAs)

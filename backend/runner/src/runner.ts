@@ -743,6 +743,7 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
     terminals,
     shipping,
     nova,
+    novaTickets,
     items,
     projects,
     works,
@@ -838,6 +839,7 @@ const startRunner = (options: RunnerOptions): Runner => {
     terminals,
     shipping,
     nova,
+    novaTickets,
     items,
     agents,
     projects,
@@ -894,6 +896,8 @@ const startRunner = (options: RunnerOptions): Runner => {
       // hooks, so they are written again, and a Codex copy that differs is installed again.
       shipping,
       ...(nova && { nova }),
+      // Whether the tour is worth offering: Nova's free model has money left for it.
+      freeModel: () => novaTickets.open(),
       shippingSwitched: () => {
         // Switched off, its open cards and permits end, and the terminals' summaries say so.
         shipping.switched()

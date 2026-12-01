@@ -561,8 +561,13 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
             backend.agents?.finishWelcome()
             // The tour, offered once to someone new, a beat after the dialog closes, so the
             // workspace shows behind it: Not now ends it, and only the Help menu offers it again.
-            // Only where Nova needs no switch (`tourHelp`), as the tour then can always start.
-            if (tour && backend.tourHelp) setTimeout(tour.offer, tourOfferDelayMs)
+            // Only where Nova needs no switch (`tourHelp`), as the tour then can always start, and
+            // while Nova's free model has money left: past it, no offer, rather than a tour that
+            // can't run.
+            if (tour && backend.tourHelp) {
+              const open = backend.tour?.available?.() ?? Promise.resolve(true)
+              setTimeout(() => void open.then((yes) => yes && tour.offer()), tourOfferDelayMs)
+            }
           }}
         />
       )}

@@ -95,7 +95,10 @@ export const compatibility: Compatibility = {
   // Settings' `tourHelp` is the Experimental switch of the footer's Help menu, which offers the
   // tour again; a UI offers it, and the tour after the welcome dialog, only where the runner's
   // settings report it. A runner before it holds Nova and the tour behind settings' `nova`.
-  revision: 33,
+  // 34: `tour.available` says whether Nova's free model has money left, so a UI offers the tour
+  // after the welcome dialog only while it has; one before it, or a runner before it, offers it
+  // as before.
+  revision: 34,
   oldestClient: 11,
   oldestRunner: 12,
 }

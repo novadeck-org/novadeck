@@ -150,6 +150,8 @@ export const runnerTour = (
   ...(downloads && {
     download: () => void track(tour.fetch()).catch(() => {}),
   }),
+  // A runner before revision 34 refuses it: the tour is offered there as before.
+  available: () => track(tour.available()).catch(() => true),
   prepare: () => preparing(track(tour.prepare())),
   brief: (terminalId) => track(tour.brief(terminalId)),
   nudge: (terminalId) => track(tour.nudge(terminalId)),
