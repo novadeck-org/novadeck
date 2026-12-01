@@ -1178,6 +1178,18 @@
         "fix/worktrees-keep-main-off-flake run 46521363745 (Pi Windows 1/3), fd answered 618",
         "fix/runner-flakes-1130 run 46521404783 (Core scenarios macOS), fd answered 618"
       ]
+    },
+    {
+      "id": "e2e-restart-lease-listed-after-ack",
+      "jobs": ["^(?:Claude Code|Codex|Antigravity|OpenCode|Pi) \\(macOS(?:, [1-3][/-][2-3])?\\)$"],
+      "test": "src/e2e/restart.e2e.ts > ",
+      "signature": "can't reach moth → fox leased|moth → fox was never leased",
+      "status": "fixed",
+      "cause": "The test restarted the runner once a watch of fox's messages listed the message leased, but a watch lists a tick's changes in setImmediate, and the relay acknowledges a lease on the hook's own connection about a millisecond after the answer. Since #1394 opencode's prompt hook observes its session, so the runner checks the shell's foreground before it answers, and on macOS that check runs ps through execFile, whose end comes late in the event loop's turn: the lease's listing waited a turn, the acknowledgement was read first, and the watch went from queued to delivered with no leased between (Antigravity's reports pay the same check). Reproduced on Linux with the foreground read through ps and the loop's next turn held 30 ms: the old test failed with the CI error, the new one passed 5 of 5. Fixed by fix/opencode-restart-lease-macos: the test hears the lease as the runner's message store makes it and restarts in that tick (process.nextTick), before any socket is read, for every harness.",
+      "seen": [
+        "main's E2E dispatch 46608002115 on 00f3dc499 (OpenCode (macOS, 3/3)), failed and failed its retry",
+        "main's E2E dispatch 46639461014 on cf8196297 (OpenCode (macOS, 3/3)), the promotion gate, failed and failed its retry"
+      ]
     }
   ]
 }
