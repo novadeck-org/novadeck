@@ -162,9 +162,9 @@ again without it. These tests skip anywhere else. Its traces upload as
 
 | Harness     | Published as                                                                               | Version |
 | ----------- | ------------------------------------------------------------------------------------------ | ------- |
-| Claude Code | npm, `@anthropic-ai/claude-code`                                                           | 2.1.332 |
+| Claude Code | npm, `@anthropic-ai/claude-code`                                                           | 2.1.333 |
 | Codex       | npm, `@openai/codex`                                                                       | 0.172.0 |
-| Antigravity | an archive, by its address and SHA-512 (Linux, macOS, Windows; x86-64, and arm64 on macOS) | 1.5.20  |
+| Antigravity | an archive, by its address and SHA-512 (Linux, macOS, Windows; x86-64, and arm64 on macOS) | 1.5.21  |
 | opencode    | npm, `opencode-ai`                                                                         | 1.19.6  |
 | pi          | npm, `@earendil-works/pi-coding-agent`                                                     | 1.7.0   |
 
