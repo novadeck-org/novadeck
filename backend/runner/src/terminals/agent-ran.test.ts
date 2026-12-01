@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { agentRanIn, watchAgentRan, type AgentRanChange } from "./agent-ran.js"
 
-const shell = { agentRan: false, agent: null, ready: null } as const
+const shell = { agentRan: false, agent: null, ready: null, cwd: "/shop" } as const
 
 const changed = (id: string, terminal: Partial<typeof shell> | object = {}): AgentRanChange => ({
   type: "changed",
@@ -12,7 +12,8 @@ const changed = (id: string, terminal: Partial<typeof shell> | object = {}): Age
 // How often the watch tells for a run of changes, and whether it stopped reading them early.
 const watched = async (
   changes: readonly AgentRanChange[],
-  skipped: (id: string) => boolean = () => false,
+  skipped: (folder: string) => boolean = () => false,
+  closed: readonly string[] = [],
 ) => {
   let told = 0
   let read = 0
@@ -24,7 +25,7 @@ const watched = async (
       }
     })(),
     () => void (told += 1),
-    skipped,
+    { skipped, closedAgentFolders: () => closed },
   )
   return { told, read }
 }
@@ -80,9 +81,25 @@ describe("watchAgentRan", () => {
     expect(told).toEqual([1, 1, 1, 1, 1])
   })
 
-  it("leaves out the tour's terminals, whose agent Novadeck runs itself", async () => {
+  it("leaves out the tour's folders, whose agents Novadeck runs itself", async () => {
+    const tour = (folder: string) => folder.startsWith("/home/me/.novadeck/tour")
     expect(
-      await watched([changed("tour", { agent: "pi" }), changed("own")], (id) => id === "tour"),
+      await watched(
+        [changed("lead", { agent: "pi", cwd: "/home/me/.novadeck/tour" }), changed("own")],
+        tour,
+      ),
     ).toEqual({ told: 0, read: 2 })
+  })
+
+  it("tells at once, reading nothing, where History keeps a terminal an agent ran in", async () => {
+    expect(await watched([changed("a")], () => false, ["/shop"])).toEqual({ told: 1, read: 0 })
+  })
+
+  it("leaves out History's tour terminals", async () => {
+    const tour = (folder: string) => folder.startsWith("/home/me/.novadeck/tour")
+    expect(await watched([changed("a")], tour, ["/home/me/.novadeck/tour-2"])).toEqual({
+      told: 0,
+      read: 1,
+    })
   })
 })

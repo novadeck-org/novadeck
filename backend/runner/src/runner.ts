@@ -157,8 +157,8 @@ export type RunnerOptions = {
   agentsFound?: (found: boolean) => void
   /**
    * Told once an agent has run in one of its terminals, other than the tour's
-   * (`watchAgentRan`): at once where a terminal kept from before had one. The desktop app
-   * keeps it, for its launch's update check.
+   * (`watchAgentRan`): at once where a terminal kept from before, or one in History, had one.
+   * The desktop app keeps it, for its launch's update check.
    */
   agentRan?: () => void
 }
@@ -893,9 +893,10 @@ const startRunner = (options: RunnerOptions): Runner => {
     )
   }
   if (options.agentRan)
-    watchAgentRan(terminals.watch(agentRanWatcher), options.agentRan, (id) =>
-      tour.isTours(id),
-    ).catch((error: unknown) =>
+    watchAgentRan(terminals.watch(agentRanWatcher), options.agentRan, {
+      skipped: (folder) => tour.inToursPlace(folder),
+      closedAgentFolders: () => store.closedAgentFolders(),
+    }).catch((error: unknown) =>
       log.error("agent-ran.failed", "Novadeck stopped following whether an agent ran", {
         err: error,
       }),

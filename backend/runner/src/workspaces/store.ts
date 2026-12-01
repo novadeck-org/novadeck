@@ -2996,6 +2996,13 @@ export class WorkspaceStore
     return (rows as Omit<ClosedRow, "transcript">[]).map(closedOf)
   }
 
+  /** The folders of the terminals in History that an agent ran in, of every project. */
+  closedAgentFolders(): string[] {
+    const rows = this.queries.all`
+      SELECT DISTINCT cwd FROM closed_terminals WHERE agent IS NOT NULL` as { cwd: string }[]
+    return rows.map(({ cwd }) => cwd)
+  }
+
   closedTerminal(id: string): ClosedRecord | undefined {
     const row = this.queries.get`SELECT * FROM closed_terminals WHERE id = ${id}` as
       | ClosedRow

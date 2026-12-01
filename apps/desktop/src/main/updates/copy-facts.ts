@@ -235,11 +235,14 @@ export const launchFactsOf =
     readonly warn: (message: string, error: unknown) => void
   }) =>
   async (): Promise<LaunchFacts | undefined> => {
+    if (kept.read().lastSent === localDay(now())) return undefined
+    const found = await setup()
+    // The day as the check goes out, which the wait may have crossed into.
     const today = localDay(now())
     if (kept.read().lastSent === today) return undefined
     return {
       age: copyAge(firstRun, today),
-      setup: await setup(),
+      setup: found,
       sent: () => {
         try {
           kept.recordSent(today)

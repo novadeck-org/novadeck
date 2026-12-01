@@ -409,6 +409,18 @@ export class Tour {
     }
   }
 
+  /**
+   * Whether `path` is in a folder named as the tour's (`tour`, `tour-2`, ... in `~/.novadeck`),
+   * with its marker or not: one the person kept (`keepTourFolder`) holds the tour's own runs
+   * too, which Novadeck's agents made, not the person's.
+   */
+  inToursPlace(path: string): boolean {
+    return (
+      folderOf(path, this.host.home ?? homedir(), this.host.platform ?? process.platform) !==
+      undefined
+    )
+  }
+
   // Whether `path` is in the tour's folder: one of its names, with its marker still there.
   private inTour(path: string): boolean {
     return inTourFolder(path, this.host.home, this.host.platform)

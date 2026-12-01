@@ -888,6 +888,10 @@ describe("the person keeping the project", () => {
     expect(tour.openPolicy("lead").program).toBeDefined()
     await tour.keep()
     expect(tour.isTours("lead")).toBe(false)
+    // Still a place the tour's own agents ran in, by its name.
+    expect(tour.inToursPlace(tourFolder(home))).toBe(true)
+    expect(tour.inToursPlace(join(tourFolder(home), "src"))).toBe(true)
+    expect(tour.inToursPlace(home)).toBe(false)
     expect(tour.openPolicy("lead")).toEqual({})
     const next = await tour.prepare()
     expect(next.directory).toBe(tourFolder(home, 2))

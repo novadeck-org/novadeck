@@ -107,8 +107,10 @@ per day however often it is restarted (`apps/desktop/src/main/updates/copy-facts
   terminals, other than the tour's, ever; kept in `copy.json`, and it never goes back). The
   runner tells the main process both: whether any is installed, as the agents list tells each
   one `available`, once its start's look at the login environment is done, and that an agent
-  ran. The day's launch check waits up to 20 seconds for the first; without it, the setup is
-  left out.
+  ran (in a terminal open or kept, or one closed into History, so a copy used before this
+  build reads `started`; terminals in a folder named as the tour's are left out). The day's
+  launch check waits up to 20 seconds for the first; without it, the setup is left out. A
+  channel switched before the launch's check makes it, still as the launch's.
 
 The day counts as told once the website answered; a check that fell back to GitHub sends
 neither (as GitHub gets no `x-novadeck-*` header) and leaves the day for the next launch. And

@@ -922,7 +922,13 @@ export const checkForUpdates = (
       })
   }
   let ended = false
-  let first = setTimeout(() => check("launch"), firstCheckMs)
+  // Whether the launch's check was made: a channel switched before it makes it, still the
+  // launch's, so that launch's facts go with it (see `CheckFacts.launch`).
+  let launched = false
+  let first = setTimeout(() => {
+    launched = true
+    check("launch")
+  }, firstCheckMs)
   const every = setInterval(() => check("interval"), checkIntervalMs)
   // The check that tries a failed download again, and the releases it has been for.
   let retry: ReturnType<typeof setTimeout> | undefined
@@ -939,7 +945,11 @@ export const checkForUpdates = (
       following = next
       if (ended) return
       clearTimeout(first)
-      first = setTimeout(() => check("switch"), switchCheckMs)
+      first = setTimeout(() => {
+        const reason = launched ? "switch" : "launch"
+        launched = true
+        check(reason)
+      }, switchCheckMs)
     },
     stop,
     installNow: () => {

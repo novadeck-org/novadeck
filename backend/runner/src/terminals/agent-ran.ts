@@ -4,7 +4,7 @@ import type { TerminalChange, TerminalSummary } from "@novadeck/protocol"
 export type AgentRanChange =
   | {
       readonly type: "changed"
-      readonly terminal: Pick<TerminalSummary, "id" | "agentRan" | "agent" | "ready">
+      readonly terminal: Pick<TerminalSummary, "id" | "cwd" | "agentRan" | "agent" | "ready">
     }
   | Exclude<TerminalChange, { readonly type: "changed" }>
 
@@ -18,19 +18,31 @@ export const agentRanIn = (
 ): boolean => terminal.agentRan || terminal.agent !== null || terminal.ready !== null
 
 /**
- * Follows the terminals until an agent has run in one that isn't `skipped` (the tour's, whose
- * agent Novadeck runs on its own), then tells it once and stops following. A terminal kept
- * from an earlier run, whose agent ran then, counts as soon as it is listed.
+ * Tells once that an agent has run in a folder that isn't `skipped` (the tour's, whose agents
+ * Novadeck runs on its own): at once where History keeps a terminal an agent ran in
+ * (`closedAgentFolders`), as a copy used before this build closed them; else on the first
+ * terminal listed or changed with one, a terminal kept from an earlier run counting as soon as
+ * it is listed. It stops following the terminals once it told.
  */
 export const watchAgentRan = async (
   changes: AsyncIterable<AgentRanChange>,
   tell: () => void,
-  skipped: (terminalId: string) => boolean = () => false,
+  {
+    skipped = () => false,
+    closedAgentFolders = () => [],
+  }: {
+    readonly skipped?: (folder: string) => boolean
+    readonly closedAgentFolders?: () => readonly string[]
+  } = {},
 ): Promise<void> => {
+  if (closedAgentFolders().some((folder) => !skipped(folder))) {
+    tell()
+    return
+  }
   for await (const change of changes) {
     if (change.type !== "changed") continue
     const { terminal } = change
-    if (agentRanIn(terminal) && !skipped(terminal.id)) {
+    if (agentRanIn(terminal) && !skipped(terminal.cwd)) {
       tell()
       return
     }

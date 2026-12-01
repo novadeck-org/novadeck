@@ -193,6 +193,23 @@ describe("what the day's first launch check adds", () => {
     expect(next).toEqual(expect.objectContaining({ age: "2-7", setup: "found" }))
   })
 
+  it("tells the day the check goes out on, when the wait crossed midnight", async () => {
+    let now = new Date(2026, 11, 2, 23, 59, 55)
+    const facts = await launchFactsOf({
+      firstRun: "2026-12-01",
+      kept: keepCopyFacts(file),
+      setup: () => {
+        now = new Date(2026, 11, 3, 0, 0, 10)
+        return Promise.resolve("none")
+      },
+      now: () => now,
+      warn: () => {},
+    })()
+    expect(facts).toEqual(expect.objectContaining({ age: "2-7", setup: "none" }))
+    facts?.sent()
+    expect(keepCopyFacts(file).read().lastSent).toBe("2026-12-03")
+  })
+
   it("leaves the day to tell when the check didn't reach the site", async () => {
     await launchOn(new Date(2026, 11, 2, 9))()
     expect(await launchOn(new Date(2026, 11, 2, 10))()).toEqual(

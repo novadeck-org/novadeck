@@ -2731,6 +2731,16 @@ describe("closed terminals", () => {
     expect(workspace.closed("nobody")).toEqual([])
   })
 
+  it("tell the folders of every project's closed terminals an agent ran in", ({ kept }) => {
+    const workspace = kept()
+    expect(workspace.closedAgentFolders()).toEqual([])
+    workspace.insertClosed(closedRecord("a", { agent: null, cwd: "/plain" }))
+    expect(workspace.closedAgentFolders()).toEqual([])
+    workspace.insertClosed(closedRecord("b", { agent: "codex", cwd: "/shop" }))
+    workspace.insertClosed(closedRecord("c", { agent: "pi", cwd: "/shop" }))
+    expect(workspace.closedAgentFolders()).toEqual(["/shop"])
+  })
+
   it("read one row whole, with its transcript, and replace one of the same id", ({ kept }) => {
     const workspace = kept()
     workspace.insertClosed(closedRecord("a", { transcript: "screen" }))

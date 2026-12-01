@@ -1882,6 +1882,26 @@ describe("checking through novadeck.dev", () => {
       expect(sent).toEqual([])
     })
 
+    it("stays the launch's check when the channel is switched before it", async () => {
+      const { sent, launch } = day()
+      const { updater, setChannel } = checking({ launch })
+      setChannel("experimental")
+      await vi.advanceTimersByTimeAsync(switchCheckMs)
+      expect(updater.seen[0]?.headers).toEqual(
+        expect.objectContaining({ "x-novadeck-check": "launch", "x-novadeck-age": "1" }),
+      )
+      expect(sent).toEqual(["2026-12-02"])
+      // The launch's timer was replaced: no second launch check follows.
+      await vi.advanceTimersByTimeAsync(firstCheckMs)
+      expect(updater.seen).toHaveLength(1)
+      setChannel("stable")
+      await vi.advanceTimersByTimeAsync(switchCheckMs)
+      expect(updater.seen[1]?.headers).toEqual(
+        expect.objectContaining({ "x-novadeck-check": "switch" }),
+      )
+      expect(updater.seen[1]?.headers).not.toHaveProperty("x-novadeck-age")
+    })
+
     it("asks nothing of the launch's facts for the schedule's checks", async () => {
       let asked = 0
       const launch = () => {
