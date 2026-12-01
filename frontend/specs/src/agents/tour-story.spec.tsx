@@ -181,12 +181,18 @@ const filesCue = "Code's going in. Open your Files."
 const filesLine = "See the files blink? That's an agent, writing."
 const openFiles = async (): Promise<void> => {
   if ((await coachSaysAny([filesCue, filesLine])) !== filesLine) {
-    await expect.poll(() => clicked().length, { timeout: 15_000 }).toBeGreaterThan(0)
-    await page.elementLocator(clicked()[0]!).click()
     const movedOn = (): boolean => {
       const now = captionNow()
       return (now !== "" && !now.includes(filesCue)) || closing().query() !== null
     }
+    // Skipped while its cue shows, untouched (frontend/tour's driver), the step takes its mark
+    // with it: the story has gone on, with nothing left to press.
+    let moved = false
+    await expect
+      .poll(() => (moved = movedOn()) || clicked().length > 0, { timeout: 15_000 })
+      .toBe(true)
+    if (moved) return
+    await page.elementLocator(clicked()[0]!).click()
     await expect.poll(movedOn, { timeout: 15_000 }).toBe(true)
     if (!captionNow().includes(filesLine)) return
   }

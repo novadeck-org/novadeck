@@ -43,6 +43,7 @@ import {
   steerSubject,
   teammateCommand,
   teammateLines,
+  tourStoryMs,
 } from "./story"
 
 const key = { projectId: "p", workspaceSessionId: "s", terminalId: "t" }
@@ -202,8 +203,9 @@ const open = async (setup?: (tour: DemoTour) => void) => {
   // The person answers the lead's ask to run the game's server, which it makes as the sheet is
   // answered.
   const allow = async (approved = true) => {
+    const most = tourStoryMs.ask + 3_000
     // eslint-disable-next-line no-await-in-loop -- The clock moves on until the ask is there.
-    for (let waited = 0; approvals().length === 0 && waited < 5_000; waited += 100) await at(100)
+    for (let waited = 0; approvals().length === 0 && waited < most; waited += 100) await at(100)
     backend.approvals!.answer(approvals()[0]!.requestId, approved)
   }
   return {

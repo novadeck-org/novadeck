@@ -1,4 +1,4 @@
-import { afterEach, onTestFinished, vi } from "vitest"
+import { afterEach, onTestFailed, onTestFinished, vi } from "vitest"
 import { cleanup } from "vitest-browser-react"
 import { page, userEvent, type Locator } from "vitest/browser"
 
@@ -281,14 +281,29 @@ describe("Preferences", () => {
     })
 
     it("keeps a reader's text on Automatic once one starts, and drops it once it stops", async () => {
+      // A failure says the step it was at and the page's longest task: on a macOS runner it once
+      // ran out its 30 s with no wait failing, the page held up (2026-11-30, not reproduced).
+      let at = "opening"
+      let longest = 0
+      const tasks = new PerformanceObserver((list) => {
+        for (const task of list.getEntries()) longest = Math.max(longest, task.duration)
+      })
+      tasks.observe({ type: "longtask", buffered: true })
+      onTestFinished(() => tasks.disconnect())
+      onTestFailed(() => {
+        console.error(`Stopped at ${at}; the page's longest task took ${Math.round(longest)} ms`)
+      })
       await openWorkspace("/?screenReader=none")
       await outputDrawn()
+      at = "a click into the terminal"
       await clickInto("Checkout implementation")
       await expectStaysTrue(() => liveRegion() === null, "the terminal keeps no reader's text")
 
+      at = "a reader starting"
       setScreenReaderRunning(true)
       await expect.poll(liveRegion).not.toBeNull()
 
+      at = "a reader stopping"
       setScreenReaderRunning(false)
       await expect.poll(liveRegion).toBeNull()
     })
