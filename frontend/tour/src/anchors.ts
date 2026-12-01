@@ -163,6 +163,44 @@ export const outOfSight = (targets: readonly TourTarget[], where: TargetsOf): bo
       targetElements(target, where).length === 0,
   )
 
+// The zoom from which a Canvas window's text can be read (the UI's `legibleZoom`, what a travel
+// flies in to): below it a window is an overview tile.
+const legibleScale = 0.5
+
+// Whether `element` is drawn whole where the person can read it: a window (or a part of one) with
+// its whole window inside the workspace, at a zoom of `least` or more; anything else (an Inbox row,
+// the approval) whole on the page.
+const readable = (element: HTMLElement, least: number): boolean => {
+  if (!drawn(element)) return false
+  const holder = element.closest<HTMLElement>(windowSelector) ?? element
+  const box = holder.getBoundingClientRect()
+  const edge =
+    (holder.matches(windowSelector) ? area() : null)?.getBoundingClientRect() ??
+    new DOMRect(0, 0, window.innerWidth, window.innerHeight)
+  const scale = holder.offsetWidth > 0 ? box.width / holder.offsetWidth : 1
+  return (
+    scale >= least - 0.01 &&
+    box.left >= edge.left - 1 &&
+    box.top >= edge.top - 1 &&
+    box.right <= edge.right + 1 &&
+    box.bottom <= edge.bottom + 1
+  )
+}
+
+/**
+ * Whether everything `target` names is in the person's full view, as the caption box's button
+ * would bring it: each element there drawn whole and readable. Not so (a window partly past an
+ * edge, a teammate off screen, Canvas zoomed out to tiles, a pane not showing the step's tab),
+ * the button has something to do.
+ */
+export const inFullView = (target: TourTarget, where: TargetsOf): boolean => {
+  const elements = targetElements(target, where, laidOut)
+  // The whole team, as the button frames it (every window at once), is an overview by nature: it
+  // may well sit below a readable zoom, so all of it whole on screen is what counts.
+  const least = target === "team" ? 0 : legibleScale
+  return elements.length > 0 && elements.every((element) => readable(element, least))
+}
+
 /**
  * Whether every one of these terminals' windows is drawn wholly inside the workspace: where one
  * isn't (a teammate landed out of sight), the camera has to go out to show it.

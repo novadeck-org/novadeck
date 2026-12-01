@@ -212,7 +212,7 @@ export const teamStep: TourStep = {
     click: ["team"],
     cue: {
       line: "New agents just opened. Take a look.",
-      note: "They're off screen: the eye shows them.",
+      note: "They're off screen. Click here to see them.",
     },
     line: "It hired its own team. One agent per part.",
     note: "Click one.",
@@ -237,7 +237,7 @@ export const pageStep: TourStep = {
   coach: {
     click: ["lead-pane", "lead"],
     tab: "page",
-    cue: { line: "Your game's running. Go look.", note: "Open it: the eye, or its window." },
+    cue: { line: "Your game's running. Go look.", note: "Click here, or open its window." },
     line: "Just the kit's showcase for now. Your game replaces it.",
     note: "Click into it.",
   },
@@ -259,7 +259,7 @@ export const talkStep: TourStep = {
     tab: "messages",
     cue: {
       line: "They're talking. Go listen.",
-      note: "Open its Messages: the eye, or its window.",
+      note: "Click here, or open its Messages.",
     },
     line: "They're talking to each other. No meeting needed.",
     note: "Click a thread to read it.",
@@ -358,7 +358,10 @@ export const testStep: TourStep = {
   holdMs: 4_000,
   coach: {
     click: ["tester"],
-    cue: { line: "Another agent just joined. Go see.", note: "It's off screen: the eye shows it." },
+    cue: {
+      line: "Another agent just joined. Go see.",
+      note: "It's off screen. Click here to see it.",
+    },
     line: "A playtester. It breaks your game before you do.",
     note: "Click it.",
   },
@@ -386,7 +389,7 @@ export const diffStep: TourStep = {
   coach: {
     click: ["writer-pane", "writer"],
     tab: "changes",
-    cue: { line: "The code's in. Want to read it?", note: "Open it: the eye, or its window." },
+    cue: { line: "The code's in. Want to read it?", note: "Click here, or open its window." },
     line: "Every line it wrote. Nothing hidden.",
     note: "Click a file to see its lines.",
   },
@@ -487,7 +490,7 @@ export const playStep: TourStep = {
   coach: {
     click: ["lead-pane", "lead"],
     tab: "page",
-    cue: { line: "Your game's done. Go open it.", note: "Open it: the eye, or its window." },
+    cue: { line: "Your game's done. Go open it.", note: "Click here, or open its window." },
     line: "A whole team, one game. Go play.",
     note: "It's live in the pane: click it.",
   },
