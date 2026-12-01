@@ -541,6 +541,9 @@ describe("Novadeck's opencode plugin", () => {
       { call: true, called: undefined },
       { call: undefined, called: true },
     ])
+    // Its session's start is reported by a hook nothing waited for, which the test waits for
+    // so that it doesn't write in the folder as the teardown removes it.
+    expect((await settled(1)).map(({ event }) => event)).toEqual(["SessionStart"])
   })
 
   it("writes a prompt given while a tool runs after that tool's result, whole, once", async () => {
@@ -712,6 +715,10 @@ describe("the plugin with the shipping gate on", () => {
     await expect(before(gated, "read").done).resolves.toBeUndefined()
     const off = await start()
     await expect(before(off, "bash").done).resolves.toBeUndefined()
+    // Both are reported all the same, by hooks nothing waited for: the test waits for them, as
+    // else they start as it ends and write in the folder its teardown is removing (ENOTEMPTY).
+    const reported = await settled(2)
+    expect(reported.map(({ payload }) => payload.tool_name).toSorted()).toEqual(["bash", "read"])
   })
 
   it("replies once to a shell command's permission only where Novadeck says so, for that request", async () => {

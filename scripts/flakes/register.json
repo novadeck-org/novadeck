@@ -732,10 +732,11 @@
       "test": "src/plugin.test.ts > the plugin with the shipping gate on > ",
       "signature": "ENOTEMPTY: directory not empty, rmdir|to have a length of \\d+ but got \\d+",
       "status": "fixed",
-      "cause": "The tests' stand-in hook launcher appended its report before it took the answer a test queued, so a test that went on at the report queued its next answer for the report before (2 replies of 3), or ended and removed the folder under a hook still writing (ENOTEMPTY). It now takes the answer first and reports last, and the test that asserted nothing was sent waits for each report.",
+      "cause": "The tests' stand-in hook launcher appended its report before it took the answer a test queued, so a test that went on at the report queued its next answer for the report before (2 replies of 3), or ended and removed the folder under a hook still writing (ENOTEMPTY). It now takes the answer first and reports last, and the test that asserted nothing was sent waits for each report. Its return on 11-30 (ENOTEMPTY in \"never waits for, or refuses, any other tool…\") was a test that waited for no report at all: the plugin reports every tool call but waits only for a gated shell command's hook, so that test's two hooks (the read, and the shell command with the gate off) started as it ended, and wrote in the folder its teardown was removing. Reproduced every time locally with the teardown's window widened (a 1 ms pause before it, the folder padded with 20,000 files); the same widening failed one more test the same way (\"writes a tool call as it starts running…\", its SessionStart). Fixed by fix/returned-flakes-1201: both tests wait for the reports they cause, and the widened run of the whole file passes.",
       "seen": [
         "feat/nova run 45586937307 (Linux 1/3), ENOTEMPTY",
-        "feat/worktrees-stable run 45791672717 (macOS), length 2"
+        "feat/worktrees-stable run 45791672717 (macOS), length 2",
+        "fix/runner-flakes-1130 run 46521405025 (Linux 1/3), ENOTEMPTY"
       ]
     },
     {
