@@ -1176,6 +1176,11 @@ export const contract = {
     // place, so it is there by the time the person presses Start, and tries one that failed again;
     // answers at once. From 26 to 32 it did nothing, as Nova's switch downloaded Nova then.
     fetch: procedure.meta({ since: 21 }).input(z.void()).output(z.void()),
+    // Whether the tour is worth offering now (revision 34): Nova's model service says its free
+    // model has money left (`GET /nova/v1/status`) and can be reached. False once it's spent,
+    // switched off, or out of reach, so a new person isn't offered a tour that can't run; true
+    // where the service answers without saying, as an older one does.
+    available: procedure.meta({ since: 34 }).input(z.void()).output(z.boolean()),
     // Rings the tour's start line to the agent in the terminal, where its launch line took
     // none (`brief: "doorbell"`): the doorbell delivers it once the agent's prompt shows. One
     // whose agent hasn't shown in the terminal yet, or that isn't in the tour's folder, is a CONFLICT.

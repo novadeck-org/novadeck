@@ -305,6 +305,10 @@ export type Tour = {
   // failed one again. Absent where Nova still has a switch (a runner before revision 33): there
   // the backend's `nova` switched on downloads it, and on again tries again.
   readonly download?: () => void
+  // Optional. Whether the tour is worth offering now: Nova's free model has money left and can be
+  // reached. False keeps a new person from being offered a tour that can't run. Absent, or where
+  // it can't say (a runner before revision 34), the tour is offered as before.
+  readonly available?: () => Promise<boolean>
   // Readies a run, on Nova and a model of Novadeck's alone; rejects, with a sentence
   // to show, where it can't start (Nova off or its download failed, no free ticket to give, a folder of the
   // person's own in the way).

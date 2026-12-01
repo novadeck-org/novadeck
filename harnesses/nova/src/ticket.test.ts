@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest"
 
-import { NovaTickets, requestTicket, serviceEndpoint, ticketSpent, unreachable } from "./ticket.js"
+import {
+  freeModelOpen,
+  NovaTickets,
+  requestTicket,
+  serviceEndpoint,
+  ticketSpent,
+  unreachable,
+} from "./ticket.js"
 
 const reply = (status: number, body: unknown) =>
   new Response(typeof body === "string" ? body : JSON.stringify(body), { status })
@@ -277,5 +284,56 @@ describe("whether a ticket is spent", () => {
     await expect(ticketSpent("http://x/nova/v1", "T1", request)).resolves.toBe(false)
     expect(seen[0]?.[0]).toBe("http://x/nova/v1/allowance")
     expect(seen[0]?.[1].headers).toEqual({ authorization: "Bearer T1" })
+  })
+})
+
+describe("whether Nova's free model is there to offer", () => {
+  const status = (answer: () => Promise<Response>, seen: string[] = []) =>
+    ((url: string) => {
+      seen.push(url)
+      return answer()
+    }) as unknown as typeof fetch
+
+  it("is the service's own word, asked of its status", async () => {
+    const seen: string[] = []
+    const open = status(async () => reply(200, { available: true }), seen)
+    await expect(freeModelOpen("http://x/nova/v1", open)).resolves.toBe(true)
+    expect(seen).toEqual(["http://x/nova/v1/status"])
+    const spent = status(async () => reply(200, { available: false }))
+    await expect(freeModelOpen("http://x/nova/v1", spent)).resolves.toBe(false)
+  })
+
+  it("isn't, where the service can't be reached, as no Nova would reach it either", async () => {
+    const down = status(() => Promise.reject(new TypeError("fetch failed")))
+    await expect(freeModelOpen("http://x/nova/v1", down)).resolves.toBe(false)
+  })
+
+  it("is, where the service is only slow, as the offer comes once", async () => {
+    const slow = status(() =>
+      Promise.reject(new DOMException("The operation timed out.", "TimeoutError")),
+    )
+    await expect(freeModelOpen("http://x/nova/v1", slow)).resolves.toBe(true)
+  })
+
+  it("is, where the service answers without saying: an older one, a failure, nonsense", async () => {
+    for (const answer of [reply(404, {}), reply(503, {}), reply(200, "<html>"), reply(200, {})]) {
+      // oxlint-disable-next-line no-await-in-loop
+      await expect(
+        freeModelOpen(
+          "http://x/nova/v1",
+          status(async () => answer),
+        ),
+      ).resolves.toBe(true)
+    }
+  })
+
+  it("is asked through the runner's shared tickets, at their endpoint", async () => {
+    const seen: string[] = []
+    const tickets = new NovaTickets({
+      endpoint: "http://y/nova/v1",
+      request: status(async () => reply(200, { available: false }), seen),
+    })
+    await expect(tickets.open()).resolves.toBe(false)
+    expect(seen).toEqual(["http://y/nova/v1/status"])
   })
 })

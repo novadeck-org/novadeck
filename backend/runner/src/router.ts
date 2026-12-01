@@ -206,6 +206,8 @@ export const createRouter = (options: {
   shipping?: Pick<Shipping, "takeBack">
   /** Novadeck's tour; without it, starting one is a CONFLICT. */
   tour?: Tour
+  /** Whether Nova's free model, which the tour runs on, is there to offer; without it, it is. */
+  freeModel?: () => Promise<boolean>
   /** The person's preferences; without it, kept in `store`'s settings. */
   preferences?: Preferences
   /** The devices with credentials of their own; without it there are none, and none can be added. */
@@ -671,6 +673,7 @@ export const createRouter = (options: {
       prepare: api.tour.prepare.handler(() => tour.prepare()),
       // Starts Nova's download in the background as the tour is offered (revision 33).
       fetch: api.tour.fetch.handler(() => options.nova?.download()),
+      available: api.tour.available.handler(async () => (await options.freeModel?.()) ?? true),
       brief: api.tour.brief.handler(({ input }) => tour.brief(input.terminalId)),
       nudge: api.tour.nudge.handler(({ input }) => tour.nudge(input.terminalId)),
       artist: api.tour.artist.handler(({ input }) => tour.artist(input.terminalId)),

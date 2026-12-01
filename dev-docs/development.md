@@ -830,7 +830,8 @@ App:
   leaves the agent not installed (nothing starts). The address does the same for a spec:
   `&agentInstall=held` holds the first install, `&agentInstall=fails` fails it.
 - **Tour:** the tour is offered once a beat after the welcome dialog closes (`?demo=welcome`,
-  on any channel), and again from the footer's Help button (the question mark by Feedback, which
+  on any channel), unless Nova's free model is out of money (`tour.available`, from the
+  website's `GET /nova/v1/status`; `&tourModel=spent` plays it, and no offer comes), and again from the footer's Help button (the question mark by Feedback, which
   opens Take the tour), which shows only with Experimental on and the Help menu's switch on:
   choose the panel's "Experimental on" (App > Updates), as a spec does with
   `?channel=experimental`; the demo starts with the Help menu on, and turning it off in

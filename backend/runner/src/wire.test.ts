@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { once } from "node:events"
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
+import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -571,6 +572,33 @@ describe("workspace metadata API", () => {
     const settings = await client.settings.get()
     expect(settings).not.toHaveProperty("nova")
     expect(settings).not.toHaveProperty("novaFetch")
+  })
+
+  it("says whether the tour is worth offering, as Nova's model service says", async ({
+    resources,
+  }) => {
+    // Nova's model service, its free model out of money.
+    const service = createServer((request, response) => {
+      response.setHeader("content-type", "application/json")
+      response.end(JSON.stringify({ available: request.url !== "/nova/v1/status" }))
+    })
+    service.listen(0, "127.0.0.1")
+    await once(service, "listening")
+    resources.defer(() => new Promise<void>((done) => service.close(() => done())))
+    const address = service.address()
+    const port = typeof address === "object" && address ? address.port : 0
+    const before = process.env.NOVADECK_NOVA_ENDPOINT
+    process.env.NOVADECK_NOVA_ENDPOINT = `http://127.0.0.1:${port}/nova/v1`
+    resources.defer(() => {
+      if (before === undefined) delete process.env.NOVADECK_NOVA_ENDPOINT
+      else process.env.NOVADECK_NOVA_ENDPOINT = before
+    })
+    const app = await fixture(resources)
+    const { client } = await app.connect()
+    expect(await client.tour.available()).toBe(false)
+    // Out of reach, it isn't either: nothing the tour runs would reach it.
+    process.env.NOVADECK_NOVA_ENDPOINT = "http://127.0.0.1:9/nova/v1"
+    expect(await client.tour.available()).toBe(false)
   })
 
   it("fetches Nova as the tour asks, whatever its old switch, telling where it stands", async ({

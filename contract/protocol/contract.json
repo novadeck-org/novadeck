@@ -1,5 +1,5 @@
 {
-  "revision": 33,
+  "revision": 34,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -9404,6 +9404,7 @@
       }
     },
     "tour.fetch": {"since":21,"input":{"x-optional":true},"output":{"x-optional":true}},
+    "tour.available": {"since":34,"input":{"x-optional":true},"output":{"type":"boolean"}},
     "tour.brief": {
       "input": {
         "type": "object",

@@ -125,6 +125,9 @@ export type DemoTour = Tour & {
   // Makes the next start fail, as the debug panel or a spec's `&tourStart=fails` asks: as a
   // folder of the person's own does, or (`tickets`) as Nova's model service with no free ticket left does.
   readonly failNext: (how?: "folder" | "tickets") => void
+  // Has Nova's free model out of money, as a spec's `&tourModel=spent` asks: the tour isn't
+  // worth offering (`available` says false).
+  readonly spendFreeModel: () => void
   // The terminals whose agent was rung the start line, oldest first.
   readonly briefed: Store<readonly string[]>
   // The terminals whose agent was nudged, oldest first.
@@ -226,6 +229,8 @@ export const demoTour = (
     })
   let workspace = initialWorkspace
   let failing: "folder" | "tickets" | undefined
+  // Whether Nova's free model has money left, as the runner asks Nova's model service.
+  let freeModelOpen = true
   let keepFails = false
   const briefed = createStore<readonly string[]>([])
   const nudged = createStore<readonly string[]>([])
@@ -266,6 +271,10 @@ export const demoTour = (
     failNext: (how = "folder") => {
       failing = how
     },
+    spendFreeModel: () => {
+      freeModelOpen = false
+    },
+    available: () => Promise.resolve(freeModelOpen),
     briefed,
     nudged,
     holdAt: (screen) => {
