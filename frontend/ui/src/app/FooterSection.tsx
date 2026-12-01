@@ -74,14 +74,20 @@ export const FooterSection = memo((): React.JSX.Element => {
   // The coffee cup shows while Keep awake is on, where the app takes a wish and says whether it holds.
   const awakeOn = useUiState(keepAwakeOn)
   const { keepAwakeFor, keepAwakeHolding } = backend
-  // The Help menu offers the onboarding tour, which runs on Nova, an experimental feature: it
-  // shows only while IS_EXPERIMENTAL and Nova's switch are on, and where the backend has a tour,
-  // which its one item offers.
+  // The Help menu offers the onboarding tour again, an experimental feature: it shows only while
+  // IS_EXPERIMENTAL and its switch (`tourHelp`) are on, and where the backend has a tour, which its
+  // one item offers. Where the backend has no such switch (a runner before revision 33), Nova's
+  // switch, which held the tour then, stands for it.
   const novaOn = useSyncExternalStore(
     backend.nova?.enabled.subscribe ?? always,
     () => backend.nova?.enabled.getSnapshot() ?? false,
   )
-  const tourOn = useUiState((state) => state.flags.IS_EXPERIMENTAL) && novaOn
+  const helpOn = useSyncExternalStore(
+    backend.tourHelp?.enabled.subscribe ?? always,
+    () => backend.tourHelp?.enabled.getSnapshot() ?? false,
+  )
+  const tourOn =
+    useUiState((state) => state.flags.IS_EXPERIMENTAL) && (backend.tourHelp ? helpOn : novaOn)
   const tour = useTourOffer()
   const helpItems = useMemo(
     () => (tour ? [{ value: "tour", label: "Take the tour", onSelect: () => tour.offer() }] : []),

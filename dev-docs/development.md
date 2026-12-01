@@ -829,17 +829,18 @@ App:
   "Finish held install"; "Fail next install" ends the next in a network error in its terminal and
   leaves the agent not installed (nothing starts). The address does the same for a spec:
   `&agentInstall=held` holds the first install, `&agentInstall=fails` fails it.
-- **Tour:** the footer's Help button (the question mark by Feedback, which opens Take the tour)
-  shows only with Experimental on and Nova's switch on, the one switch of Nova and the tour:
+- **Tour:** the tour is offered once a beat after the welcome dialog closes (`?demo=welcome`,
+  on any channel), and again from the footer's Help button (the question mark by Feedback, which
+  opens Take the tour), which shows only with Experimental on and the Help menu's switch on:
   choose the panel's "Experimental on" (App > Updates), as a spec does with
-  `?channel=experimental`; the demo's tour starts with Nova on and in place, and turning Nova off
-  in Preferences' Experimental tab takes the Help button away, as its menu holds the tour alone.
-  Take the tour opens its consent, which runs Nova alone (no choice of agent): the consent says
-  where Nova's download stands (Downloading Pi with its MB, or why it failed with Try again, which
-  switches Nova on again), and Start the tour waits for it. The group's "Tour Pi: ..." actions put
+  `?channel=experimental`; the demo starts with the Help menu on, and turning it off in
+  Preferences' Experimental tab (or About's Help section) takes the Help button away. Nova has no
+  switch. The consent runs Nova alone (no choice of agent), starts Pi's download as it opens, and
+  says where it stands (Downloading Pi with its MB, or why it failed with Try again, which
+  downloads it again), and Start the tour waits for it. The group's "Tour Pi: ..." actions put
   it in each state (Not asked, Downloading (size unknown), Downloading, Ready, Failed; the consent
   shows it live), and the address does it for a spec: `&tourPi=download` plays a download as the
-  demo opens, as Nova switched on does, `&tourPi=fails` fails it (Try again plays it). Start the tour opens a "Tour"
+  demo opens, `&tourPi=fails` fails it and the offer's own try (Try again plays it). Start the tour opens a "Tour"
   project with one terminal starting `novadeck-nova` on GPT-6.1 Terra at medium effort. "Fail next start" makes the next Start the tour fail as a folder of the
   person's own at `~/.novadeck/tour` does, the consent staying open with why; "Next start:
   no free ticket left" fails it as Nova's model service with no ticket to give does, with its sentence. A spec asks with the address: `&tourStart=fails` and `&tourStart=tickets` (Nova's model service with no free ticket left, its sentence shown) fail the first start.
@@ -1046,13 +1047,6 @@ App:
   Terminal" alone. "Selected runs on vps" and "Selected runs on gpu-box" move the selected terminal
   there (listing the machine where it isn't), for the marks on a terminal the demo already has.
   Specs list machines with `listMachines` from `support/backend.ts`.
-- **Nova:** the App section's group for Nova (Preferences > Experimental >
-  Nova, which needs the experimental channel). "Off", "Starting",
-  "Downloading, size unknown", "Downloading", "Ready" and "Failed" put the row in that state
-  without a reboot: the note under its description reads "Starting the download…", "Downloading
-  pi…", the download's megabytes, "Ready.", or the error in red with Try again. Switching it on in
-  the demo plays a download of pi's size over a few seconds (`frontend/demo/src/nova.ts`).
-  A runner from before revision 16 offers no row at all.
 - **Guides:** "Toggle icon guides" draws a dashed box over every icon (`svg.lucide`) and a
   dashed line through its middle, 20 px past each side, both 1 px and half see-through
   (`--icon-guide-color` changes them), for checking how icons line up with their text;

@@ -5,6 +5,7 @@ import { page, type Locator } from "vitest/browser"
 import { chatOf, openChatDemo } from "../support/chat"
 import { takeTourFromHelp } from "../support/help"
 import { closePreferences, openPreferencesOn, preferencesDialog } from "../support/keyboard"
+import { consent, turnDownTourOffer } from "../support/tour"
 import {
   chooseView,
   commandInput,
@@ -163,6 +164,7 @@ describe("Agent Chat's offer", () => {
       await expect.element(chat).toBeChecked()
       await welcome.getByRole("button", { name: "Let’s build something" }).click()
       await expect.element(welcome).not.toBeInTheDocument()
+      await turnDownTourOffer()
       expect(localStorage.getItem(answeredKey)).toBe("true")
       await terminalTab("Build").click()
       await expectStaysAbsent(card())
@@ -174,6 +176,7 @@ describe("Agent Chat's offer", () => {
       await expect.element(welcome.getByRole("checkbox", { name: "Agent Chat" })).not.toBeChecked()
       await welcome.getByRole("button", { name: "Let’s build something" }).click()
       await expect.element(welcome).not.toBeInTheDocument()
+      await turnDownTourOffer()
       expect(localStorage.getItem(answeredKey)).not.toBe("true")
       // This run: no offer, even on an agent's terminal.
       await terminalTab("Build").click()
@@ -195,6 +198,7 @@ describe("Agent Chat's offer", () => {
       await chat.click()
       await welcome.getByRole("button", { name: "Let’s build something" }).click()
       await expect.element(welcome).not.toBeInTheDocument()
+      await turnDownTourOffer()
       expect(localStorage.getItem(answeredKey)).not.toBe("true")
       await terminalTab("Build").click()
       await expect.element(commandInput("Build")).toBeVisible()
@@ -211,10 +215,7 @@ describe("Agent Chat's offer", () => {
       localStorage.setItem("novadeck.preferences", JSON.stringify({ chatView: false }))
       await openWorkspace("/?demo=agents&tourStory=off&channel=experimental")
       await takeTourFromHelp()
-      await page
-        .getByRole("dialog", { name: "Take the tour" })
-        .getByRole("button", { name: "Start the tour" })
-        .click()
+      await consent().getByRole("button", { name: "Start the tour" }).click()
       // The tour is on while its End tour control shows; a step's caption comes and goes with
       // what the step points at.
       await expect.element(page.getByRole("button", { name: "End tour" })).toBeVisible()

@@ -1,13 +1,12 @@
 import { MURMUR_NAME } from "@novadeck/core/addons/murmur"
 import type { ForgeName } from "@novadeck/core/forges"
 import type { AgentName } from "@novadeck/core/harnesses"
-import type { AgentMode, NovaFetchState } from "@novadeck/core/port"
+import type { AgentMode } from "@novadeck/core/port"
 import type { NoticeSound } from "@novadeck/core/sounds"
 import { viewModes } from "@novadeck/core/state"
 import { appScales, screenReaderPreferences, type PreferencesValue } from "@novadeck/core/types"
 import { Checkbox } from "@novadeck/toolkit/Checkbox"
 import { Dialog } from "@novadeck/toolkit/Dialog"
-import { NovaIcon } from "@novadeck/toolkit/icons/NovaIcon"
 import { SegmentGroup } from "@novadeck/toolkit/SegmentGroup"
 import { Select } from "@novadeck/toolkit/Select"
 import { Switch } from "@novadeck/toolkit/Switch"
@@ -18,6 +17,7 @@ import {
   ALargeSmall,
   BellRing,
   CircleCheck,
+  CircleHelp,
   Coffee,
   FlaskConical,
   GitBranch,
@@ -25,8 +25,8 @@ import {
   History,
   Info,
   Ligature,
-  Mic,
   MessagesSquare,
+  Mic,
   Monitor,
   Moon,
   Palette,
@@ -66,7 +66,6 @@ import { forgesExplanation, type ForgeRow } from "./forge-rows"
 import { ForgeRows } from "./ForgeRows"
 import { murmurDescription } from "./murmur-addon"
 import { MurmurAddon, type MurmurAddonValue } from "./MurmurAddon"
-import { novaDescription, novaLabel, novaNote, type NovaNote } from "./nova"
 import { matchRows, rowsOf, type PreferenceRow } from "./preferences-search"
 import {
   fallbackTab,
@@ -167,8 +166,6 @@ type ExperimentalToggle = {
   readonly onToggle: (on: boolean) => void
   readonly disabled: boolean
   readonly hidden?: boolean
-  readonly note?: NovaNote | undefined
-  readonly retry?: () => void
 }
 
 // The window width at which the menu turns from a column into a row above the page (the
@@ -227,19 +224,7 @@ const ExperimentalRows = ({
 }): React.JSX.Element | null => {
   if (toggles.length === 0) return null
   const rows = toggles.map(
-    ({
-      id: name,
-      icon,
-      page,
-      onPage,
-      label,
-      description,
-      checked,
-      onToggle,
-      disabled,
-      note,
-      retry,
-    }) => {
+    ({ id: name, icon, page, onPage, label, description, checked, onToggle, disabled }) => {
       // Only a switch that stands on two pages needs its ids kept apart.
       const id = onGoTo && !onPage ? name : `${scope}${name}`
       const twice = onGoTo !== undefined && onPage && shows(page)
@@ -264,26 +249,6 @@ const ExperimentalRows = ({
               >
                 {description}
               </span>
-              {note && (
-                <span
-                  className="settings-note flex flex-wrap items-center gap-x-2 gap-y-1 text-control leading-5"
-                  data-experimental-note={name}
-                  // A failure is said at once; progress as the person pauses.
-                  {...(note.error ? { "data-tone": "danger", role: "alert" } : { role: "status" })}
-                >
-                  <span id={`${id}-note`}>{note.text}</span>
-                  {note.error && (
-                    <button
-                      type="button"
-                      className="button min-h-7 px-2.5 text-control"
-                      aria-label={`Try again: ${label}`}
-                      onClick={retry}
-                    >
-                      Try again
-                    </button>
-                  )}
-                </span>
-              )}
               {onGoTo && shows(page) && (
                 <button
                   type="button"
@@ -299,7 +264,7 @@ const ExperimentalRows = ({
             checked={checked}
             onChange={onToggle}
             labelledBy={`${id}-label`}
-            describedBy={note ? `${id}-description ${id}-note` : `${id}-description`}
+            describedBy={`${id}-description`}
             disabled={disabled}
           />
         </div>
@@ -503,8 +468,8 @@ export const Preferences = ({
   hibernation,
   agentMode,
   shippingGate,
-  nova,
   murmurSwitch,
+  tourHelp,
   tour = false,
   worktrees,
   keepMain,
@@ -562,20 +527,19 @@ export const Preferences = ({
     readonly enabled: boolean
     readonly onChange: (enabled: boolean) => void
   }
-  // Whether Nova is on, an Experimental feature the backend keeps, and where its
-  // download stands; absent where it has none, as a runner from before it.
-  nova?: {
-    readonly enabled: boolean
-    readonly fetch: NovaFetchState
-    readonly onChange: (enabled: boolean) => void
-  }
   // Whether Murmur shows and may run, an Experimental feature the backend keeps; absent where it
   // has no Murmur or no switch for it, as a runner from before it.
   murmurSwitch?: {
     readonly enabled: boolean
     readonly onChange: (enabled: boolean) => void
   }
-  // Whether the backend has a tour, which Nova's switch offers from the footer too.
+  // Whether the footer's Help menu shows, an Experimental feature the backend keeps; absent where
+  // it has none, as a runner from before it (revision 33).
+  tourHelp?: {
+    readonly enabled: boolean
+    readonly onChange: (enabled: boolean) => void
+  }
+  // Whether the backend has a tour, which the Help menu offers from the footer.
   tour?: boolean
   // Whether agents get git worktrees, on unless the person turns it off; absent where the
   // backend has none.
@@ -837,20 +801,18 @@ export const Preferences = ({
       disabled: !shippingGate,
     },
     {
-      id: "nova",
-      icon: NovaIcon,
-      page: "agents",
+      id: "tour-help",
+      icon: CircleHelp,
+      page: "about",
       onPage: true,
-      label: novaLabel,
-      description: novaDescription(tour),
-      checked: nova?.enabled ?? false,
-      onToggle: (enabled: boolean) => nova?.onChange(enabled),
-      disabled: !nova,
-      // Only where the runner has it: one from before it (revision 16) never offers the row.
-      hidden: !nova,
-      note: nova && novaNote(nova.enabled, nova.fetch),
-      // Switched on again, a failed download is tried again.
-      retry: () => nova?.onChange(true),
+      label: "Help menu",
+      description:
+        "Adds a Help menu to the footer. Take the tour there to watch a team of Nova agents build a small game again.",
+      checked: tourHelp?.enabled ?? false,
+      onToggle: (enabled: boolean) => tourHelp?.onChange(enabled),
+      disabled: !tourHelp,
+      // Only where the runner has the switch (revision 33) and a tour to offer.
+      hidden: !tourHelp || !tour,
     },
     {
       id: "murmur",
@@ -1038,20 +1000,17 @@ export const Preferences = ({
           </div>
           <div ref={panels} className="preferences-panels grid min-h-0 flex-1 overflow-y-auto">
             <TabPanel value="agents" className={panelClasses}>
-              {(agents || pageToggles("agents", ["nova"]).length > 0) && (
+              {agents && (
                 <Section
                   title="Connected agents"
                   {...(agents ? { description: agentsExplanation } : {})}
                 >
-                  {agents && (
-                    <AgentSwitches
-                      agents={agents.list}
-                      onChange={agents.onChange}
-                      onInstall={agents.onInstall}
-                      installing={agents.installing}
-                    />
-                  )}
-                  <ExperimentalRows toggles={pageToggles("agents", ["nova"])} />
+                  <AgentSwitches
+                    agents={agents.list}
+                    onChange={agents.onChange}
+                    onInstall={agents.onInstall}
+                    installing={agents.installing}
+                  />
                 </Section>
               )}
               {agentsRunning && (

@@ -5,17 +5,9 @@
       "scopes": ["shipping"],
       "paths": ["backend/runner/src/shipping/"]
     },
-    "nova": {
-      "scopes": ["nova", "tour"],
-      "paths": [
-        "backend/runner/src/harnesses/nova.ts",
-        "harnesses/nova/",
-        "backend/relay/src/fetch.rs",
-        "frontend/ui/src/preferences/nova.ts",
-        "frontend/tour/",
-        "frontend/demo/src/tour/",
-        "backend/tour/"
-      ]
+    "tour-help": {
+      "scopes": ["help"],
+      "paths": ["frontend/ui/src/shell/FooterHelp.tsx"]
     },
     "murmur": {
       "scopes": ["murmur"],

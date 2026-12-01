@@ -22,11 +22,12 @@ export type TourOffer = {
   readonly consent: TourConsent | null
   // Where Pi's download stands for the tour: under way, failed, or ready to start.
   readonly agent: TourAgentNote
-  // Opens the consent. Pi's download started as Nova was switched on, so it is usually in
-  // place before the person presses Start.
+  // Opens the consent, and starts Pi's download (where the backend downloads it for the tour; a
+  // runner with a Nova switch started it as Nova was switched on), so it is usually in place
+  // before the person presses Start.
   readonly offer: () => void
   readonly start: () => void
-  // Tries Pi's download again, once it failed, as switching Nova on again does.
+  // Tries Pi's download again, once it failed.
   readonly retry: () => void
   readonly close: () => void
 }
@@ -49,11 +50,13 @@ export const useTour = (
     () => tour?.agent.getSnapshot() ?? off,
   )
   const agent = useMemo((): TourAgentNote => tourAgentNote(fetched), [fetched])
-  // Nova switched off (here, in another window or on another device) takes the tour away: an
-  // offer still open closes, as nothing would download for it; a run already starting goes on.
+  // Where Nova still has a switch (a runner before revision 33, with no `download`), it switched
+  // off (here, in another window or on another device) takes the tour away: an offer still open
+  // closes, as nothing would download for it; a run already starting goes on.
+  const switched = tour?.download === undefined
   const novaOn = useSyncExternalStore(
-    nova?.enabled.subscribe ?? never,
-    () => nova?.enabled.getSnapshot() ?? false,
+    switched ? (nova?.enabled.subscribe ?? never) : never,
+    () => !switched || (nova?.enabled.getSnapshot() ?? false),
   )
   if (!novaOn && consent && !consent.starting) setConsent(null)
   // As Pi's state changes, an error about starting it is dropped (see `agentChanged`).
@@ -62,12 +65,17 @@ export const useTour = (
     setSeen(agent.step)
     setConsent((current) => current && agentChanged(current))
   }
-  // Nova switched on again tries a failed download again; one under way or in place goes on.
-  const download = useCallback(() => nova?.set(true), [nova])
+  // Starts or tries again Pi's download: the backend's own call, or, where Nova still has a
+  // switch, switching it on again. One under way or in place goes on.
+  const download = useCallback(
+    () => (tour?.download ? tour.download() : nova?.set(true)),
+    [tour, nova],
+  )
   const offer = useCallback(() => {
+    tour?.download?.()
     // One already starting stays as it is.
     setConsent((current) => (current?.starting ? current : offerTour()))
-  }, [])
+  }, [tour])
   const start = useCallback(() => {
     if (!tour || !consent || consent.starting || agent.step !== "ready") return
     setConsent(startingTour(consent))

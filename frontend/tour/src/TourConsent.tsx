@@ -1,41 +1,33 @@
 import { Dialog, DialogDescription, DialogTitle } from "@novadeck/toolkit/Dialog"
-import { brandName, NovaMark } from "@novadeck/toolkit/NovaLogo"
-import { SubjectBar, SubjectName, SubjectSide } from "@novadeck/toolkit/SubjectBar"
-import { CircleStop, Clock, Download, FolderLock, Globe } from "lucide-react"
+import { Clock, Download, FolderLock, Globe } from "lucide-react"
 import { useState } from "react"
 
 import type { TourAgentNote, TourConsent } from "./consent"
+import arena from "./still/arena.webp"
 
-export const tourHeading = "Take the tour"
+export const tourHeading = "Watch a team build you a game"
 
-// What the person agrees to: Nova agents run, on a model Novadeck pays for, which is
-// where what they read and write goes, and Pi is downloaded once.
+// What the person agrees to, kept short under the pitch: how long, that Novadeck pays, where
+// what the agents read and write goes, the sandbox, and Pi downloaded once.
 const facts = [
-  {
-    icon: Clock,
-    text: "Runs four Nova agents, a lead on GPT-6.1 Terra and its team on GPT-6 Luna, free and paid by Novadeck, for about 8 minutes.",
-  },
+  { icon: Clock, text: "About 8 minutes. Free, paid by Novadeck." },
   {
     icon: Globe,
     text: "What the agents read and write goes through novadeck.dev to OpenRouter and Microsoft Azure, which runs OpenAI's models.",
   },
   {
     icon: FolderLock,
-    text: "Works in a sandbox repo under ~/.novadeck, made fresh each time. A game you finish is yours to keep.",
+    text: "Runs in a sandbox repo under ~/.novadeck. The game is yours to keep.",
   },
-  {
-    icon: Download,
-    text: "Downloads Pi, Novadeck's own agent, once: about 50–60 MB.",
-  },
-  { icon: CircleStop, text: "Close the tour's terminal to stop it at any time." },
+  { icon: Download, text: "Downloads Pi, Novadeck's own agent, once: about 50–60 MB." },
 ] as const
 
 /**
- * Asks the person before the tour runs: Nova agents on Novadeck's model, and where
- * their words go. There is no agent to pick. Pi downloads in the background from the moment Nova
- * is switched on; Start waits for it, and a download that failed shows why, with a button to try
- * again. Starting waits for the backend to ready the run; one it refuses (its service has no free
- * run to give) shows why and stays open.
+ * Offers the tour and asks the person before it runs: the game a team builds, on top, one line on
+ * what they'll see, then what it costs and where their words go. There is no agent to pick. Pi
+ * downloads in the background from the moment the tour is offered; Start waits for it, and a
+ * download that failed shows why, with a button to try again. Starting waits for the backend to
+ * ready the run; one it refuses (its service has no free run to give) shows why and stays open.
  */
 export const TourConsentDialog = ({
   consent,
@@ -65,7 +57,7 @@ export const TourConsentDialog = ({
       initialFocusEl={() => document.querySelector<HTMLElement>("[data-tour-start]")}
       backdropClassName="overlay fixed inset-0 z-50"
       positionerClassName="fixed inset-0 z-50 flex items-center justify-center px-5"
-      className="modal tour-consent flex w-[min(460px,calc(100vw-32px))] flex-col gap-3 p-5"
+      className="modal tour-consent flex w-[min(520px,calc(100vw-32px))] flex-col gap-3 overflow-hidden p-5"
     >
       {shown && (
         <TourConsentBody
@@ -97,21 +89,22 @@ const TourConsentBody = ({
   const ready = agent.step === "ready"
   return (
     <>
-      <SubjectBar>
-        <SubjectSide>
-          <NovaMark size={14} />
-          <SubjectName>{brandName}</SubjectName>
-        </SubjectSide>
-      </SubjectBar>
+      <img
+        src={arena}
+        alt=""
+        width={1040}
+        height={456}
+        className="tour-consent-still -mx-5 -mt-5 mb-1 block h-[228px] w-[calc(100%+40px)] max-w-none object-cover"
+      />
       <DialogTitle className="modal-title m-0 text-heading font-medium">{tourHeading}</DialogTitle>
       <DialogDescription className="modal-description m-0 text-body leading-[1.6]">
-        Pi agents lead a small team that builds a little browser game you choose. You answer a
-        question or two, approve one command, and play the game at the end.
+        Nova agents form a team and build a small browser game while you watch. You answer a
+        question or two, approve one command, and play it at the end.
       </DialogDescription>
-      <ul className="tour-facts m-0 flex flex-col gap-2 p-0">
+      <ul className="tour-facts m-0 flex flex-col gap-1.5 p-0">
         {facts.map(({ icon: Icon, text }) => (
-          <li key={text} className="flex items-start gap-2.5 text-body leading-[1.5]">
-            <Icon size={15} className="tour-fact-icon mt-0.5 shrink-0" aria-hidden="true" />
+          <li key={text} className="tour-fact flex items-start gap-2.5 text-caption leading-[1.5]">
+            <Icon size={13} className="tour-fact-icon mt-0.5 shrink-0" aria-hidden="true" />
             <span>{text}</span>
           </li>
         ))}
@@ -141,7 +134,10 @@ const TourConsentBody = ({
           <p className="tour-error m-0 text-body">{consent.error}</p>
         </div>
       )}
-      <div className="mt-2 flex justify-end gap-2">
+      <div className="mt-2 flex flex-wrap items-center justify-end gap-x-2 gap-y-3">
+        <p className="tour-fact m-0 mr-auto text-caption">
+          Close its terminal to stop it any time.
+        </p>
         <button type="button" className="button" disabled={starting} onClick={onClose}>
           Not now
         </button>

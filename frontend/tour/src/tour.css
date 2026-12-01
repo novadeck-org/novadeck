@@ -1,4 +1,9 @@
-/* The tour's consent: what running the tour spends, a line each, with its icon. */
+/* The tour's consent: the game a team builds on top, edge to edge, then what running the tour
+   spends, a quiet line each, with its icon. */
+.tour-consent-still {
+  border-bottom: var(--border-width) solid var(--color-line);
+}
+.tour-fact,
 .tour-fact-icon {
   color: var(--color-muted);
 }

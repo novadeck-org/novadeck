@@ -8,8 +8,7 @@ const screens = {
   hooks: { label: "hooks", what: "its prompt with Novadeck's hooks off" },
 } as const
 
-// Where Nova, the tour's agent, stands, as the consent says it; the Experimental
-// row of Preferences is its own (see `novaGroups`).
+// Where Nova, the tour's agent, stands, as the consent says it.
 const piStates = (tour: DemoTour): readonly DemoAction[] => {
   const where = "The tour's consent (Help > Take the tour)"
   return [

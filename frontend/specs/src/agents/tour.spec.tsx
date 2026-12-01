@@ -6,7 +6,12 @@ import { helpButton, takeTourFromHelp } from "../support/help"
 import { closePreferences, openPreferencesOn, preferencesDialog } from "../support/keyboard"
 import { workspaceSwitcher } from "../support/sessions"
 import { consent } from "../support/tour"
-import { expectSelected, openWorkspace, terminalTabNames } from "../support/workspace"
+import {
+  expectSelected,
+  expectStaysAbsent,
+  openWorkspace,
+  terminalTabNames,
+} from "../support/workspace"
 import { context, describe, expect, it } from "../test"
 
 // Offered with Experimental on; its demo agent stops after its first step, as these specs need.
@@ -35,67 +40,102 @@ describe("The tour", () => {
     await expect.element(helpButton()).not.toBeInTheDocument()
   })
 
-  it("is offered only with Nova on, which Preferences → Experimental turns off and on", async () => {
+  it("is offered from Help only with the Help menu on, which Preferences → Experimental turns off and on", async () => {
     await openWorkspace(offered)
-    // The demo's tour starts with Nova on and in place; its one switch holds the tour too. The
-    // Help menu holds the tour alone, so with Nova off there is no Help at all.
+    // The demo starts with the Help menu on; Nova has no switch: it is on for everyone.
     await expect.element(helpButton()).toBeVisible()
     await openPreferencesOn("Experimental")
-    const novaSwitch = preferencesDialog().getByRole("switch", { name: "Nova" })
-    await expect.element(novaSwitch).toHaveAttribute("aria-checked", "true")
-    expect(preferencesDialog().getByRole("switch", { name: "Onboarding tour" }).query()).toBeNull()
-    await novaSwitch.click()
-    await expect.element(novaSwitch).toHaveAttribute("aria-checked", "false")
+    const helpSwitch = preferencesDialog().getByRole("switch", { name: "Help menu" })
+    await expect.element(helpSwitch).toHaveAttribute("aria-checked", "true")
+    expect(preferencesDialog().getByRole("switch", { name: "Nova" }).query()).toBeNull()
+    await helpSwitch.click()
+    await expect.element(helpSwitch).toHaveAttribute("aria-checked", "false")
     expect(helpButton().query()).toBeNull()
-    await novaSwitch.click()
-    await expect.element(novaSwitch).toHaveAttribute("aria-checked", "true")
+    await helpSwitch.click()
+    await expect.element(helpSwitch).toHaveAttribute("aria-checked", "true")
     await closePreferences()
     await expect.element(helpButton()).toBeVisible()
   })
 
-  it("is offered nowhere where the backend has no tour, whatever Nova says", async () => {
+  it("is offered nowhere where the backend has no tour, and has no Help menu switch there", async () => {
     // The showcase demo follows the experimental channel and has no tour.
     await openWorkspace("/?demo=showcase&channel=experimental")
     await openPreferencesOn("Experimental")
-    const novaSwitch = preferencesDialog().getByRole("switch", { name: "Nova" })
-    await novaSwitch.click()
-    await expect.element(novaSwitch).toHaveAttribute("aria-checked", "true")
-    expect(
-      preferencesDialog().getByRole("tabpanel", { name: "Experimental" }).element().textContent,
-    ).not.toContain("short tour")
+    expect(preferencesDialog().getByRole("switch", { name: "Help menu" }).query()).toBeNull()
     await closePreferences()
     await expect.element(page.getByRole("button", { name: "Feedback", exact: true })).toBeVisible()
     expect(helpButton().query()).toBeNull()
   })
 
-  it("is offered nowhere else: not in the welcome dialog, nor in Preferences' About", async () => {
-    await openWorkspace("/?demo=welcome&channel=experimental")
-    await expect.element(welcome()).toBeVisible()
-    expect(welcome().getByRole("button", { name: "Take the tour" }).query()).toBeNull()
-    await welcome().getByRole("button", { name: "Let’s build something" }).click()
+  context("right after the welcome dialog", () => {
+    const finish = (): Promise<void> =>
+      welcome().getByRole("button", { name: "Let’s build something" }).click()
+
+    it("is offered once, a beat after the dialog closes, and not in the dialog itself", async () => {
+      await openWorkspace("/?demo=welcome")
+      await expect.element(welcome()).toBeVisible()
+      expect(consent().query()).toBeNull()
+      expect(welcome().getByRole("button", { name: "Take the tour" }).query()).toBeNull()
+      await finish()
+      await expect.element(welcome()).not.toBeInTheDocument()
+      await expect.element(consent()).toBeVisible()
+      await expect.element(start()).toHaveFocus()
+    })
+
+    it("is offered on the stable channel too, with no Help menu", async () => {
+      await openWorkspace("/?demo=welcome")
+      await finish()
+      await expect.element(consent()).toBeVisible()
+      expect(helpButton().query()).toBeNull()
+    })
+
+    it("starts the tour from there", async () => {
+      await openWorkspace("/?demo=welcome&tourStory=off")
+      await finish()
+      await start().click()
+      await expectTourOpen()
+    })
+
+    it("ends for good with Not now: the workspace stays as it was", async () => {
+      await openWorkspace("/?demo=welcome")
+      await finish()
+      await consent().getByRole("button", { name: "Not now" }).click()
+      await expect.element(consent()).not.toBeInTheDocument()
+      await expect.element(workspaceSwitcher()).not.toHaveTextContent("Tour")
+      await expectStaysAbsent(consent())
+    })
+
+    it("is not offered where the person was welcomed already", async () => {
+      await openWorkspace(offered)
+      await expect.element(helpButton()).toBeVisible()
+      await expectStaysAbsent(consent())
+    })
+  })
+
+  it("is offered nowhere else: not in Preferences' About, which holds the Help menu's switch", async () => {
+    await openWorkspace(offered)
     await openPreferencesOn("About")
     expect(preferencesDialog().getByRole("button", { name: "Take the tour" }).query()).toBeNull()
+    await expect
+      .element(preferencesDialog().getByRole("switch", { name: "Help menu" }))
+      .toBeVisible()
   })
 
   context("offered from the footer's Help menu", () => {
     it("asks first, saying what it runs, where, and how to stop it", async () => {
       await openWorkspace(offered)
       await offerFromHelp()
-      await consentSays("Pi agents lead a small team that builds a little browser game you choose.")
+      await consentSays("Nova agents form a team and build a small browser game while you watch.")
       await consentSays(
-        "You answer a question or two, approve one command, and play the game at the end.",
+        "You answer a question or two, approve one command, and play it at the end.",
       )
-      await consentSays(
-        "Runs four Nova agents, a lead on GPT-6.1 Terra and its team on GPT-6 Luna, free and paid by Novadeck, for about 8 minutes.",
-      )
+      await consentSays("About 8 minutes. Free, paid by Novadeck.")
       await consentSays(
         "What the agents read and write goes through novadeck.dev to OpenRouter and Microsoft Azure, which runs OpenAI's models.",
       )
-      await consentSays(
-        "Works in a sandbox repo under ~/.novadeck, made fresh each time. A game you finish is yours to keep.",
-      )
+      await consentSays("Runs in a sandbox repo under ~/.novadeck. The game is yours to keep.")
       await consentSays("Downloads Pi, Novadeck's own agent, once: about 50–60 MB.")
-      await consentSays("Close the tour's terminal to stop it at any time.")
+      await consentSays("Close its terminal to stop it any time.")
       await expect.element(start()).toHaveFocus()
     })
 
@@ -107,7 +147,7 @@ describe("The tour", () => {
       await expect.element(codex).toHaveAttribute("aria-checked", "true")
       await closePreferences()
       await offerFromHelp()
-      await consentSays("Runs four Nova agents")
+      await consentSays("About 8 minutes")
       expect(consent().getByRole("radiogroup").query()).toBeNull()
       expect(consent().getByRole("radio").query()).toBeNull()
     })
@@ -131,7 +171,7 @@ describe("The tour", () => {
       expect(terminalTabNames()).toEqual(before)
     })
 
-    it("says how far Pi's download is, as Nova switched on plays it, and starts once it is in place", async () => {
+    it("says how far Pi's download is, as the offer starts it, and starts once it is in place", async () => {
       await openWorkspace(`${offered}&tourPi=download`)
       await offerFromHelp()
       await consentSays("Downloading Pi")

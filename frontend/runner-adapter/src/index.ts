@@ -198,6 +198,7 @@ export const connectRunnerBackend = async (
         worktrees,
         nova,
         novaFetch,
+        tourHelp,
         murmur,
         keepMain,
       },
@@ -242,6 +243,8 @@ export const connectRunnerBackend = async (
           // Only from a runner that reports the switch (revision 16 on).
           ...(nova !== undefined && { nova }),
           ...(novaFetch !== undefined && { novaFetch }),
+          // Only from a runner that reports the switch (revision 33 on).
+          ...(tourHelp !== undefined && { tourHelp }),
           // Only from a runner that reports the switch (revision 20 on).
           ...(murmur !== undefined && { murmur }),
           // Only from a runner that reports the switch (revision 24 on).

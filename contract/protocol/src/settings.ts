@@ -68,12 +68,17 @@ export const runnerSettings = z.strictObject({
   // on: Claude Code's and Codex's shell commands that ship work (push to another branch, land,
   // open or merge a PR) then need a permit, and while it is off nothing changes.
   shippingGate: z.boolean(),
-  // Whether Nova, Novadeck's own agent, may be fetched and started, and the tour, which runs on
-  // it, offered: an Experimental feature, off until the person turns it on. On, the runner
-  // downloads Nova's pinned pi at once; off, it fetches and starts none, and keeps a copy it has.
-  // From revision 26: a runner before it drops the key, and a UI offers the switch and the tour
-  // only where the runner's settings report it.
+  // Always true from revision 33, when Nova, Novadeck's own agent, left Experimental: the runner
+  // fetches it once something asks for it (its launcher, the tour) and starts it for everyone. UIs
+  // from 26 to 32 read it as their Nova switch, which held Nova and the tour back while off; a
+  // runner from 33 ignores a `set` of it. From revision 26: a runner before it drops the key.
   nova: z.boolean().optional(),
+  // Whether the footer shows the Help menu, whose Take the tour offers the tour again: an
+  // Experimental feature, off until the person turns it on (on for whoever had Nova's switch on
+  // before revision 33, which held it). From revision 33: a runner before it drops the key, and a
+  // UI offers the switch, and the tour right after the welcome dialog, only where the runner's
+  // settings report it.
+  tourHelp: z.boolean().optional(),
   // Whether Murmur may run, an Experimental feature, off until the person turns it on (on for
   // whoever turned Murmur on before it was one): off, the runner names no terminal with it,
   // installs and updates nothing, and keeps what is installed. From revision 20: a runner before
@@ -81,9 +86,10 @@ export const runnerSettings = z.strictObject({
   murmur: z.boolean().optional(),
 })
 
-// Where the fetch of Nova stands: `off` while its switch is off, `downloading` with the bytes
-// so far of `size`, `ready` once it is in place, `failed` with why (turning the
-// switch on again tries again). A state a UI doesn't know reads as `off`.
+// Where the fetch of Nova stands: `off` while nothing has asked for it yet (from revision 33;
+// before it, while its switch was off), `downloading` with the bytes so far of `size`, `ready`
+// once it is in place, `failed` with why (`tour.fetch` tries again; before 33, turning the switch
+// on again). A state a UI doesn't know reads as `off`.
 export const novaFetch = z.strictObject({
   state: openEnum(["off", "downloading", "ready", "failed"], {
     since: 16,

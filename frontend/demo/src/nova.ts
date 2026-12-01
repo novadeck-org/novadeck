@@ -3,11 +3,15 @@ import { createStore } from "@novadeck/core/store"
 
 type Nova = NonNullable<Backend["nova"]>
 
-// The demo's Nova (Preferences > Experimental): switched on, it plays a download of
-// pi's size over a few seconds, then is ready; off, it says nothing and keeps its "copy", as the
-// runner does. `show` puts it in any state, for the debug panel.
+// The demo's Nova: asked for (`download`, or switched on, as a runner before revision 33 did),
+// it plays a download of pi's size over a few seconds, then is ready; switched off, it says
+// nothing and keeps its "copy", as such a runner does. `show` puts it in any state, for the debug
+// panel.
 export type DemoNova = Nova & {
   readonly show: (enabled: boolean, fetch: NovaFetchState) => void
+  // Starts the download where it isn't in place or under way, as the runner's `tour.fetch` does
+  // since Nova left Experimental; tries a failed one again.
+  readonly download: () => void
 }
 
 // pi 1.7.0's Linux archive, as the runner's pin names it.
@@ -52,6 +56,10 @@ export const createDemoNova = (): DemoNova => {
         stop()
         fetch.update(() => ({ state: "off" }))
       } else if (ready) fetch.update(() => ({ state: "ready" }))
+      else if (fetch.getSnapshot().state !== "downloading") download()
+    },
+    download: () => {
+      if (ready) fetch.update(() => ({ state: "ready" }))
       else if (fetch.getSnapshot().state !== "downloading") download()
     },
     show: (on, state) => {

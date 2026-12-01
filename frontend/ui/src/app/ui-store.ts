@@ -505,9 +505,18 @@ export const switchOffShippingGate = (shippingGate: Backend["shippingGate"]): vo
 }
 
 // Turns Nova off where it is on, as the Experimental switch going off does: the
-// runner then fetches and starts none, and keeps a copy it has.
-export const switchOffNova = (nova: Backend["nova"]): void => {
-  if (nova?.enabled.getSnapshot()) nova.set(false)
+// runner then fetches and starts none, and keeps a copy it has. Only where Nova still has a
+// switch, as a runner before the Help menu's (revision 33): from it, Nova is on for everyone.
+export const switchOffNova = (
+  nova: Backend["nova"],
+  tourHelp: Backend["tourHelp"] = undefined,
+): void => {
+  if (!tourHelp && nova?.enabled.getSnapshot()) nova.set(false)
+}
+
+// Turns the Help menu off where it is on, as the Experimental switch going off does.
+export const switchOffTourHelp = (tourHelp: Backend["tourHelp"]): void => {
+  if (tourHelp?.enabled.getSnapshot()) tourHelp.set(false)
 }
 
 // Turns Murmur's Experimental switch off where it is on, as the Experimental switch going off
@@ -518,15 +527,20 @@ export const switchOffMurmur = (murmurSwitch: Backend["murmurSwitch"]): void => 
 }
 
 // The Experimental features a backend keeps as settings, which all go off with the switch.
-export type ExperimentalFeatures = Pick<Backend, "shippingGate" | "nova" | "murmurSwitch">
+export type ExperimentalFeatures = Pick<
+  Backend,
+  "shippingGate" | "nova" | "tourHelp" | "murmurSwitch"
+>
 
 export const switchOffExperimental = ({
   shippingGate,
   nova,
+  tourHelp,
   murmurSwitch,
 }: ExperimentalFeatures): void => {
   switchOffShippingGate(shippingGate)
-  switchOffNova(nova)
+  switchOffNova(nova, tourHelp)
+  switchOffTourHelp(tourHelp)
   switchOffMurmur(murmurSwitch)
 }
 

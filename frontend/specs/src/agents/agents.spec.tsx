@@ -8,6 +8,7 @@ import {
   preferencesDialog,
 } from "../support/keyboard"
 import { workspaceSwitcher } from "../support/sessions"
+import { turnDownTourOffer } from "../support/tour"
 import {
   chooseView,
   expectStaysAbsent,
@@ -439,6 +440,7 @@ describe("Connecting agents", () => {
       await agentChoice(welcome(), "Codex").click()
       await welcome().getByRole("button", { name: "Let’s build something" }).click()
       await expect.element(welcome()).not.toBeInTheDocument()
+      await turnDownTourOffer()
       await openPreferencesOn("Agents")
       await expect
         .element(agentSwitch(preferencesDialog(), "Claude Code"))
@@ -472,6 +474,7 @@ describe("Connecting agents", () => {
       await expect.element(agentChoice(welcome(), "Codex")).toBeChecked()
       await welcome().getByRole("button", { name: "Let’s build something" }).click()
       await expect.element(welcome()).not.toBeInTheDocument()
+      await turnDownTourOffer()
       await openPreferencesOn("Agents")
       await expect
         .element(agentSwitch(preferencesDialog(), "Claude Code"))
@@ -489,6 +492,7 @@ describe("Connecting agents", () => {
       await choice.click()
       await welcome().getByRole("button", { name: "Let’s build something" }).click()
       await expect.element(welcome()).not.toBeInTheDocument()
+      await turnDownTourOffer()
       await openPreferencesOn("Terminal")
       await expect
         .element(preferencesDialog().getByRole("switch", { name: "Keep recent output" }))
@@ -501,6 +505,7 @@ describe("Connecting agents", () => {
       await expect.element(choice).not.toBeChecked()
       await welcome().getByRole("button", { name: "Let’s build something" }).click()
       await expect.element(welcome()).not.toBeInTheDocument()
+      await turnDownTourOffer()
       await openPreferencesOn("Appearance")
       await expect
         .element(preferencesDialog().getByRole("radio", { name: "Terminal" }))
@@ -517,6 +522,7 @@ describe("Connecting agents", () => {
         .toHaveAccessibleDescription(/Chat with agents instead of a terminal/)
       await welcome().getByRole("button", { name: "Let’s build something" }).click()
       await expect.element(welcome()).not.toBeInTheDocument()
+      await turnDownTourOffer()
       await openPreferencesOn("Appearance")
       await expect.element(preferencesDialog().getByRole("radio", { name: "Chat" })).toBeChecked()
     })
@@ -528,6 +534,7 @@ describe("Connecting agents", () => {
       await expect.poll(() => document.documentElement.dataset.scheme).toBe("dark")
       await welcome().getByRole("button", { name: "Let’s build something" }).click()
       await expect.element(welcome()).not.toBeInTheDocument()
+      await turnDownTourOffer()
       expect(document.documentElement.dataset.scheme).toBe("dark")
       await openPreferences()
       await preferencesDialog().getByRole("tab", { name: "Appearance" }).click()
@@ -545,6 +552,7 @@ describe("Connecting agents", () => {
       await expect.element(welcome().getByRole("checkbox", { name: "Transcripts" })).toBeChecked()
       await welcome().getByRole("button", { name: "Let’s build something" }).click()
       await expect.element(welcome()).not.toBeInTheDocument()
+      await turnDownTourOffer()
       await openPreferencesOn("Terminal")
       await expect
         .element(preferencesDialog().getByRole("switch", { name: "Keep recent output" }))

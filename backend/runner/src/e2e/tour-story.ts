@@ -64,8 +64,6 @@ export const gitName = "Ada Lovelace"
 /** What the sandbox needs before the tour is readied: a git name. */
 export const seedTour = async (run: E2E): Promise<void> => {
   await writeFile(join(run.sandbox.home, ".gitconfig"), `[user]\n\tname = ${gitName}\n`)
-  // The tour runs only while Nova is switched on, as the person does in Preferences.
-  run.deck.store.settings.saveRunner({ nova: true })
 }
 
 /**

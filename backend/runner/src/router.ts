@@ -200,8 +200,8 @@ export const createRouter = (options: {
   settingsSaved?: () => void
   /** The shipping gate was switched on or off by a settings change. */
   shippingSwitched?: () => void
-  /** Nova: its switch's change starts or stops its fetch, whose state settings report. */
-  nova?: Pick<Nova, "state" | "switched" | "follow">
+  /** Nova: where its fetch stands, which settings report, and the tour's offer starts it. */
+  nova?: Pick<Nova, "state" | "download" | "follow">
   /** The shipping gate, whose standing permits the person takes back; without it, none stand. */
   shipping?: Pick<Shipping, "takeBack">
   /** Novadeck's tour; without it, starting one is a CONFLICT. */
@@ -628,10 +628,12 @@ export const createRouter = (options: {
       get: api.settings.get.handler(() => runnerSettings()),
       set: api.settings.set.handler(({ input }) => {
         if (options.closing()) throw new DomainError("CLOSING")
-        store.settings.saveRunner(input)
+        // Nova has no switch since revision 33: a UI before it may still set one, which is
+        // dropped, as `nova` reads as always on.
+        const { nova: _nova, ...change } = input
+        store.settings.saveRunner(change)
         options.settingsSaved?.()
         if (input.shippingGate !== undefined) options.shippingSwitched?.()
-        if (input.nova !== undefined) options.nova?.switched()
         if (input.murmur !== undefined) murmur.switched()
         if (input.transcripts !== undefined) terminals.keepTranscripts(input.transcripts)
         void settingsFeed.changed().catch((error: unknown) =>
@@ -665,8 +667,8 @@ export const createRouter = (options: {
     },
     tour: {
       prepare: api.tour.prepare.handler(() => tour.prepare()),
-      // For UIs before 26 alone (the contract's `tour.fetch`): Nova's switch downloads Nova.
-      fetch: api.tour.fetch.handler(() => {}),
+      // Starts Nova's download in the background as the tour is offered (revision 33).
+      fetch: api.tour.fetch.handler(() => options.nova?.download()),
       brief: api.tour.brief.handler(({ input }) => tour.brief(input.terminalId)),
       nudge: api.tour.nudge.handler(({ input }) => tour.nudge(input.terminalId)),
       artist: api.tour.artist.handler(({ input }) => tour.artist(input.terminalId)),

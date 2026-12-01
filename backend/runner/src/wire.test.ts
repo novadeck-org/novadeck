@@ -573,7 +573,7 @@ describe("workspace metadata API", () => {
     expect(settings).not.toHaveProperty("novaFetch")
   })
 
-  it("starts and stops Nova's fetch with its switch, telling where it stands", async ({
+  it("fetches Nova as the tour asks, whatever its old switch, telling where it stands", async ({
     resources,
   }) => {
     // Archives from an empty folder: the fetch fails at once, as a release that can't be had.
@@ -591,14 +591,19 @@ describe("workspace metadata API", () => {
     })
     const app = await fixture(resources, { shell: join(empty, "shell") })
     const { client } = await app.connect()
+    // Nothing downloads until something asks for Nova.
     expect(await client.settings.get()).toMatchObject({
-      nova: false,
+      nova: true,
+      tourHelp: false,
       novaFetch: { state: "off" },
     })
     const settings = await client.settings.watch()
     await settings.next()
+    // A UI before revision 33 switching Nova off changes nothing.
+    await client.settings.set({ nova: false })
+    expect(await client.settings.get()).toMatchObject({ nova: true })
 
-    await client.settings.set({ nova: true })
+    await client.tour.fetch()
     // The changes in turn, until the fetch stands as `state`.
     const fetchOf = async (state: string) => {
       for (;;) {
@@ -609,12 +614,16 @@ describe("workspace metadata API", () => {
       }
     }
     const failed = await fetchOf("failed")
-    expect(failed.value).toMatchObject({ nova: true })
     expect(failed.fetch).toMatchObject({ state: "failed", error: expect.any(String) })
-
-    await client.settings.set({ nova: false })
-    expect((await fetchOf("off")).value).toMatchObject({ nova: false })
     await settings.return?.(undefined)
+  })
+
+  it("reports the Help menu's Experimental switch, off until turned on", async ({ resources }) => {
+    const app = await fixture(resources)
+    const { client } = await app.connect()
+    expect(await client.settings.get()).toMatchObject({ tourHelp: false })
+    await client.settings.set({ tourHelp: true })
+    expect(await client.settings.get()).toMatchObject({ tourHelp: true })
   })
 
   it("reports Murmur's Experimental switch, off until turned on", async ({ resources }) => {

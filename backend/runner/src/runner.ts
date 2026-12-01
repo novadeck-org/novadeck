@@ -484,16 +484,16 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
   const shippingTerminals = (): Terminals => terminals
   // The ticket the runner's Novas share (`NovaTickets`), the tour's too, for the runner's life.
   const novaTickets = new NovaTickets()
-  // Nova (Experimental), fetched into the data folder beside the shell files: its
-  // launcher asks for it, and its switch, read live, starts its fetch, here as the runner starts.
-  // Only with the shell files, which hold its launcher.
+  // Nova, fetched into the data folder beside the shell files once something asks for it: its
+  // launcher, or the tour. It is on for everyone since it left Experimental (revision 33); only
+  // with the shell files, which hold its launcher.
   const nova =
     options.shell === undefined
       ? undefined
       : new Nova({
           data: dirname(options.shell),
-          enabled: () => store.settings.runner().nova === true,
-          // What `nova` in Novadeck's terminals reads to start it, kept while the switch is on.
+          enabled: () => true,
+          // What `nova` in Novadeck's terminals reads to start it.
           on: join(options.shell, "nova", "on"),
           // Every Nova runs on Nova's model service with the ticket the runner's Novas share.
           service: async (progress) => {
@@ -503,7 +503,7 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
             return undefined
           },
         })
-  nova?.switched()
+  void nova?.begin()
   const terminals = new Terminals({
     shipping,
     ...(nova && { nova }),
@@ -576,7 +576,7 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
     ...(options.agents?.home !== undefined && { home: options.agents.home }),
     // Where the game's server command is looked for: the person's terminal's PATH.
     environment: () => agents.environment(),
-    // Nova, which the tour's agents run, once in place; refused while switched off.
+    // Nova, which the tour's agents run, once in place.
     ...(nova && { nova: () => nova.ready() }),
     // A new tour's ticket of Nova's model service for each run, which the runner's Novas then
     // share, whatever is kept: a run starts on a full ticket.
