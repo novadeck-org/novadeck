@@ -952,9 +952,12 @@
       "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/agents/tour-story.spec.tsx > The tour's story > ",
       "signature": "The tour never moved on from ",
-      "status": "known",
-      "cause": "Unknown: the story stopped after the person touched a step's subject, its hold long over (touched 40 to 60 s before, holds of 5 and 20 s), on the polish step once and the play step twice, all three tries of the third whole story in its file on one Windows runner, the two before it in the same job passing. Not #1404 (not in that run), not the project away (the screenshot shows it on screen, the step's caption up). The driver moves on at a signal's change or at a tick set for the hold's end, so that tick didn't come or didn't move it. Not reproduced: the whole file passed 3 runs in a row locally. The failure now says the driver's clock (frontend/tour's clockKey: next tick, last fired, last event, on screen) and whether the page was hidden.",
-      "seen": ["fix/returned-flakes-1201 run 46548660555 (Windows 1/3), #1403, all three tries"]
+      "status": "fixed",
+      "cause": "The tick set for a hold's end ran a moment before the clock read that time (the driver's clock on #1408 said it fired -1 ms late, at the play step's 20 s after its touch, on a Windows runner). The driver took the tick at the clock's time, still inside the hold, so the step stayed; its next tick was the same time, so the timer was never set again, and a later touch of a step already touched changes nothing. Its tick is now taken at the time it was set for at least (frontend/tour's useTourDriver). A spec whose page's timers fire 5 ms early held the first step at start 3 of 3 runs before, and moved on 3 of 3 after.",
+      "seen": [
+        "fix/returned-flakes-1201 run 46548660555 (Windows 1/3), #1403, all three tries",
+        "fix/tour-story-stall-1201 run 46569239107 (Windows 1/3), #1408, passed on retry"
+      ]
     },
     {
       "id": "protocol-compare-whole-contract-slow",
