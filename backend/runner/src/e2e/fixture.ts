@@ -1,4 +1,4 @@
-import { rmSync } from "node:fs"
+import { readdirSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 
 import { agentName } from "@novadeck/protocol"
@@ -26,6 +26,28 @@ import { unsupported } from "./support.js"
 import { startTrace, tracesAll, tracing } from "./trace.js"
 
 export { describe, expect } from "../test.js"
+
+/** The last steps of each Antigravity transcript under `root`, each cut short, for a log. */
+const agyTranscripts = (root: string): string => {
+  let found: string[]
+  try {
+    found = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((path) =>
+      path.endsWith("transcript_full.jsonl"),
+    )
+  } catch (error) {
+    return `Antigravity's transcripts: unlisted, ${error instanceof Error ? error.message : String(error)}`
+  }
+  const each = found.map((path) => {
+    try {
+      const lines = readFileSync(join(root, path), "utf8").trim().split("\n")
+      const last = lines.slice(-8).map((line) => `  ${line.slice(0, 400)}`)
+      return [`${path}, ${lines.length} steps, the last:`, ...last].join("\n")
+    } catch (error) {
+      return `${path}: unread, ${error instanceof Error ? error.message : String(error)}`
+    }
+  })
+  return ["Antigravity's transcripts:", ...(each.length > 0 ? each : ["none"])].join("\n")
+}
 
 // Why the suite can't run here (see `unsupported`), or undefined where it can.
 const refusal = unsupported(process.platform)
@@ -171,6 +193,13 @@ const fixture = (seed: Seed, setups: readonly AgentSetup[], handles?: DeckOption
         await setup.connected?.({ ...sandbox, env }, model, seed)
 
       await use({ model, sandbox: { ...sandbox, env }, deck })
+
+      // Antigravity started plainly in a terminal it had left has come up in the conversation
+      // it left, as its own, and run a turn at once (#1397's E2E run 46538209161, 1.5.20 on
+      // Windows): where a test failed, what each of its transcripts ended with says which
+      // conversation a process went on and what began its turn.
+      if (task.result?.state === "fail" && setups.some((setup) => setup.agent === "agy"))
+        console.log(agyTranscripts(sandbox.root))
 
       // Antigravity's agy.exe has twice outlived its deck on Windows with no word of why
       // (a recorded parent that has gone says only that it has): who its parent was, while

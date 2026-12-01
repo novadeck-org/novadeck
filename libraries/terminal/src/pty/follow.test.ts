@@ -32,6 +32,10 @@ const eventually = async (check: () => Promise<boolean>, what: string, ms = 10_0
   throw new Error(`Timed out waiting for ${what}`)
 }
 
+// An end bounded at 10 s, a bound that counts the listing it takes first, which a loaded Mac
+// makes seconds slow; then the wait for the agent's save.
+const slowEnd = { timeout: 30_000 }
+
 /** Ends `pid`, one of this test's own, by its exact pid, should it still run. */
 const endAfter = (pid: number) =>
   onTestFinished(() => {
@@ -79,16 +83,16 @@ setInterval(() => {}, 1000)
 // finds it still running and is lost; a wake that was stopped for is the only one it saves on.
 const stopping = `
 import { writeFileSync } from "node:fs"
-let stopped = false
+let stopped
 process.on("SIGHUP", () =>
   setTimeout(() => {
-    stopped = true
+    stopped = Date.now()
     process.kill(process.pid, "SIGSTOP")
   }, 1700),
 )
 process.on("SIGCONT", () => {
-  if (!stopped) return
-  writeFileSync("saved", "saved")
+  if (stopped === undefined) return
+  writeFileSync("saved", String(Date.now() - stopped))
   process.exit(0)
 })
 console.log(\`STOPPING=\${process.pid}=\`)
@@ -152,7 +156,7 @@ describe.skipIf(process.platform === "win32")("a hangup followed through an agen
   })
 
   // A program's own exit can stop it: the shell it asks to take the terminal back has gone.
-  it("wakes an agent stopped on its way out as soon as the shell has gone", async () => {
+  it("wakes an agent stopped on its way out as soon as the shell has gone", slowEnd, async () => {
     const { root, run, said, end } = await shell()
     // A shell that outlasts the hangup, until its forced end a second on, by when the agent has
     // long stopped: Node runs its handler a moment after the signal, which the order would hang on.
@@ -160,18 +164,24 @@ describe.skipIf(process.platform === "win32")("a hangup followed through an agen
     run(`${process.execPath} stopping.mjs`)
     const pid = Number((await said(/STOPPING=(\d+)=/))[1])
     endAfter(pid)
+    // Its bound counts from before the listing the end takes to hang up, and its SIGTERM kills
+    // the agent unsaved: at 5 s, a listing past about 3.3 s brought it before the agent's own stop
+    // (run 46521405025's took about 3 s).
     const began = Date.now()
-    await end(pid, 5_000)
+    await end(pid, 10_000)
+    // Followed to its exit, not waited for to its bound.
+    expect(Date.now() - began).toBeLessThan(10_000)
     // Its save follows the wake by a moment, which on a loaded runner can outlast the end
-    // when the agent isn't followed to its exit; killed at the bound, it never comes.
+    // when the agent isn't followed to its exit.
     await eventually(
       () => Promise.resolve(existsSync(join(root, "saved"))),
       "the agent to save",
       3_000,
     )
-    expect(readFileSync(join(root, "saved"), "utf8")).toBe("saved")
-    // Short of the 5 s bound it would otherwise be killed at, unsaved.
-    expect(Date.now() - began).toBeLessThan(4_000)
+    // Woken as the shell went, a moment after its stop. Timed from its stop, not from the end's
+    // start, which comes before the listing the end takes to hang up: on a loaded Mac (run
+    // 46521405025) an end woken this way took 4.9 s, as it does here with that listing 3 s slower.
+    expect(Number(readFileSync(join(root, "saved"), "utf8"))).toBeLessThan(1_000)
   })
 
   it("leaves a nohup started before the agent", async () => {

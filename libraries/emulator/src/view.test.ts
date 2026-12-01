@@ -92,8 +92,13 @@ const fonts = () => {
   return { loads, loaded }
 }
 
+// The file's first open pays for xterm's first terminal: about 0.2 s here against 0.04 s for a
+// later one, 1.6 s on a macOS runner, and past Vitest's 5 s on a loaded one (#1399 run
+// 46521392497).
+const firstOpen = { timeout: 20_000 }
+
 describe("a view", () => {
-  it("opens its terminal in the element, with the options it was given", () => {
+  it("opens its terminal in the element, with the options it was given", firstOpen, () => {
     const { view, element } = open()
     expect(element.querySelector(".xterm")).toBe(view.terminal.element)
     expect(view.terminal.options).toMatchObject({

@@ -499,7 +499,9 @@ describe("the proof rows", () => {
     expect(new Set(proofChanges.map(({ change }) => change)).size).toBe(proofChanges.length)
   })
 
-  // Git alone, no turbo: what the plan job plans each proof row from.
+  // Git alone, no turbo: what the plan job plans each proof row from. Nine git runs over the
+  // whole checkout, each blocking Vitest's own timer: 0.4 s here, 0.3 to 1.6 s on a macOS runner,
+  // and 5.1 s on one about three times as slow as that for a while (#1396 run 46521363898).
   it("plan each from a commit on the head that changes its file alone, moving nothing", () => {
     const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim()
     const before = execFileSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" })
@@ -512,7 +514,7 @@ describe("the proof rows", () => {
     expect(execFileSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" })).toBe(
       before,
     )
-  })
+  }, 20_000)
 })
 
 describe("the plan script", () => {

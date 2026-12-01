@@ -484,12 +484,13 @@
       "id": "terminal-follow-hangup-saved-macos",
       "jobs": ["^Test \\(macOS(?:, [1-3][/-]3)?\\)$"],
       "test": "src/pty/follow.test.ts > a hangup followed through an agent > wakes an agent stopped on its way out as soon as the shell has gone",
-      "signature": "ENOENT: no such file or directory, open '[^']*terminal-follow-[^']*/saved'",
+      "signature": "ENOENT: no such file or directory, open '[^']*terminal-follow-[^']*/saved'|expected \\d+ to be less than (?:4000|1000|10000)|Timed out waiting for the agent to save",
       "status": "fixed",
-      "cause": "Both failing runs ran `end()` to its 5 s follow bound (5195 and 5213 ms; passing runs take 1.2 to 1.8 s): the agent stayed stopped and the bound's SIGTERM ended it unsaved. The pty sent one SIGCONT to the group as the shell went, and a program that stops itself in user space (finishing its hangup handler) just after that resume stays stopped, as a SIGCONT to a running process is lost; on macOS node-pty reports the exit only once the pty closes (or 200 ms on), which moves that resume later. Reproduced on Linux. Fixed by task/ci-flakes: the pty resumes the group as the shell goes and every 100 ms for a second more, and the test's stand-in saves only on a resume after its own stop; the macOS skip from #785 is gone. Inferred for macOS, not seen there: if it returns, the agent stopped later than that second.",
+      "cause": "Both failing runs ran `end()` to its 5 s follow bound (5195 and 5213 ms; passing runs take 1.2 to 1.8 s): the agent stayed stopped and the bound's SIGTERM ended it unsaved. The pty sent one SIGCONT to the group as the shell went, and a program that stops itself in user space (finishing its hangup handler) just after that resume stays stopped, as a SIGCONT to a running process is lost; on macOS node-pty reports the exit only once the pty closes (or 200 ms on), which moves that resume later. Reproduced on Linux. Fixed by task/ci-flakes: the pty resumes the group as the shell goes and every 100 ms for a second more, and the test's stand-in saves only on a resume after its own stop; the macOS skip from #785 is gone. Inferred for macOS, not seen there: if it returns, the agent stopped later than that second. Its return on 11-30 (expected 4866 to be less than 4000) was the test's clock, not the wake: the agent saved short of the 5 s bound, whose wake would have come past 5 s, but the test timed the end from its start, before the process listing the end takes to hang up, which a loaded Mac makes seconds slow; with that listing 3 s slower the test fails the same way locally (4799 ms). Fixed by fix/returned-flakes-1201: the stand-in says how long it stayed stopped, the test asserts that is under a second and that the end returned before its bound, and the bound is 10 s: it counts the listing, and at 5 s a listing past about 3.3 s would have its SIGTERM kill the agent before its own stop.",
       "seen": [
         "#777 run 42374813227 job 128410227863 (macOS)",
-        "#785 run 42401124763 job 128492030130 (macOS), and its rerun"
+        "#785 run 42401124763 job 128492030130 (macOS), and its rerun",
+        "fix/runner-flakes-1130 run 46521405025 (macOS 1/3), expected 4866 to be less than 4000"
       ]
     },
     {
@@ -546,6 +547,15 @@
       "status": "fixed",
       "cause": "The test's own, as far as can be told: its first lead call was refused before anything was asked. Not reproduced, and the recorded failure leaves out lead's reason; probed locally, the stand-in driver typed `agent …` into the second terminal before the runner had handled its shell's first prompt (promptedAt still null). On a loaded runner the agent's SessionStart hook can then start before the runner handles that prompt: either the prompt reads as later than the hook, so observe takes the session as one from before it and never binds it, or the hook's report comes first and the late prompt ends the binding (prompted). Either leaves the caller or the target unbound, and lead refuses. The app's own startup commands are immune, as the shell integration holds back the prompt report until such a command exits; a person typing an agent's command into a new terminal before its first prompt is handled could meet it only with a runner seconds behind. The driver's start, the doorbell's ringing and its one direct launch now wait for the shell's latest prompt, with no line entered since (atPrompt in backend/runner/src/shell/stand-ins.test-support.ts).",
       "seen": ["#1002 run 44053570165 job 133946302766 (macOS), retried and passed"]
+    },
+    {
+      "id": "scripts-plan-proof-commit-git-slow",
+      "jobs": ["^Test \\(macOS(?:, [1-3][/-]3)?\\)$"],
+      "test": "scripts/quality/plan/plan.test.ts > the proof rows > plan each from a commit on the head that changes its file alone, moving nothing",
+      "signature": "Error: Test timed out in 5000ms\\.",
+      "status": "fixed",
+      "cause": "Not scripts-macos-runner-stall's 28 s stop: this test ran 5.1 s and the next one in the file 147 ms. It runs git nine times over the whole checkout (rev-parse, status twice, a commit built in a scratch index from a read-tree of HEAD, diff), synchronously, which blocks Vitest's timer until each returns: 0.36 s locally, 0.33 to 1.6 s in 8 other Test (macOS) jobs of 11-30, where the same file's other git test (\"leave no neutral package…\") took up to 3.7 s; the failing job's runner was about three times as slow as that for a while. It has 20 s now (fix/returned-flakes-1201).",
+      "seen": ["fix/worktrees-keep-main-off-flake run 46521363898 (macOS 1/3), failed the job"]
     },
     {
       "id": "scripts-macos-runner-stall",
@@ -729,12 +739,13 @@
       "id": "harness-opencode-plugin-launcher-order",
       "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/plugin.test.ts > the plugin with the shipping gate on > ",
-      "signature": "ENOTEMPTY: directory not empty, rmdir|to have a length of \\d+ but got \\d+",
+      "signature": "ENOTEMPTY: directory not empty, rmdir|to have a length of \\d+ but got \\d+|to deeply equal \\[ 'bash', 'read' \\]",
       "status": "fixed",
-      "cause": "The tests' stand-in hook launcher appended its report before it took the answer a test queued, so a test that went on at the report queued its next answer for the report before (2 replies of 3), or ended and removed the folder under a hook still writing (ENOTEMPTY). It now takes the answer first and reports last, and the test that asserted nothing was sent waits for each report.",
+      "cause": "The tests' stand-in hook launcher appended its report before it took the answer a test queued, so a test that went on at the report queued its next answer for the report before (2 replies of 3), or ended and removed the folder under a hook still writing (ENOTEMPTY). It now takes the answer first and reports last, and the test that asserted nothing was sent waits for each report. Its return on 11-30 (ENOTEMPTY in \"never waits for, or refuses, any other tool…\") was a test that waited for no report at all: the plugin reports every tool call but waits only for a gated shell command's hook, so that test's two hooks (the read, and the shell command with the gate off) started as it ended, and wrote in the folder its teardown was removing. Reproduced every time locally with the teardown's window widened (a 1 ms pause before it, the folder padded with 20,000 files); the same widening failed one more test the same way (\"writes a tool call as it starts running…\", its SessionStart). Fixed by fix/returned-flakes-1201: both tests wait for the reports they cause, and so does a third its review found ending on a hook nothing waited for (\"never reports again a dialog the person answered…\", behind a 300 ms sleep); the stand-in launcher is written once a test and takes a missing answer as none, and the widened run of the whole file passes. The other two tests are in another block of the file, which this entry's test doesn't reach; neither was seen to fail on CI.",
       "seen": [
         "feat/nova run 45586937307 (Linux 1/3), ENOTEMPTY",
-        "feat/worktrees-stable run 45791672717 (macOS), length 2"
+        "feat/worktrees-stable run 45791672717 (macOS), length 2",
+        "fix/runner-flakes-1130 run 46521405025 (Linux 1/3), ENOTEMPTY"
       ]
     },
     {
@@ -778,6 +789,23 @@
       "seen": [
         "feat/voice-guide run 45873678292 (Antigravity Windows 2/2), retried and passed",
         "feat/worktrees-stable run 45786027795 (Antigravity Windows 2/2), retried and passed"
+      ]
+    },
+    {
+      "id": "e2e-agy-restart-resumes-left-conversation",
+      "jobs": [
+        "^Antigravity \\(Windows(?:, [1-4][/-][2-4])?\\)$",
+        "^Antigravity \\(Windows quirks\\)$",
+        "^Antigravity \\(macOS(?:, [1-4][/-][2-4])?\\)$",
+        "^Antigravity(?: \\([1-4][/-][2-4]\\))?$",
+        "^Core scenarios \\(macOS\\)$"
+      ],
+      "test": "src/e2e/lifecycle.e2e.ts > Antigravity > makes its messages gone when the person leaves it and starts an agent anew, telling the sender",
+      "signature": "fox → moth gone: timed out after \\d+ ms\\. moth: settled → drafting → fresh → working → settled; messages \\S+ delivered",
+      "status": "known",
+      "cause": "Antigravity's, as e2e-agy-resumes-cleared-conversation's history and restart sightings without a /clear: after the person's /exit, the terminal's command started agy again, plainly (no --conversation), and the new process (780) came up in the conversation the old one (4316) had left, 2d59757f, its screen showing that conversation's exchange, and its first report was a PreInvocation, a turn begun at once. The runner bound it to the same session, as it is, and delivered the queued message there, where the test waits for it gone with a new session (run 46538209161's trace, agy 1.5.20 on Windows; passed on retry). Why a plain start went on the conversation it left, and what began that turn, isn't known: a failed Antigravity test now prints the end of each of its transcripts (fixture.ts), which says.",
+      "seen": [
+        "fix/runner-flakes-1130 run 46538209161 (Antigravity Windows quirks), retried and passed"
       ]
     },
     {
@@ -914,6 +942,24 @@
       "status": "fixed",
       "cause": "Each builds the whole contract's snapshot (snapshotContract), about 0.1 s locally and 1 to 2 s a file on a macOS runner, but 8.2 and 8.4 s at the start of one loaded job, against the 5 s default; the package is neutral, so its tests aren't retried and the job failed. Both have a 30 s budget now.",
       "seen": ["fix/ci-flakes-1126 run 45914826966 (macOS 1/3), failed the job"]
+    },
+    {
+      "id": "emulator-view-first-open-slow",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/view.test.ts > a view > opens its terminal in the element, with the options it was given",
+      "signature": "Test timed out in 5000ms",
+      "status": "fixed",
+      "cause": "The file's first test opens its first xterm terminal in jsdom, which pays for xterm's first construction: about 0.2 s locally (0.4 s under load) against 0.04 to 0.1 s for each later open, and 1.6 s on the macOS runner's passing retry, so past the 5 s default on a loaded one. A CPU profile of it shows module loading and no hot spot of its own. It has 20 s now (fix/returned-flakes-1201).",
+      "seen": ["fix/spec-flakes-1130 run 46521392497 (macOS 1/3), retried and passed"]
+    },
+    {
+      "id": "protocol-snapshot-whole-contract-slow",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/snapshot.test.ts > contract.json > is the contract as the source has it",
+      "signature": "Test timed out in 5000ms",
+      "status": "fixed",
+      "cause": "The third test that builds the whole contract's snapshot (snapshotContract), which protocol-compare-whole-contract-slow and protocol-open-whole-contract-slow gave 30 s and this one missed: its file took 8 s on a loaded macOS runner, where the other two took 5.3 and 6.1 s in the same job, against the 5 s default; about 0.3 to 0.9 s locally, under load too. It has the same 30 s now (fix/returned-flakes-1201).",
+      "seen": ["fix/spec-flakes-1130 run 46521392497 (macOS 1/3), failed the job"]
     },
     {
       "id": "protocol-open-whole-contract-slow",
@@ -1066,6 +1112,19 @@
       "seen": [
         "feat/nova-flag-and-tickets run 46080934108 (Windows 3/3)",
         "a git slowed to 120 ms per command, locally"
+      ]
+    },
+    {
+      "id": "e2e-install-download-answered",
+      "jobs": [
+        "^(?:Claude Code|Codex|Antigravity|OpenCode|Pi|Mixed|Core scenarios)(?: \\((?:(?:Windows|macOS)(?:, [1-4][/-][2-4]| quirks)?|[1-4][/-][2-4])\\))?$"
+      ],
+      "signature": "https://github\\.com/\\S+ answered \\d+",
+      "status": "fixed",
+      "cause": "Not a test: the E2E jobs' install step downloads the programs harnesses fetch for themselves (pi's fd, from GitHub's releases) and harnesses published as downloads; GitHub sometimes answers with a status no standard names (618) for a moment; the install took any failed answer as final and failed the job before a test ran. Fixed by fix/returned-flakes-1201: each download is tried again after 1, 3 and 9 s where it got no connection, a 429, a 5xx or such a status; a 4xx otherwise fails at once.",
+      "seen": [
+        "fix/worktrees-keep-main-off-flake run 46521363745 (Pi Windows 1/3), fd answered 618",
+        "fix/runner-flakes-1130 run 46521404783 (Core scenarios macOS), fd answered 618"
       ]
     }
   ]
