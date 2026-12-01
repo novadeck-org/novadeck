@@ -50,11 +50,11 @@
   },
   "devDependencies": {
     "@orpc/server": "catalog:",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@types/ws": "8.18.2",
     "electron": "catalog:",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0",
+    "vitest": "^5.1.2",
     "ws": "catalog:"
   },
   "peerDependencies": {

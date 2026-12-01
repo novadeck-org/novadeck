@@ -19,10 +19,10 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
-    "msw": "^3.0.4",
+    "@types/node": "^26.6.11",
+    "msw": "^3.0.8",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   },
   "novadeck": {
     "platform": "neutral"
