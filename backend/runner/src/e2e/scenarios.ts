@@ -209,7 +209,7 @@ export const hibernated = async (
   terminal: Pick<DeckTerminal, "id" | "handle">,
   agent: AgentName,
 ): Promise<void> => {
-  deck.store.settings.saveRunner({ hibernateAfterMinutes: 1 })
+  deck.stopIdleAgents()
   await poll(
     () => {
       const listed = deck.terminals.list(deck.sessionId).find((one) => one.id === terminal.id)

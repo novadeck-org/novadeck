@@ -93,7 +93,7 @@ const schemeItems = [
   { label: "Light", value: "light", icon: <Sun size={13} aria-hidden="true" /> },
   { label: "Dark", value: "dark", icon: <Moon size={13} aria-hidden="true" /> },
 ] as const
-// How long an idle agent runs before it is stopped, in minutes, while stopping is on.
+// How long an idle agent runs before it is stopped, in minutes.
 const idleChoices = [
   { label: "15 minutes", value: "15" },
   { label: "30 minutes", value: "30" },
@@ -136,7 +136,7 @@ const pageLabel = (id: string): string | undefined =>
 // A setting search found: its row, on its page.
 type Found = PreferenceRow<{ readonly page: string; readonly row: HTMLElement }>
 // What takes focus in a row search jumps to: its control, its switch first, as a card that shows
-// a choice beside its switch (Stop idle agents' wait) turns on and off by the switch; in a set of
+// a choice beside its switch turns on and off by the switch; in a set of
 // options, the chosen one, where the arrow keys move on from it; a number, its spin button, not
 // the buttons around it.
 const rowControls = '[role="switch"], [role="combobox"], [role="radio"], input, button'
@@ -486,9 +486,6 @@ const idleChoice = (minutes: number): string => {
   return idleChoices.some((choice) => choice.value === value) ? value : ""
 }
 
-// The wait Stop idle agents turns on with: the last one set while open, else an hour.
-const defaultWait = 60
-
 export const Preferences = ({
   open,
   value,
@@ -545,11 +542,11 @@ export const Preferences = ({
     readonly available: boolean
     readonly onChange: (enabled: boolean) => void
   }
-  // After how many idle minutes an agent is stopped, null for never; absent where the
-  // backend stops none.
+  // After how many idle minutes an agent is stopped; absent where the backend stops none.
+  // Stopping can't be turned off, only its wait changed.
   hibernation?: {
-    readonly minutes: number | null
-    readonly onChange: (minutes: number | null) => void
+    readonly minutes: number
+    readonly onChange: (minutes: number) => void
   }
   // How agents work with each other; absent where the backend has no such setting.
   agentMode?: {
@@ -685,12 +682,6 @@ export const Preferences = ({
   const panels = useRef<HTMLDivElement>(null)
   const narrow = useNarrow()
   const searchField = useRef<HTMLInputElement>(null)
-  // The wait Stop idle agents turns back on with: the last one it had.
-  const idleMinutes = hibernation?.minutes ?? null
-  const lastWait = useRef(idleMinutes ?? defaultWait)
-  useEffect(() => {
-    if (idleMinutes !== null) lastWait.current = idleMinutes
-  }, [idleMinutes])
   const [openSelect, setOpenSelect] = useState<string | null>(null)
   // What the person searches for, and the rows that match it, read from the pages as typed.
   const [query, setQuery] = useState("")
@@ -1062,43 +1053,29 @@ export const Preferences = ({
                   {(hibernation || awake) && (
                     <div className={settingsStackClasses}>
                       {hibernation && (
-                        // A switch, and the wait beside it while it's on.
+                        // Always on: only the wait is a choice.
                         <div className={`preference-row ${settingRowClasses}`}>
                           <SettingText
                             id="idle-agents-label"
                             icon={Timer}
                             label="Stop idle agents"
-                            description={
-                              hibernation.minutes === null
-                                ? "Off: an idle agent keeps running until you close it."
-                                : "An agent with nothing to do stops after this long. A message wakes it."
-                            }
+                            description="An agent with nothing to do stops after this long. A message wakes it."
                             descriptionId="idle-agents-description"
                           />
-                          <span className="flex shrink-0 items-center gap-3">
-                            {hibernation.minutes !== null && (
-                              <Select
-                                className="[&_[data-part=label]]:sr-only [&_[data-part=trigger]]:w-32"
-                                label="Stop idle agents after"
-                                items={idleChoices}
-                                // A saved wait the list doesn't have shows as it is, without being chosen.
-                                value={idleChoice(hibernation.minutes)}
-                                placeholder={`${hibernation.minutes} minutes`}
-                                onValueChange={(choice) => hibernation.onChange(Number(choice))}
-                                open={open && shown === "agents" && openSelect === "idle-agents"}
-                                onOpenChange={(expanded) =>
-                                  setOpenSelect(expanded ? "idle-agents" : null)
-                                }
-                                portalContainer={dialog}
-                              />
-                            )}
-                            <Switch
-                              checked={hibernation.minutes !== null}
-                              onChange={(on) => hibernation.onChange(on ? lastWait.current : null)}
-                              labelledBy="idle-agents-label"
-                              describedBy="idle-agents-description"
-                            />
-                          </span>
+                          <Select
+                            className="shrink-0 [&_[data-part=label]]:sr-only [&_[data-part=trigger]]:w-32"
+                            label="Stop idle agents after"
+                            items={idleChoices}
+                            // A saved wait the list doesn't have shows as it is, without being chosen.
+                            value={idleChoice(hibernation.minutes)}
+                            placeholder={`${hibernation.minutes} minutes`}
+                            onValueChange={(choice) => hibernation.onChange(Number(choice))}
+                            open={open && shown === "agents" && openSelect === "idle-agents"}
+                            onOpenChange={(expanded) =>
+                              setOpenSelect(expanded ? "idle-agents" : null)
+                            }
+                            portalContainer={dialog}
+                          />
                         </div>
                       )}
                       {awake && (

@@ -107,14 +107,11 @@ const useTranscripts = (
 // The backend's idle-agent wait, for Preferences; undefined where it stops none.
 const useHibernation = (
   hibernation: Backend["hibernation"],
-):
-  | { readonly minutes: number | null; readonly onChange: (minutes: number | null) => void }
-  | undefined => {
-  const minutes = useSyncExternalStore(
-    hibernation?.after.subscribe ?? always,
-    () => hibernation?.after.getSnapshot() ?? null,
+): { readonly minutes: number; readonly onChange: (minutes: number) => void } | undefined => {
+  const minutes = useSyncExternalStore(hibernation?.after.subscribe ?? always, () =>
+    hibernation?.after.getSnapshot(),
   )
-  return hibernation && { minutes, onChange: hibernation.set }
+  return hibernation && minutes !== undefined ? { minutes, onChange: hibernation.set } : undefined
 }
 
 // How agents work with each other, for Preferences; undefined where the backend has no such setting.

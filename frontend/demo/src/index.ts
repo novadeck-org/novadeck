@@ -112,7 +112,7 @@ export const demoBackend = (
   const terminals = createDemoTerminals(engine, setup)
   const transcripts = createStore(true)
   // Idle agents are stopped after an hour unless the person chooses otherwise, as in the app.
-  const hibernateAfter = createStore<number | null>(60)
+  const hibernateAfter = createStore(60)
   const shippingGate = createStore(false)
   // Agents work as a herd unless the person chooses Solo or Swarm, as in the app.
   const agentMode = createStore<AgentMode>("herd")

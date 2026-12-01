@@ -169,6 +169,11 @@ export type Deck = {
   readonly terminals: Terminals
   /** The store of the runner wired now: a restart opens it again. */
   readonly store: WorkspaceStore
+  /**
+   * Starts stopping idle agents, after the deck's seconds (`hibernated`): no agent is stopped
+   * until a test calls it, so no other scenario's agent rests mid-test.
+   */
+  readonly stopIdleAgents: () => void
   /** What agents show beside the terminals, as the runner wired now keeps them. */
   readonly items: ReturnType<typeof wire>["items"]
   readonly sessionId: string
@@ -701,6 +706,8 @@ const now = async <T>(stream: (signal: AbortSignal) => AsyncGenerator<T>): Promi
  */
 export const createDeck = async (options: DeckOptions): Promise<Deck> => {
   const shellFolder = join(options.data, "shell")
+  // Whether idle agents are stopped: people can't turn it off, so the deck holds it here.
+  let stopsIdle = false
   const start = async (): Promise<Runner> => {
     const {
       store,
@@ -738,6 +745,7 @@ export const createDeck = async (options: DeckOptions): Promise<Deck> => {
         ...(options.handles && { handleCooldown: options.handles.cooldownMs }),
         // Seconds, not the setting's minutes, once a scenario turns stopping idle agents on
         // (`hibernated`); off until then, so no other scenario's agent is stopped mid-test.
+        hibernateAfterMinutes: () => (stopsIdle ? 1 : null),
         hibernation: { windowMs: 5_000, sweepMs: 1_000 },
         // No window reports what it looks at here: a held dialog is scrolled in after a moment.
         answers: { graceMs: 300 },
@@ -766,7 +774,6 @@ export const createDeck = async (options: DeckOptions): Promise<Deck> => {
   }
 
   let runner = await start()
-  runner.store.settings.saveRunner({ hibernateAfterMinutes: null })
   // The terminals opened, for `report`.
   const watched: {
     readonly on: Runner
@@ -1100,6 +1107,9 @@ export const createDeck = async (options: DeckOptions): Promise<Deck> => {
     },
     get store() {
       return runner.store
+    },
+    stopIdleAgents: () => {
+      stopsIdle = true
     },
     get items() {
       return runner.items

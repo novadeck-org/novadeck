@@ -137,34 +137,18 @@ describe("the Agents tab", () => {
   })
 
   it("is there for the idle wait alone", async () => {
-    await show({ tab: "agents", hibernation: { minutes: null, onChange: () => {} } })
+    await show({ tab: "agents", hibernation: { minutes: 60, onChange: () => {} } })
 
     expect(selected()).toBe("Agents")
     expect(panel()?.textContent).toContain("Stop idle agents")
   })
 
-  it("stops idle agents with a switch, its wait beside it only while on", async () => {
-    const changes: (number | null)[] = []
-    const idleSwitch = (): HTMLElement | null =>
-      document.querySelector('[role="switch"][aria-labelledby="idle-agents-label"]')
-    await show({
-      tab: "agents",
-      hibernation: { minutes: 30, onChange: (minutes) => changes.push(minutes) },
-    })
-    expect(idleSwitch()?.getAttribute("aria-checked")).toBe("true")
-    expect(panel()?.querySelector('[role="combobox"]')).not.toBeNull()
-    idleSwitch()?.click()
-    mounted.splice(0).forEach((page) => page.unmount())
-
-    await show({
-      tab: "agents",
-      hibernation: { minutes: null, onChange: (minutes) => changes.push(minutes) },
-    })
-    expect(idleSwitch()?.getAttribute("aria-checked")).toBe("false")
-    expect(panel()?.querySelector('[role="combobox"]')).toBeNull()
-    idleSwitch()?.click()
-    // Off, then on again with an hour, the wait it starts with.
-    expect(changes).toEqual([null, 60])
+  it("always stops idle agents, with only their wait to choose", async () => {
+    await show({ tab: "agents", hibernation: { minutes: 30, onChange: () => {} } })
+    expect(
+      panel()?.querySelector('[role="switch"][aria-labelledby="idle-agents-label"]'),
+    ).toBeNull()
+    expect(panel()?.querySelector('[role="combobox"]')?.textContent).toContain("30 minutes")
   })
 
   const worktreesSwitch = (): HTMLElement | null =>
@@ -1117,7 +1101,7 @@ describe("searching Preferences", () => {
     expect(document.activeElement?.closest(".settings-row")?.textContent).toContain("Ring the bell")
   })
 
-  it("focuses a card's switch over the choice beside it", async () => {
+  it("focuses a card's choice where it has no switch, as Stop idle agents' wait", async () => {
     const props = (tab: ComponentProps<typeof Preferences>["tab"]) => ({
       open: true,
       tab,
@@ -1135,7 +1119,8 @@ describe("searching Preferences", () => {
     await act(async () => (document.querySelector(".preferences-result") as HTMLElement).click())
     await nextFrame()
 
-    expect(document.activeElement?.getAttribute("aria-labelledby")).toBe("idle-agents-label")
+    expect(document.activeElement?.getAttribute("role")).toBe("combobox")
+    expect(document.activeElement?.textContent).toContain("30 minutes")
   })
 
   it("focuses the text size itself, not the buttons around it", async () => {

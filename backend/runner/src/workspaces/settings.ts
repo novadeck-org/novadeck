@@ -67,13 +67,13 @@ const inboxHistoryOf = (text: string | undefined): string[] => {
   }
 }
 
-// How long idle agents wait before they are stopped: the default until chosen, none when the
-// person turned it off (saved as `null`), or what can't be read.
-const hibernateOf = (text: string | undefined): RunnerSettings["hibernateAfterMinutes"] => {
+// How long idle agents wait before they are stopped: the default until chosen, or what can't be
+// read. Stopping them can't be turned off: an off saved by an older build (`null`) is the default.
+const hibernateOf = (text: string | undefined): number => {
   if (text === undefined) return defaultHibernateMinutes
   try {
     const minutes = runnerSettings.shape.hibernateAfterMinutes.safeParse(JSON.parse(text))
-    return minutes.success ? minutes.data : defaultHibernateMinutes
+    return minutes.success ? (minutes.data ?? defaultHibernateMinutes) : defaultHibernateMinutes
   } catch {
     return defaultHibernateMinutes
   }

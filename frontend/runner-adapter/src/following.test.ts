@@ -74,7 +74,8 @@ describe("following another device", () => {
       )
       await settled()
       expect(app.backend.agentMode!.mode.getSnapshot()).toBe("solo")
-      expect(app.backend.hibernation!.after.getSnapshot()).toBeNull()
+      // An older runner's off: there is no off any more, so it shows the default wait.
+      expect(app.backend.hibernation!.after.getSnapshot()).toBe(60)
       expect(app.backend.agents!.welcome.getSnapshot()).toBe(false)
       expect(app.backend.inbox!.order!.getSnapshot()).toEqual([])
       app.settingsChanges.push(settings({ inboxOrder: ["a@1", "b@2"] }))
