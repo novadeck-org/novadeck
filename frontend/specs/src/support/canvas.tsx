@@ -191,15 +191,20 @@ export const sameBox = (actual: Box, expected: Box, tolerance = 2): boolean =>
   near(actual.width, expected.width, tolerance) &&
   near(actual.height, expected.height, tolerance)
 
-/** The terminal is centred in the Canvas view and fills it along one side. */
+// The room a flown-to window leaves above and below it, in screen pixels.
+const flyToRoom = 24
+
+/** The terminal is centred in the Canvas view and fills it along one side, but for the room
+ * a fly-to leaves above and below it. */
 export const fillsView = (box: Box, tolerance = 3): boolean => {
   const view = viewBox()
+  const height = view.height - 2 * flyToRoom
   return (
     near(box.centerX, view.centerX, tolerance) &&
     near(box.centerY, view.centerY, tolerance) &&
     box.width <= view.width + tolerance &&
-    box.height <= view.height + tolerance &&
-    (near(box.width, view.width, tolerance) || near(box.height, view.height, tolerance))
+    box.height <= height + tolerance &&
+    (near(box.width, view.width, tolerance) || near(box.height, height, tolerance))
   )
 }
 

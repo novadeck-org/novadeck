@@ -41,6 +41,7 @@ import {
   canvasStep,
   chromeScaleAt,
   fitOptions,
+  flyToPadding,
   headerGrowthAt,
   inSight,
   terminalHeaderHeight,
@@ -284,7 +285,8 @@ const TerminalCanvas = ({
   useEffect(() => {
     visibility.select(selected || undefined)
   }, [visibility, selected])
-  // Where the camera frames a terminal's window whole: its fly-to's destination.
+  // Where the camera frames a terminal's window whole, with room above and below it: its
+  // fly-to's destination.
   const framing = useCallback(
     (id: string): CanvasViewport | null => {
       const node = getNode(id)
@@ -299,7 +301,7 @@ const TerminalCanvas = ({
         size.height,
         0,
         Infinity,
-        0,
+        flyToPadding,
       )
     },
     [getNode, viewportSize],
