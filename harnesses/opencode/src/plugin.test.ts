@@ -22,9 +22,12 @@ process.stdin.on("data", (chunk) => (input += chunk))
 process.stdin.on("end", () => {
   const queued = path.join(dir, "answers", event)
   let answer = ""
-  if (fs.existsSync(queued)) {
+  // Another hook of the event, nothing waited for, may take the answer first: then it has none.
+  try {
     answer = fs.readFileSync(queued, "utf8")
     fs.rmSync(queued)
+  } catch {
+    answer = ""
   }
   fs.appendFileSync(path.join(dir, "reports.jsonl"), JSON.stringify({ event, payload: JSON.parse(input) }) + "\\n")
   process.stdout.write(answer)
@@ -84,7 +87,8 @@ const client = () => ({
 // The plugin rendered into the test's folder with hooks that run the stand-in, loaded and started.
 const start = async (env: Record<string, string> = {}, gate = false): Promise<Hooks> => {
   const script = join(dir, "launcher.cjs")
-  await writeFile(script, launcher)
+  // Once a test: a second plugin's start would else rewrite it under a hook the first just ran.
+  if (!existsSync(script)) await writeFile(script, launcher)
   const hooks = Object.fromEntries(
     events.map((event) => [event, `"${process.execPath}" "${script}" "${dir}" ${event}`]),
   )
@@ -797,6 +801,9 @@ describe("the plugin with the shipping gate on", () => {
       reply: "reject",
     })
     await pending
+    // Its two reports for per_2, the reply's by a hook nothing waited for, then a moment for any
+    // second one: a test that ends with a hook still running has it write as its folder goes.
+    await settled(4)
     await new Promise((resolve) => setTimeout(resolve, 300))
     expect(
       reports().filter(

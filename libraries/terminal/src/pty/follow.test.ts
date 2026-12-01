@@ -32,7 +32,8 @@ const eventually = async (check: () => Promise<boolean>, what: string, ms = 10_0
   throw new Error(`Timed out waiting for ${what}`)
 }
 
-// An end bounded at 10 s, after a listing that may take 10 s of its own on a loaded Mac.
+// An end bounded at 10 s, a bound that counts the listing it takes first, which a loaded Mac
+// makes seconds slow; then the wait for the agent's save.
 const slowEnd = { timeout: 30_000 }
 
 /** Ends `pid`, one of this test's own, by its exact pid, should it still run. */
@@ -163,7 +164,13 @@ describe.skipIf(process.platform === "win32")("a hangup followed through an agen
     run(`${process.execPath} stopping.mjs`)
     const pid = Number((await said(/STOPPING=(\d+)=/))[1])
     endAfter(pid)
+    // Its bound counts from before the listing the end takes to hang up, and its SIGTERM kills
+    // the agent unsaved: at 5 s, a listing past about 3.3 s brought it before the agent's own stop
+    // (run 46521405025's took about 3 s).
+    const began = Date.now()
     await end(pid, 10_000)
+    // Followed to its exit, not waited for to its bound.
+    expect(Date.now() - began).toBeLessThan(10_000)
     // Its save follows the wake by a moment, which on a loaded runner can outlast the end
     // when the agent isn't followed to its exit.
     await eventually(
@@ -171,10 +178,9 @@ describe.skipIf(process.platform === "win32")("a hangup followed through an agen
       "the agent to save",
       3_000,
     )
-    // Woken as the shell went, a moment after its stop, not by the resume the bound sends with
-    // its SIGTERM seconds on. Timed from its stop, not from the end's start, which comes before
-    // the listing the end takes to hang up: on a loaded Mac (run 46521405025) an end woken this
-    // way, short of its 5 s bound, took 4.9 s, as it does here with that listing 3 s slower.
+    // Woken as the shell went, a moment after its stop. Timed from its stop, not from the end's
+    // start, which comes before the listing the end takes to hang up: on a loaded Mac (run
+    // 46521405025) an end woken this way took 4.9 s, as it does here with that listing 3 s slower.
     expect(Number(readFileSync(join(root, "saved"), "utf8"))).toBeLessThan(1_000)
   })
 
