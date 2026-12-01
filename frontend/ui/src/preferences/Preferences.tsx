@@ -135,8 +135,8 @@ const pageLabel = (id: string): string | undefined =>
 
 // A setting search found: its row, on its page.
 type Found = PreferenceRow<{ readonly page: string; readonly row: HTMLElement }>
-// What takes focus in a row search jumps to: its control, its switch first, as a card that shows
-// a choice beside its switch turns on and off by the switch; in a set of
+// What takes focus in a row search jumps to: its control, its switch first, as a card that would
+// show a choice beside its switch turns on and off by the switch; in a set of
 // options, the chosen one, where the arrow keys move on from it; a number, its spin button, not
 // the buttons around it.
 const rowControls = '[role="switch"], [role="combobox"], [role="radio"], input, button'
@@ -1054,29 +1054,24 @@ export const Preferences = ({
                     <div className={settingsStackClasses}>
                       {hibernation && (
                         // Always on: only the wait is a choice.
-                        <div className={`preference-row ${settingRowClasses}`}>
-                          <SettingText
-                            id="idle-agents-label"
-                            icon={Timer}
-                            label="Stop idle agents"
-                            description="An agent with nothing to do stops after this long. A message wakes it."
-                            descriptionId="idle-agents-description"
-                          />
-                          <Select
-                            className="shrink-0 [&_[data-part=label]]:sr-only [&_[data-part=trigger]]:w-32"
-                            label="Stop idle agents after"
-                            items={idleChoices}
-                            // A saved wait the list doesn't have shows as it is, without being chosen.
-                            value={idleChoice(hibernation.minutes)}
-                            placeholder={`${hibernation.minutes} minutes`}
-                            onValueChange={(choice) => hibernation.onChange(Number(choice))}
-                            open={open && shown === "agents" && openSelect === "idle-agents"}
-                            onOpenChange={(expanded) =>
-                              setOpenSelect(expanded ? "idle-agents" : null)
-                            }
-                            portalContainer={dialog}
-                          />
-                        </div>
+                        <Select
+                          className={`preference-row ${settingRowClasses} [&_[data-part=trigger]]:w-32`}
+                          label="Stop idle agents"
+                          icon={<SettingTile icon={Timer} />}
+                          labelClassName="settings-label"
+                          description="An agent with nothing to do stops after this long. A message wakes it."
+                          descriptionClassName={descriptionClasses}
+                          items={idleChoices}
+                          // A saved wait the list doesn't have shows as it is, without being chosen.
+                          value={idleChoice(hibernation.minutes)}
+                          placeholder={`${hibernation.minutes} minutes`}
+                          onValueChange={(choice) => hibernation.onChange(Number(choice))}
+                          open={open && shown === "agents" && openSelect === "idle-agents"}
+                          onOpenChange={(expanded) =>
+                            setOpenSelect(expanded ? "idle-agents" : null)
+                          }
+                          portalContainer={dialog}
+                        />
                       )}
                       {awake && (
                         <div className={`preference-row ${settingRowClasses}`}>

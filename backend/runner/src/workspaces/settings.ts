@@ -167,7 +167,7 @@ export class Settings {
     const saved = new Map(rows.map((row) => [row.key, row.value]))
     // Transcripts are kept unless turned off; the welcome dialog waits until seen; the Inbox
     // keeps its own order until the person drags its rows, and snoozes none until they do; idle
-    // agents are stopped after the default wait until the person chooses another, or never;
+    // agents are stopped after the default wait until the person chooses another;
     // agents get worktrees until the person turns them off, main is kept current until they turn that off, and work as a Herd until they pick
     // Solo or Swarm; Murmur runs only once its Experimental switch is on. Every mode may be picked
     // (`agentModes`, which UIs before revision 31 read as their Experimental switch).
@@ -199,10 +199,12 @@ export class Settings {
     this.saveSetting("worktreesCarried", "true")
   }
 
-  // Each as JSON, which writes a switch as `true` or `false`, as it always was.
+  // Each as JSON, which writes a switch as `true` or `false`, as it always was. An off for
+  // stopping idle agents, which only an older UI sends, keeps the wait chosen: there is no off.
   saveRunner(settings: RunnerSettingsChange): void {
     for (const [key, value] of Object.entries(settings))
-      if (value !== undefined) this.saveSetting(key, JSON.stringify(value))
+      if (value !== undefined && !(key === "hibernateAfterMinutes" && value === null))
+        this.saveSetting(key, JSON.stringify(value))
   }
 
   /** Voice input's settings: off, on the lighter model, and detecting the language, until chosen. */

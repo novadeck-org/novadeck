@@ -121,11 +121,11 @@ describe("the Agents tab", () => {
     })
 
     expect(panel()?.querySelectorAll('ul[aria-label="Agents"] [role=switch]')).toHaveLength(3)
-    expect(panel()?.textContent).toContain("Stop idle agents after")
+    expect(panel()?.textContent).toContain("Stop idle agents")
     const notifications = document.querySelector(
       '[role="tabpanel"][aria-labelledby$="notifications"]',
     )
-    expect(notifications?.textContent).not.toContain("Stop idle agents after")
+    expect(notifications?.textContent).not.toContain("Stop idle agents")
     expect(notifications?.querySelector('ul[aria-label="Agents"]')).toBeNull()
   })
 
@@ -145,10 +145,13 @@ describe("the Agents tab", () => {
 
   it("always stops idle agents, with only their wait to choose", async () => {
     await show({ tab: "agents", hibernation: { minutes: 30, onChange: () => {} } })
-    expect(
-      panel()?.querySelector('[role="switch"][aria-labelledby="idle-agents-label"]'),
-    ).toBeNull()
-    expect(panel()?.querySelector('[role="combobox"]')?.textContent).toContain("30 minutes")
+    expect(panel()?.querySelector('[role="switch"]')).toBeNull()
+    const wait = panel()?.querySelector('[role="combobox"]')
+    expect(wait?.textContent).toContain("30 minutes")
+    // The row's words are what the choice is described by.
+    expect(document.getElementById(wait?.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
+      "An agent with nothing to do stops after this long. A message wakes it.",
+    )
   })
 
   const worktreesSwitch = (): HTMLElement | null =>

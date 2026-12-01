@@ -187,8 +187,7 @@ describe("Preferences", () => {
     it("stops them after an hour by default, keeps another wait, and can't be turned off", async () => {
       await openWorkspace()
       await openPreferencesOn("Agents")
-      const idle = () =>
-        preferencesDialog().getByRole("combobox", { name: "Stop idle agents after" })
+      const idle = () => preferencesDialog().getByRole("combobox", { name: "Stop idle agents" })
       await expect
         .element(preferencesDialog().getByRole("switch", { name: "Stop idle agents" }))
         .not.toBeInTheDocument()
@@ -358,9 +357,7 @@ describe("Preferences", () => {
       const agents = preferencesDialog().getByRole("tabpanel", { name: "Agents" })
       await expect.element(agents.getByRole("switch", { name: "Claude Code" })).toBeVisible()
       await expect.element(agents.getByRole("switch", { name: "Codex" })).toBeVisible()
-      await expect
-        .element(agents.getByRole("combobox", { name: "Stop idle agents after" }))
-        .toBeVisible()
+      await expect.element(agents.getByRole("combobox", { name: "Stop idle agents" })).toBeVisible()
     })
   })
 

@@ -2279,7 +2279,7 @@ rule is the same because it reads only the activity, the messaging state and the
 `terminals/hibernation.ts` looks at every terminal each minute (`vetoOf`), after the setting
 "Stop idle agents after" (`hibernateAfterMinutes` in `settings.get`, an hour by default; kept in
 the settings table, so no schema change). People can't turn it off, only change the wait: an off
-an older build saved (`null`) reads as the default. An agent rests only if all hold:
+an older build saved (`null`) reads as the default, and one an older UI sends is ignored. An agent rests only if all hold:
 
 - it is a bound agent whose harness resumes the session it reported, the saved row and the
   project keep it, and a shell here can run the resume (`Sleepers.restable`): a person's plain
