@@ -29,6 +29,7 @@ import {
   pointsBack,
   allowLabel,
   lacking,
+  whenLeased,
 } from "./scenarios.js"
 
 type Dialog = NonNullable<AgentDetail["requests"][number]["dialog"]>
@@ -391,15 +392,13 @@ for (const setup of setups) {
       // A turn first, so every harness has saved t2's session for its resume.
       await turn(t2, "Remember the word heron", "Remembered.")
       const { sessionId } = await t2.detail()
-      const from2 = t2.mark()
       // The runner stops as soon as t2's ring's hook has the message leased, before its
-      // acknowledgement can be heard: the listing that shows the lease comes in the tick
-      // the runner leased it (its watches coalesce changes with setImmediate), and the
-      // restart ends every lease at once, while the hook still has to read its answer,
-      // print it and connect again to acknowledge.
-      const restarted = t2
-        .reached(holds("moth", "fox", "leased"), { after: from2 })
-        .then(() => run.deck.restart())
+      // acknowledgement can be heard: the restart starts in the tick the runner leased it,
+      // and ends every lease at once, while the hook still has to read its answer, print it
+      // and acknowledge it on the same connection, which the runner reads only after. Not
+      // from a watch of t2's messages: on macOS the lease comes after a `ps` call, late in
+      // its tick, and the watch lists it only after the acknowledgement marked it delivered.
+      const restarted = whenLeased(run, t2, "moth", "fox", () => run.deck.restart())
 
       await t1.submit("Ask fox for its colour")
       await restarted
