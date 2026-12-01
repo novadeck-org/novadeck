@@ -78,6 +78,11 @@ const terminal = (
     settleMs?: number
     /** Whether what Up takes puts the box in its shell mode. */
     shellOnceTaken?: boolean
+    /**
+     * How many of the first shell-leaving keys empty the box but leave it in its shell mode,
+     * as opencode's Backspace lost behind a Ctrl-C it took late.
+     */
+    leavesLost?: number
     /** The lines of the one queued message the screen shows in full before Up, where it does. */
     shows?: readonly string[] | undefined
     /** The host's own prompt that waits with those lines, as `queuedWords` tells it. */
@@ -94,6 +99,8 @@ const terminal = (
   let pending = false
   let recalled = false
   let ups = 0
+  let leavesLost = options.leavesLost ?? 0
+  let stuckInShell = false
   const typed: string[] = []
   // When each key was typed, in milliseconds since the terminal was made.
   const typedAt: number[] = []
@@ -107,7 +114,10 @@ const terminal = (
       let last = first
       while (screen.rows[last + 1]?.startsWith("  ")) last += 1
       const lines = screen.rows.slice(first, last + 1).map((row) => row.slice(2))
-      const mode = options.shellOnceTaken && box !== "" ? "shell" : (options.mode ?? "prompt")
+      const mode =
+        stuckInShell || (options.shellOnceTaken && box !== "")
+          ? "shell"
+          : (options.mode ?? "prompt")
       const text = lines.join("\n").trimEnd()
       return { text, mode, first, last, ...(options.clipped && text !== "" && { clipped: true }) }
     },
@@ -223,7 +233,11 @@ const terminal = (
         box = ""
         return true
       }
-      if ((data === ERASE || data === LEAVE) && options.clears !== false) box = ""
+      if (data === LEAVE && options.clears !== false) {
+        box = ""
+        stuckInShell = leavesLost > 0
+        if (leavesLost > 0) leavesLost -= 1
+      } else if (data === ERASE && options.clears !== false) box = ""
       else if (data === CLEAR && options.clearBrings !== undefined && written.length === 1)
         box = options.clearBrings
       else if (data === CLEAR && options.slow) {
@@ -632,6 +646,22 @@ describe("interrupts", () => {
       })
       expect(await t.interruptIn()).toEqual({ returned: "!echo hi" })
       expect(t.written).toEqual([UP, LEAVE])
+    })
+
+    it("leaves the shell mode again where its keys emptied the box but left it in the mode", async () => {
+      let took = false
+      const t = terminal({
+        queued: () => !took,
+        prompt: "Hold on",
+        shellOnceTaken: true,
+        leavesLost: 1,
+        takes: () => {
+          took = true
+          return "echo hi"
+        },
+      })
+      expect(await t.interruptIn()).toEqual({ returned: "!echo hi" })
+      expect(t.written).toEqual([UP, LEAVE, LEAVE])
     })
 
     it("waits out the settle after its Escape before the next Stop looks", async () => {

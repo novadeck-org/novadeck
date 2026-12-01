@@ -922,6 +922,7 @@ export class Prompts {
       leave(box),
       holding,
       (after) => leftoverOf(profile, after).kind === "empty",
+      profile,
     )
     const words = unwrapped(
       box.text,
@@ -999,9 +1000,10 @@ export class Prompts {
     keys: string,
     holding: () => boolean,
     reached: (screen: ScreenText) => boolean,
+    profile?: BoxProfile,
   ): Promise<ScreenText | undefined> {
     const timing = { pollMs: this.pollMs, keysMs: this.keysMs }
-    return await pressKeys(this.keysHost(terminalId, holding), timing, keys, reached)
+    return await pressKeys(this.keysHost(terminalId, holding), timing, keys, reached, profile)
   }
 
   private keysHost(terminalId: string, holding: () => boolean): BoxKeysHost {

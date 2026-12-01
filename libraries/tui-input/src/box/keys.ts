@@ -24,20 +24,72 @@ export type BoxKeysHost = {
 export type BoxKeysTiming = { readonly pollMs: number; readonly keysMs: number }
 
 /**
+ * What a `pause` waits to see change: the box's mode and text where `profile` reads one, as
+ * the rest of the screen may move by itself (a turn's working indicator), else every row.
+ */
+export const keysMark = (screen: ScreenText, profile?: BoxProfile): string => {
+  const box = profile?.read(screen)
+  return box ? `${box.mode}\n${box.text}` : screen.rows.join("\n")
+}
+
+/**
+ * Waits out a `pause`: a few polls, then on until `look` differs from `before`, as the program
+ * took the keys written since, for at most `keysMs`. A fixed wait alone was too short on a
+ * loaded Windows runner: opencode took its Ctrl-C after the Backspace behind it had come, and
+ * lost that Backspace, its box left empty in its shell mode (run 46561648182). Past `keysMs`
+ * the rest goes all the same, and what the screen then reaches decides. False where the rest
+ * mustn't go: the terminal is gone (`look` gives undefined), or the person's keys are no longer
+ * held, which a key written now could land among.
+ */
+export const tookKeys = async (
+  look: () => Promise<string | undefined>,
+  holding: () => boolean,
+  timing: BoxKeysTiming,
+  before: string,
+): Promise<boolean> => {
+  await sleep(4 * timing.pollMs)
+  const until = Date.now() + timing.keysMs
+  for (;;) {
+    if (!holding()) return false
+    // eslint-disable-next-line no-await-in-loop -- The screen is looked at in turn.
+    const now = await look()
+    if (now === undefined) return false
+    if (now !== before || Date.now() >= until) return true
+    // eslint-disable-next-line no-await-in-loop -- As above.
+    await sleep(timing.pollMs)
+  }
+}
+
+/**
  * Writes the keys once and gives the screen `reached` holds of on two reads running, within
  * `keysMs`; undefined where it didn't, or the keys couldn't be written. It never presses them
- * again: a harness that changed ends in a refusal, not a run of keys into who knows what.
+ * again: a harness that changed ends in a refusal, not a run of keys into who knows what. At a
+ * `pause` it waits for the box `profile` reads (the screen, without one) to show the keys
+ * before it (`tookKeys`).
  */
 export const pressKeys = async (
   host: BoxKeysHost,
   timing: BoxKeysTiming,
   keys: string,
   reached: (screen: ScreenText) => boolean,
+  profile?: BoxProfile,
 ): Promise<ScreenText | undefined> => {
   host.admit()
-  for (const [at, part] of keys.split(pause).entries()) {
+  const look = async () => {
+    const screen = await host.screen()
+    return screen && keysMark(screen, profile)
+  }
+  const parts = keys.split(pause)
+  let before: string | undefined
+  for (const [at, part] of parts.entries()) {
     // eslint-disable-next-line no-await-in-loop -- Each part waits for the one before.
-    if (at > 0) await sleep(4 * timing.pollMs)
+    if (before !== undefined && !(await tookKeys(look, host.holding, timing, before)))
+      return undefined
+    if (at < parts.length - 1) {
+      // eslint-disable-next-line no-await-in-loop -- What the next part's wait compares to.
+      before = await look()
+      if (before === undefined) return undefined
+    }
     if (!host.write(part)) return undefined
   }
   const until = Date.now() + timing.keysMs
