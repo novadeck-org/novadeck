@@ -109,7 +109,8 @@ describe("The tour", () => {
       await openWorkspace("/?demo=welcome&tourModel=spent")
       await finish()
       await expect.element(welcome()).not.toBeInTheDocument()
-      await expectStaysAbsent(consent())
+      // Past the beat the offer comes after.
+      await expectStaysAbsent(consent(), { ms: 1500 })
     })
 
     it("is not offered where the person was welcomed already", async () => {

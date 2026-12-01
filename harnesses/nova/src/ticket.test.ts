@@ -304,8 +304,15 @@ describe("whether Nova's free model is there to offer", () => {
   })
 
   it("isn't, where the service can't be reached, as no Nova would reach it either", async () => {
-    const down = status(() => Promise.reject(new Error("offline")))
+    const down = status(() => Promise.reject(new TypeError("fetch failed")))
     await expect(freeModelOpen("http://x/nova/v1", down)).resolves.toBe(false)
+  })
+
+  it("is, where the service is only slow, as the offer comes once", async () => {
+    const slow = status(() =>
+      Promise.reject(new DOMException("The operation timed out.", "TimeoutError")),
+    )
+    await expect(freeModelOpen("http://x/nova/v1", slow)).resolves.toBe(true)
   })
 
   it("is, where the service answers without saying: an older one, a failure, nonsense", async () => {

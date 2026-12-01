@@ -98,9 +98,10 @@ export const ticketSpent = async (
 /**
  * Whether Nova's free model is there to offer (`GET <endpoint>/status`): the service's own
  * `available`, false once the money Novadeck set aside for it is spent or it's switched off. A
- * service that can't be reached is no model to offer either, as nothing Nova runs would reach it;
- * one that answers without saying (an older one without the route, a failure) is taken as there,
- * as it was before it could say. Never throws.
+ * service that can't be reached (no connection) is no model to offer either, as nothing Nova runs
+ * would reach it; one that is only slow, or answers without saying (an older one without the
+ * route, a failure), is taken as there, as it was before it could say: the offer comes once, and
+ * a slow moment shouldn't take it away. Never throws.
  */
 export const freeModelOpen = async (
   endpoint: string,
@@ -108,9 +109,9 @@ export const freeModelOpen = async (
 ): Promise<boolean> => {
   let response: Response
   try {
-    response = await request(`${endpoint}/status`, { signal: AbortSignal.timeout(3_000) })
-  } catch {
-    return false
+    response = await request(`${endpoint}/status`, { signal: AbortSignal.timeout(4_000) })
+  } catch (error) {
+    return error instanceof Error && error.name === "TimeoutError"
   }
   if (!response.ok) return true
   const body: unknown = await response.json().catch(() => undefined)
