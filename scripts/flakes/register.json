@@ -792,6 +792,23 @@
       ]
     },
     {
+      "id": "e2e-agy-restart-resumes-left-conversation",
+      "jobs": [
+        "^Antigravity \\(Windows(?:, [1-4][/-][2-4])?\\)$",
+        "^Antigravity \\(Windows quirks\\)$",
+        "^Antigravity \\(macOS(?:, [1-4][/-][2-4])?\\)$",
+        "^Antigravity(?: \\([1-4][/-][2-4]\\))?$",
+        "^Core scenarios \\(macOS\\)$"
+      ],
+      "test": "src/e2e/lifecycle.e2e.ts > Antigravity > makes its messages gone when the person leaves it and starts an agent anew, telling the sender",
+      "signature": "fox → moth gone: timed out after \\d+ ms\\. moth: settled → drafting → fresh → working → settled; messages \\S+ delivered",
+      "status": "known",
+      "cause": "Antigravity's, as e2e-agy-resumes-cleared-conversation's history and restart sightings without a /clear: after the person's /exit, the terminal's command started agy again, plainly (no --conversation), and the new process (780) came up in the conversation the old one (4316) had left, 2d59757f, its screen showing that conversation's exchange, and its first report was a PreInvocation, a turn begun at once. The runner bound it to the same session, as it is, and delivered the queued message there, where the test waits for it gone with a new session (run 46538209161's trace, agy 1.5.20 on Windows; passed on retry). Why a plain start went on the conversation it left, and what began that turn, isn't known: a failed Antigravity test now prints the end of each of its transcripts (fixture.ts), which says.",
+      "seen": [
+        "fix/runner-flakes-1130 run 46538209161 (Antigravity Windows quirks), retried and passed"
+      ]
+    },
+    {
       "id": "e2e-agy-resumes-cleared-conversation",
       "jobs": [
         "^Antigravity \\(Windows(?:, [1-4][/-][2-4])?\\)$",
