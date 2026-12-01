@@ -2,6 +2,7 @@ import { afterEach } from "vitest"
 import { page, type Locator } from "vitest/browser"
 
 import { openPreferencesOn, preferencesDialog } from "../support/keyboard"
+import { turnDownTourOffer } from "../support/tour"
 import { expectSelected, openWorkspace, terminalTabNames } from "../support/workspace"
 import { context, describe, expect, it } from "../test"
 
@@ -70,6 +71,7 @@ describe("An agent that is not installed, in the welcome dialog", () => {
       expect(welcome().element().contains(document.activeElement)).toBe(true)
       await finish()
       await expect.element(welcome()).not.toBeInTheDocument()
+      await turnDownTourOffer()
       await openPreferencesOn("Agents")
       await expect.element(agentSwitch("Antigravity")).toHaveAttribute("aria-checked", "true")
     })
@@ -103,6 +105,7 @@ describe("An agent that is not installed, in the welcome dialog", () => {
         .toBeEnabled()
       await finish()
       await expect.element(welcome()).not.toBeInTheDocument()
+      await turnDownTourOffer()
       await expectSelected("Install Antigravity")
       await openPreferencesOn("Agents")
       await expect.element(agentSwitch("Claude Code")).toHaveAttribute("aria-checked", "true")
@@ -119,6 +122,7 @@ describe("An agent that is not installed, in the welcome dialog", () => {
       await expect.element(installButton("Antigravity")).toBeEnabled()
       await finish()
       await expect.element(welcome()).not.toBeInTheDocument()
+      await turnDownTourOffer()
       await expectSelected("Install Antigravity")
       await expect
         .element(page.getByText("curl: (6) Could not resolve host: antigravity.google").last())

@@ -39,7 +39,7 @@ export const progressLine = (version: string, received: number, size: number): s
 export type FetchOptions = {
   /** Novadeck's data folder. */
   readonly data: string
-  /** Whether the person turned Nova on (Preferences > Experimental): off, it is refused. */
+  /** Whether Nova may be fetched: off, as a test sets it, it is refused. */
   readonly enabled: boolean
   readonly platform?: NodeJS.Platform
   readonly arch?: string
@@ -243,10 +243,12 @@ export const fetchNova = (options: FetchOptions): Promise<string> => {
 }
 
 /**
- * Nova in a runner, behind its Experimental switch (settings' `nova`): on, it
- * is fetched in the background at once, and again as the runner starts while it isn't in place;
- * off, a fetch under way stops, nothing more fetches or starts, and a copy in place is kept.
- * `state` is where the fetch stands, for Preferences' row, each change told to those who `follow`
+ * Nova in a runner, behind `enabled`, which the runner keeps on since Nova left Experimental
+ * (revision 33): as the runner starts (`begin`), a copy in place is ready and nothing downloads;
+ * it is fetched once something asks for it: a launcher (`fetch`), the tour's offer (`download`)
+ * or its run (`ready`). Off, as a test sets it, a fetch under way stops (`switched`), nothing
+ * more fetches or starts, and a copy in place is kept.
+ * `state` is where the fetch stands, for the tour's consent, each change told to those who `follow`
  * it. `fetch` is the runner's answer to a launcher (`ReportHandlers.fetch`), and what the tour
  * calls ahead of a launch: every fetch at a time is one run, which each caller hears. Archives come
  * from the release, or from where `NOVADECK_NOVA_SOURCE` and `NOVADECK_NOVA_LICENCE`
@@ -314,6 +316,33 @@ export class Nova {
   follow(listener: () => void): () => void {
     this.hearing.add(listener)
     return () => this.hearing.delete(listener)
+  }
+
+  /**
+   * The runner started: the file `nova` reads is kept, and a copy in place says ready. Nothing
+   * downloads until something asks for Nova, so a person who never runs it never fetches it.
+   */
+  async begin(): Promise<void> {
+    this.mark()
+    if (!this.host.enabled() || this.current.state !== "off") return
+    const { data, pinned } = this.host
+    const build = buildFor(
+      this.host.platform ?? process.platform,
+      this.host.arch ?? process.arch,
+      pinned,
+    )
+    const program = build && novaBinary(data, build, pinned?.version)
+    if (program !== undefined && (await exists(program)) && this.current.state === "off")
+      this.set({ state: "ready" })
+  }
+
+  /**
+   * Starts the download in the background where Nova isn't in place, as the tour's offer does so
+   * that it is there by the time the person presses Start; joins one under way, and tries one that
+   * failed again.
+   */
+  download(): void {
+    if (this.host.enabled()) void this.ensure().catch(() => {})
   }
 
   /**

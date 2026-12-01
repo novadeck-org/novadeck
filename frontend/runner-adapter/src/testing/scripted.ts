@@ -161,6 +161,7 @@ export const scripted = ({
   move = () => new Promise<never>(() => {}),
   follows = false,
   nova,
+  tourHelp,
   tour,
   murmur,
   keepMain,
@@ -170,6 +171,8 @@ export const scripted = ({
   shown: readonly Saved[]
   // Whether Nova is on, as a runner from revision 26 says; absent, as one before it.
   nova?: boolean
+  // Whether the Help menu is on, as a runner from revision 33 says; absent, as one before it.
+  tourHelp?: boolean
   // Whether Murmur's Experimental switch is on, as a runner from revision 20 says; absent, as one before it.
   murmur?: boolean
   // Whether Keep main current is on, as a runner from revision 24 says; absent, as one before it.
@@ -294,6 +297,7 @@ export const scripted = ({
     ...(tour === true && {
       tour: {
         prepare: unused,
+        fetch: note("tour.fetch", () => Promise.resolve()),
         brief: unused,
         nudge: unused,
         artist: unused,
@@ -407,6 +411,7 @@ export const scripted = ({
       nova,
       novaFetch: { state: nova ? ("ready" as const) : ("off" as const) },
     }),
+    ...(tourHelp !== undefined && { tourHelp }),
     ...(murmur !== undefined && { murmur }),
     ...(keepMain !== undefined && { keepMain }),
     ...(forges ? { forges } : {}),

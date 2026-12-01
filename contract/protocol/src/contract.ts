@@ -1164,17 +1164,17 @@ export const contract = {
     // Luna), paid for by Novadeck
     // (revision 21; from 12 to 20 on opencode, and before 12 on the person's own agent, named in
     // `agent`, which is now ignored, so an older UI still works against a newer runner): waits
-    // for Nova to be in place, and refuses while Nova is switched off (revision 26), checks that
-    // Nova's model service gives it a ticket, removes the projects open at the tour's folder,
-    // closing their terminals, empties the folder and writes the agent's brief there, and answers
-    // how to start it (`tourPrepared`). Nova switched off, or failing to download (the download's
-    // own words are the error's message), a ticket the service refuses (its words are the
-    // error's message), a folder there that isn't Novadeck's, or a run already being readied is a
-    // CONFLICT. Any changes nothing.
+    // for Nova to be in place, downloading it where it isn't (from 26 to 32 it refused while
+    // Nova's switch was off; from 33 Nova has none), checks that Nova's model service gives it a
+    // ticket, removes the projects open at the tour's folder, closing their terminals, empties the
+    // folder and writes the agent's brief there, and answers how to start it (`tourPrepared`).
+    // Nova failing to download (the download's own words are the error's message), a ticket the
+    // service refuses (its words are the error's message), a folder there that isn't Novadeck's,
+    // or a run already being readied is a CONFLICT. Any changes nothing.
     prepare: procedure.input(z.strictObject({ agent: agentName.optional() })).output(tourPrepared),
-    // Kept only for UIs from 21 to 25, which call it as the tour is offered: it answers at once
-    // and does nothing, as Nova's switch is what downloads Nova (revision 26). Goes once
-    // `oldestClient` passes 25.
+    // Called as the tour is offered: starts Nova's download in the background where it isn't in
+    // place, so it is there by the time the person presses Start, and tries one that failed again;
+    // answers at once. From 26 to 32 it did nothing, as Nova's switch downloaded Nova then.
     fetch: procedure.meta({ since: 21 }).input(z.void()).output(z.void()),
     // Rings the tour's start line to the agent in the terminal, where its launch line took
     // none (`brief: "doorbell"`): the doorbell delivers it once the agent's prompt shows. One

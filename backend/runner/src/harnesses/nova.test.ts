@@ -303,6 +303,44 @@ describe("Nova behind its Experimental switch", () => {
     await expect.poll(() => pi.state().state).toBe("ready")
   })
 
+  it("downloads nothing as the runner starts, and says ready for a copy in place", async ({
+    resources,
+  }) => {
+    const { pi, data, release, states } = await service(resources, { value: true })
+
+    await pi.begin()
+    expect(pi.state()).toEqual({ state: "off" })
+    expect(states).toEqual([])
+    expect(await readdir(data)).toEqual([])
+
+    // A copy put in place earlier is ready from the start, with nothing fetched.
+    await fetchNova({ data, ...linux, ...release })
+    const again = new Nova({
+      data,
+      enabled: () => true,
+      platform: "linux",
+      arch: "x64",
+      pinned: release.pinned,
+    })
+    await again.begin()
+    expect(again.state()).toEqual({ state: "ready" })
+  })
+
+  it("starts its download as the tour asks, and tries a failed one again", async ({
+    resources,
+  }) => {
+    const { pi, release, states } = await service(resources, { value: true })
+    await writeFile(release.licence, "Another licence")
+
+    pi.download()
+    await expect.poll(() => pi.state().state).toBe("failed")
+
+    await writeFile(release.licence, licenceText)
+    pi.download()
+    await expect.poll(() => pi.state().state).toBe("ready")
+    expect(states.at(-1)).toBe("ready")
+  })
+
   it("tells nothing new for a launch of the copy in place", async ({ resources }) => {
     const { pi, states } = await service(resources, { value: true })
     await pi.fetch("nova", () => {})

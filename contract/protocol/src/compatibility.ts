@@ -87,7 +87,15 @@ export const compatibility: Compatibility = {
   // 32: agents message across sessions and projects: a message's parties may name their
   // project's word (`project`), where they are in different projects, and a thread whether
   // its peer's terminal is open (`peerOpen`). Optional, so a UI before it reads them as it did.
-  revision: 32,
+  // 33: Nova leaves Experimental: the runner starts it for everyone, downloading it once something
+  // asks (its launcher, `tour.prepare`, or `tour.fetch`, which the tour's offer calls again), and
+  // reports settings' `nova` true, so a UI from 26 to 32 offers Nova and its tour as switched on;
+  // its switch turned on again starts the download its tour waits for, as it never calls
+  // `tour.fetch`.
+  // Settings' `tourHelp` is the Experimental switch of the footer's Help menu, which offers the
+  // tour again; a UI offers it, and the tour after the welcome dialog, only where the runner's
+  // settings report it. A runner before it holds Nova and the tour behind settings' `nova`.
+  revision: 33,
   oldestClient: 11,
   oldestRunner: 12,
 }

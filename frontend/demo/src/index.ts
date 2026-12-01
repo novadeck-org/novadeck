@@ -114,6 +114,9 @@ export const demoBackend = (
   // Idle agents are stopped after an hour unless the person chooses otherwise, as in the app.
   const hibernateAfter = createStore(60)
   const shippingGate = createStore(false)
+  // The footer's Help menu (Experimental), on as the demo's Nova was before it held the menu, so
+  // the Help menu offers the tour wherever Experimental is on.
+  const tourHelp = createStore(true)
   // Agents work as a herd unless the person chooses Solo or Swarm, as in the app.
   const agentMode = createStore<AgentMode>("herd")
   // Agent worktrees start on, as in the app, so the demo shows the Worktrees panel they bring.
@@ -198,6 +201,8 @@ export const demoBackend = (
       set: (enabled) => shippingGate.update(() => enabled),
     },
     nova: createDemoNova(),
+    // The footer's Help menu, as a runner from revision 33 keeps it: its Nova has no switch.
+    tourHelp: { enabled: tourHelp, set: (enabled) => tourHelp.update(() => enabled) },
     murmurSwitch: { enabled: murmurSwitch, set: (enabled) => murmurSwitch.update(() => enabled) },
     agentMode: { mode: agentMode, set: (mode) => agentMode.update(() => mode) },
     worktrees: { enabled: worktrees, set: (enabled) => worktrees.update(() => enabled) },
@@ -882,14 +887,15 @@ export const createDemoBackend = (terminals?: DemoTerminalSetup): Backend => {
           terminals,
           turnMs > 0 ? turnMs : undefined,
           undefined,
-          // The tour is offered with Experimental on, and plays its Files step there.
-          params.get("channel") === "experimental",
+          // The tour is offered from Help with Experimental on, and right after the welcome
+          // dialog on any channel, and plays its Files step there.
+          params.get("channel") === "experimental" || demo === "welcome",
         ),
       ),
     ),
   )
-  // `&tourPi=download` has Pi, the tour's agent, not in place as the demo opens (a download plays,
-  // as Nova switched on does), `&tourPi=fails` has the download fail, its retry playing it; else it
+  // `&tourPi=download` has Pi, the tour's agent, not in place as the demo opens (a download plays
+  // as the tour is offered), `&tourPi=fails` has the download fail, its retry playing it; else it
   // is in place. `&tourStart=fails` makes its first start fail, as a folder of the person's own
   // does, and `&tourStart=tickets` as Nova's model service with no free ticket left does. Its agent is played as a runner
   // would report one: `&tourScreen=startup|sign-in|hooks` holds it at that screen until it's

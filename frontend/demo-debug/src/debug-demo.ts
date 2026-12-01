@@ -57,7 +57,6 @@ import { messageGroups } from "./messages"
 import { modelGroups } from "./models"
 import { murmurGroups } from "./murmur"
 import { newerItemGroups } from "./newer"
-import { novaGroups } from "./nova"
 import { pageGroups } from "./pages"
 import { pdfGroups } from "./pdfs"
 import { planGroups } from "./plans"
@@ -382,7 +381,6 @@ export const createDebugDemo = (launch: DemoLaunch): Backend => {
           ...worksGroups(inner.works),
           ...forgesGroups(launch, inner),
           ...machinesGroups(inner),
-          ...novaGroups(inner),
         ],
       },
       dispatch: () => sink?.dispatch,

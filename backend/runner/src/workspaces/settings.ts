@@ -183,7 +183,10 @@ export class Settings {
       agentModes: true,
       agentMode: agentModeOf(saved.get("agentMode")),
       shippingGate: saved.get("shippingGate") === "true",
-      nova: saved.get("nova") === "true",
+      // Nova left Experimental (revision 33): always on. Its old switch carries into the Help
+      // menu's, which it held: on for whoever had Nova on, until they choose.
+      nova: true,
+      tourHelp: (saved.get("tourHelp") ?? saved.get("nova")) === "true",
       murmur: saved.get("murmur") === "true",
     }
   }

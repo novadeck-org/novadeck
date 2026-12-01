@@ -1,5 +1,5 @@
 {
-  "revision": 32,
+  "revision": 33,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -9099,6 +9099,7 @@
           "agentMode": {"type":"string","enum":["herd","solo","swarm"]},
           "shippingGate": {"type":"boolean"},
           "nova": {"type":"boolean"},
+          "tourHelp": {"type":"boolean"},
           "murmur": {"type":"boolean"},
           "transcriptsAvailable": {"type":"boolean"},
           "novaFetch": {
@@ -9163,6 +9164,7 @@
           "agentMode": {"type":"string","enum":["herd","solo","swarm"]},
           "shippingGate": {"type":"boolean"},
           "nova": {"type":"boolean"},
+          "tourHelp": {"type":"boolean"},
           "murmur": {"type":"boolean"}
         },
         "additionalProperties": false
@@ -9201,6 +9203,7 @@
           "agentMode": {"type":"string","enum":["herd","solo","swarm"]},
           "shippingGate": {"type":"boolean"},
           "nova": {"type":"boolean"},
+          "tourHelp": {"type":"boolean"},
           "murmur": {"type":"boolean"},
           "transcriptsAvailable": {"type":"boolean"},
           "novaFetch": {

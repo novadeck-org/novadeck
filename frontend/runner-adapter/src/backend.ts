@@ -142,8 +142,14 @@ export const runnerTour = (
   agent: Store<NovaFetchState>,
   // Wraps each prepare, which removes the tours before on the runner itself.
   preparing: (work: Promise<TourRun>) => Promise<TourRun> = (work) => work,
+  // Whether the runner starts Nova's download as the tour is offered (revision 33): one before it
+  // downloads it as its Nova switch goes on.
+  downloads = false,
 ): NonNullable<Backend["tour"]> => ({
   agent,
+  ...(downloads && {
+    download: () => void track(tour.fetch()).catch(() => {}),
+  }),
   prepare: () => preparing(track(tour.prepare())),
   brief: (terminalId) => track(tour.brief(terminalId)),
   nudge: (terminalId) => track(tour.nudge(terminalId)),
@@ -222,6 +228,9 @@ export type RunnerBackendOptions = {
   // the runner said at startup; not offered when absent, as from a runner before revision 16.
   readonly nova?: boolean
   readonly novaFetch?: RunnerSettingsState["novaFetch"]
+  // Whether the footer's Help menu shows (an Experimental switch), as the runner said at startup;
+  // absent from a runner before revision 33, whose Nova switch held it.
+  readonly tourHelp?: boolean
   // Whether Murmur may run (an Experimental switch), as the runner said at startup; absent from
   // a runner before revision 20, whose Murmur has no switch.
   readonly murmur?: boolean
@@ -2466,19 +2475,26 @@ export const runnerBackend = (
       switches.nova && {
         // The tours it removes are this window's to remove, as it opens the new one: the projects
         // feed holds what goes meanwhile, and lets go only of what the run didn't remove.
-        tour: runnerTour(runner.tour, track, novaDownload, async (work) => {
-          tourPreparing += 1
-          let removed: readonly string[] = []
-          try {
-            const run = await work
-            removed = run.removed
-            return run
-          } finally {
-            tourPreparing -= 1
-            for (const projectId of removed) removedProjects.add(projectId)
-            liveProjects?.released()
-          }
-        }),
+        tour: runnerTour(
+          runner.tour,
+          track,
+          novaDownload,
+          async (work) => {
+            tourPreparing += 1
+            let removed: readonly string[] = []
+            try {
+              const run = await work
+              removed = run.removed
+              return run
+            } finally {
+              tourPreparing -= 1
+              for (const projectId of removed) removedProjects.add(projectId)
+              liveProjects?.released()
+            }
+          },
+          // A runner that reports the Help menu's switch (revision 33) has no Nova switch.
+          switches.tourHelp !== undefined,
+        ),
       }),
     ...(options.pickDirectory ? { pickDirectory: options.pickDirectory } : {}),
     ...(options.showAppearance ? { showAppearance: options.showAppearance } : {}),

@@ -965,6 +965,11 @@ export type Runner = {
   readonly tour: {
     /** Readies a run (`tour.prepare`), on Nova: its folder emptied and briefed, its launch line. */
     prepare(): Promise<TourPrepared>
+    /**
+     * Starts Nova's download where it isn't in place, as the tour is offered (`tour.fetch`); a
+     * runner from 26 to 32 does nothing, and one before 21 refuses it (`UNSUPPORTED`).
+     */
+    fetch(): Promise<void>
     /** Rings the tour's start line to the agent in the terminal (`tour.brief`). */
     brief(terminalId: string): Promise<void>
     /** Rings the tour's agent in the terminal to carry on with its brief (`tour.nudge`). */
@@ -1372,6 +1377,7 @@ export const connectRunner = async (
     },
     tour: {
       prepare: () => call((client) => client.tour.prepare({})),
+      fetch: () => call((client) => client.tour.fetch()),
       brief: (terminalId) => call((client) => client.tour.brief({ terminalId })),
       nudge: (terminalId) => call((client) => client.tour.nudge({ terminalId })),
       artist: (terminalId) => call((client) => client.tour.artist({ terminalId })),

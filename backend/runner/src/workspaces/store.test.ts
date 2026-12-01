@@ -3701,7 +3701,8 @@ describe("saved terminals", () => {
       agentModes: true,
       agentMode: "herd",
       shippingGate: false,
-      nova: false,
+      nova: true,
+      tourHelp: false,
       murmur: false,
     })
     workspace.settings.saveRunner({ transcripts: false })
@@ -3718,7 +3719,8 @@ describe("saved terminals", () => {
       agentModes: true,
       agentMode: "herd",
       shippingGate: false,
-      nova: false,
+      nova: true,
+      tourHelp: false,
       murmur: false,
     })
   })
@@ -3773,13 +3775,17 @@ describe("saved terminals", () => {
     expect(workspace.settings.runner().shippingGate).toBe(false)
   })
 
-  it("keep whether Nova is on, off until turned on", ({ kept }) => {
+  it("report Nova always on, its old switch carried into the Help menu's", ({ kept }) => {
     const workspace = kept()
-    expect(workspace.settings.runner().nova).toBe(false)
+    expect(workspace.settings.runner()).toMatchObject({ nova: true, tourHelp: false })
+    // Nova's switch, saved on before it left Experimental, holds the Help menu on.
     workspace.settings.saveRunner({ nova: true })
-    expect(workspace.settings.runner().nova).toBe(true)
-    workspace.settings.saveRunner({ nova: false })
-    expect(workspace.settings.runner().nova).toBe(false)
+    expect(workspace.settings.runner()).toMatchObject({ nova: true, tourHelp: true })
+    // Once the person sets the Help menu's own, the old switch says nothing more.
+    workspace.settings.saveRunner({ tourHelp: false })
+    expect(workspace.settings.runner()).toMatchObject({ nova: true, tourHelp: false })
+    workspace.settings.saveRunner({ tourHelp: true })
+    expect(workspace.settings.runner().tourHelp).toBe(true)
   })
 
   it("keep whether agents get worktrees, on until turned off", ({ kept }) => {
@@ -3924,7 +3930,8 @@ describe("the messages", () => {
       agentModes: true,
       agentMode: "herd",
       shippingGate: false,
-      nova: false,
+      nova: true,
+      tourHelp: false,
       murmur: false,
     })
     expect(reopened.terminalIdentity("a")).toMatchObject({ handle: "moth" })

@@ -319,71 +319,50 @@ describe("the Agents work as choice", () => {
   })
 })
 
-describe("the Nova row", () => {
-  const novaSwitch = (): HTMLElement | null =>
-    document.querySelector('[role="switch"][aria-labelledby="nova-label"]')
-  const note = (): HTMLElement | null => document.querySelector('[data-experimental-note="nova"]')
+describe("the Help menu row", () => {
+  const helpSwitch = (): HTMLElement | null =>
+    document.querySelector('[role="switch"][aria-labelledby="tour-help-label"]')
 
-  it("isn't there where the runner has no such switch, as one from before revision 16", async () => {
-    await show({ tab: "experimental", experimental: experimental(true) })
-    expect(document.getElementById("nova-label")).toBeNull()
+  it("isn't there where the runner has no such switch, as one from before revision 33", async () => {
+    await show({ tab: "experimental", experimental: experimental(true), tour: true })
+    expect(document.getElementById("tour-help-label")).toBeNull()
   })
 
-  it("writes the backend's setting, and says what it costs", async () => {
+  it("isn't there where the backend has no tour to offer", async () => {
+    await show({
+      tab: "experimental",
+      experimental: experimental(true),
+      tourHelp: { enabled: false, onChange: () => {} },
+    })
+    expect(document.getElementById("tour-help-label")).toBeNull()
+  })
+
+  it("writes the backend's setting, and says what the menu offers", async () => {
     const changes: boolean[] = []
     await show({
       tab: "experimental",
       experimental: experimental(true),
-      nova: {
-        enabled: false,
-        fetch: { state: "off" },
-        onChange: (enabled) => changes.push(enabled),
-      },
+      tour: true,
+      tourHelp: { enabled: false, onChange: (enabled) => changes.push(enabled) },
     })
-    expect(document.getElementById("nova-label")?.textContent).toBe("Nova")
-    expect(document.getElementById("nova-description")?.textContent).toContain("50–60 MB")
-    expect(note()).toBeNull()
-    novaSwitch()?.click()
+    expect(document.getElementById("tour-help-label")?.textContent).toBe("Help menu")
+    expect(document.getElementById("tour-help-description")?.textContent).toContain(
+      "where you can take the tour any time",
+    )
+    expect(helpSwitch()?.getAttribute("aria-checked")).toBe("false")
+    helpSwitch()?.click()
     expect(changes).toEqual([true])
   })
 
-  it("says nothing of the tour where the backend has none", async () => {
-    const nova = { enabled: false, fetch: { state: "off" } as const, onChange: () => {} }
-    await show({ tab: "experimental", experimental: experimental(true), nova })
-    expect(document.getElementById("nova-description")?.textContent).not.toContain("tour")
-  })
-
-  it("offers the tour too, where the backend has one", async () => {
-    const nova = { enabled: false, fetch: { state: "off" } as const, onChange: () => {} }
-    await show({ tab: "experimental", experimental: experimental(true), nova, tour: true })
-    expect(document.getElementById("nova-description")?.textContent).toContain(
-      "It also adds a Help menu to the footer, with a short tour",
-    )
-    expect(document.getElementById("nova-description")?.textContent).toContain(
-      "but nova and the tour don't start.",
-    )
-  })
-
-  it("says where the download stands, and offers to try a failed one again", async () => {
-    const changes: boolean[] = []
+  it("stands on About's Help section too, while Experimental is on", async () => {
     await show({
-      tab: "experimental",
+      tab: "about",
+      version: "1.0.0",
       experimental: experimental(true),
-      nova: {
-        enabled: true,
-        fetch: { state: "failed", error: "Couldn't reach github.com. Check your connection." },
-        onChange: (enabled) => changes.push(enabled),
-      },
+      tour: true,
+      tourHelp: { enabled: true, onChange: () => {} },
     })
-    expect(note()?.getAttribute("role")).toBe("alert")
-    expect(note()?.textContent).toContain("Couldn't reach github.com.")
-    // The switch is described by its note too.
-    expect(novaSwitch()?.getAttribute("aria-describedby")).toBe("nova-description nova-note")
-    const retry = [...(note()?.querySelectorAll("button") ?? [])].find(
-      (button) => button.textContent === "Try again",
-    )
-    retry?.click()
-    expect(changes).toEqual([true])
+    expect(helpSwitch()?.getAttribute("aria-checked")).toBe("true")
   })
 })
 

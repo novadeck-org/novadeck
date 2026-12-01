@@ -2,7 +2,7 @@ import type { OfferedUninstall } from "@novadeck/core/desktop/uninstall"
 import type { ForgeConnection, ForgeName } from "@novadeck/core/forges"
 import type { AgentName } from "@novadeck/core/harnesses"
 import { isOnBar } from "@novadeck/core/items"
-import type { AgentMode, Backend, NovaFetchState } from "@novadeck/core/port"
+import type { AgentMode, Backend } from "@novadeck/core/port"
 import { orderedTiles, tileOf } from "@novadeck/core/roster"
 import { activeProject } from "@novadeck/core/state"
 import type { SchemePreference, Tile } from "@novadeck/core/types"
@@ -138,39 +138,20 @@ const useMurmurSwitch = (
   return backend.murmur && murmurSwitch && { enabled, onChange: murmurSwitch.set }
 }
 
-// Whether the shipping gate is on, for Preferences; undefined where the backend has none.
-const useShippingGate = (
-  shippingGate: Backend["shippingGate"],
+// Whether an Experimental switch the backend keeps (the shipping gate, the Help menu) is on, for
+// Preferences; undefined where the backend has none.
+const useSwitch = (
+  toggle: Backend["shippingGate"] | Backend["tourHelp"],
 ): { readonly enabled: boolean; readonly onChange: (enabled: boolean) => void } | undefined => {
   const enabled = useSyncExternalStore(
-    shippingGate?.enabled.subscribe ?? always,
-    () => shippingGate?.enabled.getSnapshot() ?? false,
+    toggle?.enabled.subscribe ?? always,
+    () => toggle?.enabled.getSnapshot() ?? false,
   )
-  return shippingGate && { enabled, onChange: shippingGate.set }
+  return toggle && { enabled, onChange: toggle.set }
 }
 
-// Whether Nova is on, and where its download stands, for Preferences; undefined
-// where the backend has none, as a runner from before it.
-const useNova = (
-  nova: Backend["nova"],
-):
-  | {
-      readonly enabled: boolean
-      readonly fetch: NovaFetchState
-      readonly onChange: (enabled: boolean) => void
-    }
-  | undefined => {
-  const enabled = useSyncExternalStore(
-    nova?.enabled.subscribe ?? always,
-    () => nova?.enabled.getSnapshot() ?? false,
-  )
-  const fetch = useSyncExternalStore(
-    nova?.fetch.subscribe ?? always,
-    () => nova?.fetch.getSnapshot() ?? offFetch,
-  )
-  return nova && { enabled, fetch, onChange: nova.set }
-}
-const offFetch: NovaFetchState = { state: "off" }
+// How long after the welcome dialog closes the tour is offered, in ms.
+const tourOfferDelayMs = 500
 
 // Whether main is kept current, for Preferences; undefined where the backend has no such switch.
 const useKeepMain = (
@@ -421,8 +402,8 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
   const transcripts = useTranscripts(backend.transcripts)
   const hibernation = useHibernation(backend.hibernation)
   const agentMode = useAgentMode(backend.agentMode)
-  const shippingGate = useShippingGate(backend.shippingGate)
-  const nova = useNova(backend.nova)
+  const shippingGate = useSwitch(backend.shippingGate)
+  const tourHelp = useSwitch(backend.tourHelp)
   const murmurSwitch = useMurmurSwitch(backend)
   const worktrees = useWorktrees(backend.worktrees)
   const keepMain = useKeepMain(backend.keepMain)
@@ -578,6 +559,10 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
             if (chatViewOn(ui.getSnapshot())) commands.declineChatOffer()
             else commands.holdChatOffer()
             backend.agents?.finishWelcome()
+            // The tour, offered once to someone new, a beat after the dialog closes, so the
+            // workspace shows behind it: Not now ends it, and only the Help menu offers it again.
+            // Only where Nova needs no switch (`tourHelp`), as the tour then can always start.
+            if (tour && backend.tourHelp) setTimeout(tour.offer, tourOfferDelayMs)
           }}
         />
       )}
@@ -722,7 +707,7 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
           {...(hibernation ? { hibernation } : {})}
           {...(agentMode ? { agentMode } : {})}
           {...(shippingGate ? { shippingGate } : {})}
-          {...(nova ? { nova } : {})}
+          {...(tourHelp ? { tourHelp } : {})}
           {...(murmurSwitch ? { murmurSwitch } : {})}
           {...(worktrees ? { worktrees } : {})}
           {...(keepMain ? { keepMain } : {})}

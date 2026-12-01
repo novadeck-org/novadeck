@@ -7,7 +7,18 @@ import { nameOf } from "./workspace"
 // marks on the page, which it draws on the page's own elements (`data-tour-look` where to look,
 // `data-tour-click` what to press).
 
-export const consent = (): Locator => page.getByRole("dialog", { name: "Take the tour" })
+export const consent = (): Locator =>
+  page.getByRole("dialog", { name: "Watch a team build you a game" })
+
+/**
+ * Turns down the tour, which is offered once a beat after the welcome dialog closes, for a spec
+ * about something else that goes on in the workspace.
+ */
+export const turnDownTourOffer = async (): Promise<void> => {
+  await expect.element(consent()).toBeVisible()
+  await consent().getByRole("button", { name: "Not now" }).click()
+  await expect.element(consent()).not.toBeInTheDocument()
+}
 export const coach = (): Locator => page.getByRole("region", { name: "Tour step" })
 // The caption box's eye, which brings what its step is about into view.
 export const showMe = (): Locator => coach().getByRole("button", { name: "Show me" })

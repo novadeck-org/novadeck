@@ -71,6 +71,7 @@ export const runnerSwitches = (
     worktrees: allowed,
     nova: novaOn,
     novaFetch: piFetch,
+    tourHelp: helpOn,
     murmur: murmurOn,
     keepMain: keepOn,
   }: Pick<
@@ -86,6 +87,7 @@ export const runnerSwitches = (
     | "worktrees"
     | "nova"
     | "novaFetch"
+    | "tourHelp"
     | "murmur"
     | "keepMain"
   >,
@@ -98,6 +100,7 @@ export const runnerSwitches = (
   | "shippingGate"
   | "worktrees"
   | "nova"
+  | "tourHelp"
   | "murmurSwitch"
   | "keepMain"
   | "agents"
@@ -129,6 +132,7 @@ export const runnerSwitches = (
   const worktrees = createStore(allowed ?? false)
   const nova = createStore(novaOn ?? false)
   const novaFetch = createStore(knownFetch(piFetch))
+  const tourHelp = createStore(helpOn ?? false)
   const murmurSwitch = createStore(murmurOn ?? false)
   const keepMain = createStore(keepOn ?? true)
   const agents = createStore<readonly AgentConnection[]>(
@@ -261,6 +265,7 @@ export const runnerSwitches = (
     takes("shippingGate", gated, shippingGate, settings.shippingGate)
     takes("worktrees", allowed, worktrees, settings.worktrees)
     takes("nova", novaOn, nova, settings.nova === true)
+    takes("tourHelp", helpOn, tourHelp, settings.tourHelp === true)
     // Where its download stands is the runner's alone to tell, whatever this client switched.
     novaFetch.update(() => knownFetch(settings.novaFetch))
     takes("murmur", murmurOn, murmurSwitch, settings.murmur === true)
@@ -364,6 +369,21 @@ export const runnerSwitches = (
               void track(pendingWhile("nova", runner.settings.set({ nova: enabled }))).catch(() =>
                 nova.update(() => before),
               )
+            },
+          },
+        }
+      : {}),
+    ...(helpOn !== undefined
+      ? {
+          tourHelp: {
+            enabled: tourHelp,
+            set: (enabled) => {
+              const before = tourHelp.getSnapshot()
+              tourHelp.update(() => enabled)
+              // Unsaved, the switch shows what the runner still does.
+              void track(
+                pendingWhile("tourHelp", runner.settings.set({ tourHelp: enabled })),
+              ).catch(() => tourHelp.update(() => before))
             },
           },
         }

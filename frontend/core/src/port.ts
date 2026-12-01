@@ -298,10 +298,13 @@ export type TourRun = {
 }
 
 export type Tour = {
-  // Where Nova, the tour's agent, stands: its download is off (Nova switched off), under way,
-  // in place, or failed, which `prepare` waits on. The backend's `nova` switches it on, and on
-  // again tries a failed download again.
+  // Where Nova, the tour's agent, stands: its download not asked for yet (or, before Nova left
+  // Experimental, Nova switched off), under way, in place, or failed, which `prepare` waits on.
   readonly agent: Store<NovaFetchState>
+  // Optional. Starts Nova's download where it isn't in place, as the tour is offered, and tries a
+  // failed one again. Absent where Nova still has a switch (a runner before revision 33): there
+  // the backend's `nova` switched on downloads it, and on again tries again.
+  readonly download?: () => void
   // Readies a run, on Nova and a model of Novadeck's alone; rejects, with a sentence
   // to show, where it can't start (Nova off or its download failed, no free ticket to give, a folder of the
   // person's own in the way).
@@ -418,6 +421,14 @@ export type BackendFields = {
     // On again after a failed download tries it again.
     readonly set: (enabled: boolean) => void
   }
+  // Optional. Whether the footer shows the Help menu, whose Take the tour offers the tour again:
+  // an Experimental switch the runner keeps. Where it is, Nova has no switch: it is on for
+  // everyone, and the tour is offered once right after the welcome dialog. Absent where the
+  // backend has none, as a runner from before it (revision 33).
+  readonly tourHelp?: {
+    readonly enabled: Store<boolean>
+    readonly set: (enabled: boolean) => void
+  }
   // Optional. How agents work with each other, which decides the version of Novadeck's tool
   // texts they get: Herd settles things between agents whose work meets, Solo keeps each to its
   // own work. Absent where the backend has no such setting.
@@ -463,8 +474,9 @@ export type BackendFields = {
     readonly finishWelcome: () => void
   }
   // Optional. Novadeck's tour: a live run of Nova, on a model Novadeck pays for, in
-  // a folder of the backend's own, which the UI opens as a project of its own. It runs on Nova,
-  // so the UI offers it only while `nova` is switched on. Absent where the backend has none.
+  // a folder of the backend's own, which the UI opens as a project of its own. It runs on Nova:
+  // where Nova has a switch (no `tourHelp`), the UI offers it only while `nova` is on. Absent
+  // where the backend has none.
   readonly tour?: Tour
   // Optional. Where the content of what agents put in front of the person comes from: the
   // plans they write and what they show, which the backend reports as items through the
