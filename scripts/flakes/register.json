@@ -957,6 +957,17 @@
       ]
     },
     {
+      "id": "ui-preferences-reader-automatic-stall",
+      "jobs": ["^Test \\(macOS(?:, [1-3][/-]3)?\\)$"],
+      "test": "src/preferences/preferences.spec.tsx > Preferences > when the app can tell whether a screen reader runs > keeps a reader's text on Automatic once one starts, and drops it once it stops",
+      "signature": "Test timed out in 30000ms",
+      "status": "known",
+      "cause": "Unknown, macOS only, one sighting: the spec ran out its 30 s with none of its waits failing (each fails on its own, with its locator, before the budget ends), and the case took 81.9 s with its retry against 2.3 s for its sibling, so the page's main thread was most likely held up. Not reproduced: locally its steps take 0.1 to 3 s, and the whole case 30 s at 6x CPU throttling, the most of it opening the workspace. A failure now says the step it was at and the page's longest task.",
+      "seen": [
+        "fix/worktrees-keep-main-off-flake run 46497714690 (macOS 3/3, attempt 2), #1396"
+      ]
+    },
+    {
       "id": "ui-message-flow-sent-twice",
       "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/agents/message-flow.spec.tsx > A message reaching an agent > ",
