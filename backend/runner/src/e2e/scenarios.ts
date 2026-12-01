@@ -5,7 +5,15 @@ import { expectedAgent } from "../terminals/commands.js"
 import type { AgentSetup, Trait } from "./agents/agent.js"
 import { poll, withScreen, type DeckTerminal } from "./deck.js"
 import type { E2E } from "./fixture.js"
-import { named, nameOf, wanted, type Reach, type ReachOptions, type Snapshot } from "./history.js"
+import {
+  named,
+  nameOf,
+  transitions,
+  wanted,
+  type Reach,
+  type ReachOptions,
+  type Snapshot,
+} from "./history.js"
 import { asked, latest, tool, type Call, type Reply, type Rule } from "./model/script.js"
 
 /**
@@ -146,6 +154,63 @@ export const holds = (from: string, to: string, state: MessageState): Reach =>
       (message) => message.from === from && message.to === to && message.state === state,
     ),
   )
+
+/**
+ * Runs `act` as the runner leases a message from `from` to `to` that `terminal` holds, before
+ * the hook's acknowledgement of the lease can be read, and settles as `act` does. It hears
+ * each change to the runner's messages as it is made, and starts `act` once the change that
+ * leased the message has run its course (`process.nextTick`), before the event loop next
+ * reads a socket. A watch of the terminal's messages can't promise that: it lists them once
+ * per tick, and a lease made late in one, as after macOS's `ps` call for the foreground, is
+ * listed only in the next, after an acknowledgement that came meanwhile marked it delivered.
+ */
+export const whenLeased = (
+  { deck }: E2E,
+  terminal: Pick<DeckTerminal, "messages" | "summary" | "history">,
+  from: string,
+  to: string,
+  act: () => Promise<void>,
+  timeoutMs = 30_000,
+): Promise<void> => {
+  const leased = (): boolean => {
+    try {
+      return terminal
+        .messages()
+        .threads.some((thread) =>
+          thread.messages.some(
+            (message) =>
+              nameOf(message.from) === from &&
+              nameOf(message.to) === to &&
+              message.state === "leased",
+          ),
+        )
+    } catch {
+      // The runner is closing.
+      return false
+    }
+  }
+  // Read now, while the runner holds the terminal: a timeout's message can't ask a closed one.
+  const { handle } = terminal.summary()
+  return new Promise<void>((resolve, reject) => {
+    let timer: NodeJS.Timeout | undefined
+    const stop = deck.terminals.messaging.subscribe(() => {
+      if (!leased()) return
+      stop()
+      clearTimeout(timer)
+      process.nextTick(() => {
+        act().then(resolve, reject)
+      })
+    })
+    timer = setTimeout(() => {
+      stop()
+      reject(
+        new Error(
+          `${from} → ${to} was never leased in ${timeoutMs} ms. ${transitions(handle, terminal.history())}`,
+        ),
+      )
+    }, timeoutMs)
+  })
+}
 
 /**
  * Waits until the terminal's history has gone through each step in order, from `after`
