@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { promisify } from "node:util"
 
-import { describe as context, describe, expect, it, onTestFinished } from "vitest"
+import { describe as context, describe, expect, it, onTestFailed, onTestFinished } from "vitest"
 
 import { processListing } from "./descendants.js"
 import { spawnPty, type Pty } from "./pty.js"
@@ -56,8 +56,13 @@ const listing = processListing(process.platform, 0, listMs)
  * see it by, which on a loaded Mac takes seconds (a poll there read nothing in 3 s).
  */
 const goneMs = 3_000 + listMs
-/** A test that waits `goneMs`, with the package's 20 s besides for its terminal and agent. */
-const goneTest = { timeout: 20_000 + goneMs }
+/**
+ * A test that waits on listings past its terminal and agent: `goneMs` of them, with the
+ * package's 20 s besides. Every test here that starts the agent does, its run's start read
+ * back by listings: those left at 20 s timed out on a loaded Mac, though they take 2 to 12 s
+ * (macOS CI runs 46088405146 and 46220280808).
+ */
+const listingTest = { timeout: 20_000 + goneMs }
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const eventually = async (check: () => boolean | Promise<boolean>, what: string, ms = 10_000) => {
@@ -141,6 +146,13 @@ const terminal = async (
 ) => {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "terminal-left-")))
   onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+  // When each step was done, said where the test fails (a timeout says nothing of where it was).
+  const opened = Date.now()
+  const steps: string[] = []
+  const step = (what: string) => steps.push(`${what} at ${Date.now() - opened} ms`)
+  onTestFailed(() => {
+    console.error(`The test's steps: ${steps.join("; ") || "none done"}`)
+  })
   writeFileSync(join(root, "server.mjs"), server)
   writeFileSync(join(root, "agent.mjs"), agent)
   const pty: Pty = spawnPty({
@@ -174,6 +186,7 @@ const terminal = async (
       () => readFileSync(`/proc/${pty.pid}/cgroup`, "utf8").includes(unit),
       "the shell to be in its scope",
     )
+  step("the shell")
   const run = (line: string) => pty.write(`${line}\r`)
   const said = async (pattern: RegExp): Promise<RegExpExecArray> => {
     await eventually(() => pattern.test(screen), `${pattern} in: ${screen}`)
@@ -185,8 +198,10 @@ const terminal = async (
     run(`${process.execPath} agent.mjs`)
     const pid = Number((await said(/AGENT=(\d+)=/))[1])
     pty.agentStarted(pid)
+    step("the agent")
     // The agent counts every line told, the person's servers' too: its own may not have told yet.
     await eventually(() => names.every((name) => told(root).has(name)), "the agent's servers")
+    step("its servers")
     const servers = told(root)
     ended.push(pid, ...servers.values())
     // Until the run is dated from the agent's own start, read back by listings, it starts as the
@@ -197,13 +212,14 @@ const terminal = async (
       const left = new Set((await pty.leftovers({ listing }))?.map((one) => one.pid))
       return names.every((name) => left.has(servers.get(name)!))
     }, "the agent's run to start where the agent did")
+    step("its run's start")
     return { pid, servers }
   }
-  const end = (
+  const end = async (
     agentPid?: number,
     { by, apart }: { by?: number; apart?: readonly { pid: number; start: string }[] } = {},
-  ) =>
-    pty.end({
+  ) => {
+    await pty.end({
       graceMs: 1000,
       treeGraceMs: 300,
       trees: noTrees,
@@ -213,8 +229,10 @@ const terminal = async (
       follow: agentPid === undefined ? undefined : { agent: agentPid, listing },
       left: { listing, ...(apart && { apart }) },
     })
+    step("the end")
+  }
   const own = (pid: number) => ended.push(pid)
-  return { pty, root, unit, run, said, startAgent, end, own }
+  return { pty, root, unit, run, said, startAgent, end, own, step }
 }
 
 const scoped = (process.platform === "linux" && userScopes() !== undefined) || macOS
@@ -238,25 +256,29 @@ describe.skipIf(!scoped)("what an agent left in its terminal's scope", () => {
 
   context("as its terminal closes", () => {
     for (const name of Object.keys(variants))
-      it(`ends a program the agent started by ${name}`, goneTest, async () => {
+      it(`ends a program the agent started by ${name}`, listingTest, async () => {
         const { startAgent, end } = await terminal()
         const { pid, servers } = await startAgent([name])
         await end(pid)
         await expect.poll(() => stillRunning(servers), { timeout: goneMs }).toEqual([])
       })
 
-    it("ends them once the agent has left, the shell still at its prompt", goneTest, async () => {
-      const { pty, startAgent, run, said, end } = await terminal()
-      const { pid, servers } = await startAgent()
-      process.kill(pid, "SIGKILL")
-      pty.agentEnded()
-      run("echo BACK=$((40+2))=")
-      await said(/BACK=42=/)
-      await end()
-      await expect.poll(() => stillRunning(servers), { timeout: goneMs }).toEqual([])
-    })
+    it(
+      "ends them once the agent has left, the shell still at its prompt",
+      listingTest,
+      async () => {
+        const { pty, startAgent, run, said, end } = await terminal()
+        const { pid, servers } = await startAgent()
+        process.kill(pid, "SIGKILL")
+        pty.agentEnded()
+        run("echo BACK=$((40+2))=")
+        await said(/BACK=42=/)
+        await end()
+        await expect.poll(() => stillRunning(servers), { timeout: goneMs }).toEqual([])
+      },
+    )
 
-    it("ends them in a terminal whose shell has exited by itself", goneTest, async () => {
+    it("ends them in a terminal whose shell has exited by itself", listingTest, async () => {
       const { pty, startAgent, run, said } = await terminal()
       const { pid, servers } = await startAgent()
       process.kill(pid, "SIGKILL")
@@ -270,39 +292,47 @@ describe.skipIf(!scoped)("what an agent left in its terminal's scope", () => {
       await expect.poll(() => stillRunning(servers), { timeout: goneMs }).toEqual([])
     })
 
-    it("spares what the person started before the agent, and after it left", async () => {
-      const { pty, root, run, said, startAgent, end, own } = await terminal()
-      run(`nohup ${process.execPath} server.mjs before >/dev/null 2>&1 &`)
-      await eventually(() => told(root).has("before"), "the person's first server")
-      own(told(root).get("before")!)
-      // In the clock's own ticks, it started before the agent.
-      await sleep(distinct)
-      const { pid } = await startAgent(["setsid"])
-      process.kill(pid, "SIGKILL")
-      pty.agentEnded()
-      await sleep(distinct)
-      run("echo BACK=$((40+2))=")
-      await said(/BACK=42=/)
-      run(`${setsid} ${process.execPath} server.mjs after >/dev/null 2>&1 &`)
-      await eventually(() => told(root).has("after"), "the person's second server")
-      const servers = told(root)
-      own(servers.get("after")!)
-      await end()
-      await eventually(async () => !(await running(servers.get("setsid")!)), "the agent's to end")
-      expect(await running(servers.get("before")!)).toBe(true)
-      expect(await running(servers.get("after")!)).toBe(true)
-    })
+    it(
+      "spares what the person started before the agent, and after it left",
+      listingTest,
+      async () => {
+        const { pty, root, run, said, startAgent, end, own } = await terminal()
+        run(`nohup ${process.execPath} server.mjs before >/dev/null 2>&1 &`)
+        await eventually(() => told(root).has("before"), "the person's first server")
+        own(told(root).get("before")!)
+        // In the clock's own ticks, it started before the agent.
+        await sleep(distinct)
+        const { pid } = await startAgent(["setsid"])
+        process.kill(pid, "SIGKILL")
+        pty.agentEnded()
+        await sleep(distinct)
+        run("echo BACK=$((40+2))=")
+        await said(/BACK=42=/)
+        run(`${setsid} ${process.execPath} server.mjs after >/dev/null 2>&1 &`)
+        await eventually(() => told(root).has("after"), "the person's second server")
+        const servers = told(root)
+        own(servers.get("after")!)
+        await end()
+        await eventually(async () => !(await running(servers.get("setsid")!)), "the agent's to end")
+        expect(await running(servers.get("before")!)).toBe(true)
+        expect(await running(servers.get("after")!)).toBe(true)
+      },
+    )
 
-    it("leaves what the harness runs apart from the terminal, with all under it", async () => {
-      const { startAgent, end } = await terminal()
-      const { pid, servers } = await startAgent(["setsid", "nohup"])
-      // The setsid one plays Claude Code's background service, as its lock names it.
-      const service = servers.get("setsid")!
-      const { started } = (await listing())!.find((one) => one.pid === service)!
-      await end(pid, { apart: [{ pid: service, start: started }] })
-      await eventually(async () => !(await running(servers.get("nohup")!)), "the other to end")
-      expect(await running(service)).toBe(true)
-    })
+    it(
+      "leaves what the harness runs apart from the terminal, with all under it",
+      listingTest,
+      async () => {
+        const { startAgent, end } = await terminal()
+        const { pid, servers } = await startAgent(["setsid", "nohup"])
+        // The setsid one plays Claude Code's background service, as its lock names it.
+        const service = servers.get("setsid")!
+        const { started } = (await listing())!.find((one) => one.pid === service)!
+        await end(pid, { apart: [{ pid: service, start: started }] })
+        await eventually(async () => !(await running(servers.get("nohup")!)), "the other to end")
+        expect(await running(service)).toBe(true)
+      },
+    )
 
     it("leaves a plain terminal's as it was: no agent ran there", async () => {
       const { root, run, end, own } = await terminal()
@@ -316,12 +346,12 @@ describe.skipIf(!scoped)("what an agent left in its terminal's scope", () => {
     })
   })
 
-  it("ends them by a quit's bound, however they take SIGTERM", async () => {
+  it("ends them by a quit's bound, however they take SIGTERM", listingTest, async () => {
     const stubborn = `
       process.on("SIGTERM", () => {})
       require("node:fs").appendFileSync("pids.txt", "stubborn " + process.pid + "\\n")
       setInterval(() => {}, 1000)`
-    const { pty, root, startAgent, end } = await terminal()
+    const { pty, root, startAgent, end, step } = await terminal()
     writeFileSync(join(root, "stubborn.cjs"), stubborn)
     variants.stubborn = `${setsid} ${process.execPath} stubborn.cjs >/dev/null 2>&1 &`
     onTestFinished(() => {
@@ -340,6 +370,7 @@ describe.skipIf(!scoped)("what an agent left in its terminal's scope", () => {
       readMs = Math.max(readMs, Date.now() - read)
     }
     const bound = 600 + 4 * readMs
+    step(`three reads of up to ${readMs} ms`)
     const what = `it to end by a bound of ${bound} ms (reads of ${readMs} ms)`
     const began = Date.now()
     await end(pid, { by: began + bound })

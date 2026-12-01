@@ -852,20 +852,24 @@
       "test": "src/e2e/answers.e2e.ts > Codex's /diff pager over an approval > closes the pager by itself for a terminal nobody looks at, and the approval answers",
       "signature": "The request's dialog isn't on the agent's screen",
       "status": "known",
-      "cause": "Unknown. The PermissionRequest hook arrived about 10 s in, and the answer then found no dialog on Codex's screen; the artifact kept no screen. The test now records the screen at that answer, so its next failure shows it.",
-      "seen": ["main run 45668938761 (Codex macOS 2/2), retried and passed"]
+      "cause": "Partly known. Run 46091895829's screen at the answer was the /diff pager, and the answer, finding no dialog under it, gave up: it pressed nothing, though Novadeck's q (which the trace records as the person's keys, asked) brings the dialog back. The dialog had read as choices before that, so it was on screen once, with no q pressed; Codex 0.172.0 alone keeps the pager over a new approval (probed locally, also under load), so how the pager came back over it is not known. An answer now presses the harness's reveal keys once where the screen is such a view (Codex's q, its /side Ctrl-/, Claude Code's Ctrl-End, pi's and opencode's), on a screen still for 0.5 s, before the tracker shows the dialog raw, and waits for the dialog again; the trace records each dialog the runner tells, with its screen's first and last rows.",
+      "seen": [
+        "main run 45668938761 (Codex macOS 2/2), retried and passed",
+        "main run 46091895829 (Codex macOS 2/2, 11-28), retried and passed; the screen at the answer was the pager"
+      ]
     },
     {
       "id": "e2e-windows-detached-launch-slow",
       "jobs": [
         "^Pi \\(Windows(?:, [1-4][/-][2-4])?\\)$",
         "^pi \\(Windows(?:, [1-4][/-][2-4])?\\)$",
-        "^Claude Code \\(Windows(?:, [1-4][/-][2-4])?\\)$"
+        "^Claude Code \\(Windows(?:, [1-4][/-][2-4])?\\)$",
+        "^OpenCode \\(Windows(?:, [1-4][/-][2-4])?\\)$"
       ],
       "test": "src/e2e/detached.e2e.ts > ",
       "signature": "Timed out after \\d+ ms waiting for \\w+: the servers to start",
       "status": "known",
-      "cause": "The test's PowerShell `Start-Process` launcher takes a minute or more on a loaded Windows runner (61 s in run 45668938761, still running at 60 s in pi's traces); why isn't known. The Windows launch now has 120 s, within the test's 180 s.",
+      "cause": "The test's PowerShell `Start-Process` launcher is slow under the harnesses whose shell on Windows is Git Bash. In PR #1397's run 46521404783 PowerShell ran its first line within 1.7 s of its spawn everywhere (no module analysis cache in any sandbox, so that isn't it), and `Start-Process` itself returned in 0.2 s under Codex and Antigravity (PowerShell / cmd shells) but took 11 to 29 s under Claude Code, pi and opencode (Git Bash), every time. On a loaded runner that grew past the old 60 s (61 s in run 45668938761; in each failure's trace `powershell.exe` was still there with no server under it). The Windows launch has had 120 s since #1308 (11-27): no Windows job failed on it since. Why `Start-Process` waits under Git Bash isn't known yet: the launcher now also times a plain CreateProcess (no ShellExecute) just before it, which tells ShellExecute's wait from any process start being slow there.",
       "seen": [
         "fix/nightly-pi-1125 run 45566919880 (pi Windows 1/3)",
         "main run 45668938761 (Claude Code Windows 2/3)",
@@ -924,10 +928,14 @@
       "id": "terminal-pty-left-listing-slow",
       "jobs": ["^Test \\(macOS(?:, [1-3][/-]3)?\\)$"],
       "test": "src/pty/left.test.ts > what an agent left in its terminal's scope > ",
-      "signature": "expect\\.poll\\(\\) function didn't resolve in time",
+      "signature": "expect\\.poll\\(\\) function didn't resolve in time|Test timed out in \\d+ms",
       "status": "fixed",
-      "cause": "Vitest says this only when the poll's first call hasn't returned by its timeout: the check that a closed terminal's programs are gone reads a ps listing, which takes seconds on a loaded Mac, and its 3 s ran out before one came back. It gets 3 s and a listing's own 10 s cap now, and its tests 40 s. Not reproduced: Linux reads /proc.",
-      "seen": ["fix/ci-flakes-1126 run 45950651061 (macOS 1/3), retried and passed"]
+      "cause": "Vitest says the first only when the poll's first call hasn't returned by its timeout: the check that a closed terminal's programs are gone reads a ps listing, which takes seconds on a loaded Mac, and its 3 s ran out before one came back. It gets 3 s and a listing's own 10 s cap now, and its tests 33 s (#1308). Three tests of the file wait on the same listings without a poll (each starts the agent, whose run's start is read back by listings, and the quit test reads three more and ends by a bound sized from them), and #1308 left them at the package's 20 s: they take 2 to 12 s, and on a loaded Mac one timed out at 20 s on each of 11-28 and 11-29. They have the same 33 s now, and a test that fails prints when each of its steps was done. Not reproduced: Linux reads /proc.",
+      "seen": [
+        "fix/ci-flakes-1126 run 45950651061 (macOS 1/3), retried and passed",
+        "docs/dev-docs-split run 46088405146 (macOS 1/3, 11-28, had #1308): ends them by a quit's bound, Test timed out in 20000ms, retried and passed",
+        "feat/tour-arena run 46220280808 (macOS 1/3, 11-29): leaves what the harness runs apart, Test timed out in 20000ms, retried and passed"
+      ]
     },
     {
       "id": "harness-opencode-interface-left-late",

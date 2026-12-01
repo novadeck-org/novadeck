@@ -150,7 +150,13 @@ const caffeinated = async (pid: number): Promise<readonly number[]> => {
  * `timeoutMs` is how long the servers have to be up. On Windows the `Start-Process` launcher
  * (a fresh `powershell.exe`) is the slow one: in Claude Code's trace its command ran 61 s, and
  * in pi's five it was still running when the minute ran out, so those tests give it twice that.
- * What makes a PowerShell start take a minute on the runner is not known.
+ * In each of those traces `powershell.exe` was still there with no server under it. The times
+ * this prints (`windowsScript`) as the launch ends, passed or not (here, as the test's own
+ * `onTestFinished` runs after the fixture has removed the sandbox), placed it in #1397's run:
+ * PowerShell ran its first line within 1.7 s everywhere, and `Start-Process` itself returned in
+ * 0.2 s under Codex and Antigravity but took 11 to 29 s under Claude Code, pi and opencode, whose
+ * shell on Windows is Git Bash. A plain `CreateProcess` timed just before it tells whether that is
+ * `Start-Process`'s ShellExecute or any process start under Git Bash.
  */
 const launch = async (
   run: E2E,
@@ -162,28 +168,33 @@ const launch = async (
   const pids = join(run.sandbox.project, "detached.pids")
   const answered = new Set<string>()
   await terminal.prompt("Run the detach script")
-  await terminal.poll(
-    async () => {
-      if (existsSync(pids) && readFileSync(pids, "utf8").trim().split("\n").length >= count)
-        return true
-      const [request] = (await terminal.detail()).requests
-      if (request?.dialog?.type === "choices" && !answered.has(request.ref)) {
-        answered.add(request.ref)
-        const yes = request.dialog.options.find(
-          (each) => allowLabel(setup).test(each.label) && each.text === null,
-        )
-        if (yes)
-          await terminal.answer(request.ref, {
-            dialog: request.dialog.id,
-            type: "choice",
-            option: yes.id,
-          })
-      }
-      return undefined
-    },
-    "the servers to start",
-    timeoutMs,
-  )
+  try {
+    await terminal.poll(
+      async () => {
+        if (existsSync(pids) && readFileSync(pids, "utf8").trim().split("\n").length >= count)
+          return true
+        const [request] = (await terminal.detail()).requests
+        if (request?.dialog?.type === "choices" && !answered.has(request.ref)) {
+          answered.add(request.ref)
+          const yes = request.dialog.options.find(
+            (each) => allowLabel(setup).test(each.label) && each.text === null,
+          )
+          if (yes)
+            await terminal.answer(request.ref, {
+              dialog: request.dialog.id,
+              type: "choice",
+              option: yes.id,
+            })
+        }
+        return undefined
+      },
+      "the servers to start",
+      timeoutMs,
+    )
+  } finally {
+    const times = join(run.sandbox.project, "launch.times")
+    if (existsSync(times)) console.log(`Windows launch times:\n${readFileSync(times, "utf8")}`)
+  }
 }
 
 // The scripted model: a first turn binds every harness to its terminal, then the script runs.
@@ -468,20 +479,39 @@ const windowsLaunchMs = 120_000
 /**
  * What the agent runs on Windows, as `node detach.mjs <word> [<name>...]`: each named server, by
  * a launcher that exits at once, then a word once all are up. Node runs in every harness's
- * shell, and takes no shell's quoting.
+ * shell, and takes no shell's quoting. It notes in `launch.times` when each launcher went, when
+ * `Start-Process`'s PowerShell ran its first line, how long a plain process start took there and
+ * when the cmdlet returned, and when each
+ * server told its pid, for the test to print: where a launch's minute goes (see `launch`).
  */
 const windowsScript = `
 import { spawn } from "node:child_process"
-import { existsSync, readFileSync } from "node:fs"
+import { appendFileSync, existsSync, readFileSync } from "node:fs"
 const [word, ...names] = process.argv.slice(2)
 const node = process.execPath
+// A note PowerShell's own append holds the file against is lost, never the launch.
+const note = (what) => {
+  try {
+    appendFileSync("launch.times", what + " " + new Date().toISOString() + "\\n")
+  } catch {}
+}
+const psNote = (what) =>
+  "[IO.File]::AppendAllText('launch.times', " + what + " + ' ' + [DateTime]::UtcNow.ToString('o') + [Environment]::NewLine)"
 const apart = (name) =>
   "require('child_process').spawn(process.execPath, ['detached-server.mjs', '" + name + "', '" + word + "'], { detached: true, stdio: 'ignore' }).unref()"
 const launchers = {
   start: ["cmd.exe", ['/d /s /c "start "" /b "' + node + '" detached-server.mjs start ' + word + '"'], true],
   startProcess: [
     "powershell.exe",
-    ["-NoProfile", "-Command", "Start-Process -WindowStyle Hidden -FilePath '" + node + "' -ArgumentList 'detached-server.mjs','startProcess','" + word + "'"],
+    [
+      "-NoProfile",
+      "-Command",
+      psNote("'PowerShell runs its first line, LOCALAPPDATA ' + $env:LOCALAPPDATA + ', ' + ($env:PSModulePath -split ';').Count + ' module folders, a module analysis cache ' + [IO.File]::Exists($env:LOCALAPPDATA + '\\\\Microsoft\\\\Windows\\\\PowerShell\\\\ModuleAnalysisCache') + ','") +
+        "; $plain = [Diagnostics.Stopwatch]::StartNew(); $info = New-Object Diagnostics.ProcessStartInfo 'cmd.exe', '/d /c exit'; $info.UseShellExecute = $false; $info.CreateNoWindow = $true; [Diagnostics.Process]::Start($info).WaitForExit(); " +
+        psNote("'a plain CreateProcess of cmd took ' + $plain.ElapsedMilliseconds + ' ms,'") +
+        "; Start-Process -WindowStyle Hidden -FilePath '" + node + "' -ArgumentList 'detached-server.mjs','startProcess','" + word + "'; " +
+        psNote("'Start-Process returned'"),
+    ],
   ],
   detached: [node, ["-e", apart("detached")]],
   person: [node, ["-e", apart("person")]],
@@ -490,10 +520,15 @@ const told = () => (existsSync("detached.pids") ? readFileSync("detached.pids", 
 const before = told()
 for (const name of names) {
   const [file, args, verbatim] = launchers[name]
+  note("spawns " + name + ",")
   spawn(file, args, { stdio: "ignore", windowsHide: true, windowsVerbatimArguments: verbatim === true })
 }
+let seen = before
 const up = setInterval(() => {
-  if (told() < before + names.length) return
+  const now = told()
+  if (now > seen) note(now - before + " of " + names.length + " servers told their pids,")
+  seen = now
+  if (now < before + names.length) return
   clearInterval(up)
   console.log("launched")
 }, 50)

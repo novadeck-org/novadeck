@@ -18,6 +18,7 @@ import { HookAnswers } from "../messaging/hook-answers.js"
 import { Bindings } from "../terminals/binding/facts.js"
 import { Reports } from "../terminals/binding/reports.js"
 import { Shown } from "../terminals/binding/shown.js"
+import { Dialogs } from "../terminals/dialogs.js"
 import { Launcher } from "../terminals/launching.js"
 import { Terminals } from "../terminals/manager.js"
 import { Saves } from "../terminals/saving.js"
@@ -770,6 +771,32 @@ export const startTrace = (name: string, model: FakeModel, failed: () => boolean
     }
   }
 
+  // Each request's dialog as the runner tells it anew, with the screen it was read from: its
+  // first row and its last ones, where a view of the harness's own (Codex's `/diff` pager)
+  // shows over a dialog or under it.
+  const dialogs = methods(Dialogs.prototype as unknown as Record<string, never>, "Dialogs", [
+    "announce",
+  ]) as unknown as {
+    announce: (
+      terminalId: string,
+      state: { readonly announced: ReadonlyMap<string, string>; readonly rows: readonly string[] },
+    ) => void
+  }
+  const { announce } = dialogs
+  dialogs.announce = function (terminalId, state) {
+    const before = state.announced
+    announce.call(this, terminalId, state)
+    if (state.announced === before) return
+    const told = [...state.announced].map(([ref, json]) => {
+      const { type } = JSON.parse(json) as { type: string }
+      return `${ref.slice(0, 8)} ${type}`
+    })
+    const shown = state.rows.map((row) => row.trim()).filter((row) => row !== "")
+    add(
+      `dialogs ${named(terminalId)} ${told.join(", ") || "none"}; screen ${brief(state.rows[0]?.trim() ?? "", 60)} … ${brief(shown.slice(-3), 200)}`,
+    )
+  }
+
   tracer.sink = (terminalId, line) => {
     if (active) add(`doorbell ${named(terminalId)} ${line}`)
   }
@@ -801,6 +828,7 @@ export const startTrace = (name: string, model: FakeModel, failed: () => boolean
         ).decode = decode
       Object.assign(delivering, { step, keys })
       Object.assign(answering, { ask })
+      Object.assign(dialogs, { announce })
     },
     /** Writes the trace, with what else is given, where failed tests' traces go. */
     write: () => {
