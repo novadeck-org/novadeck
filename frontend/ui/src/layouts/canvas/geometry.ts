@@ -22,6 +22,8 @@ export const centerOf = (node: TerminalNode): XYPosition => ({
 })
 
 export const fitOptions = { padding: 0.08, maxZoom: 1 }
+// A fly-to's room above and below the window, in screen pixels: one grid step each.
+export const flyToPadding = { y: `${canvasStep}px` } as const
 
 // Whether a window at `position` lies wholly on screen, `margin` screen pixels clear of each
 // edge.
