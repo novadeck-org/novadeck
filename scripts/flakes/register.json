@@ -914,6 +914,15 @@
       "seen": ["fix/ci-flakes-1126 run 45914826966 (macOS 1/3), failed the job"]
     },
     {
+      "id": "emulator-view-first-open-slow",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/view.test.ts > a view > opens its terminal in the element, with the options it was given",
+      "signature": "Test timed out in 5000ms",
+      "status": "fixed",
+      "cause": "The file's first test opens its first xterm terminal in jsdom, which pays for xterm's first construction: about 0.2 s locally (0.4 s under load) against 0.04 to 0.1 s for each later open, and 1.6 s on the macOS runner's passing retry, so past the 5 s default on a loaded one. A CPU profile of it shows module loading and no hot spot of its own. It has 20 s now (fix/returned-flakes-1201).",
+      "seen": ["fix/spec-flakes-1130 run 46521392497 (macOS 1/3), retried and passed"]
+    },
+    {
       "id": "protocol-snapshot-whole-contract-slow",
       "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/snapshot.test.ts > contract.json > is the contract as the source has it",
