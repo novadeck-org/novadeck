@@ -2513,8 +2513,9 @@ one from an earlier runner.
   string with its long texts cut, the latest ten resolved and at most fifty open, about 64 KB
   in all, so they come back after a restart (a client that is closed while a row ends finds it
   gone at its next start), and after how
-  many idle minutes an agent is stopped to rest as a sleeper (30 by default, at most a week,
-  `null` for never; see "Idle agents rest" in agent-messaging.md), and whether agents may
+  many idle minutes an agent is stopped to rest as a sleeper (60 by default, at most a week;
+  it can't be turned off: a `null` from an older client keeps the wait chosen, and one an older
+  runner saved reads as 60; see "Idle agents rest" in agent-messaging.md), and whether agents may
   open git worktrees through Novadeck's tools (on until the person turns it off, in
   Preferences' Agents tab; carried on once for everyone as it left Experimental, since a stable
   launch had saved it off), `agentModes` (always true from revision 31, when agent modes left

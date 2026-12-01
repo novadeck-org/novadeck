@@ -184,24 +184,19 @@ describe("Preferences", () => {
   })
 
   context("when choosing how long idle agents run", () => {
-    it("stops them after an hour by default, keeps another wait, and turns off and on again with it", async () => {
+    it("stops them after an hour by default, keeps another wait, and can't be turned off", async () => {
       await openWorkspace()
       await openPreferencesOn("Agents")
-      const idle = () =>
-        preferencesDialog().getByRole("combobox", { name: "Stop idle agents after" })
-      const stopping = () => preferencesDialog().getByRole("switch", { name: "Stop idle agents" })
-      await expect.element(stopping()).toHaveAttribute("aria-checked", "true")
+      const idle = () => preferencesDialog().getByRole("combobox", { name: "Stop idle agents" })
+      await expect
+        .element(preferencesDialog().getByRole("switch", { name: "Stop idle agents" }))
+        .not.toBeInTheDocument()
       await expect.element(idle()).toHaveTextContent("1 hour")
       await idle().click()
       await preferencesDialog().getByRole("option", { name: "4 hours" }).click()
       await expect.element(idle()).toHaveTextContent("4 hours")
       await closePreferences()
       await openPreferencesOn("Agents")
-      await expect.element(idle()).toHaveTextContent("4 hours")
-      await stopping().click()
-      await expect.element(stopping()).toHaveAttribute("aria-checked", "false")
-      await expect.element(idle()).not.toBeInTheDocument()
-      await stopping().click()
       await expect.element(idle()).toHaveTextContent("4 hours")
     })
   })
@@ -362,9 +357,7 @@ describe("Preferences", () => {
       const agents = preferencesDialog().getByRole("tabpanel", { name: "Agents" })
       await expect.element(agents.getByRole("switch", { name: "Claude Code" })).toBeVisible()
       await expect.element(agents.getByRole("switch", { name: "Codex" })).toBeVisible()
-      await expect
-        .element(agents.getByRole("combobox", { name: "Stop idle agents after" }))
-        .toBeVisible()
+      await expect.element(agents.getByRole("combobox", { name: "Stop idle agents" })).toBeVisible()
     })
   })
 

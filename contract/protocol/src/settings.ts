@@ -46,7 +46,8 @@ export const runnerSettings = z.strictObject({
   // restart. Empty until there are any.
   inboxHistory: z.array(z.string().min(1).max(maxInboxHistoryLength)).max(maxInboxHistoryRows),
   // After how many idle minutes a terminal's agent is stopped, its session resting until a
-  // message or a look wakes it; null for never.
+  // message or a look wakes it. Stopping them can't be turned off: null, which older builds sent
+  // and reported for never, now means the default wait, and a runner reports it no more.
   hibernateAfterMinutes: z.number().int().min(1).max(maxHibernateMinutes).nullable(),
   // Whether agents may open git worktrees through Novadeck's tools, which tracks and cleans
   // them up; on until the person turns it off (off until turned on while it was Experimental).

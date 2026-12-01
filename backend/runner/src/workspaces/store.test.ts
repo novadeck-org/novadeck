@@ -3723,15 +3723,19 @@ describe("saved terminals", () => {
     })
   })
 
-  it("keep how long idle agents wait before they are stopped, and never when turned off", ({
+  it("keep how long idle agents wait before they are stopped, and the default for an old off", ({
     kept,
   }) => {
     const workspace = kept()
     expect(workspace.settings.runner().hibernateAfterMinutes).toBe(60)
     workspace.settings.saveRunner({ hibernateAfterMinutes: 240 })
     expect(workspace.settings.runner().hibernateAfterMinutes).toBe(240)
+    // Off, as an older UI still sends it, is no longer a choice: the wait chosen stays.
     workspace.settings.saveRunner({ hibernateAfterMinutes: null })
-    expect(workspace.settings.runner().hibernateAfterMinutes).toBeNull()
+    expect(workspace.settings.runner().hibernateAfterMinutes).toBe(240)
+    // Off, as an older build saved it, reads as the default.
+    workspace.settings["saveSetting"]("hibernateAfterMinutes", "null")
+    expect(workspace.settings.runner().hibernateAfterMinutes).toBe(60)
     // A value that can't be read is the default, not off.
     workspace.settings.saveRunner({ hibernateAfterMinutes: 0 })
     expect(workspace.settings.runner().hibernateAfterMinutes).toBe(60)

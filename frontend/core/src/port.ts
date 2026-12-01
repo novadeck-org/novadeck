@@ -395,11 +395,11 @@ export type BackendFields = {
   }
   // Optional. How long an idle agent runs before the backend stops it: its session rests,
   // and the next message to it, or a look at it, starts it again where it left off. Absent
-  // where the backend stops none.
+  // where the backend stops none. Stopping can't be turned off, only its wait changed.
   readonly hibernation?: {
-    // The idle minutes before an agent is stopped; null for never.
-    readonly after: Store<number | null>
-    readonly set: (minutes: number | null) => void
+    // The idle minutes before an agent is stopped.
+    readonly after: Store<number>
+    readonly set: (minutes: number) => void
   }
   // Optional. Whether the shipping gate is on, an Experimental switch the runner keeps: while
   // on, Claude Code's and Codex's commands that ship work need a permit. Absent where the

@@ -1,7 +1,12 @@
 import type { ForgeConnection, ForgeName } from "@novadeck/core/forges"
 import type { AgentConnection, AgentMode, Backend, NovaFetchState } from "@novadeck/core/port"
 import { createStore, type Store } from "@novadeck/core/store"
-import { newer, type AgentIntegration, type RunnerSettingsState } from "@novadeck/protocol"
+import {
+  defaultHibernateMinutes,
+  newer,
+  type AgentIntegration,
+  type RunnerSettingsState,
+} from "@novadeck/protocol"
 import type { Runner } from "@novadeck/runner-client"
 
 import type { RunnerBackendOptions } from "./backend"
@@ -117,7 +122,8 @@ export const runnerSwitches = (
   readonly novaDownload: Store<NovaFetchState>
 } => {
   const transcripts = createStore(kept ?? true)
-  const hibernateAfter = createStore(hibernateAfterMinutes ?? null)
+  // An older runner's off (null) shows as the default wait: there is no off to choose.
+  const hibernateAfter = createStore(hibernateAfterMinutes ?? defaultHibernateMinutes)
   const agentMode = createStore<AgentMode>(howAgentsWork ?? "herd")
   const shippingGate = createStore(gated ?? false)
   const worktrees = createStore(allowed ?? false)
@@ -249,7 +255,7 @@ export const runnerSwitches = (
       "hibernateAfterMinutes",
       hibernateAfterMinutes,
       hibernateAfter,
-      settings.hibernateAfterMinutes,
+      settings.hibernateAfterMinutes ?? defaultHibernateMinutes,
     )
     takes("agentMode", howAgentsWork, agentMode, settings.agentMode)
     takes("shippingGate", gated, shippingGate, settings.shippingGate)

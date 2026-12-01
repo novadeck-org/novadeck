@@ -47,13 +47,13 @@ describe("the idle agents setting", () => {
     const app = scripted({ shown: [] })
     const hibernation = app.backend.hibernation!
     expect(hibernation.after.getSnapshot()).toBe(60)
-    hibernation.set(null)
-    expect(hibernation.after.getSnapshot()).toBeNull()
+    hibernation.set(15)
+    expect(hibernation.after.getSnapshot()).toBe(15)
     hibernation.set(240)
     await app.idle()
     expect(hibernation.after.getSnapshot()).toBe(240)
     expect(app.of("settings")).toEqual([
-      { hibernateAfterMinutes: null },
+      { hibernateAfterMinutes: 15 },
       { hibernateAfterMinutes: 240 },
     ])
     app.stop()

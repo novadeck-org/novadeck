@@ -66,7 +66,7 @@ export type TreeFacts = {
 
 /** Everything `mayHibernate` weighs, read from one terminal at one moment. */
 export type Facts = {
-  /** The wait in milliseconds; null when the person turned hibernation off. */
+  /** The wait in milliseconds; null where stopping is off, which only tests do (people can't). */
   readonly windowMs: number | null
   /** The terminal's shell is ending, or its terminal closed or already asleep. */
   readonly gone: boolean
