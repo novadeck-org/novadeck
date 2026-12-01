@@ -82,18 +82,21 @@ for (const setup of setups) {
       // opencode 1.19.6 on macOS has twice drawn nothing for 15 s after a Down reached it with
       // its / menu open, and passed when run again (`e2e-opencode-macos-slice-mark-stuck` in
       // scripts/flakes/register.json, with what was ruled out). After 5 s without a move, a
-      // look of the test's own first rules out a draw the slice missed, which would be
-      // Novadeck's; then a second Down goes, and the log tells where the mark went: two rows
-      // down, opencode took the first Down and never drew it; one row, it lost it.
+      // look of the test's own first rules out a draw the slice missed; then a second Down
+      // goes, and the log tells where the mark settled: two rows down, the first Down was taken
+      // and never drawn; one row, it was lost (by opencode, or on its way there).
       if (!(await waits(moved, 5000))) {
         const told = seen.at(-1)
         const shown = await look()
+        if (!shown) throw new Error("A look at the screen found no slice to read")
         if (styled(shown) !== styled(told))
           throw new Error(
-            `The screen holds a change the slice didn't tell in 5 s: it told\n${rows(told)}\nand a look shows\n${rows(shown)}`,
+            `A look at the screen found a change the slice hadn't told 5 s after the Down: a draw it missed, or one that came just then. It told\n${rows(told)}\nand the look shows\n${rows(shown)}`,
           )
         keys("\x1b[B")
         await until("the mark move, a second Down sent", moved)
+        // Where the mark settles: a first Down drawn late may come a frame apart from the second.
+        await sleep(500)
         // On stderr, which the job's log keeps for a test that passes, as it doesn't the console's.
         process.stderr.write(
           `${setup.name}: no draw 5 s after a Down in its / menu; a second Down moved the mark from row ${markAt(told)} to row ${markAt(seen.at(-1))}\n`,
