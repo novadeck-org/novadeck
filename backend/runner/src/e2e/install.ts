@@ -375,7 +375,7 @@ const archiveRelease = async (
   if (process.env.NOVADECK_E2E_HARNESS !== "latest")
     return { version: found.version, url: platform.archive, sha512: platform.sha512 }
   return latestRelease(latestFile(name), release, async () => {
-    const response = await fetch(platform.manifest)
+    const response = await fetchRetried(platform.manifest)
     if (!response.ok) throw new Error(`${platform.manifest} answered ${response.status}`)
     const { version, url, sha512 } = release.loose().parse(await response.json())
     return { version: safeVersion(version, platform.manifest), url, sha512 }
@@ -408,7 +408,7 @@ const installArchive = async (
   const staging = stagingFor(folder)
   await mkdir(join(staging, "bin"), { recursive: true })
   try {
-    const response = await fetch(wanted.url)
+    const response = await fetchRetried(wanted.url)
     if (!response.ok) throw new Error(`${wanted.url} answered ${response.status}`)
     const download = Buffer.from(await response.arrayBuffer())
     const sha512 = createHash("sha512").update(download).digest("hex")
@@ -431,9 +431,38 @@ const installArchive = async (
   return installed
 }
 
+/**
+ * Fetches `url`, again on a failure a moment may clear, as a download from GitHub's releases
+ * sometimes answers: no connection, 429, any 5xx, or a status no standard names (618 on a macOS
+ * runner, run 46521404783, and a Windows one, run 46521363745). A 4xx otherwise, as a release
+ * that isn't there, fails at once. `waits` are the pauses before each try after the first.
+ */
+export const fetchRetried = async (
+  url: string,
+  waits: readonly number[] = [1_000, 3_000, 9_000],
+  get: (url: string) => Promise<Response> = fetch,
+): Promise<Response> => {
+  for (let tried = 0; ; tried++) {
+    let failure: string
+    try {
+      // eslint-disable-next-line no-await-in-loop -- One try after another.
+      const response = await get(url)
+      const transient = response.status === 429 || response.status >= 500
+      if (response.ok || !transient || tried >= waits.length) return response
+      failure = `answered ${response.status}`
+    } catch (error) {
+      if (tried >= waits.length) throw error
+      failure = error instanceof Error ? error.message : String(error)
+    }
+    console.error(`${url} ${failure}; trying it again in ${waits[tried]! / 1000} s`)
+    // eslint-disable-next-line no-await-in-loop -- As above.
+    await new Promise((resolve) => setTimeout(resolve, waits[tried]))
+  }
+}
+
 /** Fetches `url` whole, and checks it against its SHA-512 before anything of it is used. */
 const fetchChecked = async (url: string, wanted: string): Promise<Buffer> => {
-  const response = await fetch(url)
+  const response = await fetchRetried(url)
   if (!response.ok) throw new Error(`${url} answered ${response.status}`)
   const download = Buffer.from(await response.arrayBuffer())
   const sha512 = createHash("sha512").update(download).digest("hex")

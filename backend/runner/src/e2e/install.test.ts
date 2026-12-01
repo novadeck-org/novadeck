@@ -2,11 +2,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { afterEach } from "vitest"
+import { afterEach, onTestFinished, vi } from "vitest"
 import { z } from "zod"
 
 import { describe, expect, it } from "../test.js"
-import { latestMs, latestRelease, pins, renameHeld } from "./install.js"
+import { fetchRetried, latestMs, latestRelease, pins, renameHeld } from "./install.js"
 
 const version = z.strictObject({ version: z.string() })
 
@@ -136,5 +136,53 @@ describe("the programs a harness fetches for itself", () => {
       expect(release.archive).toContain(`/v${fd!.version}/`)
       expect(release.member).toMatch(/[\\/]fd(?:\.exe)?$/)
     }
+  })
+})
+
+describe("a download from GitHub's releases", () => {
+  // Each status in turn, or a thrown error for none: what each try of the fetch gets.
+  const answers = (...statuses: (number | undefined)[]) => {
+    const tried: string[] = []
+    const get = async (url: string) => {
+      tried.push(url)
+      const status = statuses[tried.length - 1]
+      if (status === undefined) throw new Error("fetch failed")
+      // Not a Response: its constructor refuses a status past 599, as the 618 GitHub answered.
+      return { ok: status >= 200 && status < 300, status } as Response
+    }
+    return { tried, get }
+  }
+  const quiet = () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    onTestFinished(() => void error.mockRestore())
+    return error
+  }
+
+  it("tries again where it answered a status no standard names, or a 5xx, or none at all", async () => {
+    const said = quiet()
+    const { tried, get } = answers(618, 503, undefined, 200)
+    const response = await fetchRetried("https://example.test/fd.tar.gz", [0, 0, 0], get)
+    expect(response.status).toBe(200)
+    expect(tried).toHaveLength(4)
+    expect(said.mock.calls.flat().join("\n")).toContain("answered 618; trying it again")
+  })
+
+  it("fails at once where the release isn't there", async () => {
+    quiet()
+    const { tried, get } = answers(404, 200)
+    expect((await fetchRetried("https://example.test/fd.tar.gz", [0, 0, 0], get)).status).toBe(404)
+    expect(tried).toHaveLength(1)
+  })
+
+  it("gives the last answer, or failure, once its tries are spent", async () => {
+    quiet()
+    const failing = answers(618, 618, 618, 618)
+    expect((await fetchRetried("https://example.test/a", [0, 0, 0], failing.get)).status).toBe(618)
+    expect(failing.tried).toHaveLength(4)
+    const offline = answers()
+    await expect(fetchRetried("https://example.test/b", [0, 0], offline.get)).rejects.toThrow(
+      "fetch failed",
+    )
+    expect(offline.tried).toHaveLength(3)
   })
 })

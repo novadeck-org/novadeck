@@ -1061,6 +1061,19 @@
         "feat/nova-flag-and-tickets run 46080934108 (Windows 3/3)",
         "a git slowed to 120 ms per command, locally"
       ]
+    },
+    {
+      "id": "e2e-install-download-answered",
+      "jobs": [
+        "^(?:Claude Code|Codex|Antigravity|OpenCode|Pi|Mixed|Core scenarios)(?: \\((?:(?:Windows|macOS)(?:, [1-4][/-][2-4]| quirks)?|[1-4][/-][2-4])\\))?$"
+      ],
+      "signature": "https://github\\.com/\\S+ answered \\d+",
+      "status": "fixed",
+      "cause": "Not a test: the E2E jobs' install step downloads the programs harnesses fetch for themselves (pi's fd, from GitHub's releases) and harnesses published as downloads; GitHub sometimes answers with a status no standard names (618) for a moment; the install took any failed answer as final and failed the job before a test ran. Fixed by fix/returned-flakes-1201: each download is tried again after 1, 3 and 9 s where it got no connection, a 429, a 5xx or such a status; a 4xx otherwise fails at once.",
+      "seen": [
+        "fix/worktrees-keep-main-off-flake run 46521363745 (Pi Windows 1/3), fd answered 618",
+        "fix/runner-flakes-1130 run 46521404783 (Core scenarios macOS), fd answered 618"
+      ]
     }
   ]
 }
