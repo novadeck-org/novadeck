@@ -603,6 +603,21 @@ export const createHarnesses = (
         }),
       )
     },
+    /**
+     * Whether any agent Novadeck supports is installed here, as `list` tells each one
+     * `available`, once the login environment is read: a program only the person's PATH finds
+     * counts, so the lookup the runner began at its start is waited for (its own timeout
+     * bounds it) rather than answered from the app's PATH.
+     */
+    anyInstalled: async (): Promise<boolean> => {
+      if (latest === undefined) await lookUp().catch(() => undefined)
+      const install = await installs()
+      if (!install) return false
+      const found = await Promise.all(
+        agents.map((agent) => installedIn(harnesses[agent], install(agent)).catch(() => false)),
+      )
+      return found.includes(true)
+    },
     /** Installs or removes Novadeck's plugin in the agent; resolves to where it stands after. */
     set: (agent: AgentName, connected: boolean): Promise<AgentIntegration> => {
       const change = (wanted: boolean) =>

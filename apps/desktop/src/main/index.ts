@@ -109,6 +109,7 @@ import { logRunnerEvents, startRunner, type RunnerEnd, type RunnerProcess } from
 import { registerSandboxIpc, sandboxState } from "./sandbox.js"
 import { loadTranscriptKey } from "./transcript-key.js"
 import { buildFacts } from "./updates/build.js"
+import { followSetup, keepCopyFacts, launchFactsOf, localDay } from "./updates/copy-facts.js"
 import { updateNewsOf } from "./updates/news.js"
 import { rememberReopen } from "./updates/quit-install.js"
 import { keepUpdateState } from "./updates/state.js"
@@ -309,6 +310,29 @@ const updateState = keepUpdateState(join(app.getPath("userData"), "update.json")
 // builds, which kept no last-run version, made it too. Read here, before the runner starts,
 // so this launch's own database doesn't count; see `whatsNewAtLaunch`.
 const ranBefore = existsSync(join(app.getPath("userData"), "workspace.sqlite"))
+// How long this copy has been in use and how far it got with agents, which the day's first
+// launch check says (./updates/copy-facts.ts). Its first day is kept here, before the runner
+// makes its database, so a copy that was in use before reads as `old`, never as new.
+const copyFacts = keepCopyFacts(join(app.getPath("userData"), "copy.json"))
+const firstRun = ((): string | "old" => {
+  try {
+    return copyFacts.settleFirstRun(ranBefore, localDay(new Date()))
+  } catch (error) {
+    warnings("updates")("The copy's first day was not kept.", error)
+    return ranBefore ? "old" : localDay(new Date())
+  }
+})()
+// What the runner tells of agents: installed here, or one ran, which is kept for good.
+const agentSetup = followSetup({
+  started: copyFacts.read().agentStarted,
+  record: () => {
+    try {
+      copyFacts.recordAgentStarted()
+    } catch (error) {
+      warnings("updates")("That an agent started was not kept.", error)
+    }
+  },
+})
 // The log of updating, in the main process's log; see `updateLogOn` in ./logs/updates.ts.
 const updatesLog = updateLogOn(logger.for("updates"))
 
@@ -351,6 +375,12 @@ const updates = updating({
   quitting,
   startBundle: copies.startBundle,
   startInstalledImage: copies.startInstalledImage,
+  launch: launchFactsOf({
+    firstRun,
+    kept: copyFacts,
+    setup: agentSetup.setup,
+    warn: warnings("updates"),
+  }),
 })
 // What is new after an update, and in the version a portable copy is offered.
 const news = updateNewsOf({
@@ -643,7 +673,12 @@ const launch = async (): Promise<void> => {
     murmurSource: murmur.source,
     softwareGraphics,
     log: (start) => JSON.stringify(logSetup(start)),
-    events: { ...logRunnerEvents(logger, !app.isPackaged), working: keepAwake.working },
+    events: {
+      ...logRunnerEvents(logger, !app.isPackaged),
+      working: keepAwake.working,
+      agentsFound: agentSetup.found,
+      agentRan: agentSetup.started,
+    },
   })
   // A port is shell access: only the main frame of this app's own window showing its
   // own UI may ask for one.

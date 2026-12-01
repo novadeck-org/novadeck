@@ -301,12 +301,16 @@ export type RunnerCommand =
 export const mainBeatMs = 1_000
 
 /**
- * Messages from the runner's utility process to the main process: it is ready to serve, and
- * whether any agent is at work, each time that changes (see main/awake/keep-awake.ts).
+ * Messages from the runner's utility process to the main process: it is ready to serve,
+ * whether any agent is at work, each time that changes (see main/awake/keep-awake.ts), and,
+ * for the launch's update check (main/updates/copy-facts.ts), whether any agent is installed
+ * here, once per start, and that an agent ran in one of its terminals, once.
  */
 export type RunnerReport =
   | { readonly type: "ready" }
   | { readonly type: "working"; readonly working: boolean }
+  | { readonly type: "agentsFound"; readonly found: boolean }
+  | { readonly type: "agentRan" }
 
 /**
  * Main-to-renderer report of what the app's other windows show, `{ elsewhere, voice }`, sent on

@@ -33,6 +33,7 @@ import { apiError, createRouter } from "./router.js"
 import { codexConfig, installShellFiles } from "./shell/install.js"
 import { Shipping } from "./shipping/service.js"
 import { ActiveTerminals } from "./terminals/active.js"
+import { watchAgentRan } from "./terminals/agent-ran.js"
 import { ClientWindows } from "./terminals/client-windows.js"
 import { Terminals, type TerminalOptions } from "./terminals/index.js"
 import { createTranscriptSealer, transcriptsAvailable } from "./terminals/sealing.js"
@@ -61,6 +62,8 @@ const log = logs.for("runner")
 // The owner `RunnerOptions.working`'s watch of the terminals is under: no client's session,
 // so none releases it; it ends as the runner closes.
 const workingWatcher = "runner:working"
+// The owner of `RunnerOptions.agentRan`'s watch, likewise; it ends once an agent has run.
+const agentRanWatcher = "runner:agent-ran"
 
 export type RunnerOptions = {
   /** SQLite file for project and session metadata; in memory when omitted. */
@@ -146,6 +149,18 @@ export type RunnerOptions = {
    * one is.
    */
   working?: (working: boolean) => void
+  /**
+   * Told once, after the start's look at the person's login environment, whether any agent
+   * Novadeck supports is installed here (`Harnesses.anyInstalled`). The desktop app says it
+   * in its launch's update check.
+   */
+  agentsFound?: (found: boolean) => void
+  /**
+   * Told once an agent has run in one of its terminals, other than the tour's
+   * (`watchAgentRan`): at once where a terminal kept from before, or one in History, had one.
+   * The desktop app keeps it, for its launch's update check.
+   */
+  agentRan?: () => void
 }
 
 export type Runner = {
@@ -866,6 +881,23 @@ const startRunner = (options: RunnerOptions): Runner => {
       terminals.scheduledUntil(id),
     ).catch((error: unknown) =>
       log.error("working.failed", "Novadeck stopped following whether agents work", {
+        err: error,
+      }),
+    )
+  if (options.agentsFound) {
+    const told = options.agentsFound
+    agents.anyInstalled().then(told, (error: unknown) =>
+      log.error("harnesses.found-failed", "Novadeck could not tell whether agents are installed", {
+        err: error,
+      }),
+    )
+  }
+  if (options.agentRan)
+    watchAgentRan(terminals.watch(agentRanWatcher), options.agentRan, {
+      skipped: (folder) => tour.inToursPlace(folder),
+      closedAgentFolders: () => store.closedAgentFolders(),
+    }).catch((error: unknown) =>
+      log.error("agent-ran.failed", "Novadeck stopped following whether an agent ran", {
         err: error,
       }),
     )

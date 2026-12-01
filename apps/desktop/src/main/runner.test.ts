@@ -65,6 +65,8 @@ const start = (options: { transcriptKey?: Promise<string | null> } = {}) => {
       spawned: record("spawned"),
       ready: record("ready"),
       working: record("working"),
+      agentsFound: record("agentsFound"),
+      agentRan: record("agentRan"),
       exited: record("exited"),
       fatal: record("fatal"),
       killed: record("killed"),
@@ -122,6 +124,17 @@ describe("the runner's process", () => {
       expect(heard.filter(([event]) => event === "working")).toEqual([
         ["working", true],
         ["working", false],
+      ])
+    })
+
+    it("says whether agents are installed and that one ran, and nothing for a report that isn't one", () => {
+      const { current, heard } = start()
+      current().emit("message", { type: "agentsFound", found: true })
+      current().emit("message", { type: "agentsFound", found: "no" })
+      current().emit("message", { type: "agentRan" })
+      expect(heard.filter(([event]) => event === "agentsFound" || event === "agentRan")).toEqual([
+        ["agentsFound", true],
+        ["agentRan"],
       ])
     })
 

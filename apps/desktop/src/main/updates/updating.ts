@@ -42,6 +42,7 @@ import {
   type keepUpdateState,
 } from "./state.js"
 import {
+  type CheckFacts,
   checkForUpdates,
   installOnlyOnOrderlyQuit,
   keepUpdateOnQuit,
@@ -70,6 +71,8 @@ export type UpdatingHost = {
   readonly startBundle: (bundle: string) => Promise<boolean>
   /** Starts the AppImage at the path once the process `after` names has gone. */
   readonly startInstalledImage: (image: string, after?: number) => Promise<boolean>
+  /** What the day's first launch check adds; see `CheckFacts.launch`. */
+  readonly launch?: CheckFacts["launch"]
 }
 
 /** The app's updates over one run; see ./updater.ts. */
@@ -81,6 +84,7 @@ export const updating = ({
   quitting,
   startBundle,
   startInstalledImage,
+  launch,
 }: UpdatingHost) => {
   // The macOS update made ready to put in place on quitting, and whether quitting puts it
   // there: a quit as the session ends, or the uninstall, switches that off. See ./mac.ts.
@@ -250,6 +254,7 @@ export const updating = ({
           build: portableOf({ ...(await build.unsignedBuild()), signed: false })
             ? "portable"
             : "installed",
+          launch,
         },
       },
       // macOS updates are put in place by the app as it quits; the others install from
