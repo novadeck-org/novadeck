@@ -240,6 +240,7 @@ export class Handovers {
         timing,
         keys,
         (after) => leftoverOf(profile, after).kind === "empty",
+        profile,
       )
       if (!emptied) {
         const shell = box.mode === "shell"
@@ -306,6 +307,7 @@ export class Handovers {
         tail ? { ...timing, keysMs: this.pasteMs } : timing,
         keys,
         (after) => leftoverOf(profile, after).kind === "empty",
+        profile,
       )
       if (!emptied) {
         const shell = box.mode === "shell"

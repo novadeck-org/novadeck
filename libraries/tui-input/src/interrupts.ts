@@ -11,6 +11,7 @@ import {
   type BoxProfile,
   type InputBox,
 } from "./box/box.js"
+import { keysMark, tookKeys } from "./box/keys.js"
 import { pause } from "./box/pause.js"
 import { hasImages, imageCount, sameText, withoutImages } from "./box/text.js"
 import type { InputEntry, InputHold } from "./queue.js"
@@ -535,6 +536,10 @@ export class Interrupts {
     const capMs = this.clearCapMs()
     const hold = held ?? entry?.hold({ inputMs: capMs, sizeMs: capMs })
     const holding = (): boolean => hold === undefined || hold.holding()
+    const look = async (): Promise<string | undefined> => {
+      const screen = await host.screen(terminalId)
+      return screen && host.alive(terminalId) ? keysMark(screen, profile) : undefined
+    }
     try {
       // What the screen shows as each try is made: a profile's keys may need to follow what the
       // program has taken of the last (a second Escape, once its first has come).
@@ -553,9 +558,21 @@ export class Interrupts {
       let gone = shown
       for (let attempt = 0; attempt < 3; attempt += 1) {
         if (!holding()) return undefined
-        for (const [at, part] of keys(now, seen).split(pause).entries()) {
-          // eslint-disable-next-line no-await-in-loop -- Each part waits for the one before.
-          if (at > 0) await sleep(4 * pollMs)
+        const parts = keys(now, seen).split(pause)
+        let mark: string | undefined
+        for (const [at, part] of parts.entries()) {
+          // Each part waits for the box to show the one before (see `tookKeys`).
+          if (
+            mark !== undefined &&
+            // eslint-disable-next-line no-await-in-loop -- Each part waits for the one before.
+            !(await tookKeys(look, holding, { pollMs, keysMs: this.restoreMs }, mark))
+          )
+            return undefined
+          if (at < parts.length - 1) {
+            // eslint-disable-next-line no-await-in-loop -- What the next part's wait compares to.
+            mark = await look()
+            if (mark === undefined) return undefined
+          }
           host.write(terminalId, part)
         }
         // The same keys are written again only once the screen has changed since they were
@@ -575,7 +592,9 @@ export class Interrupts {
           if (!after || !host.alive(terminalId)) return undefined
           seen = after
           if (read !== undefined) {
-            if (isEmpty(read)) return gone
+            // An empty box still in its shell mode isn't cleared: the key that leaves it was
+            // lost, and the next try's keys (`shell.leave` of an empty box) go for it.
+            if (isEmpty(read) && read.mode !== "shell") return gone
             now = read
             if (read.mode === gone.mode && read.text.startsWith(gone.text)) gone = read
           }
