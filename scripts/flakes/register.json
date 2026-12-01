@@ -889,6 +889,17 @@
       ]
     },
     {
+      "id": "ui-tour-story-first-line-skipped",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/agents/tour-story.spec.tsx > The tour's story > has Nyx's first line come a beat after the act's wipe has gone, never under it",
+      "signature": "to contain 'That.{1,2}s your agent",
+      "status": "fixed",
+      "cause": "Nyx's first line gives way to the lead's run approval at once (frontend/tour's startStep: `lets` while approving), and since #1379 it waits for its act's wipe (1.3 s), then a settled view (0.5 s, up to 2.5 s more where the screen doesn't settle): up to 4.3 s. The demo's lead asked 2 s after naming itself (`tourStoryMs.ask`), so on a loaded runner the approval came first and the line never showed. The demo's lead now asks after 6 s. Under 22 CPU spinners, this case failed 3 of 4 runs with the 2 s ask and passed 4 of 4 with 6 s.",
+      "seen": [
+        "fix/runner-flakes-1130 run 46538209295 (macOS 2/3), #1397"
+      ]
+    },
+    {
       "id": "ui-tour-story-worktrees-panel-budget",
       "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/agents/tour-story.spec.tsx > The tour's story > shows the Worktrees panel in the tour's project even with Agent worktrees off, and only there",

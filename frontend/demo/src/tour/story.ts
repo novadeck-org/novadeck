@@ -42,11 +42,14 @@ import {
 // yes to the command, wait as long as they take. The lead asks to run its command a moment after
 // it named itself (`ask`), as a real one takes a while to: the tour's first line holds for its
 // box to show and be read, but gives way to an approval at once, so an ask in the first moment
-// would skip it on a slow screen. The playtester's first round is long enough
-// for the tour to come to it after the first versions' beat, as a real one's game takes a while.
+// would skip it on a slow screen: the line waits for its act's wipe (1.3 s), then a settled view
+// (0.5 s, up to 2.5 s more on a screen that doesn't settle: frontend/tour's Stage), up to 4.3 s,
+// which a 2 s ask beat on a loaded macOS runner (2026-11-30). The playtester's first round is
+// long enough for the tour to come to it after the first versions' beat, as a real one's game
+// takes a while.
 export const tourStoryMs = {
   open: 300,
-  ask: 2_000,
+  ask: 6_000,
   bind: 300,
   work: 300,
   talk: 300,
