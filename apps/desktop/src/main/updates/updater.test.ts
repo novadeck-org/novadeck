@@ -19,6 +19,7 @@ import {
   updateRequestChannel,
 } from "../../bridge.js"
 import { context, describe, expect, it } from "../../test"
+import type { LaunchFacts } from "./copy-facts"
 import {
   checkForUpdates,
   checkHeaders,
@@ -1590,6 +1591,31 @@ describe("the update feed", () => {
     })
   })
 
+  it("adds the copy's age and setup to a launch check, given them", () => {
+    expect(checkHeaders("launch", facts, { age: "2-7", setup: "found" })).toEqual({
+      "x-novadeck-check": "launch",
+      "x-novadeck-version": "1.4.0",
+      "x-novadeck-build": "installed",
+      "x-novadeck-age": "2-7",
+      "x-novadeck-setup": "found",
+    })
+  })
+
+  it("leaves the setup out where the runner never said it, and both off other checks", () => {
+    expect(checkHeaders("launch", facts, { age: "old", setup: undefined })).toEqual(
+      expect.objectContaining({ "x-novadeck-age": "old" }),
+    )
+    expect(checkHeaders("launch", facts, { age: "old", setup: undefined })).not.toHaveProperty(
+      "x-novadeck-setup",
+    )
+    for (const reason of ["interval", "switch", "retry"] as const)
+      expect(Object.keys(checkHeaders(reason, facts, { age: "0", setup: "none" }))).toEqual([
+        "x-novadeck-check",
+        "x-novadeck-version",
+        "x-novadeck-build",
+      ])
+  })
+
   it("leaves out a version that is not plain text", () => {
     expect(checkHeaders("retry", { ...facts, version: "1.4.0\ny" })).toEqual({
       "x-novadeck-check": "retry",
@@ -1762,6 +1788,7 @@ describe("checking through novadeck.dev", () => {
       build?: CheckFacts["build"]
       failedVersion?: string
       site?: string
+      launch?: CheckFacts["launch"]
     } = {},
   ) => {
     const updater = new FakeUpdater()
@@ -1772,7 +1799,7 @@ describe("checking through novadeck.dev", () => {
       channel: options.channel ?? "stable",
       feed: {
         repository,
-        facts: { ...facts, build: options.build ?? "installed" },
+        facts: { ...facts, build: options.build ?? "installed", launch: options.launch },
         site: options.site,
       },
       failedVersion: options.failedVersion,
@@ -1792,6 +1819,88 @@ describe("checking through novadeck.dev", () => {
         headers: expect.objectContaining({ "x-novadeck-check": "launch" }),
       },
     ])
+  })
+
+  context("the day's first launch check", () => {
+    // What the launch's facts give each check, and the days marked as told.
+    const day = (answer: { setupMs?: number } = {}) => {
+      const sent: string[] = []
+      const told: LaunchFacts = {
+        age: "1",
+        setup: "found",
+        sent: () => void sent.push("2026-12-02"),
+      }
+      const launch = () =>
+        answer.setupMs === undefined
+          ? Promise.resolve(told)
+          : new Promise<LaunchFacts>((resolve) => setTimeout(() => resolve(told), answer.setupMs))
+      return { sent, launch }
+    }
+
+    it("tells the copy's age and setup, and marks the day once novadeck.dev answered", async () => {
+      const { sent, launch } = day()
+      const { updater } = checking({ launch })
+      await vi.advanceTimersByTimeAsync(firstCheckMs)
+      expect(updater.seen[0]?.headers).toEqual(
+        expect.objectContaining({
+          "x-novadeck-check": "launch",
+          "x-novadeck-age": "1",
+          "x-novadeck-setup": "found",
+        }),
+      )
+      expect(sent).toEqual(["2026-12-02"])
+    })
+
+    it("waits for the runner's look before checking", async () => {
+      const { launch } = day({ setupMs: 3_000 })
+      const { updater } = checking({ launch })
+      await vi.advanceTimersByTimeAsync(firstCheckMs)
+      expect(updater.seen).toEqual([])
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(updater.seen[0]?.headers).toEqual(
+        expect.objectContaining({ "x-novadeck-setup": "found" }),
+      )
+    })
+
+    it("adds nothing on a day already told", async () => {
+      const { updater } = checking({ launch: () => Promise.resolve(undefined) })
+      await vi.advanceTimersByTimeAsync(firstCheckMs)
+      expect(updater.seen[0]?.headers).not.toHaveProperty("x-novadeck-age")
+      expect(updater.seen[0]?.headers).not.toHaveProperty("x-novadeck-setup")
+    })
+
+    it("leaves the day untold when novadeck.dev failed, and tells GitHub nothing", async () => {
+      const { sent, launch } = day()
+      const { updater } = checking({ launch })
+      updater.failFeed = (feed) => feed?.provider === "generic"
+      await vi.advanceTimersByTimeAsync(firstCheckMs)
+      expect(updater.seen.map(({ feed }) => feed)).toEqual([
+        generic("https://novadeck.dev/update/stable/"),
+        github,
+      ])
+      expect(updater.seen[1]?.headers).toBeNull()
+      expect(sent).toEqual([])
+    })
+
+    it("asks nothing of the launch's facts for the schedule's checks", async () => {
+      let asked = 0
+      const launch = () => {
+        asked += 1
+        return Promise.resolve(undefined)
+      }
+      const { updater } = checking({ launch })
+      await vi.advanceTimersByTimeAsync(firstCheckMs + checkIntervalMs)
+      expect(updater.seen).toHaveLength(2)
+      expect(asked).toBe(1)
+    })
+
+    it("checks all the same when the launch's facts fail", async () => {
+      const { updater } = checking({ launch: () => Promise.reject(new Error("broken")) })
+      await vi.advanceTimersByTimeAsync(firstCheckMs)
+      expect(updater.seen[0]?.headers).toEqual(
+        expect.objectContaining({ "x-novadeck-check": "launch" }),
+      )
+    })
   })
 
   context("the files an update names", () => {

@@ -240,6 +240,40 @@ describe("agents Novadeck can connect", () => {
     ])
   })
 
+  it("tell whether any of them is installed, each one counting alone", async ({ fixture }) => {
+    expect(await fixture.agents(withoutAgents).anyInstalled()).toBe(false)
+    const agents = ["claude", "codex", "agy", "opencode", "pi"]
+    const found = await Promise.all(
+      agents.map((agent) => {
+        const home = join(fixture.root, `only-${agent}`)
+        mkdirSync(home)
+        installed(home, agent)
+        return createHarnesses(() => Promise.resolve(fixture.paths), {
+          home,
+          env: fixture.environment({
+            ...withoutAgents,
+            HOME: home,
+            USERPROFILE: home,
+            CLAUDE_CONFIG_DIR: join(home, ".claude"),
+            CODEX_HOME: join(home, ".codex"),
+          }),
+          login: false,
+        }).anyInstalled()
+      }),
+    )
+    expect(found).toEqual([true, true, true, true, true])
+  })
+
+  it.skipIf(windows)(
+    "tell an agent installed only on the login shell's PATH, waiting for its lookup",
+    async ({ fixture }) => {
+      const profile = join(fixture.home, "profile.sh")
+      writeFileSync(profile, `sleep 0.3\nexport PATH="${fixture.bin}:$PATH"\n`)
+      const agents = fixture.agents({ ...withoutAgents, ENV: profile })
+      expect(await agents.anyInstalled()).toBe(true)
+    },
+  )
+
   it("name the command that installs each one that is missing, and none once it is there", async ({
     fixture,
   }) => {

@@ -58,6 +58,10 @@ export type RunnerEvents = {
    * exits, however it ends, where it last said true.
    */
   readonly working?: (working: boolean) => void
+  /** Whether any agent Novadeck supports is installed here, once per start. */
+  readonly agentsFound?: (found: boolean) => void
+  /** An agent ran in one of its terminals; once per start at most. */
+  readonly agentRan?: () => void
   /**
    * Its process exited with `code`: `expected` when the app was closing it and it ended by
    * itself, cleanly. A crash, a kill or the system's OOM killer says more through
@@ -205,6 +209,9 @@ export const startRunner = (options: {
         working = report.working
         events.working?.(working)
       }
+      if (report?.type === "agentsFound" && typeof report.found === "boolean")
+        events.agentsFound?.(report.found)
+      if (report?.type === "agentRan") events.agentRan?.()
     })
     worker.once("exit", (code) => {
       if (child === worker) child = undefined

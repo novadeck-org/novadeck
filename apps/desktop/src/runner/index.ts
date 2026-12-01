@@ -130,6 +130,13 @@ const runner = createRunner({
   working: (working) =>
     // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron's parent port, not a window.
     process.parentPort.postMessage({ type: "working", working } satisfies RunnerReport),
+  // The launch's update check says whether agents are installed here and whether one ever ran.
+  agentsFound: (found) =>
+    // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron's parent port, not a window.
+    process.parentPort.postMessage({ type: "agentsFound", found } satisfies RunnerReport),
+  agentRan: () =>
+    // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron's parent port, not a window.
+    process.parentPort.postMessage({ type: "agentRan" } satisfies RunnerReport),
 })
 
 // How it ends is a standalone runner's too: the main process's close, or a signal of the

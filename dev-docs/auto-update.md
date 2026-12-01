@@ -94,7 +94,25 @@ the release page, the portable install and the engine downloads read them.
 
 What the app adds to a check through the website is `x-novadeck-check` (`launch`,
 `interval`, `switch` or `retry`), `x-novadeck-version` and `x-novadeck-build` (`installed`
-or `portable`), and no more: it reads nothing else off the computer to send, as sending
+or `portable`). The first launch check of each local calendar day adds two coarse facts, so
+the website can count whether new copies come back and how far they get, one count per copy
+per day however often it is restarted (`apps/desktop/src/main/updates/copy-facts.ts`):
+
+- `x-novadeck-age`: local calendar days since the copy's first run, `0`, `1`, `2-7`, `8-30` or
+  `31+`; `old` for a copy that was in use before the app kept its first day. The first day
+  is kept once, in `copy.json` in the data folder, before the runner makes its database: a data
+  folder that already had `workspace.sqlite` is `old`.
+- `x-novadeck-setup`: `none` (no agent Novadeck supports is installed here), `found` (one or more
+  is, and none has run in Novadeck yet) or `started` (an agent ran in one of Novadeck's
+  terminals, other than the tour's, ever; kept in `copy.json`, and it never goes back). The
+  runner tells the main process both: whether any is installed, as the agents list tells each
+  one `available`, once its start's look at the login environment is done, and that an agent
+  ran. The day's launch check waits up to 20 seconds for the first; without it, the setup is
+  left out.
+
+The day counts as told once the website answered; a check that fell back to GitHub sends
+neither (as GitHub gets no `x-novadeck-*` header) and leaves the day for the next launch. And
+no more: the app reads nothing else off the computer to send, as sending
 that only for statistics would need the person's consent. Nor does any check, here or
 against GitHub, send anything that tells one copy from another: electron-updater's own
 `x-user-staging-id`, a per-install UUID, is patched out of its checks

@@ -22,6 +22,7 @@ import {
 import { releaseDownloadsUrl, type ReleaseRepository } from "../releases/repository.js"
 import { localOrigin, novadeckSite } from "../releases/site.js"
 import { isNewerVersion } from "../releases/versions.js"
+import type { LaunchFacts } from "./copy-facts.js"
 
 /** How long after launch the first check waits, so it never competes with startup. */
 export const firstCheckMs = 10_000
@@ -47,10 +48,15 @@ export type CheckReason = "launch" | "interval" | "switch" | "retry"
  * copies. It is the least that does: the app reads nothing else off the computer to send,
  * as that would need the person's consent. (The request carries more by itself: see
  * dev-docs/auto-update.md.)
+ *
+ * `launch` gives what the day's first launch check adds, how long the copy has been in use
+ * and how far it got with agents (./copy-facts.ts), so the website can count whether new
+ * copies come back; undefined on a later launch that day.
  */
 export type CheckFacts = {
   readonly version: string
   readonly build: "installed" | "portable"
+  readonly launch?: (() => Promise<LaunchFacts | undefined>) | undefined
 }
 
 /** Where updates are looked for through novadeck.dev, and what a check says there. */
@@ -118,13 +124,22 @@ const plain = (value: string): string | undefined =>
  * The headers the app adds to a check through novadeck.dev: why it runs and the copy's
  * version and build, and nothing that tells one copy from another. electron-updater's
  * per-install `x-user-staging-id` is sent nowhere, as its patch keeps it off every check
- * (apps/desktop/patches). A value that can't be known is left out.
+ * (apps/desktop/patches). The day's first launch check adds the copy's age and setup
+ * (`launch`), coarse buckets that tell no copy apart either. A value that can't be known is
+ * left out.
  */
-export const checkHeaders = (reason: CheckReason, facts: CheckFacts): Record<string, string> => {
+export const checkHeaders = (
+  reason: CheckReason,
+  facts: CheckFacts,
+  launch?: Pick<LaunchFacts, "age" | "setup">,
+): Record<string, string> => {
+  const day = reason === "launch" ? launch : undefined
   const entries: [string, string | undefined][] = [
     ["x-novadeck-check", reason],
     ["x-novadeck-version", plain(facts.version)],
     ["x-novadeck-build", facts.build],
+    ["x-novadeck-age", day?.age],
+    ["x-novadeck-setup", day?.setup],
   ]
   return Object.fromEntries(entries.filter((entry): entry is [string, string] => !!entry[1]))
 }
@@ -844,6 +859,13 @@ export const checkForUpdates = (
   let siteRefused = false
   let checking = false
   const checkThroughFeed = async (reason: CheckReason, from: UpdateFeed): Promise<void> => {
+    // The day's first launch check waits for what it adds, as the runner's look for agents,
+    // a few seconds at most; one that fails adds nothing.
+    const launch =
+      reason === "launch" && !githubOnly
+        ? await from.facts.launch?.().catch(() => undefined)
+        : undefined
+    if (ended) return
     if (!githubOnly) {
       via = "novadeck"
       // The website sends the files on to GitHub, which does not serve multipart ranges, as
@@ -853,10 +875,12 @@ export const checkForUpdates = (
         url: feedUrl(following, from.site),
         useMultipleRangeRequest: false,
       })
-      updater.requestHeaders = checkHeaders(reason, from.facts)
+      updater.requestHeaders = checkHeaders(reason, from.facts, launch)
       siteRefused = false
       try {
         await updater.checkForUpdates()
+        // novadeck.dev answered, so it counted the day; one it refused counted it too.
+        launch?.sent()
         if (!siteRefused) return
         siteRefused = false
         log(
