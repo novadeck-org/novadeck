@@ -248,10 +248,36 @@ const runNow = (): string => {
       readonly doneAt?: unknown
     } | null
     if (!run) return "none kept"
-    return `step ${String(run.stepId)}, touched ${ago(run.touched)}, done ${ago(run.doneAt)}`
+    return `step ${String(run.stepId)}, touched ${ago(run.touched)}, done ${ago(run.doneAt)}; its clock: ${clockNow()}; the page ${document.visibilityState}`
   } catch {
     return "unreadable"
   }
+}
+
+/** When an epoch-ms time is, from now: "in 3 s", "4 s ago", or "none". */
+const when = (at: unknown): string => {
+  if (typeof at !== "number") return "none"
+  const seconds = Math.round((at - Date.now()) / 1000)
+  return seconds > 0 ? `in ${seconds} s` : `${-seconds} s ago`
+}
+
+/**
+ * The run's clock as the driver keeps it beside the run (frontend/tour's `clockKey`), for a
+ * failure to say: its next tick, when one last fired, and the last event it took.
+ */
+const clockNow = (): string => {
+  const clock = JSON.parse(sessionStorage.getItem("novadeck.tour.clock") ?? "null") as {
+    readonly due?: unknown
+    readonly fired?: unknown
+    readonly event?: { readonly type?: unknown; readonly at?: unknown; readonly onScreen?: unknown }
+  } | null
+  if (!clock) return "none kept"
+  const { event } = clock
+  return `next tick ${when(clock.due)}, last fired ${when(clock.fired)}, last event ${
+    event
+      ? `${String(event.type)} ${when(event.at)} (on screen: ${String(event.onScreen)})`
+      : "none"
+  }`
 }
 
 /**

@@ -17,7 +17,7 @@ import { noTeam, sameSignals, tourSignals, type TourSignals } from "./signals"
 import type { TourStarted } from "./start"
 import { stepsOf, type Coach, type TourAct, type TourStep } from "./steps"
 import type { TourHost } from "./tour-host"
-import { closingKey, storageKey } from "./tour-storage"
+import { clockKey, closingKey, storageKey } from "./tour-storage"
 import { useSelected } from "./use-selected"
 
 // How long the tour waits on its agent at a step before nudging it, unless the backend says.
@@ -84,6 +84,27 @@ const writeTourRun = (run: TourRun | null, steps: readonly TourStep[] | null): v
     else sessionStorage.removeItem(storageKey)
   } catch {
     // Without storage, a run isn't followed again after a reload.
+  }
+}
+
+// The run's clock as the driver last saw it (`clockKey`): kept with the run, gone with it.
+type Clock = {
+  readonly due?: number | null
+  readonly fired?: number
+  readonly event?: {
+    readonly type: TourEvent["type"]
+    readonly at: number
+    readonly onScreen: boolean
+  }
+}
+let clock: Clock = {}
+const writeClock = (change: Clock | null): void => {
+  clock = change === null ? {} : { ...clock, ...change }
+  try {
+    if (change === null) sessionStorage.removeItem(clockKey)
+    else sessionStorage.setItem(clockKey, JSON.stringify(clock))
+  } catch {
+    // Only a failure's message reads it.
   }
 }
 
@@ -290,6 +311,15 @@ export const useTourDriver = ({ backend, workspace, commands }: TourHost): TourD
       const outcome = stepRun(before, stepsFor(before), event, patienceMs)
       current.current = outcome.run
       writeTourRun(outcome.run, outcome.run && stepsFor(outcome.run))
+      writeClock(
+        outcome.run && {
+          event: {
+            type: event.type,
+            at: Date.now(),
+            onScreen: "signals" in event && event.signals.onScreen,
+          },
+        },
+      )
       setRun(outcome.run)
       if (!outcome.run) dropRetry()
       // Ended by the person once the tour's model service ran out: the team can't go on (its
@@ -366,9 +396,13 @@ export const useTourDriver = ({ backend, workspace, commands }: TourHost): TourD
   // And so does the end of a wait.
   const tickAt = run ? nextTick(run, steps, signals, patienceMs) : null
   useEffect(() => {
+    if (current.current) writeClock({ due: tickAt })
     if (tickAt === null) return
     const timer = setTimeout(
-      () => dispatch({ type: "tick", signals, now: Date.now() }),
+      () => {
+        writeClock({ fired: Date.now() })
+        dispatch({ type: "tick", signals, now: Date.now() })
+      },
       Math.max(0, tickAt - Date.now()),
     )
     return () => clearTimeout(timer)
