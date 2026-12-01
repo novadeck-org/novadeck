@@ -458,11 +458,13 @@ for (const setup of setups) {
           const scope = readFileSync(`/proc/${shellOf(run, terminal)}/cgroup`, "utf8")
           expect(readFileSync(`/proc/${lock.pid}/cgroup`, "utf8")).toBe(scope)
         }
-        expect(await startOf(lock.pid)).toBe(lock.start)
+        // startOf spaces macOS's words singly, and `ps` pads a day before the 10th ("Dec  1").
+        const recorded = macOS ? lock.start?.trim().replace(/\s+/g, " ") : lock.start
+        expect(await startOf(lock.pid)).toBe(recorded)
         await run.deck.terminals.close({ terminalId: terminal.id })
         await new Promise((resolve) => setTimeout(resolve, 1_000))
         // The same process, still running, which the fixture then ends as a logout would.
-        expect(await startOf(lock.pid)).toBe(lock.start)
+        expect(await startOf(lock.pid)).toBe(recorded)
       })
   })
 }
