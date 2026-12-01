@@ -22,6 +22,16 @@ const rows = (change: SliceChange | undefined): string =>
 const styled = (change: SliceChange | undefined): string =>
   JSON.stringify(change?.slice?.rows ?? [])
 
+// The row its mark is on: the one row styled unlike every other, or -1.
+const markAt = (change: SliceChange | undefined): number => {
+  const looks = (change?.slice?.rows ?? []).map((row) =>
+    JSON.stringify(
+      row.map(({ fg, bg, bold, inverse, underline }) => [fg, bg, bold, inverse, underline]),
+    ),
+  )
+  return looks.findIndex((look) => looks.filter((other) => other === look).length === 1)
+}
+
 for (const setup of setups) {
   describe.skipIf(!supported)(`live slice of ${setup.name}`, () => {
     const it = e2e(setup)
@@ -38,12 +48,26 @@ for (const setup of setups) {
       const reading = (async () => {
         for await (const change of terminals.slice(t.id, controller.signal)) seen.push(change)
       })()
-      const until = async (what: string, met: (latest: SliceChange | undefined) => boolean) => {
-        for (let waited = 0; waited < 150; waited += 1) {
-          if (met(seen.at(-1))) return
+      const waits = async (met: (latest: SliceChange | undefined) => boolean, ms: number) => {
+        for (let waited = 0; waited < ms; waited += 100) {
+          if (met(seen.at(-1))) return true
           await sleep(100)
         }
+        return met(seen.at(-1))
+      }
+      const until = async (what: string, met: (latest: SliceChange | undefined) => boolean) => {
+        if (await waits(met, 15_000)) return
         throw new Error(`The slice never showed ${what}. Its screen:\n${await t.screen()}`)
+      }
+      // A look at the screen of its own, as a new reader that asks for the whole screen gets.
+      const look = async (): Promise<SliceChange | undefined> => {
+        const stop = new AbortController()
+        try {
+          for await (const change of terminals.slice(t.id, stop.signal, true)) return change
+          return undefined
+        } finally {
+          stop.abort()
+        }
       }
       // The screen at rest goes first: a menu is told against it.
       await sleep(500)
@@ -53,8 +77,28 @@ for (const setup of setups) {
       const marked = styled(seen.at(-1))
       expect(menu).toMatch(/\/[a-z-]+/)
       expect(seen.at(-1)?.slice?.columns).toBe(terminals.get(t.id).cols)
+      const moved = (latest: SliceChange | undefined) => styled(latest) !== marked
       keys("\x1b[B")
-      await until("the mark move", (latest) => styled(latest) !== marked)
+      // opencode 1.19.6 on macOS has twice drawn nothing for 15 s after a Down reached it with
+      // its / menu open, and passed when run again (`e2e-opencode-macos-slice-mark-stuck` in
+      // scripts/flakes/register.json, with what was ruled out). After 5 s without a move, a
+      // look of the test's own first rules out a draw the slice missed, which would be
+      // Novadeck's; then a second Down goes, and the log tells where the mark went: two rows
+      // down, opencode took the first Down and never drew it; one row, it lost it.
+      if (!(await waits(moved, 5000))) {
+        const told = seen.at(-1)
+        const shown = await look()
+        if (styled(shown) !== styled(told))
+          throw new Error(
+            `The screen holds a change the slice didn't tell in 5 s: it told\n${rows(told)}\nand a look shows\n${rows(shown)}`,
+          )
+        keys("\x1b[B")
+        await until("the mark move, a second Down sent", moved)
+        // On stderr, which the job's log keeps for a test that passes, as it doesn't the console's.
+        process.stderr.write(
+          `${setup.name}: no draw 5 s after a Down in its / menu; a second Down moved the mark from row ${markAt(told)} to row ${markAt(seen.at(-1))}\n`,
+        )
+      }
       // Backspacing the key closes its menu on every harness; pi's Ctrl-U leaves it open.
       keys("\x7f")
       await until("the menu close", (latest) => latest?.slice === null)
