@@ -413,7 +413,9 @@ export const useTourDriver = ({ backend, workspace, commands }: TourHost): TourD
     if (current.current) dispatch({ type: "signals", signals, now: Date.now() })
   }, [signals, dispatch])
 
-  // And so does the end of a wait.
+  // And so does the end of a wait. The tick is told it is the time it was set for at least: a
+  // timer can run a moment before the clock reads that time (Windows' Chromium does), and a
+  // wait not over yet then would leave the run as it was, its tick the same, so never set again.
   const tickAt = run ? nextTick(run, steps, signals, patienceMs) : null
   useEffect(() => {
     if (current.current)
@@ -421,8 +423,9 @@ export const useTourDriver = ({ backend, workspace, commands }: TourHost): TourD
     if (tickAt === null) return
     const timer = setTimeout(
       () => {
-        noteClock({ fired: Date.now(), late: Date.now() - tickAt, armed: 0 })
-        dispatch({ type: "tick", signals, now: Date.now() })
+        const now = Date.now()
+        noteClock({ fired: now, late: now - tickAt, armed: 0 })
+        dispatch({ type: "tick", signals, now: Math.max(now, tickAt) })
       },
       Math.max(0, tickAt - Date.now()),
     )

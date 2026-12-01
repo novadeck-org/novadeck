@@ -1,3 +1,4 @@
+import { onTestFinished } from "vitest"
 import { page, type Locator } from "vitest/browser"
 
 import { takeTourFromHelp } from "../support/help"
@@ -55,6 +56,21 @@ describe("The tour's driver", () => {
     await expect.poll(keptStep, leadNamed).toBe("run")
     expect(page.getByText(/^Act 2,/).query()).toBeNull()
     expect(document.querySelectorAll("[data-tour-click]")).toHaveLength(0)
+  })
+
+  it("moves a held step on at its hold's end, even where the page's timers fire a moment early", async () => {
+    // As Windows' Chromium can: a timer's callback runs a millisecond or more before the clock
+    // reads the time it was set for. Only the long waits a hold ends by are moved.
+    const set = window.setTimeout
+    window.setTimeout = ((handler: TimerHandler, ms?: number, ...rest: unknown[]) =>
+      set(handler, ms !== undefined && ms > 1_000 ? ms - 5 : ms, ...rest)) as typeof setTimeout
+    onTestFinished(() => {
+      window.setTimeout = set
+    })
+    await startTour()
+    await coachSays("That's your agent. It does the work. I talk.")
+    await expect.poll(terminalTabNames, leadNamed).toContain("Game lead")
+    await expect.poll(keptStep, leadNamed).toBe("run")
   })
 
   it("says each line in Nyx's voice as its box shows, from the take's own file", async () => {
