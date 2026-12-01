@@ -136,7 +136,7 @@ const TourConsentBody = ({
       )}
       <div className="mt-2 flex flex-wrap items-center justify-end gap-x-2 gap-y-3">
         <p className="tour-fact m-0 mr-auto text-caption">
-          Close its terminal to stop it any time.
+          Close the tour's terminal to stop it any time.
         </p>
         <button type="button" className="button" disabled={starting} onClick={onClose}>
           Not now

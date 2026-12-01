@@ -39,7 +39,7 @@ export const progressLine = (version: string, received: number, size: number): s
 export type FetchOptions = {
   /** Novadeck's data folder. */
   readonly data: string
-  /** Whether the person turned Nova on (Preferences > Experimental): off, it is refused. */
+  /** Whether Nova may be fetched: off, as a test sets it, it is refused. */
   readonly enabled: boolean
   readonly platform?: NodeJS.Platform
   readonly arch?: string

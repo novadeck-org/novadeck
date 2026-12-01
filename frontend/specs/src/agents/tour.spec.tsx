@@ -135,7 +135,7 @@ describe("The tour", () => {
       )
       await consentSays("Runs in a sandbox repo under ~/.novadeck. The game is yours to keep.")
       await consentSays("Downloads Pi, Novadeck's own agent, once: about 50–60 MB.")
-      await consentSays("Close its terminal to stop it any time.")
+      await consentSays("Close the tour's terminal to stop it any time.")
       await expect.element(start()).toHaveFocus()
     })
 

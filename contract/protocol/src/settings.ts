@@ -71,7 +71,8 @@ export const runnerSettings = z.strictObject({
   // Always true from revision 33, when Nova, Novadeck's own agent, left Experimental: the runner
   // fetches it once something asks for it (its launcher, the tour) and starts it for everyone. UIs
   // from 26 to 32 read it as their Nova switch, which held Nova and the tour back while off; a
-  // runner from 33 ignores a `set` of it. From revision 26: a runner before it drops the key.
+  // runner from 33 saves no `set` of it, and starts Nova's download for one to true, as those
+  // UIs' tour waits for it. From revision 26: a runner before it drops the key.
   nova: z.boolean().optional(),
   // Whether the footer shows the Help menu, whose Take the tour offers the tour again: an
   // Experimental feature, off until the person turns it on (on for whoever had Nova's switch on

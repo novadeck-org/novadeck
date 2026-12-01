@@ -360,7 +360,7 @@ describe("the Help menu row", () => {
     })
     expect(document.getElementById("tour-help-label")?.textContent).toBe("Help menu")
     expect(document.getElementById("tour-help-description")?.textContent).toContain(
-      "Take the tour there",
+      "where you can take the tour any time",
     )
     expect(helpSwitch()?.getAttribute("aria-checked")).toBe("false")
     helpSwitch()?.click()

@@ -11,7 +11,7 @@ reaches back.
 - **`pin.ts`**: the pinned pi (version, builds and checksums by system, licence) and where it
   lives under Novadeck's data folder: `nova/<version>-<sha>` for a build, `nova/agent`
   for its settings, sign-ins and sessions, and whether a session is Nova's, by its transcript's
-  folder. The runner's `harnesses/nova.ts` downloads it behind its Experimental switch.
+  folder. The runner's `harnesses/nova.ts` downloads it once something asks for it (`nova`, the tour).
 - **`launcher.ts`**: the launchers (POSIX and cmd) the runner writes to `shell/nova/nova[.cmd]`,
   which ask the runner for the program (`novadeck-relay fetch nova`) and start it with Novadeck's
   extension; the word `novadeck-nova` commands start it by, which is on no PATH, so no program of

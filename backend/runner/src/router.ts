@@ -629,10 +629,12 @@ export const createRouter = (options: {
       set: api.settings.set.handler(({ input }) => {
         if (options.closing()) throw new DomainError("CLOSING")
         // Nova has no switch since revision 33: a UI before it may still set one, which is
-        // dropped, as `nova` reads as always on.
-        const { nova: _nova, ...change } = input
+        // dropped, as `nova` reads as always on. Its switch turned on still starts Nova's download,
+        // as that UI's tour waits for it and never asks with `tour.fetch`.
+        const { nova, ...change } = input
         store.settings.saveRunner(change)
         options.settingsSaved?.()
+        if (nova === true) options.nova?.download()
         if (input.shippingGate !== undefined) options.shippingSwitched?.()
         if (input.murmur !== undefined) murmur.switched()
         if (input.transcripts !== undefined) terminals.keepTranscripts(input.transcripts)

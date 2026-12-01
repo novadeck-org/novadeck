@@ -601,7 +601,7 @@ describe("workspace metadata API", () => {
     await settings.next()
     // A UI before revision 33 switching Nova off changes nothing.
     await client.settings.set({ nova: false })
-    expect(await client.settings.get()).toMatchObject({ nova: true })
+    expect(await client.settings.get()).toMatchObject({ nova: true, novaFetch: { state: "off" } })
 
     await client.tour.fetch()
     // The changes in turn, until the fetch stands as `state`.
@@ -616,6 +616,30 @@ describe("workspace metadata API", () => {
     const failed = await fetchOf("failed")
     expect(failed.fetch).toMatchObject({ state: "failed", error: expect.any(String) })
     await settings.return?.(undefined)
+  })
+
+  it("downloads Nova as a UI before revision 33 switches it on, whose tour waits for it", async ({
+    resources,
+  }) => {
+    const empty = await mkdtemp(join(tmpdir(), "novadeck-no-release-"))
+    resources.defer(() =>
+      rm(empty, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }),
+    )
+    const before = process.env.NOVADECK_NOVA_SOURCE
+    process.env.NOVADECK_NOVA_SOURCE = empty
+    resources.defer(() => {
+      if (before === undefined) delete process.env.NOVADECK_NOVA_SOURCE
+      else process.env.NOVADECK_NOVA_SOURCE = before
+    })
+    const app = await fixture(resources, { shell: join(empty, "shell") })
+    const { client } = await app.connect()
+    await client.settings.set({ nova: true })
+    await expect
+      .poll(
+        async () =>
+          ((await client.settings.get()) as { novaFetch?: { state: string } }).novaFetch?.state,
+      )
+      .toBe("failed")
   })
 
   it("reports the Help menu's Experimental switch, off until turned on", async ({ resources }) => {

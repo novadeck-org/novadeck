@@ -807,7 +807,7 @@ export const Preferences = ({
       onPage: true,
       label: "Help menu",
       description:
-        "Adds a Help menu to the footer. Take the tour there to watch a team of Nova agents build a small game again.",
+        "Adds a Help menu to the footer, where you can take the tour any time: a team of Nova agents builds a small game.",
       checked: tourHelp?.enabled ?? false,
       onToggle: (enabled: boolean) => tourHelp?.onChange(enabled),
       disabled: !tourHelp,
