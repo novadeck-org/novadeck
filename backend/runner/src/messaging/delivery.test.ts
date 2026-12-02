@@ -234,6 +234,23 @@ describe("a terminal's delivery state", () => {
     expect(run(queued, prompted(late, at + 100), stop).state).toBe("drafting")
     // Nor one the harness started.
     expect(run(queued, { ...harness, at: late, startedAt: late }, stop).state).toBe("drafting")
+    // Nor where the person also queued one with the queue key (Codex's Tab), before or after
+    // the steered one: it waits for the turn's end, which leaves a draft.
+    for (const keys of [
+      [typing, key("enter", at + 200), typing, key("queue", at + 300)],
+      [typing, key("queue", at + 200), typing, key("enter", at + 300)],
+    ]) {
+      const held = run(working, ...keys, prompted(late), stop)
+      expect(held.state).toBe("drafting")
+    }
+    // A queue key in an earlier turn holds nothing in this one.
+    const before = run(working, typing, key("queue", at + 50), stop, prompted(at + 100), stop)
+    expect(run(before, person, typing, key("enter", at + 200), prompted(late), stop).state).toBe(
+      "settled",
+    )
+    // Nor past keys typed while a request waited, which may be in the box.
+    const asked = run(queued, key("content", at + 300, true), prompted(late), stop)
+    expect(asked.state).toBe("drafting")
   })
 
   it("is Unknown at the person's Escape during a root turn, its box a draft, which a Stop ends", () => {
