@@ -88,6 +88,12 @@ type Box = {
   /** When the person's Enter that set `queuing` came; null when its time is unknown. */
   readonly queuingSince: number | null
   /**
+   * When the person last pressed their harness's queue key (`queueKey`, Codex's Tab), which
+   * holds a prompt for the turn's end rather than steering it into the running turn; null
+   * if never. One since `queuingSince` keeps a prompt queued past a steered one (`steered`).
+   */
+  readonly queueKeyedAt: number | null
+  /**
    * When the person's last bare Enter came, outside a request, until a root prompt uses it
    * up; null once a key whose time is unknown came after it.
    */
@@ -201,9 +207,10 @@ export const firing = (
 
 /**
  * Whether a root prompt is the person's own submission, as `transition` judges it: their bare
- * Enter shortly before its hook fired, or the prompt they queued during the turn that just
- * ended; never mid-ring, nor a turn the harness, a call or the doorbell started. It is judged
- * so whether it starts a turn or comes into one Novadeck continued.
+ * Enter shortly before its hook fired, the prompt they queued during the turn that just
+ * ended, or the one they queued into the turn still running (`steered`); never mid-ring, nor
+ * a turn the harness, a call or the doorbell started. It is judged so whether it starts a
+ * turn or comes into one Novadeck continued.
  */
 export const personSubmits = (
   delivery: Delivery,
@@ -212,8 +219,34 @@ export const personSubmits = (
 ): boolean => {
   if (event.by !== "prompt" || delivery.state === "ringing") return false
   const fired = firing({ at: event.startedAt, firedAt: event.firedAt }, slackMs)
-  return pendingEnter(delivery, fired.at, fired.windowMs) !== undefined || delivery.box.queued
+  return (
+    pendingEnter(delivery, fired.at, fired.windowMs) !== undefined ||
+    delivery.box.queued ||
+    steered(delivery, fired.at)
+  )
 }
+
+/**
+ * Whether a prompt whose hook fired at `firedAt`, while a root turn runs, is the one the
+ * person queued into it: their Enter during the turn, before the hook, with nothing typed
+ * since. A harness that steers a prompt into the running turn fires its hook only as it
+ * submits it, once the tool running then ends, however long after the Enter that is: Codex's
+ * "Messages to be submitted after next tool call" (0.172.0 and 0.173.0; on 0.173.0 the e2e's
+ * nested `codex exec` exits about 2 s after its turn, past `submitWindowMs`, seen in CI
+ * 2026-12-02). No other prompt comes into a running turn: the doorbell rings only a settled
+ * terminal, and the harness's own turns aren't `prompt`s. Not where the person also pressed
+ * the queue key while it queued, as that prompt waits for the turn's end, unsubmitted, nor
+ * past keys they typed while a request waited, which may be in the box.
+ */
+const steered = ({ state, box }: Delivery, firedAt: number): boolean =>
+  state === "working" &&
+  box.queuing &&
+  box.enteredAt !== null &&
+  box.enteredAt <= firedAt &&
+  box.typedAt === null &&
+  !box.typedSinceEnter &&
+  !box.draftWhileAsked &&
+  (box.queueKeyedAt === null || (box.queuingSince !== null && box.queueKeyedAt < box.queuingSince))
 
 /**
  * What changes a terminal's delivery:
@@ -309,6 +342,7 @@ const emptyBox: Box = {
   empty: true,
   queuing: false,
   queuingSince: null,
+  queueKeyedAt: null,
   enteredAt: null,
   typedAt: null,
   escapedAt: null,
@@ -569,7 +603,7 @@ export const transition = (delivery: Delivery, event: DeliveryEvent, slackMs = 0
   if (delivery.state === "unbound") {
     if (event.type !== "key" || event.asked) return delivery
     const submits = event.key === "enter" || event.key === "queue"
-    const after = keyed(delivery, submits, event.at)
+    const after = keyed(delivery, submits, event.at, event.key === "queue")
     return submits
       ? { ...after, box: { ...after.box, draftWhileAsked: false, strayed: false } }
       : after
@@ -778,7 +812,12 @@ export const transition = (delivery: Delivery, event: DeliveryEvent, slackMs = 0
         !box.draftWhileAsked
       )
         return delivery
-      return keyed(delivery, event.key === "enter" || event.key === "queue", event.at)
+      return keyed(
+        delivery,
+        event.key === "enter" || event.key === "queue",
+        event.at,
+        event.key === "queue",
+      )
     }
     case "pressed":
       // An answer's own key goes where the dialog it read takes it: no draft, and no doubt
@@ -855,8 +894,16 @@ const drafted = (delivery: Delivery, box: Box): Delivery => {
   return { ...delivery, box }
 }
 
-/** The delivery after the person's key outside a request: a bare Enter `submits`. */
-const keyed = (delivery: Delivery, submits: boolean, at: number | null): Delivery => {
+/**
+ * The delivery after the person's key outside a request: a bare Enter `submits`, as does the
+ * harness's queue key, which also `queues`.
+ */
+const keyed = (
+  delivery: Delivery,
+  submits: boolean,
+  at: number | null,
+  queues = false,
+): Delivery => {
   const { box } = delivery
   const after: Box = {
     ...(submits && at !== null
@@ -870,6 +917,7 @@ const keyed = (delivery: Delivery, submits: boolean, at: number | null): Deliver
     // Only while a root turn runs, or may, does the harness queue what the person submits.
     queuing: box.queuing || (mayRun(delivery) && submits),
     queuingSince: box.queuing ? box.queuingSince : mayRun(delivery) && submits ? at : null,
+    queueKeyedAt: queues ? at : box.queueKeyedAt,
   }
   return drafted(delivery, after)
 }
