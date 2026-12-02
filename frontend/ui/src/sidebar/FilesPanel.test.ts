@@ -1916,6 +1916,14 @@ describe("The Files panel", () => {
     }
     const button = (card: Element, label: string): HTMLButtonElement =>
       card.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
+    // A card hears a press outside it only a frame and a timer after it opens: Ark's layer starts
+    // listening then, and a press before is lost. A person's press comes long after; a test's,
+    // which waits only for promises in between, may not, where frames come late.
+    const hearsOutside = async (): Promise<void> => {
+      await nextFrame()
+      await nextFrame()
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve)))
+    }
     const closeCard = async (panel: Awaited<ReturnType<typeof mountWith>>): Promise<void> => {
       // Pressed where focus is, as a browser does: the card takes focus as it opens.
       const at = document.activeElement ?? document.querySelector(".files-card")!
@@ -2706,6 +2714,7 @@ describe("The Files panel", () => {
       act(() => head().click())
       await panel.settle()
       expect(head().getAttribute("aria-expanded")).toBe("true")
+      await hearsOutside()
       act(() =>
         button(
           document.querySelector(".files-card")!,
