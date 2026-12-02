@@ -201,9 +201,10 @@ export const firing = (
 
 /**
  * Whether a root prompt is the person's own submission, as `transition` judges it: their bare
- * Enter shortly before its hook fired, or the prompt they queued during the turn that just
- * ended; never mid-ring, nor a turn the harness, a call or the doorbell started. It is judged
- * so whether it starts a turn or comes into one Novadeck continued.
+ * Enter shortly before its hook fired, the prompt they queued during the turn that just
+ * ended, or the one they queued into the turn still running (`steered`); never mid-ring, nor
+ * a turn the harness, a call or the doorbell started. It is judged so whether it starts a
+ * turn or comes into one Novadeck continued.
  */
 export const personSubmits = (
   delivery: Delivery,
@@ -212,8 +213,30 @@ export const personSubmits = (
 ): boolean => {
   if (event.by !== "prompt" || delivery.state === "ringing") return false
   const fired = firing({ at: event.startedAt, firedAt: event.firedAt }, slackMs)
-  return pendingEnter(delivery, fired.at, fired.windowMs) !== undefined || delivery.box.queued
+  return (
+    pendingEnter(delivery, fired.at, fired.windowMs) !== undefined ||
+    delivery.box.queued ||
+    steered(delivery, fired.at)
+  )
 }
+
+/**
+ * Whether a prompt whose hook fired at `firedAt`, while a root turn runs, is the one the
+ * person queued into it: their Enter during the turn, before the hook, with nothing typed
+ * since. A harness that steers a prompt into the running turn fires its hook only as it
+ * submits it, once the tool running then ends, however long after the Enter that is: Codex's
+ * "Messages to be submitted after next tool call" (0.172.0 and 0.173.0; on 0.173.0 the e2e's
+ * nested `codex exec` exits about 2 s after its turn, past `submitWindowMs`, seen in CI
+ * 2026-12-02). No other prompt comes into a running turn: the doorbell rings only a settled
+ * terminal, and the harness's own turns aren't `prompt`s.
+ */
+const steered = ({ state, box }: Delivery, firedAt: number): boolean =>
+  state === "working" &&
+  box.queuing &&
+  box.enteredAt !== null &&
+  box.enteredAt <= firedAt &&
+  box.typedAt === null &&
+  !box.typedSinceEnter
 
 /**
  * What changes a terminal's delivery:

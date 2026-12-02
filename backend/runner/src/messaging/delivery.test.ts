@@ -212,6 +212,30 @@ describe("a terminal's delivery state", () => {
     expect(transition(queued, stop).state).toBe("drafting")
   })
 
+  it("takes a prompt steered into the running turn as the person's, however long after their Enter", () => {
+    // Codex submits a prompt queued while a tool runs once that tool ends, its hook then:
+    // here 30 s after the Enter, far past the submit window.
+    const late = at + submitWindowMs + 30_000
+    const queued = run(working, typing, key("enter", at + 200))
+    const steered = transition(queued, prompted(late))
+    expect(steered).toMatchObject({
+      state: "working",
+      byPerson: true,
+      box: { empty: true, queuing: false },
+    })
+    expect(transition(steered, stop).state).toBe("settled")
+    // Two prompts queued, submitted together, the same.
+    const two = run(working, typing, key("enter", at + 200), typing, key("enter", at + 300))
+    expect(run(two, prompted(late), stop).state).toBe("settled")
+    // Not with a draft typed after the Enter, which stays in the box.
+    const drafted = run(working, typing, key("enter", at + 200), key("content", at + 300))
+    expect(run(drafted, prompted(late), stop).state).toBe("drafting")
+    // Nor a prompt whose hook fired before the Enter: the turn's own, the queued one still to come.
+    expect(run(queued, prompted(late, at + 100), stop).state).toBe("drafting")
+    // Nor one the harness started.
+    expect(run(queued, { ...harness, at: late, startedAt: late }, stop).state).toBe("drafting")
+  })
+
   it("is Unknown at the person's Escape during a root turn, its box a draft, which a Stop ends", () => {
     // Escape before Claude Code's first reply cancels the turn, puts the prompt back in its
     // box, and no hook says so.
@@ -709,7 +733,6 @@ describe("the person's submission", () => {
       run(drafting, enter, key("neutral", at + 100)),
       run(drafting, enter, key("escape", at + 100)),
       run(drafting, enter, key("content", at + 100, true)),
-      run(working, typing, enter),
       run(working, typing, enter, stop, key("content", at + 100)),
     ]) {
       const completed = run(before, late, stop)
@@ -719,7 +742,13 @@ describe("the person's submission", () => {
         "ready",
       )
     }
-    // The next hook of an actual queued prompt confirms its submission even when late.
+    // The next hook of an actual queued prompt confirms its submission even when late,
+    // whether the harness submits it after the turn or steers it into the turn.
+    expect(run(working, typing, enter, late, stop)).toMatchObject({
+      state: "settled",
+      byPerson: true,
+      box: { doubted: false },
+    })
     expect(run(working, typing, enter, stop, late, stop)).toMatchObject({
       state: "settled",
       byPerson: true,
