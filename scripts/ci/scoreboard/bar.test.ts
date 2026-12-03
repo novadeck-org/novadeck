@@ -183,7 +183,7 @@ describe("the merge queue's bar", () => {
         mergeQueueBar([...quality.runs, ...e2e.runs, ...nights], [...quality.jobs, ...e2e.jobs]),
       )
       expect(line).toContain(
-        "Merge-queue bar (14 days): PR runs flaky 19.0% (Quality 10.0% of 20, E2E 10.0% of 10) — target ≤5%; Nightly Quality 12/14 and pinned E2E 11/14 green first time — target ≥13/14. Not met.",
+        "Merge-queue bar (PR runs of 14 days, the latest 14 nights): PR runs flaky 19.0% (Quality 10.0% of 20, E2E 10.0% of 10) — target ≤5%; Nightly Quality 12/14 and pinned E2E 11/14 green first time — target ≥13/14. Not met.",
       )
       expect(line).toContain(
         "of the same runs, 19.0% had a job fail on its first attempt (Quality 10.0%, E2E 10.0%).",

@@ -81,6 +81,11 @@ const watched: { name: string; event: string }[] = [
   { name: "Nightly Quality", event: "schedule" },
 ]
 
+// The nights alone, read further back for the bar: started by hand since 12-04, 14 of them can
+// take longer than 14 days.
+export const nightsWatched = watched.filter(({ event }) => event !== "pull_request")
+const nightsDays = 60
+
 const day = 24 * 60 * 60 * 1000
 const timestamp = (time: number): string => new Date(time).toISOString().replace(/\.\d+Z$/, "Z")
 
@@ -90,6 +95,7 @@ export const runsOf = (
   since: number,
   until: number,
   call: (...args: string[]) => string = gh,
+  which: readonly { name: string; event: string }[] = watched,
 ): Run[] => {
   const known = itemsOf<{ id: number; name: string }>(
     call("api", "--paginate", "--slurp", `repos/${repo}/actions/workflows?per_page=100`),
@@ -98,7 +104,7 @@ export const runsOf = (
   const weeks: [number, number][] = []
   for (let from = since; from < until; from += 7 * day)
     weeks.push([from, Math.min(from + 7 * day, until)])
-  return watched.flatMap(({ name, event }) => {
+  return which.flatMap(({ name, event }) => {
     const workflow = known.find((candidate) => candidate.name === name)
     if (!workflow) {
       console.log(`No workflow named ${name}: left out.`)
@@ -233,16 +239,24 @@ export const main = async (): Promise<void> => {
   if (!Number.isFinite(days) || days <= 0)
     throw new Error("SCOREBOARD_DAYS must be a number above 0")
   const now = Date.now()
-  // The bar is of 14 days whatever the tables' window is, so the window is fetched once, wide.
+  // The bar's PR runs are of 14 days whatever the tables' window is, so the window is fetched
+  // once, wide; its nights are the latest 14, read back as far as `nightsDays` before that.
   const fetchedDays = Math.max(days, 14)
-  const runs = runsOf(repo, now - fetchedDays * day, now).map((run) => withFirstAttempt(repo, run))
+  const since = now - fetchedDays * day
+  const runs = [
+    ...runsOf(repo, since, now),
+    ...runsOf(repo, Math.min(since, now - nightsDays * day), since, gh, nightsWatched),
+  ].map((run) => withFirstAttempt(repo, run))
   const table = runs.filter(
     (run) =>
       (isPullRequest(run) || isNightlyQuality(run)) &&
       Date.parse(run.created_at) >= now - days * day,
   )
   const needed = runs.filter(
-    (run) => (isPullRequest(run) || isNightlyQuality(run)) && run.actor?.login !== dependabot,
+    (run) =>
+      (isPullRequest(run) || isNightlyQuality(run)) &&
+      run.actor?.login !== dependabot &&
+      Date.parse(run.created_at) >= since,
   )
   const jobs = await jobsWithinBudget(repo, needed)
   const markdown = [

@@ -1,5 +1,6 @@
 // The merge queue's bar (architecture/ci-plan/merge-queue.md, section 4): whether the CI is
-// steady enough to put merges through it. Measured over the last 14 days of runs.
+// steady enough to put merges through it. Measured over the last 14 days of PR runs and the
+// last 14 nights, which are started by hand and may span longer.
 
 import { counted, dependabot, group, recovered, type Job, type Run } from "./scoreboard.ts"
 
@@ -88,7 +89,10 @@ const runsOf = (runs: readonly Run[], jobs: Map<string, Job[]>): Runs => {
   }
 }
 
-/** The bar over `runs` and the `jobs` of their attempts; the caller passes the 14 days. */
+/**
+ * The bar over `runs` and the `jobs` of their attempts; the caller passes the PR runs of 14
+ * days, and the nights from as far back as the latest 14 of them go.
+ */
 export const mergeQueueBar = (runs: readonly Run[], jobs: readonly Job[]): Bar => {
   const prs = runs.filter((run) => isPullRequest(run) && run.actor?.login !== dependabot)
   const byRun = group(jobs, (job) => String(job.run_id))
@@ -141,7 +145,7 @@ export const met = (bar: Bar): boolean => {
  */
 export const renderBar = (bar: Bar): string =>
   [
-    `Merge-queue bar (14 days): PR runs flaky ${percent(either(bar, "flaky"))} (Quality ${percent(rate(bar.quality.flaky, bar.quality.finished))} of ${bar.quality.finished}, E2E ${percent(rate(bar.e2e.flaky, bar.e2e.finished))} of ${bar.e2e.finished}) — target ≤${target.failureRate * 100}%; Nightly Quality ${bar.nightlyQuality.green}/${bar.nightlyQuality.total} and pinned E2E ${bar.pinnedE2e.green}/${bar.pinnedE2e.total} green first time — target ≥${target.green}/${target.nights}. ${met(bar) ? "Met." : "Not met."}`,
+    `Merge-queue bar (PR runs of 14 days, the latest 14 nights): PR runs flaky ${percent(either(bar, "flaky"))} (Quality ${percent(rate(bar.quality.flaky, bar.quality.finished))} of ${bar.quality.finished}, E2E ${percent(rate(bar.e2e.flaky, bar.e2e.finished))} of ${bar.e2e.finished}) — target ≤${target.failureRate * 100}%; Nightly Quality ${bar.nightlyQuality.green}/${bar.nightlyQuality.total} and pinned E2E ${bar.pinnedE2e.green}/${bar.pinnedE2e.total} green first time — target ≥${target.green}/${target.nights}. ${met(bar) ? "Met." : "Not met."}`,
     "",
     `A PR run is flaky when one of its jobs failed and then passed on a later attempt of the same run; the rate is the chance that a commit's Quality run or its E2E run is, which is what would eject a merge group. Runs whose first attempt finished count, cancelled ones don't. A failure nobody reran, as one a newer push replaced, can't show as flaky: of the same runs, ${percent(either(bar, "failed"))} had a job fail on its first attempt (Quality ${percent(rate(bar.quality.failed, bar.quality.finished))}, E2E ${percent(rate(bar.e2e.failed, bar.e2e.finished))}).`,
     "",
