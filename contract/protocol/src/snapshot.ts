@@ -10,6 +10,11 @@ export type JsonSchema = { readonly [keyword: string]: unknown }
 export type ProcedureSnapshot = {
   /** The revision that added it, when a UI must check a runner has it (`since` in its meta). */
   readonly since?: number
+  /**
+   * Who calls it when it isn't a UI (`scope` in its meta): `link`, a runner linked to this one,
+   * which alone may call it. A runner then reads both its input and its answer.
+   */
+  readonly scope?: string
   readonly input: JsonSchema
   /** What a call answers, or, for a stream, the items it yields. */
   readonly output?: JsonSchema
@@ -80,7 +85,7 @@ type Procedure = {
     readonly inputSchema?: unknown
     readonly outputSchema?: unknown
     readonly errorMap: { readonly [code: string]: { readonly data?: unknown } | undefined }
-    readonly meta: { readonly since?: unknown }
+    readonly meta: { readonly since?: unknown; readonly scope?: unknown }
   }
 }
 
@@ -89,13 +94,16 @@ const isProcedure = (node: unknown): node is Procedure =>
 
 const describe = (procedure: Procedure): ProcedureSnapshot => {
   const { inputSchema, outputSchema, meta } = procedure["~orpc"]
-  const since = typeof meta.since === "number" ? { since: meta.since } : {}
+  const marked = {
+    ...(typeof meta.since === "number" && { since: meta.since }),
+    ...(typeof meta.scope === "string" && { scope: meta.scope }),
+  }
   // No input schema takes anything, as oRPC passes it through unread.
   const input = inputSchema === undefined ? {} : toJson(inputSchema, "input")
   const stream = getEventIteratorSchemaDetails(outputSchema as never)
-  if (stream) return { ...since, input, yields: toJson(stream.yields, "output") }
+  if (stream) return { ...marked, input, yields: toJson(stream.yields, "output") }
   return {
-    ...since,
+    ...marked,
     input,
     output: outputSchema === undefined ? {} : toJson(outputSchema, "output"),
   }

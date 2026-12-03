@@ -101,7 +101,7 @@ export const report = (
     ...(runner.length > 0
       ? [`Leaves runners of revision ${was} behind (oldestRunner):`, ...listed(runner)]
       : []),
-    ...(gated.length > 0 ? [`New, for UIs to ask for (since): ${gated.join(", ")}`] : []),
+    ...(gated.length > 0 ? [`New, for callers to ask for (since): ${gated.join(", ")}`] : []),
     ...older.flatMap(({ ref, revision, findings: left }) => [
       `Leaves peers of ${ref} (revision ${revision}) behind:`,
       ...listed(left),
