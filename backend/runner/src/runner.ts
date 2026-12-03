@@ -28,6 +28,7 @@ import { createHarnesses, type HarnessesOptions } from "./harnesses/service.js"
 import { runnerIdentity } from "./identity.js"
 import { logs } from "./log.js"
 import { Murmur } from "./murmur/service.js"
+import { permits } from "./permits.js"
 import { findProgram } from "./programs.js"
 import { apiError, createRouter } from "./router.js"
 import { codexConfig, installShellFiles } from "./shell/install.js"
@@ -948,6 +949,8 @@ const startRunner = (options: RunnerOptions): Runner => {
       seen,
       devices,
     }),
+    // What each principal may call: the owner everything, a device all but adding one.
+    permits,
     error: apiError,
     failed: logFailure,
     // Each line names the device a session proved itself as, by its id: null for the owner.

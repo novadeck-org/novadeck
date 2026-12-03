@@ -137,6 +137,11 @@ const it = base.extend<{ fixture: Fixture }>({
         // Agents' homes inside the fixture; an empty one would mean the working directory.
         CLAUDE_CONFIG_DIR: join(home, ".claude"),
         CODEX_HOME: join(home, ".codex"),
+        // The host's XDG folders would move opencode's home out of the fixture's: none here.
+        XDG_CONFIG_HOME: undefined,
+        XDG_DATA_HOME: undefined,
+        XDG_STATE_HOME: undefined,
+        XDG_CACHE_HOME: undefined,
         FAKE_LOG: log,
         ...env,
       })

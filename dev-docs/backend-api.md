@@ -639,7 +639,9 @@ user's); what tells them apart is who may add and revoke devices.
   the owner. An older client ignores it.
 - **`devices.mint({ name })`** answers `{ device, credential }`, the credential once: the
   runner can't show it again. The owner's only (`FORBIDDEN` to a device, which, unlike
-  `UNAUTHORIZED`, leaves its connection up); 64 devices at once, then `CONFLICT`.
+  `UNAUTHORIZED`, leaves its connection up); 64 devices at once, then `CONFLICT`. The wire's
+  gate refuses it, before the input is read, by the runner's `permits`
+  (`backend/runner/src/permits.ts`): what each principal, the owner or a device, may call.
   **`devices.list()`**, to any connection, gives the devices not revoked, oldest first, each with `createdAt`,
   `lastSeenAt` (its last handshake or session end) and whether it is `connected` now.
   **`devices.revoke({ id })`**: the owner may revoke any device, a device only itself.

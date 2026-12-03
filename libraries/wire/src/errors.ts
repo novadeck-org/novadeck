@@ -20,7 +20,7 @@ export const refusal = z.object({ reason: z.string().min(1).max(64) })
 /**
  * The codes the wire defines for both ends, with their HTTP statuses, as an oRPC error map:
  * an app spreads it into its own contract's errors, beside its codes. The wire's server side
- * refuses with the first three; the app throws the others, and `follow` acts on them.
+ * refuses with the first four; the app throws the others, and `follow` acts on them.
  */
 export const wireErrors = {
   /**
@@ -30,6 +30,8 @@ export const wireErrors = {
   UNAUTHORIZED: { status: 401, data: refusal.optional() },
   /** Client and server are outside each other's window of revisions (`incompatibility`). */
   INCOMPATIBLE_PROTOCOL: { status: 409, data: serverWindow.optional() },
+  /** Whom the session proved itself as may not make this call; the connection goes on. */
+  FORBIDDEN: { status: 403 },
   /** Too many connections, or too many calls at once on one. */
   RESOURCE_LIMIT: { status: 429 },
   /** The server is shutting down: the call may succeed once it's back. */
