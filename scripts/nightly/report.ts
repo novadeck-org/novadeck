@@ -70,13 +70,19 @@ export type Action =
   | { readonly kind: "edit"; readonly issue: number; readonly body: string }
   | { readonly kind: "none" }
 
+// E2E's title for its own night, on each harness's latest release (e2e.yml's `run-name`).
+const latestTitle = "E2E on the latest harnesses"
+
 /**
  * The name a night is reported under: its workflow's, except E2E's run on the pinned
- * harnesses, which Nightly Quality starts by dispatch, while E2E's own night (`schedule`)
- * runs the latest ones. A regression and a harness's drift get an issue each.
+ * harnesses, which Nightly Quality starts by dispatch, while E2E's own night runs the latest
+ * ones: started by hand with that title since 12-04, by its cron (`schedule`) before. A
+ * regression and a harness's drift get an issue each.
  */
-export const nameOf = (workflow: string, event: string): string =>
-  workflow === "E2E" && event === "workflow_dispatch" ? "E2E (pinned)" : workflow
+export const nameOf = (workflow: string, event: string, title = ""): string =>
+  workflow === "E2E" && event === "workflow_dispatch" && title !== latestTitle
+    ? "E2E (pinned)"
+    : workflow
 
 /** The tracking issue's title, by which it is found again. A workflow named for its night already says so once. */
 export const titleOf = (workflow: string): string =>
