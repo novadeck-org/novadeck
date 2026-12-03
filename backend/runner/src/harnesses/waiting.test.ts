@@ -8,11 +8,12 @@ import type { Binding } from "./bindings.js"
 import { harnesses } from "./registry.js"
 
 type Event = { event: string; payload: Report["payload"] }
-const scenarios = (
-  loadProbe(adapterFolder("claude"), "waiting.probe.json") as {
-    scenarios: { [name: string]: { events: Event[] } }
-  }
-).scenarios
+type Scenarios = { [name: string]: { events: Event[] } }
+const probed = (file: string): Scenarios =>
+  (loadProbe(adapterFolder("claude"), file) as { scenarios: Scenarios }).scenarios
+// Captured on 2.1.310, which listed a running Monitor as a shell, and on 2.1.336, which
+// lists it as a Monitor.
+const scenarios: Scenarios = { ...probed("waiting.probe.json"), ...probed("monitor.probe.json") }
 
 const at = (index: number): number => 1_000_000 + index * 1000
 
@@ -74,6 +75,42 @@ describe("what a Claude Code agent waits on, as captured", () => {
       }),
     ])
     expect(monitor![0]!.until).toBe(monitor![0]!.since + 120_000)
+    expect(second!.waiting).toBeNull()
+  })
+
+  it("is a Monitor listed by a type of its own, until its condition is met", () => {
+    const [first, second] = stops("monitor-ends")
+    expect(first!.state).toBe("idle")
+    expect(first!.waiting).toEqual({
+      jobs: [
+        {
+          id: "bnce1kglj",
+          description: "Wait for ./ci-status to contain success",
+          command: expect.stringContaining("until grep -qx 'success' ci-status"),
+          // Told by the result of the call that started it, the fifth hook.
+          since: at(4),
+          until: at(4) + 120_000,
+        },
+      ],
+      wake: null,
+    })
+    // Its notification starts a turn and the job is over.
+    expect(second!.waiting).toBeNull()
+  })
+
+  it("is a Monitor listed by a type of its own on an endless command, until it expires", () => {
+    const [first, second] = stops("monitor-expires")
+    expect(first!.state).toBe("idle")
+    // `tail -f` never ends, but the Monitor's timeout does.
+    expect(first!.waiting?.jobs).toEqual([
+      expect.objectContaining({
+        id: "bw1vt747w",
+        description: "Watch an idle log",
+        since: at(2),
+        until: at(2) + 30_000,
+      }),
+    ])
+    // The expiry's notification, which names no status, ends it all the same.
     expect(second!.waiting).toBeNull()
   })
 

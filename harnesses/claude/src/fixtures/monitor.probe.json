@@ -1,0 +1,210 @@
+{
+  "harness": "claude",
+  "version": "2.1.336",
+  "source": "claude -p with UserPromptSubmit, PreToolUse, PostToolUse and Stop logged through --settings (2026-12-03); paths and session ids sanitized, ToolSearch calls dropped",
+  "how": "Two runs, each ended its turn with a Monitor running: one waits for ./ci-status to say success, which a background Bash writes after 30 s (\"monitor-ends\"); one watches tail -f /dev/null with a 30 s timeout, so it expires (\"monitor-expires\"). Stop's background_tasks lists a running Monitor as {id, type: \"monitor\", status, description, command} (2.1.310 called it \"shell\", fixtures/waiting.probe.json); the Monitor's result carries its taskId, timeoutMs and persistent. Either end starts the next turn with a <task-notification> naming its task-id; the expiry's has no <status>.",
+  "scenarios": {
+    "monitor-ends": {
+      "events": [
+        {
+          "event": "UserPromptSubmit",
+          "payload": {
+            "session_id": "session-1",
+            "cwd": "/work",
+            "prompt": "You opened PR #436 and now want to wait for its CI. There is no real CI here: treat the file ./ci-status containing 'success' as the checks passing. Run this now with Bash: (sleep 30; echo success > ci-status) & disown. Then use the Monitor tool (load it with ToolSearch if needed) with timeout_ms 120000 to wait until ./ci-status says success, and end your turn right after starting it. When the Monitor tells you CI passed, say so in one line."
+          }
+        },
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "session-1",
+            "cwd": "/work",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "(sleep 30; echo success > ci-status) & disown",
+              "description": "Start background job that writes ci-status after 30s"
+            },
+            "tool_use_id": "toolu_01FDcHJ6pAx4MKLAjW9RmsbP"
+          }
+        },
+        {
+          "event": "PostToolUse",
+          "payload": {
+            "session_id": "session-1",
+            "cwd": "/work",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "(sleep 30; echo success > ci-status) & disown",
+              "description": "Start background job that writes ci-status after 30s"
+            },
+            "tool_response": {
+              "stdout": "",
+              "stderr": "",
+              "interrupted": false,
+              "isImage": false,
+              "noOutputExpected": false
+            },
+            "tool_use_id": "toolu_01FDcHJ6pAx4MKLAjW9RmsbP",
+            "duration_ms": 43
+          }
+        },
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "session-1",
+            "cwd": "/work",
+            "tool_name": "Monitor",
+            "tool_input": {
+              "description": "Wait for ./ci-status to contain success",
+              "timeout_ms": 120000,
+              "command": "until grep -qx 'success' ci-status 2>/dev/null; do sleep 2; done; echo \"CI status: success (ci-status contains 'success')\""
+            },
+            "tool_use_id": "toolu_01QBCxNAv3hRbMh5kpjLZu1F"
+          }
+        },
+        {
+          "event": "PostToolUse",
+          "payload": {
+            "session_id": "session-1",
+            "cwd": "/work",
+            "tool_name": "Monitor",
+            "tool_input": {
+              "description": "Wait for ./ci-status to contain success",
+              "timeout_ms": 120000,
+              "command": "until grep -qx 'success' ci-status 2>/dev/null; do sleep 2; done; echo \"CI status: success (ci-status contains 'success')\""
+            },
+            "tool_response": {
+              "taskId": "bnce1kglj",
+              "timeoutMs": 120000,
+              "persistent": false
+            },
+            "tool_use_id": "toolu_01QBCxNAv3hRbMh5kpjLZu1F",
+            "duration_ms": 3
+          }
+        },
+        {
+          "event": "Stop",
+          "payload": {
+            "session_id": "session-1",
+            "cwd": "/work",
+            "stop_hook_active": false,
+            "last_assistant_message": "The stand-in CI job is started: it writes `success` to `./ci-status` after 30 seconds. The Monitor is watching that file with a 120-second timeout, and I'll report when it fires.",
+            "background_tasks": [
+              {
+                "id": "bnce1kglj",
+                "type": "monitor",
+                "status": "running",
+                "description": "Wait for ./ci-status to contain success",
+                "command": "until grep -qx 'success' ci-status 2>/dev/null; do sleep 2; done; echo \"CI status: success (ci-status contains 'success')\""
+              }
+            ],
+            "session_crons": []
+          }
+        },
+        {
+          "event": "UserPromptSubmit",
+          "payload": {
+            "session_id": "session-1",
+            "cwd": "/work",
+            "prompt": "<task-notification>\n<task-id>bnce1kglj</task-id>\n<tool-use-id>toolu_01QBCxNAv3hRbMh5kpjLZu1F</tool-use-id>\n<output-file>/tmp/tasks/bnce1kglj.output</output-file>\n<status>completed</status>\n<summary>Monitor \"Wait for ./ci-status to contain success\" stream ended</summary>\n<event>CI status: success (ci-status contains 'success')</event>\n</task-notification>"
+          }
+        },
+        {
+          "event": "Stop",
+          "payload": {
+            "session_id": "session-1",
+            "cwd": "/work",
+            "stop_hook_active": false,
+            "last_assistant_message": "CI passed: `./ci-status` now contains `success`.",
+            "background_tasks": [],
+            "session_crons": []
+          }
+        }
+      ]
+    },
+    "monitor-expires": {
+      "events": [
+        {
+          "event": "UserPromptSubmit",
+          "payload": {
+            "session_id": "session-1",
+            "cwd": "/work",
+            "prompt": "Use the Monitor tool (load it with ToolSearch if needed) with command 'tail -f /dev/null', description 'Watch an idle log', timeout_ms 30000. End your turn right after starting it. When the Monitor reports anything, reply in one line and stop; do not re-arm it."
+          }
+        },
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "session-1",
+            "cwd": "/work",
+            "tool_name": "Monitor",
+            "tool_input": {
+              "description": "Watch an idle log",
+              "timeout_ms": 30000,
+              "command": "tail -f /dev/null"
+            },
+            "tool_use_id": "toolu_01Apb4tpFGHXEqMffiDzEwte"
+          }
+        },
+        {
+          "event": "PostToolUse",
+          "payload": {
+            "session_id": "session-1",
+            "cwd": "/work",
+            "tool_name": "Monitor",
+            "tool_input": {
+              "description": "Watch an idle log",
+              "timeout_ms": 30000,
+              "command": "tail -f /dev/null"
+            },
+            "tool_response": {
+              "taskId": "bw1vt747w",
+              "timeoutMs": 30000,
+              "persistent": false
+            },
+            "tool_use_id": "toolu_01Apb4tpFGHXEqMffiDzEwte",
+            "duration_ms": 32
+          }
+        },
+        {
+          "event": "Stop",
+          "payload": {
+            "session_id": "session-1",
+            "cwd": "/work",
+            "stop_hook_active": false,
+            "last_assistant_message": "The monitor is armed on `tail -f /dev/null` (task bw1vt747w, 30-second timeout). I'm ending the turn here as requested.",
+            "background_tasks": [
+              {
+                "id": "bw1vt747w",
+                "type": "monitor",
+                "status": "running",
+                "description": "Watch an idle log",
+                "command": "tail -f /dev/null"
+              }
+            ],
+            "session_crons": []
+          }
+        },
+        {
+          "event": "UserPromptSubmit",
+          "payload": {
+            "session_id": "session-1",
+            "cwd": "/work",
+            "prompt": "<task-notification>\n<task-id>bw1vt747w</task-id>\n<summary>Monitor event: \"Watch an idle log\"</summary>\n<event>[Monitor expired after 30s with no events delivered. Re-arm it if you still need the watch — and widen the filter if silence was unexpected.]</event>\n</task-notification>"
+          }
+        },
+        {
+          "event": "Stop",
+          "payload": {
+            "session_id": "session-1",
+            "cwd": "/work",
+            "stop_hook_active": false,
+            "last_assistant_message": "Monitor bw1vt747w expired with no events. Per your instructions, I'm not re-arming it.",
+            "background_tasks": [],
+            "session_crons": []
+          }
+        }
+      ]
+    }
+  }
+}

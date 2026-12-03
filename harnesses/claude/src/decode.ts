@@ -459,7 +459,7 @@ const started = (
  * The background tasks a Stop lists still running, each of which starts a turn by itself
  * once done, with a task notification (probed 2026-10-04, 2.1.289: a background subagent
  * and a background command each did): its subagents, by their type, and the rest, as
- * commands, of which only the shell jobs are listed. Each names its status, and only a running one counts.
+ * commands, of which only the shell jobs and Monitors are listed. Each names its status, and only a running one counts.
  */
 const running = (tasks: unknown): Background => {
   const listed = Array.isArray(tasks) ? (tasks as unknown[]) : []
@@ -474,9 +474,11 @@ const running = (tasks: unknown): Background => {
   const jobs = live.flatMap((task): BackgroundJob[] => {
     const { type, id, description, command } = task as Record<string, unknown>
     const named = shortName(id, agentLimits.name)
-    // Only a shell job carries a command; the other kinds Claude Code lists (dreaming, a
-    // teammate, a workflow) have none to tell whether they end.
-    if (type !== "shell" || named === undefined) return []
+    // Only a shell job and a Monitor carry a command; the other kinds Claude Code lists
+    // (dreaming, a teammate, a workflow) have none to tell whether they end. A Monitor was
+    // listed as a shell until Claude Code gave it a type of its own (probed 2026-12-03,
+    // 2.1.336: `monitor`, fixtures/monitor.probe.json).
+    if ((type !== "shell" && type !== "monitor") || named === undefined) return []
     // The command, as Claude Code cut it, and `errorText` cuts it again.
     const run = errorText(command) ?? ""
     const said = firstLine(description)
