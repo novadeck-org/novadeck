@@ -470,7 +470,7 @@ describe("a suite split into shards", () => {
 })
 
 describe("E2E jobs", () => {
-  it("runs Claude Code and opencode in four shards on Linux and three on Windows, opencode in three on macOS, the rest in three and two, and Mixed whole", () => {
+  it("runs Claude Code in four shards on Linux and opencode in five, three on Windows, opencode in three on macOS, the rest in three and two, and Mixed whole", () => {
     expect(plan(nightly, ids, sharding).rows.map((row) => row.job)).toEqual([
       "Claude Code (1/4)",
       "Claude Code (2/4)",
@@ -479,10 +479,11 @@ describe("E2E jobs", () => {
       "Codex (1/3)",
       "Codex (2/3)",
       "Codex (3/3)",
-      "OpenCode (1/4)",
-      "OpenCode (2/4)",
-      "OpenCode (3/4)",
-      "OpenCode (4/4)",
+      "OpenCode (1/5)",
+      "OpenCode (2/5)",
+      "OpenCode (3/5)",
+      "OpenCode (4/5)",
+      "OpenCode (5/5)",
       "Antigravity (1/3)",
       "Antigravity (2/3)",
       "Antigravity (3/3)",
@@ -639,10 +640,11 @@ describe("E2E jobs", () => {
       "Codex (1/3)",
       "Codex (2/3)",
       "Codex (3/3)",
-      "OpenCode (1/4)",
-      "OpenCode (2/4)",
-      "OpenCode (3/4)",
-      "OpenCode (4/4)",
+      "OpenCode (1/5)",
+      "OpenCode (2/5)",
+      "OpenCode (3/5)",
+      "OpenCode (4/5)",
+      "OpenCode (5/5)",
       "Antigravity (1/3)",
       "Antigravity (2/3)",
       "Antigravity (3/3)",
