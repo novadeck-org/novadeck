@@ -363,6 +363,36 @@ describe("devices with credentials of their own", () => {
   })
 })
 
+describe("what a device's connection may call", () => {
+  it("refuses a device adding one at the gate, telling it why, before its input is read", async ({
+    resources,
+  }) => {
+    const app = await fixture(resources)
+    const owner = await app.connect()
+    const laptop = await owner.client.devices.mint({ name: "Laptop" })
+    const device = await app.connect(false)
+    await device.client.wire.handshake({
+      protocolVersion: compatibility.revision,
+      token: laptop.credential,
+    })
+    await expect(device.client.devices.mint({ name: "Tablet" })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message: "Only the owner's connection can add a device.",
+    })
+    // Whom it is decides before what it sent: a name too long is still FORBIDDEN.
+    await expect(device.client.devices.mint({ name: "x".repeat(1_000) })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    })
+    // Its connection goes on, and it may call the rest, as listing devices.
+    await expect(device.client.devices.list()).resolves.toEqual([
+      expect.objectContaining({ id: laptop.device.id, connected: true }),
+    ])
+    await expect(owner.client.devices.mint({ name: "x".repeat(1_000) })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    })
+  })
+})
+
 describe("workspace metadata API", () => {
   it("project and session creation, listing, renaming and restart persistence", async ({
     resources,

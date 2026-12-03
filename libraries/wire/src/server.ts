@@ -5,6 +5,9 @@ export { servePort, type ServedPort } from "./port.js"
 export {
   createSessions,
   type DeviceIdentity,
+  type Permission,
+  type Principal,
+  type ProvenSession,
   type Session,
   type SessionContext,
   type Sessions,

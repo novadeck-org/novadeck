@@ -112,11 +112,14 @@ beside the wire's own handshake.
   Forking, restarting and closing the service's process stay the app's.
 
 - `./server` (Node only): the server's side.
-  - `createSessions({ protocolVersion, router, admit, closed, error, failed, epoch })`, a
+  - `createSessions({ protocolVersion, router, admit, permits, closed, error, failed, epoch })`, a
     server's sessions, and the router its transports serve: the wire's handshake beside the
     app's `router`, whose context is `{ session }`. The handshake refuses a session whose
     token its transport doesn't accept (`UNAUTHORIZED`) or that speaks another protocol
     (`INCOMPATIBLE_PROTOCOL`), then asks `admit`, which may refuse with a code of the app's.
+    A session's `principal` is whom its latest handshake proved it to be, as its transport's
+    `verify` says (`Verdict`): the owner (`true`, or `{ owner: true }`) or a device
+    (`{ device: { id, name } }`), each keyed by its kind, so another joins as one more.
     A session whose client connects again is closed, and its transport ended, as the new
     one's handshake takes over: a client notices a dead connection before the server does.
     A session that handshakes again as another client is only that one's from then on.
@@ -127,7 +130,10 @@ beside the wire's own handshake.
     `failed` tells it the same way.
   - The gate, in front of every procedure of the app's `router`: a session that hasn't
     authenticated, or has closed, is `UNAUTHORIZED`; one with `maxCalls` calls running is
-    `RESOURCE_LIMIT`. A session refused as unproven more than three times, by its handshake's
+    `RESOURCE_LIMIT`. Before it runs, a call of a proven session is asked of the app's
+    `permits(session, path)`: `true` serves it, and `false`, or `{ forbidden: message }`,
+    refuses it with `FORBIDDEN`, which runs nothing and leaves the connection up. Without
+    `permits` every call is served, so the wire knows no app's rules. A session refused as unproven more than three times, by its handshake's
     token or the gate, is closed and its transport ended: the app's client handshakes once.
     A failure is mapped with `error`, the app's codes beside the wire's. A stream a procedure
     returns is guarded too: it ends once its session closes, even while it waits for its next

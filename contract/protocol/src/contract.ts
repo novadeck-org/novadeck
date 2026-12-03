@@ -99,6 +99,7 @@ import {
 } from "./works.js"
 
 export const errors = {
+  // The wire's own, FORBIDDEN among them: a device minting another, which only the owner may.
   ...wireErrors,
   // The workspace database was written by a newer Novadeck, which this runner cannot open.
   WORKSPACE_TOO_NEW: { status: 409 },
@@ -116,9 +117,6 @@ export const errors = {
   CONTROL_REQUIRED: { status: 403 },
   // The terminal's controller wrote within the `ifIdleMs` a `terminals.take` gave: it's typing.
   CONTROL_BUSY: { status: 409 },
-  // The connection's credential doesn't let it do this, as a device minting another: only the
-  // owner's does. Unlike UNAUTHORIZED, the connection goes on.
-  FORBIDDEN: { status: 403 },
   ALREADY_ATTACHED: { status: 409 },
   SNAPSHOT_TOO_LARGE: { status: 413 },
   UPLOAD_TOO_LARGE: { status: 413 },

@@ -7,6 +7,9 @@ import { logs } from "../log.js"
 import { mintCredential, proves, readCredential, secretHash } from "./credential.js"
 import type { DeviceRecords } from "./records.js"
 
+/** What a device that calls `devices.mint` is told: only the owner may add a device. */
+export const mintForbidden = "Only the owner's connection can add a device."
+
 /**
  * The runner's devices: each has a credential of its own beside the owner's token, which
  * proves it at the handshake and is revoked on its own. The sessions are given once they
@@ -79,7 +82,8 @@ export class Devices {
 
   /** Gives a new device its credential, which is answered once and kept only as a hash. */
   mint(name: string, by: Session): MintedDevice {
-    owner(by, "Only the owner's connection can add a device.")
+    // The gate refuses a device's call first (`permits`); the rule is the domain's all the same.
+    owner(by, mintForbidden)
     if (this.records.count() >= maxDevices)
       throw new DomainError("CONFLICT", `The runner has ${maxDevices} devices; revoke one first.`)
     const credential = mintCredential()
