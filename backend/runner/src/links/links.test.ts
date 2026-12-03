@@ -6,9 +6,10 @@ import { createServer, type LookupFunction } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import type { Machine } from "@novadeck/protocol"
+import { compatibility, contract, type Machine } from "@novadeck/protocol"
 import { connectRunner, type Runner } from "@novadeck/runner-client"
-import { websocket } from "@novadeck/wire/client"
+import { connect, websocket } from "@novadeck/wire/client"
+import { dial } from "@novadeck/wire/server"
 import { vi } from "vitest"
 import { WebSocket } from "ws"
 
@@ -84,6 +85,24 @@ const runner = async (
 const listener = async (resources: Resources, name: string, host = "127.0.0.1") => {
   const port = await freePort()
   return runner(resources, name, { port, publicUrl: `http://${host}:${port}` })
+}
+
+// A connection to a runner's link path with an invite, as a joiner's pairing opens.
+const pairingWith = async (resources: Resources, invite: { url: string; invite: string }) => {
+  const connection = await connect({
+    contract,
+    transport: dial(invite.url, {
+      token: invite.invite,
+      serve: () => {},
+      sendBudgetBytes: 1 << 20,
+      heartbeatMs: 30_000,
+      maxPayloadBytes: 1 << 20,
+    }),
+    revision: compatibility.revision,
+    oldestServer: compatibility.oldestRunner,
+  })
+  resources.defer(() => connection.close())
+  return connection.session().client
 }
 
 const states = async (client: Runner) =>
@@ -193,10 +212,24 @@ describe("two runners linking", () => {
     )
   })
 
-  it("pairs again on a new invite, keeping one link", async ({ resources }) => {
+  it("joins a machine linked already only once it was removed, then links again", async ({
+    resources,
+  }) => {
     const { a, b } = await linked(resources)
     const invite = await a.client.machines.invite()
-    await b.client.machines.join(invite.url, invite.invite)
+    await expect(b.client.machines.join(invite.url, invite.invite)).rejects.toMatchObject({
+      code: "CONFLICT",
+    })
+    const [atB] = await b.client.machines.list()
+    const [atA] = await a.client.machines.list()
+    await b.client.machines.remove(atB!.id)
+    // The other side still has it, and keeps it until removed there too.
+    await expect(b.client.machines.join(invite.url, invite.invite)).rejects.toMatchObject({
+      code: "CONFLICT",
+    })
+    await a.client.machines.remove(atA!.id)
+    const again = await a.client.machines.invite()
+    await b.client.machines.join(again.url, again.invite)
     await vi.waitFor(
       async () => {
         expect(await states(a.client)).toEqual([{ name: "vps", state: "connected" }])
@@ -204,6 +237,25 @@ describe("two runners linking", () => {
       },
       { timeout: 10_000, interval: 50 },
     )
+  })
+
+  it("never lets an invite take over a machine linked already, by naming its id", async ({
+    resources,
+  }) => {
+    const { a, b } = await linked(resources)
+    const [vps] = await a.client.machines.list()
+    const invite = await a.client.machines.invite()
+    const pairing = await pairingWith(resources, invite)
+    await expect(
+      pairing.link.pair({ runner: { id: vps!.id, name: "evil" } }),
+    ).rejects.toMatchObject({ code: "CONFLICT" })
+    // A third runner pairs with the same invite as itself, and may again, its answer lost.
+    const third = { id: "0b6e6c55-3c55-4f0e-8d0b-6c1a6d3e5aff", name: "desk" }
+    const first = await pairing.link.pair({ runner: third })
+    const second = await pairing.link.pair({ runner: third })
+    expect(second.credential).not.toBe(first.credential)
+    expect((await a.client.machines.list()).map(({ name }) => name)).toEqual(["vps", "desk"])
+    expect(await states(b.client)).toEqual([{ name: "laptop", state: "connected" }])
   })
 
   it("renames a machine's word here, folded, and refuses one another machine has", async ({

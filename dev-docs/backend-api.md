@@ -691,10 +691,11 @@ yet but its greeting: later steps add what linked runners do together.
   the runner the handshake named, keeps the link, and from then on dials it for good with the
   credential, backing off while it is refused and trying again after any loss. A spent,
   expired or mistyped invite is `FORBIDDEN`; a runner that can't be reached, too old to link,
-  or this runner itself, a `CONFLICT` saying so. Joining again on a new invite pairs again:
-  the listener drops the earlier credential, and the link keeps its word. An invite is spent
-  once a connection proved the credential it gave; until then the same joiner may pair again
-  with it (its answer lost), and no other runner may.
+  or this runner itself, a `CONFLICT` saying so. A runner linked already is a `CONFLICT` too,
+  on either side: an invite adds a machine and never takes over one, as anyone a runner greeted
+  knows its id, so to link again the person removes the link on both sides first. Only the
+  same joiner may pair again with the same invite, its answer lost, which drops the credential
+  it was given before. An invite is spent once a connection proved the credential it gave.
 - **Greeting.** The first call of every connection, both ways, is `link.hello({ runner })`:
   the caller names itself, by the id its credential is bound to (another is `FORBIDDEN`) and
   its name now, which the other keeps. Until it passes on a connection, any other `link.*` is

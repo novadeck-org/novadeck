@@ -1172,8 +1172,8 @@ export const contract = {
     invite: procedure.meta({ since: 35 }).input(z.void()).output(machineInvite),
     // Links this runner to the one that made `invite`, at `url`; this one dials it from now on.
     // An invite refused, spent or expired is FORBIDDEN; a runner that can't be reached, or
-    // too old to link, or an address that isn't one, is a CONFLICT saying so; one already
-    // linked is linked again.
+    // too old to link, an address that isn't one, or one linked already (removed first, on both
+    // sides, to link again), is a CONFLICT saying so.
     join: procedure
       .meta({ since: 35 })
       .input(
@@ -1201,7 +1201,7 @@ export const contract = {
   link: {
     // Trades an invite, given as the handshake's token, for a credential bound to the caller's
     // runner id; pairing again with the same invite answers a fresh one and drops the earlier.
-    // The only call an invite may make.
+    // A runner linked already, by another invite, is a CONFLICT. The only call an invite may make.
     pair: procedure
       .meta({ since: 35, scope: "link" })
       .input(z.strictObject({ runner: runnerRef }))

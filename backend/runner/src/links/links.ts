@@ -160,7 +160,8 @@ export class Links {
     if (link !== undefined) {
       const record = this.options.records.byKey(link.id)
       const kept = record && !record.reach.dials ? record.reach.secretHash : undefined
-      if (record === undefined || !proves(link, kept, linkCredential)) return false
+      // Hashed whether the id is known or not, as a device's is, so the answer takes as long.
+      if (!proves(link, kept, linkCredential) || record === undefined) return false
       // The invite it was paired with is spent once its credential comes in.
       for (const [id, invite] of this.invites) if (invite.keyId === link.id) this.invites.delete(id)
       return { link: { runnerId: record.runnerId, name: record.name } }
@@ -168,8 +169,10 @@ export class Links {
     const invite = readCredential(token, inviteCredential)
     if (invite === undefined) return false
     const kept = this.invites.get(invite.id)
-    if (kept === undefined || kept.expiresAt <= this.now()) return false
-    return proves(invite, kept.hash, inviteCredential) && { invite: { id: invite.id } }
+    const good = kept !== undefined && kept.expiresAt > this.now()
+    return proves(invite, good ? kept.hash : undefined, inviteCredential) && good
+      ? { invite: { id: invite.id } }
+      : false
   }
 
   /** A dialler proved itself on the link path: its socket's other half is how to call it. */
@@ -237,7 +240,15 @@ export class Links {
   }
 
   /** Links this runner to the one that made `invite`, at `url`, and dials it from now on. */
-  async join(address: string, invite: string): Promise<Machine> {
+  join(address: string, invite: string): Promise<Machine> {
+    // One at a time: two joins to one runner would each keep the credential its answer gave.
+    const joined = this.joining.then(() => this.joinOnce(address, invite))
+    this.joining = joined.catch(() => {})
+    return joined
+  }
+  private joining: Promise<unknown> = Promise.resolve()
+
+  private async joinOnce(address: string, invite: string): Promise<Machine> {
     const url = linkUrl(address)
     const signal = AbortSignal.timeout(joinMs)
     const wire = connect({
@@ -264,6 +275,14 @@ export class Links {
         throw new DomainError("CONFLICT", "That runner is too old to link: update Novadeck there.")
       if (server.id === this.options.self.id)
         throw new DomainError("CONFLICT", "That is this runner: a runner can't link to itself.")
+      // Joining adds a machine; one linked already is removed first, so a runner at a pasted
+      // address can never take over a link by naming its id.
+      const known = this.options.records.find(server.id)
+      if (known !== undefined)
+        throw new DomainError(
+          "CONFLICT",
+          `This runner is linked to ${known.word} already: remove it first to link it again.`,
+        )
       const paired = await session.client.link
         .pair({ runner: this.self() }, { signal })
         .catch((error: unknown) => {
@@ -320,6 +339,13 @@ export class Links {
       throw new DomainError("FORBIDDEN", "That invite was used by another runner.")
     if (runner.id === this.options.self.id)
       throw new DomainError("CONFLICT", "A runner can't link to itself.")
+    // An invite adds a machine: it never takes over one linked already, whose id anyone it
+    // greeted knows. Only pairing again with the invite that paired it, its answer lost, may.
+    if (invite.runnerId !== runner.id && this.options.records.find(runner.id) !== undefined)
+      throw new DomainError(
+        "CONFLICT",
+        "This runner is linked to that machine already: remove it there first to link it again.",
+      )
     const credential = mintCredential(linkCredential)
     this.keep(runner, {
       dials: false,
@@ -457,6 +483,8 @@ export class Links {
   // Greets the other runner on each connection, and says how the link stands as it changes.
   private async follow(runnerId: string, live: Live): Promise<void> {
     const { wire } = live
+    // The status before any attempt: past it, the link has been tried.
+    const untried = wire.status.value
     let epoch: string | undefined
     while (!live.stop.signal.aborted) {
       const status = wire.status.value
@@ -493,7 +521,7 @@ export class Links {
           live.hello = undefined
           epoch = undefined
         }
-        if (status.error.message !== "Not connected yet.") live.tried = true
+        if (status !== untried) live.tried = true
         this.changed()
       }
       // eslint-disable-next-line no-await-in-loop -- The link's states follow one another.
@@ -528,9 +556,14 @@ export class Links {
     return "unreachable"
   }
 
+  // Tells the watchers, once what they would read differs from what they last read.
   private changed(): void {
+    const shown = JSON.stringify(this.list())
+    if (shown === this.shown) return
+    this.shown = shown
     for (const listener of this.listeners) listener()
   }
+  private shown = ""
 }
 
 const aborted = (signal: AbortSignal) =>
