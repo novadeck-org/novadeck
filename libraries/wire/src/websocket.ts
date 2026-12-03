@@ -2,15 +2,14 @@ import { createHash, timingSafeEqual } from "node:crypto"
 import type { IncomingMessage } from "node:http"
 import type { Duplex } from "node:stream"
 
-import { RPCHandler } from "@orpc/server/ws"
-import { WebSocket, WebSocketServer } from "ws"
+import { WebSocketServer, type WebSocket } from "ws"
 
 import { positive } from "./limits.js"
+import { serveChannel } from "./serve.js"
 import type { Sessions, Verdict } from "./sessions.js"
+import { guardSocket, type GuardedSocket } from "./socket.js"
 
-export type WebSocketOptions = {
-  /** Where clients connect; any other path is refused. */
-  readonly path: string
+export type WebSocketOptions = SocketServerOptions & {
   /** The secret clients prove in their handshake, from 32 to 512 characters. */
   readonly token?: string
   /**
@@ -18,20 +17,8 @@ export type WebSocketOptions = {
    * whose devices have credentials of their own (`Verdict`).
    */
   readonly verify?: (token: string | undefined) => Verdict
-  /** Browser origins allowed to connect; clients that send no origin, such as Node's, may too. */
-  readonly origins: readonly string[]
-  /** Sockets open at once, authenticated or not. */
-  readonly maxConnections?: number
   /** Calls one session may have in flight. An untrusted peer may not queue unbounded work. */
   readonly maxCalls?: number
-  /** How often a peer must answer a ping, or be dropped. */
-  readonly heartbeatMs?: number
-  /** How long a socket has to complete its handshake. */
-  readonly authMs?: number
-  /** The largest message a peer may send. */
-  readonly maxPayloadBytes: number
-  /** Bytes a socket may have waiting to send; a peer that can't keep up past it is dropped. */
-  readonly sendBudgetBytes: number
 }
 
 const digest = (value: string): Buffer => createHash("sha256").update(value).digest()
@@ -54,83 +41,62 @@ export const tokenCheck = (token: string | undefined): ((token: string | undefin
   return (given) => given !== undefined && timingSafeEqual(secret, digest(given))
 }
 
+/** What every socket server of the wire takes: where, from whom, how many, how guarded. */
+export type SocketServerOptions = {
+  /** Where clients connect; any other path is refused. */
+  readonly path: string
+  /** Browser origins allowed to connect; clients that send no origin, such as Node's, may too. */
+  readonly origins: readonly string[]
+  /** Sockets open at once, authenticated or not. */
+  readonly maxConnections?: number
+  /** How often a peer must answer a ping, or be dropped. */
+  readonly heartbeatMs?: number
+  /** How long a socket has to complete its handshake. */
+  readonly authMs?: number
+  /** The largest message a peer may send. */
+  readonly maxPayloadBytes: number
+  /** Bytes a socket may have waiting to send; a peer that can't keep up past it is dropped. */
+  readonly sendBudgetBytes: number
+}
+
+/** A socket a socket server took, guarded, and what the server asks of it in return. */
+export type Accepted = {
+  /** The socket as a channel, with its heartbeat and send budget (`guardSocket`). */
+  readonly channel: GuardedSocket
+  /** Tells the server the socket authenticated: its handshake deadline no longer holds. */
+  readonly authenticated: () => void
+  /** Sets what ends with the socket, at once as it ends (`guardSocket`'s `ended`). */
+  readonly ending: (ended: () => void) => void
+}
+
 /**
- * Serves sessions to WebSocket clients that authenticate in their handshake. Pass `upgrade`
- * an HTTP server's upgrade requests.
+ * The upgrades of one path into guarded sockets, each handed to `accept`: a socket that doesn't
+ * authenticate within `authMs` is closed. Pass `upgrade` an HTTP server's upgrade requests.
  */
-export const serveWebSocket = (sessions: Sessions, options: WebSocketOptions) => {
-  if (options.token !== undefined && options.verify !== undefined)
-    throw new Error("A WebSocket server takes a token or verify, not both")
-  const verify = options.verify ?? tokenCheck(options.token)
+export const socketServer = (options: SocketServerOptions, accept: (socket: Accepted) => void) => {
   const maxConnections = positive("maxConnections", options.maxConnections ?? 32)
-  const maxCalls = positive("maxCalls", options.maxCalls ?? 32)
   const heartbeatMs = positive("heartbeatMs", options.heartbeatMs ?? 30_000)
   const authMs = positive("authMs", options.authMs ?? 10_000)
-  const budget = positive("sendBudgetBytes", options.sendBudgetBytes)
+  const sendBudgetBytes = positive("sendBudgetBytes", options.sendBudgetBytes)
   const maxPayload = positive("maxPayloadBytes", options.maxPayloadBytes)
-  const handler = new RPCHandler(sessions.router)
-  const wss = new WebSocketServer({
-    noServer: true,
-    maxPayload,
-    perMessageDeflate: false,
-  })
+  const wss = new WebSocketServer({ noServer: true, maxPayload, perMessageDeflate: false })
   let closing: Promise<void> | undefined
 
-  wss.on("connection", (socket) => {
+  wss.on("connection", (socket: WebSocket) => {
     const timer = setTimeout(() => socket.close(1008, "Authentication required"), authMs)
     timer.unref()
-    let heartbeat: ReturnType<typeof setInterval> | undefined
-    const session = sessions.open({
-      verify,
-      terminate: () => socket.terminate(),
-      authenticated: () => clearTimeout(timer),
-      maxCalls,
-    })
-    const cleanup = () => {
+    let ended: (() => void) | undefined
+    const channel = guardSocket(socket, { sendBudgetBytes, heartbeatMs }, () => {
       clearTimeout(timer)
-      if (heartbeat) clearInterval(heartbeat)
-      sessions.close(session)
-    }
-    // ws calls close() when receiving the peer's close frame. Release the session before
-    // replying, so a client that observes closure can immediately reconnect.
-    const close = socket.close.bind(socket)
-    socket.close = (code, reason) => {
-      cleanup()
-      close(code, reason)
-    }
-    socket.on("close", cleanup)
-    socket.on("error", () => {
-      cleanup()
-      socket.terminate()
+      ended?.()
     })
-    let alive = true
-    socket.on("pong", () => {
-      alive = true
+    accept({
+      channel,
+      authenticated: () => clearTimeout(timer),
+      ending: (then) => {
+        ended = then
+      },
     })
-    heartbeat = setInterval(() => {
-      if (!alive) {
-        cleanup()
-        socket.terminate()
-        return
-      }
-      alive = false
-      if (socket.readyState === WebSocket.OPEN) socket.ping()
-    }, heartbeatMs)
-    heartbeat.unref()
-    // Bound the transport as well as whatever the app bounds in its streams.
-    const send = (data: string | ArrayBufferLike | Uint8Array) => {
-      const bytes = typeof data === "string" ? Buffer.byteLength(data) : data.byteLength
-      if (socket.bufferedAmount + bytes > budget) {
-        cleanup()
-        socket.terminate()
-        return
-      }
-      if (socket.readyState === WebSocket.OPEN) socket.send(data)
-    }
-    void handler.upgrade(
-      { addEventListener: socket.addEventListener.bind(socket), send },
-      { context: { session } },
-    )
   })
 
   return {
@@ -156,4 +122,26 @@ export const serveWebSocket = (sessions: Sessions, options: WebSocketOptions) =>
       return closing
     },
   }
+}
+
+/**
+ * Serves sessions to WebSocket clients that authenticate in their handshake. Pass `upgrade`
+ * an HTTP server's upgrade requests.
+ */
+export const serveWebSocket = (sessions: Sessions, options: WebSocketOptions) => {
+  if (options.token !== undefined && options.verify !== undefined)
+    throw new Error("A WebSocket server takes a token or verify, not both")
+  const verify = options.verify ?? tokenCheck(options.token)
+  const maxCalls = positive("maxCalls", options.maxCalls ?? 32)
+  return socketServer(options, ({ channel, authenticated, ending }) => {
+    const session = serveChannel(sessions, channel, {
+      verify,
+      maxCalls,
+      authenticated,
+      terminate: () => channel.terminate(),
+    })
+    // Released as the socket ends, before a close the client asked for is answered, so a client
+    // that sees its socket close can connect again at once and take over what it held.
+    ending(() => sessions.close(session))
+  })
 }

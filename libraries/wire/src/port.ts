@@ -1,9 +1,8 @@
 import type { RPCHandler } from "@orpc/server/message-port"
-import { StandardRPCHandler } from "@orpc/server/standard"
-import { createServerPeerHandleRequestFn } from "@orpc/server/standard-peer"
-import { ServerPeer } from "@orpc/standard-server-peer"
 
+import type { Channel } from "./channel.js"
 import { positive } from "./limits.js"
+import { serveChannel } from "./serve.js"
 import type { Sessions } from "./sessions.js"
 
 /** A port to serve one client over: a DOM `MessagePort` or Electron's `MessagePortMain`. */
@@ -23,6 +22,34 @@ const onMessage = (port: ServedPort, listener: (data: unknown) => void): void =>
     port.on("message", (event: { data?: unknown } | undefined) => listener(event?.data))
 }
 
+// The port as a channel, which closes when either end closes it.
+const portOf = (port: ServedPort): Channel => {
+  let open = true
+  let settle: (() => void) | undefined
+  const closed = new Promise<void>((resolve) => {
+    settle = () => {
+      open = false
+      resolve()
+    }
+  })
+  onClose(port, () => settle?.())
+  return {
+    get open() {
+      return open
+    },
+    send: (message) => port.postMessage(message),
+    listen: (receive) => {
+      onMessage(port, receive)
+      port.start?.()
+    },
+    closed,
+    close: () => {
+      port.close()
+      settle?.()
+    },
+  }
+}
+
 /**
  * Serves one trusted client over a MessagePort, such as an Electron renderer's port to a
  * utility process. Holding the port is the credential, so the handshake needs no token.
@@ -40,31 +67,11 @@ export const servePort = (
     readonly maxCalls?: number
   } = {},
 ): (() => void) => {
-  const session = sessions.open({
-    verify: () => true,
-    terminate: () => port.close(),
-    authenticated: () => {},
-    maxCalls: positive("maxCalls", options.maxCalls ?? 1024),
-  })
-  const close = () => sessions.close(session)
-  // oRPC's own port handler, but each message's handling caught: it leaves a message it can't
-  // read, or an answer it can't post, to reject where nothing handles it. Tell the app instead.
-  const peer = new ServerPeer((message) => port.postMessage(message))
-  const handle = createServerPeerHandleRequestFn(new StandardRPCHandler(sessions.router, {}), {
-    context: { session },
-  })
-  onMessage(port, (data) => {
-    peer
-      .message(data as string | ArrayBuffer | Uint8Array, handle)
-      .catch((error: unknown) => sessions.failed([], error))
-  })
-  onClose(port, () => {
-    peer.close()
-    close()
-  })
-  port.start?.()
+  const maxCalls = positive("maxCalls", options.maxCalls ?? 1024)
+  const channel = portOf(port)
+  const session = serveChannel(sessions, channel, { verify: () => true, maxCalls })
   return () => {
-    close()
-    port.close()
+    sessions.close(session)
+    channel.close()
   }
 }

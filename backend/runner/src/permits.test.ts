@@ -15,13 +15,21 @@ const procedures = (node: unknown, path: readonly string[] = []): string[] => {
 const principals = {
   owner: { owner: true },
   device: { device: { id: "d1", name: "Phone" } },
+  link: { link: { runnerId: "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a", name: "vps" } },
+  invite: { invite: { id: "i1" } },
 } satisfies Record<string, Principal>
 
-// What each principal is refused, by procedure: every procedure not named is served. A new
+// What each principal is answered: `served` for every procedure but those `except` names. A new
 // principal, or a rule, is one more row.
-const refused: Record<keyof typeof principals, Record<string, Permission>> = {
-  owner: {},
-  device: { "devices.mint": { forbidden: mintForbidden } },
+const rules: Record<
+  keyof typeof principals,
+  { readonly served: Permission; readonly except: Record<string, Permission> }
+> = {
+  owner: { served: true, except: {} },
+  device: { served: true, except: { "devices.mint": { forbidden: mintForbidden } } },
+  // The contract gives links nothing yet.
+  link: { served: false, except: {} },
+  invite: { served: false, except: {} },
 }
 
 const asked = (principal: Principal, path: string): Permission =>
@@ -40,17 +48,19 @@ describe("what each principal may call", () => {
   it("answers every procedure for each principal as its row says", () => {
     const all = procedures(contract).filter((path) => !path.startsWith("wire."))
     for (const [kind, principal] of Object.entries(principals)) {
-      const row = refused[kind as keyof typeof principals]
+      const { served, except } = rules[kind as keyof typeof principals]
       const answers = Object.fromEntries(all.map((path) => [path, asked(principal, path)] as const))
-      const expected = Object.fromEntries(all.map((path) => [path, row[path] ?? true] as const))
+      const expected = Object.fromEntries(
+        all.map((path) => [path, except[path] ?? served] as const),
+      )
       expect({ kind, answers }).toEqual({ kind, answers: expected })
     }
   })
 
   it("names only procedures the contract has", () => {
     const all = new Set(procedures(contract))
-    for (const row of Object.values(refused))
-      for (const path of Object.keys(row)) expect(all).toContain(path)
+    for (const { except } of Object.values(rules))
+      for (const path of Object.keys(except)) expect(all).toContain(path)
   })
 
   it("lets the owner add and revoke devices, and a device only revoke, as before the gate", () => {
