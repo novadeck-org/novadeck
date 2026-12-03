@@ -873,7 +873,15 @@ const logFailure = (path: readonly string[], error: unknown): void => {
     })
 }
 
-const startRunner = (options: RunnerOptions): Runner => {
+const startRunner = (options: RunnerOptions): Runner => serveWired(options, wire(options))
+
+/**
+ * The runner's parts (`wire`) served: its router, the sessions clients and linked runners
+ * call it through, its devices and its links. `createRunner` serves the parts it wires; the
+ * end-to-end deck serves its own, so two decks link as two runners do. Internal: not exported
+ * from the package.
+ */
+export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire>): Runner => {
   const {
     store,
     shellFiles,
@@ -901,7 +909,7 @@ const startRunner = (options: RunnerOptions): Runner => {
     activity,
     clients,
     seen,
-  } = wire(options)
+  } = parts
   let closing: Promise<void> | undefined
   if (options.working)
     watchWorking(terminals.watch(workingWatcher), options.working, (id) =>
