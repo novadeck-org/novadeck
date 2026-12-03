@@ -735,7 +735,10 @@ each read by its reader's clock.
   runs an agent or was opened to, in any project, as `agents` describes it, with whether a
   message reaches it, `takes`) and projects (`id`, `name`, `word`; `home`, `generation`,
   `held`, `resting` say only this runner's own until hosting), then `synced`, then each change,
-  read again each second. The other runner keeps the last one (`links.roster`, schema 27), so
+  read again each second (as `link.follow` is: fine while `machines` is Experimental, to be
+  told by events before it is stable). A handle another terminal held before carries `reused`
+  (when it was given, when the earlier one closed, its title), which the reuse guard reads.
+  The other runner keeps the last roster (`links.roster`, schema 27), so
   addresses still resolve while it can't be reached. `machine.projects` names a machine's
   projects this runner doesn't have (at most 1000), and `machine.waiting` how many messages wait
   for it to accept them.

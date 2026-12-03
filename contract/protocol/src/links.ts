@@ -74,8 +74,10 @@ export const linkedAgent = z.strictObject({
   lead: handle.nullable(),
   // Whether a message can be delivered there now, or once it wakes.
   takes: z.boolean(),
-  // Its handle was another terminal's before: how long ago it closed, and that one's title.
-  reused: z.strictObject({ ago: seconds, title: title.nullable() }).optional(),
+  // Its handle was another terminal's before: how long ago it was given to this one, how long
+  // ago that one closed, and that one's title. A caller's agent that may know the other is
+  // refused its first send here (the reuse guard).
+  reused: z.strictObject({ given: seconds, ago: seconds, title: title.nullable() }).optional(),
   // Its handle was re-handled from this one (a late clash).
   formerly: handle.optional(),
 })
