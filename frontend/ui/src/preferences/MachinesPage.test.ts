@@ -113,6 +113,20 @@ describe("the Machines row on the Experimental page", () => {
 })
 
 describe("the Machines page", () => {
+  it("shows nothing of linked machines with its switch off, as on a build before it", async () => {
+    const { links, list } = fakeLinks()
+    list.update(() => [vps])
+    const selected = (): string | null =>
+      document.querySelector('[role="tab"][aria-selected="true"]')?.textContent ?? null
+    // Asked for by a URL naming the page, with Experimental on but the switch off.
+    await show({ value: readPreferences(), experimental, machineLinks: links })
+    expect(tabs()).not.toContain("Machines")
+    expect(selected()).toBe("Appearance")
+    expect(document.querySelector('[role="tabpanel"][aria-labelledby$="machines"]')).toBeNull()
+    expect(document.getElementById(`machine-${vps.id}`)).toBeNull()
+    expect(document.body.textContent).not.toContain("Invite another runner")
+  })
+
   it("shows only while Experimental and its switch are on", async () => {
     await show({ value: on, machineLinks: fakeLinks().links })
     expect(tabs()).not.toContain("Machines")
