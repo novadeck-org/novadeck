@@ -393,6 +393,7 @@ describe("a link", () => {
     const ended = once(socket, "close")
     await client.wire.handshake({ protocolVersion: 3, token: other }).catch(() => {})
     await ended
+    expect(socket.readyState).toBe(WebSocket.CLOSED)
   })
 
   it("ends a socket that speaks untagged, as a UI's client on the link's path would", async () => {

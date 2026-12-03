@@ -56,8 +56,8 @@ describe("split", () => {
     it("ends the channel past the bytes it keeps", () => {
       const far = fakeChannel()
       split(far.channel)
-      const call = (bytes: number) => {
-        const frame = new Uint8Array(bytes + 1)
+      const call = (length: number) => {
+        const frame = new Uint8Array(length + 1)
         frame[0] = 0x71
         return frame.buffer
       }
