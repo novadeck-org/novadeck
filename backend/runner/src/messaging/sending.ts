@@ -1002,7 +1002,7 @@ export class Sending {
           "line breaks take more room once escaped. " +
           (message.to.runner
             ? `Shorten it, or send it in parts: ${mention(address(message.to.handle, message.to.project))} ` +
-              `is on ${machine || "another machine"}, another machine, where a path on this one ` +
+              `is on ${machine ? `${machine}, another machine` : "another machine"}, where a path on this one ` +
               "is no use; or commit and push it so it can fetch it."
             : "Shorten it, or put it in a file and send its path."),
       )
