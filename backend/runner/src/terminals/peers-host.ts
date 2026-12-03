@@ -2,7 +2,12 @@ import { existsSync } from "node:fs"
 import { basename, isAbsolute, relative } from "node:path"
 
 import type { PullRequest } from "@novadeck/forges"
-import type { CompanionItem, TerminalMessages, TerminalRings } from "@novadeck/protocol"
+import type {
+  CompanionItem,
+  LinkedAgent,
+  TerminalMessages,
+  TerminalRings,
+} from "@novadeck/protocol"
 
 import { keysOfBranch } from "../checkouts/home.js"
 import { planTitle } from "../companions/content.js"
@@ -334,9 +339,48 @@ export class TerminalPeers {
     if (stranger) return { ok: false, reason: stranger }
     // Where `to` is a handle there, nothing needs describing: no branches or plans read.
     if (!messaging.describes(call.terminalId, call.request))
-      return messaging.sendAny(call.terminalId, call.request)
+      return messaging.sendSettled(call.terminalId, call.request)
     const about = await this.whereabouts(caller.summary.sessionId)
-    return messaging.sendAny(call.terminalId, call.request, (id) => about.get(id))
+    return messaging.sendSettled(call.terminalId, call.request, (id) => about.get(id))
+  }
+
+  /**
+   * This runner's agents as a link's roster lists them (`link.roster`), in every project:
+   * what `agents` says of each, read from the records alone, as the roster is read each
+   * second; durations in seconds.
+   */
+  roster(now = Date.now()): readonly LinkedAgent[] {
+    return this.options.messaging.rostered().flatMap((entry) => {
+      const record = this.options.terminal(entry.terminalId)
+      if (!record) return []
+      const terminal = peerOf(record)
+      const { summary, activity } = terminal
+      const busy = activity?.state === "working" || summary.shellCommand != null
+      const since = summary.activity?.lastTurn?.at ?? activity?.turnAt ?? summary.lastTurnAt ?? null
+      const waiting = entry.asleep
+        ? null
+        : waitingOf(activity, this.options.cards?.(entry.terminalId))
+      const signIn = summary.startup?.screen === "sign-in"
+      return [
+        {
+          ...entry,
+          ...(summary.nova === true && { nova: true as const }),
+          title: summary.titleSource.kind === "default" ? null : shorten(summary.title, 80),
+          summary: terminal.naming.summary === null ? null : shorten(terminal.naming.summary, 200),
+          state: entry.agent ? (entry.asleep ? "asleep" : busy ? "busy" : "idle") : null,
+          for: since === null ? null : Math.max(0, (now - since) / 1000),
+          waiting: waiting
+            ? {
+                kind: waiting.kind === "question" ? "question" : "approval",
+                subject: shorten(waiting.subject ?? "", 200),
+              }
+            : signIn && !entry.asleep
+              ? { kind: "sign-in", subject: "" }
+              : null,
+          waitingFor: record.waitingFor ? shorten(record.waitingFor.text, 200) : null,
+        },
+      ]
+    })
   }
 
   /**

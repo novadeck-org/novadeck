@@ -11,18 +11,21 @@ import { Holds } from "./holds.js"
 import { HookAnswers, type Answer } from "./hook-answers.js"
 import { Leading } from "./leading.js"
 import { Leasing, type LeasingHost } from "./leasing.js"
-import type { Deliverable, Live, Scope } from "./live.js"
+import { Linked } from "./linked.js"
+import { deliverableAgent, type Deliverable, type Live, type Scope } from "./live.js"
 import { Loops } from "./loops.js"
 import { MessageStore, type MessagingChange } from "./message-store.js"
-import type { Held, Message } from "./messages.js"
+import { isHanded, type Held, type Message } from "./messages.js"
 import type { About } from "./peers.js"
 import { memoryMessages, type MessageRecords } from "./records.js"
 import { Relays, type InboxOwner } from "./relays.js"
+import { postBudgetMs, type Remotes } from "./remotes.js"
 import { RingNotes, startRing } from "./ring-notes.js"
 import {
   Sending,
   type AgentsAnswer,
   type PeerAnswer,
+  type RecipientAnswer,
   type SendAnswer,
   type OnTheWay,
   type TeamAnswer,
@@ -31,6 +34,19 @@ import { Sessions } from "./sessions.js"
 import { LongWaits } from "./waits.js"
 import { Wakes } from "./wakes.js"
 import { Withdrawals, type Person } from "./withdrawals.js"
+
+/** A terminal as a link's roster lists it, from what messaging knows (`Messaging.rostered`). */
+export type Rostered = {
+  readonly terminalId: string
+  readonly handle: string
+  readonly projectId: string
+  readonly sessionId: string
+  readonly agent: AgentName | null
+  readonly expecting: AgentName | null
+  readonly asleep: boolean
+  readonly takes: boolean
+  readonly lead: string | null
+}
 
 export type MessagingOptions = {
   /** Where messages, threads and the pause are kept; in memory when omitted. */
@@ -112,6 +128,10 @@ export class Messaging {
   private readonly holds: Holds
   private readonly leading: Leading
   private readonly sending: Sending
+  /** Messages with agents on linked runners: see `Linked`. */
+  readonly linked: Linked
+  /** The links, once they start (`connectLinks`); messages to linked runners wait for them. */
+  private remotes: Remotes | undefined
   private readonly relays: Relays
   private readonly waits: LongWaits
   private readonly wakes: Wakes
@@ -165,7 +185,14 @@ export class Messaging {
       ...(options.stopped && { stopped: options.stopped }),
     })
     this.withdrawals = new Withdrawals({ sessions, closed: () => store.closed })
-    this.holds = new Holds({ sessions, store, loops, now, busy: options.busy ?? (() => false) })
+    this.holds = new Holds({
+      sessions,
+      store,
+      loops,
+      now,
+      busy: options.busy ?? (() => false),
+      remoteHeld: (terminalId) => this.linked.heldFacts(terminalId),
+    })
     this.leading = new Leading({
       sessions,
       store,
@@ -179,6 +206,16 @@ export class Messaging {
       holds: this.holds,
       leading: this.leading,
       projects: () => records.projects?.() ?? [],
+      remotes: () => this.remotes,
+    })
+    this.linked = new Linked({
+      sessions,
+      store,
+      holds: this.holds,
+      loops,
+      now,
+      projects: () => records.projects?.() ?? [],
+      runner: (runnerId) => this.remotes?.runner(runnerId),
     })
     this.relays = new Relays({ sessions, store, now })
     this.hookAnswers = new HookAnswers({
@@ -236,7 +273,9 @@ export class Messaging {
 
   /** Where the message is now; undefined once it is forgotten. */
   stateOf(messageId: string): MessageState | undefined {
-    return this.store.message(messageId)?.state
+    const message = this.store.message(messageId)
+    // One handed to a linked runner stands where that runner said, queued until it accepted it.
+    return message?.state === "remote" ? (message.handed?.state ?? "queued") : message?.state
   }
 
   /** Whether the message was sent by its recipient's running lead, so it is marked so. */
@@ -536,12 +575,16 @@ export class Messaging {
     return this.holds.heldFrom(terminalId)
   }
 
+  /** The person released a thread; one shared with a linked runner is released there too. */
   release(threadId: string): void {
     this.holds.release(threadId)
+    if (this.linked.pass(threadId, "release")) this.remotes?.pass(threadId)
   }
 
+  /** The person stopped a thread; one shared with a linked runner is stopped there too. */
   stop(threadId: string): void {
-    this.holds.stop(threadId)
+    this.linked.stop(threadId)
+    if (this.linked.pass(threadId, "stop")) this.remotes?.pass(threadId)
   }
 
   // Leads: see `Leading`.
@@ -578,6 +621,92 @@ export class Messaging {
 
   sendAny(terminalId: string, request: unknown, about?: About): SendAnswer | TeamAnswer {
     return this.sending.sendAny(terminalId, request, about)
+  }
+
+  /**
+   * Every terminal that runs an agent, or was opened to run one, as a link's roster lists it:
+   * the agent there, whether a message can reach it now or once it wakes, and its lead.
+   */
+  rostered(): readonly Rostered[] {
+    return [...this.sessions.all()].flatMap((live) => {
+      const agent = live.root?.agent ?? live.resting?.agent ?? live.shown?.agent ?? null
+      const expecting = agent ? null : live.expecting
+      if (!agent && !expecting && !live.untrusted) return []
+      return [
+        {
+          terminalId: live.terminalId,
+          handle: live.handle,
+          projectId: live.projectId,
+          sessionId: live.sessionId,
+          agent: agent ?? live.untrusted,
+          expecting,
+          asleep: this.sessions.asleep(live.terminalId),
+          takes: deliverableAgent(live).ok,
+          lead: this.leading.leadOf(live.terminalId) ?? null,
+        },
+      ]
+    })
+  }
+
+  /** The links started: messages to linked runners' agents go through them. */
+  connectLinks(remotes: Remotes): void {
+    this.remotes = remotes
+  }
+
+  /**
+   * `sendAny`, then, for the messages it kept for linked runners' agents, a wait of up to
+   * `postBudgetMs` for those runners to answer their posts, so the answer says where each
+   * stands there, or why it was refused, as a send to a terminal here would.
+   */
+  async sendSettled(
+    terminalId: string,
+    request: unknown,
+    about?: About,
+  ): Promise<SendAnswer | TeamAnswer> {
+    const answer = this.sendAny(terminalId, request, about)
+    const remotes = this.remotes
+    const each = answer.ok ? ("sent" in answer ? answer.sent : [answer]) : []
+    const ids = each.flatMap((one) =>
+      one.ok && "id" in one && this.sending.handed(one.id)?.ok && this.isUnaccepted(one.id)
+        ? [one.id]
+        : [],
+    )
+    if (!remotes || ids.length === 0) return answer
+    this.linked.awaiting(ids)
+    await remotes.settle(ids, postBudgetMs)
+    const settled = <T extends SendAnswer | RecipientAnswer>(one: T): T | RecipientAnswer => {
+      if (!one.ok || !ids.includes(one.id)) return one
+      const { refused, asleep } = this.linked.settled(one.id)
+      if (refused !== undefined) return { ok: false, to: one.to, reason: refused }
+      const now = this.sending.handed(one.id, asleep)
+      return now?.ok ? ({ ...one, ...now } as T) : one
+    }
+    if ("sent" in answer)
+      return { ...answer, sent: answer.sent.map((one) => settled(one) as RecipientAnswer) }
+    const one = settled(answer)
+    return one.ok ? (one as SendAnswer) : { ok: false, reason: one.reason }
+  }
+
+  /** The linked runner a message kept here is for; undefined for any other message. */
+  linkedRunnerOf(messageId: string): string | undefined {
+    const message = this.store.message(messageId)
+    return message && isHanded(message) ? message.to.runner : undefined
+  }
+
+  /** The linked runner a thread is shared with; undefined for one between this runner's own. */
+  linkedThreadRunner(threadId: string): string | undefined {
+    return this.store.thread(threadId)?.link?.runner
+  }
+
+  /** Whether a message kept for a linked runner's agent waits for that runner to accept it. */
+  unaccepted(messageId: string): boolean {
+    return this.isUnaccepted(messageId)
+  }
+
+  /** Whether a message kept for a linked runner's agent waits for that runner to accept it. */
+  private isUnaccepted(messageId: string): boolean {
+    const message = this.store.message(messageId)
+    return message !== undefined && isHanded(message) && message.handed.acceptedAt === null
   }
 
   agentIn(terminalId: string): Deliverable | undefined {

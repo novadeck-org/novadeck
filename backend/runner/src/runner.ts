@@ -27,6 +27,7 @@ import { Nova } from "./harnesses/nova.js"
 import { createHarnesses, type HarnessesOptions } from "./harnesses/service.js"
 import { runnerIdentity } from "./identity.js"
 import { Links, type LinksOptions } from "./links/links.js"
+import { LinkMessages } from "./links/messages.js"
 import { logs } from "./log.js"
 import { Murmur } from "./murmur/service.js"
 import { permits } from "./permits.js"
@@ -935,6 +936,15 @@ const startRunner = (options: RunnerOptions): Runner => {
     ...(options.publicUrl !== undefined && { publicUrl: options.publicUrl }),
     ...(options.linkSocket !== undefined && { socket: options.linkSocket }),
   })
+  // Messages between this runner's agents and linked runners', over the links.
+  const linkMessages = new LinkMessages({
+    links,
+    records: store.links,
+    messaging: terminals.messaging,
+    roster: () => terminals.peers.roster(),
+    projects: () => store.projects().map(({ id, name }) => ({ id, name })),
+    self: identity.id,
+  })
   const sessions = createSessions({
     revision: compatibility.revision,
     oldestClient: compatibility.oldestClient,
@@ -981,6 +991,7 @@ const startRunner = (options: RunnerOptions): Runner => {
       seen,
       devices,
       links,
+      linkMessages,
     }),
     // What each principal may call: the owner everything, a device all but adding one, a
     // linked runner only what links call, once its hello passed, and an invite only pairing.
@@ -1029,6 +1040,7 @@ const startRunner = (options: RunnerOptions): Runner => {
     },
     close() {
       closing ??= (async () => {
+        linkMessages.close()
         links.close()
         // No new removal starts once the runner closes; one under way ends before the store.
         const tidying = worktrees.stop()

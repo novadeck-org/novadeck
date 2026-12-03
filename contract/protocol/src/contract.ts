@@ -53,8 +53,16 @@ import { directory, id, name } from "./fields.js"
 import { forgeIntegration, forgeName } from "./forges.js"
 import { closedTerminal, historyChange } from "./history.js"
 import { askAnswer, inboxEntry, questionsAnswer } from "./inbox.js"
+import {
+  followChange,
+  linkMessagingSince,
+  linkPost,
+  linkPostAnswer,
+  maxFollowed,
+  rosterChange,
+} from "./links.js"
 import { machine, machineInvite, maxMachines, pairedLink, runnerId, runnerRef } from "./machines.js"
-import { terminalMessages, terminalRings, threadId } from "./messages.js"
+import { linkThreadId, messageId, terminalMessages, terminalRings, threadId } from "./messages.js"
 import { preferenceChange, preferenceKey, preferenceValue } from "./preferences.js"
 import {
   checkoutState,
@@ -1213,6 +1221,36 @@ export const contract = {
       .meta({ since: 35, scope: "link" })
       .input(z.strictObject({ runner: runnerRef }))
       .output(z.strictObject({ runner: runnerRef })),
+    // This runner's agents, its projects and their handles: everything, `synced`, then each
+    // change (an agent's at most once a second); a reconnect starts over. Ends with the link.
+    roster: procedure
+      .meta({ since: linkMessagingSince, scope: "link" })
+      .input(z.void())
+      .output(eventIterator(rosterChange)),
+    // Gives this runner a message from one of the caller's agents for one of its own. The same
+    // id from the same runner answers where it stands now; with other text, or from another
+    // runner, it is a CONFLICT. A refusal is an answer, never an error.
+    post: procedure
+      .meta({ since: linkMessagingSince, scope: "link" })
+      .input(linkPost)
+      .output(linkPostAnswer),
+    // Where the caller's posts it names stand, the threads the two share that are held or
+    // stopped, `synced`, then each change of either. Ends with the link.
+    follow: procedure
+      .meta({ since: linkMessagingSince, scope: "link" })
+      .input(z.strictObject({ open: z.array(messageId).max(maxFollowed) }))
+      .output(eventIterator(followChange)),
+    // The person released or stopped a thread the two share, on the caller's runner: this one
+    // does the same to what it holds of it. Both are idempotent; a thread it doesn't have is
+    // nothing to do.
+    release: procedure
+      .meta({ since: linkMessagingSince, scope: "link" })
+      .input(z.strictObject({ thread: linkThreadId }))
+      .output(z.void()),
+    stop: procedure
+      .meta({ since: linkMessagingSince, scope: "link" })
+      .input(z.strictObject({ thread: linkThreadId }))
+      .output(z.void()),
   },
   // Novadeck's tour, a live run of Novadeck's own agent in a folder of Novadeck's.
   tour: {

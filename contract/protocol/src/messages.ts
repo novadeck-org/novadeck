@@ -2,11 +2,18 @@ import { z } from "zod"
 
 import { agentNameRead } from "./agents.js"
 import { id } from "./fields.js"
+import { runnerRef } from "./machines.js"
 import { openEnum, openUnion } from "./open.js"
 import { handle } from "./terminals.js"
 
-const messageId = z.string().regex(/^m-[a-z0-9]{1,32}$/)
+export const messageId = z.string().regex(/^m-[a-z0-9]{1,32}$/)
 export const threadId = z.string().regex(/^t-[a-z0-9]{1,32}$/)
+
+/**
+ * A thread two linked runners share, by the id its first sender minted: 24 characters, 124
+ * random bits, the same on both ends for good. Each runner keeps its own `threadId` beside it.
+ */
+export const linkThreadId = z.string().regex(/^[a-z0-9]{24}$/)
 
 // Where a message is on its way: waiting for its recipient's next hook (`queued`), handed
 // to a hook that has yet to confirm it printed it (`leased`), printed to the recipient's
@@ -32,7 +39,8 @@ const deliveryState = openEnum(
 // agents' asks to them. A sender's `agent` is null where none had bound there; a
 // recipient's is always the agent it was for. `project` is the party's project's word, as
 // an address across projects names it (`moth@api`), where the other party is in another
-// project; absent within one (since 32).
+// project; absent within one (since 32). `runner` is the linked runner the party's terminal
+// runs on, absent for this runner's own (since 36).
 const personParty = z.strictObject({ kind: z.literal("person") })
 const projectWord = z.string().min(1).max(256)
 const messageParty = z.discriminatedUnion("kind", [
@@ -42,6 +50,7 @@ const messageParty = z.discriminatedUnion("kind", [
     handle,
     agent: agentNameRead.nullable(),
     project: projectWord.optional(),
+    runner: runnerRef.optional(),
   }),
   personParty,
 ])
@@ -52,6 +61,7 @@ const messageRecipient = z.discriminatedUnion("kind", [
     handle,
     agent: agentNameRead,
     project: projectWord.optional(),
+    runner: runnerRef.optional(),
   }),
   personParty,
 ])
@@ -76,6 +86,10 @@ const agentMessage = z.strictObject({
   inboxState: z
     .enum(["open", "answered", "read", "withdrawn", "dismissed", "gone", "undelivered"])
     .optional(),
+  // A message for a terminal on a linked runner, handed to it: the runner, and when it accepted
+  // the message, by this runner's clock; null until it has. Its `state` is that runner's, as it
+  // said, once it accepted it (since 36).
+  handed: z.strictObject({ to: runnerRef, acceptedAt: z.number().nullable() }).optional(),
 })
 
 // A thread between a terminal and one other: the other party (an agent, or the person), how
@@ -84,6 +98,9 @@ const agentMessage = z.strictObject({
 // hold carried over from the twelve-message rule, or none), and its messages, oldest first.
 const messageThread = z.strictObject({
   id: threadId,
+  // The id the thread goes by on both linked runners, where its peer is on another: one thread
+  // to the person whichever runner lists it (since 36).
+  shared: linkThreadId.optional(),
   peer: messageParty,
   // Whether an agent peer's terminal is open now, running or asleep, in whatever session or
   // project, where the person's view may not hold it (since 32).

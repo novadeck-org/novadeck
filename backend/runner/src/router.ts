@@ -26,6 +26,7 @@ import type { Nova } from "./harnesses/nova.js"
 import type { Harnesses } from "./harnesses/service.js"
 import type { History } from "./history.js"
 import type { Links } from "./links/links.js"
+import type { LinkMessages } from "./links/messages.js"
 import { logs } from "./log.js"
 import type { Feedback } from "./messaging/feedback.js"
 import type { Murmur } from "./murmur/service.js"
@@ -180,6 +181,24 @@ const noLinks: Pick<
   },
 }
 
+// What a router without links' messaging answers: nothing to a runner it can't be linked to.
+const noLinkMessages: Pick<LinkMessages, "roster" | "postFrom" | "followFrom" | "passedOn"> = {
+  // eslint-disable-next-line require-yield -- Refused before anything is told.
+  roster: async function* () {
+    throw new DomainError("FORBIDDEN", "This runner keeps no links.")
+  },
+  postFrom: () => {
+    throw new DomainError("FORBIDDEN", "This runner keeps no links.")
+  },
+  // eslint-disable-next-line require-yield -- Refused before anything is told.
+  followFrom: async function* () {
+    throw new DomainError("FORBIDDEN", "This runner keeps no links.")
+  },
+  passedOn: () => {
+    throw new DomainError("FORBIDDEN", "This runner keeps no links.")
+  },
+}
+
 // What a router without devices answers: none, and none can be added.
 const noDevices: Pick<Devices, "mint" | "list" | "revoke"> = {
   mint: () => {
@@ -243,6 +262,8 @@ export const createRouter = (options: {
   devices?: Devices
   /** The runners this one is linked to; without it there are none, and none can be made. */
   links?: Links
+  /** The messages linked runners' agents send each other; without it, none. */
+  linkMessages?: Pick<LinkMessages, "roster" | "postFrom" | "followFrom" | "passedOn">
 }) => {
   const { store, terminals, feedback, projects, items, agents, uploads, voice, murmur } = options
   const history = options.history ?? noHistory
@@ -253,6 +274,7 @@ export const createRouter = (options: {
   const tour: Pick<Tour, "prepare" | "brief" | "nudge" | "artist" | "keep"> = options.tour ?? noTour
   const devices: Pick<Devices, "mint" | "list" | "revoke"> = options.devices ?? noDevices
   const links = options.links ?? noLinks
+  const linkMessages = options.linkMessages ?? noLinkMessages
   // A plan's content says whether Novadeck's plugin is installed into its agent, which the
   // companions can't know: it is looked up as the content leaves.
   const withSkill = async (content: ItemContent, agent: AgentName | undefined) =>
@@ -717,6 +739,26 @@ export const createRouter = (options: {
       ),
       hello: api.link.hello.handler(({ input, context }) =>
         links.hello(input.runner, context.session),
+      ),
+      // Messages between the two runners' agents (revision 36): links/messages.ts.
+      roster: api.link.roster.handler(({ context, signal }) =>
+        linkMessages.roster(context.session, signal ?? new AbortController().signal),
+      ),
+      post: api.link.post.handler(({ input, context }) =>
+        linkMessages.postFrom(context.session, input),
+      ),
+      follow: api.link.follow.handler(({ input, context, signal }) =>
+        linkMessages.followFrom(
+          context.session,
+          input.open,
+          signal ?? new AbortController().signal,
+        ),
+      ),
+      release: api.link.release.handler(({ input, context }) =>
+        linkMessages.passedOn(context.session, input.thread, "release"),
+      ),
+      stop: api.link.stop.handler(({ input, context }) =>
+        linkMessages.passedOn(context.session, input.thread, "stop"),
       ),
     },
     tour: {
