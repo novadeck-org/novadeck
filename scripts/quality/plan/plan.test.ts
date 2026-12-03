@@ -917,6 +917,42 @@ describe("Quality's workflow", () => {
       ).toBeGreaterThanOrEqual(step + 10)
     }
   })
+
+  // A limit Quality raises for a row (#1386 gave Windows's browser parts 27 minutes) holds on the
+  // night too: the nightly's 22 cut Test (Windows, 2/3) on 12-03 with no test failing.
+  it("gives every Nightly Quality row at least the time Quality gives its tests", () => {
+    const nightly = readFileSync(join(root, ".github", "workflows", "quality-nightly.yml"), "utf8")
+    const nightlyTests = /\n {8}timeout-minutes: \$\{\{ (matrix\.step .+) \}\}\n/.exec(nightly)![1]!
+    const shared = job("quality")
+    const at = shared.indexOf("- name: Run ${{ matrix.name }}")
+    const tests = /timeout-minutes: \$\{\{ (.+) \}\}\n/.exec(shared.slice(at))![1]!
+    const quality = [
+      ...matrixRows(shared.slice(shared.indexOf("include:"), shared.indexOf("steps: &steps"))),
+      ...wholeWindows,
+      ...wholeMacos,
+    ]
+    const rows = matrixRows(
+      nightly.slice(nightly.indexOf("include:"), nightly.indexOf("\n    steps:")),
+    )
+    const runnerOf = (row: Record<string, unknown>) => {
+      const os = String(row.os ?? "ubuntu-latest")
+      return {
+        os: os.startsWith("windows") ? "Windows" : os.startsWith("macos") ? "macOS" : "Linux",
+      }
+    }
+    // Every nightly row is one of Quality's, by name, so none escapes the comparison.
+    expect(rows.map(({ name }) => name).toSorted()).toEqual(
+      quality.map(({ name }) => name).toSorted(),
+    )
+    for (const row of rows) {
+      const theirs = quality.find(({ name }) => name === row.name)!
+      const ours = Number(evaluate(nightlyTests, { runner: runnerOf(row), matrix: row }))
+      const limit = Number(
+        evaluate(tests, { runner: runnerOf(theirs), matrix: theirs as Record<string, unknown> }),
+      )
+      expect(ours, String(row.name)).toBeGreaterThanOrEqual(limit)
+    }
+  })
 })
 
 // Inert until main requires a merge queue (architecture/ci-plan/merge-queue.md): every required
