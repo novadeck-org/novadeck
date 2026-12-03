@@ -1235,6 +1235,15 @@
       "status": "fixed",
       "cause": "The program's OSC 52 write reached the clipboard, but late: on a loaded runner a file's first screen parses its first output more than a second after it's pushed (under one core and 3 CPU spinners the handler fired at 1.1 to 1.2 s, with the person's focus in the screen), and the test's vi.waitFor gave up at its default 1 s. It failed 4 of 7 runs under that load with this error. The file's waits on a screen's parsed output now have 10 s (`eventually`); 6 of 6 whole-file runs passed under the same load. The product copies correctly.",
       "seen": ["main's Nightly Quality run 46633151428 (Windows 1/3), passed on retry"]
+    },
+    {
+      "id": "tui-input-interrupt-person-typed-early",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/interrupts.test.ts > interrupts > ",
+      "signature": "expected \\{ returned: 'mine' \\} to deeply equal \\{ returned: undefined \\}|expected \\{ returned: .+ \\} to deeply equal \\{ returned: 'mine\\\\nQueued beta' \\}",
+      "status": "fixed",
+      "cause": "The test typed the person's text at a wall-clock 300 ms after the Escape, taking for granted that the interrupt's settled() had seen the box calm by then (about 150 ms). When a loaded runner stalled the event loop, the text landed while settled() was still looking, so it took the box as not emptied, skipped the wait for a queued turn and handed the text back ({ returned: 'mine' }) instead of leaving it. #1407 changed only opencode's shell-leave pause and didn't touch this. A 400 ms busy-wait injected at 5 ms failed it 3 of 3 with this error. The person now types as the wait for the queued turn begins (the first look at whether a turn works after the Escape), and the sibling case \"returns the person's text with the queued one…\", which typed at 350 ms, the same way; with the stall injected it passed 3 of 3. Nothing is lost in the product: text typed within the settle is handed back, by design.",
+      "seen": ["fix/spec-flakes-1130 run 46512418012 (Windows 1/3), passed on retry"]
     }
   ]
 }
