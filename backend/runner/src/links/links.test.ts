@@ -12,6 +12,7 @@ import { websocket } from "@novadeck/wire/client"
 import { vi } from "vitest"
 import { WebSocket } from "ws"
 
+import { runLinkCommand } from "../link-command.js"
 import { startServer, type ServerOptions } from "../server.js"
 import { describe, expect, it } from "../test.js"
 import type { Resources } from "../testing/resources.js"
@@ -241,6 +242,43 @@ describe("two runners linking", () => {
     await watching
     expect(seen[0]).toEqual([])
     expect(seen.at(-1)).toMatchObject([{ name: "vps", state: "connected" }])
+  })
+})
+
+describe("the runner's link commands", () => {
+  it("prints an invite code on one runner and links the other with it", async ({ resources }) => {
+    const a = await listener(resources, "laptop")
+    const b = await runner(resources, "vps")
+    const printed: string[] = []
+    expect(
+      await runLinkCommand(["invite"], { token, hostname: "127.0.0.1", port: a.port }, (line) =>
+        printed.push(line),
+      ),
+    ).toBe(0)
+    const code = printed.at(-1)!
+    expect(code).toMatch(new RegExp(`^ws://127\\.0\\.0\\.1:${a.port}/api/link#ndi_`))
+    const joined: string[] = []
+    expect(
+      await runLinkCommand(["join", code], { token, port: b.port }, (line) => joined.push(line)),
+    ).toBe(0)
+    expect(joined).toEqual(['Linked to laptop, as "laptop".'])
+    await vi.waitFor(
+      async () => expect(await states(a.client)).toEqual([{ name: "vps", state: "connected" }]),
+      { timeout: 10_000, interval: 50 },
+    )
+  })
+
+  it("says what is wrong rather than linking", async ({ resources }) => {
+    const b = await runner(resources, "vps")
+    const said: string[] = []
+    const say = (line: string) => said.push(line)
+    expect(await runLinkCommand(["join", "nonsense"], { token, port: b.port }, say)).toBe(1)
+    expect(await runLinkCommand(["invite"], { port: b.port }, say)).toBe(1)
+    // A runner with no address makes no invite, and says why.
+    expect(await runLinkCommand(["invite"], { token, port: b.port }, say)).toBe(1)
+    expect(said.join("\n")).toMatch(
+      /isn't an invite code[\s\S]*NOVADECK_TOKEN[\s\S]*NOVADECK_PUBLIC_URL/,
+    )
   })
 })
 

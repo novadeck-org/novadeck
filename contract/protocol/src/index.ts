@@ -258,12 +258,14 @@ export {
   type MintedDevice,
 } from "./devices.js"
 export {
+  inviteCode,
   machine,
   machineInvite,
   machineState,
   machineWord,
   maxMachines,
   pairedLink,
+  readInviteCode,
   runnerId,
   runnerRef,
   type Machine,

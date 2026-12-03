@@ -61,3 +61,23 @@ export type Machine = z.infer<typeof machine>
 export type MachineState = z.infer<typeof machineState>
 export type MachineInvite = z.infer<typeof machineInvite>
 export type RunnerRef = z.infer<typeof runnerRef>
+
+/**
+ * An invite as one line the person copies to the other runner, its address and its invite
+ * together: `<url>#<invite>`. A link URL keeps no fragment, so the last `#` divides them.
+ */
+export const inviteCode = ({ url, invite }: { readonly url: string; readonly invite: string }) =>
+  `${url}#${invite}`
+
+/** The address and invite a code holds, or `undefined` for text that isn't one. */
+export const readInviteCode = (
+  text: string,
+): { readonly url: string; readonly invite: string } | undefined => {
+  const code = text.trim()
+  const at = code.lastIndexOf("#")
+  if (at <= 0 || at === code.length - 1) return undefined
+  const url = code.slice(0, at)
+  const invite = code.slice(at + 1)
+  if (!/^(wss?|https?):\/\/\S+$/.test(url) || /\s/.test(invite)) return undefined
+  return { url, invite }
+}
