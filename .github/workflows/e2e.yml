@@ -1,12 +1,11 @@
 name: E2E
 
-# The run's title says which harnesses a night or a dispatch ran, as the run records no input:
-# Promote to Stable counts only a run titled for the pinned ones (scripts/nightly/promotion),
-# as Nightly Quality dispatches it. A pull request's run and a merge group's keep the titles
-# GitHub gives them.
+# The run's title says which harnesses a dispatch ran, as the run records no input: Promote to
+# Stable counts only a run titled for the pinned ones (scripts/nightly/promotion), as Nightly
+# Quality dispatches it, and Nightly Report knows the latest-harness night by its title. A pull
+# request's run and a merge group's keep the titles GitHub gives them.
 run-name: >-
   ${{ github.event_name == 'workflow_dispatch' && format('E2E on the {0} harnesses', inputs.harness)
-  || github.event_name == 'schedule' && 'E2E on the latest harnesses'
   || github.event.pull_request.title || github.event.merge_group.head_commit.message || 'E2E' }}
 
 on:
@@ -18,16 +17,12 @@ on:
   # until then. It runs the whole macOS suite, as the nights do, where a pull request runs the
   # core scenarios.
   merge_group:
-  schedule:
-    # Nightly, against each harness's latest release, to catch drift before a pin moves. Set
-    # for the delay GitHub measurably adds to this repository's scheduled runs, so its five
-    # macOS jobs really run after the pinned night (quality-nightly.yml) has mostly left the
-    # Macs and before Europe's morning pull requests: about 03:45 to 05:35 UTC. Each day from
-    # 11-01 to 11-10 GitHub created this run, then at 03:17, at 10:10 to 11:32, and Timing's
-    # 02:41 run at 09:14 to 10:25, 6.5 to 8.3 hours late. Started on time, it runs in the late
-    # evening, beside the last pull requests: slower, as its macOS jobs wait for Macs, but not
-    # wrong.
-    - cron: "17 21 * * *"
+  # The nights, started by hand when the Macs are free, as before a promotion: the pinned one by
+  # Nightly Quality (`gh workflow run quality-nightly.yml --ref main`), and the one against each
+  # harness's latest release, to catch drift before a pin moves, with
+  # `gh workflow run e2e.yml --ref main -f harness=latest -f probes=true`. They had crons until
+  # 12-04, when GitHub started them 12 to 25 hours late, in the day, beside the pull requests
+  # waiting for the same three Macs.
   workflow_dispatch:
     inputs:
       harness:
@@ -36,7 +31,7 @@ on:
         options: [pinned, latest]
         default: pinned
       probes:
-        description: Run the probes too (src/e2e/probes), as the nightly does
+        description: Run the probes too (src/e2e/probes), as the latest-harness night does
         type: boolean
         default: false
 
@@ -44,9 +39,9 @@ permissions:
   contents: read
 
 # A pull request's newer push cancels its run in progress. Every other run is a group of its
-# own: the pinned night's dispatch on main, the scheduled latest-harness night and anyone's
-# dispatch would otherwise cancel each other, and a cancelled pinned night is one the
-# promotion check can't count.
+# own: the pinned night's dispatch on main, the latest-harness night and anyone's dispatch
+# would otherwise cancel each other, and a cancelled pinned night is one the promotion check
+# can't count.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
@@ -126,7 +121,7 @@ jobs:
       # Where a failed test writes what the runner heard and did (src/e2e/trace.ts).
       NOVADECK_E2E_TRACES: ${{ github.workspace }}/e2e-traces
       NOVADECK_E2E_AGENTS: ${{ matrix.setup.agents }}
-      NOVADECK_E2E_HARNESS: ${{ (github.event_name == 'schedule' || inputs.harness == 'latest') && 'latest' || 'pinned' }}
+      NOVADECK_E2E_HARNESS: ${{ inputs.harness == 'latest' && 'latest' || 'pinned' }}
     steps: &e2e-steps
       - name: Check Out Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -326,12 +321,12 @@ jobs:
     steps: *e2e-steps
 
   # The probes (src/e2e/probes): how each harness behaves where Novadeck's design depends on
-  # it, recorded rather than checked, so they run nightly against each harness's latest
-  # release (or when a dispatch asks), never on a pull request (dev-docs/e2e-testing.md,
-  # "Probes and CI"). A probe fails only on its setup or a timeout, except launch-flags,
-  # cron-id and agy-schedule, which fail when a release changes what sleeping agents rely on;
-  # what it saw is the job's artifact, with the fixtures the probes rewrote in place as a diff,
-  # and the summary says which changed. Linux only, in the e2e jobs' network namespace: macOS and
+  # it, recorded rather than checked, so they run in the latest-harness night against each
+  # harness's latest release (a dispatch that asks), never on a pull request
+  # (dev-docs/e2e-testing.md, "Probes and CI"). A probe fails only on its setup or a timeout,
+  # except launch-flags, cron-id and agy-schedule, which fail when a release changes what
+  # sleeping agents rely on; what it saw is the job's artifact, with the fixtures the probes
+  # rewrote in place as a diff, and the summary says which changed. Linux only, in the e2e jobs' network namespace: macOS and
   # Windows runners queue longest, and the probes' findings are about the harness, not the
   # system. A harness's probes run in six jobs (`slice`), as in one they took over 90
   # minutes (`interrupt-held-reply` alone 35 to 40, the ask probes and `box-leftover`
@@ -341,7 +336,7 @@ jobs:
   # grew to 45 to 59 minutes of its 60 by 2026-11-25: `agent-exit` took opencode 13 to 19,
   # and with `add-dir-git`, `startup-screens` and `queued-stop` Claude Code 18 of its 56.
   probes:
-    if: github.event_name == 'schedule' || inputs.probes
+    if: inputs.probes
     name: Probes (${{ matrix.setup.name }}, ${{ matrix.slice.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -397,7 +392,7 @@ jobs:
       NOVADECK_E2E_CACHE: ${{ github.workspace }}/.e2e-cache
       NOVADECK_E2E_TRACES: ${{ github.workspace }}/e2e-traces
       NOVADECK_E2E_AGENTS: ${{ matrix.setup.agents }}
-      NOVADECK_E2E_HARNESS: ${{ (github.event_name == 'schedule' || inputs.harness == 'latest') && 'latest' || 'pinned' }}
+      NOVADECK_E2E_HARNESS: ${{ inputs.harness == 'latest' && 'latest' || 'pinned' }}
       NOVADECK_E2E_PROBES: "1"
       PROBE_PART: ${{ matrix.slice.part }}
       # Each probe's findings, by the variable it reads, all in one folder.
@@ -503,7 +498,7 @@ jobs:
       NOVADECK_E2E_CACHE: ${{ github.workspace }}/.e2e-cache
       NOVADECK_E2E_TRACES: ${{ github.workspace }}/e2e-traces
       NOVADECK_E2E_AGENTS: ${{ matrix.setup.agents }}
-      NOVADECK_E2E_HARNESS: ${{ (github.event_name == 'schedule' || inputs.harness == 'latest') && 'latest' || 'pinned' }}
+      NOVADECK_E2E_HARNESS: ${{ inputs.harness == 'latest' && 'latest' || 'pinned' }}
       # The sandbox, its home and Novadeck's launcher inside it, named with a space.
       NOVADECK_E2E_SPACED: "1"
     steps:
