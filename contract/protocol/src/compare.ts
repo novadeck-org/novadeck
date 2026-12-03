@@ -673,9 +673,14 @@ const compareWithValues = (
     findings.push(...problems.map(({ at, reason }) => ({ procedure, behind, at, reason })))
 
   // An older UI reads what a newer runner answers as its own release's marks say, and so does an
-  // older runner what a linked newer one answers, from the oldest runner the window takes.
+  // older runner what a linked newer one answers. The oldest such runner is the window's, or the
+  // procedure's `since` where that is later: a runner calls a link's procedure only of one that
+  // serves it, so none older than its `since` reads its answer.
   const marks: Marks = { oldestReader: after.oldestClient, released: before.revision }
-  const runnerMarks: Marks = { oldestReader: after.oldestRunner, released: before.revision }
+  const linkMarks = (since: number | undefined): Marks => ({
+    oldestReader: Math.max(after.oldestRunner, since ?? 0),
+    released: before.revision,
+  })
   for (const [path, old] of Object.entries(before.procedures)) {
     const now = after.procedures[path]
     // Who calls it: a UI, or for a link's procedure another runner, which is then the one an
@@ -717,10 +722,10 @@ const compareWithValues = (
         { at: nowKind, reason: `is a ${nowKind === "yields" ? "stream" : "call"} now` },
       ]
       found(path, caller, problem)
-      found(path, "runner", problem)
+      if (!linked) found(path, "runner", problem)
       continue
     }
-    const read = linked ? runnerMarks : marks
+    const read = linked ? linkMarks(old.since) : marks
     found(path, caller, compareSchemas(oldAnswer, nowAnswer, nowKind, "trusts", read))
     found(path, "runner", compareSchemas(nowAnswer, oldAnswer, nowKind, "trusts"))
   }
@@ -731,16 +736,29 @@ const compareWithValues = (
       found(path, "runner", [
         {
           at: "",
-          reason: `is new, which an older runner doesn't have: mark it since: ${after.revision} for UIs to check`,
+          reason: `is new, which an older runner doesn't have: mark it since: ${after.revision} for its callers to check`,
         },
       ])
   }
+  // Errors are the contract's, not a procedure's: where any procedure is a link's, an older
+  // runner reads them too, from the oldest that calls one.
+  const linkSinces = Object.values(before.procedures)
+    .filter(({ scope }) => scope === "link")
+    .map(({ since }) => since ?? 0)
+  const linkedErrors = linkSinces.length > 0 ? linkMarks(Math.min(...linkSinces)) : undefined
   for (const [code, old] of Object.entries(before.errors)) {
     const now = after.errors[code]
     if (now === undefined) continue
     // An error's data is read as an answer is; data the reader never looked for is ignored.
-    if (old !== null)
+    if (old !== null) {
       found(`errors.${code}`, "ui", compareSchemas(old, now ?? nothing, "data", "trusts", marks))
+      if (linkedErrors !== undefined)
+        found(
+          `errors.${code}`,
+          "runner",
+          compareSchemas(old, now ?? nothing, "data", "trusts", linkedErrors),
+        )
+    }
     if (now !== null)
       found(`errors.${code}`, "runner", compareSchemas(now, old ?? nothing, "data", "trusts"))
   }
