@@ -673,15 +673,15 @@ before, and that copy is also where the app reads the person's first, so a start
 
 - **The person's:** the theme and its light or dark choice (`system` follows each screen as it
   always did), which views are on, Agent Chat, agents' avatars, the
-  order of the rail's panels and of the footer's subscriptions, and what they've seen once: the
-  Help and feedback chips' words, the phone page's zoom hint, the Agent Chat offer.
+  order of the rail's panels and of the footer's subscriptions, what they've seen once: the
+  Help and feedback chips' words, the phone page's zoom hint, the Agent Chat offer; and which
+  agents' conversations they read (`messages-seen`), merged rather than the last change.
 - **The device's:** text size, font and ligatures, the app's scale, notifications, sounds and
   their volume, the screen reader setting, the sidebar's width and whether it
   is collapsed, the view and terminal in front in each session, folds, and what concerns this
   install (update chips, a portable copy's card).
-- **Still the device's for now:** which agents' messages were read (`novadeck.messages-seen`),
-  which needs merging rather than the last change; and the projects' order, which the runner
-  keeps on its own (`projects.arrange`).
+- **Still the device's for now:** the projects' order, which the runner keeps on its own
+  (`projects.arrange`).
 
 Each preference is text (the UI's JSON) under a key (`[a-z][a-z0-9.-]*`, at most 64 characters),
 at most 64 keys and 16,384 characters each. The runner keeps it as written, under `person:<key>` in its
@@ -703,6 +703,21 @@ changing meanwhile waits behind it, and a change the runner couldn't take, as wh
 down, is sent again once it answers and stands over what it says. Against a runner without
 `preferences.*` the app keeps them on the device, as before; an app from before them keeps its own
 and never asks.
+
+Which conversations the person read is one key merged, not replaced: each device keeps its own
+record (`novadeck.messages-seen`: how far each conversation was read, as the latest message the
+person saw there, and when the device first ran), and takes the runner's into it, each
+conversation as far as either read it, from the earlier start, so what was read on any device
+counts as read, and a device that came later shows as news what nobody read. It sends the merge
+back only where it says more than the runner's (an earlier start, a conversation read further),
+judged by what each says rather than by their text, so builds that write it differently still
+settle; its own reads go a moment after they change, so a burst sends once, and one lost on the
+way goes at the next connect. The runner's copy holds the conversations read latest that fit its
+16,384 characters, nested by project, session and terminal: from about 90, each in a terminal of
+its own, to 300 in one. Where not all fit, its start moves up to the latest of those left out,
+so a device that takes it shows news exactly from there and counts only what nobody opened from
+before then as read; a device keeps its own older ones. A start before 2025 is a clock that was
+wrong, and passed over.
 
 ### Desktop app
 
