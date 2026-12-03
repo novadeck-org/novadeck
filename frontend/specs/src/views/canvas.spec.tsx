@@ -131,6 +131,28 @@ describe("Canvas", () => {
       await expect.element(terminal("Checkout implementation")).toBeVisible()
       await expect.poll(allInView).toBe(true)
     })
+
+    it("frames every terminal when the sidebar's panes size themselves after it opens", async () => {
+      // A loaded machine sizes the panes late, so the canvas opens in a place with no size.
+      const Real = window.ResizeObserver
+      window.ResizeObserver = class extends Real {
+        constructor(callback: ResizeObserverCallback) {
+          super((entries, observer) => {
+            const panes = entries.some((entry) =>
+              /allotment|split-view/.test(entry.target.className),
+            )
+            if (panes) setTimeout(() => callback(entries, observer), 300)
+            else callback(entries, observer)
+          })
+        }
+      } as typeof ResizeObserver
+      onTestFinished(() => {
+        window.ResizeObserver = Real
+      })
+      await openWorkspace("/projects/storefront/sessions/initial/canvas")
+      await expect.element(terminal("Checkout implementation")).toBeVisible()
+      await expect.poll(allInView, { timeout: 5000 }).toBe(true)
+    })
   })
 
   context("when scrolling the wheel over the canvas", () => {

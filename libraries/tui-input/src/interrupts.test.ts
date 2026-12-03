@@ -1162,11 +1162,23 @@ describe("interrupts", () => {
   }, 10_000)
 
   it("leaves what the person typed while no queued turn came, pressing no second Escape over it", async () => {
-    const t = terminal({ queued: true, prompt: "Hold on", working: () => t.typed.length === 0 })
-    const stopping = t.interrupt()
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    t.personTypes("mine")
-    expect(await stopping).toEqual({ returned: undefined })
+    // They type as the wait for a queued turn begins, which is the first time the host is
+    // asked after the Escape whether a turn works: a wall-clock moment would land before the
+    // box has settled when a loaded runner stalls the event loop.
+    let typed = false
+    const t = terminal({
+      queued: true,
+      prompt: "Hold on",
+      working: () => {
+        if (t.typed.length === 0) return true
+        if (!typed) {
+          typed = true
+          t.personTypes("mine")
+        }
+        return false
+      },
+    })
+    expect(await t.interrupt()).toEqual({ returned: undefined })
     expect(t.typed).toEqual([ESC])
     expect(t.written).toEqual([])
   })
@@ -1190,21 +1202,27 @@ describe("interrupts", () => {
 
   it("returns the person's text with the queued one where the queued turn came after they typed", async () => {
     const pressed: number[] = []
+    // They type past the box settling after the first Escape, before the queued turn comes:
+    // as the wait for that turn begins, not at a wall-clock moment a stalled runner overruns.
+    let typed = false
     const t = terminal({
       queued: true,
       prompt: "Hold on",
-      working: () => pressed.length === 0 || Date.now() - pressed[0]! >= 600,
+      working: () => {
+        if (pressed.length > 0 && !typed) {
+          typed = true
+          t.personTypes("mine")
+          return false
+        }
+        return pressed.length === 0 || Date.now() - pressed[0]! >= 600
+      },
       // The second Escape stops the queued turn, which puts its message after theirs.
       after: (escapes) => {
         pressed.push(Date.now())
         return escapes === 2 ? "mine\nQueued beta" : undefined
       },
     })
-    const stopping = t.interrupt()
-    // Past the box settling after the first Escape, before the queued turn comes.
-    await new Promise((resolve) => setTimeout(resolve, 350))
-    t.personTypes("mine")
-    expect(await stopping).toEqual({ returned: "mine\nQueued beta" })
+    expect(await t.interrupt()).toEqual({ returned: "mine\nQueued beta" })
     expect(t.typed).toEqual([ESC, ESC])
   })
 
