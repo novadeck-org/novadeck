@@ -794,12 +794,12 @@ describe("Quality's workflow", () => {
     }
   })
 
-  it("gives each row's tests their time: macOS's whole suite 40 and 45, its system packages 30", () => {
+  it("gives each row's tests their time: macOS's whole suite 40 and 55, its system packages 30", () => {
     expect(job("quality")).toContain(
-      "runner.os == 'macOS' && (matrix.command == 'npm run test:macos2' && 45 || matrix.command == 'npm run test:macos3' && 45 || matrix.command == 'npm run test:macos1' && 40 || 30) || runner.os == 'Windows' && matrix.shard == 0 && 22 ||",
+      "runner.os == 'macOS' && (matrix.command == 'npm run test:macos2' && 55 || matrix.command == 'npm run test:macos3' && 55 || matrix.command == 'npm run test:macos1' && 40 || 30) || runner.os == 'Windows' && matrix.shard == 0 && 22 ||",
     )
     expect(job("macos")).toContain(
-      "timeout-minutes: ${{ matrix.command == 'npm run test:macos2' && 55 || matrix.command == 'npm run test:macos3' && 55 || matrix.command == 'npm run test:macos1' && 50 || 40 }}",
+      "timeout-minutes: ${{ matrix.command == 'npm run test:macos2' && 65 || matrix.command == 'npm run test:macos3' && 65 || matrix.command == 'npm run test:macos1' && 50 || 40 }}",
     )
     expect(job("proof-macos")).toContain("timeout-minutes: 40")
     expect(wholeMacos).toMatchObject([
@@ -915,6 +915,42 @@ describe("Quality's workflow", () => {
         Number(evaluate(whole, { runner, matrix: row })),
         String(row.name),
       ).toBeGreaterThanOrEqual(step + 10)
+    }
+  })
+
+  // A limit Quality raises for a row (#1386 gave Windows's browser parts 27 minutes) holds on the
+  // night too: the nightly's 22 cut Test (Windows, 2/3) on 12-03 with no test failing.
+  it("gives every Nightly Quality row at least the time Quality gives its tests", () => {
+    const nightly = readFileSync(join(root, ".github", "workflows", "quality-nightly.yml"), "utf8")
+    const nightlyTests = /\n {8}timeout-minutes: \$\{\{ (matrix\.step .+) \}\}\n/.exec(nightly)![1]!
+    const shared = job("quality")
+    const at = shared.indexOf("- name: Run ${{ matrix.name }}")
+    const tests = /timeout-minutes: \$\{\{ (.+) \}\}\n/.exec(shared.slice(at))![1]!
+    const quality = [
+      ...matrixRows(shared.slice(shared.indexOf("include:"), shared.indexOf("steps: &steps"))),
+      ...wholeWindows,
+      ...wholeMacos,
+    ]
+    const rows = matrixRows(
+      nightly.slice(nightly.indexOf("include:"), nightly.indexOf("\n    steps:")),
+    )
+    const runnerOf = (row: Record<string, unknown>) => {
+      const os = String(row.os ?? "ubuntu-latest")
+      return {
+        os: os.startsWith("windows") ? "Windows" : os.startsWith("macos") ? "macOS" : "Linux",
+      }
+    }
+    // Every nightly row is one of Quality's, by name, so none escapes the comparison.
+    expect(rows.map(({ name }) => name).toSorted()).toEqual(
+      quality.map(({ name }) => name).toSorted(),
+    )
+    for (const row of rows) {
+      const theirs = quality.find(({ name }) => name === row.name)!
+      const ours = Number(evaluate(nightlyTests, { runner: runnerOf(row), matrix: row }))
+      const limit = Number(
+        evaluate(tests, { runner: runnerOf(theirs), matrix: theirs as Record<string, unknown> }),
+      )
+      expect(ours, String(row.name)).toBeGreaterThanOrEqual(limit)
     }
   })
 })
