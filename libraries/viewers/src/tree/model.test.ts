@@ -75,13 +75,30 @@ describe("rowsOf", () => {
     })
   })
 
-  it("stays quick on a few thousand nodes", () => {
-    const value = Array.from({ length: 5000 }, (_, at) => ({ id: at, name: `item ${at}` }))
-    const open = new Map(value.map((_, at) => [keyOf(0, [at]), true]))
-    const started = performance.now()
-    const rows = rowsOf(lone(value), open)
-    expect(rows).toHaveLength(15000)
-    expect(performance.now() - started).toBeLessThan(200)
+  it("does work in step with the nodes, not more", () => {
+    // Reads of the data, counted rather than timed, so a slow machine can't fail it: a walk
+    // that looked through its siblings for each node would read quadratically many.
+    const readsFor = (size: number): number => {
+      let reads = 0
+      const watch = <T extends object>(thing: T): T =>
+        new Proxy(thing, {
+          get: (target, key, receiver) => {
+            reads += 1
+            return Reflect.get(target, key, receiver)
+          },
+        })
+      const value = watch(
+        Array.from({ length: size }, (_, at) => watch({ id: at, name: `item ${at}` })),
+      )
+      const open = new Map(Array.from({ length: size }, (_, at) => [keyOf(0, [at]), true]))
+      expect(rowsOf(lone(value), open)).toHaveLength(size * 3)
+      return reads
+    }
+    const small = readsFor(500)
+    const large = readsFor(4000)
+    expect(small).toBeGreaterThan(500)
+    // Eight times the nodes: about eight times the reads. Quadratic would be sixty-four.
+    expect(large / small).toBeLessThan(10)
   })
 })
 
