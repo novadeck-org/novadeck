@@ -160,6 +160,41 @@ describe("what a Claude Code agent does not wait on", () => {
     ])
   })
 
+  it("is a Monitor Claude Code lists by a type of its own, until its timeout", () => {
+    // As Claude Code lists one since it stopped calling it a shell (probed 2026-12-03, 2.1.336).
+    const after = hooks([
+      ["UserPromptSubmit", { prompt: "watch" }],
+      [
+        "PostToolUse",
+        {
+          tool_name: "Monitor",
+          tool_input: { command: "until gh pr checks 1; do sleep 90; done" },
+          tool_response: { taskId: "m1", timeoutMs: 1800000, persistent: false },
+        },
+      ],
+      [
+        "Stop",
+        {
+          background_tasks: [
+            {
+              ...job("m1", "until gh pr checks 1; do sleep 90; done"),
+              type: "monitor",
+              description: "Wait for the PR's checks",
+            },
+          ],
+        },
+      ],
+    ])
+    expect(after.state).toBe("idle")
+    expect(after.waiting?.jobs).toEqual([
+      expect.objectContaining({
+        id: "m1",
+        description: "Wait for the PR's checks",
+        until: at(1) + 1800000,
+      }),
+    ])
+  })
+
   it("is only the jobs that end, beside a server", () => {
     const after = hooks([
       ["UserPromptSubmit", { prompt: "go" }],
