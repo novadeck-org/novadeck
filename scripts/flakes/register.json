@@ -92,8 +92,8 @@
       "jobs": ["^Test \\((Linux|macOS|Windows)(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/companions/companions.spec.tsx > The pane in Canvas > goes on Enter in the terminal, which the key does not reach",
       "signature": "TimeoutError: locator\\.click: Timeout \\d+ms exceeded[\\s\\S]*Plan: A home for Studio",
-      "status": "known",
-      "cause": "Unknown, not reproduced. For 29 s the click on Build Studio's plan icon was taken by the sidebar's Terminals list, so the camera had left that window's taskbar behind the sidebar; the file's test before it clicks the same icon and passed, and the retry passed at once. Locally the icon sits 85 px right of the list (x 357 against 272), the document never scrolls sideways, and the file passed 5 of 5 whole runs and the test 8 of 8 repeats at 6x CPU throttling, in behaviour-mac.",
+      "status": "fixed",
+      "cause": "The Canvas framed its camera in React Flow's onInit (frontend/ui's useCanvasNavigation) from its container's size, and it mounts inside the sidebar's Allotment panes, which size themselves from a ResizeObserver a beat after mount. Where onInit came first the Canvas was 0 wide, so the fit zoomed to its minimum and centred the windows on the Canvas's left edge: the leftmost window, Build Studio, sat under the sidebar's tab list, which took the click on its taskbar icon, and nothing framed again. CPU load alone never reproduced it (CPU throttling doesn't delay the panes' layout); holding Allotment's ResizeObserver callbacks 100 ms to 1 s did, every time (the icon at x 133, under the sidebar's 272, against 358). The Canvas now frames once it has a size, waiting for its first non-zero one where it opens with none. A new canvas spec delays the panes' layout by 300 ms: it failed 2 of 2 before and passed 2 of 2 after. Same cause as ui-companions-canvas-window-under-sidebar.",
       "seen": [
         "perf/xterm-a11y-rows run 44530517635 attempt 1 job 135590523426 (macOS, 3/3), after #1057"
       ]
@@ -1110,12 +1110,16 @@
     },
     {
       "id": "ui-companions-canvas-window-under-sidebar",
-      "jobs": ["^Test \\(macOS(?:, [1-3][/-]3)?\\)$"],
-      "test": "src/companions/companions.spec.tsx > The pane in Canvas > opens inside its terminal's window and covers the terminal, as in a narrow Grid window",
-      "signature": "TimeoutError: locator\\.click: Timeout \\d+ms exceeded",
-      "status": "known",
-      "cause": "Unknown, not reproduced in 15 runs: for 29 s the Build Studio taskbar icon stayed under the sidebar's tab list, so the Canvas window sat behind the sidebar after layout settled, as in ui-companions-canvas-taskbar-click.",
-      "seen": ["main's nightly run 45732931191 (macOS 3/3), retried and passed"]
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/companions/companions.spec.tsx > The pane in Canvas > ",
+      "signature": "TimeoutError: locator\\.click: Timeout \\d+ms exceeded[\\s\\S]*Plan: A home for Studio",
+      "status": "fixed",
+      "cause": "The Canvas framed its camera in React Flow's onInit (frontend/ui's useCanvasNavigation) from its container's size, and it mounts inside the sidebar's Allotment panes, which size themselves from a ResizeObserver a beat after mount. Where onInit came first the Canvas was 0 wide, so the fit zoomed to its minimum and centred the windows on the Canvas's left edge: the leftmost window, Build Studio, sat under the sidebar's tab list, which took the click on its taskbar icon, and nothing framed again. CPU load alone never reproduced it (CPU throttling doesn't delay the panes' layout); holding Allotment's ResizeObserver callbacks 100 ms to 1 s did, every time (the icon at x 133, under the sidebar's 272, against 358). The Canvas now frames once it has a size, waiting for its first non-zero one where it opens with none. A new canvas spec delays the panes' layout by 300 ms: it failed 2 of 2 before and passed 2 of 2 after. Seen on macOS and Windows, on several of the group's cases, all clicking Build Studio's plan icon; ui-companions-canvas-taskbar-click is the same cause.",
+      "seen": [
+        "main's nightly run 45732931191 (macOS 3/3), retried and passed",
+        "fix/spec-flakes-1130 run 46512418012 (macOS 3/3), \"opens inside its terminal's window and covers the terminal\", passed on retry",
+        "main's Nightly Quality run 46633151428 (Windows 2/3), \"with its window selected > keeps the wheel over the pane, and lets Ctrl+wheel zoom the canvas\", passed on retry"
+      ]
     },
     {
       "id": "e2e-opencode-macos-slice-mark-stuck",

@@ -220,7 +220,7 @@ export const useCanvasNavigation = ({
   // camera, or brings the terminal it comes back on to the middle unless its Focus button is
   // in sight. A terminal gone to from outside the canvas is flown in to from the framing:
   // from here, once that camera is set.
-  const initializeViewport = (instance: ReactFlowInstance<TerminalNode>) => {
+  const frameViewport = (instance: ReactFlowInstance<TerminalNode>) => {
     const framing = !restored || flyOnNavigate
     if (!container.current) return
     const selectedNode = framing ? undefined : instance.getNode(selected)
@@ -249,6 +249,25 @@ export const useCanvasNavigation = ({
     )
     if (!flyOnNavigate) return
     void framed.then(() => flyIn(selected))
+  }
+  // The canvas can open before its place has a size: the sidebar's panes size themselves a
+  // beat after it mounts, and a camera framed to no room puts the windows around its left
+  // edge, under the sidebar, where nothing frames them again. So it frames once there is room.
+  const waiting = useRef<ResizeObserver | undefined>(undefined)
+  useEffect(() => () => waiting.current?.disconnect(), [])
+  const initializeViewport = (instance: ReactFlowInstance<TerminalNode>) => {
+    const element = container.current
+    if (!element) return
+    const hasRoom = (): boolean => element.clientWidth > 0 && element.clientHeight > 0
+    if (hasRoom() || typeof ResizeObserver === "undefined") return frameViewport(instance)
+    waiting.current?.disconnect()
+    const observer = new ResizeObserver(() => {
+      if (!hasRoom()) return
+      observer.disconnect()
+      frameViewport(instance)
+    })
+    waiting.current = observer
+    observer.observe(element)
   }
   return initializeViewport
 }
