@@ -582,8 +582,11 @@ agents: the sender's checks its sender's half (size, a stopped thread, the dupli
 rates), the recipient's the rest, and delivers it as any message. `send` waits up to 3 s for
 the other runner's answer; one that can't be reached keeps the message, "kept: it goes once
 vps can be reached", in order, and the sender is told once if it later goes. A too-large
-message for another machine says to send it in parts, not a path. `agents` names the linked
-runners' projects among "Other projects". See [Machines](backend-api.md#machines) for the
+message for another machine says to send it in parts, not a path. A handle that went to a new
+terminal there is guarded as one here: the roster says when it was given and when the earlier
+holder closed (`reused`), and the first send from a session that may know the earlier one is
+refused, naming both; listing that project (`in: "api"`) shows its terminals. `agents` names
+the linked runners' projects among "Other projects". See [Machines](backend-api.md#machines) for the
 procedures. A project on both runners (hosting) and its shared handles come later.
 
 ### Messages
