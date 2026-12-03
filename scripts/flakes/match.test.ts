@@ -281,6 +281,31 @@ describe("the known-flake register", () => {
     })
   })
 
+  context("when a job's step ran out of its time", () => {
+    const log = (job: string) =>
+      `##[error]The action 'Run ${job}' has timed out after 22 minutes.\n##[error]The operation was canceled.`
+
+    it("says so, naming the step and its limit, and leaves it unexplained", () => {
+      expect(judgeJob(register, "Test (Windows, 2/3)", log("Test (Windows, 2/3)"))).toEqual({
+        job: "Test (Windows, 2/3)",
+        flakes: [],
+        unknown: [
+          'its step "Run Test (Windows, 2/3)" ran out of its 22 minutes with no test failing',
+        ],
+        outOfTime:
+          'its step "Run Test (Windows, 2/3)" ran out of its 22 minutes with no test failing',
+      })
+    })
+
+    it("leaves a job flake that matches the timeout first", () => {
+      expect(judgeJob(register, "Test (macOS, 2/3)", log("Test (macOS, 2/3)"))).toEqual({
+        job: "Test (macOS, 2/3)",
+        flakes: ["test-macos-job-timeout"],
+        unknown: [],
+      })
+    })
+  })
+
   context("when a run is judged", () => {
     const known = { job: "Test (macOS)", log: fixture("ui-agents-pinned-drag-top") }
 
