@@ -679,6 +679,11 @@ yet but its greeting: later steps add what linked runners do together.
   minutes and kept in memory only (16 at once). The URL comes from `NOVADECK_PUBLIC_URL`, the
   address others reach this runner at, its `/api/link` over `ws:` or `wss:`; a runner without
   one (the desktop app's) makes no invite, `CONFLICT`, though it can join others.
+- **From the command line**, for a runner no UI reaches: the runner's command with `invite`
+  (`pnpm --filter @novadeck/runner start invite`, or `node dist/cli.js invite`) asks the runner
+  running here, as the owner, and prints an invite code, one line holding the URL and the
+  invite (`<url>#<invite>`, `inviteCode`); with `join <code>` it links that runner to the one
+  that made the code. The desktop app's Preferences > Machines (Experimental) takes the same code.
 - **Joining.** `machines.join({ url, invite })` on the other runner dials `url` with the
   invite as the handshake's token and calls `link.pair` with its identity. The listener mints
   it a link credential, `ndl_<id>_<secret>` (a device's in shape, hashed under its own

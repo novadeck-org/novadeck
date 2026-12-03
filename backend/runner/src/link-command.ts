@@ -15,7 +15,8 @@ import type { ServerOptions } from "./server.js"
 /** The commands `cli.ts` hands here, by their first argument. */
 export const linkCommands = ["invite", "join"] as const
 
-const usage = "Usage: novadeck-runner invite | novadeck-runner join <invite code>"
+const usage =
+  "Usage: the runner's command with invite, or with join <invite code>, as pnpm --filter @novadeck/runner start invite"
 
 /**
  * Runs `args` (`invite`, or `join <code>`) against the runner listening as `config` says,
@@ -71,7 +72,7 @@ export const runLinkCommand = async (
       `An invite to link to ${invite.runner.name}, good until ${new Date(invite.expiresAt).toLocaleTimeString()}.`,
     )
     out(
-      "On the other runner, paste it into Preferences > Machines, or run: novadeck-runner join <code>",
+      "On the other runner, paste it into Preferences > Machines, or give it to the runner's command after join.",
     )
     out("")
     out(inviteCode(invite))
