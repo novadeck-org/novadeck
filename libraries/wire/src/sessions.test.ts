@@ -597,6 +597,17 @@ describe("createSessions", () => {
     ])
   })
 
+  it("refuses a forbidden call as FORBIDDEN even while the session is at its call limit", async () => {
+    const { open, held } = serve({ permits: (_, path) => path[0] !== "echo" })
+    const { client, handshake } = open({ maxCalls: 1 })
+    await handshake()
+    const holding = client.held()
+    await expect(client.echo("hi")).rejects.toMatchObject({ code: "FORBIDDEN" })
+    await expect(client.made()).rejects.toMatchObject({ code: "RESOURCE_LIMIT" })
+    held.forEach((release) => release())
+    await expect(holding).resolves.toBe("released")
+  })
+
   it("asks `permits` only of a session that proved itself", async () => {
     const permits = vi.fn<(session: ProvenSession, path: readonly string[]) => Permission>(
       () => true,

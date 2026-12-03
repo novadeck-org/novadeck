@@ -30,10 +30,7 @@ export const wireErrors = {
   UNAUTHORIZED: { status: 401, data: refusal.optional() },
   /** Client and server are outside each other's window of revisions (`incompatibility`). */
   INCOMPATIBLE_PROTOCOL: { status: 409, data: serverWindow.optional() },
-  /**
-   * The session proved itself, but whom it proved itself as may not make this call, as a device
-   * minting another: only the owner may. Unlike UNAUTHORIZED, the connection goes on.
-   */
+  /** Whom the session proved itself as may not make this call; the connection goes on. */
   FORBIDDEN: { status: 403 },
   /** Too many connections, or too many calls at once on one. */
   RESOURCE_LIMIT: { status: 429 },
