@@ -35,10 +35,45 @@ const keepMs = 5_000
 
 type RosterProject = Extract<RosterChange, { type: "project" }>
 
+/**
+ * A linked runner's agent, as its roster last said, and when this runner heard it (epoch ms, by
+ * its own clock): its durations count from then.
+ */
+export type Heard = { readonly agent: LinkedAgent; readonly at: number }
+
 /** A linked runner's roster, as this runner keeps it. */
 type Kept = {
-  readonly agents: Map<string, LinkedAgent>
+  readonly agents: Map<string, Heard>
   readonly projects: Map<string, RosterProject>
+}
+
+/** A roster's agent with its durations counted on to `now` from when it was heard. */
+export const aged = ({ agent, at }: Heard, now: number): LinkedAgent => {
+  const more = Math.max(0, (now - at) / 1000)
+  return {
+    ...agent,
+    for: agent.for === null ? null : agent.for + more,
+    ...(agent.reused && {
+      reused: { ...agent.reused, given: agent.reused.given + more, ago: agent.reused.ago + more },
+    }),
+  }
+}
+
+/**
+ * What tells a roster's change from the last one sent: its durations as the instants they count
+ * from, to the second, so one that only grew older isn't sent again.
+ */
+export const rosterKey = (change: RosterChange, now: number): string => {
+  if (change.type !== "agent") return JSON.stringify(change)
+  const since = (seconds: number) => Math.round(now / 1000 - seconds)
+  const { agent } = change
+  return JSON.stringify({
+    ...agent,
+    for: agent.for === null ? null : since(agent.for),
+    ...(agent.reused && {
+      reused: { ...agent.reused, given: since(agent.reused.given), ago: since(agent.reused.ago) },
+    }),
+  })
 }
 
 /** What a link runs while it is up: the calls this runner keeps open on it. */
@@ -48,14 +83,15 @@ export type LinkMessagesOptions = {
   readonly links: Links
   readonly records: LinkRecords
   readonly messaging: Messaging
-  /** This runner's agents, as its roster lists them. */
-  readonly roster: () => readonly LinkedAgent[]
+  /** This runner's agents, as its roster lists them, durations as of `now`. */
+  readonly roster: (now: number) => readonly LinkedAgent[]
   /** This runner's projects. */
   readonly projects: () => readonly Place[]
   /** This runner's id, which its projects' home claims name. */
   readonly self: string
   readonly pollMs?: number
   readonly log?: Log
+  readonly now?: () => number
 }
 
 const empty = (): Kept => ({ agents: new Map(), projects: new Map() })
@@ -119,6 +155,10 @@ export class LinkMessages implements Remotes {
     this.follow()
   }
 
+  private now(): number {
+    return (this.options.now ?? Date.now)()
+  }
+
   private get linked(): Linked {
     return this.options.messaging.linked
   }
@@ -149,8 +189,9 @@ export class LinkMessages implements Remotes {
   }
 
   agentsIn(runnerId: string, projectId: string): readonly LinkedAgent[] {
-    const agents = this.kept.get(runnerId)?.agents.values() ?? []
-    return [...agents].filter((agent) => agent.projectId === projectId)
+    const heard = [...(this.kept.get(runnerId)?.agents.values() ?? [])]
+    const now = this.now()
+    return heard.filter(({ agent }) => agent.projectId === projectId).map((each) => aged(each, now))
   }
 
   runner(runnerId: string): LinkedRunner | undefined {
@@ -272,7 +313,8 @@ export class LinkMessages implements Remotes {
           continue
         }
         const kept = synced ? this.kept.get(runnerId)! : next
-        if (change.type === "agent") kept.agents.set(change.agent.terminalId, change.agent)
+        if (change.type === "agent")
+          kept.agents.set(change.agent.terminalId, { agent: change.agent, at: this.now() })
         else if (change.type === "removed") kept.agents.delete(change.terminalId)
         else if (change.type === "project") kept.projects.set(change.id, change)
         else if (change.type === "forgot") kept.projects.delete(change.projectId)
@@ -401,10 +443,10 @@ export class LinkMessages implements Remotes {
       const json = this.options.records.roster(runnerId)
       if (json === null) return kept
       const { agents, projects } = JSON.parse(json) as {
-        agents: LinkedAgent[]
+        agents: Heard[]
         projects: RosterProject[]
       }
-      for (const agent of agents) kept.agents.set(agent.terminalId, agent)
+      for (const heard of agents) kept.agents.set(heard.agent.terminalId, heard)
       for (const project of projects) kept.projects.set(project.id, project)
     } catch (error) {
       this.log.warn("link.roster-unread", "A linked runner's kept roster couldn't be read.", {
@@ -458,9 +500,9 @@ export class LinkMessages implements Remotes {
   }
 
   /** This runner's roster, as one snapshot: its agents' and projects' changes, by key. */
-  private snapshot(): Map<string, RosterChange> {
+  private snapshot(now: number): Map<string, RosterChange> {
     const all = new Map<string, RosterChange>()
-    const agents = this.options.roster()
+    const agents = this.options.roster(now)
     for (const project of this.options.projects()) {
       const held = agents.filter((agent) => agent.projectId === project.id).map((a) => a.handle)
       all.set(`p:${project.id}`, {
@@ -489,8 +531,9 @@ export class LinkMessages implements Remotes {
     let last = new Map<string, string>()
     let first = true
     while (!signal.aborted && !this.closed) {
-      const now = this.snapshot()
-      const shown = new Map([...now].map(([key, change]) => [key, JSON.stringify(change)]))
+      const at = this.now()
+      const now = this.snapshot(at)
+      const shown = new Map([...now].map(([key, change]) => [key, rosterKey(change, at)]))
       for (const [key, json] of shown) if (last.get(key) !== json) yield now.get(key)!
       for (const key of last.keys()) {
         if (shown.has(key)) continue

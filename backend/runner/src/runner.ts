@@ -949,7 +949,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     links,
     records: store.links,
     messaging: terminals.messaging,
-    roster: () => terminals.peers.roster(),
+    roster: (now) => terminals.peers.roster(now),
     projects: () => store.projects().map(({ id, name }) => ({ id, name })),
     self: identity.id,
   })
