@@ -12,9 +12,12 @@ import type { Channel } from "./channel.js"
 const toServer = 0x71 // "q"
 const toClient = 0x72 // "r"
 
-// Frames a half keeps for a reader it doesn't have yet, as the other end's first call arriving
-// before this end serves it. Past them the channel is ended: no reader is coming.
-const waitingFrames = 64
+// What the server half keeps for a reader it doesn't have yet, as the other end's first call
+// arriving before this end serves it: a few frames, and so many bytes. Past either the channel
+// is ended: no reader is coming. The client half keeps nothing: an answer comes only after this
+// end called, which it does once it reads its half.
+const waitingFrames = 16
+const waitingBytes = 1024 * 1024
 
 const tagged = (
   tag: number,
@@ -47,15 +50,15 @@ export type Halves = { readonly client: Channel; readonly server: Channel }
 /**
  * Splits one channel both ends serve and call on into the half this end calls on and the half it
  * serves on, each an ordinary channel. The halves share the channel's fate: closing either closes
- * it, and its budget and heartbeat cover both. A frame for a half that hasn't a reader yet waits
- * for one (a few, then the channel ends); a frame without a known tag ends the channel, as from a
- * client that speaks untagged.
+ * it, and its budget and heartbeat cover both. A frame for the server half before it has a
+ * reader waits for one (a few, then the channel ends); one for the client half before it has a
+ * reader, or without a known tag, ends the channel, as from a client that speaks untagged.
  */
 export const split = (channel: Channel): Halves => {
-  type Reader = { receive?: (data: unknown) => void; readonly waiting: unknown[] }
+  type Reader = { receive?: (data: unknown) => void; readonly waiting: unknown[]; bytes: number }
   const readers = new Map<number, Reader>([
-    [toServer, { waiting: [] }],
-    [toClient, { waiting: [] }],
+    [toServer, { waiting: [], bytes: 0 }],
+    [toClient, { waiting: [], bytes: 0 }],
   ])
   const half = (sends: number, reads: number): Channel => ({
     get open() {
@@ -66,6 +69,7 @@ export const split = (channel: Channel): Halves => {
       const reader = readers.get(reads)!
       if (reader.receive !== undefined) throw new Error("A half has one reader.")
       reader.receive = receive
+      reader.bytes = 0
       for (const data of reader.waiting.splice(0)) receive(data)
     },
     closed: channel.closed,
@@ -75,9 +79,12 @@ export const split = (channel: Channel): Halves => {
     const frame = untagged(data)
     const reader = frame && readers.get(frame.tag)
     if (reader === undefined) return channel.close()
-    if (reader.receive !== undefined) return reader.receive(frame!.body)
-    if (reader.waiting.length >= waitingFrames) return channel.close()
-    reader.waiting.push(frame!.body)
+    const { body } = frame!
+    if (reader.receive !== undefined) return reader.receive(body)
+    reader.bytes += typeof body === "string" ? body.length * 3 : body.byteLength
+    if (frame!.tag === toClient || reader.waiting.length >= waitingFrames) return channel.close()
+    if (reader.bytes > waitingBytes) return channel.close()
+    reader.waiting.push(body)
   })
   void channel.closed.then(() => {
     for (const reader of readers.values()) reader.waiting.length = 0

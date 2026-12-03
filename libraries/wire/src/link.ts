@@ -105,7 +105,9 @@ export type Inbound = Transport & {
 /**
  * The listener's transport back to one dialler, for `keep`: it can't dial, so each "connection"
  * is the client half of the next socket the dialler opened and proved itself on (`arrive`),
- * waited for until the connection's timeout. Only the latest arrival is kept.
+ * waited for until the connection's timeout. Only the latest arrival is kept. Give its `keep` a
+ * `retryDelay` of 0: each attempt waits for an arrival itself, and the dialler backs off, so a
+ * delay here would only leave a link that came back one-way meanwhile.
  */
 export const inbound = (token?: string): Inbound => {
   let waiting: ((half: Channel) => void) | undefined
@@ -162,16 +164,21 @@ export const serveLinks = (sessions: Sessions, options: LinksOptions) => {
   const maxCalls = options.maxCalls ?? 32
   return socketServer(options, ({ channel, authenticated, ending }) => {
     const halves = split(channel)
-    let handed = false
+    // Whom the dialler first proved itself as: its client half was handed over as that one's.
+    let first: string | undefined
     const session = serveChannel(sessions, halves.server, {
       verify: options.verify,
       maxCalls,
       terminate: () => channel.terminate(),
       authenticated: (proven) => {
         authenticated()
-        if (handed) return
-        handed = true
-        options.arrived(halves.client, proven)
+        const who = JSON.stringify(proven.principal)
+        if (first === undefined) {
+          first = who
+          return options.arrived(halves.client, proven)
+        }
+        // A socket stays whom it was handed over as: proving itself as another ends it.
+        if (who !== first) channel.terminate()
       },
     })
     ending(() => sessions.close(session))

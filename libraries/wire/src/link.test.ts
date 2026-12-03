@@ -10,6 +10,7 @@ import { WebSocket, WebSocketServer } from "ws"
 
 import { socketChannel } from "./channel.js"
 import { connect, keep, type Wire } from "./connection.js"
+import { split } from "./duplex.js"
 import { refusalOf } from "./errors.js"
 import { follow } from "./follow.js"
 import { wireContract } from "./handshake.js"
@@ -43,7 +44,8 @@ const ids = {
   B: "0b6e6c55-3c55-4f0e-8d0b-6c1a6d3e5a02",
 }
 const credential = "ndl_link-credential-of-a-for-tests-only-xxxxxxxx"
-const guards = { sendBudgetBytes: 1024 * 1024, heartbeatMs: 200, maxPayloadBytes: 1024 * 1024 }
+// A heartbeat no slow machine misses; the heartbeat's own test shortens it.
+const guards = { sendBudgetBytes: 1024 * 1024, heartbeatMs: 30_000, maxPayloadBytes: 1024 * 1024 }
 
 // One server: its sessions, what the other may call, and once linked, its wire to the other.
 const runner = (name: "A" | "B", revision: number) => {
@@ -106,6 +108,8 @@ const linked = async (options: Linked = {}) => {
   const A = runner("A", options.revisionA ?? 3)
   const B = runner("B", options.revisionB ?? 2)
   const socketsA: WebSocket[] = []
+  // The halves A served B on.
+  const served: unknown[] = []
   const requests: IncomingMessage[] = []
   // The TCP sockets B's HTTP server upgraded: B's end of each link socket.
   const upgraded: Duplex[] = []
@@ -137,8 +141,10 @@ const linked = async (options: Linked = {}) => {
     ...(options.server !== undefined ? { server: options.server } : { server: ids.B }),
     ...(options.lookup !== undefined && { socket: { lookup: options.lookup } }),
     // The listener's calls come back on a socket A opened itself: they are the link's.
-    serve: (half) =>
-      void serveChannel(A.sessions, half, { verify: () => linkOf("B"), maxCalls: 32 }),
+    serve: (half) => {
+      served.push(half)
+      serveChannel(A.sessions, half, { verify: () => linkOf("B"), maxCalls: 32 })
+    },
     opened: (socket) => socketsA.push(socket),
   }
   A.own.wire = keep({
@@ -163,7 +169,7 @@ const linked = async (options: Linked = {}) => {
     await listener.close()
     http.close()
   })
-  return { A, B, url, port, socketsA, upgraded, requests }
+  return { A, B, url, port, socketsA, upgraded, requests, served }
 }
 
 // Waits for a live session of a kept wire.
@@ -228,13 +234,15 @@ describe("a link", () => {
   })
 
   it("lets the dialler refuse another server than the one it dials, and keeps trying, backing off", async () => {
-    const { A, B, socketsA } = await linked({ server: "0b6e6c55-3c55-4f0e-8d0b-6c1a6d3e5aff" })
+    const { A, socketsA, served } = await linked({
+      server: "0b6e6c55-3c55-4f0e-8d0b-6c1a6d3e5aff",
+    })
     await vi.waitFor(() => expect(socketsA.length).toBeGreaterThan(1))
     const { status } = A.own.wire!
     expect(status.value).toMatchObject({ state: "reconnecting" })
     expect(refusalOf((status.value as { error: unknown }).error)).toBe(otherServer)
-    // Its frames never reached A's server half: nothing of A's was served to B.
-    expect(B.own.wire!.status.value.state).not.toBe("connected")
+    // A never served the server that answered: its calls had nowhere to go.
+    expect(served).toEqual([])
   })
 
   it("backs off while the listener refuses the dialler's credential, and links once it takes it", async () => {
@@ -331,7 +339,7 @@ describe("a link", () => {
   })
 
   it("notices a listener that stops answering, by the dialler's own heartbeat", async () => {
-    const { A, B, socketsA, upgraded } = await linked()
+    const { A, B, socketsA, upgraded } = await linked({ heartbeatMs: 200 })
     await live(A.own.wire)
     await live(B.own.wire)
     const lost = once(socketsA[0]!, "close")
@@ -363,6 +371,28 @@ describe("a link", () => {
     onTestFinished(() => page.terminate())
     const [error] = (await once(page, "error")) as [Error]
     expect(error.message).toContain("403")
+  })
+
+  it("ends a socket whose dialler proves itself again as another link", async () => {
+    const other = "ndl_link-credential-of-c-for-tests-only-xxxxxxxx"
+    const { url, A } = await linked({
+      verify: (token) =>
+        token === credential
+          ? linkOf("A")
+          : token === other && { link: { runnerId: "c", name: "C" } },
+    })
+    // A's own link proves itself, and is handed over as A's.
+    await live(A.own.wire)
+    const socket = new WebSocket(url)
+    onTestFinished(() => socket.terminate())
+    await once(socket, "open")
+    const client = createWireClient<Link>(
+      split(guardSocket(socket, { sendBudgetBytes: 1 << 20, heartbeatMs: 60_000 })).client,
+    )
+    await client.wire.handshake({ protocolVersion: 3, token: credential })
+    const ended = once(socket, "close")
+    await client.wire.handshake({ protocolVersion: 3, token: other }).catch(() => {})
+    await ended
   })
 
   it("ends a socket that speaks untagged, as a UI's client on the link's path would", async () => {

@@ -180,21 +180,24 @@ beside the wire's own handshake.
     the other's. `split(channel)` makes its two halves: `client`, to call the far end on, and
     `server`, to serve it on, each an ordinary channel. Every frame carries one tag byte
     saying which half of the receiver it is for (oRPC's frames carry no direction, and both
-    ends' call ids start at "0"); a frame for a half without a reader waits for one (64 at
-    most), and one it can't place ends the channel. The halves share the socket's fate: one
+    ends' call ids start at "0"); a frame for the server half before it has a reader waits
+    for one (16 frames and 1 MiB at most), and one for the client half before it has a reader
+    (an answer comes only after a call) or one it can't place ends the channel. The halves share the socket's fate: one
     budget, one heartbeat, one close, so a big stream either way drops both, and a refused
     handshake either way ends the socket.
     - `serveLinks(sessions, { path, verify, origins, arrived, … })`, the end that can be
       reached: `socketServer`'s options, each socket split, its server half serving the
       dialler, whose credential `verify` judges; once the dialler proves itself, `arrived`
-      gets the socket's client half and the session, to call it back on.
+      gets the socket's client half and the session, to call it back on. A dialler that proves
+      itself again as another is cut off: the half was handed over as the first.
     - `dial(url, { token, server, serve, socket, … })`, the dialling end's `Transport`, for
       `keep`: a `ws` socket (Node's global WebSocket can't ping), guarded at this end too.
       The listener's calls come back on its server half, which `serve` serves once the
       handshake showed who answered; another server than `server` (its id) is refused
       `UNAUTHORIZED` with reason `other-server` (`otherServer`).
     - `inbound()`, the listener's `Transport` back to one dialler, for `keep`: it can't dial,
-      so each connection is the client half the next arrival hands over (`arrive`).
+      so each connection is the client half the next arrival hands over (`arrive`). Its
+      `keep` takes a `retryDelay` of 0: each attempt waits for an arrival itself.
 
     A call answered by calling back holds a call of each end until it returns, so a link's
     handlers call back at most one hop, or a chain uses up `maxCalls`.

@@ -47,9 +47,30 @@ describe("split", () => {
     it("ends the channel past the frames it keeps: no reader is coming", () => {
       const far = fakeChannel()
       split(far.channel)
-      for (let frame = 0; frame < 64; frame += 1) far.receive("qcall")
+      for (let frame = 0; frame < 16; frame += 1) far.receive("qcall")
       expect(far.channel.open).toBe(true)
       far.receive("qcall")
+      expect(far.channel.open).toBe(false)
+    })
+
+    it("ends the channel past the bytes it keeps", () => {
+      const far = fakeChannel()
+      split(far.channel)
+      const call = (bytes: number) => {
+        const frame = new Uint8Array(bytes + 1)
+        frame[0] = 0x71
+        return frame.buffer
+      }
+      far.receive(call(512 * 1024))
+      expect(far.channel.open).toBe(true)
+      far.receive(call(600 * 1024))
+      expect(far.channel.open).toBe(false)
+    })
+
+    it("keeps nothing for the client half: an answer before a call ends the channel", () => {
+      const far = fakeChannel()
+      split(far.channel)
+      far.receive("ranswer")
       expect(far.channel.open).toBe(false)
     })
   })
