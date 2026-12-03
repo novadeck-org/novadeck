@@ -164,7 +164,7 @@ jobs:
       # failures' upload below still runs, rather than the whole job being cancelled.
       - name: Run ${{ matrix.name }}
         run: ${{ matrix.command }}
-        timeout-minutes: ${{ runner.os == 'macOS' && (matrix.command == 'npm run test:macos2' && 45 || matrix.command == 'npm run test:macos3' && 45 || matrix.command == 'npm run test:macos1' && 40 || 30) || runner.os == 'Windows' && matrix.shard == 0 && 22 || runner.os == 'Windows' && matrix.browser && matrix.shard && 27 || matrix.browser && matrix.shard && 22 || (matrix.browser || matrix.shard) && 17 || 7 }}
+        timeout-minutes: ${{ runner.os == 'macOS' && (matrix.command == 'npm run test:macos2' && 55 || matrix.command == 'npm run test:macos3' && 55 || matrix.command == 'npm run test:macos1' && 40 || 30) || runner.os == 'Windows' && matrix.shard == 0 && 22 || runner.os == 'Windows' && matrix.browser && matrix.shard && 27 || matrix.browser && matrix.shard && 22 || (matrix.browser || matrix.shard) && 17 || 7 }}
         env:
           NOVADECK_REQUIRE_FISH: ${{ steps.setup.outputs.fish == 'true' && '1' || '' }}
           # A re-run with debug logging records Playwright traces of failed UI specs.
@@ -261,12 +261,14 @@ jobs:
     # measured 47m28 (11-11's hand-started night), 49 (#877's rerun) and 50m33 (#869's run),
     # about 16 minutes on a quiet Mac. Without the specs (`test:macos1`) it is 13 to 22 minutes
     # (16 to 18 on the pull request that split it): 40 for the tests. The specs on one worker
-    # took 59m17 (3,550 s), so each half (`test:macos2`, `test:macos3`) should take about 30:
-    # 45 for the tests. A timeout fails with no failing test (as #410 raised it for once). The
-    # job has ten minutes more than its tests, so setup with a toolchain retry (180 s) and a
-    # cold relay build still fits before them: a job cancelled mid-tests uploads no failure or
-    # retried record, and its gate reads "planned true, cancelled".
-    timeout-minutes: ${{ matrix.command == 'npm run test:macos2' && 55 || matrix.command == 'npm run test:macos3' && 55 || matrix.command == 'npm run test:macos1' && 50 || 40 }}
+    # took 59m17 (3,550 s), so each half (`test:macos2`, `test:macos3`) should take about 30.
+    # Vitest halves them by file, not time, and the first holds the tour's story (about 690 s):
+    # it took 33 to 45 minutes (2,688 s on 12-01) on the nights and pull requests of 11-27 to
+    # 12-03, the second 26 to 37: 55 for the tests. A timeout fails with no failing test (as #410
+    # raised it for once). The job has ten minutes more than its tests, so setup with a toolchain
+    # retry (180 s) and a cold relay build still fits before them: a job cancelled mid-tests
+    # uploads no failure or retried record, and its gate reads "planned true, cancelled".
+    timeout-minutes: ${{ matrix.command == 'npm run test:macos2' && 65 || matrix.command == 'npm run test:macos3' && 65 || matrix.command == 'npm run test:macos1' && 50 || 40 }}
     env:
       # The packages the plan says to test, which `test:system` reads.
       NOVADECK_TEST_PACKAGES: ${{ needs.plan.outputs.packages }}

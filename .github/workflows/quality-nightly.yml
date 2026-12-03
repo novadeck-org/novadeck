@@ -106,9 +106,11 @@ jobs:
             browser: true
             shard: 2
             # Half of the specs, on one worker: two starved each other on the 3-vCPU Macs, and
-            # one worker took 59m17 (3,550 s) for all of them, so each half takes about 30.
-            timeout: 55
-            step: 45
+            # one worker took 59m17 (3,550 s) for all of them. Vitest halves them by file, not
+            # time, and this half holds the tour's story (about 690 s): 33 to 45 minutes on the
+            # nights and pull requests of 11-27 to 12-03, against 26 to 37 for 3/3.
+            timeout: 65
+            step: 55
             command: npm run test:macos2
           - name: Test (macOS, 3/3)
             os: macos-latest
@@ -116,8 +118,8 @@ jobs:
             shard: 3
             # The other half of the specs, as 2/3. Shard 3 here is the specs, not the runner's
             # tests as on Linux and Windows, so it builds no relay and starts no Electron.
-            timeout: 55
-            step: 45
+            timeout: 65
+            step: 55
             command: npm run test:macos3
           - name: Test (Windows, 1/3)
             os: windows-latest

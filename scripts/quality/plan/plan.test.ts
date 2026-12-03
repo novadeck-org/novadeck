@@ -794,12 +794,12 @@ describe("Quality's workflow", () => {
     }
   })
 
-  it("gives each row's tests their time: macOS's whole suite 40 and 45, its system packages 30", () => {
+  it("gives each row's tests their time: macOS's whole suite 40 and 55, its system packages 30", () => {
     expect(job("quality")).toContain(
-      "runner.os == 'macOS' && (matrix.command == 'npm run test:macos2' && 45 || matrix.command == 'npm run test:macos3' && 45 || matrix.command == 'npm run test:macos1' && 40 || 30) || runner.os == 'Windows' && matrix.shard == 0 && 22 ||",
+      "runner.os == 'macOS' && (matrix.command == 'npm run test:macos2' && 55 || matrix.command == 'npm run test:macos3' && 55 || matrix.command == 'npm run test:macos1' && 40 || 30) || runner.os == 'Windows' && matrix.shard == 0 && 22 ||",
     )
     expect(job("macos")).toContain(
-      "timeout-minutes: ${{ matrix.command == 'npm run test:macos2' && 55 || matrix.command == 'npm run test:macos3' && 55 || matrix.command == 'npm run test:macos1' && 50 || 40 }}",
+      "timeout-minutes: ${{ matrix.command == 'npm run test:macos2' && 65 || matrix.command == 'npm run test:macos3' && 65 || matrix.command == 'npm run test:macos1' && 50 || 40 }}",
     )
     expect(job("proof-macos")).toContain("timeout-minutes: 40")
     expect(wholeMacos).toMatchObject([
