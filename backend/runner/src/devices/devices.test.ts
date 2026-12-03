@@ -4,7 +4,7 @@ import type { Session } from "@novadeck/wire/server"
 
 import { describe, expect, it } from "../test.js"
 import { WorkspaceStore } from "../workspaces/store.js"
-import { mintCredential, proves, readCredential, secretHash } from "./credential.js"
+import { linkCredential, mintCredential, proves, readCredential, secretHash } from "./credential.js"
 import { Devices } from "./devices.js"
 
 // A log that keeps every line it is given, whole, to check no secret is in one.
@@ -77,6 +77,24 @@ describe("a device's credential", () => {
     expect(proves({ ...credential, secret: mintCredential().secret }, kept)).toBe(false)
     expect(proves({ ...credential, id: mintCredential().id }, kept)).toBe(false)
     expect(proves(credential, undefined)).toBe(false)
+  })
+})
+
+describe("a link's credential", () => {
+  it("is ndl_, shaped as a device's, and read as neither the other's", () => {
+    const link = mintCredential(linkCredential)
+    expect(link.token).toMatch(/^ndl_[A-Za-z0-9_-]{22}_[A-Za-z0-9_-]{43}$/)
+    expect(readCredential(link.token, linkCredential)).toEqual({ id: link.id, secret: link.secret })
+    expect(readCredential(link.token)).toBeUndefined()
+    expect(readCredential(mintCredential().token, linkCredential)).toBeUndefined()
+  })
+
+  it("is hashed apart from a device's, so neither's hash proves the other", () => {
+    const credential = mintCredential(linkCredential)
+    const kept = secretHash(credential, linkCredential)
+    expect(proves(credential, kept, linkCredential)).toBe(true)
+    expect(proves(credential, kept)).toBe(false)
+    expect(proves(credential, secretHash(credential), linkCredential)).toBe(false)
   })
 })
 

@@ -25,6 +25,7 @@ import {
 import type { ItemRecord, ItemRecords, Placed, WindowRecord } from "../companions/records.js"
 import { DeviceRecords } from "../devices/records.js"
 import { DomainError } from "../errors.js"
+import { LinkRecords } from "../links/records.js"
 import { logs } from "../log.js"
 import type { InboxRecords, StoredEntry } from "../messaging/inbox.js"
 import { novadeckSender, personSender, type Message, type Thread } from "../messaging/messages.js"
@@ -104,7 +105,9 @@ const projectOf = ({ pinned, ...project }: ProjectRow): Project => ({
 // 25: agents message across projects: a thread keeps both its terminals' projects
 // (`first_project`, `second_project`), and a message the project words of its address
 // (`from_project_word`, `to_project_word`).
-const schemaVersion = 25
+// 26: runners link to each other: each link keeps the other runner by its id, its name and
+// word, and how the two reach each other (`links`).
+const schemaVersion = 26
 const schema = `
   CREATE TABLE projects (
     position INTEGER PRIMARY KEY,
@@ -440,6 +443,25 @@ const schema = `
     -- Kept for credentials that expire, as pairing may give; none does yet.
     expires_at REAL,
     revoked_at REAL
+  ) STRICT;
+  CREATE TABLE links (
+    -- The other runner's identity id: what the link is to, whatever it calls itself.
+    runner_id TEXT PRIMARY KEY CHECK(length(runner_id) = 36),
+    -- Its own name, as it last said, and the short word it goes by here (machines.rename).
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 64),
+    word TEXT NOT NULL UNIQUE CHECK(length(word) BETWEEN 1 AND 64),
+    -- When this runner dials it: where, and the credential it presents there, kept as given,
+    -- as this runner must present it.
+    url TEXT CHECK(length(url) BETWEEN 1 AND 2048),
+    outbound TEXT CHECK(length(outbound) BETWEEN 1 AND 512),
+    -- When it dials here: its credential's id and the hash of its secret, never the secret.
+    key_id TEXT UNIQUE CHECK(length(key_id) = 22),
+    secret_hash BLOB CHECK(length(secret_hash) = 32),
+    created_at REAL NOT NULL,
+    CHECK ((url IS NULL) = (outbound IS NULL)),
+    CHECK ((key_id IS NULL) = (secret_hash IS NULL)),
+    -- One end dials, the other is dialled.
+    CHECK ((url IS NULL) <> (key_id IS NULL))
   ) STRICT;
 `
 /**
@@ -1397,6 +1419,28 @@ const migrations: Readonly<Record<number, Step>> = {
     DROP TABLE messages_24;
     DROP TABLE message_threads_24;
   `,
+  // Runners link to each other; none is linked yet.
+  25: `
+    CREATE TABLE links (
+      -- The other runner's identity id: what the link is to, whatever it calls itself.
+      runner_id TEXT PRIMARY KEY CHECK(length(runner_id) = 36),
+      -- Its own name, as it last said, and the short word it goes by here (machines.rename).
+      name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 64),
+      word TEXT NOT NULL UNIQUE CHECK(length(word) BETWEEN 1 AND 64),
+      -- When this runner dials it: where, and the credential it presents there, kept as given,
+      -- as this runner must present it.
+      url TEXT CHECK(length(url) BETWEEN 1 AND 2048),
+      outbound TEXT CHECK(length(outbound) BETWEEN 1 AND 512),
+      -- When it dials here: its credential's id and the hash of its secret, never the secret.
+      key_id TEXT UNIQUE CHECK(length(key_id) = 22),
+      secret_hash BLOB CHECK(length(secret_hash) = 32),
+      created_at REAL NOT NULL,
+      CHECK ((url IS NULL) = (outbound IS NULL)),
+      CHECK ((key_id IS NULL) = (secret_hash IS NULL)),
+      -- One end dials, the other is dialled.
+      CHECK ((url IS NULL) <> (key_id IS NULL))
+    ) STRICT;
+  `,
 }
 // SQLite's primary result codes that say a step doesn't fit the database it met, or that
 // it is damaged, as against a full disk, an I/O error or a lock, after which a later start
@@ -2093,6 +2137,8 @@ export class WorkspaceStore
   readonly settings: Settings
   /** The devices with credentials of their own, over the same queries. */
   readonly devices: DeviceRecords
+  /** The runners this one is linked to (`links`). */
+  readonly links: LinkRecords
   private lastSave = 0
   // The checkpoint that empties the write-ahead log after something was forgotten.
   private scrubbing: NodeJS.Timeout | undefined
@@ -2125,6 +2171,7 @@ export class WorkspaceStore
     this.queries = this.database.createTagStore(64)
     this.settings = new Settings(this.queries)
     this.devices = new DeviceRecords(this.queries)
+    this.links = new LinkRecords(this.queries)
   }
 
   projects(): Project[] {
