@@ -38,7 +38,9 @@ const ownersOnly: ReadonlyMap<string, string> = new Map([["devices.mint", mintFo
  * the rest, but never `link.pair`, which is an invite's, its only call. The owner may call
  * everything else. A device may call everything else but what only the owner may
  * (`ownersOnly`): it adds no device. Which devices it may revoke turns on the id it gives, so
- * that rule stays `Devices.revoke`'s own. A principal no rule names is refused.
+ * that rule stays `Devices.revoke`'s own. A linked runner and an invite call only what the
+ * contract gives links, which it doesn't yet: they are refused everything. A principal no rule
+ * names is refused.
  */
 export const permits = (
   session: ProvenSession,
@@ -59,6 +61,7 @@ export const permits = (
     const forbidden = ownersOnly.get(dotted)
     return forbidden === undefined || { forbidden }
   }
+  if ("link" in principal || "invite" in principal) return false
   return refuse(principal)
 }
 
