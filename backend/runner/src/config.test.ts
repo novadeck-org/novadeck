@@ -100,6 +100,15 @@ describe("server configuration", () => {
     expect(readConfig({})).not.toHaveProperty("name")
   })
 
+  it("takes where other runners reach this one from NOVADECK_PUBLIC_URL, a URL or nothing", () => {
+    expect(readConfig({ NOVADECK_PUBLIC_URL: " https://vps.example:7300 " }).publicUrl).toBe(
+      "https://vps.example:7300/",
+    )
+    expect(readConfig({ NOVADECK_PUBLIC_URL: "" })).not.toHaveProperty("publicUrl")
+    expect(() => readConfig({ NOVADECK_PUBLIC_URL: "vps" })).toThrow("NOVADECK_PUBLIC_URL")
+    expect(() => readConfig({ NOVADECK_PUBLIC_URL: "ftp://vps" })).toThrow("NOVADECK_PUBLIC_URL")
+  })
+
   it("rejects empty, short, and oversized credentials", () => {
     for (const token of ["", " ", "short", "x".repeat(513)]) {
       expect(() => readConfig({ NOVADECK_TOKEN: token })).toThrow("NOVADECK_TOKEN")

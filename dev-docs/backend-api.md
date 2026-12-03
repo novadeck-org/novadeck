@@ -667,6 +667,53 @@ other change to the protocol. Agents' relays never use these credentials: they r
 runner over its local socket, each with its terminal's own token
 ([Relay protocol](#relay-protocol)).
 
+### Machines
+
+Runners link to each other as **machines** (architecture/multi-runner.md, step 1): each link is
+one WebSocket on `/api/link`, which one runner dials and both serve and call on (wire's
+`dial`, `serveLinks` and `inbound`, libraries/wire/README.md, "Links"). Nothing crosses a link
+yet but its greeting: later steps add what linked runners do together.
+
+- **Inviting.** `machines.invite()` answers `{ runner, url, invite, expiresAt }`: this runner,
+  the link URL others dial it at, and a one-use invite, `ndi_<id>_<secret>`, good for ten
+  minutes and kept in memory only (16 at once). The URL comes from `NOVADECK_PUBLIC_URL`, the
+  address others reach this runner at, its `/api/link` over `ws:` or `wss:`; a runner without
+  one (the desktop app's) makes no invite, `CONFLICT`, though it can join others.
+- **Joining.** `machines.join({ url, invite })` on the other runner dials `url` with the
+  invite as the handshake's token and calls `link.pair` with its identity. The listener mints
+  it a link credential, `ndl_<id>_<secret>` (a device's in shape, hashed under its own
+  label), bound to its runner id, and answers its own identity; the joiner checks that it is
+  the runner the handshake named, keeps the link, and from then on dials it for good with the
+  credential, backing off while it is refused and trying again after any loss. A spent,
+  expired or mistyped invite is `FORBIDDEN`; a runner that can't be reached, too old to link,
+  or this runner itself, a `CONFLICT` saying so. Joining again on a new invite pairs again:
+  the listener drops the earlier credential, and the link keeps its word. An invite is spent
+  once a connection proved the credential it gave; until then the same joiner may pair again
+  with it (its answer lost), and no other runner may.
+- **Greeting.** The first call of every connection, both ways, is `link.hello({ runner })`:
+  the caller names itself, by the id its credential is bound to (another is `FORBIDDEN`) and
+  its name now, which the other keeps. Until it passes on a connection, any other `link.*` is
+  `FORBIDDEN`. A machine is `connected` once both directions greeted, `partly-linked` while
+  one has; else `connecting` before its first connection, `refused` when the other refused it
+  (its credential revoked there, or another runner answered at its URL), `incompatible` when
+  one is too old for the other, `unreachable` otherwise. The state is an open enum: a UI reads
+  a later one as `unreachable`.
+- **Who may call what.** `link.*` are marked `scope: "link"` in the contract, which
+  `contract.json` keeps and the compatibility check reads with runners at both ends. The
+  runner's `permits` serves them to a linked runner alone, which may call nothing else, and
+  `link.pair` to an invite alone, its only call. `machines.*` are the person's: the owner's and
+  a device's, as a device can already run any command on the runner. The link path takes only
+  a link credential or an invite, never the owner's token or a device's, and refuses any
+  `Origin`: no browser page dials it.
+- **Each machine** (`machines.list`, `machines.watch`) is its runner `id` (the key), its own
+  `name`, its `word` here (its name folded as a project's is, made distinct as `ubuntu-2`;
+  `machines.rename` changes it, folded, `CONFLICT` if another has it), the `url` this runner
+  dials it at (null where it dials here), its `state` and `since`. `machines.remove({ id })`
+  forgets the link and ends its sockets: the other side then shows `refused` if it dialled,
+  `unreachable` if it was dialled.
+- All are new in revision 35 (`since: 35`). The links are kept in the workspace's `links`
+  table (schema 26); invites and states are not.
+
 ### Preferences
 
 Some of what a person chooses is theirs on every device, and some is the device's own. The

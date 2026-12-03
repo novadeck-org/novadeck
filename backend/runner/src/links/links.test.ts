@@ -1,0 +1,268 @@
+// Two runners linking, each a whole standalone runner on this machine: one listens with a
+// public address and makes invites, the other joins and dials it.
+import { lookup as systemLookup } from "node:dns"
+import { mkdtemp, rm } from "node:fs/promises"
+import { createServer, type LookupFunction } from "node:net"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import type { Machine } from "@novadeck/protocol"
+import { connectRunner, type Runner } from "@novadeck/runner-client"
+import { websocket } from "@novadeck/wire/client"
+import { vi } from "vitest"
+import { WebSocket } from "ws"
+
+import { startServer, type ServerOptions } from "../server.js"
+import { describe, expect, it } from "../test.js"
+import type { Resources } from "../testing/resources.js"
+import { linkUrl, wordFor } from "./links.js"
+
+const token = "novadeck-link-tests-only-not-a-production-credential"
+// The name a test resolves to this machine, so Host and Origin checks see a real host name.
+const peerHost = "peer.novadeck.test"
+
+const freePort = () =>
+  new Promise<number>((resolve, reject) => {
+    const server = createServer()
+    server.once("error", reject)
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address() as { port: number }
+      server.close(() => resolve(port))
+    })
+  })
+
+// Resolves `peerHost` to the loopback address, and every other name as the system does.
+const lookup: LookupFunction = (hostname, options, callback) => {
+  if (hostname !== peerHost) return systemLookup(hostname, options, callback)
+  if (options.all) return callback(null, [{ address: "127.0.0.1", family: 4 }])
+  return callback(null, "127.0.0.1", 4)
+}
+
+type Started = {
+  readonly client: Runner
+  readonly port: number
+  readonly database: string
+  readonly stop: () => Promise<void>
+}
+
+const runner = async (
+  resources: Resources,
+  name: string,
+  options: ServerOptions & { readonly database?: string } = {},
+): Promise<Started> => {
+  let database = options.database
+  if (database === undefined) {
+    const directory = await mkdtemp(join(tmpdir(), "novadeck-links-"))
+    resources.defer(() => rm(directory, { recursive: true, force: true }))
+    database = join(directory, "workspace.sqlite")
+  }
+  const server = await startServer({
+    port: 0,
+    token,
+    name,
+    database,
+    linkSocket: { lookup },
+    ...options,
+  })
+  let stopped = false
+  const stop = async () => {
+    if (stopped) return
+    stopped = true
+    await server.close()
+  }
+  resources.defer(stop)
+  const port = Number(new URL(server.origin).port)
+  const client = await connectRunner(websocket(`ws://127.0.0.1:${port}/api/rpc`, { token }), {
+    retryDelay: () => 20,
+  })
+  resources.defer(() => client.close())
+  return { client, port, database, stop }
+}
+
+// A runner others reach at `host`, on a port chosen ahead so its address can say it.
+const listener = async (resources: Resources, name: string, host = "127.0.0.1") => {
+  const port = await freePort()
+  return runner(resources, name, { port, publicUrl: `http://${host}:${port}` })
+}
+
+const states = async (client: Runner) =>
+  (await client.machines.list()).map(({ name, state }) => ({ name, state }))
+
+const linked = async (resources: Resources, host?: string) => {
+  const a = await listener(resources, "laptop", host)
+  const b = await runner(resources, "vps")
+  const invite = await a.client.machines.invite()
+  const joined = await b.client.machines.join(invite.url, invite.invite)
+  await vi.waitFor(
+    async () => {
+      expect(await states(a.client)).toEqual([{ name: "vps", state: "connected" }])
+      expect(await states(b.client)).toEqual([{ name: "laptop", state: "connected" }])
+    },
+    { timeout: 10_000, interval: 50 },
+  )
+  return { a, b, invite, joined }
+}
+
+describe("two runners linking", () => {
+  it("links on an invite, each showing the other connected both ways", async ({ resources }) => {
+    const { a, b, invite, joined } = await linked(resources)
+    expect(invite.url).toBe(`ws://127.0.0.1:${a.port}/api/link`)
+    expect(invite.invite).toMatch(/^ndi_/)
+    expect(invite.expiresAt).toBeGreaterThan(Date.now())
+    expect(joined).toMatchObject({ name: "laptop", word: "laptop", url: invite.url })
+    const [atA] = await a.client.machines.list()
+    const [atB] = await b.client.machines.list()
+    // The listener is dialled: it keeps no address of the dialler.
+    expect(atA).toMatchObject({ name: "vps", word: "vps", url: null, state: "connected" })
+    expect(atB).toMatchObject({ id: invite.runner.id, url: invite.url, state: "connected" })
+  })
+
+  it("links through a host name, not only the loopback address", async ({ resources }) => {
+    const { a, invite } = await linked(resources, peerHost)
+    expect(invite.url).toBe(`ws://${peerHost}:${a.port}/api/link`)
+    // A browser's page is never a link: any Origin is refused on the link path.
+    const page = new WebSocket(invite.url, { lookup, headers: { Origin: `http://${peerHost}` } })
+    page.on("error", () => {})
+    const refused = await new Promise<number>((resolve) =>
+      page.once("unexpected-response", (_request, response) => resolve(response.statusCode ?? 0)),
+    )
+    page.terminate()
+    expect(refused).toBe(403)
+  })
+
+  it("takes an invite once: another runner can't pair with it after the first", async ({
+    resources,
+  }) => {
+    const { invite } = await linked(resources)
+    const c = await runner(resources, "desk")
+    await expect(c.client.machines.join(invite.url, invite.invite)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    })
+    expect(await c.client.machines.list()).toEqual([])
+  })
+
+  it("refuses an invite that is mistyped", async ({ resources }) => {
+    const a = await listener(resources, "laptop")
+    const b = await runner(resources, "vps")
+    const { url, invite } = await a.client.machines.invite()
+    await expect(b.client.machines.join(url, `${invite.slice(0, -2)}xx`)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    })
+    expect(await a.client.machines.list()).toEqual([])
+  })
+
+  it("makes no invite without an address others reach it at", async ({ resources }) => {
+    const lone = await runner(resources, "desk")
+    await expect(lone.client.machines.invite()).rejects.toMatchObject({ code: "CONFLICT" })
+  })
+
+  it("says a runner can't be reached at an address nothing answers at", async ({ resources }) => {
+    const b = await runner(resources, "vps")
+    const nowhere = await freePort()
+    await expect(
+      b.client.machines.join(`ws://127.0.0.1:${nowhere}/api/link`, "ndi_x"),
+    ).rejects.toMatchObject({ code: "CONFLICT" })
+  }, 30_000)
+
+  it("shows the dialler refused once the listener removes the link", async ({ resources }) => {
+    const { a, b } = await linked(resources)
+    const [machine] = await a.client.machines.list()
+    await a.client.machines.remove(machine!.id)
+    expect(await a.client.machines.list()).toEqual([])
+    await vi.waitFor(
+      async () => expect(await states(b.client)).toEqual([{ name: "laptop", state: "refused" }]),
+      { timeout: 10_000, interval: 50 },
+    )
+  })
+
+  it("links again where both kept the link, as after a restart", async ({ resources }) => {
+    const { a, b } = await linked(resources)
+    await b.stop()
+    await vi.waitFor(async () => expect((await states(a.client))[0]?.state).not.toBe("connected"), {
+      timeout: 10_000,
+      interval: 50,
+    })
+    const again = await runner(resources, "vps", { database: b.database })
+    await vi.waitFor(
+      async () => {
+        expect(await states(a.client)).toEqual([{ name: "vps", state: "connected" }])
+        expect(await states(again.client)).toEqual([{ name: "laptop", state: "connected" }])
+      },
+      { timeout: 10_000, interval: 50 },
+    )
+  })
+
+  it("pairs again on a new invite, keeping one link", async ({ resources }) => {
+    const { a, b } = await linked(resources)
+    const invite = await a.client.machines.invite()
+    await b.client.machines.join(invite.url, invite.invite)
+    await vi.waitFor(
+      async () => {
+        expect(await states(a.client)).toEqual([{ name: "vps", state: "connected" }])
+        expect(await states(b.client)).toEqual([{ name: "laptop", state: "connected" }])
+      },
+      { timeout: 10_000, interval: 50 },
+    )
+  })
+
+  it("renames a machine's word here, folded, and refuses one another machine has", async ({
+    resources,
+  }) => {
+    const { a, b } = await linked(resources)
+    const c = await runner(resources, "desk")
+    const invite = await a.client.machines.invite()
+    await c.client.machines.join(invite.url, invite.invite)
+    const machines = await a.client.machines.list()
+    const vps = machines.find((machine) => machine.name === "vps")!
+    expect(await a.client.machines.rename(vps.id, "Big Box")).toMatchObject({ word: "big-box" })
+    await expect(a.client.machines.rename(vps.id, "desk")).rejects.toMatchObject({
+      code: "CONFLICT",
+    })
+    // Its own name stays as it says.
+    expect((await a.client.machines.list()).find(({ id }) => id === vps.id)).toMatchObject({
+      name: "vps",
+      word: "big-box",
+    })
+    expect(b).toBeDefined()
+  })
+
+  it("tells a watcher each change", async ({ resources }) => {
+    const a = await listener(resources, "laptop")
+    const b = await runner(resources, "vps")
+    const seen: Machine[][] = []
+    const watching = (async () => {
+      for await (const machines of a.client.machines.watch()) {
+        seen.push(machines)
+        if (machines[0]?.state === "connected") return
+      }
+    })()
+    const invite = await a.client.machines.invite()
+    await b.client.machines.join(invite.url, invite.invite)
+    await watching
+    expect(seen[0]).toEqual([])
+    expect(seen.at(-1)).toMatchObject([{ name: "vps", state: "connected" }])
+  })
+})
+
+describe("a link's address and word", () => {
+  it("is the runner's /api/link, over ws or wss", () => {
+    expect(linkUrl("https://vps.example")).toBe("wss://vps.example/api/link")
+    expect(linkUrl("http://127.0.0.1:7300/")).toBe("ws://127.0.0.1:7300/api/link")
+    expect(linkUrl("wss://vps.example/novadeck/api/link")).toBe(
+      "wss://vps.example/novadeck/api/link",
+    )
+    expect(() => linkUrl("ftp://vps.example")).toThrow()
+  })
+
+  it("is its name folded, made distinct, and never longer than a word may be", () => {
+    expect(wordFor("Ubuntu Desktop", new Set())).toBe("ubuntu-desktop")
+    expect(wordFor("ubuntu", new Set(["ubuntu"]))).toBe("ubuntu-2")
+    expect(wordFor("ubuntu", new Set(["ubuntu", "ubuntu-2"]))).toBe("ubuntu-3")
+    expect(wordFor("!!!", new Set())).toBe("!!!")
+    expect(wordFor("", new Set())).toBe("machine")
+    const long = "a".repeat(64)
+    const word = wordFor(long, new Set([long]))
+    expect(word).toHaveLength(64)
+    expect(word.endsWith("-2")).toBe(true)
+  })
+})

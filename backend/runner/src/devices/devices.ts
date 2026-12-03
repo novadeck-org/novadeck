@@ -110,7 +110,9 @@ export class Devices {
    * device only itself.
    */
   revoke(id: string, by: Session): void {
-    if (by.device !== undefined && by.device.id !== id)
+    const principal = by.principal
+    const owner = principal === undefined || "owner" in principal
+    if (!owner && by.device?.id !== id)
       throw new DomainError("FORBIDDEN", "A device can revoke only itself.")
     if (!this.records.revoke(id, this.now()))
       throw new DomainError("NOT_FOUND", "The runner has no such device.")
@@ -121,6 +123,9 @@ export class Devices {
   }
 }
 
+// Only the owner's session passes: a device's, a linked runner's or an invite's doesn't.
 const owner = (session: Session, message: string): void => {
-  if (session.device !== undefined) throw new DomainError("FORBIDDEN", message)
+  const { principal } = session
+  if (principal !== undefined && !("owner" in principal))
+    throw new DomainError("FORBIDDEN", message)
 }

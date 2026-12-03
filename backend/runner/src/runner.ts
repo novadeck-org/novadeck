@@ -12,7 +12,7 @@ import { TourError } from "@novadeck/tour-runner/errors"
 import { TourRecords } from "@novadeck/tour-runner/records"
 import type { TourAssets } from "@novadeck/tour-runner/seed"
 import { Tour } from "@novadeck/tour-runner/tour"
-import { createSessions, type Sessions, type Verdict } from "@novadeck/wire/server"
+import { createSessions, type Session, type Sessions, type Verdict } from "@novadeck/wire/server"
 import { ORPCError } from "@orpc/server"
 
 import { git } from "./checkouts/git.js"
@@ -26,6 +26,7 @@ import { Forges } from "./forges/service.js"
 import { Nova } from "./harnesses/nova.js"
 import { createHarnesses, type HarnessesOptions } from "./harnesses/service.js"
 import { runnerIdentity } from "./identity.js"
+import { Links, type LinksOptions } from "./links/links.js"
 import { logs } from "./log.js"
 import { Murmur } from "./murmur/service.js"
 import { permits } from "./permits.js"
@@ -74,6 +75,13 @@ export type RunnerOptions = {
    * machine's (the host name) when omitted. Made one line of at most 64 characters.
    */
   name?: string
+  /**
+   * Where other runners reach this one, as `NOVADECK_PUBLIC_URL` sets it: an invite to link
+   * names it. Without it the runner can join others but makes no invite.
+   */
+  publicUrl?: string
+  /** How linked runners are dialled, for tests: the sockets' own host lookup. */
+  linkSocket?: LinksOptions["socket"]
   /**
    * The 32-byte key saved transcripts are encrypted with, or null where none can be kept
    * safe, as the desktop app's main process unwraps it from the system's keychain and a
@@ -164,6 +172,17 @@ export type RunnerOptions = {
   agentRan?: () => void
 }
 
+// Whom a session is, for its log lines: the device's id, the linked runner's, or neither for
+// the owner; never a credential.
+const principalData = (session: Session) => {
+  const principal = session.principal
+  return {
+    device: session.device?.id ?? null,
+    ...(principal !== undefined && "link" in principal && { link: principal.link.runnerId }),
+    ...(principal !== undefined && "invite" in principal && { invite: principal.invite.id }),
+  }
+}
+
 export type Runner = {
   /**
    * Its clients' sessions, for a transport to serve (`serveWebSocket`, `servePort`). Their
@@ -177,6 +196,11 @@ export type Runner = {
    * beside the owner's token.
    */
   device(token: string | undefined): Verdict | undefined
+  /**
+   * The runners this one is linked to: what a token on the link path proves (`verify`), and
+   * whom a dialler that proved itself there is (`arrived`), for the listener to hand over.
+   */
+  readonly links: Pick<Links, "verify" | "arrived">
   /** The largest initial snapshot, which transports allow for in their send buffers. */
   readonly snapshotBytes: number
   /** Saves every terminal's restore state now, as when the system is shutting down. */
@@ -799,6 +823,7 @@ const refusingRunner = (): Runner => ({
     },
   }),
   // Its devices are in the workspace it can't open: only the owner is told why.
+  links: { verify: () => false, arrived: () => {} },
   device: () => undefined,
   snapshotBytes: 0,
   persist: () => {},
@@ -903,10 +928,17 @@ const startRunner = (options: RunnerOptions): Runner => {
       }),
     )
   const devices = new Devices(store.devices)
+  const identity = runnerIdentity(store.settings.runnerId(), options.name)
+  const links = new Links({
+    records: store.links,
+    self: identity,
+    ...(options.publicUrl !== undefined && { publicUrl: options.publicUrl }),
+    ...(options.linkSocket !== undefined && { socket: options.linkSocket }),
+  })
   const sessions = createSessions({
     revision: compatibility.revision,
     oldestClient: compatibility.oldestClient,
-    server: runnerIdentity(store.settings.runnerId(), options.name),
+    server: identity,
     router: createRouter({
       store,
       terminals,
@@ -948,21 +980,24 @@ const startRunner = (options: RunnerOptions): Runner => {
       clients,
       seen,
       devices,
+      links,
     }),
-    // What each principal may call: the owner everything, a device all but adding one.
-    permits,
+    // What each principal may call: the owner everything, a device all but adding one, a
+    // linked runner only what links call, once its hello passed, and an invite only pairing.
+    permits: (session, path) => permits(session, path, (greeting) => links.greetedOn(greeting)),
     error: apiError,
     failed: logFailure,
     // Each line names the device a session proved itself as, by its id: null for the owner.
     admit: (session) =>
       log.info("client.connected", "A client connected.", {
-        data: { session: session.id, device: session.device?.id ?? null },
+        data: { session: session.id, ...principalData(session) },
       }),
     // Whatever a client held through a session it lost or replaced: its shells keep running.
     closed: (session) => {
       log.info("client.closed", "A client's session ended.", {
-        data: { session: session.id, device: session.device?.id ?? null },
+        data: { session: session.id, ...principalData(session) },
       })
+      links.ended(session)
       activity.release(session.id)
       clients.release(session.id)
       seen.release(session.id)
@@ -983,15 +1018,18 @@ const startRunner = (options: RunnerOptions): Runner => {
     },
   })
   devices.serve(sessions)
+  links.serve(sessions)
   return {
     sessions,
     device: (token) => devices.verify(token),
+    links,
     snapshotBytes: options.terminals?.snapshotBytes ?? 32 * 1024 * 1024,
     persist: () => {
       if (!closing) terminals.persist()
     },
     close() {
       closing ??= (async () => {
+        links.close()
         // No new removal starts once the runner closes; one under way ends before the store.
         const tidying = worktrees.stop()
         try {

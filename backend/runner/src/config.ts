@@ -52,6 +52,22 @@ const readHost = (environment: NodeJS.ProcessEnv): string => {
   return host
 }
 
+const readPublicUrl = (value: string | undefined): string | undefined => {
+  const text = value?.trim()
+  if (!text) return undefined
+  let url: URL
+  try {
+    url = new URL(text)
+  } catch {
+    throw new Error(`NOVADECK_PUBLIC_URL ${text} is not a URL, such as https://vps.example.com`)
+  }
+  if (!["https:", "http:", "wss:", "ws:"].includes(url.protocol))
+    throw new Error(
+      `NOVADECK_PUBLIC_URL ${text} must start with https://, http://, wss:// or ws://`,
+    )
+  return url.toString()
+}
+
 export const readConfig = (environment: NodeJS.ProcessEnv = process.env): ServerOptions => {
   const token = environment.NOVADECK_TOKEN?.trim()
   if (token !== undefined && (token.length < 32 || token.length > 512)) {
@@ -65,6 +81,8 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
   const relay = environment.NOVADECK_RELAY?.trim()
   // What the runner is called where its handshake names it: the machine's name unless set.
   const name = environment.NOVADECK_RUNNER_NAME?.trim()
+  // Where other runners reach this one to link: an invite names it. None makes no invite.
+  const publicUrl = readPublicUrl(environment.NOVADECK_PUBLIC_URL)
   // The transcript key: a file beside the database unless another is named, as a systemd
   // credential or a Docker secret.
   const keyFile = environment.NOVADECK_TRANSCRIPT_KEY_FILE?.trim()
@@ -108,5 +126,6 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
     // Another build of the relay than `@novadeck/relay`'s, as a packaged one.
     ...(relay ? { relay: resolve(relay) } : {}),
     ...(name ? { name } : {}),
+    ...(publicUrl !== undefined && { publicUrl }),
   }
 }

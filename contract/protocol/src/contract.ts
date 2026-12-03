@@ -47,20 +47,13 @@ import {
   wroteFolder,
 } from "./companions.js"
 import { device, deviceId, deviceName, mintedDevice } from "./devices.js"
-import {
-  machine,
-  machineInvite,
-  maxMachines,
-  pairedLink,
-  runnerId,
-  runnerRef,
-} from "./machines.js"
 import { requestAnswer } from "./dialogs.js"
 import { feedbackDraft, maxFeedbackText } from "./feedback.js"
 import { directory, id, name } from "./fields.js"
 import { forgeIntegration, forgeName } from "./forges.js"
 import { closedTerminal, historyChange } from "./history.js"
 import { askAnswer, inboxEntry, questionsAnswer } from "./inbox.js"
+import { machine, machineInvite, maxMachines, pairedLink, runnerId, runnerRef } from "./machines.js"
 import { terminalMessages, terminalRings, threadId } from "./messages.js"
 import { preferenceChange, preferenceKey, preferenceValue } from "./preferences.js"
 import {
@@ -1178,8 +1171,9 @@ export const contract = {
     // runner with no address others reach it at (NOVADECK_PUBLIC_URL) is CONFLICT.
     invite: procedure.meta({ since: 35 }).input(z.void()).output(machineInvite),
     // Links this runner to the one that made `invite`, at `url`; this one dials it from now on.
-    // An invite refused, spent or expired is UNAUTHORIZED; a runner that can't be reached, or
-    // too old to link, is a CONFLICT saying so; one already linked is linked again.
+    // An invite refused, spent or expired is FORBIDDEN; a runner that can't be reached, or
+    // too old to link, or an address that isn't one, is a CONFLICT saying so; one already
+    // linked is linked again.
     join: procedure
       .meta({ since: 35 })
       .input(
@@ -1196,7 +1190,7 @@ export const contract = {
       .input(z.strictObject({ id: runnerId }))
       .output(z.void()),
     // Changes the word a machine goes by here, folded as a project's name is; one another
-    // machine has is a CONFLICT, one that folds to nothing BAD_REQUEST.
+    // machine has, or one that folds to nothing, is a CONFLICT.
     rename: procedure
       .meta({ since: 35 })
       .input(z.strictObject({ id: runnerId, word: z.string().trim().min(1).max(64) }))

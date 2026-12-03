@@ -5,7 +5,7 @@ import type { Session } from "@novadeck/wire/server"
 import { describe, expect, it } from "../test.js"
 import { WorkspaceStore } from "../workspaces/store.js"
 import { linkCredential, mintCredential, proves, readCredential, secretHash } from "./credential.js"
-import { Devices } from "./devices.js"
+import { Devices, mintForbidden } from "./devices.js"
 
 // A log that keeps every line it is given, whole, to check no secret is in one.
 const keptLog = () => {
@@ -24,8 +24,13 @@ const keptLog = () => {
   return { lines, log }
 }
 
-const ownerSession = { device: undefined } as Session
-const sessionOf = (id: string) => ({ device: { id, name: "Device" } }) as Session
+const ownerSession = { principal: { owner: true }, device: undefined } as Session
+const sessionOf = (id: string) =>
+  ({ principal: { device: { id, name: "Device" } }, device: { id, name: "Device" } }) as Session
+const linkSession = {
+  principal: { link: { runnerId: "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a", name: "vps" } },
+  device: undefined,
+} as Session
 
 const setUp = () => {
   const store = new WorkspaceStore()
@@ -114,6 +119,13 @@ describe("the runner's devices", () => {
       Buffer.from(readCredential(credential)!.secret).toString("hex"),
     )
     expect(devices.verify(credential)).toEqual({ device: { id: device.id, name: "Phone" } })
+  })
+
+  it("never takes a linked runner for the owner", () => {
+    const { devices } = setUp()
+    expect(() => devices.mint("Phone", linkSession)).toThrow(mintForbidden)
+    const { device } = devices.mint("Phone", ownerSession)
+    expect(() => devices.revoke(device.id, linkSession)).toThrow("only itself")
   })
 
   it("lets only the owner add a device, up to the limit", () => {
