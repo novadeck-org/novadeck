@@ -157,8 +157,9 @@ export class LinkMessages implements Remotes {
     return this.options.links.runner(runnerId)
   }
 
-  listed(runnerId: string, terminalId: string): boolean {
-    return this.kept.get(runnerId)?.agents.has(terminalId) ?? false
+  listed(terminalId: string): boolean {
+    for (const kept of this.kept.values()) if (kept.agents.has(terminalId)) return true
+    return false
   }
 
   reachable(runnerId: string): boolean {
@@ -175,6 +176,10 @@ export class LinkMessages implements Remotes {
   pass(threadId: string): void {
     const runnerId = this.options.messaging.linkedThreadRunner(threadId)
     if (runnerId !== undefined) void this.pump(runnerId)
+  }
+
+  resume(): void {
+    for (const runnerId of this.options.links.runners()) void this.pump(runnerId)
   }
 
   async settle(ids: readonly string[], ms: number): Promise<void> {

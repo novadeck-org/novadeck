@@ -33,14 +33,16 @@ export type Remotes = {
   readonly agentsIn: (runnerId: string, projectId: string) => readonly LinkedAgent[]
   /** A linked runner, by id; undefined for one not linked. */
   readonly runner: (runnerId: string) => LinkedRunner | undefined
-  /** Whether a linked runner's roster lists the terminal now. */
-  readonly listed: (runnerId: string, terminalId: string) => boolean
+  /** Whether a linked runner's roster lists the terminal now, open there. */
+  readonly listed: (terminalId: string) => boolean
   /** Whether the link to the runner is up now, so a post goes at once. */
   readonly reachable: (runnerId: string) => boolean
   /** A message kept for a linked runner's agent: its post goes on that link's queue. */
   readonly post: (messageId: string) => void
   /** The person released or stopped a thread shared with a linked runner: tell it, in order. */
   readonly pass: (threadId: string) => void
+  /** The person resumed messaging: what the pause kept in the links' queues goes. */
+  readonly resume: () => void
   /**
    * Waits up to `ms` for the posts of `ids` to be answered, within one tool call's budget;
    * resolves either way.

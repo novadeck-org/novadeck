@@ -8,6 +8,7 @@ import {
   linkedAgent,
   linkPost,
   linkPostAnswer,
+  terminalMessages,
   type AgentName,
   type LinkedAgent,
 } from "@novadeck/protocol"
@@ -131,11 +132,11 @@ const link = (a: Side, b: Side) => {
       agentsIn: (runnerId, projectId) =>
         runnerId === to.self.id ? to.roster().filter((agent) => agent.projectId === projectId) : [],
       runner: (runnerId) => (runnerId === to.self.id ? to.self : undefined),
-      listed: (runnerId, terminalId) =>
-        runnerId === to.self.id && to.roster().some((agent) => agent.terminalId === terminalId),
+      listed: (terminalId) => to.roster().some((agent) => agent.terminalId === terminalId),
       reachable: () => state.up,
       post: () => queueMicrotask(flush),
       pass: () => queueMicrotask(flush),
+      resume: () => queueMicrotask(flush),
       settle: (ids, ms) =>
         new Promise<void>((resolve) => {
           const check = () => {
@@ -273,6 +274,29 @@ describe("messages between two linked runners", () => {
       [second.id, "two"],
     ])
     expect(a.messaging.linked.waitingFor(vps.id)).toBe(0)
+  })
+
+  it("keeps posts in the queue, held, while the person pauses messaging", async () => {
+    const { a, b, moth, links } = linked()
+    a.messaging.pause(true)
+    const held = ok(
+      (await a.messaging.sendSettled(moth, { to: "owl@api", text: "later" })) as SendAnswer,
+    )
+    expect(held).toMatchObject({ state: "held", held: "paused" })
+    links.flush()
+    expect(b.records.messages()).toEqual([])
+    // As the runner API serves it to the UI.
+    const [thread] = terminalMessages.parse(a.messaging.list(moth, "moth")).threads
+    expect(thread?.messages[0]).toMatchObject({
+      state: "held",
+      held: "paused",
+      to: { handle: "owl", runner: { id: vps.id, name: "vps" } },
+      handed: { to: { id: vps.id, name: "vps" }, acceptedAt: null },
+    })
+    expect(thread?.shared).toMatch(/^[a-z0-9]{24}$/)
+    a.messaging.pause(false)
+    await Promise.resolve()
+    expect(b.records.messages().map(({ text }) => text)).toEqual(["later"])
   })
 
   it("refuses inside the call when the other runner refuses: nothing is kept on either side", async () => {

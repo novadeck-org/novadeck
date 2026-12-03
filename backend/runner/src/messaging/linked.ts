@@ -130,6 +130,8 @@ export class Linked {
     const { store, holds, now } = this.host
     const message = store.message(messageId)
     if (!message || !isHanded(message) || message.handed.acceptedAt !== null) return undefined
+    // The person's pause keeps it in the queue, held, until they resume.
+    if (store.isPaused()) return undefined
     if (message.handed.state === "gone" || message.from.kind !== "agent") return undefined
     const thread = store.thread(message.thread)
     if (!thread?.link) return undefined

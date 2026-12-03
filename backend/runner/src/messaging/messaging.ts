@@ -269,6 +269,8 @@ export class Messaging {
 
   pause(paused: boolean): void {
     this.store.pause(paused)
+    // What the pause kept in the links' queues goes once it ends.
+    if (!paused) this.remotes?.resume()
   }
 
   /** Where the message is now; undefined once it is forgotten. */
@@ -671,7 +673,8 @@ export class Messaging {
         ? [one.id]
         : [],
     )
-    if (!remotes || ids.length === 0) return answer
+    // Paused, the posts wait in the queue, and the answer says they are held.
+    if (!remotes || ids.length === 0 || this.store.isPaused()) return answer
     this.linked.awaiting(ids)
     await remotes.settle(ids, postBudgetMs)
     const settled = <T extends SendAnswer | RecipientAnswer>(one: T): T | RecipientAnswer => {

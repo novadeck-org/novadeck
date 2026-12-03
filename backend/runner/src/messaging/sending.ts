@@ -1426,9 +1426,14 @@ export class Sending {
           (senderTerminal(message.from) === terminalId || message.to.terminalId === terminalId),
       )
       .toSorted((a, b) => a.sentAt - b.sentAt)
+    const remotes = this.host.remotes()
     const threads = listedThreads(terminalId, mine, {
       thread: (id) => store.thread(id),
-      open: (id) => this.host.sessions.has(id),
+      open: (id) => this.host.sessions.has(id) || (remotes?.listed(id) ?? false),
+      runner: (id) => {
+        const runner = remotes?.runner(id)
+        return runner && { id: runner.id, name: runner.name }
+      },
       idled: (id) => holds.run(id)?.count ?? 0,
       holdOf: (message) => store.holdOf(message),
       now: this.host.now(),
