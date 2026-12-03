@@ -46,7 +46,7 @@ beside the wire's own handshake.
     half-open one) and the transport's token; the server answers its `epoch`, its lifetime,
     which a stream's cursor belongs to, and a server that answers another protocol is
     `INCOMPATIBLE_PROTOCOL`. A connection that drops comes back on its own, after
-    `retryDelay(attempt)` (`min(250·2ⁿ, 5000)` ms by default; `attempt` counts on across
+    `retryDelay(attempt, error)` (`min(250·2ⁿ, 5000)` ms by default, whatever the error; `attempt` counts on across
     sessions lost within 10 s of their handshake, so one that fails each time it resumes
     doesn't spin, and starts afresh after one that lasted), until `close()` or a fatal
     code: `UNAUTHORIZED`, `INCOMPATIBLE_PROTOCOL`, `CLOSED` and whatever `fatal(code)` adds.
@@ -61,6 +61,12 @@ beside the wire's own handshake.
       and never queues;
     - `ready()`, which waits for a live session, resolving `undefined` once closed or
       throwing why it closed, and `close()`.
+  - `keep(options)`, a connection kept for good, as a runner keeps its link to another: it
+    takes `connect`'s options, returns the `Wire` at once (`reconnecting` until it connects)
+    and tries from the first attempt, so a server that starts later is reached. The wire's own
+    fatal codes back off like any failure instead of closing it, since the other end may be
+    changed or updated meanwhile; only `fatal(code)` and `close()` end it. While it backs off,
+    `status` carries the error that ended the last attempt, as `UNAUTHORIZED` with its reason.
   - `follow(wire, { open, resume, gone })`, a stream followed across the connection's
     sessions, which its reader sees as one. `open(client, { after, signal })` opens it on a
     session. It resumes one of two ways:
@@ -91,7 +97,9 @@ beside the wire's own handshake.
     and `watch()`, which yields the latest value after each change, coalescing quick ones,
     until a final one.
   - `Transport`, how a client opens a channel (`connect(signal)`) and the token it sends in
-    its handshake, if any. `websocket(url, { token })` reaches a server deployed on its own,
+    its handshake, if any. Its `opened(channel, answer)`, if it has one, is told of each
+    handshake the server answered (`Answer`: its epoch, revision and identity) before the
+    session is used, and may refuse the session by throwing a `WireError`. `websocket(url, { token })` reaches a server deployed on its own,
     the token kept out of the URL; `messagePort(port)` reaches one bundled with the app, which
     hands it a port. A single port connects once; pass a function that asks for a fresh port
     to reconnect. `brokeredPort({ request, message, lateAnswerMs })` is such a transport for a
@@ -118,8 +126,11 @@ beside the wire's own handshake.
     token its transport doesn't accept (`UNAUTHORIZED`) or that speaks another protocol
     (`INCOMPATIBLE_PROTOCOL`), then asks `admit`, which may refuse with a code of the app's.
     A session's `principal` is whom its latest handshake proved it to be, as its transport's
-    `verify` says (`Verdict`): the owner (`true`, or `{ owner: true }`) or a device
-    (`{ device: { id, name } }`), each keyed by its kind, so another joins as one more.
+    `verify` says (`Verdict`): the owner (`true`, or `{ owner: true }`), a device
+    (`{ device: { id, name } }`), another server linked to this one (`{ link: { runnerId,
+    name } }`) or one holding an invite to link (`{ invite: { id } }`), each keyed by its
+    kind, so another joins as one more. A second handshake that is refused, for its token,
+    its revision or by `admit`, leaves the session whom it was, and served.
     A session whose client connects again is closed, and its transport ended, as the new
     one's handshake takes over: a client notices a dead connection before the server does.
     A session that handshakes again as another client is only that one's from then on.
@@ -127,7 +138,9 @@ beside the wire's own handshake.
     `failed(path, error)` tells it, for a log, each failure of a call or a stream before
     `error` maps it, each handshake refused, whether for its input, by the wire or by
     `admit`, and, by the path `[]`, what a transport met outside any call. The sessions'
-    `failed` tells it the same way.
+    `failed` tells it the same way. `revoke(deviceId)` ends every session of a device, and
+    `revokeLink(runnerId)` every session of a linked server: each is closed at once, its
+    transport ended a moment later, once the answer to the call that revoked it is out.
   - The gate, in front of every procedure of the app's `router`: a session that hasn't
     authenticated, or has closed, is `UNAUTHORIZED`; one with `maxCalls` calls running is
     `RESOURCE_LIMIT`. Before it runs, a call of a proven session is asked of the app's
@@ -142,6 +155,15 @@ beside the wire's own handshake.
     same way. A stream holds
     its call only until the procedure hands it back: open streams don't count against
     `maxCalls`.
+  - `serveChannel(sessions, channel, { verify, maxCalls, authenticated, terminate })`, the
+    sessions served to the one client at the far end of any `Channel`: one session for the
+    channel's life. `servePort`, `serveWebSocket` and `serveLinks` are each this over their
+    own channel. A message it can't read goes to `failed`, and the next is served as ever.
+  - `guardSocket(socket, { sendBudgetBytes, heartbeatMs }, ended)`, a `ws` socket as a channel
+    guarded at its own end, whichever end opened it: it pings, drops a far end that misses a
+    pong or can't keep up with its sends, and tells `ended` at once as it ends.
+    `socketServer(options, accept)` is the upgrade side every socket server here shares:
+    path, origins, connections, the handshake deadline, and a guarded socket for each.
   - `serveWebSocket(sessions, { path, token | verify, origins, maxPayloadBytes,
     sendBudgetBytes, maxConnections, maxCalls, heartbeatMs, authMs })`, sockets for clients
     that authenticate in their handshake: its `upgrade` takes an HTTP server's upgrade
@@ -154,6 +176,32 @@ beside the wire's own handshake.
     or Electron's `MessagePortMain`: holding the port is the credential, so no token. A
     message it can't read, or an answer it can't post, goes to `failed`, never to the host as
     a rejection nobody handles.
+  - Links: two servers on one WebSocket, each serving its sessions to the other and calling
+    the other's. `split(channel)` makes its two halves: `client`, to call the far end on, and
+    `server`, to serve it on, each an ordinary channel. Every frame carries one tag byte
+    saying which half of the receiver it is for (oRPC's frames carry no direction, and both
+    ends' call ids start at "0"); a frame for the server half before it has a reader waits
+    for one (16 frames and 1 MiB at most), and one for the client half before it has a reader
+    (an answer comes only after a call) or one it can't place ends the channel. The halves share the socket's fate: one
+    budget, one heartbeat, one close, so a big stream either way drops both, and a refused
+    handshake either way ends the socket.
+    - `serveLinks(sessions, { path, verify, origins, arrived, … })`, the end that can be
+      reached: `socketServer`'s options, each socket split, its server half serving the
+      dialler, whose credential `verify` judges; once the dialler proves itself, `arrived`
+      gets the socket's client half and the session, to call it back on. A dialler that proves
+      itself again as another is cut off: the half was handed over as the first.
+    - `dial(url, { token, server, serve, socket, … })`, the dialling end's `Transport`, for
+      `keep`: a `ws` socket (Node's global WebSocket can't ping), guarded at this end too.
+      The listener's calls come back on its server half, which `serve` serves once the
+      handshake showed who answered; another server than `server` (its id) is refused
+      `UNAUTHORIZED` with reason `other-server` (`otherServer`).
+    - `inbound()`, the listener's `Transport` back to one dialler, for `keep`: it can't dial,
+      so each connection is the client half the next arrival hands over (`arrive`). Its
+      `keep` takes a `retryDelay` of 0: each attempt waits for an arrival itself.
+
+    A call answered by calling back holds a call of each end until it returns, so a link's
+    handlers call back at most one hop, or a chain uses up `maxCalls`.
+
   - `KeyedChanges<Key, Change>`, one reader's stream of keyed state: the current state, then
     `synced`, then later changes, holding only the latest unread change per key, each in the
     place its key first changed. A key the reader was never told of leaves without a removal.

@@ -55,8 +55,11 @@ export type ConnectOptions<C extends AnyContractRouter & WireContract> = {
    * `INCOMPATIBLE_PROTOCOL`, `CLOSED`): no reconnection would succeed.
    */
   readonly fatal?: (code: string) => boolean
-  /** Milliseconds to wait before reconnection attempt `attempt`, counting from zero. */
-  readonly retryDelay?: (attempt: number) => number
+  /**
+   * Milliseconds to wait before reconnection attempt `attempt`, counting from zero, after
+   * `error` ended the last session or attempt.
+   */
+  readonly retryDelay?: (attempt: number, error: WireError) => number
   /**
    * Milliseconds a connection may take to open and complete its handshake. The transport is
    * told through its signal, and must give up when it aborts.
@@ -120,7 +123,11 @@ class Connection<C extends AnyContractRouter & WireContract> implements Wire<C> 
   private readonly clientId = crypto.randomUUID()
   private current: HeldSession<C> | undefined
 
-  constructor(private readonly options: ConnectOptions<C>) {}
+  constructor(
+    private readonly options: ConnectOptions<C>,
+    // Kept: it tries from the first attempt, and backs off on the wire's own fatal codes.
+    private readonly kept = false,
+  ) {}
 
   /** Makes the first connection; the supervisor then keeps it alive. */
   async open(signal?: AbortSignal): Promise<void> {
@@ -139,6 +146,15 @@ class Connection<C extends AnyContractRouter & WireContract> implements Wire<C> 
       signal?.removeEventListener("abort", cancel)
     }
     this.status.set({ state: "connected", epoch: this.current.epoch })
+    this.watch()
+  }
+
+  /** Connects in the background from the first attempt, as `keep` does. */
+  keep(): void {
+    this.watch()
+  }
+
+  private watch(): void {
     void this.supervise().catch((error: unknown) => {
       this.current?.channel.close()
       this.status.set({ state: "closed", error: asWireError(error) })
@@ -177,13 +193,13 @@ class Connection<C extends AnyContractRouter & WireContract> implements Wire<C> 
           { data },
         )
       }
-      return {
-        client: gated(client, contract, server, this.options.outputs),
+      const answer = {
         epoch: opened.epoch,
         revision: server,
         ...(opened.server !== undefined && { server: opened.server }),
-        channel,
       }
+      transport.opened?.(channel, answer)
+      return { client: gated(client, contract, server, this.options.outputs), ...answer, channel }
     } catch (error) {
       channel?.close()
       throw asWireError(error)
@@ -191,7 +207,9 @@ class Connection<C extends AnyContractRouter & WireContract> implements Wire<C> 
   }
 
   private fatal(error: WireError): boolean {
-    return hasCode(error, ...wireFatal) || (this.options.fatal?.(error.code) ?? false)
+    return (
+      (!this.kept && hasCode(error, ...wireFatal)) || (this.options.fatal?.(error.code) ?? false)
+    )
   }
 
   session(): Session<C> {
@@ -226,21 +244,28 @@ class Connection<C extends AnyContractRouter & WireContract> implements Wire<C> 
   private async supervise(): Promise<void> {
     const signal = this.stopping.signal
     const retryDelay = this.options.retryDelay ?? backoff
-    let attempt = 0
-    while (this.current) {
-      const since = Date.now()
-      // eslint-disable-next-line no-await-in-loop -- One channel is live at a time.
-      await this.current.channel.closed
-      if (signal.aborted) return
-      // A session that lasted starts the backoff afresh. One lost soon after its handshake, as
-      // to a message the client fails to read each time it resumes, goes on backing off.
-      if (Date.now() - since >= steadyMs) attempt = 0
-      let error: WireError = new WireError("DISCONNECTED", "The connection was lost.")
-      for (; ; attempt += 1) {
-        this.status.set({ state: "reconnecting", error })
-        // eslint-disable-next-line no-await-in-loop -- Back off between attempts.
-        await sleep(retryDelay(attempt), signal)
+    // A kept connection's first attempt is no retry: the backoff after it is attempt 0.
+    let attempt = this.current ? 0 : -1
+    // Why the last session or attempt ended; none before a kept connection's first attempt.
+    let error: WireError | undefined
+    for (;;) {
+      if (this.current) {
+        const since = Date.now()
+        // eslint-disable-next-line no-await-in-loop -- One channel is live at a time.
+        await this.current.channel.closed
         if (signal.aborted) return
+        // A session that lasted starts the backoff afresh. One lost soon after its handshake, as
+        // to a message the client fails to read each time it resumes, goes on backing off.
+        if (Date.now() - since >= steadyMs) attempt = 0
+        error = new WireError("DISCONNECTED", "The connection was lost.")
+      }
+      for (; ; attempt += 1) {
+        if (error !== undefined) {
+          this.status.set({ state: "reconnecting", error })
+          // eslint-disable-next-line no-await-in-loop -- Back off between attempts.
+          await sleep(retryDelay(attempt, error), signal)
+          if (signal.aborted) return
+        }
         try {
           // eslint-disable-next-line no-await-in-loop -- Attempts are sequential.
           this.current = await this.handshake()
@@ -273,5 +298,20 @@ export const connect = async <C extends AnyContractRouter & WireContract>(
 ): Promise<Wire<C>> => {
   const connection = new Connection(options)
   await connection.open(options.signal)
+  return connection
+}
+
+/**
+ * A connection kept for good, as one runner keeps its link to another: it returns at once and
+ * connects in the background, trying from the first attempt, and backs off on every failure,
+ * the wire's own fatal codes included (a server that refuses the token, or is too old or too
+ * new, may be changed or updated), until `close()` or a code the app's `fatal` names. `status`
+ * reports each step, with the error that ended the last attempt while it reconnects.
+ */
+export const keep = <C extends AnyContractRouter & WireContract>(
+  options: Omit<ConnectOptions<C>, "signal">,
+): Wire<C> => {
+  const connection = new Connection(options, true)
+  connection.keep()
   return connection
 }

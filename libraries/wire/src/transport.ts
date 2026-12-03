@@ -1,5 +1,15 @@
 import { portChannel, socketChannel, type Channel, type MessagePortLike } from "./channel.js"
 import { WireError } from "./errors.js"
+import type { ServerIdentity } from "./handshake.js"
+
+/** What a server's handshake answered of itself, on one channel. */
+export type Answer = {
+  readonly epoch: string
+  /** The server's revision of the contract. */
+  readonly revision: number
+  /** Who the server is; none from one that doesn't say. */
+  readonly server?: ServerIdentity
+}
 
 /** How a client reaches a server. See `websocket`, `messagePort` and `brokeredPort`. */
 export type Transport = {
@@ -7,6 +17,12 @@ export type Transport = {
   readonly token?: string
   /** Opens one channel. Rejects with `CLOSED` when the transport can never connect again. */
   connect(signal: AbortSignal): Promise<Channel>
+  /**
+   * Told of each channel's handshake once the server answered it, before the session is used:
+   * throws to refuse the session (a `WireError`, whose code the connection reports), as when
+   * another server answered than the one expected.
+   */
+  opened?(channel: Channel, answer: Answer): void
 }
 
 /**

@@ -9,12 +9,32 @@ import { until } from "./until.js"
 /** A device that proved itself with its own credential, by its id and the name it was given. */
 export type DeviceIdentity = { readonly id: string; readonly name: string }
 
+/** Another server linked to this one, by its id and the name it gave. */
+export type LinkIdentity = { readonly runnerId: string; readonly name: string }
+
+/** An invite to link, by its id: good for pairing and nothing else. */
+export type InviteIdentity = { readonly id: string }
+
 /**
  * Whom a session proved itself as: the owner (by the owner's token, or any token on a trusted
- * transport) or one of the owner's devices, by its own credential. Each is keyed by its kind,
- * so another kind joins as one more member, with what names it beside the key.
+ * transport), one of the owner's devices, by its own credential, another server linked to this
+ * one, by its link's credential (or on a link this server dialled itself), or a server holding
+ * an invite to link. Each is keyed by its kind, so another kind joins as one more member, with
+ * what names it beside the key.
  */
-export type Principal = { readonly owner: true } | { readonly device: DeviceIdentity }
+export type Principal =
+  | { readonly owner: true }
+  | { readonly device: DeviceIdentity }
+  | { readonly link: LinkIdentity }
+  | { readonly invite: InviteIdentity }
+
+// Every kind of principal at once, to read one by its key without narrowing first.
+type Keyed = {
+  readonly owner: true
+  readonly device: DeviceIdentity
+  readonly link: LinkIdentity
+  readonly invite: InviteIdentity
+}
 
 // The owner, as a principal.
 const owner: Principal = Object.freeze({ owner: true })
@@ -155,6 +175,8 @@ export type Sessions = {
    * that follows.
    */
   revoke(deviceId: string): void
+  /** Ends every session of the linked server, as `revoke` does a device's, when its link ends. */
+  revokeLink(runnerId: string): void
   /** Whether a session of the device is open now. */
   connected(deviceId: string): boolean
   /** Tells the app's `failed` of a failure, such as one a transport met outside any call. */
@@ -388,23 +410,29 @@ export const createSessions = (
     },
   })
 
+  // Ends every proven session whose principal matches: each is closed at once, so none of its
+  // calls is served from here, and its transport ended a moment later, so a session that
+  // revoked itself is answered first.
+  const revokeWhere = (matches: (principal: Partial<Keyed>) => boolean): void => {
+    // Closing one takes it out of `live`: the matching are found first.
+    const revoked = [...live].filter(
+      (session) => session.principal !== undefined && matches(session.principal as Partial<Keyed>),
+    )
+    for (const session of revoked) close(session)
+    if (revoked.length === 0) return
+    const ending = setTimeout(() => {
+      for (const session of revoked) session.transport.terminate()
+    }, revokeGraceMs)
+    ending.unref()
+  }
+
   return {
     epoch,
     router: { ...os.$context<SessionContext>().use(gate).router(options.router), ...wire },
     open: (transport) => new SessionRecord(transport),
     close,
-    revoke(deviceId) {
-      // Closing one takes it out of `live`: the device's are found first.
-      const revoked = [...live].filter((session) => session.device?.id === deviceId)
-      // Closed at once, so none of their calls is served from here; ended a moment later, so
-      // a device that revoked itself is answered first.
-      for (const session of revoked) close(session)
-      if (revoked.length === 0) return
-      const ending = setTimeout(() => {
-        for (const session of revoked) session.transport.terminate()
-      }, revokeGraceMs)
-      ending.unref()
-    },
+    revoke: (deviceId) => revokeWhere((principal) => principal.device?.id === deviceId),
+    revokeLink: (runnerId) => revokeWhere((principal) => principal.link?.runnerId === runnerId),
     connected(deviceId) {
       for (const session of live) if (session.device?.id === deviceId) return true
       return false

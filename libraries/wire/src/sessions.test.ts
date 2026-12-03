@@ -533,6 +533,24 @@ describe("createSessions", () => {
     expect(session.principal).toEqual({ owner: true })
   })
 
+  it("keeps whom a session was, and serves it as before, when a second handshake is refused", async () => {
+    const { open } = serve()
+    const verify = (token: string | undefined): Verdict =>
+      token === "phone" ? { device: { id: "d1", name: "Phone" } } : false
+    const { client, session } = open({ verify })
+    await client.wire.handshake({ protocolVersion: revision, token: "phone" })
+    // A token it doesn't know, then a revision it doesn't serve: neither proves anyone else.
+    await expect(
+      client.wire.handshake({ protocolVersion: revision, token: "stranger" }),
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" })
+    await expect(
+      client.wire.handshake({ protocolVersion: oldestClient - 1, token: "phone" }),
+    ).rejects.toMatchObject({ code: "INCOMPATIBLE_PROTOCOL" })
+    expect(session.principal).toEqual({ device: { id: "d1", name: "Phone" } })
+    expect(session.authenticated).toBe(true)
+    await expect(client.echo("hi")).resolves.toBe("hi")
+  })
+
   it("serves every call of a proven session when the app gives no `permits`", async () => {
     const { open } = serve()
     const verify = (token: string | undefined): Verdict =>
@@ -681,5 +699,34 @@ describe("createSessions", () => {
     await expect(phone.client.echo("hi")).resolves.toBe("hi")
     await expect(owner.client.echo("hi")).resolves.toBe("hi")
     expect(sessions.connected("d2")).toBe(true)
+  })
+
+  it("ends every session of a linked server when its link ends, and only those", async () => {
+    const closed = vi.fn<(session: Session) => void>()
+    const { sessions, open } = serve({ closed })
+    const link = (runnerId: string): Verdict => ({ link: { runnerId, name: "vps" } })
+    const verify = (token: string | undefined): Verdict =>
+      token === "d1" ? { device: { id: "d1", name: "Phone" } } : link(token ?? "")
+    const proved = async (token: string) => {
+      const opened = open({ verify })
+      await opened.client.wire.handshake({ protocolVersion: revision, token })
+      return opened
+    }
+    const vps = await proved("r1")
+    const gpu = await proved("r2")
+    // A device whose id is the link's runner id is no link.
+    const phone = await proved("d1")
+    expect(vps.session.principal).toEqual({ link: { runnerId: "r1", name: "vps" } })
+    expect(vps.session.device).toBeUndefined()
+
+    sessions.revokeLink("r1")
+    expect(closed.mock.calls.map(([session]) => session)).toEqual([vps.session])
+    await expect(vps.client.echo("hi")).rejects.toMatchObject({ code: "UNAUTHORIZED" })
+    await new Promise((resolve) => setTimeout(resolve, revokeGraceMs + 20))
+    expect(vps.terminate).toHaveBeenCalledOnce()
+    expect(gpu.terminate).not.toHaveBeenCalled()
+    await expect(gpu.client.echo("hi")).resolves.toBe("hi")
+    sessions.revokeLink("d1")
+    await expect(phone.client.echo("hi")).resolves.toBe("hi")
   })
 })

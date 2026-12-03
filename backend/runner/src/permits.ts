@@ -10,7 +10,9 @@ const ownersOnly: ReadonlyMap<string, string> = new Map([["devices.mint", mintFo
  * call (`SessionsOptions.permits`); a refused call is `FORBIDDEN` and the connection goes on.
  * The owner may call everything. A device may call everything but what only the owner may
  * (`ownersOnly`): it adds no device. Which devices it may revoke turns on the id it gives, so
- * that rule stays `Devices.revoke`'s own. A principal no rule names is refused.
+ * that rule stays `Devices.revoke`'s own. A linked runner and an invite call only what the
+ * contract gives links, which it doesn't yet: they are refused everything. A principal no rule
+ * names is refused.
  */
 export const permits = (session: ProvenSession, path: readonly string[]): Permission => {
   const { principal } = session
@@ -19,6 +21,7 @@ export const permits = (session: ProvenSession, path: readonly string[]): Permis
     const forbidden = ownersOnly.get(path.join("."))
     return forbidden === undefined || { forbidden }
   }
+  if ("link" in principal || "invite" in principal) return false
   return refuse(principal)
 }
 
