@@ -134,10 +134,10 @@ const reading = (jobs: readonly FailedJob[]): string => {
   const unread = read.length < jobs.length ? " Some jobs' logs weren't read; see them." : ""
   if (unexplained)
     return `**A failure no registered flake explains**, listed as "not explained" below: a break until shown to be a flake.${unread}`
-  if (outOfTime)
-    return `**A job ran out of time with no test failing**, listed as "ran out of time" below: its tests outgrew the step's limit, or one hung. The last test lines in its log name the file it was running.${unread}`
   if (back)
     return `**A flake registered as fixed is back**, listed below: its fix didn't hold.${unread}`
+  if (outOfTime)
+    return `**A job ran out of time with no test failing**, listed as "ran out of time" below: its tests outgrew the step's limit, or one hung. The last test lines in its log name the file it was running.${unread}`
   return `**Every failure is a registered known flake** (\`scripts/flakes/register.json\`): a flaky night, not a break.${unread}`
 }
 
@@ -153,9 +153,7 @@ const failures = (run: Night): string => {
       ...(job.verdict
         ? [
             ...listed("Not explained", job.verdict.unexplained),
-            ...(job.verdict.outOfTime.length
-              ? [`  - Ran out of time: ${job.verdict.outOfTime.join(", ")}`]
-              : []),
+            ...listed("Ran out of time", job.verdict.outOfTime),
             ...listed("Fixed flake back", job.verdict.back),
             ...listed("Known flake", job.verdict.known),
           ]

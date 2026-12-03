@@ -239,13 +239,21 @@ describe("a nightly run's report", () => {
       expect(action.kind === "comment" && action.body).toContain(
         [
           "- [Test (Windows, 2/3)](https://github.com/o/r/actions/runs/1/job/5)",
-          '  - Ran out of time: its step "Run Test (Windows, 2/3)" ran out of its 22 minutes with no test failing',
+          '  - Ran out of time: `its step "Run Test (Windows, 2/3)" ran out of its 22 minutes with no test failing`',
         ].join("\n"),
       )
       expect(action.kind === "comment" && action.body).toContain(
         "**A job ran out of time with no test failing**",
       )
       expect(action.kind === "comment" && action.body).not.toContain("Not explained")
+      // A fixed flake back beside it is the news.
+      const both = decide(
+        run({ failed: [job(5, "Test (Windows, 2/3)", log), job(6, "Test (macOS)", fixedLog)] }),
+        7,
+      )
+      expect(both.kind === "comment" && both.body).toContain(
+        "**A flake registered as fixed is back**",
+      )
     })
 
     it("names at most ten tests under a job", () => {

@@ -76,7 +76,8 @@ export const userMessage = (workflow: string, logs: readonly JobLog[]): string =
   const blocks = logs.map(({ job, log }) => {
     const { failures, unreadable } = readLog(log)
     const versions = versionsOf(log)
-    const outOfTime = outOfTimeIn(cleanLog(log).join("\n"))
+    // As the report reads it (judgeJob): only where nothing in the log says a test failed.
+    const outOfTime = unreadable.length ? undefined : outOfTimeIn(cleanLog(log).join("\n"))
     const tests = failures
       .slice(0, testsPerJob)
       .map(({ test, reports }) => `- ${test}\n${(reports[0] ?? "").slice(0, reportChars)}`)
