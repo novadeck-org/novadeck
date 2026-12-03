@@ -477,7 +477,7 @@ const running = (tasks: unknown): Background => {
     // Only a shell job and a Monitor carry a command; the other kinds Claude Code lists
     // (dreaming, a teammate, a workflow) have none to tell whether they end. A Monitor was
     // listed as a shell until Claude Code gave it a type of its own (probed 2026-12-03,
-    // 2.1.336: `monitor`).
+    // 2.1.336: `monitor`, fixtures/monitor.probe.json).
     if ((type !== "shell" && type !== "monitor") || named === undefined) return []
     // The command, as Claude Code cut it, and `errorText` cuts it again.
     const run = errorText(command) ?? ""
