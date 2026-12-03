@@ -221,7 +221,8 @@ export class Linked {
     const message = store.message(change.id)
     if (!message || !isHanded(message) || message.to.runner !== runnerId) return
     const { handed } = message
-    if (final(handed.state) && handed.state !== change.state && handed.state === "gone") return
+    // Gone here (its link removed, its thread stopped) is gone for good, whatever that says.
+    if (handed.state === "gone") return
     const gone = change.state === "gone"
     const waits =
       change.waits === undefined
@@ -229,10 +230,12 @@ export class Linked {
         : { why: change.waits.why, since: now() - change.waits.for * 1000 }
     const next: Message = {
       ...message,
-      ...(gone && handed.state !== "gone" && { notified: false }),
+      ...(gone && { notified: false }),
       ...(gone && change.gone === "stopped" && { stopped: true }),
+      // Read once, by this runner's clock: a later word doesn't move it.
       deliveredAt:
-        change.deliveredAgo === null ? message.deliveredAt : now() - change.deliveredAgo * 1000,
+        message.deliveredAt ??
+        (change.deliveredAgo === null ? null : now() - change.deliveredAgo * 1000),
       handed: {
         acceptedAt: handed.acceptedAt ?? now(),
         state: change.state,

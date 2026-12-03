@@ -222,6 +222,7 @@ export class LinkMessages implements Remotes {
   private removed(runnerId: string): void {
     this.running.get(runnerId)?.stop.abort()
     this.running.delete(runnerId)
+    this.again.delete(runnerId)
     this.kept.delete(runnerId)
     clearTimeout(this.keeping.get(runnerId))
     this.keeping.delete(runnerId)
