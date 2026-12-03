@@ -572,6 +572,59 @@ describe("input values marked since", () => {
   })
 })
 
+describe("procedures one runner calls of another", () => {
+  // A link's procedures: a runner calls them of another, which alone may (`scope: "link"`).
+  const link = (hello: z.ZodType, input: z.ZodType = z.strictObject({ name: z.string() })) => ({
+    link: { hello: call.meta({ since: 2, scope: "link" }).input(input).output(hello) },
+  })
+  const peers = (before: object, after: object, at: Compatibility = window(3)) => {
+    const found = compareContracts(snap(before), snap(after, at)).findings
+    return {
+      ui: found.filter((finding) => finding.behind === "ui").map(({ at: where }) => where),
+      runner: found.filter((finding) => finding.behind === "runner").map(({ at: where }) => where),
+    }
+  }
+  const hello = z.strictObject({ id: z.uuid() })
+
+  it("keeps who calls it in the snapshot", () => {
+    expect(snap(link(hello)).procedures["link.hello"]).toMatchObject({ since: 2, scope: "link" })
+    expect(snap(base).procedures["sessions.get"]).not.toHaveProperty("scope")
+  })
+
+  it("leaves older runners behind, never UIs, for a narrower input: they call it", () => {
+    const after = link(hello, z.strictObject({ name: z.string().max(8) }))
+    expect(peers(link(hello), after)).toEqual({ ui: [], runner: ["input/name"] })
+  })
+
+  it("leaves older runners behind, never UIs, for an answer they can't read", () => {
+    const after = link(z.strictObject({ id: z.uuid(), word: z.string() }).or(z.null()))
+    expect(peers(link(hello), after).ui).toEqual([])
+    expect(peers(link(hello), after).runner).not.toEqual([])
+  })
+
+  it("lets an open answer grow once every runner in the window reads it tolerantly", () => {
+    const state = (values: readonly [string, ...string[]]) =>
+      link(z.strictObject({ state: openEnum(values, { since: 2, unknown: { fallback: "a" } }) }))
+    const before = state(["a", "b"])
+    const after = state(["a", "b", "c"])
+    // The UIs' edge doesn't count: only runners read a link's answers.
+    expect(peers(before, after, window(3, 1, 2))).toEqual({ ui: [], runner: [] })
+    expect(peers(before, after, window(3, 2, 1)).runner).not.toEqual([])
+  })
+
+  it("leaves older runners behind when it goes, as they may still call it", () => {
+    expect(peers(link(hello), {})).toEqual({ ui: [], runner: [""] })
+  })
+
+  it("leaves both behind when who may call it changes", () => {
+    const unscoped = { link: { hello: call.meta({ since: 2 }).input(z.void()).output(hello) } }
+    const scoped = {
+      link: { hello: call.meta({ since: 2, scope: "link" }).input(z.void()).output(hello) },
+    }
+    expect(peers(unscoped, scoped)).toEqual({ ui: ["scope"], runner: ["scope"] })
+  })
+})
+
 describe("judgeContract", () => {
   const changed = withSave(z.strictObject({ ...saveFields, base: z.number().int().optional() }))
   const dropped = withGet(z.strictObject({ id: z.uuid(), name: z.string().max(80) }))

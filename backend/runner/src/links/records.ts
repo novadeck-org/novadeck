@@ -1,0 +1,127 @@
+import type { SQLTagStore } from "node:sqlite"
+
+/**
+ * How two linked runners reach each other, as this one keeps it: it dials the other at `url`
+ * with the credential the other gave it (`outbound`), or the other dials here with one this
+ * runner gave, of which it keeps the id and the hash of the secret, never the secret.
+ */
+export type LinkReach =
+  | { readonly dials: true; readonly url: string; readonly outbound: string }
+  | { readonly dials: false; readonly keyId: string; readonly secretHash: Uint8Array }
+
+/** A link as the store keeps it (`links` in the workspace schema). */
+export type LinkRecord = {
+  /** The other runner's identity id. */
+  readonly runnerId: string
+  /** Its own name, as it last said. */
+  readonly name: string
+  /** The short word it goes by here. */
+  readonly word: string
+  readonly reach: LinkReach
+  readonly createdAt: number
+}
+
+type LinkRow = {
+  readonly runnerId: string
+  readonly name: string
+  readonly word: string
+  readonly url: string | null
+  readonly outbound: string | null
+  readonly keyId: string | null
+  readonly secretHash: Uint8Array | null
+  readonly createdAt: number
+}
+
+const linkOf = (row: LinkRow): LinkRecord => ({
+  runnerId: row.runnerId,
+  name: row.name,
+  word: row.word,
+  reach:
+    row.url !== null && row.outbound !== null
+      ? { dials: true, url: row.url, outbound: row.outbound }
+      : { dials: false, keyId: row.keyId!, secretHash: row.secretHash! },
+  createdAt: row.createdAt,
+})
+
+// Each column of a reach, the other side's null.
+const columns = (reach: LinkReach) =>
+  reach.dials
+    ? { url: reach.url, outbound: reach.outbound, keyId: null, secretHash: null }
+    : { url: null, outbound: null, keyId: reach.keyId, secretHash: reach.secretHash }
+
+/** The links table, over the store's queries. */
+export class LinkRecords {
+  constructor(private readonly queries: SQLTagStore) {}
+
+  /** Keeps a new link. A runner already linked, or a word taken, throws. */
+  add(link: LinkRecord): void {
+    const { url, outbound, keyId, secretHash } = columns(link.reach)
+    void this.queries.run`
+      INSERT INTO links (runner_id, name, word, url, outbound, key_id, secret_hash, created_at)
+      VALUES (${link.runnerId}, ${link.name}, ${link.word}, ${url}, ${outbound}, ${keyId},
+        ${secretHash}, ${link.createdAt})`
+  }
+
+  /** The link to `runnerId`. */
+  find(runnerId: string): LinkRecord | undefined {
+    const row = this.queries.get`
+      SELECT runner_id AS runnerId, name, word, url, outbound, key_id AS keyId,
+        secret_hash AS secretHash, created_at AS createdAt
+      FROM links WHERE runner_id = ${runnerId}` as LinkRow | undefined
+    return row && linkOf(row)
+  }
+
+  /** The link whose runner dials here with the credential of id `keyId`. */
+  byKey(keyId: string): LinkRecord | undefined {
+    const row = this.queries.get`
+      SELECT runner_id AS runnerId, name, word, url, outbound, key_id AS keyId,
+        secret_hash AS secretHash, created_at AS createdAt
+      FROM links WHERE key_id = ${keyId}` as LinkRow | undefined
+    return row && linkOf(row)
+  }
+
+  /** Every link, oldest first. */
+  all(): LinkRecord[] {
+    const rows = this.queries.all`
+      SELECT runner_id AS runnerId, name, word, url, outbound, key_id AS keyId,
+        secret_hash AS secretHash, created_at AS createdAt
+      FROM links ORDER BY created_at, rowid` as LinkRow[]
+    return rows.map(linkOf)
+  }
+
+  /** The words links go by here, as a new one's must differ. */
+  words(): Set<string> {
+    const rows = this.queries.all`SELECT word FROM links` as { word: string }[]
+    return new Set(rows.map(({ word }) => word))
+  }
+
+  /** Gives the link a new way to reach, as pairing again does; whether there was one. */
+  reach(runnerId: string, reach: LinkReach): boolean {
+    const { url, outbound, keyId, secretHash } = columns(reach)
+    const { changes } = this.queries.run`
+      UPDATE links SET url = ${url}, outbound = ${outbound}, key_id = ${keyId},
+        secret_hash = ${secretHash}
+      WHERE runner_id = ${runnerId}`
+    return Number(changes) > 0
+  }
+
+  /** Keeps the name the other runner gave of itself; whether the link was there. */
+  named(runnerId: string, name: string): boolean {
+    const { changes } = this.queries.run`
+      UPDATE links SET name = ${name} WHERE runner_id = ${runnerId}`
+    return Number(changes) > 0
+  }
+
+  /** Changes the word a link goes by here. A word another link has throws. */
+  rename(runnerId: string, word: string): boolean {
+    const { changes } = this.queries.run`
+      UPDATE links SET word = ${word} WHERE runner_id = ${runnerId}`
+    return Number(changes) > 0
+  }
+
+  /** Deletes the link: a link made again is a new row. Whether there was one. */
+  remove(runnerId: string): boolean {
+    const { changes } = this.queries.run`DELETE FROM links WHERE runner_id = ${runnerId}`
+    return Number(changes) > 0
+  }
+}

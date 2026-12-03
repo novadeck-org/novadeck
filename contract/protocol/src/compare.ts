@@ -3,7 +3,11 @@
 // alone, so it imports nothing but types.
 import type { ContractSnapshot, JsonSchema, ProcedureSnapshot } from "./snapshot.js"
 
-/** The peer from the release before that a change leaves behind: its UI or its runner. */
+/**
+ * The peer from the release before that a change leaves behind: its UI or its runner. A
+ * procedure one runner calls of another (`scope: "link"`) has runners at both ends, so all it
+ * leaves behind is runners.
+ */
 export type Behind = "ui" | "runner"
 
 export type Finding = {
@@ -184,11 +188,13 @@ type Reader = "validates" | "trusts"
  * a pass.
  */
 /**
- * How an older UI reads the open schemas (`x-open`, open.ts) of the release it is from: a new
- * value or variant in one passes once every UI in the window reads it so (its `since` is at
- * most `oldestClient`), and a mark only stays as it was released.
+ * How an older reader of answers, a UI or a linked runner, reads the open schemas (`x-open`,
+ * open.ts) of the release it is from: a new value or variant in one passes once every such
+ * reader in the window reads it so (its `since` is at most `oldestReader`: the window's
+ * `oldestClient` for UIs, its `oldestRunner` for runners), and a mark only stays as it was
+ * released.
  */
-type Marks = { readonly oldestClient: number; readonly released: number }
+type Marks = { readonly oldestReader: number; readonly released: number }
 
 type Mark = { readonly since?: unknown }
 
@@ -293,7 +299,7 @@ const covers = (
   // Whether an older UI reads a value or variant of `wide` it doesn't know tolerantly.
   const opens = (wide: Schema): boolean => {
     const since = markOf(wide)?.since
-    return marks !== undefined && typeof since === "number" && since <= marks.oldestClient
+    return marks !== undefined && typeof since === "number" && since <= marks.oldestReader
   }
   // Inside a union told apart by keys alone, a runner refuses a key an option doesn't name:
   // zod can't say which option failed only on it, so nothing drops it. Counted while the walk
@@ -666,20 +672,33 @@ const compareWithValues = (
   const found = (procedure: string, behind: Behind, problems: readonly Problem[]) =>
     findings.push(...problems.map(({ at, reason }) => ({ procedure, behind, at, reason })))
 
-  // An older UI reads what a newer runner answers as its own release's marks say.
-  const marks: Marks = { oldestClient: after.oldestClient, released: before.revision }
+  // An older UI reads what a newer runner answers as its own release's marks say, and so does an
+  // older runner what a linked newer one answers, from the oldest runner the window takes.
+  const marks: Marks = { oldestReader: after.oldestClient, released: before.revision }
+  const runnerMarks: Marks = { oldestReader: after.oldestRunner, released: before.revision }
   for (const [path, old] of Object.entries(before.procedures)) {
     const now = after.procedures[path]
+    // Who calls it: a UI, or for a link's procedure another runner, which is then the one an
+    // input leaves behind as a caller and an answer as its reader.
+    const linked = old.scope === "link" || now?.scope === "link"
+    const caller: Behind = linked ? "runner" : "ui"
     if (now === undefined) {
-      found(path, "ui", [{ at: "", reason: "is gone, which an older UI may still call" }])
+      found(path, caller, [
+        { at: "", reason: `is gone, which an older ${linked ? "runner" : "UI"} may still call` },
+      ])
       continue
     }
     if (now.since !== old.since)
       found(path, "runner", [
         { at: "since", reason: "changed its `since`, which a release already had" },
       ])
-    // An input is the runner's to read, an answer the UI's.
-    found(path, "ui", compareSchemas(now.input, old.input, "input", "validates"))
+    if (now.scope !== old.scope)
+      for (const side of ["ui", "runner"] as const)
+        found(path, side, [
+          { at: "scope", reason: "changed its `scope`, which decides who may call it" },
+        ])
+    // An input is the runner's to read, an answer the caller's.
+    found(path, caller, compareSchemas(now.input, old.input, "input", "validates"))
     const since: Since = { released: before.revision, strict: newest, found: [] }
     found(
       path,
@@ -697,11 +716,12 @@ const compareWithValues = (
       const problem = [
         { at: nowKind, reason: `is a ${nowKind === "yields" ? "stream" : "call"} now` },
       ]
-      found(path, "ui", problem)
+      found(path, caller, problem)
       found(path, "runner", problem)
       continue
     }
-    found(path, "ui", compareSchemas(oldAnswer, nowAnswer, nowKind, "trusts", marks))
+    const read = linked ? runnerMarks : marks
+    found(path, caller, compareSchemas(oldAnswer, nowAnswer, nowKind, "trusts", read))
     found(path, "runner", compareSchemas(nowAnswer, oldAnswer, nowKind, "trusts"))
   }
   for (const [path, now] of Object.entries(after.procedures)) {
