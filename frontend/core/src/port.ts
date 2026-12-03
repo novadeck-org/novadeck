@@ -15,6 +15,7 @@ import type { AgentName } from "./harnesses"
 import type { History } from "./history"
 import type { Inbox } from "./inbox"
 import type { Companions } from "./items"
+import type { MachineLinks } from "./machine-links"
 import type { Machines } from "./machines"
 import type { Messages } from "./messages"
 import type { ProjectSeed, WorkspaceSeed } from "./seed"
@@ -458,6 +459,10 @@ export type BackendFields = {
   // Optional. The other machines a terminal can run on instead of here (machines.ts). No runner
   // offers them yet: absent there, and only the demo lists any.
   readonly machines?: Machines
+  // Optional. The runners this one is linked to, which Preferences > Machines manages while its
+  // Experimental switch is on (machine-links.ts). Absent where the backend links none, as a
+  // runner before revision 35.
+  readonly machineLinks?: MachineLinks
   // Optional. The forges whose pull requests the Worktrees panel shows on works, every one on
   // (a runner from before them reports each as it was switched). Absent where the backend has none.
   readonly forges?: Forges

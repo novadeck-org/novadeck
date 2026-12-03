@@ -1,0 +1,170 @@
+import type { MachineLink, MachineLinks } from "@novadeck/core/machine-links"
+import { createStore } from "@novadeck/core/store"
+import type { PreferencesValue } from "@novadeck/core/types"
+import { nextFrame, render, type Rendered } from "@novadeck/test-kit/render"
+import { act, createElement, type ComponentProps } from "react"
+import { afterEach, vi } from "vitest"
+
+import { describe, eventually, expect, it } from "../test"
+import { Preferences } from "./Preferences"
+import { readPreferences } from "./preferences-storage"
+
+vi.hoisted(() => {
+  globalThis.ResizeObserver ??= class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  }
+})
+
+const mounted: Rendered[] = []
+afterEach(() => mounted.splice(0).forEach((page) => page.unmount()))
+
+const vps: MachineLink = {
+  id: "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a",
+  name: "vps",
+  word: "vps",
+  url: "wss://vps.example/api/link",
+  state: "connected",
+  since: 1,
+}
+
+const fakeLinks = (overrides: Partial<MachineLinks> = {}) => {
+  const list = createStore<readonly MachineLink[]>([])
+  const calls: string[] = []
+  const links: MachineLinks = {
+    list,
+    invite: async () => {
+      calls.push("invite")
+      return { code: "wss://laptop.example/api/link#ndi_abc", runnerName: "laptop", expiresAt: 1 }
+    },
+    join: async (code) => {
+      calls.push(`join ${code}`)
+      list.update(() => [vps])
+      return vps
+    },
+    remove: async (id) => {
+      calls.push(`remove ${id}`)
+      list.update(() => [])
+    },
+    rename: async (id, word) => {
+      calls.push(`rename ${id} ${word}`)
+      return { ...vps, word }
+    },
+    ...overrides,
+  }
+  return { links, list, calls }
+}
+
+const experimental = { on: true, onChange: () => {}, revealed: true, onReveal: () => {} }
+
+const show = async (props: Partial<ComponentProps<typeof Preferences>>): Promise<void> => {
+  const page = render(
+    createElement(Preferences, {
+      open: true,
+      tab: "machines",
+      onTabChange: () => {},
+      value: readPreferences(),
+      onChange: () => {},
+      onClose: () => {},
+      ...props,
+    }),
+  )
+  mounted.push(page)
+  await nextFrame()
+}
+
+const tabs = (): string[] =>
+  [...document.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent ?? "")
+const on: PreferencesValue = { ...readPreferences(), machines: true }
+const button = (name: string): HTMLButtonElement | undefined =>
+  [...document.querySelectorAll("button")].find(
+    (each) => each.textContent === name || each.getAttribute("aria-label") === name,
+  )
+const type = (input: HTMLInputElement, text: string): void =>
+  act(() => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
+    setter.call(input, text)
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+
+describe("the Machines row on the Experimental page", () => {
+  it("isn't there where the backend's runner links none, as one before revision 35", async () => {
+    await show({ tab: "experimental", experimental })
+    expect(document.getElementById("machines-label")).toBeNull()
+  })
+
+  it("turns the Machines page on, kept as this device's preference", async () => {
+    const changes: PreferencesValue[] = []
+    await show({
+      tab: "experimental",
+      experimental,
+      machineLinks: fakeLinks().links,
+      onChange: (value) => changes.push(value),
+    })
+    expect(tabs()).not.toContain("Machines")
+    const toggle = document.querySelector<HTMLElement>(
+      '[role="switch"][aria-labelledby="machines-label"]',
+    )
+    expect(toggle?.getAttribute("aria-checked")).toBe("false")
+    act(() => toggle?.click())
+    expect(changes.at(-1)?.machines).toBe(true)
+  })
+})
+
+describe("the Machines page", () => {
+  it("shows only while Experimental and its switch are on", async () => {
+    await show({ value: on, machineLinks: fakeLinks().links })
+    expect(tabs()).not.toContain("Machines")
+    await show({ value: on, experimental, machineLinks: fakeLinks().links })
+    expect(tabs()).toContain("Machines")
+  })
+
+  it("makes an invite to copy, and joins with a pasted one, listing the machine", async () => {
+    const { links, calls } = fakeLinks()
+    await show({ value: on, experimental, machineLinks: links })
+    expect(document.body.textContent).toContain("No machine is linked yet.")
+    act(() => button("Make invite")?.click())
+    await eventually(() =>
+      expect(document.body.textContent).toContain("wss://laptop.example/api/link#ndi_abc"),
+    )
+    const field = document.querySelector<HTMLInputElement>('input[aria-label="Invite code"]')!
+    type(field, "wss://vps.example/api/link#ndi_xyz")
+    act(() => button("Join")?.click())
+    await eventually(() => expect(document.body.textContent).toContain("Linked to vps."))
+    expect(calls).toEqual(["invite", "join wss://vps.example/api/link#ndi_xyz"])
+    expect(document.getElementById(`machine-${vps.id}`)?.textContent).toBe("vps")
+    expect(document.getElementById(`machine-${vps.id}-description`)?.textContent).toContain(
+      "Connected",
+    )
+  })
+
+  it("says why an invite or a join failed, in the runner's words", async () => {
+    const { links } = fakeLinks({
+      invite: () => Promise.reject(new Error("set NOVADECK_PUBLIC_URL.")),
+      join: () => Promise.reject(new Error("That invite was refused.")),
+    })
+    await show({ value: on, experimental, machineLinks: links })
+    act(() => button("Make invite")?.click())
+    await eventually(() => expect(document.body.textContent).toContain("set NOVADECK_PUBLIC_URL."))
+    type(document.querySelector<HTMLInputElement>('input[aria-label="Invite code"]')!, "x")
+    act(() => button("Join")?.click())
+    await eventually(() => expect(document.body.textContent).toContain("That invite was refused."))
+  })
+
+  it("renames and removes a linked machine", async () => {
+    const { links, list, calls } = fakeLinks()
+    list.update(() => [{ ...vps, state: "refused" }])
+    await show({ value: on, experimental, machineLinks: links })
+    expect(document.getElementById(`machine-${vps.id}-description`)?.textContent).toContain(
+      "Refused: link it again",
+    )
+    act(() => button("Rename")?.click())
+    type(document.querySelector<HTMLInputElement>('input[aria-label="New word for vps"]')!, "box")
+    act(() => button("Save")?.click())
+    await eventually(() => expect(calls).toContain(`rename ${vps.id} box`))
+    act(() => button("Remove vps")?.click())
+    await eventually(() => expect(document.body.textContent).toContain("No machine is linked yet."))
+    expect(calls).toContain(`remove ${vps.id}`)
+  })
+})

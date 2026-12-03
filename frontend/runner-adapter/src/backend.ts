@@ -68,6 +68,7 @@ import { createRunnerItems } from "./companions/items"
 import { answerLook, type Looks } from "./companions/looks"
 import { createRunnerFiles } from "./files"
 import { createRunnerHistory } from "./history"
+import { createRunnerMachineLinks } from "./machine-links"
 import { runnerPreferences } from "./person"
 import { listProject } from "./sessions/listing"
 import { followProjects, type ProjectArrangement } from "./sessions/projects-feed"
@@ -126,7 +127,7 @@ export type RunnerApi = Pick<
   | "works"
 > &
   // Not every runner has them (an older one doesn't): none are offered without.
-  Partial<Pick<Runner, "forges" | "tour" | "preferences">>
+  Partial<Pick<Runner, "forges" | "tour" | "preferences" | "machines">>
 
 // What a terminal says while another window controls it and this one waits its turn.
 const openElsewhere: TerminalStatus = { state: "failed", message: "Open in another window" }
@@ -1766,7 +1767,7 @@ export const runnerBackend = (
   )
   // The runner's settings and the person's preferences as another client changes them, where
   // the runner tells (`settings.watch`, `preferences.watch`).
-  const has = (path: "settings.watch" | "preferences.get"): boolean =>
+  const has = (path: "settings.watch" | "preferences.get" | "machines.list"): boolean =>
     typeof (runner as Partial<typeof runner>).supports === "function" && runner.supports(path)
   let settingsStream: AsyncIterableIterator<unknown> | undefined
   const followSettings = (): void => {
@@ -1784,6 +1785,11 @@ export const runnerBackend = (
     settingsStream = undefined
     void ended?.return?.()?.catch(() => {})
   }
+  // The runners this one is linked to, from revision 35.
+  const machineLinks =
+    runner.machines && has("machines.list")
+      ? createRunnerMachineLinks(runner.machines, track)
+      : undefined
   const person =
     runner.preferences && has("preferences.get")
       ? runnerPreferences(runner as Pick<Runner, "preferences">, track)
@@ -2280,6 +2286,7 @@ export const runnerBackend = (
     followSettings()
     followAgents()
     person?.follow()
+    machineLinks?.follow()
     window.addEventListener("pagehide", flush)
     // The app waits for these saves, removals and closes before a close or quit can end
     // the shells, so they name what still runs.
@@ -2310,6 +2317,7 @@ export const runnerBackend = (
       stopSettings()
       stopAgents()
       person?.stop()
+      machineLinks?.stop()
       // The last changes are saved; nothing retries after this.
       flush()
       halted = true
@@ -2472,6 +2480,7 @@ export const runnerBackend = (
     boot: boot.store,
     ...switches,
     ...(person && { preferences: person.preferences }),
+    ...(machineLinks && { machineLinks: machineLinks.links }),
     // Only from a runner with Nova's switch (revision 26), which the tour runs on and is offered
     // with: one before it runs the tour on its own.
     ...(runner.tour &&
