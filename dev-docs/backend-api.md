@@ -925,6 +925,13 @@ as the UI reads it, by its fields, types and values only. It knows the keywords 
 reports anything else as a break; refinements (`.refine`) are beyond JSON Schema, so it can't
 see them change.
 
+A procedure another runner calls, over a link, says so in its meta (`scope: "link"`), which
+`contract.json` keeps beside `since`. Runners are at both ends of it, so the check reads it as a
+runner calls it and as a runner reads its answer: everything it leaves behind is runners, judged
+against `oldestRunner`, and a new value in an open answer passes once its `since` is at most
+`oldestRunner`, since only runners read it. A procedure whose `scope` changes leaves both sides
+behind, as it changes who may call it.
+
 ## Stream and lifetime rules
 
 - Creation grants the creating connection control. Only that connection can
