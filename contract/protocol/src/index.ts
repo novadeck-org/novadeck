@@ -258,6 +258,20 @@ export {
   type MintedDevice,
 } from "./devices.js"
 export {
+  machine,
+  machineInvite,
+  machineState,
+  machineWord,
+  maxMachines,
+  pairedLink,
+  runnerId,
+  runnerRef,
+  type Machine,
+  type MachineInvite,
+  type MachineState,
+  type RunnerRef,
+} from "./machines.js"
+export {
   maxPreferenceLength,
   maxPreferences,
   preferenceChange,

@@ -47,6 +47,14 @@ import {
   wroteFolder,
 } from "./companions.js"
 import { device, deviceId, deviceName, mintedDevice } from "./devices.js"
+import {
+  machine,
+  machineInvite,
+  maxMachines,
+  pairedLink,
+  runnerId,
+  runnerRef,
+} from "./machines.js"
 import { requestAnswer } from "./dialogs.js"
 import { feedbackDraft, maxFeedbackText } from "./feedback.js"
 import { directory, id, name } from "./fields.js"
@@ -1155,6 +1163,62 @@ export const contract = {
       .meta({ since: 6 })
       .input(z.strictObject({ id: deviceId }))
       .output(z.void()),
+  },
+  // Other runners this one is linked to (dev-docs/backend-api.md, "Machines"). The owner's
+  // and a device's: a device may already run any command here.
+  machines: {
+    // The linked runners, oldest link first.
+    list: procedure.meta({ since: 35 }).input(z.void()).output(z.array(machine).max(maxMachines)),
+    // The linked runners, then again on each change. Ends with the connection.
+    watch: procedure
+      .meta({ since: 35 })
+      .input(z.void())
+      .output(eventIterator(z.array(machine).max(maxMachines))),
+    // A one-use invite another runner joins with, good for ten minutes and kept in memory. A
+    // runner with no address others reach it at (NOVADECK_PUBLIC_URL) is CONFLICT.
+    invite: procedure.meta({ since: 35 }).input(z.void()).output(machineInvite),
+    // Links this runner to the one that made `invite`, at `url`; this one dials it from now on.
+    // An invite refused, spent or expired is UNAUTHORIZED; a runner that can't be reached, or
+    // too old to link, is a CONFLICT saying so; one already linked is linked again.
+    join: procedure
+      .meta({ since: 35 })
+      .input(
+        z.strictObject({
+          url: z.string().min(1).max(2048),
+          invite: z.string().min(1).max(512),
+        }),
+      )
+      .output(machine),
+    // Ends the link here and forgets it; the other side then shows it refused or unreachable.
+    // One not linked is NOT_FOUND.
+    remove: procedure
+      .meta({ since: 35 })
+      .input(z.strictObject({ id: runnerId }))
+      .output(z.void()),
+    // Changes the word a machine goes by here, folded as a project's name is; one another
+    // machine has is a CONFLICT, one that folds to nothing BAD_REQUEST.
+    rename: procedure
+      .meta({ since: 35 })
+      .input(z.strictObject({ id: runnerId, word: z.string().trim().min(1).max(64) }))
+      .output(machine),
+  },
+  // What a linked runner calls of this one, over the link's own connection
+  // (dev-docs/backend-api.md, "Machines"). Each is scoped to links: no other session may call it.
+  link: {
+    // Trades an invite, given as the handshake's token, for a credential bound to the caller's
+    // runner id; pairing again with the same invite answers a fresh one and drops the earlier.
+    // The only call an invite may make.
+    pair: procedure
+      .meta({ since: 35, scope: "link" })
+      .input(z.strictObject({ runner: runnerRef }))
+      .output(pairedLink),
+    // The first call of every connection, both ways: who calls, by the id its credential is
+    // bound to (another is FORBIDDEN) and its name now. Until it passes, any other `link.*` on
+    // the connection is FORBIDDEN.
+    hello: procedure
+      .meta({ since: 35, scope: "link" })
+      .input(z.strictObject({ runner: runnerRef }))
+      .output(z.strictObject({ runner: runnerRef })),
   },
   // Novadeck's tour, a live run of Novadeck's own agent in a folder of Novadeck's.
   tour: {

@@ -1,0 +1,63 @@
+import { z } from "zod"
+
+import { openEnum } from "./open.js"
+
+// Machines: other runners this one is linked to, each over one connection both call on
+// (dev-docs/backend-api.md, "Machines"; architecture/multi-runner.md, step 1).
+
+/** How many runners one runner links to at once. */
+export const maxMachines = 64
+
+/** A runner's id, as its handshake's `server` names it: kept for good by its workspace. */
+export const runnerId = z.uuid()
+
+/** A runner as another knows it: its id, and the name it gives itself. */
+export const runnerRef = z.strictObject({ id: runnerId, name: z.string().min(1).max(64) })
+
+/** The short word a machine goes by on this runner, as "vps": a project's word's shape. */
+export const machineWord = z.string().min(1).max(64)
+
+/**
+ * Where a link stands, as this runner sees it: `connected` both ways; `partly-linked` one way
+ * only; `connecting` before its first connection; `unreachable` while it can't be reached;
+ * `refused` when the other side refused it (its credential revoked, or another runner
+ * answered), which linking again mends; `incompatible` when either is too old for the other.
+ */
+export const machineState = openEnum(
+  ["connecting", "connected", "partly-linked", "unreachable", "refused", "incompatible"],
+  { since: 35, unknown: { fallback: "unreachable" } },
+)
+
+/** A linked runner, as `machines.list` lists it. */
+export const machine = z.strictObject({
+  // The other runner's id: the real key; its name, as it last said; and its word here.
+  id: runnerId,
+  name: z.string().min(1).max(64),
+  word: machineWord,
+  // Where this runner dials it; null where it dials here.
+  url: z.string().max(2048).nullable(),
+  state: machineState,
+  // When the link was made, in epoch ms.
+  since: z.number(),
+})
+
+/** An invite another runner joins with: one use, ten minutes, shown to the person. */
+export const machineInvite = z.strictObject({
+  // The runner that made it, and the address the other dials it at.
+  runner: runnerRef,
+  url: z.string().min(1).max(2048),
+  invite: z.string().min(1).max(512),
+  // When it stops being good, in epoch ms.
+  expiresAt: z.number(),
+})
+
+/** What `link.pair` answers: who paired, and the credential the caller dials with from now. */
+export const pairedLink = z.strictObject({
+  runner: runnerRef,
+  credential: z.string().min(1).max(512),
+})
+
+export type Machine = z.infer<typeof machine>
+export type MachineState = z.infer<typeof machineState>
+export type MachineInvite = z.infer<typeof machineInvite>
+export type RunnerRef = z.infer<typeof runnerRef>
