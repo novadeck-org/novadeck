@@ -70,7 +70,8 @@ export type Action =
   | { readonly kind: "edit"; readonly issue: number; readonly body: string }
   | { readonly kind: "none" }
 
-// E2E's title for its own night, on each harness's latest release (e2e.yml's `run-name`).
+// E2E's title for a run on each harness's latest release (e2e.yml's `run-name`), its night's
+// with ", with probes" after it.
 const latestTitle = "E2E on the latest harnesses"
 
 /**
@@ -80,7 +81,7 @@ const latestTitle = "E2E on the latest harnesses"
  * regression and a harness's drift get an issue each.
  */
 export const nameOf = (workflow: string, event: string, title = ""): string =>
-  workflow === "E2E" && event === "workflow_dispatch" && title !== latestTitle
+  workflow === "E2E" && event === "workflow_dispatch" && !title.startsWith(latestTitle)
     ? "E2E (pinned)"
     : workflow
 

@@ -1,11 +1,13 @@
 name: E2E
 
-# The run's title says which harnesses a dispatch ran, as the run records no input: Promote to
-# Stable counts only a run titled for the pinned ones (scripts/nightly/promotion), as Nightly
-# Quality dispatches it, and Nightly Report knows the latest-harness night by its title. A pull
-# request's run and a merge group's keep the titles GitHub gives them.
+# The run's title says which harnesses a dispatch ran, and on the latest ones whether the probes
+# ran, as the run records no input: Promote to Stable counts only a run titled for the pinned
+# ones (scripts/nightly/promotion), as Nightly Quality dispatches it, and Nightly Report reports
+# as the latest-harness night only a run titled for the latest ones with the probes, so one
+# without them can't close a probe's failure. A pull request's run and a merge group's keep the
+# titles GitHub gives them.
 run-name: >-
-  ${{ github.event_name == 'workflow_dispatch' && format('E2E on the {0} harnesses', inputs.harness)
+  ${{ github.event_name == 'workflow_dispatch' && format('E2E on the {0} harnesses{1}', inputs.harness, inputs.harness == 'latest' && inputs.probes && ', with probes' || '')
   || github.event.pull_request.title || github.event.merge_group.head_commit.message || 'E2E' }}
 
 on:
@@ -48,7 +50,7 @@ concurrency:
 
 jobs:
   # What a run needs, from what a pull request changed (scripts/e2e/plan); everything on a
-  # schedule, a dispatch or when it can't tell. The jobs below take its rows as their
+  # dispatch or when it can't tell. The jobs below take its rows as their
   # matrices, and none runs when nothing the suite depends on changed. Linux runs for any
   # change that can reach the runner; Windows and macOS only for one that can break them
   # (`os`), as macOS runners are scarce, and macOS only once Linux's jobs have passed. The
@@ -110,7 +112,7 @@ jobs:
       matrix:
         # The rows the plan chose, on each system it chose: Linux for any change to the
         # suite, the others for a change to what is system-specific, and all three on a
-        # schedule or a dispatch. Each harness alone, and Mixed, which runs every harness at
+        # dispatch. Each harness alone, and Mixed, which runs every harness at
         # once for the scenarios across harnesses (`*.mixed.e2e.ts`) the others skip, as they
         # leave to it. Each harness runs in shards, split by its files' recorded times so
         # each is planned a quarter under this limit at worst (scripts/e2e/plan/plan.ts,

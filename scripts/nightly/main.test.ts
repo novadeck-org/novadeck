@@ -43,7 +43,11 @@ describe("a nightly run read for its report", () => {
     })
 
     it("names E2E's own night started by hand the same, by its title", () => {
-      const night = nightOf("1", 1, api(run("E2E on the latest harnesses", "workflow_dispatch")))
+      const night = nightOf(
+        "1",
+        1,
+        api(run("E2E on the latest harnesses, with probes", "workflow_dispatch")),
+      )
       expect(night.workflow).toBe("E2E")
     })
   })

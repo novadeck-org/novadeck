@@ -132,7 +132,9 @@ describe("a nightly run's report", () => {
     expect(nameOf("E2E", "workflow_dispatch")).toBe("E2E (pinned)")
     expect(nameOf("E2E", "workflow_dispatch", "E2E on the pinned harnesses")).toBe("E2E (pinned)")
     // Its own night, started by hand since 12-04.
-    expect(nameOf("E2E", "workflow_dispatch", "E2E on the latest harnesses")).toBe("E2E")
+    expect(nameOf("E2E", "workflow_dispatch", "E2E on the latest harnesses, with probes")).toBe(
+      "E2E",
+    )
     expect(nameOf("Nightly Quality", "workflow_dispatch")).toBe("Nightly Quality")
     const pinned = decide(run({ workflow: "E2E (pinned)" }), null)
     expect(pinned).toMatchObject({
