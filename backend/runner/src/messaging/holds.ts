@@ -52,8 +52,6 @@ export type HoldsHost = {
   readonly now: () => number
   /** Whether the agent's activity says a turn or subagents run there (`MessagingOptions.busy`). */
   readonly busy: (terminalId: string) => boolean
-  /** The sender's messages held long on linked runners, as facts told once (`Linked.heldFacts`). */
-  readonly remoteHeld?: (terminalId: string) => readonly string[]
 }
 
 /**
@@ -62,6 +60,8 @@ export type HoldsHost = {
  * what keeps their recipient's doorbell from it, which their sender is told of.
  */
 export class Holds {
+  /** The sender's messages held long on linked runners, as facts told once (`Linked.heldFacts`). */
+  remoteHeld: ((terminalId: string) => readonly string[]) | undefined
   /**
    * Each thread's idle messages in a row, and who sent them, kept in memory only: a restart
    * starts the count afresh. Frozen while the thread is held.
@@ -152,7 +152,7 @@ export class Holds {
       ...[...held.values()].map(({ recipient, waits, since, ids }) =>
         holdFact(ids, recipient, waits, since),
       ),
-      ...(this.host.remoteHeld?.(terminalId) ?? []),
+      ...(this.remoteHeld?.(terminalId) ?? []),
     ]
   }
 

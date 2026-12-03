@@ -89,7 +89,7 @@ const runner = (self: LinkedRunner, projects: readonly Place[], clock: Clock) =>
   }
   // The runner's roster of agents, as its link serves it.
   const roster = (): LinkedAgent[] =>
-    messaging.rostered().map(({ asleep, ...entry }) =>
+    messaging.remote.rostered().map(({ asleep, ...entry }) =>
       linkedAgent.parse({
         ...entry,
         title: null,
@@ -113,16 +113,16 @@ const link = (a: Side, b: Side) => {
   const remotes = (from: Side, to: Side): Remotes & { flush: () => void } => {
     const flush = () => {
       if (!state.up) return
-      const { linked } = from.messaging
+      const { linked } = from.messaging.remote
       for (const thread of linked.pending(to.self.id))
         for (const action of thread.link!.pending) {
-          to.messaging.linked.passedOn(from.self.id, thread.link!.thread, action)
+          to.messaging.remote.linked.passedOn(from.self.id, thread.link!.thread, action)
           linked.passed(thread.id, action)
         }
       for (const message of linked.unaccepted(to.self.id)) {
         const post = linked.postOf(message.id)
         if (!post) continue
-        const answer = to.messaging.linked.arrive(linkPost.parse(post), from.self)
+        const answer = to.messaging.remote.linked.arrive(linkPost.parse(post), from.self)
         linked.answered(message.id, linkPostAnswer.parse(answer))
       }
       for (const waiter of waiters) waiter()
@@ -140,7 +140,7 @@ const link = (a: Side, b: Side) => {
       settle: (ids, ms) =>
         new Promise<void>((resolve) => {
           const check = () => {
-            const waiting = ids.some((id) => from.messaging.unaccepted(id))
+            const waiting = ids.some((id) => from.messaging.remote.unaccepted(id))
             if (!state.up || !waiting) done()
           }
           const timer = setTimeout(() => done(), ms)
@@ -157,16 +157,16 @@ const link = (a: Side, b: Side) => {
   }
   const toB = remotes(a, b)
   const toA = remotes(b, a)
-  a.messaging.connectLinks(toB)
-  b.messaging.connectLinks(toA)
+  a.messaging.remote.connect(toB)
+  b.messaging.remote.connect(toA)
   // What each runner's follow tells the other of the posts it accepted from it.
   const follow = () => {
     for (const [from, to] of [
       [a, b],
       [b, a],
     ] as const)
-      for (const change of to.messaging.linked.everything(from.self.id).values())
-        from.messaging.linked.followed(to.self.id, followChange.parse(change))
+      for (const change of to.messaging.remote.linked.everything(from.self.id).values())
+        from.messaging.remote.linked.followed(to.self.id, followChange.parse(change))
   }
   return {
     state,
@@ -202,7 +202,9 @@ describe("messages between two linked runners", () => {
   it("reaches an agent on the other runner by handle@project, and its reply comes back", async () => {
     const { a, b, moth, owl, links } = linked()
     const sent = ok(
-      (await a.messaging.sendSettled(moth, { to: "owl@api", text: "Review a.ts" })) as SendAnswer,
+      (await a.messaging.remote.settled(
+        a.messaging.sendAny(moth, { to: "owl@api", text: "Review a.ts" }),
+      )) as SendAnswer,
     )
     expect(sent).toMatchObject({
       to: "owl@api",
@@ -234,7 +236,9 @@ describe("messages between two linked runners", () => {
 
     // The reply goes back to the sender's address, in the same shared thread.
     const reply = ok(
-      (await b.messaging.sendSettled(owl, { to: "moth@novadeck", text: "Done." })) as SendAnswer,
+      (await b.messaging.remote.settled(
+        b.messaging.sendAny(owl, { to: "moth@novadeck", text: "Done." }),
+      )) as SendAnswer,
     )
     expect(reply).toMatchObject({ to: "moth@novadeck", state: "queued" })
     expect(context(a.prompt(moth, "moth").stdout)).toContain(
@@ -256,16 +260,20 @@ describe("messages between two linked runners", () => {
     const { a, b, moth, links } = linked()
     links.state.up = false
     const first = ok(
-      (await a.messaging.sendSettled(moth, { to: "owl@api", text: "one" })) as SendAnswer,
+      (await a.messaging.remote.settled(
+        a.messaging.sendAny(moth, { to: "owl@api", text: "one" }),
+      )) as SendAnswer,
     )
     const second = ok(
-      (await a.messaging.sendSettled(moth, { to: "owl@api", text: "two" })) as SendAnswer,
+      (await a.messaging.remote.settled(
+        a.messaging.sendAny(moth, { to: "owl@api", text: "two" }),
+      )) as SendAnswer,
     )
     expect(first).toMatchObject({
       state: "queued",
       route: expect.stringContaining("once vps can be reached"),
     })
-    expect(a.messaging.linked.waitingFor(vps.id)).toBe(2)
+    expect(a.messaging.remote.linked.waitingFor(vps.id)).toBe(2)
     expect(b.records.messages()).toEqual([])
     links.state.up = true
     links.flush()
@@ -273,14 +281,16 @@ describe("messages between two linked runners", () => {
       [first.id, "one"],
       [second.id, "two"],
     ])
-    expect(a.messaging.linked.waitingFor(vps.id)).toBe(0)
+    expect(a.messaging.remote.linked.waitingFor(vps.id)).toBe(0)
   })
 
   it("keeps posts in the queue, held, while the person pauses messaging", async () => {
     const { a, b, moth, links } = linked()
     a.messaging.pause(true)
     const held = ok(
-      (await a.messaging.sendSettled(moth, { to: "owl@api", text: "later" })) as SendAnswer,
+      (await a.messaging.remote.settled(
+        a.messaging.sendAny(moth, { to: "owl@api", text: "later" }),
+      )) as SendAnswer,
     )
     expect(held).toMatchObject({ state: "held", held: "paused" })
     links.flush()
@@ -304,17 +314,19 @@ describe("messages between two linked runners", () => {
     // The roster this runner holds still lists it, but the terminal there closed.
     const roster = b.roster()
     b.messaging.unregister(owl, true)
-    const remotes = a.messaging as unknown as { remotes: Remotes }
-    const agentsIn = remotes.remotes.agentsIn
-    ;(remotes.remotes as { agentsIn: Remotes["agentsIn"] }).agentsIn = (runnerId, projectId) =>
+    const remotes = a.messaging.remote.remotes as { agentsIn: Remotes["agentsIn"] }
+    const { agentsIn } = remotes
+    remotes.agentsIn = (runnerId, projectId) =>
       runnerId === vps.id ? roster.filter((agent) => agent.projectId === projectId) : []
     try {
-      expect(await a.messaging.sendSettled(moth, { to: "owl@api", text: "hi" })).toEqual({
+      expect(
+        await a.messaging.remote.settled(a.messaging.sendAny(moth, { to: "owl@api", text: "hi" })),
+      ).toEqual({
         ok: false,
         reason: "@owl@api is no longer open on vps. Call agents to see who is there now.",
       })
     } finally {
-      ;(remotes.remotes as { agentsIn: Remotes["agentsIn"] }).agentsIn = agentsIn
+      remotes.agentsIn = agentsIn
     }
     expect(a.records.messages()).toEqual([])
     expect(b.records.messages()).toEqual([])
@@ -324,20 +336,28 @@ describe("messages between two linked runners", () => {
     const { a, moth, links } = linked()
     links.state.up = false
     const sent = ok(
-      (await a.messaging.sendSettled(moth, { to: "owl@api", text: "hi" })) as SendAnswer,
+      (await a.messaging.remote.settled(
+        a.messaging.sendAny(moth, { to: "owl@api", text: "hi" }),
+      )) as SendAnswer,
     )
-    a.messaging.linked.unlinked(vps.id)
-    expect(a.messaging.linked.waitingFor(vps.id)).toBe(0)
+    a.messaging.remote.linked.unlinked(vps.id)
+    expect(a.messaging.remote.linked.waitingFor(vps.id)).toBe(0)
     const next = a.messaging.send(moth, { to: "owl@api", text: "again" })
     expect(next.ok && next.gone).toEqual([{ id: sent.id, to: "owl@api" }])
   })
 
   it("stops a shared thread on both runners, dropping what waits unaccepted", async () => {
     const { a, b, moth, owl, links } = linked()
-    ok((await a.messaging.sendSettled(moth, { to: "owl@api", text: "hi" })) as SendAnswer)
+    ok(
+      (await a.messaging.remote.settled(
+        a.messaging.sendAny(moth, { to: "owl@api", text: "hi" }),
+      )) as SendAnswer,
+    )
     links.state.up = false
     const waiting = ok(
-      (await a.messaging.sendSettled(moth, { to: "owl@api", text: "more" })) as SendAnswer,
+      (await a.messaging.remote.settled(
+        a.messaging.sendAny(moth, { to: "owl@api", text: "more" }),
+      )) as SendAnswer,
     )
     const [thread] = a.records.threads()
     a.messaging.stop(thread!.id)

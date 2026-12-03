@@ -444,7 +444,7 @@ describe("the rule for a handle on a linked runner", () => {
       resume: () => undefined,
       settle: async () => undefined,
     }
-    laptop.messaging.connectLinks(remotes)
+    laptop.messaging.remote.connect(remotes)
     return laptop
   }
   const closedWhileRunning = { given: 3600, ago: 3601, title: "the old fox" }

@@ -151,7 +151,7 @@ export class LinkMessages implements Remotes {
       machine: (runnerId) => this.machine(runnerId),
     })
     this.unsubscribe = options.links.subscribe(() => this.follow())
-    options.messaging.connectLinks(this)
+    options.messaging.remote.connect(this)
     this.follow()
   }
 
@@ -160,7 +160,7 @@ export class LinkMessages implements Remotes {
   }
 
   private get linked(): Linked {
-    return this.options.messaging.linked
+    return this.options.messaging.remote.linked
   }
 
   /** Stops every call this runner keeps open on the links, and writes what it kept. */
@@ -208,14 +208,14 @@ export class LinkMessages implements Remotes {
   }
 
   post(messageId: string): void {
-    const runnerId = this.options.messaging.linkedRunnerOf(messageId)
+    const runnerId = this.options.messaging.remote.runnerOf(messageId)
     if (runnerId === undefined) return
     this.options.links.refresh()
     void this.pump(runnerId)
   }
 
   pass(threadId: string): void {
-    const runnerId = this.options.messaging.linkedThreadRunner(threadId)
+    const runnerId = this.options.messaging.remote.threadRunner(threadId)
     if (runnerId !== undefined) void this.pump(runnerId)
   }
 
@@ -226,11 +226,11 @@ export class LinkMessages implements Remotes {
   async settle(ids: readonly string[], ms: number): Promise<void> {
     const waiting = () =>
       ids.some((id) => {
-        const runnerId = this.options.messaging.linkedRunnerOf(id)
+        const runnerId = this.options.messaging.remote.runnerOf(id)
         return (
           runnerId !== undefined &&
           this.reachable(runnerId) &&
-          this.options.messaging.unaccepted(id)
+          this.options.messaging.remote.unaccepted(id)
         )
       })
     if (!waiting()) return

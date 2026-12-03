@@ -345,9 +345,11 @@ export class TerminalPeers {
     if (stranger) return { ok: false, reason: stranger }
     // Where `to` is a handle there, nothing needs describing: no branches or plans read.
     if (!messaging.describes(call.terminalId, call.request))
-      return messaging.sendSettled(call.terminalId, call.request)
+      return messaging.remote.settled(messaging.sendAny(call.terminalId, call.request))
     const about = await this.whereabouts(caller.summary.sessionId)
-    return messaging.sendSettled(call.terminalId, call.request, (id) => about.get(id))
+    return messaging.remote.settled(
+      messaging.sendAny(call.terminalId, call.request, (id) => about.get(id)),
+    )
   }
 
   /**
@@ -356,7 +358,7 @@ export class TerminalPeers {
    * second; durations in seconds.
    */
   roster(now = Date.now()): readonly LinkedAgent[] {
-    return this.options.messaging.rostered().flatMap(({ asleep, ...entry }) => {
+    return this.options.messaging.remote.rostered().flatMap(({ asleep, ...entry }) => {
       const record = this.options.terminal(entry.terminalId)
       if (!record) return []
       const terminal = peerOf(record)
