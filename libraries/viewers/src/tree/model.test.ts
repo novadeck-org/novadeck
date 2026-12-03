@@ -76,8 +76,9 @@ describe("rowsOf", () => {
   })
 
   it("does work in step with the nodes, not more", () => {
-    // Reads of the data, counted rather than timed, so a slow machine can't fail it: a walk
-    // that looked through its siblings for each node would read quadratically many.
+    // Reads of the data and of what's open, counted rather than timed, so a slow machine
+    // can't fail it: a walk that looked through its siblings for each node would read
+    // quadratically many. Work on its own rows isn't counted.
     const readsFor = (size: number): number => {
       let reads = 0
       const watch = <T extends object>(thing: T): T =>
@@ -90,7 +91,32 @@ describe("rowsOf", () => {
       const value = watch(
         Array.from({ length: size }, (_, at) => watch({ id: at, name: `item ${at}` })),
       )
-      const open = new Map(Array.from({ length: size }, (_, at) => [keyOf(0, [at]), true]))
+      // What's open is read too: a walk that searched it for each node would show here.
+      const open = new (class extends Map<string, boolean> {
+        override get(key: string): boolean | undefined {
+          reads += 1
+          return super.get(key)
+        }
+        override has(key: string): boolean {
+          reads += 1
+          return super.has(key)
+        }
+        override forEach(...args: Parameters<Map<string, boolean>["forEach"]>): void {
+          reads += this.size
+          super.forEach(...args)
+        }
+        override entries(): MapIterator<[string, boolean]> {
+          reads += this.size
+          return super.entries()
+        }
+        override keys(): MapIterator<string> {
+          reads += this.size
+          return super.keys()
+        }
+        override [Symbol.iterator](): MapIterator<[string, boolean]> {
+          return this.entries()
+        }
+      })(Array.from({ length: size }, (_, at) => [keyOf(0, [at]), true]))
       expect(rowsOf(lone(value), open)).toHaveLength(size * 3)
       return reads
     }

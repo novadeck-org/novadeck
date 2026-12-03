@@ -84,7 +84,7 @@ describe("pasting into a terminal's screen", () => {
     it("says only that it failed when the host is unreachable", async () => {
       // A failure with no message to give.
       const hold = pasteRefused("unreachable")
-      await eventually(() => expect(hold.state.getSnapshot().notice).toBe("image/png: failed"))
+      await vi.waitFor(() => expect(hold.state.getSnapshot().notice).toBe("image/png: failed"))
     })
   })
 
@@ -108,7 +108,7 @@ describe("pasting into a terminal's screen", () => {
         value: { files: [file], items: [], getData: () => "" },
       })
       inputOf(element).dispatchEvent(event)
-      await eventually(() => expect(paste).toHaveBeenCalledWith("/home/me/notes.txt "))
+      await vi.waitFor(() => expect(paste).toHaveBeenCalledWith("/home/me/notes.txt "))
       expect(upload).not.toHaveBeenCalled()
     })
   })
@@ -302,7 +302,7 @@ describe("copying from a terminal's screen", () => {
       value: { files: [], items: [{ kind: "file", getAsFile: () => image }], getData: () => "" },
     })
     inputOf(element).dispatchEvent(event)
-    await eventually(() => expect(hold.state.getSnapshot().notice).toBe("image/png: refused"))
+    await vi.waitFor(() => expect(hold.state.getSnapshot().notice).toBe("image/png: refused"))
     expect(hold.focus()).toBe(true)
     stream.push(output(`\x1b]52;c;${base64("later")}\x07`, 2))
     await eventually(() => expect(writeText).toHaveBeenCalledWith("later"))
