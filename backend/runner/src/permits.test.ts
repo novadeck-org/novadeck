@@ -19,6 +19,10 @@ const principals = {
   invite: { invite: { id: "i1" } },
 } satisfies Record<string, Principal>
 
+// The procedures scoped to links, each answered `answer`.
+const links = (answer: Permission): Record<string, Permission> =>
+  Object.fromEntries([...linkScoped].map((path) => [path, answer]))
+
 // What each principal is answered: `served` for every procedure but those `except` names. A new
 // principal, or a rule, is one more row.
 const rules: Record<
@@ -26,17 +30,23 @@ const rules: Record<
   { readonly served: Permission; readonly except: Record<string, Permission> }
 > = {
   // No one but a linked runner, or an invite, calls what links do.
-  owner: { served: true, except: { "link.pair": false, "link.hello": false } },
+  owner: { served: true, except: links(false) },
   device: {
     served: true,
     except: {
       "devices.mint": { forbidden: mintForbidden },
-      "link.pair": false,
-      "link.hello": false,
+      ...links(false),
     },
   },
   // A link's greeting first; any other link procedure once it passed (below).
-  link: { served: false, except: { "link.hello": true } },
+  link: {
+    served: false,
+    except: {
+      ...links({ forbidden: "Say link.hello first." }),
+      "link.pair": false,
+      "link.hello": true,
+    },
+  },
   invite: { served: false, except: { "link.pair": true } },
 }
 
