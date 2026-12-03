@@ -159,7 +159,7 @@ describe("the Machines page", () => {
     expect(document.getElementById(`machine-${vps.id}-description`)?.textContent).toContain(
       "Refused: link it again",
     )
-    act(() => button("Rename")?.click())
+    act(() => button("Rename vps")?.click())
     type(document.querySelector<HTMLInputElement>('input[aria-label="New word for vps"]')!, "box")
     act(() => button("Save")?.click())
     await eventually(() => expect(calls).toContain(`rename ${vps.id} box`))

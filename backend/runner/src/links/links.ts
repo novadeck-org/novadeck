@@ -15,7 +15,7 @@ import {
   type MachineState,
   type RunnerRef,
 } from "@novadeck/protocol"
-import { WireError, type Channel } from "@novadeck/wire"
+import { normalize, WireError, type Channel } from "@novadeck/wire"
 import { connect, keep, serves, type Transport } from "@novadeck/wire/client"
 import {
   dial,
@@ -283,6 +283,12 @@ export class Links {
           "CONFLICT",
           `This runner is linked to ${known.word} already: remove it first to link it again.`,
         )
+      // Full here is said before pairing, or the other runner would keep a link this one can't.
+      if (this.options.records.all().length >= maxMachines)
+        throw new DomainError(
+          "CONFLICT",
+          `This runner is linked to ${maxMachines} machines; remove one first.`,
+        )
       const paired = await session.client.link
         .pair({ runner: this.self() }, { signal })
         .catch((error: unknown) => {
@@ -290,6 +296,10 @@ export class Links {
         })
       if (paired.runner.id !== server.id)
         throw new DomainError("CONFLICT", "Another runner answered than the one at that address.")
+      // That runner paired here through an invite of this one's while it answered: that link
+      // stands, and this join gives way rather than replace it.
+      if (this.options.records.find(server.id) !== undefined)
+        throw new DomainError("CONFLICT", "That runner linked to this one meanwhile, by an invite.")
       const record = this.keep(paired.runner, { dials: true, url, outbound: paired.credential })
       this.log.info("link.joined", "This runner linked to another, which it dials.", {
         data: { runner: record.runnerId, word: record.word },
@@ -507,7 +517,10 @@ export class Links {
             this.options.records.named(runnerId, answer.runner.name)
           live.hello = "passed"
         } catch (error) {
-          live.hello = error instanceof WireError ? error : new WireError("DISCONNECTED", "Lost.")
+          // A call's refusal comes as the client's own error, made a wire error here.
+          const refused = normalize(error)
+          live.hello =
+            refused instanceof WireError ? refused : new WireError("DISCONNECTED", "Lost.")
           if (live.hello.code !== "DISCONNECTED")
             this.log.warn("link.unwelcome", "A linked runner refused this one's hello.", {
               data: { runner: runnerId, code: live.hello.code },
@@ -575,12 +588,17 @@ const aborted = (signal: AbortSignal) =>
 // Why joining failed, as the person is told.
 const joinRefused = (error: unknown): DomainError => {
   if (error instanceof DomainError) return error
-  const code = error instanceof WireError ? error.code : undefined
+  // A call's refusal comes as the client's own error, made a wire error here.
+  const normalized = normalize(error)
+  const code = normalized instanceof WireError ? normalized.code : undefined
   if (code === "UNAUTHORIZED" || code === "FORBIDDEN")
     return new DomainError(
       "FORBIDDEN",
       "That invite was refused: it is spent, expired or mistyped.",
     )
+  // The other runner's own refusal, as linked already or full, says why in its words.
+  if (code === "CONFLICT" && normalized instanceof Error)
+    return new DomainError("CONFLICT", normalized.message)
   if (code === "INCOMPATIBLE_PROTOCOL" || code === "UNSUPPORTED")
     return new DomainError(
       "CONFLICT",

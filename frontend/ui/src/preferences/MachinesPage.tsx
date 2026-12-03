@@ -166,6 +166,8 @@ const MachineRow = ({
           <button
             type="button"
             className={buttonClasses}
+            aria-label={`Rename ${machine.word}`}
+            aria-expanded={renaming !== null}
             disabled={busy}
             onClick={() => setRenaming(renaming === null ? machine.word : null)}
           >
@@ -197,6 +199,9 @@ const MachineRow = ({
             <input
               className="field-input min-w-0 flex-1 text-control"
               aria-label={`New word for ${machine.word}`}
+              // Opened by the person's own press of Rename, so the field takes the focus.
+              // eslint-disable-next-line jsx-a11y/no-autofocus -- opened by a press, as above
+              autoFocus
               maxLength={64}
               spellCheck={false}
               value={renaming}

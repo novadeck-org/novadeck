@@ -223,9 +223,11 @@ describe("two runners linking", () => {
     const [atB] = await b.client.machines.list()
     const [atA] = await a.client.machines.list()
     await b.client.machines.remove(atB!.id)
-    // The other side still has it, and keeps it until removed there too.
-    await expect(b.client.machines.join(invite.url, invite.invite)).rejects.toMatchObject({
+    // The other side still has it, and keeps it until removed there too, saying so.
+    const fresh = await a.client.machines.invite()
+    await expect(b.client.machines.join(fresh.url, fresh.invite)).rejects.toMatchObject({
       code: "CONFLICT",
+      message: expect.stringContaining("linked to that machine already"),
     })
     await a.client.machines.remove(atA!.id)
     const again = await a.client.machines.invite()
