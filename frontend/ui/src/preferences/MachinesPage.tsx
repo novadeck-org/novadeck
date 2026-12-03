@@ -1,5 +1,6 @@
 import {
   machineLinkStateText,
+  machineLinkWaitingText,
   type MachineInvite,
   type MachineLink,
   type MachineLinks,
@@ -160,7 +161,13 @@ const MachineRow = ({
         scope="machine"
         id={machine.id}
         label={machine.word}
-        description={`${machineLinkStateText[machine.state]} · ${where}${named}`}
+        description={[
+          machineLinkStateText[machine.state],
+          machineLinkWaitingText(machine.waiting),
+          `${where}${named}`,
+        ]
+          .filter((part) => part !== null)
+          .join(" · ")}
       >
         <span className="flex shrink-0 gap-2">
           <button

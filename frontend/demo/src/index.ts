@@ -44,7 +44,7 @@ import { withHistory } from "./history"
 import { createDemoInbox, isDemoInbox } from "./inbox"
 import { demoInboxEntries, demoEntries, demoPlanStates } from "./inbox/fixtures"
 import { inboxLeadMessages, inboxTranscripts, withInboxLead } from "./inbox/transcripts"
-import { createDemoMachines } from "./machines"
+import { createDemoMachineLinks, createDemoMachines } from "./machines"
 import { checkoutMessages, createDemoMessages, isDemoMessages } from "./messages"
 import { withMoves } from "./moves"
 import { createDemoNova } from "./nova"
@@ -208,6 +208,7 @@ export const demoBackend = (
     worktrees: { enabled: worktrees, set: (enabled) => worktrees.update(() => enabled) },
     keepMain: { enabled: keepMain, set: (enabled) => keepMain.update(() => enabled) },
     machines: createDemoMachines(),
+    machineLinks: createDemoMachineLinks(),
     agents: {
       state: agents,
       set: (agent, connected) =>

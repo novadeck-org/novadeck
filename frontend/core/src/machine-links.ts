@@ -17,7 +17,8 @@ export type MachineLinkState =
   | "incompatible"
 
 // A linked runner: its id, the name it gives itself, the word it goes by here, where this runner
-// dials it (null where it dials here), how the link stands, and since when it is linked (ms).
+// dials it (null where it dials here), how the link stands, since when it is linked (ms), and how
+// many of this runner's agents' messages wait for it to accept them (a runner from revision 36).
 export type MachineLink = {
   readonly id: string
   readonly name: string
@@ -25,7 +26,12 @@ export type MachineLink = {
   readonly url: string | null
   readonly state: MachineLinkState
   readonly since: number
+  readonly waiting?: number
 }
+
+// What a link's waiting messages say to the person; nothing where none wait.
+export const machineLinkWaitingText = (waiting: number | undefined): string | null =>
+  !waiting ? null : waiting === 1 ? "1 message waiting" : `${waiting} messages waiting`
 
 // An invite another runner joins with, as one line to copy there; good once, until `expiresAt`.
 export type MachineInvite = {

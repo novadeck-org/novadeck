@@ -15,13 +15,14 @@ export type RunnerMachineLinks = {
   readonly stop: () => void
 }
 
-const linkOf = ({ id, name, word, url, state, since }: Machine): MachineLink => ({
+const linkOf = ({ id, name, word, url, state, since, waiting }: Machine): MachineLink => ({
   id,
   name,
   word,
   url,
   state,
   since,
+  ...(waiting !== undefined && { waiting }),
 })
 
 export const createRunnerMachineLinks = (
