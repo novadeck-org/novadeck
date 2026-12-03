@@ -75,8 +75,8 @@ the local actions `.github/actions/e2e-harness-cache/restore` and `…/save`, wh
 harness's pin themselves; the workflow calls each once per harness, as steps can't loop.
 
 A `plan` job runs first and decides which rows the jobs get (`scripts/e2e/plan`; its rules
-are unit-tested in `plan.test.ts`), so a pull request runs only what it can affect. The
-nightly schedule and a manual dispatch run everything. A pull request runs every row when
+are unit-tested in `plan.test.ts`), so a pull request runs only what it can affect. A
+dispatch, as the nights are, runs everything. A pull request runs every row when
 turbo's lists (`turbo ls --affected`, from the pull request's base to its head, and the
 runner's own `turbo ls --filter @novadeck/runner...`) or git's list of changed files can't
 be had, on all three systems when git's list is missing and on those its files choose
@@ -108,8 +108,8 @@ only for a change to the runner, `libraries/terminal`, `libraries/wire`,
 `libraries/sandbox`, the emulator's headless side, the harnesses, the relay, node-pty's
 patch, the workflow, `scripts/e2e/` or the harness cache's actions, as those are what can
 break on one system alone; the protocol, the engines, the lockfile and the dependency
-configuration run Linux alone. The nightly schedule and a manual dispatch run all three, as
-does a pull request when git's list can't be had. The quirks job runs when Windows does.
+configuration run Linux alone. A dispatch, as the nights are, runs all three, as does a pull
+request when git's list can't be had. The quirks job runs when Windows does.
 macOS runners are the scarce ones (a free account runs about five at once), which is why a
 change reaches them only by one of the paths above.
 
@@ -951,7 +951,7 @@ probe output, and keep their own loader.
 ### Probes and CI
 
 Pull requests' E2E jobs leave the probes out (`vitest.e2e.config.ts` runs them only when
-`NOVADECK_E2E_PROBES` is set); the nightly runs them, in six Probes jobs per harness on
+`NOVADECK_E2E_PROBES` is set); the latest-harness night runs them, in six Probes jobs per harness on
 Linux (the held reply's two halves, the box probes, the ask probes, the long ones (`agent-exit`, `add-dir-git`, `startup-screens`, `queued-stop`), and the rest: a job's
 files run one after another, and in one job they took over 90 minutes),
 against each harness's latest release (a dispatch with `probes` runs them too, at the
@@ -979,6 +979,12 @@ The `agent-exit` probe also runs on macOS and Windows, as what it times is the s
 long each harness takes to exit once the runner hangs up its terminal. The
 Exit probe workflow runs it on all three when it or that workflow changes, a job per harness
 and one with them all at once, and keeps its findings as `agent-exit-<harness>-<OS>`.
+
+The nights are started by hand on `main` when the Macs are free, as before a promotion (they
+had crons until 2026-12-04, which GitHub started 12 to 25 hours late, in the day). The pinned
+one comes with Nightly Quality, which starts it once its own tests are done
+(`gh workflow run quality-nightly.yml --ref main`); the latest-harness one, with its probes,
+is `gh workflow run e2e.yml --ref main -f harness=latest -f probes=true`.
 
 A failed night, probes included, opens the "Nightly E2E is failing" issue or adds to it,
 and the first green night closes it (`.github/workflows/nightly.yml`, `scripts/nightly`).
