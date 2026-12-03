@@ -395,7 +395,7 @@ export const scriptedRunner = ({
     },
     machines: {
       list: api.machines.list.handler(() => []),
-      watch: api.machines.watch.handler(unplayed("machines.watch")),
+      watch: api.machines.watch.handler(idle),
       invite: api.machines.invite.handler(unplayed("machines.invite")),
       join: api.machines.join.handler(unplayed("machines.join")),
       remove: api.machines.remove.handler(unplayed("machines.remove")),
