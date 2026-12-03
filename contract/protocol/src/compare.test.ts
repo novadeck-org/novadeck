@@ -602,14 +602,50 @@ describe("procedures one runner calls of another", () => {
     expect(peers(link(hello), after).runner).not.toEqual([])
   })
 
-  it("lets an open answer grow once every runner in the window reads it tolerantly", () => {
-    const state = (values: readonly [string, ...string[]]) =>
-      link(z.strictObject({ state: openEnum(values, { since: 2, unknown: { fallback: "a" } }) }))
-    const before = state(["a", "b"])
-    const after = state(["a", "b", "c"])
-    // The UIs' edge doesn't count: only runners read a link's answers.
-    expect(peers(before, after, window(3, 1, 2))).toEqual({ ui: [], runner: [] })
-    expect(peers(before, after, window(3, 2, 1)).runner).not.toEqual([])
+  it("lets an open answer grow once every runner that calls it reads it tolerantly", () => {
+    const state = (values: readonly [string, ...string[]], since = 2) =>
+      link(z.strictObject({ state: openEnum(values, { since, unknown: { fallback: "a" } }) }))
+    // Read tolerantly since the procedure came: every runner that calls it does, however old
+    // the window's oldest runner, which can't call it. The UIs' edge doesn't count.
+    expect(peers(state(["a", "b"]), state(["a", "b", "c"]), window(3, 2, 1))).toEqual({
+      ui: [],
+      runner: [],
+    })
+    // Read tolerantly only since a later revision: a runner between the two reads it strictly.
+    const before = snap(state(["a", "b"], 3), window(3))
+    const behind = (oldestRunner: number) =>
+      compareContracts(before, snap(state(["a", "b", "c"], 3), window(4, 1, oldestRunner)))
+        .findings.filter((finding) => finding.behind === "runner")
+        .map(({ at }) => at)
+    expect(behind(2)).not.toEqual([])
+    expect(behind(3)).toEqual([])
+  })
+
+  it("judges the errors' data for the runners that call a link's procedure too", () => {
+    const withConflict = (data: z.ZodType) => {
+      const errors = oc.errors({ CONFLICT: { status: 409, data } })
+      return {
+        link: {
+          hello: errors.meta({ since: 2, scope: "link" }).input(z.void()).output(z.void()),
+        },
+      }
+    }
+    const code = (values: readonly [string, ...string[]]) =>
+      withConflict(z.strictObject({ code: z.enum(values) }))
+    const found = compareContracts(snap(code(["a"])), snap(code(["a", "b"]), window(3))).findings
+    expect(found).toContainEqual(
+      expect.objectContaining({ procedure: "errors.CONFLICT", behind: "runner" }),
+    )
+  })
+
+  it("names a kind change once, as only runners call it", () => {
+    const stream = {
+      link: {
+        hello: call.meta({ since: 2, scope: "link" }).input(z.void()).output(eventIterator(hello)),
+      },
+    }
+    const { ui, runner } = peers(link(hello, z.void()), stream)
+    expect({ ui, runner }).toEqual({ ui: [], runner: ["yields"] })
   })
 
   it("leaves older runners behind when it goes, as they may still call it", () => {

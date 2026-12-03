@@ -59,7 +59,7 @@ describe("main", () => {
       return JSON.stringify({ ...contract, revision: next, procedures })
     }
 
-    it("passes one marked since a later revision, and lists it for UIs to ask for", async () => {
+    it("passes one marked since a later revision, and lists it for callers to ask for", async () => {
       const { code, out } = await check([], sources(written, withAgent({ grok: next })))
       expect(code).toBe(0)
       expect(out).toContain(`agents.set agent "grok" since ${next}`)

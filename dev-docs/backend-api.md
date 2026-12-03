@@ -928,9 +928,11 @@ see them change.
 A procedure another runner calls, over a link, says so in its meta (`scope: "link"`), which
 `contract.json` keeps beside `since`. Runners are at both ends of it, so the check reads it as a
 runner calls it and as a runner reads its answer: everything it leaves behind is runners, judged
-against `oldestRunner`, and a new value in an open answer passes once its `since` is at most
-`oldestRunner`, since only runners read it. A procedure whose `scope` changes leaves both sides
-behind, as it changes who may call it.
+against `oldestRunner`. A new value in an open answer passes once its `since` is at most the
+oldest runner that calls the procedure: `oldestRunner`, or the procedure's own `since` where
+that is later, as a runner calls it only of one that serves it. While any procedure is a
+link's, the errors' data is judged for those runners too, as errors belong to no one procedure.
+A procedure whose `scope` changes leaves both sides behind, as it changes who may call it.
 
 ## Stream and lifetime rules
 
