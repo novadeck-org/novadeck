@@ -666,9 +666,13 @@ const stop = async (runner: Runner, model?: DeckOptions["model"]): Promise<void>
   runner.closing.abort()
   const end = async () => {
     if (runner.listener) return runner.listener.close()
+    // As the runner closes: no worktree sweep starts once it does, and one under way ends
+    // before the store, which a sweep the closing terminals asked for would read closed.
+    const tidying = runner.worktrees.stop()
     try {
       await runner.terminals.shutdown()
     } finally {
+      await tidying
       runner.store.close()
     }
   }
