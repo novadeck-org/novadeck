@@ -29,9 +29,13 @@ export const target = { failureRate: 0.05, nights: 14, green: 13 }
 export const isPullRequest = (run: Run): boolean =>
   run.event === "pull_request" && (run.name === "Quality" || run.name === "E2E")
 
-/** Nightly Quality's scheduled run. */
+/**
+ * A night of Nightly Quality: started by hand on main since 12-04, scheduled before. A pull
+ * request that edits the workflow runs it too, which is no night.
+ */
 export const isNightlyQuality = (run: Run): boolean =>
-  run.name === "Nightly Quality" && run.event === "schedule"
+  run.name === "Nightly Quality" &&
+  (run.event === "schedule" || (run.event === "workflow_dispatch" && run.head_branch === "main"))
 
 /** The pinned-harness E2E night: E2E dispatched by Actions itself. */
 export const isPinnedE2e = (run: Run): boolean =>
