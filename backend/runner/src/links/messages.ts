@@ -74,14 +74,22 @@ const lost = (error: unknown): boolean => {
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
     if (signal.aborted) return resolve()
-    const timer = setTimeout(done, ms)
-    function done() {
+    const done = () => {
       clearTimeout(timer)
       signal.removeEventListener("abort", done)
       resolve()
     }
+    const timer = setTimeout(done, ms)
     signal.addEventListener("abort", done, { once: true })
   })
+
+// A follow change's key, as `Linked.everything` keys them.
+const followKey = (change: FollowChange) =>
+  change.type === "message" ? `m:${change.id}` : change.type === "thread" ? `t:${change.id}` : ""
+
+// Each change as compared, by key.
+const shownOf = (all: ReadonlyMap<string, FollowChange>) =>
+  new Map([...all].map(([key, change]) => [key, JSON.stringify(change)]))
 
 /** The messages linked runners' agents and this runner's send each other, over the links. */
 export class LinkMessages implements Remotes {
@@ -376,7 +384,7 @@ export class LinkMessages implements Remotes {
 
   /** Tells the sends waiting on answers to look again. */
   private tell(): void {
-    for (const waiter of [...this.waiters]) waiter()
+    for (const waiter of this.waiters) waiter()
   }
 
   // ---- The kept rosters ------------------------------------------------------------------
@@ -508,17 +516,9 @@ export class LinkMessages implements Remotes {
     signal: AbortSignal,
   ): AsyncGenerator<FollowChange> {
     const runner = this.caller(session)
-    const key = (change: FollowChange) =>
-      change.type === "message"
-        ? `m:${change.id}`
-        : change.type === "thread"
-          ? `t:${change.id}`
-          : ""
-    const shownOf = (all: ReadonlyMap<string, FollowChange>) =>
-      new Map([...all].map(([k, change]) => [k, JSON.stringify(change)]))
     let last = shownOf(this.linked.everything(runner.id))
     for (const change of this.linked.standing(runner.id, open)) {
-      last.set(key(change), JSON.stringify(change))
+      last.set(followKey(change), JSON.stringify(change))
       yield change
     }
     yield { type: "synced" }

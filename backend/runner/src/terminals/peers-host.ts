@@ -350,16 +350,14 @@ export class TerminalPeers {
    * second; durations in seconds.
    */
   roster(now = Date.now()): readonly LinkedAgent[] {
-    return this.options.messaging.rostered().flatMap((entry) => {
+    return this.options.messaging.rostered().flatMap(({ asleep, ...entry }) => {
       const record = this.options.terminal(entry.terminalId)
       if (!record) return []
       const terminal = peerOf(record)
       const { summary, activity } = terminal
       const busy = activity?.state === "working" || summary.shellCommand != null
       const since = summary.activity?.lastTurn?.at ?? activity?.turnAt ?? summary.lastTurnAt ?? null
-      const waiting = entry.asleep
-        ? null
-        : waitingOf(activity, this.options.cards?.(entry.terminalId))
+      const waiting = asleep ? null : waitingOf(activity, this.options.cards?.(entry.terminalId))
       const signIn = summary.startup?.screen === "sign-in"
       return [
         {
@@ -367,14 +365,14 @@ export class TerminalPeers {
           ...(summary.nova === true && { nova: true as const }),
           title: summary.titleSource.kind === "default" ? null : shorten(summary.title, 80),
           summary: terminal.naming.summary === null ? null : shorten(terminal.naming.summary, 200),
-          state: entry.agent ? (entry.asleep ? "asleep" : busy ? "busy" : "idle") : null,
+          state: entry.agent ? (asleep ? "asleep" : busy ? "busy" : "idle") : null,
           for: since === null ? null : Math.max(0, (now - since) / 1000),
           waiting: waiting
             ? {
                 kind: waiting.kind === "question" ? "question" : "approval",
                 subject: shorten(waiting.subject ?? "", 200),
               }
-            : signIn && !entry.asleep
+            : signIn && !asleep
               ? { kind: "sign-in", subject: "" }
               : null,
           waitingFor: record.waitingFor ? shorten(record.waitingFor.text, 200) : null,

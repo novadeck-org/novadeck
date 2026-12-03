@@ -993,13 +993,20 @@ export class Sending {
     | { readonly ok: true; readonly spend: () => void } {
     // Alone in a delivery, it must fit whichever harness it reaches, as it is printed.
     const size = deliveredBytes(message)
-    if (size > maxDeliveryBytes)
+    if (size > maxDeliveryBytes) {
+      // A path on this machine is no use to an agent on another.
+      const machine = message.to.runner && this.host.remotes()?.runner(message.to.runner)?.word
       return refused(
         `Delivered, this message would take ${size} bytes, over the ${maxDeliveryBytes} a ` +
           'delivery may: plain text of up to 4 KB fits, but characters such as < > & " and ' +
-          "line breaks take more room once escaped. Shorten it, or put it in a file and send " +
-          "its path.",
+          "line breaks take more room once escaped. " +
+          (message.to.runner
+            ? `Shorten it, or send it in parts: ${mention(address(message.to.handle, message.to.project))} ` +
+              `is on ${machine || "another machine"}, another machine, where a path on this one ` +
+              "is no use; or commit and push it so it can fetch it."
+            : "Shorten it, or put it in a file and send its path."),
       )
+    }
     const { to, from } = message
     const waitingThere = [...this.host.store.messages()].filter(
       (each) => !each.response && each.to.terminalId === to.terminalId && undelivered(each),

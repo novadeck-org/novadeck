@@ -299,12 +299,6 @@ const schema = `
     -- addresses it (moth@api), as the address was when it was sent; null within one project.
     from_project_word TEXT,
     to_project_word TEXT,
-    CHECK (from_kind <> 'person' OR json_type(response, '$.askId') IS 'text'),
-    CHECK ((from_kind = 'agent') = (from_terminal IS NOT NULL)),
-    CHECK ((from_kind = 'agent') = (from_handle IS NOT NULL)),
-    CHECK ((from_kind = 'agent') = (thread_id IS NOT NULL)),
-    CHECK ((from_project_word IS NULL) = (to_project_word IS NULL)),
-    CHECK (from_project_word IS NULL OR from_kind = 'agent'),
     -- The linked runner its sender or recipient runs on; null for this runner's own.
     from_runner TEXT,
     to_runner TEXT CHECK (from_runner IS NULL OR to_runner IS NULL),
@@ -313,7 +307,13 @@ const schema = `
     -- won't arrive once gone.
     accepted_at REAL,
     remote_state TEXT,
-    remote_gone TEXT
+    remote_gone TEXT,
+    CHECK (from_kind <> 'person' OR json_type(response, '$.askId') IS 'text'),
+    CHECK ((from_kind = 'agent') = (from_terminal IS NOT NULL)),
+    CHECK ((from_kind = 'agent') = (from_handle IS NOT NULL)),
+    CHECK ((from_kind = 'agent') = (thread_id IS NOT NULL)),
+    CHECK ((from_project_word IS NULL) = (to_project_word IS NULL)),
+    CHECK (from_project_word IS NULL OR from_kind = 'agent')
   ) STRICT;
   CREATE INDEX messages_thread ON messages(thread_id);
   CREATE INDEX messages_project ON messages(project_id);
@@ -490,12 +490,12 @@ const schema = `
     key_id TEXT UNIQUE CHECK(length(key_id) = 22),
     secret_hash BLOB CHECK(length(secret_hash) = 32),
     created_at REAL NOT NULL,
+    -- The roster it last told this runner, as JSON: kept while it can't be reached.
+    roster TEXT,
     CHECK ((url IS NULL) = (outbound IS NULL)),
     CHECK ((key_id IS NULL) = (secret_hash IS NULL)),
     -- One end dials, the other is dialled.
-    CHECK ((url IS NULL) <> (key_id IS NULL)),
-    -- The roster it last told this runner, as JSON: kept while it can't be reached.
-    roster TEXT
+    CHECK ((url IS NULL) <> (key_id IS NULL))
   ) STRICT;
 `
 /**

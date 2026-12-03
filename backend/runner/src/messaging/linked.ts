@@ -249,7 +249,7 @@ export class Linked {
    */
   unlinked(runnerId: string): void {
     const { store } = this.host
-    for (const message of [...store.messages()]) {
+    for (const message of store.messages()) {
       if (!isHanded(message) || message.to.runner !== runnerId) continue
       if (final(message.handed.state)) continue
       store.noteGone(message, "unlinked")
@@ -259,7 +259,7 @@ export class Linked {
         handed: { ...message.handed, state: "gone", gone: "unknown" },
       })
     }
-    for (const thread of [...store.threads()])
+    for (const thread of store.threads())
       if (thread.link?.runner === runnerId && thread.link.pending.length > 0)
         store.putThread({ ...thread, link: { ...thread.link, pending: [] } })
   }
@@ -549,7 +549,7 @@ export class Linked {
   stop(threadId: string): void {
     const { store, holds } = this.host
     holds.stop(threadId)
-    for (const message of [...store.messages()]) {
+    for (const message of store.messages()) {
       if (message.thread !== threadId || !isHanded(message)) continue
       if (message.handed.acceptedAt !== null || message.handed.state === "gone") continue
       store.noteGone(message, "thread-stopped")
