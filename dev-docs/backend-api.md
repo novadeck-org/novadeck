@@ -705,14 +705,19 @@ down, is sent again once it answers and stands over what it says. Against a runn
 and never asks.
 
 Which conversations the person read is one key merged, not replaced: each device keeps its own
-record (`novadeck.messages-seen`: when each conversation was opened, and when the device first
-ran), and takes the runner's into it, each conversation as the later of the two opened it, from
-the earlier first run, so what any device opened counts as opened and a device that came later
-shows as news what none opened. Where its record then has what the runner's lacks, it sends the
-merge back; otherwise it sends nothing. Its own reads go a moment after they change, so a burst
-sends once. The runner's copy holds the conversations opened latest that fit its 16,384
-characters (about two hundred, nested by project, session and terminal); a device keeps its own
-older ones, and one without them reads them as of the first run.
+record (`novadeck.messages-seen`: how far each conversation was read, as the latest message the
+person saw there, and when the device first ran), and takes the runner's into it, each
+conversation as far as either read it, from the earlier start, so what was read on any device
+counts as read, and a device that came later shows as news what nobody read. It sends the merge
+back only where it says more than the runner's (an earlier start, a conversation read further),
+judged by what each says rather than by their text, so builds that write it differently still
+settle; its own reads go a moment after they change, so a burst sends once, and one lost on the
+way goes at the next connect. The runner's copy holds the conversations read latest that fit its
+16,384 characters, nested by project, session and terminal: from about 90, each in a terminal of
+its own, to 300 in one. Where not all fit, its start moves up to the latest of those left out,
+so a device that takes it shows news exactly from there and counts only what nobody opened from
+before then as read; a device keeps its own older ones. A start before 2025 is a clock that was
+wrong, and passed over.
 
 ### Desktop app
 
