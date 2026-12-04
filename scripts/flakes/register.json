@@ -1264,6 +1264,15 @@
       "status": "fixed",
       "cause": "A race in the product's delivery state (backend/runner messaging/delivery.ts), for any harness whose session binds after the person's Enter. opencode makes its session at its first prompt, and on a loaded Windows runner its SessionStart hook came 5.4 s after the Enter (the runner's loop also stalled 4.7 s), past the 2 s submit window, so the binding kept the box as a draft held in doubt, for the screen to settle. The prompt's own hook, next, worked the doubt out afresh from the Enter the binding had already spent and dropped it, so the turn's Stop left the terminal Drafting with nothing to settle it, though its screen showed an empty box after the answer. A doubt the binding left now goes on into that session's first turn (not one from a turn already completed), so the screen's empty box settles it. A unit test replays the run's recorded events: it ends drafting with no doubt on the old code and settles with the fix.",
       "seen": ["feat/runner-links E2E run 47223987888 (OpenCode (Windows, 1/3)), passed on retry"]
+    },
+    {
+      "id": "e2e-pi-macos-priority-nice-zero",
+      "jobs": ["^Pi \\(macOS(?:, [1-3][/-]3)?\\)$", "^Core scenarios \\(macOS\\)$"],
+      "test": "src/e2e/priority.e2e.ts > An agent started as its terminal opens in pi > runs at a lowered priority, with its shell",
+      "signature": "expected \\+0 to be 10",
+      "status": "known",
+      "cause": "Unknown, seen once on macOS: the shell or the agent's foreground group read nice 0 where the terminal lowers it to 10 (the assertion didn't say which; the trace holds no priorities). Ruled out from the code: a read before the lowering (the shell is lowered at its spawn, seconds before the read), the in-use raise (the terminal opens unused, and macOS refuses a raise to anyone but root), and the wrong process (pi leads its own group; a failed poll fails with its own words). The lead, not reproduced (nice survives exec on Linux): node-pty's spawn-helper execs the shell after its pid is known, and the one setPriority at spawn, which swallows errors, may miss while the shell is mid-exec, leaving the shell and all it starts at the suite's priority. Not repaired: the two assertions now name the process they read (`the shell <pid>` or `the foreground group <pid>`), which tells the next time whether the shell itself missed its lowering.",
+      "seen": ["main's E2E run 47201939276 (Pi (macOS, 3/3)), passed on retry"]
     }
   ]
 }
