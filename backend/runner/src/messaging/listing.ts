@@ -80,7 +80,8 @@ export const listedThreads = (
         to: addresseeParty(message.to),
         text: listedText(message),
         sentAt: message.sentAt,
-        state: message.state,
+        // One for a linked runner's agent stands where that runner said.
+        state: message.state === "remote" ? (message.handed?.state ?? "queued") : message.state,
         held: message.state === "held" ? standing.holdOf(message) : null,
         deliveredAt: message.deliveredAt,
         ...(message.response && !message.response.feedback && { inbox: "answer" as const }),

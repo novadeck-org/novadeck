@@ -180,6 +180,15 @@ const noLinks: Pick<
   },
 }
 
+// What a router answers linked runners' messages until this runner carries them: nothing.
+const refuseLinkMessages = (): never => {
+  throw new DomainError("FORBIDDEN", "This runner doesn't carry linked runners' messages yet.")
+}
+// eslint-disable-next-line require-yield -- Refused before anything is told.
+const refuseLinkWatch = async function* (): AsyncGenerator<never> {
+  refuseLinkMessages()
+}
+
 // What a router without devices answers: none, and none can be added.
 const noDevices: Pick<Devices, "mint" | "list" | "revoke"> = {
   mint: () => {
@@ -718,6 +727,12 @@ export const createRouter = (options: {
       hello: api.link.hello.handler(({ input, context }) =>
         links.hello(input.runner, context.session),
       ),
+      // Messages between the two runners' agents (revision 36), refused till they are kept.
+      roster: api.link.roster.handler(refuseLinkWatch),
+      post: api.link.post.handler(refuseLinkMessages),
+      follow: api.link.follow.handler(refuseLinkWatch),
+      release: api.link.release.handler(refuseLinkMessages),
+      stop: api.link.stop.handler(refuseLinkMessages),
     },
     tour: {
       prepare: api.tour.prepare.handler(() => tour.prepare()),

@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { id, name } from "./fields.js"
 import { openEnum } from "./open.js"
 
 // Machines: other runners this one is linked to, each over one connection both call on
@@ -7,6 +8,9 @@ import { openEnum } from "./open.js"
 
 /** How many runners one runner links to at once. */
 export const maxMachines = 64
+
+/** How many of a machine's projects `machine.projects` lists. */
+export const maxMachineProjects = 1000
 
 /** A runner's id, as its handshake's `server` names it: kept for good by its workspace. */
 export const runnerId = z.uuid()
@@ -39,6 +43,11 @@ export const machine = z.strictObject({
   state: machineState,
   // When the link was made, in epoch ms.
   since: z.number(),
+  // The projects it has that this runner doesn't, as its roster last said, kept while it can't
+  // be reached; and how many messages this runner keeps for its agents that it hasn't accepted
+  // yet (since 36).
+  projects: z.array(z.strictObject({ id, name })).max(maxMachineProjects).optional(),
+  waiting: z.number().int().nonnegative().optional(),
 })
 
 /** An invite another runner joins with: one use, ten minutes, shown to the person. */

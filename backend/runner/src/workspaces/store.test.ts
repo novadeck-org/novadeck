@@ -259,7 +259,7 @@ describe("workspace metadata", () => {
     expect(first.id).toMatch(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(26)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(27)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       expect(() =>
         database
@@ -496,13 +496,13 @@ describe("workspace metadata", () => {
     const path = join(directory(), "workspace.sqlite")
     const future = new DatabaseSync(path)
     future.exec(
-      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 27",
+      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 28",
     )
     future.close()
     expect(() => new WorkspaceStore(path)).toThrow(/newer/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(27)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(28)
       expect(database.prepare("SELECT value FROM future_data").get()?.value).toBe("saved")
     } finally {
       database.close()
@@ -554,7 +554,7 @@ describe("workspace metadata", () => {
     new WorkspaceStore(path).close()
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(26)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(27)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       // Every old table is gone, and so are the old names.
       expect(Object.keys(rowsOf(database)).toSorted()).toEqual(
@@ -1358,6 +1358,10 @@ describe("workspace metadata", () => {
       expect(run(message({ ...across, to_project_word: "NULL" }))).toThrow(/CHECK/)
       expect(run(message({ ...across, ...person, ...asked }))).toThrow(/CHECK/)
       expect(run(message(across))).not.toThrow()
+      // A message has a linked runner at one end at most: this runner is always the other.
+      const runners = { id: "'v'", from_runner: "'r'", to_runner: "'s'" }
+      expect(run(message(runners))).toThrow(/CHECK/)
+      expect(run(message({ ...runners, from_runner: "NULL" }))).not.toThrow()
       // Nothing else without its parent.
       expect(run("INSERT INTO sessions (id, project_id, name) VALUES ('t', 'nope', 'S')")).toThrow(
         /FOREIGN KEY/,
@@ -1375,12 +1379,12 @@ describe("workspace metadata", () => {
       ).toThrow(/FOREIGN KEY/)
       expect(
         run(
-          "INSERT INTO message_threads VALUES ('t2', 'a', 'b', 'nope', 'p', 1, NULL, NULL, 1, NULL)",
+          "INSERT INTO message_threads VALUES ('t2', 'a', 'b', 'nope', 'p', 1, NULL, NULL, 1, NULL, NULL, NULL, NULL, NULL, NULL)",
         ),
       ).toThrow(/FOREIGN KEY/)
       expect(
         run(
-          "INSERT INTO message_threads VALUES ('t2', 'a', 'b', 'p', 'nope', 1, NULL, NULL, 1, NULL)",
+          "INSERT INTO message_threads VALUES ('t2', 'a', 'b', 'p', 'nope', 1, NULL, NULL, 1, NULL, NULL, NULL, NULL, NULL, NULL)",
         ),
       ).toThrow(/FOREIGN KEY/)
       expect(run("INSERT INTO inbox_entries VALUES ('e', 'nope', 'a', 1, '{}')")).toThrow(
@@ -1961,8 +1965,8 @@ describe("workspace metadata", () => {
       // and adds a step in store.ts's migrations, from schemas/<version before>.sql, which
       // is added for it. Then record the new digest here.
       expect({ version, digest }).toEqual({
-        version: 26,
-        digest: "43dbec6200d361cd3c88f5c06ee1a9908be3c95a46c23584f12d5598f7d02cb8",
+        version: 27,
+        digest: "1898fdabb536b03c31f30bbce6d5969fb25e76879b9da4a7e25068ff6a184bc0",
       })
     } finally {
       database.close()
@@ -2372,6 +2376,136 @@ main...feature', 'changes', '/p',
     } as const
     migrated.links.add(link)
     expect(migrated.links.all()).toEqual([link])
+    migrated.close()
+    const fresh = join(directory(), "fresh.sqlite")
+    new WorkspaceStore(fresh).close()
+    const [carried, created] = [path, fresh].map((file) => {
+      const database = new DatabaseSync(file)
+      try {
+        return normalisedSchemaOf(database)
+      } finally {
+        database.close()
+      }
+    })
+    expect(carried).toEqual(created)
+  })
+
+  it("adds what linked runners' messages keep in the step from 26, leaving what was there", ({
+    directory,
+  }) => {
+    const path = join(directory(), "workspace.sqlite")
+    const runner = randomUUID()
+    const old = new DatabaseSync(path)
+    old.exec(`${readFileSync(new URL("schemas/26.sql", import.meta.url), "utf8")}
+      PRAGMA user_version = 26;
+      INSERT INTO projects (position, id, name, cwd) VALUES (1, 'p', 'P', '/p');
+      INSERT INTO links (runner_id, name, word, url, outbound, key_id, secret_hash, created_at)
+        VALUES ('${runner}', 'vps', 'vps', NULL, NULL, '${"k".repeat(22)}', zeroblob(32), 1);
+      INSERT INTO message_threads (id, first_terminal, second_terminal, first_project,
+        second_project, hops, held_from, held_for, last_at, stopped_at)
+        VALUES ('t-1', 'a', 'b', 'p', 'p', 1, NULL, NULL, 10, NULL);
+      INSERT INTO messages (id, project_id, thread_id, hop, from_kind, from_terminal, from_handle,
+        from_agent, from_agent_session, to_terminal, to_handle, to_agent, to_agent_session, text, sent_at,
+        state, delivered_at, notified, stopped, from_lead, to_lead)
+        VALUES ('m-1', 'p', 't-1', 1, 'agent', 'a', 'moth', 'claude', 's-a', 'b', 'fox', 'codex',
+          's-b', 'hello', 10, 'queued', NULL, 0, 0, 0, 0);`)
+    old.close()
+    const migrated = new WorkspaceStore(path)
+    expect(migrated.threads().map(({ id, link }) => [id, link])).toEqual([["t-1", undefined]])
+    expect(migrated.messages().map(({ id, state, handed }) => [id, state, handed])).toEqual([
+      ["m-1", "queued", undefined],
+    ])
+    expect(migrated.links.roster(runner)).toBeNull()
+    migrated.links.keepRoster(runner, '{"agents":[],"projects":[]}')
+    expect(migrated.links.roster(runner)).toBe('{"agents":[],"projects":[]}')
+    const shared = "s".repeat(24)
+    migrated.saveThread({
+      id: "t-2",
+      between: ["a", "c"],
+      projects: ["p", "p"],
+      hops: 1,
+      heldFrom: null,
+      heldFor: null,
+      lastAt: 20,
+      stoppedAt: null,
+      link: { thread: shared, runner, project: randomUUID(), word: "api", pending: ["stop"] },
+    })
+    const handed = {
+      id: `m-${"x".repeat(24)}`,
+      projectId: "p",
+      thread: "t-2",
+      hop: 1,
+      from: {
+        kind: "agent",
+        terminalId: "a",
+        handle: "moth",
+        agent: "claude",
+        sessionId: "s-a",
+        project: "p",
+      },
+      to: {
+        terminalId: "c",
+        handle: "owl",
+        agent: "codex",
+        sessionId: null,
+        project: "api",
+        runner,
+      },
+      text: "over there",
+      sentAt: 20,
+      state: "remote",
+      handed: { acceptedAt: 21, state: "delivered", gone: null },
+      deliveredAt: 22,
+      notified: false,
+      stopped: false,
+      fromLead: false,
+      toLead: false,
+    } as const
+    migrated.saveMessage(handed)
+    expect(migrated.threads().find(({ id }) => id === "t-2")?.link).toEqual({
+      thread: shared,
+      runner,
+      project: expect.any(String),
+      word: "api",
+      pending: ["stop"],
+    })
+    expect(migrated.messages().find(({ id }) => id === handed.id)).toEqual(handed)
+    // One that runner hasn't accepted yet, for an agent this build doesn't know; one gone
+    // there, with why; and one from an agent there, to one here.
+    const unaccepted = {
+      ...handed,
+      id: `m-${"y".repeat(24)}`,
+      to: { ...handed.to, agent: "newer" },
+      handed: { acceptedAt: null, state: null, gone: null },
+      deliveredAt: null,
+    } as const
+    const gone = {
+      ...handed,
+      id: `m-${"z".repeat(24)}`,
+      handed: { acceptedAt: 21, state: "gone", gone: "@owl@api closed." },
+      deliveredAt: null,
+    } as const
+    const arrived = {
+      id: `m-${"w".repeat(24)}`,
+      projectId: "p",
+      thread: "t-2",
+      hop: 2,
+      from: { ...handed.from, terminalId: "c", handle: "owl", agent: "codex", runner },
+      to: { terminalId: "a", handle: "moth", agent: "claude", sessionId: "s-a", project: "api" },
+      text: "back here",
+      sentAt: 23,
+      state: "queued",
+      deliveredAt: null,
+      notified: false,
+      stopped: false,
+      fromLead: false,
+      toLead: false,
+    } as const
+    for (const each of [unaccepted, gone, arrived]) migrated.saveMessage(each)
+    const read = (id: string) => migrated.messages().find((each) => each.id === id)
+    expect(read(unaccepted.id)).toEqual(unaccepted)
+    expect(read(gone.id)).toEqual(gone)
+    expect(read(arrived.id)).toEqual(arrived)
     migrated.close()
     const fresh = join(directory(), "fresh.sqlite")
     new WorkspaceStore(fresh).close()

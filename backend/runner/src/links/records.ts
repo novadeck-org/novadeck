@@ -119,6 +119,19 @@ export class LinkRecords {
     return Number(changes) > 0
   }
 
+  /** The roster the linked runner last told this one, as kept (JSON); null for none yet. */
+  roster(runnerId: string): string | null {
+    const row = this.queries.get`SELECT roster FROM links WHERE runner_id = ${runnerId}` as
+      | { roster: string | null }
+      | undefined
+    return row?.roster ?? null
+  }
+
+  /** Keeps the roster the linked runner told this one, as JSON. */
+  keepRoster(runnerId: string, roster: string): void {
+    void this.queries.run`UPDATE links SET roster = ${roster} WHERE runner_id = ${runnerId}`
+  }
+
   /** Deletes the link: a link made again is a new row. Whether there was one. */
   remove(runnerId: string): boolean {
     const { changes } = this.queries.run`DELETE FROM links WHERE runner_id = ${runnerId}`
