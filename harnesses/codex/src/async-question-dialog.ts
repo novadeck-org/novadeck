@@ -181,8 +181,19 @@ const idle = (rows: readonly string[]): boolean => {
   const lines = clean(rows)
   if (!composerShown(rows) || working(lines)) return false
   if (lines.some((line) => queuedHeading.test(line) || answeredHeading.test(line))) return false
-  return lines.slice(-4).some((line) => line.startsWith("›"))
+  return lines
+    .filter((line) => !composerRule.test(line))
+    .slice(-4)
+    .some((line) => line.startsWith("›"))
 }
+
+/**
+ * A rule across the screen, which 0.174.0 draws above and below its composer where the
+ * terminal reports no background colour, its footer under the lower one. That footer's status
+ * line wraps where the folder's path is long, as macOS's temp folders are (seen in CI,
+ * 2026-12-04), so the rule would push the composer out of the rows the idle check reads.
+ */
+const composerRule = /^─{8,}$/
 
 /** Whether the queued answers block shows the answer to `title`: its `↳ > ` line. */
 const queuedAnswer = (lines: readonly string[], title: string): boolean => {
