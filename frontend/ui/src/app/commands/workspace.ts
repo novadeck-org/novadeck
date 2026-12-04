@@ -103,8 +103,13 @@ export type WorkspaceCommands = ShellCommands &
     // Goes where another window sent this one: the project, and its terminal when it names one,
     // as they are now, with no hand-off back, which only the person's own action makes.
     readonly showProjectHere: (target: ProjectWindowTarget) => Promise<void>
-    // Asks the backend for a folder and opens it as a new project; no-op without one.
-    readonly openFolder: () => Promise<void>
+    // Asks the backend for a folder and opens it as a new project; no-op without one. With
+    // `on`, opens the folder the person typed on another machine followed, as a project there;
+    // rejects where that machine can't be reached now.
+    readonly openFolder: (on?: {
+      readonly machine: string
+      readonly directory: string
+    }) => Promise<void>
     // Removes a project and closes its terminals; the last project stays.
     readonly removeProject: (id: string) => void
     // Opens a folder as a new project by that name, on screen, in place of the projects of
@@ -557,19 +562,27 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
     },
     switchProject,
     showProjectHere,
-    openFolder: async () => {
+    openFolder: async (on) => {
       // A picker that fails leaves the workspace as it was; it has nothing to show.
-      const directory = await pickDirectory?.().catch((error: unknown) => {
-        console.error("Could not open the folder picker", error)
-        return null
-      })
+      const directory =
+        on?.directory ??
+        (await pickDirectory?.().catch((error: unknown) => {
+          console.error("Could not open the folder picker", error)
+          return null
+        }))
       if (!directory) return
-      // A folder already open as a project opens that project again.
+      const placing = machines?.placing
+      // A folder already open as a project, on the same machine, opens that project again.
       const existing = workspace
         .getSnapshot()
-        .projects.find((project) => project.directory === directory)
+        .projects.find(
+          (project) =>
+            project.directory === directory && placing?.projectOf(project.id) === on?.machine,
+        )
       if (existing) return switchProject(existing)
       const project = folderProject(directory, effects.newId())
+      if (on && !placing?.place(project.id, on.machine))
+        throw new Error("Novadeck can't reach that machine now. Try again once it can.")
       const initialSession = newWorkspaceSession(currentState(workspace.getSnapshot()), {
         id: effects.newId(),
         now: effects.now(),

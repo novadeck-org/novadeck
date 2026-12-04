@@ -1,5 +1,7 @@
 import { harnesses, type AgentName } from "@novadeck/core/harnesses"
 import type { Backend, TerminalRequest } from "@novadeck/core/port"
+import { activeProject } from "@novadeck/core/state"
+import type { Workspace, WorkspaceProject } from "@novadeck/core/types"
 
 // An agent's installer running in a terminal of its own: the terminal, and whether it was seen
 // working, which is what tells its end from its start (a new terminal reads idle until its
@@ -11,6 +13,26 @@ export type PendingInstall = {
   // Once it is installed and connected, the agent isn't started for the person to sign in: they
   // asked for it for something else (the tour's), which needs no sign-in.
   readonly quiet?: true
+  // The machine it installs on, by its runner's id, and its word; absent for this computer.
+  readonly machine?: string
+  readonly word?: string
+}
+
+// An install's key among those under way: the agent, and the machine where it isn't this one.
+export const installKey = (agent: AgentName, machine?: string): string =>
+  machine === undefined ? agent : `${agent}@${machine}`
+
+// The project an install on another machine runs its terminal in: before a project lives on
+// several machines, its terminals run on its own. The one on screen where it is that machine's,
+// else the first there; undefined where it has none. `projectOf` says where each lives.
+export const installProject = (
+  workspace: Workspace,
+  machine: string,
+  projectOf: (projectId: string) => string | undefined,
+): WorkspaceProject | undefined => {
+  const there = (project: WorkspaceProject) => projectOf(project.id) === machine
+  const shown = activeProject(workspace)
+  return shown && there(shown) ? shown : workspace.projects.find(there)
 }
 
 // What a pending install's terminal is, as the workspace shows it; undefined once it is gone.
@@ -72,9 +94,11 @@ const storageKey = "novadeck.installs"
 
 const isPending = (value: unknown): value is PendingInstall => {
   if (typeof value !== "object" || value === null) return false
-  const { agent, terminalId, ran, quiet } = value as Record<string, unknown>
+  const { agent, terminalId, ran, quiet, machine, word } = value as Record<string, unknown>
   return (
     (quiet === undefined || quiet === true) &&
+    (machine === undefined || typeof machine === "string") &&
+    (word === undefined || typeof word === "string") &&
     typeof agent === "string" &&
     harnesses.some(({ id }) => id === agent) &&
     typeof terminalId === "string" &&

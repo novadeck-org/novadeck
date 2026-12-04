@@ -14,7 +14,7 @@ import { useUiState, useWorkspaceServices, useWorkspaceState } from "./controlle
 import { useStoreSelector } from "./controller/useStoreSelector"
 import { routeUrl } from "./routing"
 import { currentState, shallowEqual } from "./selectors"
-import { useAwayProjects } from "./useMachines"
+import { useAwayProjects, useMachinesToPlaceOn } from "./useMachines"
 import { useMoveOn } from "./useTerminalMarks"
 
 // The earlier of two times, either of which may be none.
@@ -106,6 +106,7 @@ export const HeaderSection = memo((): React.JSX.Element => {
   const [shownPins, setShownPins] = useState<readonly string[]>(noIds)
   const project = projects.find((item) => item.id === activeProjectId)!
   const away = useAwayProjects()
+  const openOn = useMachinesToPlaceOn()
   const select = (id: string): void => {
     const next = projects.find((item) => item.id === id)
     if (next) switchProject(next)
@@ -129,6 +130,8 @@ export const HeaderSection = memo((): React.JSX.Element => {
         onProjectSelect={select}
         dotIgnores={shownPins}
         onOpenFolder={backend.pickDirectory ? () => void openFolder() : undefined}
+        openOn={openOn}
+        onOpenOn={(machine, directory) => openFolder({ machine, directory })}
         onProjectRemove={removeProject}
         onViewChange={(id) => {
           if (view === id) return

@@ -1,9 +1,16 @@
-import { awayNote, machineOf, type Machine } from "@novadeck/core/machines"
+import {
+  awayNote,
+  machineOf,
+  otherMachines,
+  reachable,
+  type Machine,
+} from "@novadeck/core/machines"
 import { isWindow } from "@novadeck/core/roster"
 import { createStore } from "@novadeck/core/store"
 import type { Tile } from "@novadeck/core/types"
 import { useMemo, useSyncExternalStore } from "react"
 
+import type { OpenOn } from "../projects/OpenOnMachineDialog"
 import type { AwayRow } from "../projects/WorkspaceSwitcher"
 import { useUiState, useWorkspaceServices, useWorkspaceState } from "./controller/context"
 import { machinesShownIn } from "./ui-store"
@@ -29,6 +36,26 @@ export const useMachineOf = (tile: Tile): Machine | undefined => {
   const shown = useMachinesShown()
   const here = useWorkspaceServices().backend.machines?.here
   return isWindow(tile) || !shown ? undefined : machineOf(list, tile.machine, here)
+}
+
+const noOthers: readonly OpenOn[] = []
+
+// The other machines things can be put on now (a project, an agent's install): those reached,
+// while the person sees machines and the backend can place things there.
+export const useMachinesToPlaceOn = (): readonly OpenOn[] => {
+  const { machines } = useWorkspaceServices().backend
+  const list = useMachines()
+  const here = machines?.here
+  const placing = machines?.placing !== undefined
+  return useMemo(
+    () =>
+      !placing || here === undefined
+        ? noOthers
+        : otherMachines(list, here)
+            .filter(reachable)
+            .map(({ id, word }) => ({ id, word })),
+    [list, here, placing],
+  )
 }
 
 const noAway: readonly AwayRow[] = []

@@ -1,3 +1,5 @@
+import type { AgentConnection } from "@novadeck/core/port"
+import { createStore } from "@novadeck/core/store"
 import { nextFrame, render, type Rendered } from "@novadeck/test-kit/render"
 import { act, createElement, type ComponentProps } from "react"
 import { afterEach, vi } from "vitest"
@@ -1355,5 +1357,88 @@ describe("the bell's volume levels", () => {
 
     expect(saved).toEqual([0.6])
     expect(heard).toEqual([0.6])
+  })
+})
+
+describe("the Agents tab on several machines", () => {
+  const command = "curl -fsSL https://claude.ai/install.sh | bash"
+  const vpsId = "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a"
+  // vps's harnesses: Codex there and connected, Claude Code not installed.
+  const vpsAgents = () => {
+    const state = createStore<AgentConnection[]>([
+      { agent: "codex", available: true, connected: true, busy: false },
+      { agent: "claude", available: false, connected: false, busy: false, installer: command },
+    ])
+    const set = vi.fn<(agent: string, connected: boolean) => void>()
+    const refresh = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    return {
+      state,
+      set,
+      refresh,
+      welcome: createStore(false),
+      finishWelcome: () => {},
+    }
+  }
+  const here = [{ agent: "claude" as const, available: true, connected: true, busy: false }]
+  const list = (name: string): Element | null => document.querySelector(`ul[aria-label="${name}"]`)
+
+  it("groups the agents by machine, each machine's switches its own", async () => {
+    const agents = vpsAgents()
+    await show({
+      tab: "agents",
+      agents: {
+        list: here,
+        onChange: () => {},
+        here: "laptop",
+        elsewhere: [{ id: vpsId, word: "vps", agents, installing: new Set() }],
+      },
+    })
+    expect(document.body.textContent).toContain("Agents on laptop")
+    expect(document.body.textContent).toContain("Agents on vps")
+    expect(list("Agents")?.querySelectorAll("[role=switch]")).toHaveLength(1)
+    const there = list("Agents on vps")!
+    expect(there.querySelectorAll("[role=switch]")).toHaveLength(2)
+    expect(agents.refresh).toHaveBeenCalled()
+    // No project there takes an installer's terminal, so it says how to get one.
+    expect(there.querySelector("button[data-agent-install]")).toBeNull()
+    expect(document.body.textContent).toContain("open a folder on vps first")
+    await act(async () => there.querySelector<HTMLElement>(`[role=switch]`)?.click())
+    expect(agents.set).toHaveBeenCalledWith("codex", false)
+  })
+
+  it("installs on that machine, from its own group", async () => {
+    const asked: [string, string][] = []
+    await show({
+      tab: "agents",
+      agents: {
+        list: here,
+        onChange: () => {},
+        here: "laptop",
+        elsewhere: [
+          {
+            id: vpsId,
+            word: "vps",
+            agents: vpsAgents(),
+            installing: new Set(),
+            onInstall: (agent, given) => asked.push([agent, given]),
+          },
+        ],
+      },
+    })
+    const there = list("Agents on vps")!
+    await act(async () =>
+      there.querySelector<HTMLButtonElement>("button[data-agent-install]")?.click(),
+    )
+    const run = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (each) => each.textContent?.trim() === "Run in terminal",
+    )
+    await act(async () => run?.click())
+    expect(asked).toEqual([["claude", command]])
+  })
+
+  it("keeps one group, as ever, where no other machine is followed", async () => {
+    await show({ tab: "agents", agents: { list: here, onChange: () => {} } })
+    expect(document.body.textContent).toContain("Connected agents")
+    expect(document.body.textContent).not.toContain("Agents on")
   })
 })

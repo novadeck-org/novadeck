@@ -211,6 +211,57 @@ describe("workspace commands", () => {
       await app.commands.openFolder()
       expect(app.workspace.getSnapshot()).toBe(before)
     })
+
+    context("on another machine", () => {
+      const vps = "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a"
+      // A backend that follows vps: where each project lives, and those put there.
+      const following = (reached = true) => {
+        const on = new Map<string, string>()
+        const placing = {
+          projectOf: (id: string) => on.get(id),
+          place: (id: string, machine: string) => {
+            if (!reached) return false
+            on.set(id, machine)
+            return true
+          },
+          agents: () => undefined,
+        }
+        const machines = { here: "laptop", list: createStore<readonly Machine[]>([]), placing }
+        return { machines, on }
+      }
+
+      it("opens the folder typed as a project on that machine, with no picker", async () => {
+        const picker = vi.fn<() => Promise<string | null>>(() => Promise.resolve("/picked"))
+        const { machines, on } = following()
+        const app = openCommands({ pickDirectory: picker, machines })
+        await app.commands.openFolder({ machine: vps, directory: "/srv/api" })
+        const opened = app.workspace.getSnapshot().projects.at(-1)!
+        expect(opened).toMatchObject({ name: "api", directory: "/srv/api" })
+        expect(on.get(opened.id)).toBe(vps)
+        expect(app.workspace.getSnapshot().activeProjectId).toBe(opened.id)
+        expect(picker).not.toHaveBeenCalled()
+      })
+
+      it("tells a folder there from the same path here", async () => {
+        const { machines } = following()
+        const app = openCommands({ pickDirectory: () => Promise.resolve("/srv/api"), machines })
+        await app.commands.openFolder()
+        await app.commands.openFolder({ machine: vps, directory: "/srv/api" })
+        await app.commands.openFolder({ machine: vps, directory: "/srv/api" })
+        const opened = app.workspace.getSnapshot().projects.filter((each) => each.name === "api")
+        expect(opened).toHaveLength(2)
+      })
+
+      it("adds nothing where that machine can't be reached", async () => {
+        const { machines } = following(false)
+        const app = openCommands({ machines })
+        const before = app.workspace.getSnapshot()
+        await expect(
+          app.commands.openFolder({ machine: vps, directory: "/srv/api" }),
+        ).rejects.toThrow("can't reach that machine")
+        expect(app.workspace.getSnapshot()).toBe(before)
+      })
+    })
   })
 
   context("when removing a project", () => {

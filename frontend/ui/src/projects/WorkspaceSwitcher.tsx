@@ -3,9 +3,10 @@ import { ConfirmDialog } from "@novadeck/toolkit/ConfirmDialog"
 import { Popover } from "@novadeck/toolkit/Popover"
 import { SubjectBar, SubjectDetail, SubjectName, SubjectSide } from "@novadeck/toolkit/SubjectBar"
 import { Tooltip } from "@novadeck/toolkit/Tooltip"
-import { ChevronDown, Folder, FolderOpen } from "lucide-react"
+import { ChevronDown, Folder, FolderOpen, Server } from "lucide-react"
 import { useRef, useState } from "react"
 
+import { OpenOnMachineDialog, type OpenOn } from "./OpenOnMachineDialog"
 import type { ProjectArrangement } from "./project-arrangement"
 import { elsewhereStatus, statusText, type ProjectStatus } from "./project-status"
 import { ProjectList } from "./ProjectList"
@@ -26,6 +27,7 @@ const removeBar = (shown: Project): React.JSX.Element => (
 export type AwayRow = { readonly id: string; readonly name: string; readonly note: string }
 
 const noAway: readonly AwayRow[] = []
+const noMachines: readonly OpenOn[] = []
 
 type WorkspaceSwitcherProps = {
   projects: Project[]
@@ -49,6 +51,10 @@ type WorkspaceSwitcherProps = {
   onTogglePin: (id: string) => void
   // Absent where no folder can be opened, which disables "Open folder…".
   onOpenFolder?: (() => void) | undefined
+  // The other machines a folder can be opened on now, each offered under "Open folder…", and
+  // opening one there; none while the person doesn't see machines.
+  openOn?: readonly OpenOn[] | undefined
+  onOpenOn?: ((machine: string, directory: string) => Promise<void>) | undefined
   // Removes a project after the person confirms; absent where projects can't be removed.
   onRemove?: ((id: string) => void) | undefined
 }
@@ -66,6 +72,8 @@ export const WorkspaceSwitcher = ({
   onStep,
   onTogglePin,
   onOpenFolder,
+  openOn = noMachines,
+  onOpenOn,
   onRemove,
 }: WorkspaceSwitcherProps): React.JSX.Element => {
   const [open, setOpen] = useState(false)
@@ -77,6 +85,8 @@ export const WorkspaceSwitcher = ({
   }
   // The project waiting on the person's answer to removing it.
   const [removing, setRemoving] = useState<Project | null>(null)
+  // The machine a folder is being typed for.
+  const [typing, setTyping] = useState<OpenOn | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   // The last project stays: the workspace always has one.
   const removable = Boolean(onRemove) && projects.length > 1
@@ -162,7 +172,40 @@ export const WorkspaceSwitcher = ({
             </button>
           </div>
         </Tooltip>
+        {onOpenOn && openOn.length > 0 && (
+          <div
+            className="workspace-switcher-footer flex flex-col gap-1 px-[5px] pb-[5px]"
+            role="group"
+            aria-label="Open a folder on another machine"
+          >
+            {openOn.map((machine) => (
+              <button
+                key={machine.id}
+                className="button quiet workspace-switcher-new h-auto w-full justify-start gap-2.25 px-[9px] py-2 text-left text-control"
+                type="button"
+                onClick={() => {
+                  setOpen(false)
+                  setTyping(machine)
+                }}
+              >
+                <Server aria-hidden="true" className="shrink-0" size={14} strokeWidth={1.65} />
+                <span className="min-w-0 truncate">{`Open folder on ${machine.word}…`}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </Popover>
+      {onOpenOn && (
+        <OpenOnMachineDialog
+          machine={typing}
+          onOpen={async (machine, directory) => {
+            await onOpenOn(machine.id, directory)
+            setTyping(null)
+          }}
+          onCancel={() => setTyping(null)}
+          returnFocus={() => trigger.current}
+        />
+      )}
       <ConfirmDialog
         subject={removing}
         bar={removeBar}

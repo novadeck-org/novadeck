@@ -3,6 +3,7 @@ import {
   sameAccounts,
   type AgentAccount,
   type AgentSeat,
+  type MachineWords,
 } from "@novadeck/core/agents/account-usage"
 import type { Telemetry } from "@novadeck/core/agents/telemetry"
 import type { Store } from "@novadeck/core/store"
@@ -17,9 +18,13 @@ export const useAccounts = (
   seats: readonly AgentSeat[],
   now: number,
   order: readonly string[],
+  machines?: MachineWords,
 ): readonly AgentAccount[] =>
   useStoreSelector(
     telemetry,
-    useCallback((held: Telemetry) => accountUsage(seats, held, now, order), [seats, now, order]),
+    useCallback(
+      (held: Telemetry) => accountUsage(seats, held, now, order, machines),
+      [seats, now, order, machines],
+    ),
     sameAccounts,
   )

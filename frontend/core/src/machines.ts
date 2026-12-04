@@ -1,3 +1,4 @@
+import type { Backend } from "./port"
 import type { Store } from "./store"
 
 // Machines: the computers whose runners this frontend follows, so a project's terminals can run
@@ -49,6 +50,9 @@ export type Machines = {
   // Linking the machines followed to each other, from Preferences > Machines. Absent where the
   // backend follows none.
   readonly linking?: MachineLinking
+  // Putting things on a machine: a new project, and its harness installs. Absent where the
+  // backend follows none.
+  readonly placing?: MachinePlacing
 }
 
 // What linking a machine to the others came to: its word, the words of those it was linked to,
@@ -76,6 +80,20 @@ export type MachineLinking = {
   // Renames it on every runner followed that holds a word for it; rejects where one couldn't,
   // with what to tell the person.
   readonly rename: (id: string, word: string) => Promise<void>
+}
+
+// Putting things on a machine (architecture/multi-runner-frontend.md, 5, "Putting things on a
+// machine"): before a project can live on several, it lives on the one the person picked.
+export type MachinePlacing = {
+  // The machine a project lives on, by its runner's id; undefined for this one's, or for one no
+  // machine reported.
+  readonly projectOf: (projectId: string) => string | undefined
+  // Makes the project with this id, which the page is about to add, the machine's: it is made
+  // there, with its folder there. False where this frontend doesn't reach the machine now.
+  readonly place: (projectId: string, machine: string) => boolean
+  // The machine's harnesses as `Backend["agents"]` is this one's: what is installed and
+  // connected there, and connecting them. Undefined where this frontend doesn't reach it now.
+  readonly agents: (machine: string) => Backend["agents"]
 }
 
 // Whether a machine's terminals take input and new ones can open there.

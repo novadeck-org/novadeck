@@ -9,6 +9,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from "react"
 import { Link } from "react-router"
 
 import { shortcutBindings } from "../interaction/shortcuts"
+import type { OpenOn } from "../projects/OpenOnMachineDialog"
 import type { ProjectArrangement } from "../projects/project-arrangement"
 import type { ProjectStatus } from "../projects/project-status"
 import { WorkspaceSwitcher, type AwayRow } from "../projects/WorkspaceSwitcher"
@@ -53,6 +54,8 @@ export const WorkspaceHeader = ({
   onProjectTogglePin,
   onProjectSelect,
   onOpenFolder,
+  openOn,
+  onOpenOn,
   onProjectRemove,
   dotIgnores,
   onViewChange,
@@ -80,6 +83,9 @@ export const WorkspaceHeader = ({
   onProjectSelect: (id: string) => void
   // Absent where no folder can be opened; the switcher then shows it disabled.
   onOpenFolder?: (() => void) | undefined
+  // The other machines a folder can be opened on, and opening one there (WorkspaceSwitcher).
+  openOn?: readonly OpenOn[] | undefined
+  onOpenOn?: ((machine: string, directory: string) => Promise<void>) | undefined
   onProjectRemove?: ((id: string) => void) | undefined
   // The pinned projects the bar shows, which the switcher's dot leaves out.
   dotIgnores: readonly string[]
@@ -142,6 +148,8 @@ export const WorkspaceHeader = ({
           onStep={onProjectStep}
           onTogglePin={onProjectTogglePin}
           onOpenFolder={onOpenFolder}
+          openOn={openOn}
+          onOpenOn={onOpenOn}
           onRemove={onProjectRemove}
           dotIgnores={dotIgnores}
         />

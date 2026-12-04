@@ -42,6 +42,7 @@ import { chatViewOn, dismissWhatsNew, keepAwakeOn } from "./ui-store"
 import { useBusyTerminals } from "./use-busy-terminals"
 import { useFailingOrigins } from "./use-failing-origins"
 import { useOfferNews } from "./use-offer-news"
+import { useMachines } from "./useMachines"
 
 // Every terminal of every session of every project, in their order: the same array while none
 // has changed, so a workspace change elsewhere costs nothing.
@@ -233,7 +234,17 @@ export const FooterSection = memo((): React.JSX.Element => {
   // The time windows are measured against, moved on as the soonest one resets, so it
   // drops out then though no agent reports anything new.
   const [now, setNow] = useState(Date.now)
-  const accounts = useAccounts(backend.telemetry, seats, now, order)
+  // Where a harness runs on more than one machine, each one's account says "on <word>".
+  const machineList = useMachines()
+  const here = backend.machines?.here
+  const machineWords = useMemo(
+    () => ({
+      ...(here !== undefined && { here }),
+      words: Object.fromEntries(machineList.map(({ id, word }) => [id, word])),
+    }),
+    [machineList, here],
+  )
+  const accounts = useAccounts(backend.telemetry, seats, now, order, machineWords)
   const nextReset = nextAccountReset(accounts)
   useEffect(() => {
     if (nextReset === undefined) return undefined
