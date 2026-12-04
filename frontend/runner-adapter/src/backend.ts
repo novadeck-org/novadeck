@@ -70,6 +70,7 @@ import { createRunnerFiles } from "./files"
 import { createRunnerHistory } from "./history"
 import { createRunnerMachineLinks } from "./machine-links"
 import { runnerPreferences } from "./person"
+import { recordOf } from "./runners/projection"
 import { listProject } from "./sessions/listing"
 import { followProjects, type ProjectArrangement } from "./sessions/projects-feed"
 import { createSessionSaves } from "./sessions/saves"
@@ -262,6 +263,18 @@ export type RunnerBackendOptions = {
   readonly inboxHistory?: readonly string[]
   // The page's theme, which its terminals draw in; tests pass `noTheme`.
   readonly theme: ThemeSource
+  // Whether this backend writes a project's record: creates the project and its sessions,
+  // renames them, keeps their order, saves their layouts and removes them, and lays in what
+  // other clients did to them (session/shared, session/arrived, session/gone, sessions/arranged,
+  // project/renamed, project/gone, project/sync). One that doesn't, a host of a project another
+  // runner keeps, does its terminals alone. Every project, where absent, as with one runner
+  // (architecture/multi-runner-frontend.md, "The projected workspace").
+  readonly records?: (projectId: string) => boolean
+  // Whether this backend joins a page that already rendered, as a runner reached after the first
+  // render: its projects aren't in the page's seed, so as it starts it lays them in itself
+  // (project/sync), and its terminals in a project the page already has (terminal/add). False
+  // where absent: its listing is the seed.
+  readonly late?: boolean
 }
 
 type TerminalSize = { readonly cols: number; readonly rows: number }
@@ -521,8 +534,21 @@ export const runnerBackend = (
   let round = 0
   let latest: Workspace | undefined
 
+  const records = options.records ?? (() => true)
+  // The workspace with only the projects whose record this backend writes, whose layouts it saves.
+  const recorded = (workspace: Workspace): Workspace =>
+    options.records && workspace.projects.some(({ id }) => !records(id))
+      ? { ...workspace, projects: workspace.projects.filter(({ id }) => records(id)) }
+      : workspace
+  // What other clients did to a project's record is laid in only by the backend that writes it.
   const dispatch = (actions: readonly BackendAction[]): void => {
-    if (actions.length) sink?.dispatch(actions)
+    const kept = options.records
+      ? actions.filter((action) => {
+          const projectId = recordOf(action)
+          return projectId === undefined || records(projectId)
+        })
+      : actions
+    if (kept.length) sink?.dispatch(kept)
   }
   // Keeps what the terminal's agent says of its tokens and quotas, or, with none, forgets
   // it. A report of the same usage changes nothing, so a status line's tick that moves
@@ -799,7 +825,10 @@ export const runnerBackend = (
   }
   // Whether the project, and the session, exist on the runner, creating them there unless
   // they do or an attempt is under way.
+  // A project another runner keeps the record of is there already as far as this one goes: its
+  // host makes nothing of it.
   const projectReady = (project: WorkspaceProject): Promise<boolean> =>
+    (records(project.id) ? undefined : created) ??
     projects.get(project.id) ??
     attempt(
       projects,
@@ -812,6 +841,7 @@ export const runnerBackend = (
       ),
     )
   const sessionReady = (project: WorkspaceProject, session: WorkspaceSession): Promise<boolean> =>
+    (records(project.id) ? undefined : created) ??
     sessions.get(session.id) ??
     attempt(
       sessions,
@@ -1812,7 +1842,8 @@ export const runnerBackend = (
   // join it, as those of a session this window knew do.
   const arrive = (session: RunnerSession): boolean => {
     const project = latest?.projects.find(({ id }) => id === session.projectId)
-    if (!project || removedSessions.has(session.id)) return false
+    // A session in a project another runner keeps the record of is that runner's to lay in.
+    if (!project || !records(project.id) || removedSessions.has(session.id)) return false
     if (project.history.some(({ id }) => id === session.id)) return false
     asked.add(session.id)
     sessions.set(session.id, created)
@@ -1850,7 +1881,8 @@ export const runnerBackend = (
   const saves = createSessionSaves({
     save: sharing.save,
     ready: sessionById,
-    latest: () => latest,
+    // A host saves no layout of a project another runner keeps the record of.
+    latest: () => latest && recorded(latest),
     track,
     halted: () => halted,
     delay: saveDelay,
@@ -1869,6 +1901,8 @@ export const runnerBackend = (
     const initial = !initialized
     initialized = true
     latest = workspace
+    // A late backend started before the page's first commit joins once it knows the page.
+    if (!joined) queueMicrotask(join)
     reading = actions.some((action) => action.type === "project/sync")
     for (const project of workspace.projects) {
       if (!asked.has(project.id)) void projectReady(project)
@@ -1903,18 +1937,26 @@ export const runnerBackend = (
     }
     registry.reconcile(workspace, actions)
     reading = false
-    for (const projectId of removed) void removeOnRunner(projectId)
-    for (const sessionId of deleted) void removeSessionOnRunner(sessionId)
+    // Only the backend that writes a project's record removes, renames or arranges it there.
+    for (const projectId of removed) if (records(projectId)) void removeOnRunner(projectId)
+    for (const action of actions)
+      if (
+        action.type === "session/remove" &&
+        deleted.includes(action.workspaceSessionId) &&
+        records(action.projectId)
+      )
+        void removeSessionOnRunner(action.workspaceSessionId)
     // The person's renames and arrangements of sessions, as the workspace has them now.
     for (const action of actions) {
       if (action.type !== "session/rename" && action.type !== "session/move") continue
+      if (!records(action.projectId)) continue
       const project = workspace.projects.find((each) => each.id === action.projectId)
       const session = project?.history.find((each) => each.id === action.workspaceSessionId)
       if (!project || !session) continue
       if (action.type === "session/rename") void track(renameSessionOnRunner(project, session))
       else void track(arrangeOnRunner(project))
     }
-    saves.note(workspace)
+    saves.note(recorded(workspace))
     sharing.seen(
       initial,
       actions.flatMap((action) => (action.type === "project/sync" ? [action.project.id] : [])),
@@ -1941,8 +1983,9 @@ export const runnerBackend = (
     await settleSaves()
     const project = (await runner.projects.list()).find((each) => each.id === projectId)
     if (!project || halted) return undefined
-    const entry = await listProject(runner, project, newId, now)
-    if (!entry || halted) return undefined
+    const entry = await listProject(runner, project, newId, now, records(project.id))
+    // A host with no session of the project here has nothing of it to lay in.
+    if (!entry?.sessions.length || halted) return undefined
     const one: RunnerListing = [entry]
     const terminals = entry.sessions.flatMap((each) => each.terminals)
     for (const { id } of terminals) lostAtStart.delete(id)
@@ -2045,9 +2088,39 @@ export const runnerBackend = (
     },
   }
 
+  // What a backend that joins a rendered page lays in of its listing as it first starts: a
+  // project the page lacks whole, a session it lacks in a project it has, and its terminals in
+  // a session it has, as terminals the runner holds (`adopt`), never made again. Once only, and
+  // only once the page's workspace is known (the first commit): what the runner says after
+  // comes as it does for any backend. The page is the part of it the composite hands this
+  // backend, so a project another runner owns is the composite's to keep or drop.
+  let joined = !options.late
+  const join = (): void => {
+    if (joined || !latest || !sink) return
+    joined = true
+    const held = latest.projects
+    const synced: BackendAction[] = []
+    for (const listed of seed.projects) {
+      const project = projectFromSeed(listed, seedDefaults())
+      const there = held.find(({ id }) => id === listed.id)
+      if (!there) synced.push({ type: "project/sync", project })
+      else
+        for (const session of project.history)
+          if (!there.history.some(({ id }) => id === session.id))
+            synced.push({ type: "session/arrived", projectId: project.id, session })
+    }
+    const shown = new Set(
+      held.flatMap((project) =>
+        project.history.flatMap(({ state }) => state.roster.terminals.map(({ id }) => id)),
+      ),
+    )
+    for (const summary of runnerSummaries.values()) if (!shown.has(summary.id)) adopt(summary)
+    dispatch(synced)
+  }
   const start: NonNullable<Backend["start"]> = (next) => {
     sink = next
     halted = false
+    join()
     let live = true
     // Terminals the runner reported since its last `synced`, which lists them all.
     const reported = new Set<string>()
