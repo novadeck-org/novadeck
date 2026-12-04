@@ -670,7 +670,9 @@ export class Prompts {
       throw taken(this.notShown())
     }
     if (left) this.host.note?.(terminalId, "sent-along")
-    const echoing = !shell && profile.echoed !== undefined
+    // A shell command is waited on only where it starts the session: opencode moves to the
+    // session's screen after one too, which shows it as `$ <command>`.
+    const echoing = profile.echoed !== undefined && (!shell || starts)
     const enteredAt = Date.now()
     const echoed =
       echoing &&
@@ -684,9 +686,9 @@ export class Prompts {
     // A session's first prompt whose echo is overdue is waited on past its bind, within the
     // same time as before (`echoMs` and `bindMs` from its Enter): opencode binds as it sends
     // one, then moves from its home screen to the session's, the only one it echoes on, and
-    // keys typed before the move are merged into the first prompt, sent ahead of it or lost
-    // (probes/first-prompt-move.e2e.ts, 1.19.6). A loaded Windows runner took 3.2 s from the
-    // Enter to the bind, past `echoMs`.
+    // keys typed before the move were merged into the first prompt, sent ahead of it, left in
+    // the box or lost, and those typed once it echoed were taken (probes/first-prompt-move.e2e.ts,
+    // 1.19.6). A loaded Windows runner took 3.2 s from the Enter to the bind, past `echoMs`.
     if (starts && echoing && !echoed)
       await this.echoShown(
         terminalId,
