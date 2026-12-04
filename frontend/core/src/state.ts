@@ -414,7 +414,18 @@ const updateLayout = (
 }
 
 // The workspace with `away` as its projects on machines that can't be reached; none drops the field.
+// The same workspace where that changes nothing, so a machine's state told again commits nothing.
 const withAway = (workspace: Workspace, away: readonly AwayProject[]): Workspace => {
+  const was = workspace.away ?? []
+  const same =
+    was.length === away.length &&
+    was.every(
+      (each, index) =>
+        each.id === away[index]!.id &&
+        each.name === away[index]!.name &&
+        each.machine === away[index]!.machine,
+    )
+  if (same) return workspace
   if (away.length) return { ...workspace, away }
   const { away: _gone, ...rest } = workspace
   return rest

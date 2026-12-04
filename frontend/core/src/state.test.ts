@@ -1246,6 +1246,19 @@ describe("projects on a machine that can't be reached", () => {
     ])
   })
 
+  it("changes nothing where they are as listed already, or there are none to take away", () => {
+    const before = workspaceFixture()
+    expect(apply(before, { type: "machine/away", machine: vps, projects: [] })).toBe(before)
+    const listed = apply(before, {
+      type: "machine/away",
+      machine: vps,
+      projects: [{ id: "api", name: "api" }],
+    })
+    expect(
+      apply(listed, { type: "machine/away", machine: vps, projects: [{ id: "api", name: "api" }] }),
+    ).toBe(listed)
+  })
+
   it("takes them away with an empty list, as once the machine connects", () => {
     const after = apply(
       workspaceFixture(),
