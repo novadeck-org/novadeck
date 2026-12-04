@@ -486,6 +486,11 @@ export const setFeatureFlag = (ui: UiStore, flag: FeatureFlag, on: boolean): voi
   ui.update((state) => withFeatureFlag(state, flag, on))
 }
 
+// Whether the person sees machines: Experimental and its Machines switch on. Off, the app shows
+// one machine's worth, as with one runner, whatever the backend lists.
+export const machinesShownIn = (state: UiState): boolean =>
+  state.flags.IS_EXPERIMENTAL && state.preferences.machines === true
+
 // The state with one feature flag set. IS_EXPERIMENTAL seen on reveals Preferences' Experimental
 // switch for the rest of this run, however it goes off later: this window's switch, another
 // window's, or a channel read at a launch.

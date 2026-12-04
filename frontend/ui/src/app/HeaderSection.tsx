@@ -14,6 +14,7 @@ import { useUiState, useWorkspaceServices, useWorkspaceState } from "./controlle
 import { useStoreSelector } from "./controller/useStoreSelector"
 import { routeUrl } from "./routing"
 import { currentState, shallowEqual } from "./selectors"
+import { useAwayProjects } from "./useMachines"
 import { useMoveOn } from "./useTerminalMarks"
 
 // The earlier of two times, either of which may be none.
@@ -104,6 +105,7 @@ export const HeaderSection = memo((): React.JSX.Element => {
   // The switcher's dot leaves out the pins the bar shows.
   const [shownPins, setShownPins] = useState<readonly string[]>(noIds)
   const project = projects.find((item) => item.id === activeProjectId)!
+  const away = useAwayProjects()
   const select = (id: string): void => {
     const next = projects.find((item) => item.id === id)
     if (next) switchProject(next)
@@ -116,6 +118,7 @@ export const HeaderSection = memo((): React.JSX.Element => {
         view={view}
         enabledViews={enabledViews}
         projects={projects}
+        away={away}
         project={project}
         statuses={statuses}
         asks={asks}

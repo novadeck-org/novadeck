@@ -29,7 +29,9 @@
         "backend/runner/src/link-command.ts",
         "frontend/core/src/machine-links.ts",
         "frontend/runner-adapter/src/machine-links.ts",
-        "frontend/ui/src/preferences/MachinesPage.tsx"
+        "frontend/ui/src/preferences/MachinesPage.tsx",
+        "frontend/core/src/machines.ts",
+        "frontend/ui/src/app/useMachines.ts"
       ]
     }
   }

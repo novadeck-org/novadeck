@@ -1,5 +1,11 @@
 import type { WorkspaceAction } from "@novadeck/core/state"
-import { createDemoMachineLinks, createDemoMachines } from "@novadeck/demo/machines"
+import {
+  createDemoMachineLinks,
+  createDemoMachines,
+  demoGpuBox,
+  demoLaptop,
+  demoVpsMachine,
+} from "@novadeck/demo/machines"
 
 import { machinesGroups } from "./machines"
 import { describe, expect, it } from "./test"
@@ -28,29 +34,66 @@ describe("the debug panel's Machines group", () => {
     expect(machinesGroups({})).toEqual([])
   })
 
-  it("lists other machines, one that can't be reached, and none again", () => {
+  it("lists this machine and others, one that can't be reached, and none again", () => {
     const { machines, run } = setup()
+    expect(machines.here).toBe(demoLaptop.id)
     expect(machines.list.getSnapshot()).toEqual([])
     void run("Two other machines")
-    expect(machines.list.getSnapshot().map((machine) => machine.name)).toEqual(["vps", "gpu-box"])
+    expect(machines.list.getSnapshot().map((machine) => machine.word)).toEqual([
+      "laptop",
+      "vps",
+      "gpu-box",
+    ])
     void run("gpu-box can't be reached")
-    expect(machines.list.getSnapshot()).toContainEqual({ name: "gpu-box", reachable: false })
+    expect(machines.list.getSnapshot()).toContainEqual({ ...demoGpuBox, state: "unreachable" })
+    void run("vps needs an update")
+    expect(machines.list.getSnapshot()).toContainEqual({
+      ...demoVpsMachine,
+      state: "incompatible",
+      update: "there",
+    })
     void run("No other machines")
     expect(machines.list.getSnapshot()).toEqual([])
   })
 
-  it("moves the selected terminal to a machine, listing it where it isn't", () => {
+  it("moves the selected terminal to a machine by its id, listing it where it isn't", () => {
     const { machines, run, dispatched } = setup()
     void run("Selected runs on gpu-box")
-    expect(machines.list.getSnapshot()).toEqual([{ name: "gpu-box", reachable: true }])
+    expect(machines.list.getSnapshot()).toEqual([demoLaptop, demoGpuBox])
     expect(dispatched).toEqual([
       {
         type: "terminal/update",
         target: { projectId: "p", workspaceSessionId: "s" },
         terminalId: "01",
-        machine: "gpu-box",
+        machine: demoGpuBox.id,
       },
     ])
+  })
+
+  it("lists vps's kept projects while it can't be reached, and takes them away once it's back", () => {
+    const { machines, run, dispatched } = setup()
+    void run("vps away, with its projects")
+    expect(machines.list.getSnapshot()).toEqual([
+      demoLaptop,
+      { ...demoVpsMachine, state: "unreachable" },
+    ])
+    expect(dispatched).toEqual([
+      {
+        type: "machine/away",
+        machine: demoVpsMachine.id,
+        projects: [
+          { id: "demo-away-api", name: "api" },
+          { id: "demo-away-web", name: "web" },
+        ],
+      },
+    ])
+    void run("vps back")
+    expect(machines.list.getSnapshot()).toEqual([demoLaptop, demoVpsMachine])
+    expect(dispatched.at(-1)).toEqual({
+      type: "machine/away",
+      machine: demoVpsMachine.id,
+      projects: [],
+    })
   })
 
   it("links vps, has it out of reach with messages waiting, and unlinks it", () => {

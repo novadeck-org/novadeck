@@ -9,6 +9,9 @@
    (`.workspace-switcher-pinned`) follows their names; rows drag into any order, which
    pins or unpins across the rule. Under a rule, `.workspace-switcher-new` opens a folder: a
    `.button.quiet`.
+   Under the projects, `.workspace-switcher-away` lists the projects of machines that can't be
+   reached (Experimental), each a `.workspace-switcher-away-project` greyed and never chosen,
+   with where it is ("on vps · can't be reached") as its detail.
 
    Each row marks what its project's terminals show, the most pressing of them, with
    `.project-status-mark`, whose glyphs and tones are project-status.css's, and the
@@ -23,7 +26,10 @@
    "done" | "unheard", which the status mark inside reads; on the trigger, only the ones
    that ask for the person ("ask", "unblock", "failed", "done"), for its dot.
 
+   Hooks: on an away row, data-away-project with its project's id, and aria-disabled="true".
+
    Tokens, each optional (its fallback in brackets):
+   --workspace-switcher-away-opacity (0.55): an away row.
    --workspace-switcher-icon-fg (muted): the trigger's folder and chevron.
    --workspace-switcher-pin-fg (muted): the mark by a pinned project's name.
    --workspace-switcher-drag-shadow (shadow-control): the row being dragged.
@@ -111,4 +117,11 @@
   .workspace-switcher-trigger:hover > .workspace-switcher-dot {
     --_dot-ground: var(--button-ghost-hover-bg, var(--color-soft));
   }
+}
+
+/* A project on a machine that can't be reached: listed, greyed, never chosen or tinted. */
+.workspace-switcher-away-project {
+  opacity: var(--workspace-switcher-away-opacity, 0.55);
+  cursor: default;
+  pointer-events: none;
 }

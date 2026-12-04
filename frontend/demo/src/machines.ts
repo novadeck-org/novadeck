@@ -2,15 +2,37 @@ import type { MachineLink, MachineLinks } from "@novadeck/core/machine-links"
 import type { Machine, Machines } from "@novadeck/core/machines"
 import { createStore } from "@novadeck/core/store"
 
-// The demo's other machines (machines.ts in core): none, as on every runner yet, until the debug
-// panel's Machines group lists some. This computer goes by "laptop".
+// The demo's machines (machines.ts in core), by their runners' ids: none, as on every runner yet,
+// until the debug panel's Machines group lists some. This computer is "laptop"; vps is the
+// runner Preferences > Machines links, by the same id.
 export type DemoMachines = Machines & {
   readonly set: (list: readonly Machine[]) => void
 }
 
+export const demoLaptop: Machine = {
+  id: "0b9d6c43-6d2e-4b8a-9f51-3c2a7e1d5f60",
+  word: "laptop",
+  name: "laptop",
+  state: "connected",
+}
+
+export const demoVpsMachine: Machine = {
+  id: "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a",
+  word: "vps",
+  name: "vps",
+  state: "connected",
+}
+
+export const demoGpuBox: Machine = {
+  id: "a4e2b7c9-1d3f-4e6a-8b5c-7d9e0f1a2b3c",
+  word: "gpu-box",
+  name: "gpu-box",
+  state: "connected",
+}
+
 export const createDemoMachines = (): DemoMachines => {
   const list = createStore<readonly Machine[]>([])
-  return { here: "laptop", list, set: (next) => list.update(() => next) }
+  return { here: demoLaptop.id, list, set: (next) => list.update(() => next) }
 }
 
 export const isDemoMachines = (machines: Machines | undefined): machines is DemoMachines =>
@@ -24,7 +46,7 @@ export type DemoMachineLinks = MachineLinks & {
 }
 
 export const demoVps: MachineLink = {
-  id: "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a",
+  id: demoVpsMachine.id,
   name: "vps",
   word: "vps",
   url: "wss://vps.example/api/link",

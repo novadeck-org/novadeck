@@ -11,7 +11,7 @@ import { Link } from "react-router"
 import { shortcutBindings } from "../interaction/shortcuts"
 import type { ProjectArrangement } from "../projects/project-arrangement"
 import type { ProjectStatus } from "../projects/project-status"
-import { WorkspaceSwitcher } from "../projects/WorkspaceSwitcher"
+import { WorkspaceSwitcher, type AwayRow } from "../projects/WorkspaceSwitcher"
 
 // The side of the header the window's own controls sit at, where the desktop app puts them there
 // (the root's `data-window-controls`, set by its entry before the first paint).
@@ -43,6 +43,7 @@ export const WorkspaceHeader = ({
   view,
   enabledViews,
   projects,
+  away,
   project,
   statuses,
   asks,
@@ -64,6 +65,8 @@ export const WorkspaceHeader = ({
   view: ViewMode
   enabledViews: ViewMode[]
   projects: Project[]
+  // Projects on machines that can't be reached, listed greyed under the others.
+  away?: readonly AwayRow[] | undefined
   project: Project
   // What each project's terminals show, by its id, where they show anything, and what they
   // ask of the person, where they ask anything, for the switcher's dot.
@@ -129,6 +132,7 @@ export const WorkspaceHeader = ({
         )}
         <WorkspaceSwitcher
           projects={projects}
+          away={away}
           current={project}
           statuses={statuses}
           asks={asks}
