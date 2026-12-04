@@ -14,6 +14,11 @@ import {
 } from "./fakes.test-support.js"
 import { copyNoticeMs, pasteNoticeMs } from "./screens.js"
 
+// Waits for what a screen does after it has parsed its first output. A loaded runner takes
+// over a second to parse the first output of a file's first screen, so the default second
+// of `vi.waitFor` is not enough.
+const eventually = <T>(check: () => T): Promise<T> => vi.waitFor(check, { timeout: 10_000 })
+
 // jsdom has no layout observers, media queries or canvas; xterm falls back without them.
 vi.hoisted(() => {
   HTMLCanvasElement.prototype.getContext = () => null
@@ -127,7 +132,7 @@ describe("pasting into a terminal's screen", () => {
       const screens = screensOf(optionsOf({ attach: async () => attached }))
       const { element } = shown(screens, "01")
       const xterm = opened[0]!
-      await vi.waitFor(() =>
+      await eventually(() =>
         expect(xterm.buffer.active.getLine(0)?.translateToString()).toContain("echo hi"),
       )
       xterm.select(2, 0, 4)
@@ -225,13 +230,13 @@ describe("copying from a terminal's screen", () => {
 
   it("puts a program's OSC 52 write on the clipboard while the person is in it", async () => {
     const { writeText, hold } = await copyFrom(true)
-    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith("from the program ✓"))
-    await vi.waitFor(() => expect(hold.state.getSnapshot().notice).toBe("Copied"))
+    await eventually(() => expect(writeText).toHaveBeenCalledWith("from the program ✓"))
+    await eventually(() => expect(hold.state.getSnapshot().notice).toBe("Copied"))
   })
 
   it("lets the notice of a copy go after a moment", async () => {
     const { hold } = await copyFrom(true)
-    await vi.waitFor(() => expect(hold.state.getSnapshot().notice).toBe("Copied"))
+    await eventually(() => expect(hold.state.getSnapshot().notice).toBe("Copied"))
     await vi.waitFor(() => expect(hold.state.getSnapshot().notice).toBeNull(), {
       timeout: copyNoticeMs + 1_000,
     })
@@ -255,7 +260,7 @@ describe("copying from a terminal's screen", () => {
     )
     const { hold, element } = shown(screens, "a")
     const xterm = opened[0]!
-    await vi.waitFor(() =>
+    await eventually(() =>
       expect(xterm.buffer.active.getLine(0)?.translateToString(true)).toBe("hello world"),
     )
     xterm.select(0, 0, 5)
@@ -267,8 +272,8 @@ describe("copying from a terminal's screen", () => {
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "c", code: "KeyC", ctrlKey: true, bubbles: true }),
     )
-    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith("hello"))
-    await vi.waitFor(() => expect(hold.state.getSnapshot().notice).toBe("Copied"))
+    await eventually(() => expect(writeText).toHaveBeenCalledWith("hello"))
+    await eventually(() => expect(hold.state.getSnapshot().notice).toBe("Copied"))
   })
 
   it("says the browser's own copy of the selection reached it, as macOS's ⌘C makes", async () => {
@@ -300,7 +305,7 @@ describe("copying from a terminal's screen", () => {
     await vi.waitFor(() => expect(hold.state.getSnapshot().notice).toBe("image/png: refused"))
     expect(hold.focus()).toBe(true)
     stream.push(output(`\x1b]52;c;${base64("later")}\x07`, 2))
-    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith("later"))
+    await eventually(() => expect(writeText).toHaveBeenCalledWith("later"))
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(hold.state.getSnapshot().notice).toBe("image/png: refused")
   })

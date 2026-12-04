@@ -92,8 +92,8 @@
       "jobs": ["^Test \\((Linux|macOS|Windows)(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/companions/companions.spec.tsx > The pane in Canvas > goes on Enter in the terminal, which the key does not reach",
       "signature": "TimeoutError: locator\\.click: Timeout \\d+ms exceeded[\\s\\S]*Plan: A home for Studio",
-      "status": "known",
-      "cause": "Unknown, not reproduced. For 29 s the click on Build Studio's plan icon was taken by the sidebar's Terminals list, so the camera had left that window's taskbar behind the sidebar; the file's test before it clicks the same icon and passed, and the retry passed at once. Locally the icon sits 85 px right of the list (x 357 against 272), the document never scrolls sideways, and the file passed 5 of 5 whole runs and the test 8 of 8 repeats at 6x CPU throttling, in behaviour-mac.",
+      "status": "fixed",
+      "cause": "The Canvas framed its camera in React Flow's onInit (frontend/ui's useCanvasNavigation) from its container's size, and it mounts inside the sidebar's Allotment panes, which size themselves from a ResizeObserver a beat after mount. Where onInit came first the Canvas was 0 wide, so the fit zoomed to its minimum and centred the windows on the Canvas's left edge: the leftmost window, Build Studio, sat under the sidebar's tab list, which took the click on its taskbar icon, and nothing framed again. CPU load alone never reproduced it (CPU throttling doesn't delay the panes' layout); holding Allotment's ResizeObserver callbacks 100 ms to 1 s did, every time (the icon at x 133, under the sidebar's 272, against 358). The Canvas now frames once it has a size, waiting for its first non-zero one where it opens with none. A new canvas spec delays the panes' layout by 300 ms: it failed 2 of 2 before and passed 2 of 2 after. Same cause as ui-companions-canvas-window-under-sidebar.",
       "seen": [
         "perf/xterm-a11y-rows run 44530517635 attempt 1 job 135590523426 (macOS, 3/3), after #1057"
       ]
@@ -1110,12 +1110,16 @@
     },
     {
       "id": "ui-companions-canvas-window-under-sidebar",
-      "jobs": ["^Test \\(macOS(?:, [1-3][/-]3)?\\)$"],
-      "test": "src/companions/companions.spec.tsx > The pane in Canvas > opens inside its terminal's window and covers the terminal, as in a narrow Grid window",
-      "signature": "TimeoutError: locator\\.click: Timeout \\d+ms exceeded",
-      "status": "known",
-      "cause": "Unknown, not reproduced in 15 runs: for 29 s the Build Studio taskbar icon stayed under the sidebar's tab list, so the Canvas window sat behind the sidebar after layout settled, as in ui-companions-canvas-taskbar-click.",
-      "seen": ["main's nightly run 45732931191 (macOS 3/3), retried and passed"]
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/companions/companions.spec.tsx > The pane in Canvas > ",
+      "signature": "TimeoutError: locator\\.click: Timeout \\d+ms exceeded[\\s\\S]*Plan: A home for Studio",
+      "status": "fixed",
+      "cause": "The Canvas framed its camera in React Flow's onInit (frontend/ui's useCanvasNavigation) from its container's size, and it mounts inside the sidebar's Allotment panes, which size themselves from a ResizeObserver a beat after mount. Where onInit came first the Canvas was 0 wide, so the fit zoomed to its minimum and centred the windows on the Canvas's left edge: the leftmost window, Build Studio, sat under the sidebar's tab list, which took the click on its taskbar icon, and nothing framed again. CPU load alone never reproduced it (CPU throttling doesn't delay the panes' layout); holding Allotment's ResizeObserver callbacks 100 ms to 1 s did, every time (the icon at x 133, under the sidebar's 272, against 358). The Canvas now frames once it has a size, waiting for its first non-zero one where it opens with none. A new canvas spec delays the panes' layout by 300 ms: it failed 2 of 2 before and passed 2 of 2 after. Seen on macOS and Windows, on several of the group's cases, all clicking Build Studio's plan icon; ui-companions-canvas-taskbar-click is the same cause.",
+      "seen": [
+        "main's nightly run 45732931191 (macOS 3/3), retried and passed",
+        "fix/spec-flakes-1130 run 46512418012 (macOS 3/3), \"opens inside its terminal's window and covers the terminal\", passed on retry",
+        "main's Nightly Quality run 46633151428 (Windows 2/3), \"with its window selected > keeps the wheel over the pane, and lets Ctrl+wheel zoom the canvas\", passed on retry"
+      ]
     },
     {
       "id": "e2e-opencode-macos-slice-mark-stuck",
@@ -1204,6 +1208,42 @@
       "seen": [
         "#1423 run 46832719664 job 143293720146 (Linux, 2/3), on a37f50781, not retried (the ui package's unit tests aren't)"
       ]
+    },
+    {
+      "id": "viewers-tree-rows-wall-clock",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/tree/model.test.ts > rowsOf > stays quick on a few thousand nodes",
+      "signature": "expected \\d+(?:\\.\\d+)? to be less than 200",
+      "status": "fixed",
+      "cause": "The case timed rowsOf over 15,000 rows against a fixed 200 ms, so a slow, shared macOS runner failed it (275 ms once) with nothing wrong in the code; pinned to one core with 25 CPU spinners it took 360 to 480 ms, failing 3 of 3. It is now \"does work in step with the nodes, not more\": it counts reads of the data (through Proxies) and of what's open at 500 and 4000 items and asserts they grow by under 10x (linear is about 8x, quadratic about 64x), so a slower machine can't fail it while a quadratic walk still does (an indexOf per child made it fail at 62.6x). 4 of 4 passed under the same load.",
+      "seen": ["main's Nightly Quality run 46903424426 (macOS 1/3), passed on retry"]
+    },
+    {
+      "id": "viewers-model-reopen-load-timeout",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/model.test.ts > the 3D model viewer > opens where an earlier viewer of it was, and keeps it as the model is written again",
+      "signature": "expected undefined to be defined|Matcher did not succeed in time|Test timed out in \\d+ms",
+      "status": "fixed",
+      "cause": "Each model viewer has a view only once its frame has loaded the bundle, three.js with it, and posted its place; this case mounts two viewers and polled for each with the default 5 s. viewers-model-first-load-timeout gave only the file's first case more room, so on a slow macOS runner this case's first load ran past 5 s too and the poll ended on an undefined view. Both of its loads now poll for 12 s (one shared allowance with the first case) and the case has 40 s. Pinned to one core with 25 CPU spinners it failed 2 of 2 with that error before and passed 2 of 2 after; the viewer's save and restore of its place has no race.",
+      "seen": ["main's Nightly Quality run 46633151428 (macOS 1/3), passed on retry"]
+    },
+    {
+      "id": "terminal-osc52-copy-first-parse-slow",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/view/screen-paste.test.ts > copying from a terminal's screen > puts a program's OSC 52 write on the clipboard while the person is in it",
+      "signature": "expected \"vi\\.fn\\(\\)\" to be called with arguments: \\[ 'from the program ✓' \\]",
+      "status": "fixed",
+      "cause": "The program's OSC 52 write reached the clipboard, but late: on a loaded runner a file's first screen parses its first output more than a second after it's pushed (under one core and 3 CPU spinners the handler fired at 1.1 to 1.2 s, with the person's focus in the screen), and the test's vi.waitFor gave up at its default 1 s. It failed 4 of 7 runs under that load with this error. The file's waits on a screen's parsed output now have 10 s (`eventually`); 6 of 6 whole-file runs passed under the same load. The product copies correctly.",
+      "seen": ["main's Nightly Quality run 46633151428 (Windows 1/3), passed on retry"]
+    },
+    {
+      "id": "tui-input-interrupt-person-typed-early",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/interrupts.test.ts > interrupts > ",
+      "signature": "expected \\{ returned: 'mine' \\} to deeply equal \\{ returned: undefined \\}|expected \\{ returned: .+ \\} to deeply equal \\{ returned: 'mine\\\\nQueued beta' \\}",
+      "status": "fixed",
+      "cause": "The test typed the person's text at a wall-clock 300 ms after the Escape, taking for granted that the interrupt's settled() had seen the box calm by then (about 150 ms). When a loaded runner stalled the event loop, the text landed while settled() was still looking, so it took the box as not emptied, skipped the wait for a queued turn and handed the text back ({ returned: 'mine' }) instead of leaving it. #1407 changed only opencode's shell-leave pause and didn't touch this. A 400 ms busy-wait injected at 5 ms failed it 3 of 3 with this error. The person now types as the wait for the queued turn begins (the first look at whether a turn works after the Escape), and the sibling case \"returns the person's text with the queued one…\", which typed at 350 ms, the same way; with the stall injected it passed 3 of 3. Nothing is lost in the product: text typed within the settle is handed back, by design.",
+      "seen": ["fix/spec-flakes-1130 run 46512418012 (Windows 1/3), passed on retry"]
     }
   ]
 }
