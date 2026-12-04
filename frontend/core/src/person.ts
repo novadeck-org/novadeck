@@ -17,6 +17,23 @@ export type PersonItem = {
 }
 
 const items = new Map<string, PersonItem>()
+
+// Settings whose copies on several runners merge rather than the newest winning (as what was
+// read on any device counts as read), by key: each takes two copies' text and gives the one
+// that holds what both do. Registered where the setting is defined, as its module loads.
+const merges = new Map<string, (mine: string, theirs: string) => string>()
+
+/** Says that copies of the setting `key` merge by `merge`, rather than the newest winning. */
+export const mergePersonBy = (
+  key: string,
+  merge: (mine: string, theirs: string) => string,
+): void => {
+  merges.set(key, merge)
+}
+
+/** How copies of the setting `key` merge, where they do. */
+export const personMerge = (key: string): ((mine: string, theirs: string) => string) | undefined =>
+  merges.get(key)
 const listeners = new Set<(key: string) => void>()
 
 // The far side, while connected: what it holds, as this device last knew it, and where

@@ -388,6 +388,8 @@ export const scriptedRunner = ({
       close: note("close", async () => {}),
       rename: note("rename", async () => {}),
       seen: note("seen", async () => {}),
+      // Which project the page shows, which the runner hands its agents' requests by.
+      showing: note("showing", async () => {}),
       move: note("move", move),
       restart: note("restart", restart),
       attach: () => new Promise(() => {}),
