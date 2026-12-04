@@ -53,11 +53,17 @@ const served = async (
       ...(invites && { publicUrl: `http://127.0.0.1:${port}` }),
     },
   })
-  // Connected to this runner too, as the fixture connects its own deck: a harness whose shim
-  // names the connecting runner's own file (opencode's, pi's) starts with this one's.
-  if (!setup.own) await deck.connect(setup.agent)
-  const client = await connectRunner(websocket(`ws://127.0.0.1:${port}/api/rpc`, { token }))
-  return { deck, client }
+  try {
+    // Connected to this runner too, as the fixture connects its own deck: a harness whose shim
+    // names the connecting runner's own file (opencode's, pi's) starts with this one's.
+    if (!setup.own) await deck.connect(setup.agent)
+    const client = await connectRunner(websocket(`ws://127.0.0.1:${port}/api/rpc`, { token }))
+    return { deck, client }
+  } catch (error) {
+    // Not handed back, so closed here: the next harness's test would find it still running.
+    await deck.close()
+    throw error
+  }
 }
 
 const machines = async (client: Runner) =>
@@ -140,33 +146,45 @@ for (const setup of setups) {
           after: calls,
         })
         expect(deliveries(replied)).toEqual([{ from: "moth@api", text: "Port 8080." }])
-        // Each runner shows the other's message delivered, on the machine it came from.
-        await poll(() => {
-          const [thread] = asking.messages().threads
-          const message = thread?.messages.find(({ text }) => text.startsWith("Which port"))
-          return message?.state === "delivered" ? thread : undefined
-        }, "the laptop to follow its message to delivered on the vps")
-        const [thread] = asking.messages().threads
-        expect(thread?.shared).toMatch(/^[a-z0-9]{24}$/)
-        expect(thread?.messages.map(({ from, to, state }) => [from, to, state])).toEqual([
-          [
-            expect.objectContaining({ handle: "moth" }),
-            expect.objectContaining({ handle: "moth", project: "api", runner: expect.anything() }),
-            "delivered",
-          ],
-          [
-            expect.objectContaining({ handle: "moth", project: "api", runner: expect.anything() }),
-            expect.objectContaining({ handle: "moth" }),
-            "delivered",
-          ],
+        // Each runner shows the thread under one shared id, both messages delivered, the other
+        // runner's party marked with that runner and its own party with none.
+        const settled = (deck: typeof asking) => () => {
+          const [thread] = deck.messages().threads
+          return thread?.messages.length === 2 &&
+            thread.messages.every(({ state }) => state === "delivered")
+            ? thread
+            : undefined
+        }
+        const atLaptop = await poll(settled(asking), "the laptop to see both messages delivered")
+        const atVps = await poll(settled(answering), "the vps to see both messages delivered")
+        expect(atLaptop.shared).toMatch(/^[a-z0-9]{24}$/)
+        expect(atVps.shared).toBe(atLaptop.shared)
+        const here = expect.not.objectContaining({ runner: expect.anything() })
+        const there = (runner: string, project: string) =>
+          expect.objectContaining({
+            handle: "moth",
+            project,
+            runner: expect.objectContaining({ name: runner }),
+          })
+        const parties = (thread: typeof atLaptop) =>
+          thread.messages.map(({ from, to, text }) => [text, from, to])
+        expect(parties(atLaptop)).toEqual([
+          ["Which port does the api listen on?", here, there("vps", "api")],
+          ["Port 8080.", there("vps", "api"), here],
+        ])
+        expect(parties(atVps)).toEqual([
+          ["Which port does the api listen on?", there("laptop", "web"), here],
+          ["Port 8080.", here, there("laptop", "web")],
         ])
       } finally {
-        // Closed before the fixture looks for what outlived the test.
-        for (const { deck, client } of decks.toReversed()) {
-          client.close()
-          // eslint-disable-next-line no-await-in-loop -- One runner after the other.
-          await deck.close()
-        }
+        // Closed before the fixture looks for what outlived the test, each whatever the other's
+        // close did: what one fails to end, the fixture finds and names.
+        await Promise.allSettled(
+          decks.map(async ({ deck, client }) => {
+            await client.close()
+            await deck.close()
+          }),
+        )
       }
     })
   })
