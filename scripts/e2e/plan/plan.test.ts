@@ -454,8 +454,14 @@ describe("E2E on some harnesses alone", () => {
 
   it("reads no harnesses, so all run, from an empty input or none", () => {
     expect(parseHarnesses("", ids)).toBeUndefined()
-    expect(parseHarnesses(" , ", ids)).toBeUndefined()
     expect(parseHarnesses(undefined, ids)).toBeUndefined()
+  })
+
+  // Its run's title would say `only` of a run of every harness.
+  it("refuses an input of only spaces or commas", () => {
+    expect(() => parseHarnesses(" , ", ids)).toThrow(
+      "harnesses names no harness: give some of claude, codex, opencode, agy, or none for all.",
+    )
   })
 
   it("refuses a name no pin has, saying which and what there is", () => {

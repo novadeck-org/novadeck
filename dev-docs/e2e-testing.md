@@ -81,7 +81,8 @@ dispatch, as the nights are, runs everything, unless its `harnesses` input names
 and the whole suite on macOS, with their Windows quirks and the Mixed job, whose scenarios
 run every harness together; the probes, when asked for, still run every harness's. Its run is
 titled `E2E on the pinned harnesses, only codex`, so it never counts as the pinned night
-for a promotion, nor reports as a night. An id no pin has fails the plan. A pull request
+for a promotion, nor reports as a night. An id no pin has, or an input naming none, fails
+the plan. A pull request
 runs every row when
 turbo's lists (`turbo ls --affected`, from the pull request's base to its head, and the
 runner's own `turbo ls --filter @novadeck/runner...`) or git's list of changed files can't
@@ -192,14 +193,15 @@ pinned SHA-512 before anything of it runs, and only its program is kept, as `agy
 copy of a harness installed anywhere else on the machine is never used. To move a pin,
 change it and run the suite.
 
-A pin bump's pull request runs that harness's rows on Linux and Windows, but on macOS only
-the core scenarios, as any pull request does, so before it merges dispatch the whole suite
-for that harness on its branch: `gh workflow run e2e.yml --ref <branch> -f harnesses=codex`
-(its id in `harnesses.json`). That runs its shards on all three systems, its Windows quirks
-and Mixed, in a fraction of a whole run's time, which waits hours for the three shared Macs.
-Name every harness whose pin moves (`-f harnesses=claude,agy`). A pull request that also
-changes what every harness shares (the runner's own code outside that harness's tests, the
-protocol, the terminal library) dispatches without `harnesses`, to run everything.
+A pin bump's pull request changes `harnesses.json`, in `backend/runner/`, so its own run
+runs every harness on all three systems, but on macOS only the core scenarios, as any pull
+request does. Before it merges, dispatch the whole suite for that harness on its branch:
+`gh workflow run e2e.yml --ref <branch> -f harnesses=codex` (its id in `harnesses.json`).
+That runs its shards on all three systems, its Windows quirks and Mixed, in a fraction of a
+whole run's time, which waits hours for the three shared Macs. Name every harness whose pin
+moves (`-f harnesses=claude,agy`). A pin bump that also changes code every harness runs
+(the runner's beyond that harness's own tests, the protocol, the terminal library)
+dispatches without `harnesses`, to run everything.
 
 A pin may also name the programs its harness fetches for itself at its first start online,
 which the suite, offline, installs beside it (`tools`): pi lists files for its `@` menu with

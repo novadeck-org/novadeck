@@ -41,7 +41,7 @@ on:
       # quirks and Mixed (scripts/e2e/plan, `parseHarnesses`). The probes, when asked for, still
       # run every harness's.
       harnesses:
-        description: Only these harnesses (claude, codex, agy, opencode, pi; commas between), or empty for all
+        description: Only these harnesses, by their ids in harnesses.json (codex, or claude,agy), or empty for all
         type: string
         default: ""
 

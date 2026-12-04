@@ -137,9 +137,10 @@ export const select = (facts: Facts, ids: readonly string[]): readonly string[] 
 
 /**
  * The harnesses a dispatch's `harnesses` input names, in the order of the pins: their ids
- * (`codex`), apart by commas or spaces, in any case. `undefined` when it names none, as when
- * it is empty or the event has no such input, so every harness runs. A name no pin has fails,
- * rather than run a plan nobody asked for.
+ * (`codex`), apart by commas or spaces, in any case. `undefined` when it is empty, as on an
+ * event with no such input, so every harness runs. A name no pin has fails, and so does an
+ * input of only spaces or commas, whose run's title says `only`: either would otherwise run
+ * a plan nobody asked for.
  */
 export const parseHarnesses = (
   text: string | undefined,
@@ -151,7 +152,13 @@ export const parseHarnesses = (
       .split(/[\s,]+/)
       .filter(Boolean),
   )
-  if (named.size === 0) return undefined
+  if (named.size === 0) {
+    if (text)
+      throw new Error(
+        `harnesses names no harness: give some of ${ids.join(", ")}, or none for all.`,
+      )
+    return undefined
+  }
   const unknown = [...named].filter((name) => !ids.includes(name))
   if (unknown.length > 0)
     throw new Error(

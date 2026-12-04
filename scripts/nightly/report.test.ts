@@ -135,7 +135,8 @@ describe("a nightly run's report", () => {
     expect(nameOf("E2E", "workflow_dispatch", "E2E on the latest harnesses, with probes")).toBe(
       "E2E",
     )
-    // A dispatch of some harnesses alone keeps its kind, which nightly.yml reports neither way.
+    // A dispatch of some harnesses alone keeps its kind: nightly.yml reports none by itself,
+    // as its title matches no night's, only when a person dispatches the report for its id.
     expect(
       nameOf("E2E", "workflow_dispatch", "E2E on the latest harnesses, with probes, only codex"),
     ).toBe("E2E")
