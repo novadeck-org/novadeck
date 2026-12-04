@@ -276,20 +276,26 @@ export class TerminalPeers {
     for (const handle of handles) {
       // A send's recipient, wherever it reaches: in another session, or another project.
       const found = this.options.messaging.reach(caller.summary.id, handle)
-      const holder = found.ok ? this.options.terminal(found.terminalId) : undefined
-      if (!found.ok || !holder) continue
-      const { title, handleGivenAt: givenAt = 0 } = holder.summary
+      if (!found.ok) continue
+      // On a linked runner, its roster says (`reused`); here, the terminal and History do.
+      const { remote } = found
+      const holder = remote ? undefined : this.options.terminal(found.terminalId)
+      if (!remote && !holder) continue
+      const givenAt = remote ? remote.givenAt : (holder?.summary.handleGivenAt ?? 0)
       const target = { id: found.terminalId, givenAt }
       if (!unknownTo(knew, target, (since) => this.exchanged(caller, target.id, since))) continue
       // A handle no terminal held while the session ran names only this one to it: there is
       // nothing to mistake it for, and never will be, so the session knows it from here. The
       // holder's project's History says, which is the caller's unless it named another.
-      const former = this.options.former?.(holder.summary.sessionId, found.handle, givenAt)
+      const former = remote
+        ? remote.former
+        : holder && this.options.former?.(holder.summary.sessionId, found.handle, givenAt)
       if (!former || former.closedAt <= knew.since) {
         known.push(target.id)
         continue
       }
-      const summary = holder.naming.summary
+      const title = remote ? remote.title : (holder?.summary.title ?? found.handle)
+      const summary = remote ? remote.summary : (holder?.naming.summary ?? null)
       told.push(introduction(handle, { title, summary, givenAt }, former, now))
       ids.push(target.id)
     }
@@ -361,6 +367,10 @@ export class TerminalPeers {
       const since = summary.activity?.lastTurn?.at ?? activity?.turnAt ?? summary.lastTurnAt ?? null
       const waiting = asleep ? null : waitingOf(activity, this.options.cards?.(entry.terminalId))
       const signIn = summary.startup?.screen === "sign-in"
+      // A handle another terminal held: what the reuse guard on the other runner reads.
+      const givenAt = summary.handleGivenAt ?? 0
+      const former =
+        givenAt > 0 ? this.options.former?.(summary.sessionId, entry.handle, givenAt) : undefined
       return [
         {
           ...entry,
@@ -378,6 +388,13 @@ export class TerminalPeers {
               ? { kind: "sign-in", subject: "" }
               : null,
           waitingFor: record.waitingFor ? shorten(record.waitingFor.text, 200) : null,
+          ...(former && {
+            reused: {
+              given: Math.max(0, (now - givenAt) / 1000),
+              ago: Math.max(0, (now - former.closedAt) / 1000),
+              title: shorten(former.title, 80),
+            },
+          }),
         },
       ]
     })
@@ -397,9 +414,9 @@ export class TerminalPeers {
     if (stranger) return { ok: false, reason: stranger }
     // A lookup quotes reports at length, as `team` does.
     // What it lists beyond the caller's session, as `in` or an address names, is described too.
-    const beyond = this.options.messaging
-      .beyond(call.terminalId, call.request)
-      .flatMap((id) => this.options.terminal(id) ?? [])
+    const shown = this.options.messaging.beyond(call.terminalId, call.request)
+    // A linked runner's terminals have no record here: they are shown, not described.
+    const beyond = shown.flatMap((id) => this.options.terminal(id) ?? [])
     const about = await this.whereabouts(caller.summary.sessionId, handles.length > 0, beyond)
     const answer = this.options.messaging.agents(
       call.terminalId,
@@ -411,11 +428,7 @@ export class TerminalPeers {
     // terminals.
     const place = placeOf(call.request)
     if (place === undefined && (handles.length === 0 || !answer.ok)) this.listed(caller)
-    if (beyond.length > 0 && handles.length === 0)
-      this.introductions.show(
-        caller,
-        beyond.map((terminal) => terminal.summary.id),
-      )
+    if (shown.length > 0 && handles.length === 0) this.introductions.show(caller, shown)
     if (handles.length > 0 || !answer.ok || place !== undefined) return answer
     const host = this.options.hostLoad?.(
       call.terminalId,

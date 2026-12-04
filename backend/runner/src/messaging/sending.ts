@@ -178,6 +178,17 @@ export type PeerAnswer =
       readonly terminalId: string
       readonly handle: string
       readonly agent: AgentName | null
+      /**
+       * A terminal on a linked runner, as its roster said: its title and summary, when it was
+       * given its handle (0 for long ago), and the terminal that held the handle before, if
+       * any, which the reuse guard reads.
+       */
+      readonly remote?: {
+        readonly title: string
+        readonly summary: string | null
+        readonly givenAt: number
+        readonly former: { readonly title: string; readonly closedAt: number } | null
+      }
     }
   | { readonly ok: false; readonly reason: string }
 
@@ -1176,11 +1187,21 @@ export class Sending {
     if (!located.ok) return refused(located.reason ?? `"${to}" is no terminal's handle here.`)
     if ("remote" in located) {
       const { agent } = located.remote
+      const now = this.host.now()
+      const { reused } = agent
       return {
         ok: true,
         terminalId: agent.terminalId,
         handle: agent.handle,
         agent: knownAgent(agent.agent) ?? knownAgent(agent.expecting),
+        remote: {
+          title: agent.title ?? "untitled",
+          summary: agent.summary,
+          givenAt: reused ? now - reused.given * 1000 : 0,
+          former: reused
+            ? { title: reused.title ?? "untitled", closedAt: now - reused.ago * 1000 }
+            : null,
+        },
       }
     }
     const { recipient } = located
@@ -1207,9 +1228,11 @@ export class Sending {
       })
     const written = placeOf(request)
     const place = written === undefined ? undefined : this.placeNamed(live, written)
-    return place?.ok && place.remote === undefined
-      ? place.terminals.map((each) => each.terminalId)
-      : []
+    if (!place?.ok) return []
+    // A linked runner's project: its agents, which the caller's session is shown too.
+    return place.remote
+      ? place.remote.map((peer) => peer.terminalId)
+      : place.terminals.map((each) => each.terminalId)
   }
 
   /**
