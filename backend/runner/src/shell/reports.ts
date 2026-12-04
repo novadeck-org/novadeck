@@ -310,6 +310,8 @@ export type ReportsOptions = {
    * included: by default 24 s, past the runner's 20 s wait for the client.
    */
   readonly lookMs?: number
+  /** The same for a worktree call, which waits its turn in the runner's queue: by default `worktreeCallMs`. */
+  readonly worktreeMs?: number
 }
 
 /** What the endpoint hands on, each to the runner, which checks its token. */
@@ -374,6 +376,16 @@ export type Reports = {
  */
 export const openCallMs = 24_000
 
+/**
+ * How long a worktree call (`open_worktree`, `take_worktree`, `give_worktree`,
+ * `close_worktree`) waits for its answer by default, as long as an open call's. The runner does
+ * them one at a time (`serial` in worktrees/worktrees.ts), each a few git commands, so one waits
+ * for those already asked: on a loaded Windows runner two builders opening theirs at once took
+ * 5.7 s and over 8 s, past the 8 s other calls get, and the second was told Novadeck couldn't
+ * open the worktree it then went on to make (#1449's run 47390514931).
+ */
+export const worktreeCallMs = openCallMs
+
 export const listenForReports = async (
   handlers: ReportHandlers,
   options: ReportsOptions = {},
@@ -384,8 +396,16 @@ export const listenForReports = async (
     answerMs = 8_000,
     lookMs = 24_000,
     openMs = openCallMs,
+    worktreeMs = worktreeCallMs,
   } = options
-  const callMs = { look: lookMs, open: openMs } as Partial<Record<Call["type"], number>>
+  const callMs = {
+    look: lookMs,
+    open: openMs,
+    openWorktree: worktreeMs,
+    takeWorktree: worktreeMs,
+    giveWorktree: worktreeMs,
+    closeWorktree: worktreeMs,
+  } as Partial<Record<Call["type"], number>>
   const directory =
     platform === "win32" ? undefined : await mkdtemp(join(tmpdir(), "novadeck-reports-"))
   const endpoint =

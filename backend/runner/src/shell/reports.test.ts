@@ -235,6 +235,32 @@ describe("relay sessions", () => {
     )
   })
 
+  it("gives a worktree call longer than other calls too, as it waits its turn in the runner's queue", async ({
+    resources,
+  }) => {
+    const slow = async (asked: Call) => {
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      return asked.type === "openWorktree"
+        ? { ok: false, reason: "Answered late." }
+        : { ok: true, text: "Listed." }
+    }
+    const reports = await listenForReports(handlers({ call: slow }), {
+      answerMs: 50,
+      worktreeMs: 2_000,
+    })
+    resources.defer(() => reports.close())
+    const answers = await session(reports.endpoint, [
+      hello(),
+      tool(1, "open_worktree", { branch: "world", title: "World" }),
+      tool(2, "showing", {}),
+      end,
+    ])
+    expect(JSON.stringify(answers)).toContain("Answered late.")
+    expect(answers).toContainEqual(
+      expect.objectContaining({ id: 2, result: expect.objectContaining({ isError: true }) }),
+    )
+  })
+
   // What a failure of Novadeck's own adds to its tool's words.
   const nudge =
     "\nIf this looks like a bug in Novadeck, you can draft feedback with the feedback tool."
