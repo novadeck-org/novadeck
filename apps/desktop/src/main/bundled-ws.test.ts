@@ -11,19 +11,18 @@ import { context, describe, expect, it } from "../test"
 
 const output = join(process.cwd(), "out", "main")
 
-// The built main-process files that carry ws, by name, with their text.
-const bundlingWs = async (): Promise<{ readonly name: string; readonly text: string }[]> => {
+// The built main-process files, by name, with their text.
+const built = async (): Promise<{ readonly name: string; readonly text: string }[]> => {
   const names = (await readdir(output, { recursive: true })).filter((name) => name.endsWith(".js"))
-  const files = await Promise.all(
+  return Promise.all(
     names.map(async (name) => ({ name, text: await readFile(join(output, name), "utf8") })),
   )
-  return files.filter(({ text }) => text.includes("Sec-WebSocket-Key"))
 }
 
 describe("the compiled desktop app", () => {
   context("after the production build", () => {
     it("bundles ws without stand-ins for its optional native helpers", async () => {
-      const files = await bundlingWs()
+      const files = (await built()).filter(({ text }) => text.includes("Sec-WebSocket-Key"))
       // The runner dials other runners, so the build carries ws: in its entry or a shared chunk.
       expect(files).not.toEqual([])
       for (const { name, text } of files) {
@@ -33,6 +32,12 @@ describe("the compiled desktop app", () => {
         expect(text, name).not.toContain("process.env.WS_NO_BUFFER_UTIL")
         expect(text, name).not.toContain("process.env.WS_NO_UTF_8_VALIDATE")
       }
+    })
+
+    it("bundles no stand-in for an optional dependency it couldn't find", async () => {
+      // Vite makes one an empty module, which the code that wanted it may take for the real one.
+      for (const { name, text } of await built())
+        expect(text, name).not.toContain("__viteOptionalPeerDep_")
     })
   })
 })
