@@ -1,4 +1,5 @@
 import type { ClosedTerminal } from "@novadeck/core/history"
+import type { Machine, MachineState } from "@novadeck/core/machines"
 import type { TerminalRequest } from "@novadeck/core/port"
 import { orderedTiles } from "@novadeck/core/roster"
 import { createStore } from "@novadeck/core/store"
@@ -825,18 +826,47 @@ describe("workspace commands", () => {
   })
 
   context("while the backend lists other machines", () => {
-    // Terminal 01 runs on vps; 02 runs here.
-    const onVps = () => {
+    // Terminal 01 runs on vps, by its runner's id; 02 runs here.
+    const laptop = "0b9d6c43-6d2e-4b8a-9f51-3c2a7e1d5f60"
+    const vps = "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a"
+    const onVps = (state: MachineState = "connected") => {
       const workspace = workspaceFixture()
-      workspace.projects[0]!.history[0]!.state.roster.terminals[0]!.machine = "vps"
-      const machines = { here: "laptop", list: createStore([{ name: "vps", reachable: true }]) }
+      workspace.projects[0]!.history[0]!.state.roster.terminals[0]!.machine = vps
+      const machines = {
+        here: laptop,
+        list: createStore<readonly Machine[]>([
+          { id: laptop, word: "laptop", name: "laptop", state: "connected" },
+          { id: vps, word: "vps", name: "vps", state },
+        ]),
+      }
       return { workspace, machines }
+    }
+    // Experimental and its Machines switch on, as the person sees machines.
+    const seeing = <App extends ReturnType<typeof openCommands>>(app: App): App => {
+      app.ui.update((state) => ({
+        ...state,
+        flags: { ...state.flags, IS_EXPERIMENTAL: true },
+        preferences: { ...state.preferences, machines: true },
+      }))
+      return app
     }
 
     it("opens a plain shell beside the selected terminal, on its machine", () => {
+      const app = seeing(openCommands(onVps()))
+      app.commands.add()
+      expect(app.allocated.at(-1)).toMatchObject({ machine: vps })
+    })
+
+    it("opens one here while the person doesn't see machines", () => {
       const app = openCommands(onVps())
       app.commands.add()
-      expect(app.allocated.at(-1)).toMatchObject({ machine: "vps" })
+      expect(app.allocated.at(-1)).not.toHaveProperty("machine")
+    })
+
+    it("opens one here beside a terminal whose machine isn't connected", () => {
+      const app = seeing(openCommands(onVps("incompatible")))
+      app.commands.add()
+      expect(app.allocated.at(-1)).not.toHaveProperty("machine")
     })
 
     it("opens one here when the person picks this computer", () => {
@@ -864,7 +894,7 @@ describe("workspace commands", () => {
     it("opens one an agent asks for on the asking terminal's machine", () => {
       const app = openCommands(onVps())
       app.commands.openRequested(asking({ from: "01" }).asked)
-      expect(app.allocated.at(-1)).toMatchObject({ machine: "vps", directory: "/work/app" })
+      expect(app.allocated.at(-1)).toMatchObject({ machine: vps, directory: "/work/app" })
     })
   })
 

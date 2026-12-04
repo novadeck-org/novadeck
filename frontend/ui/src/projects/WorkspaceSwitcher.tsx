@@ -21,8 +21,17 @@ const removeBar = (shown: Project): React.JSX.Element => (
   </SubjectBar>
 )
 
+// A project on a machine that can't be reached, as the switcher lists it: its name, and where it
+// is and why it can't open, as "on vps · can't be reached".
+export type AwayRow = { readonly id: string; readonly name: string; readonly note: string }
+
+const noAway: readonly AwayRow[] = []
+
 type WorkspaceSwitcherProps = {
   projects: Project[]
+  // Projects on machines that can't be reached (machines.ts): listed greyed under the others,
+  // each with where it is, and never opened from here.
+  away?: readonly AwayRow[] | undefined
   current: Project
   // What each project's terminals show, by its id, where they show anything, and what they
   // ask of the person, where they ask anything (`projectAsks`), which the button's dot reads.
@@ -46,6 +55,7 @@ type WorkspaceSwitcherProps = {
 
 export const WorkspaceSwitcher = ({
   projects,
+  away = noAway,
   current,
   statuses,
   asks,
@@ -116,6 +126,25 @@ export const WorkspaceSwitcher = ({
             setRemoving(project)
           }}
         />
+        {away.length > 0 && (
+          <div
+            className="workspace-switcher-away flex flex-col gap-1 px-[5px] pb-[5px]"
+            role="group"
+            aria-label="On other machines"
+          >
+            {away.map((each) => (
+              <div
+                key={each.id}
+                className="item standalone workspace-switcher-project workspace-switcher-away-project flex w-full min-w-0 flex-col gap-1 px-2.5 py-[9px]"
+                aria-disabled="true"
+                data-away-project={each.id}
+              >
+                <strong className="truncate text-body font-medium">{each.name}</strong>
+                <small className="item-detail truncate text-caption">{each.note}</small>
+              </div>
+            ))}
+          </div>
+        )}
         {/* A disabled button takes no pointer, so its footer says why it's unavailable. */}
         <Tooltip content="Unavailable" disabled={Boolean(onOpenFolder)}>
           <div className="workspace-switcher-footer p-[5px]">

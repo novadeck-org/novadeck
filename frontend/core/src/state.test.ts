@@ -1209,3 +1209,77 @@ describe("a project the backend read again", () => {
     ).toBe(before)
   })
 })
+
+describe("projects on a machine that can't be reached", () => {
+  const vps = "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a"
+  const gpu = "a4e2b7c9-1d3f-4e6a-8b5c-7d9e0f1a2b3c"
+  const away = (workspace: Workspace) => workspace.away ?? []
+
+  it("lists them apart from the workspace's projects, each with its machine", () => {
+    const before = workspaceFixture()
+    const after = apply(before, {
+      type: "machine/away",
+      machine: vps,
+      projects: [{ id: "api", name: "api" }],
+    })
+    expect(away(after)).toEqual([{ id: "api", name: "api", machine: vps }])
+    expect(after.projects).toBe(before.projects)
+  })
+
+  it("replaces only that machine's, and leaves out any the workspace has", () => {
+    const after = apply(
+      workspaceFixture(),
+      { type: "machine/away", machine: vps, projects: [{ id: "api", name: "api" }] },
+      { type: "machine/away", machine: gpu, projects: [{ id: "train", name: "train" }] },
+      {
+        type: "machine/away",
+        machine: vps,
+        projects: [
+          { id: "web", name: "web" },
+          { id: "project", name: "Project" },
+        ],
+      },
+    )
+    expect(away(after)).toEqual([
+      { id: "train", name: "train", machine: gpu },
+      { id: "web", name: "web", machine: vps },
+    ])
+  })
+
+  it("changes nothing where they are as listed already, or there are none to take away", () => {
+    const before = workspaceFixture()
+    expect(apply(before, { type: "machine/away", machine: vps, projects: [] })).toBe(before)
+    const listed = apply(before, {
+      type: "machine/away",
+      machine: vps,
+      projects: [{ id: "api", name: "api" }],
+    })
+    expect(
+      apply(listed, { type: "machine/away", machine: vps, projects: [{ id: "api", name: "api" }] }),
+    ).toBe(listed)
+  })
+
+  it("takes them away with an empty list, as once the machine connects", () => {
+    const after = apply(
+      workspaceFixture(),
+      { type: "machine/away", machine: vps, projects: [{ id: "api", name: "api" }] },
+      { type: "machine/away", machine: vps, projects: [] },
+    )
+    expect(after).not.toHaveProperty("away")
+  })
+
+  it("gives way to the real project once its machine lists it", () => {
+    const before = apply(workspaceFixture(), {
+      type: "machine/away",
+      machine: vps,
+      projects: [
+        { id: "api", name: "api" },
+        { id: "web", name: "web" },
+      ],
+    })
+    const real = workspaceFixture({ terminals: 1 }).projects[0]!
+    const after = apply(before, { type: "project/sync", project: { ...real, id: "api" } })
+    expect(after.projects.map((project) => project.id)).toEqual(["project", "api"])
+    expect(away(after)).toEqual([{ id: "web", name: "web", machine: vps }])
+  })
+})

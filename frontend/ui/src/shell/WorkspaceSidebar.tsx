@@ -1,6 +1,6 @@
 import type { AgentName } from "@novadeck/core/harnesses"
 import type { ClosedTerminal } from "@novadeck/core/history"
-import type { Machine } from "@novadeck/core/machines"
+import { machineStateNote, otherMachines, reachable, type Machine } from "@novadeck/core/machines"
 import type { AgentConnection } from "@novadeck/core/port"
 import type { SidebarPanel as PanelId } from "@novadeck/core/types"
 import type { Work, WorkClosing } from "@novadeck/core/works"
@@ -72,9 +72,9 @@ type Props = Omit<ComponentProps<typeof TerminalTabs>, "ids"> & {
     | undefined
   onHide: () => void
   onCreate: () => void
-  // The other machines a new terminal can open on, where the backend lists any: "+ Terminal" then
-  // gets a menu of them (machines.ts). `on` is where it opens unless the person picks: undefined
-  // for here.
+  // The machines a new terminal can open on, this one among them, by their runners' ids, where the
+  // backend lists others: "+ Terminal" then gets a menu of them (machines.ts). `here` is this
+  // one's id; `on` is where it opens unless the person picks: undefined or this machine's id for here.
   machines?:
     | {
         here: string
@@ -85,8 +85,8 @@ type Props = Omit<ComponentProps<typeof TerminalTabs>, "ids"> & {
     | undefined
 }
 
-// The machines "+ Terminal"'s menu offers: here, then the others, one that can't be reached shown
-// but not chosen. The shortcut sits on the one it opens on.
+// The machines "+ Terminal"'s menu offers: here, then the others, each by its word, one no
+// terminal can open on shown but not chosen, with why. The shortcut sits on the one it opens on.
 const machineItems = ({
   here,
   list,
@@ -94,27 +94,30 @@ const machineItems = ({
   onCreateOn,
 }: NonNullable<Props["machines"]>): ContextMenuAction[] => {
   const keys = <kbd className="hint">{shortcutBindings().newTerminal.display.join(" ")}</kbd>
+  const own = list.find((machine) => machine.id === here)
   return [
     {
-      // Not a hostname a machine could have: every value is a menu item's key.
+      // Not a runner id a machine could have: every value is a menu item's key.
       value: " here",
-      label: here,
+      label: own?.word ?? "this computer",
       icon: <Laptop size={14} strokeWidth={1.5} />,
       detail: (
         <>
           this computer
-          {on === undefined && keys}
+          {(on === undefined || on === here) && keys}
         </>
       ),
       onSelect: () => onCreateOn(null),
     },
-    ...list.map((machine): ContextMenuAction => ({
-      value: machine.name,
-      label: machine.name,
+    ...otherMachines(list, here).map((machine): ContextMenuAction => ({
+      value: machine.id,
+      label: machine.word,
       icon: <Server size={14} strokeWidth={1.5} />,
-      disabled: !machine.reachable,
-      ...(machine.reachable ? on === machine.name && { detail: keys } : { detail: "can't reach" }),
-      onSelect: () => onCreateOn(machine.name),
+      disabled: !reachable(machine),
+      ...(machine.state === "connected"
+        ? on === machine.id && { detail: keys }
+        : { detail: machineStateNote[machine.state] }),
+      onSelect: () => onCreateOn(machine.id),
     })),
   ]
 }
@@ -124,7 +127,7 @@ const CreateTerminal = ({
   onCreate,
   machines,
 }: Pick<Props, "onCreate" | "machines">): React.JSX.Element => {
-  const split = machines !== undefined && machines.list.length > 0
+  const split = machines !== undefined && otherMachines(machines.list, machines.here).length > 0
   const button = (
     <button
       className={`${sidebarCreateClasses} ${split ? "min-w-0 flex-1" : ""}`}

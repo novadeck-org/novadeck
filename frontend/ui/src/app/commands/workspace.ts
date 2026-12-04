@@ -37,6 +37,7 @@ import {
   answerChatOffer,
   chatViewOn,
   holdChatOffer,
+  machinesShownIn,
   notePortableCardShown,
   withFeatureFlag,
   type UiState,
@@ -696,8 +697,9 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
       const { view, roster, selected } = currentState(snapshot)
       const target = currentTarget(snapshot)
       const plain = title === undefined && command === undefined && directory === undefined
+      // Where the person sees no machines, a terminal opens here unless one is named.
       const on =
-        machine === undefined && machines && plain
+        machine === undefined && machines && plain && machinesShownIn(ui.getSnapshot())
           ? defaultMachine(
               machines.list.getSnapshot(),
               roster.terminals.find((each) => each.id === selected)?.machine,
@@ -743,7 +745,8 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
       const opener = roster.terminals.some((each) => each.id === request.from)
         ? request.from
         : undefined
-      // On the asking terminal's machine, where its directory is.
+      // On the asking terminal's machine, where its directory is, whether or not the person sees
+      // machines: anywhere else its directory may not exist.
       const machine = roster.terminals.find((each) => each.id === request.from)?.machine
       // Opened by the asking terminal, as its backend will say, so it lists under it at once,
       // after any it opened just before.

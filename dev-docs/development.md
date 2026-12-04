@@ -1037,17 +1037,23 @@ App:
   name line ends in "#812" tinted by its state (its page opens from the row's actions under the
   pointer), and the work's changes item (in the showcase, select its row) has
   a "#812" chip in its row, which opens the page in the browser.
-- **Machines:** the App section's group for other machines a project's terminals run on
-  (`frontend/core/src/machines.ts`), which no runner offers yet, so the demo lists none until it
-  runs one of these. "One other machine" and "Two other machines" list vps (and gpu-box): "+
-  Terminal" gets a ⌄ beside it, whose menu opens a terminal on laptop (this computer) or on one of
+- **Machines:** the App section's group for the machines a project's terminals run on
+  (`frontend/core/src/machines.ts`), each by its runner's id, which no runner offers yet, so the
+  demo lists none until it runs one of these. What it shows needs Experimental and its Machines
+  switch on (Preferences > Experimental); off, the app shows one machine's worth whatever is
+  listed. "One other machine" and "Two other machines" list laptop (this computer) with vps (and
+  gpu-box): "+ Terminal" gets a ⌄ beside it, whose menu opens a terminal on laptop or on one of
   them, the shortcut's keys on the row it opens on (the selected terminal's machine). A terminal
   there has a server cut into its icon's corner, in the tab and the window header, and "on vps"
   after its name. "gpu-box can't be reached" greys out its menu row with "can't reach" and dims its
-  terminals' icons, their server and "on gpu-box" in the warning ink. "No other machines" leaves "+
-  Terminal" alone. "Selected runs on vps" and "Selected runs on gpu-box" move the selected terminal
-  there (listing the machine where it isn't), for the marks on a terminal the demo already has.
-  Specs list machines with `listMachines` from `support/backend.ts`.
+  terminals' icons, their server and "on gpu-box" in the warning ink; "vps needs an update" greys
+  vps's row with "needs an update", and its terminals' headers say to update Novadeck on vps. "No
+  other machines" leaves "+ Terminal" alone. "Selected runs on vps" and "Selected runs on gpu-box"
+  move the selected terminal there (listing the machine where it isn't), for the marks on a
+  terminal the demo already has. "vps away, with its projects" has vps out of reach and lists its
+  kept projects, api and web, greyed under the switcher's projects ("on vps · can't be reached");
+  "vps back" connects it and takes them away. Specs list machines with `listMachines`, and a
+  machine's kept projects with `awayProjects`, from `support/backend.ts`.
 - **Guides:** "Toggle icon guides" draws a dashed box over every icon (`svg.lucide`) and a
   dashed line through its middle, 20 px past each side, both 1 px and half see-through
   (`--icon-guide-color` changes them), for checking how icons line up with their text;

@@ -123,3 +123,28 @@ describe("the projects and sessions a window creates on the runner", () => {
     })
   })
 })
+
+describe("projects on a machine that can't be reached", () => {
+  it("are never created on the runner: they aren't the workspace's projects", async () => {
+    const app = scripted({ shown: [], createProject: takes, createSession: takes })
+    app.commit({
+      type: "machine/away",
+      machine: "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a",
+      projects: [{ id: "api", name: "api" }],
+    })
+    // A later commit, as any change makes, doesn't take them in either.
+    app.commit({
+      type: "session/add",
+      projectId: "p",
+      activate: false,
+      session: emptySession(id(40), "Fresh"),
+    })
+    await vi.waitFor(() => expect(app.of("create session")).not.toEqual([]))
+    await app.idle()
+    expect(app.of("create project")).toEqual([])
+    expect(app.of("create session")).toEqual([
+      expect.objectContaining({ id: id(40), projectId: "p" }),
+    ])
+    app.stop()
+  })
+})

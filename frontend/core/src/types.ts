@@ -2,6 +2,7 @@ import type { AwakeFor } from "./desktop/keep-awake"
 import type { AgentName } from "./harnesses"
 import type { Item, ItemId } from "./items"
 import type { Bar } from "./items/companion-bar"
+import type { AwayProject } from "./machines"
 import type { NoticeSound } from "./sounds"
 
 // What the person chose for the page: a scheme, or whatever the system uses.
@@ -283,8 +284,8 @@ export type TerminalMetadata = {
   busy?: boolean
   // Who its name is from, where its backend tells.
   titleSource?: TitleSource
-  // The machine it runs on, by the name `machines` lists it under (machines.ts); absent for one
-  // that runs here.
+  // The machine it runs on, by its runner's id, as `machines` lists it (machines.ts); absent, or
+  // the own runner's id, for one that runs here.
   machine?: string
   // Never present: a window has one, which tells tiles apart (see `isWindow`).
   itemId?: never
@@ -365,7 +366,13 @@ export type WorkspaceSession = {
   state: WorkspaceState
 }
 export type WorkspaceProject = Project & { activeSessionId: string; history: WorkspaceSession[] }
-export type Workspace = { projects: WorkspaceProject[]; activeProjectId: string }
+export type Workspace = {
+  projects: WorkspaceProject[]
+  activeProjectId: string
+  // Projects on machines that can't be reached, from the own runner's kept roster of them
+  // (machines.ts): listed greyed, never committed. Absent while there are none.
+  away?: readonly AwayProject[]
+}
 export type WorkspaceTarget = { projectId: string; workspaceSessionId: string }
 
 // A terminal in a workspace session: what a backend and the UI name one by.

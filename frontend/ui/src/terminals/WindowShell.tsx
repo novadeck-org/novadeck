@@ -1,4 +1,4 @@
-import type { Machine } from "@novadeck/core/machines"
+import { machineStateText, reachable, type Machine } from "@novadeck/core/machines"
 import { isWindow } from "@novadeck/core/roster"
 import {
   idleNote,
@@ -315,19 +315,14 @@ export const WindowShell = ({
               </Tooltip>
             )}
             {machine && !renaming && (
-              <Tooltip
-                content={
-                  machine.reachable
-                    ? `Runs on ${machine.name}`
-                    : `Runs on ${machine.name}, which can't be reached. It keeps running there, and Novadeck reconnects on its own.`
-                }
-              >
+              <Tooltip content={machineStateText(machine)}>
                 <span
                   className="terminal-lead terminal-machine nodrag nopan"
-                  data-terminal-machine={machine.name}
-                  data-reachable={machine.reachable}
+                  data-terminal-machine={machine.word}
+                  data-machine-id={machine.id}
+                  data-reachable={reachable(machine)}
                 >
-                  on {machine.name}
+                  on {machine.word}
                 </span>
               </Tooltip>
             )}
