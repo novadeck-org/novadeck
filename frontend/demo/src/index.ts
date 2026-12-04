@@ -896,7 +896,8 @@ export const createDemoBackend = (terminals?: DemoTerminalSetup): Backend => {
     ),
   )
   // `&tourPi=download` has Pi, the tour's agent, not in place as the demo opens (a download plays
-  // as the tour is offered), `&tourPi=fails` has the download fail, its retry playing it; else it
+  // as the tour is offered), `&tourPi=held` plays it held once some of it is in, until a spec lets
+  // it go, `&tourPi=fails` has the download fail, its retry playing it; else it
   // is in place. `&tourStart=fails` makes its first start fail, as a folder of the person's own
   // does, and `&tourStart=tickets` as Nova's model service with no free ticket left does. Its agent is played as a runner
   // would report one: `&tourScreen=startup|sign-in|hooks` holds it at that screen until it's
@@ -933,7 +934,7 @@ export const createDemoBackend = (terminals?: DemoTerminalSetup): Backend => {
     if (params.get("tourModel") === "spent") backend.tour.spendFreeModel()
     if (params.get("tourStart") === "tickets") backend.tour.failNext("tickets")
     const piAs = params.get("tourPi")
-    if (piAs === "download" || piAs === "fails") backend.tour.startWithout(piAs)
+    if (piAs === "download" || piAs === "held" || piAs === "fails") backend.tour.startWithout(piAs)
   }
   if (isDemoInbox(backend.inbox)) {
     const answer = params.get("inboxAnswer")

@@ -19,6 +19,11 @@ export type LinkRecord = {
   readonly word: string
   readonly reach: LinkReach
   readonly createdAt: number
+  /**
+   * When the person removed it here, while the other runner is yet to be told to forget it
+   * too (`link.drop`): no longer a machine, it goes by its runner id meanwhile.
+   */
+  readonly removedAt?: number
 }
 
 type LinkRow = {
@@ -30,6 +35,7 @@ type LinkRow = {
   readonly keyId: string | null
   readonly secretHash: Uint8Array | null
   readonly createdAt: number
+  readonly removedAt: number | null
 }
 
 const linkOf = (row: LinkRow): LinkRecord => ({
@@ -41,6 +47,7 @@ const linkOf = (row: LinkRow): LinkRecord => ({
       ? { dials: true, url: row.url, outbound: row.outbound }
       : { dials: false, keyId: row.keyId!, secretHash: row.secretHash! },
   createdAt: row.createdAt,
+  ...(row.removedAt !== null && { removedAt: row.removedAt }),
 })
 
 // Each column of a reach, the other side's null.
@@ -66,7 +73,7 @@ export class LinkRecords {
   find(runnerId: string): LinkRecord | undefined {
     const row = this.queries.get`
       SELECT runner_id AS runnerId, name, word, url, outbound, key_id AS keyId,
-        secret_hash AS secretHash, created_at AS createdAt
+        secret_hash AS secretHash, created_at AS createdAt, removed_at AS removedAt
       FROM links WHERE runner_id = ${runnerId}` as LinkRow | undefined
     return row && linkOf(row)
   }
@@ -75,7 +82,7 @@ export class LinkRecords {
   byKey(keyId: string): LinkRecord | undefined {
     const row = this.queries.get`
       SELECT runner_id AS runnerId, name, word, url, outbound, key_id AS keyId,
-        secret_hash AS secretHash, created_at AS createdAt
+        secret_hash AS secretHash, created_at AS createdAt, removed_at AS removedAt
       FROM links WHERE key_id = ${keyId}` as LinkRow | undefined
     return row && linkOf(row)
   }
@@ -84,7 +91,7 @@ export class LinkRecords {
   all(): LinkRecord[] {
     const rows = this.queries.all`
       SELECT runner_id AS runnerId, name, word, url, outbound, key_id AS keyId,
-        secret_hash AS secretHash, created_at AS createdAt
+        secret_hash AS secretHash, created_at AS createdAt, removed_at AS removedAt
       FROM links ORDER BY created_at, rowid` as LinkRow[]
     return rows.map(linkOf)
   }
@@ -150,6 +157,24 @@ export class LinkRecords {
   keepRevokes(runnerId: string, ids: readonly string[]): void {
     const kept = ids.length === 0 ? null : JSON.stringify(ids)
     void this.queries.run`UPDATE links SET revokes = ${kept} WHERE runner_id = ${runnerId}`
+  }
+
+  /**
+   * Keeps the link as removed at `at`, until the other runner is told: it goes by its runner id
+   * meanwhile, which frees its word, and forgets the roster it heard.
+   */
+  leave(runnerId: string, at: number): boolean {
+    const { changes } = this.queries.run`
+      UPDATE links SET removed_at = ${at}, word = runner_id, roster = NULL
+      WHERE runner_id = ${runnerId} AND removed_at IS NULL`
+    return Number(changes) > 0
+  }
+
+  /** A removed link made again, before the other runner was told: a machine again, as `word`. */
+  relink(runnerId: string, word: string): boolean {
+    const { changes } = this.queries.run`
+      UPDATE links SET removed_at = NULL, word = ${word} WHERE runner_id = ${runnerId}`
+    return Number(changes) > 0
   }
 
   /** Deletes the link: a link made again is a new row. Whether there was one. */

@@ -126,7 +126,9 @@ const projectOf = ({ pinned, ...project }: ProjectRow): Project => ({
 // table of their own, each stamped when it was set and a forgotten one kept as null
 // (`preferences`), and a setting keeps its stamp (`settings.at`), so the newest wins across
 // runners.
-const schemaVersion = 28
+// 29: a machine removed here is kept until it is told to forget the link too
+// (`links.removed_at`), so the two can link again.
+const schemaVersion = 29
 const schema = `
   CREATE TABLE projects (
     position INTEGER PRIMARY KEY,
@@ -516,6 +518,9 @@ const schema = `
     roster TEXT,
     -- The devices revoked here whose revoke is yet to reach it, by id, as JSON.
     revokes TEXT,
+    -- When the person removed it here, while it is yet to be told to forget the link too: such
+    -- a link is no longer a machine, and goes by its runner id, which frees its word.
+    removed_at REAL,
     CHECK ((url IS NULL) = (outbound IS NULL)),
     CHECK ((key_id IS NULL) = (secret_hash IS NULL)),
     -- One end dials, the other is dialled.
@@ -1537,6 +1542,7 @@ const migrations: Readonly<Record<number, Step>> = {
       SELECT substr(key, 8), value, 0 FROM settings WHERE key LIKE 'person:%';
     DELETE FROM settings WHERE key LIKE 'person:%';
   `,
+  28: `ALTER TABLE links ADD COLUMN removed_at REAL;`,
 }
 // SQLite's primary result codes that say a step doesn't fit the database it met, or that
 // it is damaged, as against a full disk, an I/O error or a lock, after which a later start

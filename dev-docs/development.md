@@ -841,7 +841,7 @@ App:
   downloads it again), and Start the tour waits for it. The group's "Tour Pi: ..." actions put
   it in each state (Not asked, Downloading (size unknown), Downloading, Ready, Failed; the consent
   shows it live), and the address does it for a spec: `&tourPi=download` plays a download as the
-  demo opens, `&tourPi=fails` fails it and the offer's own try (Try again plays it). Start the tour opens a "Tour"
+  demo opens, `&tourPi=held` plays it held a few MB in until the spec lets it go (`holdPiDownload` in the specs' `support/backend.ts`), for a spec that reads the download before it ends, `&tourPi=fails` fails it and the offer's own try (Try again plays it). Start the tour opens a "Tour"
   project with one terminal starting `novadeck-nova` on GPT-6.1 Terra at medium effort. "Fail next start" makes the next Start the tour fail as a folder of the
   person's own at `~/.novadeck/tour` does, the consent staying open with why; "Next start:
   no free ticket left" fails it as Nova's model service with no ticket to give does, with its sentence. A spec asks with the address: `&tourStart=fails` and `&tourStart=tickets` (Nova's model service with no free ticket left, its sentence shown) fail the first start.

@@ -211,37 +211,44 @@ describe("The tour's driver", () => {
   })
 
   context("while the agent asks the person's permission", () => {
-    it("points at its terminal, and goes on once the person has answered", async () => {
-      await startTour(`${offered}&tourAgent=permission&tourPatienceMs=500`)
-      await coachSays("It's asking your permission. Read it first.")
-      await coachSays("Answer it here, in its terminal")
-      // The person's wait isn't the agent's silence: no nudge or move on comes meanwhile.
-      await new Promise((resolve) => setTimeout(resolve, 1500))
-      await coachSays("It's asking your permission. Read it first.")
-      expect(terminalTabNames()).not.toContain("Game lead")
+    // Its longest walk: the tour started, 2.3 s of waits, a switch of project, an answer in the
+    // Inbox and two polls of up to 10 s; on a loaded machine (load 48) it ran past 30 s, its
+    // last click left 129 ms.
+    it(
+      "points at its terminal, and goes on once the person has answered",
+      { timeout: 60_000 },
+      async () => {
+        await startTour(`${offered}&tourAgent=permission&tourPatienceMs=500`)
+        await coachSays("It's asking your permission. Read it first.")
+        await coachSays("Answer it here, in its terminal")
+        // The person's wait isn't the agent's silence: no nudge or move on comes meanwhile.
+        await new Promise((resolve) => setTimeout(resolve, 1500))
+        await coachSays("It's asking your permission. Read it first.")
+        expect(terminalTabNames()).not.toContain("Game lead")
 
-      // The terminal on screen holds its own agent's rows out of the Inbox, so the person looks
-      // away first, and answers there.
-      await switchProject("storefront")
-      await sidebarPanel("Inbox").click()
-      await page
-        .getByRole("list", { name: "Messages from your agents" })
-        .getByRole("button", { name: /^Unblock: Run pnpm lint/ })
-        .first()
-        .click()
-      // The agent's context comes in late, and a click just after the card moved is held back.
-      await new Promise((resolve) => setTimeout(resolve, 800))
-      await page
-        .getByRole("dialog")
-        .getByRole("button", { name: "Yes, proceed", exact: true })
-        .click()
+        // The terminal on screen holds its own agent's rows out of the Inbox, so the person looks
+        // away first, and answers there.
+        await switchProject("storefront")
+        await sidebarPanel("Inbox").click()
+        await page
+          .getByRole("list", { name: "Messages from your agents" })
+          .getByRole("button", { name: /^Unblock: Run pnpm lint/ })
+          .first()
+          .click()
+        // The agent's context comes in late, and a click just after the card moved is held back.
+        await new Promise((resolve) => setTimeout(resolve, 800))
+        await page
+          .getByRole("dialog")
+          .getByRole("button", { name: "Yes, proceed", exact: true })
+          .click()
 
-      await bar().getByRole("button", { name: "Back to the tour" }).click()
-      await expect.poll(keptStep, leadNamed).toBe("run")
-      // The Inbox the person answered in is still open: the terminals are listed in their panel.
-      await sidebarPanel("Terminals").click()
-      await expect.poll(terminalTabNames, leadNamed).toContain("Game lead")
-    })
+        await bar().getByRole("button", { name: "Back to the tour" }).click()
+        await expect.poll(keptStep, leadNamed).toBe("run")
+        // The Inbox the person answered in is still open: the terminals are listed in their panel.
+        await sidebarPanel("Terminals").click()
+        await expect.poll(terminalTabNames, leadNamed).toContain("Game lead")
+      },
+    )
   })
 
   context("while the agent's program has ended and its shell is back", () => {

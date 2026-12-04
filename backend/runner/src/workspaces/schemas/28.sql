@@ -1,0 +1,360 @@
+-- The workspace schema at version 28, as that version's runner created it (sqlite3 .schema),
+-- for store.test.ts to carry forward. Never edit it: a later version gets a file of its own.
+CREATE TABLE projects (
+    position INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 200),
+    cwd TEXT NOT NULL CHECK(length(cwd) > 0),
+    -- Its place in the person's order; null until they first arrange the projects.
+    rank INTEGER,
+    pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1))
+  ) STRICT;
+CREATE TABLE sessions (
+    position INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 200),
+    -- Opaque client state, such as a UI layout; null until the first save.
+    client_state TEXT,
+    -- When the person last visited it, in epoch milliseconds; null until they first do.
+    visited_at REAL,
+    -- Its place among its project's sessions; null until the person arranges them, after
+    -- the ranked ones, in the order they were created.
+    rank INTEGER,
+    -- Raised by every change to it (its state, name or place), so the clients that share it
+    -- can tell a newer one from what they hold.
+    revision INTEGER NOT NULL DEFAULT 0
+  ) STRICT;
+CREATE INDEX sessions_project ON sessions(project_id);
+CREATE TABLE terminals (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    -- Its handle, a word such as moth, which its project gave it (see project_handles). Only
+    -- terminals made before handles were unique in a project share one with another session's.
+    handle TEXT NOT NULL,
+    -- The shell's last reported directory.
+    cwd TEXT NOT NULL,
+    -- The latest session each agent reported, as JSON: { "claude": { sessionId, seq } }.
+    agent_reports TEXT NOT NULL,
+    -- When the shell last showed its prompt, in epoch milliseconds.
+    prompted_at REAL,
+    -- The screen and scrollback, serialized; null when not kept.
+    transcript TEXT,
+    saved_at REAL NOT NULL,
+    -- The title the person gave it; null when its title is automatic.
+    person_title TEXT,
+    -- The title the agent that opened it asked for; opener_handle is the handle that agent's
+    -- terminal had then, which the title's source names.
+    opener_title TEXT,
+    -- The title murmur last wrote for it.
+    murmur_title TEXT,
+    -- What its own agent said it works on, through describe.
+    summary TEXT,
+    -- The id of the terminal whose agent opened it, which may have closed since; null
+    -- otherwise.
+    opener_terminal TEXT,
+    -- The id of its lead: the terminal whose agent opened it with a brief for the agent
+    -- there, until that agent exits; null otherwise.
+    lead_terminal TEXT,
+    -- The command it was opened to run at its first prompt.
+    command TEXT,
+    -- The program in its foreground when its shell was last seen.
+    last_program TEXT,
+    -- What its root agent session worked on, for agents messaging each other, as JSON.
+    work TEXT,
+    -- Where the person interrupted turns its agents' transcripts don't record, as JSON:
+    -- [{ "sessionId", "step", "at" }], oldest first; null for none.
+    interruptions TEXT,
+    -- The title its own agent gave through describe.
+    own_title TEXT,
+    -- Whether a line was ever entered in it; closing one where none was leaves no row in
+    -- History. New terminals start at 0.
+    ran INTEGER NOT NULL DEFAULT 1 CHECK (ran IN (0, 1)),
+    -- The handle of the terminal that opened it as that terminal had it then: a display
+    -- snapshot, for the source of opener_title ("named by the agent in @moth"), which
+    -- opener_terminal, the link, cannot give once that terminal has closed. Null where no
+    -- agent opened it; kept whether or not that agent asked for a title.
+    opener_handle TEXT,
+    -- Where its handle comes in the order the project gave them, which is the order the
+    -- terminals were asked for and is listed in.
+    handle_seq INTEGER NOT NULL DEFAULT 0,
+    -- When it was given its handle, in epoch milliseconds; 0, long ago, where that is not
+    -- known (terminals made before it was kept).
+    handle_given_at REAL NOT NULL DEFAULT 0,
+    UNIQUE (session_id, handle),
+    -- What an item's foreign key names; a save may move a terminal to another session, and
+    -- its items go with it.
+    UNIQUE (id, session_id)
+  ) STRICT;
+CREATE TABLE project_handles (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    handle TEXT NOT NULL,
+    given_seq INTEGER NOT NULL,
+    given_at REAL NOT NULL,
+    taken_at REAL NOT NULL,
+    freed_at REAL,
+    freed_by TEXT,
+    PRIMARY KEY (project_id, handle)
+  ) STRICT;
+CREATE TABLE settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    -- When the person set it, on the hybrid clock (settings.ts), for the settings that are the
+    -- person's; null for the rest, and for one set before version 28.
+    at REAL
+  ) STRICT;
+CREATE TABLE preferences (
+    key TEXT PRIMARY KEY,
+    value TEXT,
+    at REAL NOT NULL
+  ) STRICT;
+CREATE TABLE message_threads (
+    id TEXT PRIMARY KEY,
+    -- Its two terminals, in the order its first message went, and their projects in the
+    -- same order: one project twice, or two where its agents message across projects.
+    -- Removing either project removes it, with its messages.
+    first_terminal TEXT NOT NULL,
+    second_terminal TEXT NOT NULL,
+    first_project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    second_project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    hops INTEGER NOT NULL,
+    -- The hop from which its messages are held for the person, null when none is; held_for
+    -- says why ('loop').
+    held_from INTEGER,
+    held_for TEXT CHECK (held_for IN ('loop')),
+    last_at REAL NOT NULL,
+    -- When the person stopped it; null if they have not, or released it since.
+    stopped_at REAL,
+    -- Where its other terminal is on a linked runner: the id both runners know it by, that
+    -- runner, the far end's project and its word as that runner said; both project columns
+    -- above are then this runner's own. Null for a thread within this runner.
+    link_thread TEXT CHECK (link_thread IS NULL OR length(link_thread) = 24),
+    peer_runner TEXT,
+    peer_project TEXT,
+    peer_project_word TEXT,
+    -- The person's release and stop of it yet to reach that runner, in order, as JSON.
+    pending TEXT
+  ) STRICT;
+CREATE INDEX message_threads_first_project ON message_threads(first_project);
+CREATE INDEX message_threads_second_project ON message_threads(second_project);
+CREATE UNIQUE INDEX message_threads_link_thread ON message_threads(link_thread);
+CREATE TABLE messages (
+    id TEXT PRIMARY KEY,
+    -- Its sender's project: an agent's, or, for the person's and Novadeck's, its recipient's.
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    -- The thread between two agents it belongs to; null for the person's and Novadeck's.
+    thread_id TEXT REFERENCES message_threads(id) ON DELETE CASCADE,
+    hop INTEGER NOT NULL,
+    -- Who sent it. Only an agent's has a terminal, handle and thread: the person's carries
+    -- the id of the Inbox entry it answers in its response, Novadeck's has nothing else.
+    from_kind TEXT NOT NULL CHECK (from_kind IN ('agent', 'person', 'novadeck')),
+    from_terminal TEXT,
+    from_handle TEXT,
+    from_agent TEXT,
+    from_agent_session TEXT,
+    to_terminal TEXT NOT NULL,
+    to_handle TEXT NOT NULL,
+    to_agent TEXT NOT NULL,
+    -- Null while it waits for the first session of its agent to bind there.
+    to_agent_session TEXT,
+    text TEXT NOT NULL,
+    sent_at REAL NOT NULL,
+    state TEXT NOT NULL,
+    delivered_at REAL,
+    -- Whether its sender was told it is gone.
+    notified INTEGER NOT NULL,
+    -- Whether the person stopped its thread before it was delivered.
+    stopped INTEGER NOT NULL,
+    -- Whether its sender was its recipient's lead when it was sent.
+    from_lead INTEGER NOT NULL,
+    -- Whether its recipient was its sender's lead when it was sent.
+    to_lead INTEGER NOT NULL,
+    response TEXT,
+    -- Where its two terminals are in different projects, each one's project as the other
+    -- addresses it (moth@api), as the address was when it was sent; null within one project.
+    from_project_word TEXT,
+    to_project_word TEXT,
+    -- The linked runner its sender or recipient runs on; null for this runner's own.
+    from_runner TEXT,
+    to_runner TEXT CHECK (from_runner IS NULL OR to_runner IS NULL),
+    -- For one to another runner (state 'remote' all its life): when that runner accepted it,
+    -- by this runner's clock, and where it stands there, as that runner said, with why it
+    -- won't arrive once gone.
+    accepted_at REAL,
+    remote_state TEXT,
+    remote_gone TEXT,
+    CHECK (from_kind <> 'person' OR json_type(response, '$.askId') IS 'text'),
+    CHECK ((from_kind = 'agent') = (from_terminal IS NOT NULL)),
+    CHECK ((from_kind = 'agent') = (from_handle IS NOT NULL)),
+    CHECK ((from_kind = 'agent') = (thread_id IS NOT NULL)),
+    CHECK ((from_project_word IS NULL) = (to_project_word IS NULL)),
+    CHECK (from_project_word IS NULL OR from_kind = 'agent')
+  ) STRICT;
+CREATE INDEX messages_thread ON messages(thread_id);
+CREATE INDEX messages_project ON messages(project_id);
+CREATE TABLE inbox_entries (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    terminal_id TEXT NOT NULL,
+    at REAL NOT NULL,
+    record TEXT NOT NULL
+  ) STRICT;
+CREATE INDEX inbox_entries_project ON inbox_entries(project_id);
+CREATE TABLE report_log (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    terminal_id TEXT NOT NULL,
+    agent TEXT NOT NULL,
+    agent_session TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('done', 'tell', 'ask', 'turn')),
+    at REAL NOT NULL,
+    -- When a turn started; null where that isn't known.
+    from_at REAL,
+    -- A report's or ask's subject.
+    subject TEXT,
+    outcome TEXT CHECK (outcome IN ('completed', 'failed')),
+    -- The start of a completed turn's reply, or a failed one's error.
+    text TEXT,
+    -- The latest pull request link in a report.
+    pr TEXT,
+    -- What a report or ask said at length.
+    body TEXT
+  ) STRICT;
+CREATE INDEX report_log_session ON report_log(agent, agent_session, at);
+CREATE INDEX report_log_project ON report_log(project_id);
+CREATE TABLE worktrees (
+    path TEXT PRIMARY KEY,
+    common_dir TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    base TEXT NOT NULL,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    terminal_id TEXT,
+    adopted INTEGER NOT NULL CHECK (adopted IN (0, 1)),
+    branch_made INTEGER NOT NULL DEFAULT 0 CHECK (branch_made IN (0, 1)),
+    created_at INTEGER NOT NULL
+  ) STRICT;
+CREATE INDEX worktrees_project ON worktrees(project_id);
+CREATE INDEX worktrees_terminal ON worktrees(terminal_id);
+CREATE TABLE companion_windows (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    -- Undocked from a bar, or the session's project window, the one the person opens files in.
+    home TEXT NOT NULL CHECK (home IN ('undocked', 'project')),
+    -- The title the person gave it; null when it is named by its item.
+    person_title TEXT,
+    created_at REAL NOT NULL,
+    UNIQUE (id, session_id)
+  ) STRICT;
+CREATE TABLE companion_items (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    terminal_id TEXT,
+    window_id TEXT UNIQUE,
+    -- A file's resolved path, a page's pageKey, or a plan's slot, unique on one bar.
+    pointer_key TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('image', 'video', 'audio', 'pdf', 'model', 'file', 'folder', 'page', 'plan', 'changes', 'shells')),
+    path TEXT,
+    url TEXT,
+    lines_from INTEGER,
+    lines_to INTEGER,
+    -- A plan's agent, session and actor (empty for the root), and whether it is a file
+    -- or text in the transcript or rollout at path.
+    plan_agent TEXT,
+    plan_agent_session TEXT,
+    plan_actor TEXT,
+    plan_format TEXT CHECK (plan_format IN ('file', 'text')),
+    name TEXT NOT NULL,
+    detail TEXT NOT NULL,
+    -- Whether it is a file that may hold secrets, which opens only when the person picks it.
+    secret INTEGER NOT NULL,
+    shown_by TEXT NOT NULL CHECK (shown_by IN ('agent', 'person')),
+    -- The terminal it was shown or attached in, and its handle; both null for a file the
+    -- person opened in their project window.
+    from_terminal TEXT,
+    from_handle TEXT,
+    version INTEGER NOT NULL,
+    -- Whether its latest show asked to open it.
+    open_asked INTEGER NOT NULL,
+    shown_at REAL NOT NULL,
+    observed_at REAL,
+    -- A changes item's two refs where it is a compare an agent named, as it named them:
+    -- head against base. Both null for a checkout's own change, and for every other kind.
+    compare_base TEXT,
+    compare_head TEXT CHECK ((compare_base IS NULL) = (compare_head IS NULL)),
+    FOREIGN KEY (terminal_id, session_id) REFERENCES terminals(id, session_id)
+      ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY (window_id, session_id) REFERENCES companion_windows(id, session_id)
+      ON DELETE CASCADE,
+    CHECK ((terminal_id IS NULL) <> (window_id IS NULL)),
+    CHECK ((from_terminal IS NULL) = (from_handle IS NULL))
+  ) STRICT;
+CREATE UNIQUE INDEX companion_items_bar ON companion_items(terminal_id, pointer_key)
+    WHERE terminal_id IS NOT NULL;
+CREATE INDEX companion_items_session ON companion_items(session_id);
+CREATE UNIQUE INDEX companion_windows_project ON companion_windows(session_id)
+    WHERE home = 'project';
+CREATE TABLE closed_terminals (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    session_id TEXT NOT NULL,
+    handle TEXT NOT NULL,
+    -- The agent whose icon it shows; null for a plain terminal.
+    agent TEXT,
+    cwd TEXT NOT NULL,
+    -- The latest session each agent reported, as JSON, without its turn.
+    agent_reports TEXT NOT NULL,
+    -- The layers of its title, as terminals keeps them.
+    person_title TEXT,
+    opener_title TEXT,
+    murmur_title TEXT,
+    own_title TEXT,
+    summary TEXT,
+    command TEXT,
+    last_program TEXT,
+    interruptions TEXT,
+    closed_at REAL NOT NULL,
+    -- The handle of the agent that closed it; null when the person did.
+    closed_by TEXT,
+    -- A plain terminal's screen and scrollback, serialized; the only heavy column, which
+    -- listing never reads. Last, so reading the others never walks its overflow pages.
+    transcript TEXT
+  ) STRICT;
+CREATE INDEX closed_terminals_project ON closed_terminals(project_id, closed_at);
+CREATE TABLE devices (
+    id TEXT PRIMARY KEY CHECK(length(id) = 22),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 64),
+    secret_hash BLOB NOT NULL CHECK(length(secret_hash) = 32),
+    created_at REAL NOT NULL,
+    last_seen_at REAL,
+    -- Kept for credentials that expire, as pairing may give; none does yet.
+    expires_at REAL,
+    revoked_at REAL,
+    -- A device minted at a linked runner's asking (link.device): that runner, and the
+    -- frontend it named, its own device or its desktop app, which has one row here at most.
+    via_runner TEXT CHECK (via_runner IS NULL OR length(via_runner) = 36),
+    via_device TEXT CHECK (via_device IS NULL OR length(via_device) = 22)
+  ) STRICT;
+CREATE UNIQUE INDEX devices_via ON devices(via_runner, via_device);
+CREATE TABLE links (
+    -- The other runner's identity id: what the link is to, whatever it calls itself.
+    runner_id TEXT PRIMARY KEY CHECK(length(runner_id) = 36),
+    -- Its own name, as it last said, and the short word it goes by here (machines.rename).
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 64),
+    word TEXT NOT NULL UNIQUE CHECK(length(word) BETWEEN 1 AND 64),
+    -- When this runner dials it: where, and the credential it presents there, kept as given,
+    -- as this runner must present it.
+    url TEXT CHECK(length(url) BETWEEN 1 AND 2048),
+    outbound TEXT CHECK(length(outbound) BETWEEN 1 AND 512),
+    -- When it dials here: its credential's id and the hash of its secret, never the secret.
+    key_id TEXT UNIQUE CHECK(length(key_id) = 22),
+    secret_hash BLOB CHECK(length(secret_hash) = 32),
+    created_at REAL NOT NULL,
+    -- The roster it last told this runner, as JSON: kept while it can't be reached.
+    roster TEXT,
+    -- The devices revoked here whose revoke is yet to reach it, by id, as JSON.
+    revokes TEXT,
+    CHECK ((url IS NULL) = (outbound IS NULL)),
+    CHECK ((key_id IS NULL) = (secret_hash IS NULL)),
+    -- One end dials, the other is dialled.
+    CHECK ((url IS NULL) <> (key_id IS NULL))
+  ) STRICT;
