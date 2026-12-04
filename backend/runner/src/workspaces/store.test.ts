@@ -2544,9 +2544,9 @@ main...feature', 'changes', '/p',
       at: { appearance: 0, "chat-view": 0 },
       revision: 4,
     })
-    // A setting from before stamps counts as 0, and is still read.
+    // A setting from before stamps counts as 0, and is still read; one never set has none.
     expect(migrated.settings.runner().agentMode).toBe("swarm")
-    expect(migrated.settings.personStamps()).toMatchObject({ agentMode: 0, welcomed: 0 })
+    expect(migrated.settings.personStamps()).toEqual({ agentMode: 0 })
     // The person's change of it is stamped now; a carried one before that is dropped.
     migrated.settings.saveRunner({ agentMode: "solo" }, { at: 50, now: 60 })
     migrated.settings.saveRunner({ agentMode: "herd" }, { at: 40, carried: true, now: 60 })

@@ -9216,7 +9216,6 @@
               "agentMode": {"type":"integer","minimum":0,"maximum":8640000000000000},
               "shippingGate": {"type":"integer","minimum":0,"maximum":8640000000000000}
             },
-            "required": ["welcomed","inboxOrder","worktrees","agentMode","shippingGate"],
             "additionalProperties": false
           }
         },
@@ -9334,7 +9333,6 @@
               "agentMode": {"type":"integer","minimum":0,"maximum":8640000000000000},
               "shippingGate": {"type":"integer","minimum":0,"maximum":8640000000000000}
             },
-            "required": ["welcomed","inboxOrder","worktrees","agentMode","shippingGate"],
             "additionalProperties": false
           }
         },
