@@ -144,8 +144,9 @@ export type DemoTour = Tour & {
   // Puts Nova, the tour's agent, in any state at once, as the debug panel asks.
   readonly showAgent: (state: NovaFetchState) => void
   // Pi isn't in place as the demo opens, as `&tourPi=` asks: `download` plays a download as Nova
-  // switched on does, `fails` has it fail (its retry, Nova switched on again, plays it).
-  readonly startWithout: (how: "download" | "fails") => void
+  // switched on does, `held` plays it held once some of it is in until a spec lets it go, `fails`
+  // has it fail (its retry, Nova switched on again, plays it).
+  readonly startWithout: (how: "download" | "held" | "fails") => void
   // What a spec asks of the address: `patienceMs` is what the UI waits before nudging, and
   // `screenMs` answers a held screen on its own after that long.
   readonly configure: (options: { patienceMs?: number; screenMs?: number; story?: boolean }) => void
@@ -309,9 +310,11 @@ export const demoTour = (
       pi.show(true, state)
     },
     startWithout: (how) => {
-      if (how === "download") {
+      if (how === "download" || how === "held") {
         cancelFailure()
         pi.show(true, { state: "off" })
+        // Held once some of it is in, until a spec lets it go (`hold`).
+        pi.hold(how === "held")
         return pi.download()
       }
       failDownload = true
