@@ -121,7 +121,7 @@ describe("a release's promotion", () => {
   })
 
   context("when the only green E2E run after its commit is not the pinned one", () => {
-    it("counts no run on the latest harnesses, its night or a dispatch, nor one from before the title, whoever started it", () => {
+    it("counts no run on the latest harnesses, its night or a dispatch, nor one from before the title, nor one of some harnesses alone, whoever started it", () => {
       const runs = [
         night({ id: 1, title: "E2E on the latest harnesses" }),
         pinned({ id: 2, title: "E2E on the latest harnesses" }),
@@ -129,8 +129,10 @@ describe("a release's promotion", () => {
         // Before e2e.yml titled its runs, a dispatch was titled for the workflow alone.
         pinned({ id: 4, title: "E2E" }),
         night({ id: 5, title: pinnedTitle }),
+        // A pin bump's dispatch of one harness (e2e.yml's `harnesses`) leaves the others untested.
+        pinned({ id: 6, title: `${pinnedTitle}, only codex` }),
       ]
-      const verdict = judge(e2e, runs, relations, whole(1, 2, 3, 4, 5))
+      const verdict = judge(e2e, runs, relations, whole(1, 2, 3, 4, 5, 6))
       expect(verdict.ok).toBe(false)
       expect(explain(e2e, "v1.2.3", release, verdict)).toContain(
         "It has no green run on main yet. To unblock, start a night, which starts this run when its tests are done: `gh workflow run quality-nightly.yml --ref main`",

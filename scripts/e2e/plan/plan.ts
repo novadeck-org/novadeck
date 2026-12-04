@@ -16,6 +16,11 @@ export type Facts = {
   readonly files: readonly string[] | undefined
   /** Whether the pull request is a draft; anything else reads as not, so macOS runs. */
   readonly draft?: boolean
+  /**
+   * The harnesses a dispatch named (e2e.yml's `harnesses`, read by `parseHarnesses`): only
+   * theirs of the rows the rest selects run. Absent, every harness the rest selects runs.
+   */
+  readonly only?: readonly string[]
 }
 
 // The packages a change in which runs no harness of its own: the runner is reported
@@ -128,6 +133,38 @@ export const select = (facts: Facts, ids: readonly string[]): readonly string[] 
   if (files.some((file) => sharedFiles.has(file) || sharedFolders.some((f) => file.startsWith(f))))
     return ids
   return ids.filter((id) => packagesOf(id).some((name) => affected.includes(name)))
+}
+
+/**
+ * The harnesses a dispatch's `harnesses` input names, in the order of the pins: their ids
+ * (`codex`), apart by commas or spaces, in any case. `undefined` when it is empty, as on an
+ * event with no such input, so every harness runs. A name no pin has fails, and so does an
+ * input of only spaces or commas, whose run's title says `only`: either would otherwise run
+ * a plan nobody asked for.
+ */
+export const parseHarnesses = (
+  text: string | undefined,
+  ids: readonly string[],
+): readonly string[] | undefined => {
+  const named = new Set(
+    (text ?? "")
+      .toLowerCase()
+      .split(/[\s,]+/)
+      .filter(Boolean),
+  )
+  if (named.size === 0) {
+    if (text)
+      throw new Error(
+        `harnesses names no harness: give some of ${ids.join(", ")}, or none for all.`,
+      )
+    return undefined
+  }
+  const unknown = [...named].filter((name) => !ids.includes(name))
+  if (unknown.length > 0)
+    throw new Error(
+      `harnesses names ${unknown.join(", ")}, which no pin has: give some of ${ids.join(", ")}, or none for all.`,
+    )
+  return ids.filter((id) => named.has(id))
 }
 
 /**
@@ -465,7 +502,11 @@ export const macosRows = (
     : rows([systems.macos], setups(chosen, ids), sharding)
 
 export const plan = (facts: Facts, ids: readonly string[], sharding: Sharding): Plan => {
-  const selected = select(facts, ids)
+  // A dispatch that names harnesses runs only theirs: their shards on every system, their
+  // Windows quirks, and Mixed, whose scenarios run every harness together, so a pin bump of
+  // one can break them as it can its own rows (a pull request that changes one adapter runs
+  // Mixed too).
+  const selected = select(facts, ids).filter((id) => facts.only?.includes(id) ?? true)
   // With nothing to run the jobs are skipped, but their matrices still name every row: a
   // skipped job's matrix is never run, and an empty one is an error where Actions reads it.
   const chosen = selected.length > 0 ? selected : ids
