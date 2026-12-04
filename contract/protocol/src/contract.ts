@@ -1209,8 +1209,10 @@ export const contract = {
         }),
       )
       .output(machine),
-    // Ends the link here and forgets it; the other side then shows it refused or unreachable.
-    // One not linked is NOT_FOUND.
+    // Ends the link here and forgets it. From revision 38 the other side is told to forget it
+    // too (`link.drop`), now or, where it can't be reached, once it is, after the revokes that
+    // wait for it; meanwhile the machine is no longer listed, and joining it again waits for
+    // that. One not linked is NOT_FOUND.
     remove: procedure
       .meta({ since: 35 })
       .input(z.strictObject({ id: runnerId }))
@@ -1296,6 +1298,9 @@ export const contract = {
         }),
       )
       .output(linkedCredential),
+    // The caller removed this runner (`machines.remove`): this one forgets the link too, as its
+    // own remove does, once the answer is sent. Revision 38.
+    drop: procedure.meta({ since: 38, scope: "link" }).input(z.void()).output(z.void()),
   },
   // Novadeck's tour, a live run of Novadeck's own agent in a folder of Novadeck's.
   tour: {

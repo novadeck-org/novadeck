@@ -215,13 +215,82 @@ describe("two runners linking", () => {
     }
   }, 30_000)
 
-  it("shows the dialler refused once the listener removes the link", async ({ resources }) => {
+  it("tells the other side to forget a link removed on either, so both drop it", async ({
+    resources,
+  }) => {
+    // The listener removes the dialler.
+    const first = await linked(resources)
+    const [vps] = await first.a.client.machines.list()
+    await first.a.client.machines.remove(vps!.id)
+    expect(await first.a.client.machines.list()).toEqual([])
+    await vi.waitFor(async () => expect(await first.b.client.machines.list()).toEqual([]), {
+      timeout: 10_000,
+      interval: 50,
+    })
+    // The dialler removes the listener.
+    const second = await linked(resources)
+    const [laptop] = await second.b.client.machines.list()
+    await second.b.client.machines.remove(laptop!.id)
+    expect(await second.b.client.machines.list()).toEqual([])
+    await vi.waitFor(async () => expect(await second.a.client.machines.list()).toEqual([]), {
+      timeout: 10_000,
+      interval: 50,
+    })
+    // Removed twice is a machine not linked.
+    await expect(second.b.client.machines.remove(laptop!.id)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    })
+  })
+
+  it("tells a machine removed while it was off once it is back, and links again", async ({
+    resources,
+  }) => {
     const { a, b } = await linked(resources)
-    const [machine] = await a.client.machines.list()
-    await a.client.machines.remove(machine!.id)
+    const [vps] = await a.client.machines.list()
+    // vps is off when the laptop removes it: the laptop no longer lists it, vps still does.
+    await b.stop()
+    await a.client.machines.remove(vps!.id)
     expect(await a.client.machines.list()).toEqual([])
+    const back = await runner(resources, "vps", { database: b.database })
+    expect((await back.client.machines.list()).map(({ name }) => name)).toEqual(["laptop"])
+    // Back, it dials the laptop, which tells it, so it forgets it too.
+    await vi.waitFor(async () => expect(await back.client.machines.list()).toEqual([]), {
+      timeout: 10_000,
+      interval: 50,
+    })
+    const again = await a.client.machines.invite()
+    await back.client.machines.join(again.url, again.invite)
     await vi.waitFor(
-      async () => expect(await states(b.client)).toEqual([{ name: "laptop", state: "refused" }]),
+      async () => {
+        expect(await states(a.client)).toEqual([{ name: "vps", state: "connected" }])
+        expect(await states(back.client)).toEqual([{ name: "laptop", state: "connected" }])
+      },
+      { timeout: 10_000, interval: 50 },
+    )
+  })
+
+  it("links again at once a machine it removed while that one was off, once it is back", async ({
+    resources,
+  }) => {
+    const { a, b } = await linked(resources)
+    const [laptop] = await b.client.machines.list()
+    // The laptop is off when vps, which dials it, removes it; then it's back where it was.
+    await a.stop()
+    await b.client.machines.remove(laptop!.id)
+    expect(await b.client.machines.list()).toEqual([])
+    const back = await runner(resources, "laptop", {
+      database: a.database,
+      port: a.port,
+      publicUrl: `http://127.0.0.1:${a.port}`,
+    })
+    // Joined again straight away: the join waits for vps to have told it.
+    const again = await back.client.machines.invite()
+    await b.client.machines.join(again.url, again.invite)
+    await vi.waitFor(
+      async () => {
+        expect(await states(back.client)).toEqual([{ name: "vps", state: "connected" }])
+        expect(await states(b.client)).toEqual([{ name: "laptop", state: "connected" }])
+      },
       { timeout: 10_000, interval: 50 },
     )
   })
@@ -281,15 +350,8 @@ describe("two runners linking", () => {
       code: "CONFLICT",
     })
     const [atB] = await b.client.machines.list()
-    const [atA] = await a.client.machines.list()
+    // Removed on one side, it is forgotten on both.
     await b.client.machines.remove(atB!.id)
-    // The other side still has it, and keeps it until removed there too, saying so.
-    const fresh = await a.client.machines.invite()
-    await expect(b.client.machines.join(fresh.url, fresh.invite)).rejects.toMatchObject({
-      code: "CONFLICT",
-      message: expect.stringContaining("linked to that machine already"),
-    })
-    await a.client.machines.remove(atA!.id)
     const again = await a.client.machines.invite()
     await b.client.machines.join(again.url, again.invite)
     await vi.waitFor(

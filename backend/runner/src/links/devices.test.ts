@@ -21,6 +21,7 @@ const setUp = (link: { revision: number; answer?: (input: Asked) => Promise<unkn
   let up = link
   const revoked: ((device: { id: string; name: string }) => void)[] = []
   const forgotten: string[][] = []
+  const dropHooks: ((runnerId: string, session: never) => Promise<void>)[] = []
   const options: LinkDevicesOptions = {
     links: {
       runner: (id) => (id === vps.id ? vps : undefined),
@@ -42,6 +43,10 @@ const setUp = (link: { revision: number; answer?: (input: Asked) => Promise<unkn
       subscribe: (listener) => {
         listeners.add(listener)
         return () => listeners.delete(listener)
+      },
+      onDrop: (hook) => {
+        dropHooks.push(hook)
+        return () => {}
       },
     },
     records: {
@@ -73,6 +78,9 @@ const setUp = (link: { revision: number; answer?: (input: Asked) => Promise<unkn
     pending,
     forgotten,
     revoke: (id: string) => revoked.forEach((listener) => listener({ id, name: "Phone" })),
+    // vps was removed here: what waits for it goes over `session` before it is told.
+    drop: (session: unknown) =>
+      Promise.all(dropHooks.map((hook) => hook(vps.id, session as never))),
     bring: (next: typeof link) => {
       up = next
       listeners.forEach((listener) => listener())
@@ -151,5 +159,17 @@ describe("a device signed out here", () => {
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(pending.get(vps.id)).toEqual([])
     expect(asked.at(-1)).toEqual({ device: { id: "p".repeat(22), name: "Phone" }, revoke: true })
+  })
+
+  it("goes to a machine removed here before it is told to forget the link", async () => {
+    const { revoke, drop, pending } = setUp(null)
+    revoke("p".repeat(22))
+    const told: unknown[] = []
+    await drop({
+      revision: 38,
+      client: { link: { device: (input: unknown) => (told.push(input), Promise.resolve({})) } },
+    })
+    expect(told).toEqual([{ device: { id: "p".repeat(22), name: "Phone" }, revoke: true }])
+    expect(pending.get(vps.id)).toEqual([])
   })
 })

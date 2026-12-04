@@ -15,6 +15,7 @@ export { servePort, type ServedPort } from "./port.js"
 export { serveChannel, type ServeChannelOptions } from "./serve.js"
 export {
   createSessions,
+  revokeGraceMs,
   type DeviceIdentity,
   type InviteIdentity,
   type LinkIdentity,

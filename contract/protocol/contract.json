@@ -1,5 +1,5 @@
 {
-  "revision": 37,
+  "revision": 38,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -10257,6 +10257,12 @@
         "required": ["credential"],
         "additionalProperties": false
       }
+    },
+    "link.drop": {
+      "since": 38,
+      "scope": "link",
+      "input": {"x-optional":true},
+      "output": {"x-optional":true}
     },
     "tour.prepare": {
       "input": {

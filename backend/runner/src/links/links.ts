@@ -21,6 +21,7 @@ import {
   dial,
   inbound,
   otherServer,
+  revokeGraceMs,
   serveChannel,
   type ServerIdentity,
   type Session,
@@ -50,6 +51,12 @@ export const inviteMs = 10 * 60_000
 const maxInvites = 16
 // How long `machines.join` waits to reach the other runner and pair.
 const joinMs = 15_000
+// How long `machines.join` waits for a machine removed here to be told, before linking it again.
+const toldMs = 8_000
+// How long the other runner has to forget a removed link (`link.drop`) once asked.
+const dropMs = 10_000
+// How long a removed link is kept for the other runner to be told: past it, it never will be.
+export const removedMs = 30 * 24 * 60 * 60_000
 // The link socket's guards: one budget and heartbeat for both directions.
 const guards = {
   sendBudgetBytes: 8 * 1024 * 1024,
@@ -137,7 +144,11 @@ export const wordFor = (name: string, taken: ReadonlySet<string>): string => {
   }
 }
 
-/** The runner's links: its machines, their invites, and the connections that keep them. */
+/**
+ * The runner's links: its machines, their invites, and the connections that keep them. A
+ * machine removed here keeps its link until the other runner is told to forget it too
+ * (`link.drop`), after what waits for it (`beforeDrop`): no longer a machine, nor listed.
+ */
 export class Links {
   private sessions: Sessions | undefined
   private readonly live = new Map<string, Live>()
@@ -146,6 +157,10 @@ export class Links {
   private readonly greeted = new Map<string, string>()
   private readonly listeners = new Set<() => void>()
   private attachment: LinkAttachment | undefined
+  // What goes to a removed machine before it is told to forget the link, as the revokes waiting
+  // for it; and the removed machines being told now.
+  private readonly beforeDrop = new Set<(runnerId: string, session: LinkSession) => Promise<void>>()
+  private readonly telling = new Set<string>()
   private readonly log: Log
   private readonly now: () => number
   private closed = false
@@ -158,7 +173,12 @@ export class Links {
   /** The sessions the links' calls are served by: what ends a link's sockets, and serves its calls. */
   serve(sessions: Sessions): void {
     this.sessions = sessions
-    for (const record of this.options.records.all()) this.start(record)
+    for (const record of this.options.records.all()) {
+      // One removed so long ago that its runner will never be told is forgotten as it is.
+      if (record.removedAt !== undefined && record.removedAt + removedMs <= this.now())
+        this.options.records.remove(record.runnerId)
+      else this.start(record)
+    }
   }
 
   // ---- What a handshake on the link path proves ------------------------------------------
@@ -197,7 +217,7 @@ export class Links {
   // ---- machines.* ------------------------------------------------------------------------
 
   list(): Machine[] {
-    return this.options.records.all().map((record) => this.machineOf(record))
+    return this.linked().map((record) => this.machineOf(record))
   }
 
   /** The machines, then again on each change, until `signal` aborts. */
@@ -298,14 +318,16 @@ export class Links {
         throw new DomainError("CONFLICT", "That is this runner: a runner can't link to itself.")
       // Joining adds a machine; one linked already is removed first, so a runner at a pasted
       // address can never take over a link by naming its id.
-      const known = this.options.records.find(server.id)
+      const known = this.machine(server.id)
       if (known !== undefined)
         throw new DomainError(
           "CONFLICT",
           `This runner is linked to ${known.word} already: remove it first to link it again.`,
         )
+      // One removed here is told first, which it is as soon as the link to it is up.
+      const untold = await this.told(server.id, signal)
       // Full here is said before pairing, or the other runner would keep a link this one can't.
-      if (this.options.records.all().length >= maxMachines)
+      if (this.linked().length >= maxMachines)
         throw new DomainError(
           "CONFLICT",
           `This runner is linked to ${maxMachines} machines; remove one first.`,
@@ -313,13 +335,20 @@ export class Links {
       const paired = await session.client.link
         .pair({ runner: this.self() }, { signal })
         .catch((error: unknown) => {
-          throw this.joinFailed(error)
+          const refused = this.joinFailed(error)
+          // It still holds the link this runner removed, not having heard yet.
+          if (untold && refused.code === "CONFLICT" && refused.message !== unreachable)
+            throw new DomainError(
+              "CONFLICT",
+              "That runner hasn't heard yet that this one removed it: try again once the two can reach each other.",
+            )
+          throw refused
         })
       if (paired.runner.id !== server.id)
         throw new DomainError("CONFLICT", "Another runner answered than the one at that address.")
       // That runner paired here through an invite of this one's while it answered: that link
       // stands, and this join gives way rather than replace it.
-      if (this.options.records.find(server.id) !== undefined)
+      if (this.machine(server.id) !== undefined)
         throw new DomainError("CONFLICT", "That runner linked to this one meanwhile, by an invite.")
       const record = this.keep(paired.runner, { dials: true, url, outbound: paired.credential })
       this.log.info("link.joined", "This runner linked to another, which it dials.", {
@@ -331,22 +360,29 @@ export class Links {
     }
   }
 
+  /**
+   * Removes the machine: it is no longer one here at once, and the link is kept, on a fresh
+   * connection, only to tell the other runner to forget it too, now or once it can be reached.
+   */
   remove(id: string): void {
-    if (!this.options.records.remove(id))
+    if (!this.options.records.leave(id, this.now()))
       throw new DomainError("NOT_FOUND", "This runner isn't linked to that machine.")
     this.stop(id)
     this.sessions?.revokeLink(id)
     for (const [invite, kept] of this.invites) if (kept.runnerId === id) this.invites.delete(invite)
-    this.log.info("link.removed", "A link was removed.", { data: { runner: id } })
+    this.log.info("link.removed", "A link was removed; the other runner is yet to be told.", {
+      data: { runner: id },
+    })
     this.attachment?.removed(id)
     this.changed()
+    this.start(this.options.records.find(id)!)
   }
 
   rename(id: string, word: string): Machine {
     const folded = projectWord(word)
     if (folded === "")
       throw new DomainError("CONFLICT", "A machine's word needs a letter or a digit.")
-    const record = this.options.records.find(id)
+    const record = this.machine(id)
     if (record === undefined)
       throw new DomainError("NOT_FOUND", "This runner isn't linked to that machine.")
     const taken = this.options.records.words()
@@ -373,7 +409,7 @@ export class Links {
       throw new DomainError("CONFLICT", "A runner can't link to itself.")
     // An invite adds a machine: it never takes over one linked already, whose id anyone it
     // greeted knows. Only pairing again with the invite that paired it, its answer lost, may.
-    if (invite.runnerId !== runner.id && this.options.records.find(runner.id) !== undefined)
+    if (invite.runnerId !== runner.id && this.machine(runner.id) !== undefined)
       throw new DomainError(
         "CONFLICT",
         "This runner is linked to that machine already: remove it there first to link it again.",
@@ -412,6 +448,31 @@ export class Links {
     return this.greeted.has(session.id)
   }
 
+  /**
+   * The other runner removed this one (`link.drop`): this one forgets the link too, the link's
+   * connections ending once the answer has gone out.
+   */
+  dropped(session: Session): void {
+    const principal = session.principal
+    const runnerId = principal !== undefined && "link" in principal ? principal.link.runnerId : ""
+    const record = this.options.records.find(runnerId)
+    if (record === undefined) return
+    this.options.records.remove(runnerId)
+    for (const [invite, kept] of this.invites)
+      if (kept.runnerId === runnerId) this.invites.delete(invite)
+    this.log.info("link.dropped", "A linked runner removed this one, which forgot it too.", {
+      data: { runner: runnerId },
+    })
+    if (record.removedAt === undefined) this.attachment?.removed(runnerId)
+    this.changed()
+    setTimeout(() => {
+      // Unless closed, or linked again, meanwhile.
+      if (this.closed || this.options.records.find(runnerId) !== undefined) return
+      this.stop(runnerId)
+      this.sessions?.revokeLink(runnerId)
+    }, revokeGraceMs)
+  }
+
   /** A session ended: a link's way in, if its hello had passed. */
   ended(session: Session): void {
     if (this.greeted.delete(session.id)) this.changed()
@@ -434,13 +495,22 @@ export class Links {
 
   /** The linked runner of id `runnerId`, by its name and the word it goes by here. */
   runner(runnerId: string): { id: string; name: string; word: string } | undefined {
-    const record = this.options.records.find(runnerId)
+    const record = this.machine(runnerId)
     return record && { id: record.runnerId, name: record.name, word: record.word }
   }
 
   /** The linked runners' ids, oldest link first. */
   runners(): readonly string[] {
-    return this.options.records.all().map(({ runnerId }) => runnerId)
+    return this.linked().map(({ runnerId }) => runnerId)
+  }
+
+  /**
+   * Calls `hook` with a removed machine's session before it is told to forget the link, as
+   * what waits for it goes first; until the function it returns is called.
+   */
+  onDrop(hook: (runnerId: string, session: LinkSession) => Promise<void>): () => void {
+    this.beforeDrop.add(hook)
+    return () => this.beforeDrop.delete(hook)
   }
 
   /**
@@ -448,6 +518,7 @@ export class Links {
    * it; undefined while the link isn't up that way.
    */
   session(runnerId: string): LinkSession | undefined {
+    if (this.machine(runnerId) === undefined) return undefined
     const live = this.live.get(runnerId)
     if (live?.hello !== "passed" || live.wire.status.value.state !== "connected") return undefined
     try {
@@ -480,7 +551,7 @@ export class Links {
     const { records } = this.options
     const earlier = records.find(runner.id)
     if (earlier === undefined) {
-      if (records.all().length >= maxMachines)
+      if (this.linked().length >= maxMachines)
         throw new DomainError(
           "CONFLICT",
           `This runner is linked to ${maxMachines} machines; remove one first.`,
@@ -495,6 +566,9 @@ export class Links {
     } else {
       records.reach(runner.id, reach)
       if (earlier.name !== runner.name) records.named(runner.id, runner.name)
+      // Removed here, the other runner not yet told: a machine again.
+      if (earlier.removedAt !== undefined)
+        records.relink(runner.id, wordFor(runner.name, records.words()))
       this.stop(runner.id)
       this.sessions?.revokeLink(runner.id)
     }
@@ -582,11 +656,13 @@ export class Links {
           if (record !== undefined && record.name !== answer.runner.name)
             this.options.records.named(runnerId, answer.runner.name)
           live.hello = "passed"
+          if (record?.removedAt !== undefined) void this.tell(runnerId, live)
         } catch (error) {
           // A call's refusal comes as the client's own error, made a wire error here.
           const refused = normalize(error)
           live.hello =
             refused instanceof WireError ? refused : new WireError("DISCONNECTED", "Lost.")
+          if (this.forgotThere(runnerId, live.hello)) return
           if (live.hello.code !== "DISCONNECTED")
             this.log.warn("link.unwelcome", "A linked runner refused this one's hello.", {
               data: { runner: runnerId, code: live.hello.code },
@@ -596,6 +672,7 @@ export class Links {
         continue
       }
       if (status.state === "reconnecting") {
+        if (this.forgotThere(runnerId, "error" in status ? status.error : undefined)) return
         if (live.hello !== undefined || epoch !== undefined) {
           live.hello = undefined
           epoch = undefined
@@ -606,6 +683,80 @@ export class Links {
       // eslint-disable-next-line no-await-in-loop -- The link's states follow one another.
       await Promise.race([wire.status.next(), aborted(live.stop.signal)])
     }
+  }
+
+  // The links that are machines: every one but those removed here, yet to be told.
+  private linked(): LinkRecord[] {
+    return this.options.records.all().filter((record) => record.removedAt === undefined)
+  }
+
+  // The machine of runner id `runnerId`: undefined for one not linked, or removed here.
+  private machine(runnerId: string): LinkRecord | undefined {
+    const record = this.options.records.find(runnerId)
+    return record?.removedAt === undefined ? record : undefined
+  }
+
+  // Tells a machine removed here to forget the link too, after what waits for it, over the
+  // link's connection `live` once its hello passed; then forgets it here. What fails is tried
+  // again on the next connection.
+  private async tell(runnerId: string, live: Live): Promise<void> {
+    if (this.telling.has(runnerId)) return
+    this.telling.add(runnerId)
+    try {
+      const session = live.wire.session()
+      // eslint-disable-next-line no-await-in-loop -- Each goes before the drop, in turn.
+      for (const hook of this.beforeDrop) await hook(runnerId, session)
+      // A runner before revision 38 can't be told: it forgets only its own side, as before.
+      if (serves(contract, ["link", "drop"], session.revision))
+        await session.client.link.drop(undefined, { signal: AbortSignal.timeout(dropMs) })
+      // Closed, linked again meanwhile, or already forgotten.
+      if (this.closed || this.live.get(runnerId) !== live) return
+      if (this.options.records.find(runnerId)?.removedAt === undefined) return
+      this.forget(runnerId)
+      this.log.info("link.told", "A machine removed here was told to forget the link too.", {
+        data: { runner: runnerId },
+      })
+    } catch (error) {
+      this.log.info("link.drop-waits", "A machine removed here is yet to be told.", {
+        data: { runner: runnerId },
+        err: error,
+      })
+    } finally {
+      this.telling.delete(runnerId)
+    }
+  }
+
+  // A machine removed here refused this runner's credential or hello: it forgot the link
+  // already, as by its own remove, and this one forgets it too.
+  private forgotThere(runnerId: string, error: WireError | undefined): boolean {
+    if (this.closed) return false
+    if (error?.code !== "UNAUTHORIZED" && error?.code !== "FORBIDDEN") return false
+    if (this.options.records.find(runnerId)?.removedAt === undefined) return false
+    this.forget(runnerId)
+    this.log.info("link.forgot-there", "A machine removed here had forgotten the link already.", {
+      data: { runner: runnerId },
+    })
+    return true
+  }
+
+  // Forgets a removed link here for good.
+  private forget(runnerId: string): void {
+    this.options.records.remove(runnerId)
+    this.stop(runnerId)
+    this.sessions?.revokeLink(runnerId)
+  }
+
+  /**
+   * Waits, up to `toldMs`, for a machine removed here to be told; whether one is still untold.
+   */
+  private async told(runnerId: string, signal: AbortSignal): Promise<boolean> {
+    const deadline = Date.now() + toldMs
+    while (this.options.records.find(runnerId)?.removedAt !== undefined) {
+      if (signal.aborted || Date.now() >= deadline) return true
+      // eslint-disable-next-line no-await-in-loop -- Polls the store until it's gone.
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    return false
   }
 
   private machineOf(record: LinkRecord): Machine {
@@ -638,6 +789,8 @@ export class Links {
 
   // Tells the watchers, once what they would read differs from what they last read.
   private changed(): void {
+    // A link's last states, once the runner closed, go to no one: its store is closed too.
+    if (this.closed) return
     const shown = JSON.stringify(this.list())
     if (shown === this.shown) return
     this.shown = shown
