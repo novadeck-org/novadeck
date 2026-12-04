@@ -62,9 +62,9 @@ const startNight = "`gh workflow run quality-nightly.yml --ref main`"
 
 /**
  * The nightlies every promotion needs: all of Quality's checks, and the whole E2E suite on
- * the pinned harnesses, the versions pull requests test. E2E's own night (`schedule`) runs
- * the latest ones to catch a harness's drift, which says nothing of Novadeck's code, so it
- * counts neither way; nor does a person's dispatch, whose harnesses the run doesn't show.
+ * the pinned harnesses, the versions pull requests test. E2E's own night (a dispatch with
+ * `harness=latest`, a `schedule` before 12-04) runs the latest ones to catch a harness's
+ * drift, which says nothing of Novadeck's code, so it counts neither way.
  */
 export const nightlies: readonly Nightly[] = [
   {

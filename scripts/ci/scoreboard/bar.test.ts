@@ -149,6 +149,25 @@ describe("the merge queue's bar", () => {
       expect(mergeQueueBar(runs, []).nightlyQuality).toEqual({ green: 13, total: 14 })
     })
 
+    it("counts a night started by hand on main, but not a dispatch elsewhere or a pull request's run", () => {
+      const night = (id: number, event: string, branch: string): Run => ({
+        id,
+        name: "Nightly Quality",
+        event,
+        conclusion: "success",
+        created_at: `2026-12-0${id}T20:00:00Z`,
+        run_attempt: 1,
+        actor: { login: "mzpkdev" },
+        head_branch: branch,
+      })
+      const runs = [
+        night(4, "workflow_dispatch", "main"),
+        night(5, "workflow_dispatch", "ci/try"),
+        night(6, "pull_request", "ci/nightly-green"),
+      ]
+      expect(mergeQueueBar(runs, []).nightlyQuality).toEqual({ green: 1, total: 1 })
+    })
+
     it("counts the pinned E2E night, and no other dispatch or schedule of E2E", () => {
       // Two failed nights and one rerun green among 14; a person's dispatch and a scheduled run
       // of E2E are not the pinned night.
@@ -164,7 +183,7 @@ describe("the merge queue's bar", () => {
         mergeQueueBar([...quality.runs, ...e2e.runs, ...nights], [...quality.jobs, ...e2e.jobs]),
       )
       expect(line).toContain(
-        "Merge-queue bar (14 days): PR runs flaky 19.0% (Quality 10.0% of 20, E2E 10.0% of 10) — target ≤5%; Nightly Quality 12/14 and pinned E2E 11/14 green first time — target ≥13/14. Not met.",
+        "Merge-queue bar (PR runs of 14 days, the latest 14 nights): PR runs flaky 19.0% (Quality 10.0% of 20, E2E 10.0% of 10) — target ≤5%; Nightly Quality 12/14 and pinned E2E 11/14 green first time — target ≥13/14. Not met.",
       )
       expect(line).toContain(
         "of the same runs, 19.0% had a job fail on its first attempt (Quality 10.0%, E2E 10.0%).",

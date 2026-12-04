@@ -43,6 +43,9 @@ export const nightOf = (runId: string, attempt: number, call: typeof gh = gh): N
   ) as {
     workflow_id: number
     event: string
+    /** Its title, which E2E's `run-name` sets from the harnesses a dispatch ran. */
+    display_title?: string
+    name?: string
     conclusion: string | null
     html_url: string
     head_sha: string
@@ -87,7 +90,7 @@ export const nightOf = (runId: string, attempt: number, call: typeof gh = gh): N
       url: job.html_url,
     }))
   return {
-    workflow: nameOf(workflow, run.event),
+    workflow: nameOf(workflow, run.event, run.display_title ?? run.name),
     conclusion: run.conclusion ?? "",
     url: run.html_url,
     attempt,

@@ -2075,6 +2075,17 @@ and `install.sh`, and is newer than the current stable release, then clears **Se
 pre-release** and sets it as the latest. No rebuild happens, and GitHub still lets those
 two flags, and the notes, change on an immutable release.
 
+A promotion also needs the nights green at or after the release's commit
+([scripts/nightly/promotion](../scripts/nightly/promotion)): Nightly Quality, every check and
+test on all three systems, and the E2E run on the pinned harnesses it starts once its tests
+are done. The nights are started by hand on `main`, when no pull request waits for the Macs,
+as before a promotion: `gh workflow run quality-nightly.yml --ref main`. E2E's own night,
+against each harness's latest release, is `gh workflow run e2e.yml --ref main -f harness=latest
+-f probes=true`; it catches a harness's drift and doesn't count for a promotion. A failed night
+opens or updates its issue (Nightly Report, [scripts/nightly](../scripts/nightly)), and the
+first green one closes it. They had crons until 2026-12-04, which GitHub started 12 to 25 hours
+late, in the day, beside the pull requests waiting for the same three Macs.
+
 Release notes are written by a model through OpenRouter
 ([scripts/release-notes](../scripts/release-notes)). After each prerelease is published, its
 commits become short lines grouped by area, led by up to two highlights of new features, each

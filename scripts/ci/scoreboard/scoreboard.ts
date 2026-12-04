@@ -14,6 +14,8 @@ export type Run = {
   /** How the run's first attempt ended, where the run has been rerun (the run's own conclusion is its last's). */
   first_attempt_conclusion?: string | null
   actor: { login: string } | null
+  /** The branch it ran on: a night is one on main. */
+  head_branch?: string
 }
 
 /** The fields of a job (GET /actions/runs/{id}/jobs) the scoreboard reads. */

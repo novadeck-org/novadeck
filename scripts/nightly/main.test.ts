@@ -41,6 +41,15 @@ describe("a nightly run read for its report", () => {
       expect(night.workflow).toBe("E2E")
       expect(decide(night, null)).toMatchObject({ title: "Nightly E2E is failing" })
     })
+
+    it("names E2E's own night started by hand the same, by its title", () => {
+      const night = nightOf(
+        "1",
+        1,
+        api(run("E2E on the latest harnesses, with probes", "workflow_dispatch")),
+      )
+      expect(night.workflow).toBe("E2E")
+    })
   })
 
   it("is chosen in nightly.yml by its workflow's name, never by the run's", () => {

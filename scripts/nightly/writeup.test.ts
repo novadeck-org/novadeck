@@ -61,6 +61,18 @@ describe("a failed night's writeup", () => {
     ).toContain("## Codex (macOS)\nNo failed test in its log.")
   })
 
+  it("tells the model where a job's step ran out of its time", () => {
+    const log = "##[error]The action 'Run Test (Windows, 2/3)' has timed out after 22 minutes."
+    expect(userMessage("Nightly Quality", [{ job: "Test (Windows, 2/3)", log }])).toContain(
+      'No failed test in its log. The job failed because its step "Run Test (Windows, 2/3)" ran out of its 22 minutes with no test failing.',
+    )
+    // Not where something in the log says a test failed, as the report reads it.
+    const unread = `Vitest caught 1 unhandled error during the test run.\n${log}`
+    expect(
+      userMessage("Nightly Quality", [{ job: "Test (Windows, 2/3)", log: unread }]),
+    ).not.toContain("ran out of")
+  })
+
   it("keeps the message bounded, each job a share, so the first can't crowd out the last", () => {
     // Six failed tests a job, each with a long error.
     const log = Array.from(
