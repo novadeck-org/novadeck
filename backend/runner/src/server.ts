@@ -4,7 +4,7 @@ import type { Duplex } from "node:stream"
 import { maxMachines, maxWebSocketMessageBytes } from "@novadeck/protocol"
 
 import { startHttpServer, type HttpOptions, type HttpServer } from "./http.js"
-import type { RunnerOptions } from "./runner.js"
+import type { Runner, RunnerOptions } from "./runner.js"
 import type { TerminalOptions } from "./terminals/index.js"
 
 export type ServerOptions = HttpOptions &
@@ -54,18 +54,10 @@ const pathOf = (request: IncomingMessage): string => {
 /** Standalone runner: HTTP status plus a token-authenticated WebSocket runner API. */
 export const startServer = async (options: ServerOptions = {}): Promise<Server> => {
   if (options.token === undefined) return { ...(await startHttpServer(options)), persist: () => {} }
-  const [
-    { createRunner },
-    { serveWebSocket, serveLinks, tokenCheck },
-    { loadTranscriptKeyFile },
-    { logs },
-    { linkPath },
-  ] = await Promise.all([
+  const [{ createRunner }, { loadTranscriptKeyFile }, { logs }] = await Promise.all([
     import("./index.js"),
-    import("@novadeck/wire/server"),
     import("./transcript-key-file.js"),
     import("./log.js"),
-    import("./links/links.js"),
   ])
   const keyFile = options.transcriptKeyFile
   const runner = createRunner({
@@ -90,6 +82,22 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
     // A shared, network-reachable runner keeps a cap; the desktop runner has none.
     terminals: { maxTerminals: 32, ...options.terminals },
   })
+  const token = options.token
+  return { ...(await listenRunner(runner, { ...options, token })), persist: () => runner.persist() }
+}
+
+/**
+ * A served runner's listener: the token-authenticated runner API on `/api/rpc`, and linked
+ * runners on the link path, beside the HTTP status. Closing it closes the runner.
+ */
+export const listenRunner = async (
+  runner: Runner,
+  options: HttpOptions & Readonly<{ token: string }>,
+): Promise<HttpServer> => {
+  const [{ serveWebSocket, serveLinks, tokenCheck }, { linkPath }] = await Promise.all([
+    import("@novadeck/wire/server"),
+    import("./links/links.js"),
+  ])
   let sockets: ReturnType<typeof serveWebSocket>
   let linkSockets: ReturnType<typeof serveLinks>
   try {
@@ -120,7 +128,7 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
     await runner.close()
     throw error
   }
-  const server = await startHttpServer(options, {
+  return startHttpServer(options, {
     attach: (listener) =>
       listener.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) =>
         (pathOf(request) === linkPath ? linkSockets : sockets).upgrade(request, socket, head),
@@ -138,5 +146,4 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
       }
     },
   })
-  return { ...server, persist: () => runner.persist() }
 }
