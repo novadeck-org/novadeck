@@ -380,6 +380,7 @@ describe("the person's frontends on linked machines", () => {
     expect(await handshake(a.port, credential!)).toBe("revoked")
     await expect(b.client.machines.credential(invite.runner.id)).resolves.toEqual({
       credential: null,
+      refused: "signed-out",
     })
     const again = await b.client.machines.credential(invite.runner.id, true)
     expect(await handshake(a.port, again.credential!)).toBe("taken")

@@ -66,17 +66,41 @@ export const pairedLink = z.strictObject({
   credential: z.string().min(1).max(512),
 })
 
+/** Why a frontend got no credential on a linked machine (`machineCredential.refused`). */
+export const credentialRefusals = [
+  // That machine signed it out (its row revoked there): only the person asking again mints over.
+  "signed-out",
+  // The link to it isn't up now.
+  "unreachable",
+  // It runs a Novadeck too old to mint one (below revision 37).
+  "outdated",
+] as const
+
 /**
  * A device credential a linked runner minted for one of the person's frontends
- * (`machines.credential`): the credential it dials that runner with, or null where that runner
- * signed the device out (its row revoked there), which only the person asking again mints over.
+ * (`machines.credential`): the credential it dials that runner with, or null, with why
+ * (`refused`).
  */
 export const machineCredential = z.strictObject({
+  credential: z.string().min(1).max(512).nullable(),
+  refused: openEnum(credentialRefusals, {
+    since: 37,
+    unknown: { fallback: "unreachable" },
+  }).optional(),
+})
+
+/**
+ * What a linked runner answers `link.device`: the credential it minted, or null for a revoke,
+ * or where the person signed the device out there and didn't ask to sign in again.
+ */
+export const linkedCredential = z.strictObject({
   credential: z.string().min(1).max(512).nullable(),
 })
 
 export type Machine = z.infer<typeof machine>
 export type MachineCredential = z.infer<typeof machineCredential>
+export type LinkedCredential = z.infer<typeof linkedCredential>
+export type CredentialRefusal = (typeof credentialRefusals)[number]
 export type MachineState = z.infer<typeof machineState>
 export type MachineInvite = z.infer<typeof machineInvite>
 export type RunnerRef = z.infer<typeof runnerRef>

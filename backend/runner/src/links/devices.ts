@@ -4,7 +4,12 @@
 // a device the person signs out here is signed out on every linked machine, and a machine that
 // can't be reached then is told once it is back (`links.revokes`).
 import type { Log } from "@novadeck/log"
-import { contract, type LinkedDevice, type MachineCredential } from "@novadeck/protocol"
+import {
+  contract,
+  type LinkedDevice,
+  type MachineCredential,
+  type LinkedCredential,
+} from "@novadeck/protocol"
 import { normalize, WireError } from "@novadeck/wire"
 import { serves } from "@novadeck/wire/client"
 import type { Session } from "@novadeck/wire/server"
@@ -63,35 +68,29 @@ export class LinkDevices {
     if (machine === undefined)
       throw new DomainError("NOT_FOUND", "This runner isn't linked to that machine.")
     const link = this.options.links.session(id)
-    if (link === undefined)
-      throw new DomainError("CONFLICT", `${machine.word} can't be reached now.`)
+    if (link === undefined) return { credential: null, refused: "unreachable" }
     if (!serves(contract, ["link", "device"], link.revision))
-      throw new DomainError(
-        "CONFLICT",
-        `${machine.word} runs an older Novadeck: update Novadeck there to follow it.`,
-      )
+      return { credential: null, refused: "outdated" }
     try {
-      const answer = await link.client.link.device(
+      const { credential } = await link.client.link.device(
         { device, revoke: false, ...(asked && { asked }) },
         { signal: AbortSignal.timeout(askMs) },
       )
       this.log.info("link.device-minted", "A linked runner gave a frontend a credential.", {
-        data: { runner: id, app: "app" in device, signedOut: answer.credential === null },
+        data: { runner: id, app: "app" in device, signedOut: credential === null },
       })
-      return answer
+      return credential === null ? { credential, refused: "signed-out" } : { credential }
     } catch (error) {
       const refused = normalize(error)
       const code = refused instanceof WireError ? refused.code : undefined
       this.log.warn("link.device-refused", "A linked runner gave no credential.", {
         data: { runner: id, code: code ?? null },
       })
-      // That runner's own words where it said why (full, say); else that it didn't answer.
-      throw new DomainError(
-        "CONFLICT",
-        code === "CONFLICT" && refused instanceof Error
-          ? `${machine.word}: ${refused.message}`
-          : `${machine.word} didn't give a credential: try again.`,
-      )
+      // That runner's own words where it said why (full, say); a link lost on the way is one
+      // that isn't up.
+      if (code === "CONFLICT" && refused instanceof Error)
+        throw new DomainError("CONFLICT", `${machine.word}: ${refused.message}`)
+      return { credential: null, refused: "unreachable" }
     }
   }
 
@@ -113,7 +112,7 @@ export class LinkDevices {
       readonly asked?: boolean | undefined
     },
     session: Session,
-  ): MachineCredential {
+  ): LinkedCredential {
     const principal = session.principal
     const runnerId = principal !== undefined && "link" in principal ? principal.link.runnerId : ""
     const runner = this.options.links.runner(runnerId)

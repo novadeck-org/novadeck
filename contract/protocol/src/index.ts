@@ -289,6 +289,8 @@ export {
 } from "./links.js"
 export {
   inviteCode,
+  credentialRefusals,
+  linkedCredential,
   machine,
   machineCredential,
   machineInvite,
@@ -301,6 +303,8 @@ export {
   runnerId,
   runnerRef,
   type Machine,
+  type CredentialRefusal,
+  type LinkedCredential,
   type MachineCredential,
   type MachineInvite,
   type MachineState,

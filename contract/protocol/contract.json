@@ -9739,7 +9739,12 @@
       "output": {
         "type": "object",
         "properties": {
-          "credential": {"anyOf":[{"type":"string","minLength":1,"maxLength":512},{"type":"null"}]}
+          "credential": {"anyOf":[{"type":"string","minLength":1,"maxLength":512},{"type":"null"}]},
+          "refused": {
+            "type": "string",
+            "enum": ["signed-out","unreachable","outdated"],
+            "x-open": {"since":37,"unknown":{"fallback":"unreachable"}}
+          }
         },
         "required": ["credential"],
         "additionalProperties": false

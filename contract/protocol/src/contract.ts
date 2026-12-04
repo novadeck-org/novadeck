@@ -62,6 +62,7 @@ import {
   rosterChange,
 } from "./links.js"
 import {
+  linkedCredential,
   machine,
   machineCredential,
   machineInvite,
@@ -1224,9 +1225,10 @@ export const contract = {
     // dials it at its `url`: this runner asks it to mint one over the link (`link.device`),
     // naming the caller as that machine keeps it: the owner's connection is this runner's
     // desktop app, a device is itself. Each mint replaces the caller's earlier credential
-    // there. Null where that machine signed the caller out, which it mints over only with
-    // `asked` (the person signing in again). One not linked is NOT_FOUND; one whose link
-    // isn't up, or too old to mint, a CONFLICT saying so.
+    // there. None, with why (`refused`), where that machine signed the caller out, which it
+    // mints over only with `asked` (the person signing in again), where its link isn't up, or
+    // where it is too old to mint. One not linked is NOT_FOUND; that machine's own refusal (it
+    // has as many devices as it keeps) a CONFLICT in its words.
     credential: procedure
       .meta({ since: 37 })
       .input(z.strictObject({ id: runnerId, asked: z.boolean().optional() }))
@@ -1293,7 +1295,7 @@ export const contract = {
           asked: z.boolean().optional(),
         }),
       )
-      .output(machineCredential),
+      .output(linkedCredential),
   },
   // Novadeck's tour, a live run of Novadeck's own agent in a folder of Novadeck's.
   tour: {

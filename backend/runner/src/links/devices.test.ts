@@ -1,3 +1,4 @@
+import { WireError } from "@novadeck/wire"
 import type { Session } from "@novadeck/wire/server"
 
 import { describe, expect, it } from "../test.js"
@@ -83,15 +84,31 @@ describe("a frontend asking for a credential on a linked machine", () => {
     await expect(setUp(null).devices.credential("x", false, owner)).rejects.toMatchObject({
       code: "NOT_FOUND",
     })
-    await expect(setUp(null).devices.credential(vps.id, false, owner)).rejects.toMatchObject({
-      code: "CONFLICT",
-      message: "vps can't be reached now.",
+    await expect(setUp(null).devices.credential(vps.id, false, owner)).resolves.toEqual({
+      credential: null,
+      refused: "unreachable",
     })
-    await expect(
-      setUp({ revision: 36 }).devices.credential(vps.id, false, owner),
-    ).rejects.toMatchObject({
+    await expect(setUp({ revision: 36 }).devices.credential(vps.id, false, owner)).resolves.toEqual(
+      { credential: null, refused: "outdated" },
+    )
+    // Lost on the way: not up after all. That machine's own refusal, in its words.
+    const lost = setUp({ revision: 37, answer: () => Promise.reject(new Error("lost")) })
+    await expect(lost.devices.credential(vps.id, false, owner)).resolves.toEqual({
+      credential: null,
+      refused: "unreachable",
+    })
+    const full = setUp({
+      revision: 37,
+      answer: () => Promise.reject(new WireError("CONFLICT", "The runner has 64 devices.")),
+    })
+    await expect(full.devices.credential(vps.id, false, owner)).rejects.toMatchObject({
       code: "CONFLICT",
-      message: expect.stringContaining("update Novadeck"),
+      message: "vps: The runner has 64 devices.",
+    })
+    const signedOut = setUp({ revision: 37, answer: async () => ({ credential: null }) })
+    await expect(signedOut.devices.credential(vps.id, false, owner)).resolves.toEqual({
+      credential: null,
+      refused: "signed-out",
     })
   })
 })

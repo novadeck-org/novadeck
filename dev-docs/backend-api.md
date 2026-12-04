@@ -732,15 +732,17 @@ A frontend follows every machine its own runner is linked to, as a device of eac
   link, `link.device({ device, revoke: false, asked? })`, naming the caller as it keeps it: the
   owner's connection is this runner's desktop app, `{ app: <id> }` (an id the runner mints once
   and keeps, `identity.app`), named "<runner name> app" there; a device is `{ id, name }`, named
-  as it is here. A machine not linked is `NOT_FOUND`; one whose link isn't up, or below 37, a
-  `CONFLICT` saying so.
+  as it is here. Where there is none, `credential` is null and `refused` says why:
+  `signed-out` (below), `unreachable` (the link isn't up now) or `outdated` (that machine is
+  below 37), an open enum whose later values read as `unreachable`. A machine not linked is
+  `NOT_FOUND`; that machine's own refusal (as many devices as it keeps) a `CONFLICT` in its words.
 - **One per frontend per machine.** The machine keeps the device row beside the asking runner's
   id and the frontend's (`devices.via_runner`, `via_device`, schema 28). A new mint for the same
   frontend deletes the earlier row and ends its sessions: a stale copy of the earlier credential
   is then unproved, which a frontend answers by asking again.
 - **Signed out there.** A row the person revoked on that machine is never minted over unless the
-  call says the person asked (`asked`, their "Sign in again"): until then the answer is
-  `{ credential: null }`, and a frontend shows the machine signed out. Its handshake there is
+  call says the person asked (`asked`, their "Sign in again"): until then `link.device` answers
+  `{ credential: null }`, and `machines.credential` `refused: "signed-out"`. Its handshake there is
   refused `revoked` meanwhile, as any revoked device's.
 - **Signed out here.** Revoking one of this runner's own devices revokes it on every linked
   machine (`link.device({ device, revoke: true })`; one the machine never minted is nothing to
