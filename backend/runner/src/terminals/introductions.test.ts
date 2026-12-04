@@ -1,7 +1,13 @@
-import type { AgentName, TerminalSummary } from "@novadeck/protocol"
+import {
+  linkedAgent,
+  type AgentName,
+  type LinkedAgent,
+  type TerminalSummary,
+} from "@novadeck/protocol"
 
 import type { Root } from "../harnesses/roots.js"
 import { Messaging } from "../messaging/messaging.js"
+import type { Remotes } from "../messaging/remotes.js"
 import { describe, expect, it } from "../test.js"
 import { introduction, unknownTo, type Caller } from "./introductions.js"
 import { peerOf, TerminalPeers, type PeerRecord } from "./peers-host.js"
@@ -46,6 +52,8 @@ const world = (
     readonly former?: false
     /** When the terminal that held `fox` before closed: just before it was given, if not. */
     readonly formerClosedAt?: number
+    /** Each handle History is asked an earlier holder of, in turn. */
+    readonly reads?: string[]
   } = {},
 ): World => {
   const agent = options.agent ?? "claude"
@@ -117,10 +125,12 @@ const world = (
       worktrees: () => [],
       stopping: () => false,
       save: (each) => void saved.push(each),
-      former: (_session, handle, before) =>
-        handle === "fox" && options.former !== false
+      former: (_session, handle, before) => {
+        options.reads?.push(handle)
+        return handle === "fox" && options.former !== false
           ? { title: "the old fox", closedAt: options.formerClosedAt ?? before - 1000 }
-          : undefined,
+          : undefined
+      },
     })
   return {
     peers: build(),
@@ -398,5 +408,112 @@ describe("what an agent that called a recycled handle is told", () => {
     const { peers } = world()
     const answer = await peers.send(call({ to: "ghost", text: "hi" }))
     expect(text(answer)).toContain('"ghost" is no terminal\'s handle here')
+  })
+})
+
+describe("the rule for a handle on a linked runner", () => {
+  const vps = { id: "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a", name: "vps", word: "vps" }
+  const api = { id: "a1d6f0de-5b8e-4c3a-9f1e-2b7c4d9e0a11", name: "api", runner: vps }
+  // `fox@api` on the vps, given its handle an hour ago, after the caller's session began.
+  const fox = (reused: LinkedAgent["reused"]): LinkedAgent =>
+    linkedAgent.parse({
+      terminalId: "c3e2b1a0-9d8c-4b7a-8f6e-5d4c3b2a1f00",
+      handle: "fox",
+      projectId: api.id,
+      sessionId: "d4e3c2b1-0a9b-4c8d-9e7f-6a5b4c3d2e11",
+      agent: "codex",
+      expecting: null,
+      title: "Fix login",
+      summary: "on the login form",
+      state: "idle",
+      for: 5,
+      waiting: null,
+      waitingFor: null,
+      lead: null,
+      takes: true,
+      ...(reused && { reused }),
+    })
+  const linked = (agent: LinkedAgent) => {
+    const laptop = world()
+    const remotes: Remotes = {
+      places: () => [api],
+      agentsIn: (runnerId, projectId) =>
+        runnerId === vps.id && projectId === api.id ? [agent] : [],
+      runner: (runnerId) => (runnerId === vps.id ? vps : undefined),
+      listed: (terminalId) => terminalId === agent.terminalId,
+      // Out of reach: a send is kept, and answered at once.
+      reachable: () => false,
+      post: () => undefined,
+      pass: () => undefined,
+      resume: () => undefined,
+      settle: async () => undefined,
+    }
+    laptop.messaging.remote.connect(remotes)
+    return laptop
+  }
+  const closedWhileRunning = { given: 3600, ago: 3601, title: "the old fox" }
+
+  it("leaves the tools that take a handle here to say a linked runner's isn't one", async () => {
+    const { peers, caller } = linked(fox(closedWhileRunning))
+    const first = await peers.target(peerOf(caller), "fox@api")
+    const again = await peers.target(peerOf(caller), "fox@api")
+    expect([first.ok, again.ok]).toEqual([false, false])
+    expect(text(first)).not.toContain("now is")
+    expect(text(again)).toBe(text(first))
+  })
+
+  it("refuses the first send, naming the new holder and the closed one, as its roster said", async () => {
+    const { peers } = linked(fox(closedWhileRunning))
+    const first = await peers.send(call({ to: "fox@api", text: "hello" }))
+    expect(first.ok).toBe(false)
+    expect(text(first)).toContain('@fox@api now is "Fix login", on the login form, opened 1 h ago')
+    expect(text(first)).toContain('("the old fox") closed 1 h ago')
+    expect(await peers.send(call({ to: "fox@api", text: "hello" }))).toMatchObject({
+      ok: true,
+      to: "fox@api",
+    })
+  })
+
+  it("sends at once to a handle no terminal held there before", async () => {
+    const { peers } = linked(fox(undefined))
+    expect(await peers.send(call({ to: "fox@api", text: "hi" }))).toMatchObject({ ok: true })
+  })
+
+  it("sends at once where the earlier holder closed before the session began", async () => {
+    const { peers } = linked(fox({ given: 60, ago: 3 * 3600, title: "the old fox" }))
+    expect(await peers.send(call({ to: "fox@api", text: "hi" }))).toMatchObject({ ok: true })
+  })
+
+  it("sends at once to a terminal a listing of its project showed", async () => {
+    const { peers } = linked(fox(closedWhileRunning))
+    await peers.agents({ type: "agents", terminalId: "A", token: "k", request: { in: "api" } })
+    expect(await peers.send(call({ to: "fox@api", text: "hi" }))).toMatchObject({ ok: true })
+  })
+
+  it("reads History for a rostered terminal's earlier holder once a minute, or when given anew", () => {
+    const reads: string[] = []
+    const { peers, records } = world({ reads })
+    const at = Date.now()
+    for (const second of [0, 1, 2, 59]) peers.roster(at + second * 1000)
+    expect(reads.toSorted()).toEqual(["fox", "moth", "owl"])
+    peers.roster(at + 61_000)
+    expect(reads).toHaveLength(6)
+    const held = records.get("F")!
+    records.set("F", { ...held, summary: { ...held.summary, handleGivenAt: at + 61_500 } })
+    peers.roster(at + 62_000)
+    expect(reads.slice(6)).toEqual(["fox"])
+  })
+
+  it("tells the other runner of a handle another terminal held here, with that one's title", () => {
+    const { peers } = world()
+    const at = Date.now()
+    const roster = peers.roster(at)
+    expect(roster.find((agent) => agent.handle === "fox")?.reused).toEqual({
+      given: (at - given) / 1000,
+      ago: (at - given + 1000) / 1000,
+      title: "the old fox",
+    })
+    // Given long before History's earlier holder, or with none: nothing to tell.
+    expect(roster.find((agent) => agent.handle === "owl")?.reused).toBeUndefined()
   })
 })

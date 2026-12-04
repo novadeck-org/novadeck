@@ -225,7 +225,19 @@ const branchMs = 5_000
  * their messages: it reads where each terminal is (its git checkout, branch and state) only
  * when an answer describes the terminals, and passes the rest to messaging.
  */
+// How long a rostered terminal's former holder, as History said, is told before it is read again.
+const formerReadMs = 60_000
+
 export class TerminalPeers {
+  /**
+   * The terminal that held each rostered terminal's handle before, as History last said, for the
+   * handle given at `givenAt`, and when it was read: the roster is told each second, History
+   * reads a project's closed terminals, and the answer only changes as History forgets.
+   */
+  private readonly formers = new Map<
+    string,
+    { readonly givenAt: number; readonly at: number; readonly former: Former | undefined }
+  >()
   /** Each folder's git branch, as last read, and when, so agents listing peers read few. */
   private readonly branches = new Map<
     string,
@@ -276,20 +288,26 @@ export class TerminalPeers {
     for (const handle of handles) {
       // A send's recipient, wherever it reaches: in another session, or another project.
       const found = this.options.messaging.reach(caller.summary.id, handle)
-      const holder = found.ok ? this.options.terminal(found.terminalId) : undefined
-      if (!found.ok || !holder) continue
-      const { title, handleGivenAt: givenAt = 0 } = holder.summary
+      if (!found.ok) continue
+      // On a linked runner, its roster says (`reused`); here, the terminal and History do.
+      const { remote } = found
+      const holder = remote ? undefined : this.options.terminal(found.terminalId)
+      if (!remote && !holder) continue
+      const givenAt = remote ? remote.givenAt : (holder?.summary.handleGivenAt ?? 0)
       const target = { id: found.terminalId, givenAt }
       if (!unknownTo(knew, target, (since) => this.exchanged(caller, target.id, since))) continue
       // A handle no terminal held while the session ran names only this one to it: there is
       // nothing to mistake it for, and never will be, so the session knows it from here. The
       // holder's project's History says, which is the caller's unless it named another.
-      const former = this.options.former?.(holder.summary.sessionId, found.handle, givenAt)
+      const former = remote
+        ? remote.former
+        : holder && this.options.former?.(holder.summary.sessionId, found.handle, givenAt)
       if (!former || former.closedAt <= knew.since) {
         known.push(target.id)
         continue
       }
-      const summary = holder.naming.summary
+      const title = remote ? remote.title : (holder?.summary.title ?? found.handle)
+      const summary = remote ? remote.summary : (holder?.naming.summary ?? null)
       told.push(introduction(handle, { title, summary, givenAt }, former, now))
       ids.push(target.id)
     }
@@ -352,7 +370,11 @@ export class TerminalPeers {
    * second; durations in seconds.
    */
   roster(now = Date.now()): readonly LinkedAgent[] {
-    return this.options.messaging.remote.rostered().flatMap(({ asleep, untrusted, ...entry }) => {
+    const rostered = this.options.messaging.remote.rostered()
+    const listed = new Set(rostered.map((each) => each.terminalId))
+    for (const terminalId of this.formers.keys())
+      if (!listed.has(terminalId)) this.formers.delete(terminalId)
+    return rostered.flatMap(({ asleep, untrusted, ...entry }) => {
       const record = this.options.terminal(entry.terminalId)
       if (!record) return []
       const terminal = peerOf(record)
@@ -361,6 +383,9 @@ export class TerminalPeers {
       const since = summary.activity?.lastTurn?.at ?? activity?.turnAt ?? summary.lastTurnAt ?? null
       const waiting = asleep ? null : waitingOf(activity, this.options.cards?.(entry.terminalId))
       const signIn = summary.startup?.screen === "sign-in"
+      // A handle another terminal held: what the reuse guard on the other runner reads.
+      const givenAt = summary.handleGivenAt ?? 0
+      const former = givenAt > 0 ? this.formerOf(summary, entry.handle, givenAt, now) : undefined
       return [
         {
           ...entry,
@@ -379,9 +404,31 @@ export class TerminalPeers {
               ? { kind: "sign-in", subject: "" }
               : null,
           waitingFor: record.waitingFor ? shorten(record.waitingFor.text, 200) : null,
+          ...(former && {
+            reused: {
+              given: Math.max(0, (now - givenAt) / 1000),
+              ago: Math.max(0, (now - former.closedAt) / 1000),
+              title: shorten(former.title, 80),
+            },
+          }),
         },
       ]
     })
+  }
+
+  /** The terminal that held a rostered terminal's handle before it, read again each minute. */
+  private formerOf(
+    summary: { readonly id: string; readonly sessionId: string },
+    handle: string,
+    givenAt: number,
+    now: number,
+  ): Former | undefined {
+    const kept = this.formers.get(summary.id)
+    if (kept && kept.givenAt === givenAt && now - kept.at < formerReadMs && now >= kept.at)
+      return kept.former
+    const former = this.options.former?.(summary.sessionId, handle, givenAt)
+    this.formers.set(summary.id, { givenAt, at: now, former })
+    return former
   }
 
   /**
@@ -398,9 +445,9 @@ export class TerminalPeers {
     if (stranger) return { ok: false, reason: stranger }
     // A lookup quotes reports at length, as `team` does.
     // What it lists beyond the caller's session, as `in` or an address names, is described too.
-    const beyond = this.options.messaging
-      .beyond(call.terminalId, call.request)
-      .flatMap((id) => this.options.terminal(id) ?? [])
+    const shown = this.options.messaging.beyond(call.terminalId, call.request)
+    // A linked runner's terminals have no record here: they are shown, not described.
+    const beyond = shown.flatMap((id) => this.options.terminal(id) ?? [])
     const about = await this.whereabouts(caller.summary.sessionId, handles.length > 0, beyond)
     const answer = this.options.messaging.agents(
       call.terminalId,
@@ -412,11 +459,7 @@ export class TerminalPeers {
     // terminals.
     const place = placeOf(call.request)
     if (place === undefined && (handles.length === 0 || !answer.ok)) this.listed(caller)
-    if (beyond.length > 0 && handles.length === 0)
-      this.introductions.show(
-        caller,
-        beyond.map((terminal) => terminal.summary.id),
-      )
+    if (shown.length > 0 && handles.length === 0) this.introductions.show(caller, shown)
     if (handles.length > 0 || !answer.ok || place !== undefined) return answer
     const host = this.options.hostLoad?.(
       call.terminalId,
@@ -444,12 +487,14 @@ export class TerminalPeers {
    */
   async target(caller: PeerTerminal, to: string): Promise<PeerAnswer> {
     const { messaging } = this.options
-    const record = this.options.terminal(caller.summary.id)
-    const stranger = record && this.strangers(record, [to])
-    if (stranger) return { ok: false, reason: stranger }
     const found = messaging.peer(caller.summary.id, to)
-    // Where `to` is a handle there, nothing needs describing: no branches or plans read.
-    if (found.ok) return found
+    // Where `to` is a handle there, nothing needs describing: no branches or plans read. Only
+    // such a handle is guarded: one elsewhere, as on a linked runner, can't be called again.
+    if (found.ok) {
+      const record = this.options.terminal(caller.summary.id)
+      const stranger = record && this.strangers(record, [to])
+      return stranger ? { ok: false, reason: stranger } : found
+    }
     const about = await this.whereabouts(caller.summary.sessionId)
     return messaging.peer(caller.summary.id, to, (id) => about.get(id))
   }
