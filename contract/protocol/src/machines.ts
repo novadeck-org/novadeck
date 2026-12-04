@@ -43,8 +43,9 @@ export const machine = z.strictObject({
   state: machineState,
   // When the link was made, in epoch ms.
   since: z.number(),
-  // The projects it has, as its roster last said, kept while it can't be reached; and how many
-  // messages this runner keeps for its agents that it hasn't accepted yet (since 36).
+  // The projects it has that this runner doesn't, as its roster last said, kept while it can't
+  // be reached; and how many messages this runner keeps for its agents that it hasn't accepted
+  // yet (since 36).
   projects: z.array(z.strictObject({ id, name })).max(maxMachineProjects).optional(),
   waiting: z.number().int().nonnegative().optional(),
 })
