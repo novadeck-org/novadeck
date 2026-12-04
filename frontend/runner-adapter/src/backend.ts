@@ -70,6 +70,7 @@ import { createRunnerFiles } from "./files"
 import { createRunnerHistory } from "./history"
 import { createRunnerMachineLinks } from "./machine-links"
 import { runnerPreferences } from "./person"
+import { compositeBackend } from "./runners/composite"
 import { recordOf } from "./runners/projection"
 import { listProject } from "./sessions/listing"
 import { followProjects, type ProjectArrangement } from "./sessions/projects-feed"
@@ -447,9 +448,22 @@ const trimmed = (keys: readonly string[], listed: ReadonlySet<string>): string[]
 const fitted = (ids: readonly string[]): string[] =>
   ids.filter((id) => id.length > 0 && id.length <= maxInboxEntryIdLength).slice(0, maxInboxOrder)
 
-// A backend over a connected runner and what it listed at startup. Creating it starts
-// nothing: I/O begins with the first commit that changes the workspace, or `start`.
+// A backend over a connected runner and what it listed at startup: the app's, a composite over
+// this one runner's (runners/composite.ts), which is that runner's own backend in all it does.
+// Creating it starts nothing: I/O begins with the first commit that changes the workspace, or
+// `start`.
 export const runnerBackend = (
+  runner: RunnerApi,
+  listing: RunnerListing,
+  options: RunnerBackendOptions,
+): RunnerBackend =>
+  compositeBackend([
+    { id: "here", name: "this computer", runner: runnerSlice(runner, listing, options) },
+  ])
+
+// One runner's backend (a slice): what it holds, as the composite over the runners hands it its
+// part of the workspace.
+export const runnerSlice = (
   runner: RunnerApi,
   listing: RunnerListing,
   options: RunnerBackendOptions,
