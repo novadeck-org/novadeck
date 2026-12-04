@@ -69,6 +69,7 @@ import {
 } from "./ui-store"
 import { useForgeRuns } from "./useForgeRuns"
 import { useInstalls } from "./useInstalls"
+import { useMachines, useMachinesToPlaceOn } from "./useMachines"
 
 // Rendered beside a deferred dialog, so it mounts only once the dialog's view has loaded.
 const Loaded = ({
@@ -409,6 +410,26 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
   const keepMain = useKeepMain(backend.keepMain)
   const agents = useAgents(backend.agents, backend.projectWindows?.extra === true)
   const installs = useInstalls(backend.agents)
+  // The other machines followed, for Preferences > Agents to group the agents by machine: each
+  // one's harnesses, and whether a project there can take an install's terminal.
+  const placeOn = useMachinesToPlaceOn()
+  const machineList = useMachines()
+  const placing = backend.machines?.placing
+  const hereWord = machineList.find(({ id }) => id === backend.machines?.here)?.word
+  const projectIds = useWorkspaceState(
+    (state) => state.projects.map(({ id }) => id).join(" "),
+    Object.is,
+  )
+  const machinesWithProjects = useMemo(
+    () =>
+      new Set(
+        projectIds
+          .split(" ")
+          .map((id) => placing?.projectOf(id))
+          .filter((machine) => machine !== undefined),
+      ),
+    [projectIds, placing],
+  )
   const driver = useTourRun()
   // Whether the project the tour ran in is still there, for its closing card to offer removing.
   const tourProjectId = driver.closing?.projectId ?? null
@@ -508,14 +529,41 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
   }
   // An install asked for in Preferences, which starts once Preferences has closed: closing it
   // goes back in the history, which would undo the terminal's own step there were it taken first.
-  const queuedInstall = useRef<{ agent: AgentName; command: string }>(undefined)
+  const queuedInstall = useRef<{
+    agent: AgentName
+    command: string
+    on?: { readonly id: string; readonly word: string }
+  }>(undefined)
   const { install } = installs
   useEffect(() => {
     const queued = queuedInstall.current
     if (!queued || settings) return
     queuedInstall.current = undefined
-    install(queued.agent, queued.command)
+    install(queued.agent, queued.command, queued.on && { on: queued.on })
   }, [settings, install])
+  const elsewhere = useMemo(
+    () =>
+      placeOn.flatMap((machine) => {
+        const there = placing?.agents(machine.id)
+        if (!there) return []
+        return [
+          {
+            ...machine,
+            agents: there,
+            installing: installs.installingOn(machine.id),
+            failures: installs.failuresOn(machine.id),
+            ...(machinesWithProjects.has(machine.id) && {
+              onInstall: (agent: AgentName, command: string) => {
+                if (!settings) return install(agent, command, { on: machine })
+                queuedInstall.current = { agent, command, on: machine }
+                closeDialog()
+              },
+            }),
+          },
+        ]
+      }),
+    [placeOn, placing, installs, machinesWithProjects, settings, install, closeDialog],
+  )
   return (
     <>
       {backend.agents && (
@@ -760,6 +808,7 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
                     closeDialog()
                   },
                   installing: installs.installing,
+                  ...(elsewhere.length > 0 && { here: hereWord, elsewhere }),
                 },
               }
             : {})}

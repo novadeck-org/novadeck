@@ -1,5 +1,7 @@
 import type { BackendAction } from "@novadeck/core/port"
 import { workspaceFromSeed } from "@novadeck/core/seed"
+import { createTerminalState, workspaceReducer, type WorkspaceAction } from "@novadeck/core/state"
+import { WireError } from "@novadeck/wire"
 import { vi } from "vitest"
 
 import { runnerBackend, runnerSlice } from "../backend"
@@ -22,6 +24,7 @@ const runnerAt = (project: string, terminal: number) =>
     project,
     create: () => new Promise(() => {}),
     createSession: takes,
+    createProject: takes,
   })
 
 // This computer's runner with project "home", under a growing composite, started.
@@ -157,6 +160,64 @@ describe("a composite that grows", () => {
       })
       expect(received.filter((action) => action.type === "project/gone")).toEqual([])
       expect(composite.ids()).toEqual(["laptop", vps])
+      stop()
+    })
+  })
+
+  context("putting a new project on a machine (step 3.7)", () => {
+    it("makes a project placed on vps there, and says so, the own runner never asked", async () => {
+      const { composite, backend, stop, here } = growing()
+      const away = runnerAt("web", 2)
+      composite.add({
+        id: vps,
+        name: "vps",
+        runner: runnerSlice(away.api, away.listing, { ...away.options, late: true }),
+      })
+      // Its link down: a project put there now would be lost once it is back.
+      away.probes.statuses.push({
+        state: "reconnecting",
+        error: new WireError("DISCONNECTED", "lost"),
+      })
+      const link = () => composite.backendOf(vps)?.connection?.getSnapshot()
+      await vi.waitFor(() => expect(link()).toBe("reconnecting"))
+      expect(composite.place("api", vps)).toBe(false)
+      expect(composite.projectOf("api")).toBeUndefined()
+      away.probes.statuses.push({ state: "connected", epoch: "vps-1" })
+      await vi.waitFor(() => expect(link()).toBe("connected"))
+      expect(composite.place("api", vps)).toBe(true)
+      expect(composite.projectOf("api")).toBe(vps)
+      expect(composite.projectOf("home")).toBeUndefined()
+      expect(composite.backendOf(vps)).toBe(composite.backendOf(vps))
+      expect(composite.backendOf("nowhere")).toBeUndefined()
+      // Not a machine followed: nothing placed.
+      expect(composite.place("other", "nowhere")).toBe(false)
+      expect(composite.projectOf("other")).toBeUndefined()
+      let workspace = workspaceFromSeed(backend.seed, {
+        view: "grid",
+        windowedView: "grid",
+        now: 1,
+      })
+      const project = { id: "api", name: "api", directory: "/srv/api" }
+      const initialSession = {
+        id: id(9),
+        name: "First",
+        visitedAt: 1,
+        state: createTerminalState([], "grid", "grid"),
+      }
+      const add: WorkspaceAction = { type: "project/add", project, activate: true, initialSession }
+      workspace = workspaceReducer(workspace, add)
+      backend.commit(workspace, [add])
+      const target = { projectId: "api", workspaceSessionId: id(9) }
+      const terminal = backend.newTerminal({ target, directory: "/srv/api" })
+      expect(terminal.machine).toBe(vps)
+      const opened: WorkspaceAction = { type: "terminal/add", target, terminal }
+      workspace = workspaceReducer(workspace, opened)
+      backend.commit(workspace, [opened])
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      const created = (calls: { call: string; input: unknown }[]) =>
+        calls.filter(({ call }) => call === "create project").map(({ input }) => input)
+      expect(created(away.probes.calls)).toEqual([{ id: "api", name: "api", cwd: "/srv/api" }])
+      expect(created(here.probes.calls)).toEqual([])
       stop()
     })
   })

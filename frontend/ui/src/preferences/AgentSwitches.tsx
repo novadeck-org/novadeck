@@ -39,14 +39,20 @@ export const AgentSwitches = ({
   onChange,
   onInstall,
   installing,
+  idPrefix = "agent",
+  listLabel = "Agents",
 }: {
   readonly agents: readonly AgentSwitch[]
   readonly onChange: (agent: AgentSwitch["agent"], connected: boolean) => void
   readonly onInstall?: ((agent: AgentName, command: string) => void) | undefined
   // The agents whose installer runs now.
   readonly installing?: ReadonlySet<AgentName> | undefined
+  // What its rows' ids start with, and the list's name: another machine's group (MachineAgents)
+  // gives its own, as the page shows a group per machine.
+  readonly idPrefix?: string
+  readonly listLabel?: string
 }): React.JSX.Element => (
-  <ul className={compactCardClasses} aria-label="Agents">
+  <ul className={compactCardClasses} aria-label={listLabel}>
     {installedFirst(agents).map((toggle) => {
       const label = agentLabels[toggle.agent]
       const installer = onInstall ? installerOf(toggle) : undefined
@@ -54,7 +60,7 @@ export const AgentSwitches = ({
         return (
           <InstallRow
             key={toggle.agent}
-            id={`agent-${toggle.agent}`}
+            id={`${idPrefix}-${toggle.agent}`}
             mark="agent"
             icon={icons[toggle.agent]}
             label={label}
@@ -71,12 +77,12 @@ export const AgentSwitches = ({
           <div className="flex min-w-0 items-center gap-3">
             <RowTile icon={icons[toggle.agent]} missing={!toggle.available} />
             <div className="flex min-w-0 flex-col gap-1">
-              <span id={`agent-${toggle.agent}`} className="settings-label">
+              <span id={`${idPrefix}-${toggle.agent}`} className="settings-label">
                 {label}
               </span>
               {limit && (
                 <span
-                  id={`agent-${toggle.agent}-limit`}
+                  id={`${idPrefix}-${toggle.agent}-limit`}
                   className="settings-note text-control leading-5"
                   data-tone="warning"
                 >
@@ -85,7 +91,7 @@ export const AgentSwitches = ({
               )}
               {lost && (
                 <span
-                  id={`agent-${toggle.agent}-lost`}
+                  id={`${idPrefix}-${toggle.agent}-lost`}
                   className="settings-note text-control leading-5"
                   data-tone="warning"
                 >
@@ -94,7 +100,7 @@ export const AgentSwitches = ({
               )}
               {note && toggle.error && (
                 <span
-                  id={`agent-${toggle.agent}-note`}
+                  id={`${idPrefix}-${toggle.agent}-note`}
                   className="settings-note text-control leading-5"
                   data-tone="danger"
                   role="alert"
@@ -107,20 +113,20 @@ export const AgentSwitches = ({
           {/* A short state sits beside the switch, so the row keeps its height. */}
           <div className="flex shrink-0 items-center gap-3">
             {note && !toggle.error && (
-              <span id={`agent-${toggle.agent}-note`} className="settings-note text-control">
+              <span id={`${idPrefix}-${toggle.agent}-note`} className="settings-note text-control">
                 {note}
               </span>
             )}
             <Switch
               checked={toggle.connected}
               onChange={(connected) => onChange(toggle.agent, connected)}
-              labelledBy={`agent-${toggle.agent}`}
+              labelledBy={`${idPrefix}-${toggle.agent}`}
               {...(note || limit || lost
                 ? {
                     describedBy: [
-                      note && `agent-${toggle.agent}-note`,
-                      limit && `agent-${toggle.agent}-limit`,
-                      lost && `agent-${toggle.agent}-lost`,
+                      note && `${idPrefix}-${toggle.agent}-note`,
+                      limit && `${idPrefix}-${toggle.agent}-limit`,
+                      lost && `${idPrefix}-${toggle.agent}-lost`,
                     ]
                       .filter(Boolean)
                       .join(" "),

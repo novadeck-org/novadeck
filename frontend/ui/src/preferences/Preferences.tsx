@@ -67,6 +67,7 @@ import { AgentSwitches } from "./AgentSwitches"
 import { builtInFont, fontChoices, isBundled } from "./font-choices"
 import { forgesExplanation, type ForgeRow } from "./forge-rows"
 import { ForgeRows } from "./ForgeRows"
+import { MachineAgentSwitches, machineAgentsNote, type MachineAgents } from "./MachineAgents"
 import { LinkedMachines, MachineLinking } from "./MachinesPage"
 import { murmurDescription } from "./murmur-addon"
 import { MurmurAddon, type MurmurAddonValue } from "./MurmurAddon"
@@ -593,6 +594,10 @@ export const Preferences = ({
     readonly onInstall?: ((agent: AgentSwitch["agent"], command: string) => void) | undefined
     // The agents whose installer runs now.
     readonly installing?: ReadonlySet<AgentSwitch["agent"]> | undefined
+    // With other machines followed, the page groups the agents by machine: this computer's
+    // word, and each other machine's (MachineAgents). Absent, or none, for one group as ever.
+    readonly here?: string | undefined
+    readonly elsewhere?: readonly MachineAgents[] | undefined
   }
   // Voice input, as the backend has it; absent where it has none.
   voice?: VoiceAddon
@@ -1021,7 +1026,11 @@ export const Preferences = ({
             <TabPanel value="agents" className={panelClasses}>
               {agents && (
                 <Section
-                  title="Connected agents"
+                  title={
+                    agents.elsewhere?.length
+                      ? `Agents on ${agents.here ?? "this computer"}`
+                      : "Connected agents"
+                  }
                   {...(agents ? { description: agentsExplanation } : {})}
                 >
                   <AgentSwitches
@@ -1032,6 +1041,15 @@ export const Preferences = ({
                   />
                 </Section>
               )}
+              {agents?.elsewhere?.map((machine) => (
+                <Section
+                  key={machine.id}
+                  title={`Agents on ${machine.word}`}
+                  description={machineAgentsNote(machine)}
+                >
+                  <MachineAgentSwitches machine={machine} />
+                </Section>
+              ))}
               {agentsRunning && (
                 <Section title="Running">
                   {showAgentMode && (

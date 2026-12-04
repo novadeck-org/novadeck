@@ -7,7 +7,12 @@ import {
 } from "@dnd-kit/dom"
 import { DragDropProvider } from "@dnd-kit/react"
 import { isSortable, useSortable } from "@dnd-kit/react/sortable"
-import { resetText, type AgentAccount, type UsageWindow } from "@novadeck/core/agents/account-usage"
+import {
+  accountKey,
+  resetText,
+  type AgentAccount,
+  type UsageWindow,
+} from "@novadeck/core/agents/account-usage"
 import { ContextMenu, type ContextMenuItem } from "@novadeck/toolkit/ContextMenu"
 import { Popover } from "@novadeck/toolkit/Popover"
 import { createElement, useEffect, useState, type ComponentProps } from "react"
@@ -135,7 +140,7 @@ const SortablePill = ({
   const [element, setElement] = useState<HTMLSpanElement | null>(null)
   const handle = element?.querySelector<HTMLElement>(".footer-usage-pill") ?? undefined
   const { isDragSource } = useSortable({
-    id: account.program,
+    id: accountKey(account),
     index,
     element: element ?? undefined,
     handle,
@@ -192,7 +197,7 @@ export const SubscriptionUsage = ({
       >
         {accounts.map((account, index) => (
           <SortablePill
-            key={account.program}
+            key={accountKey(account)}
             account={account}
             index={index}
             count={accounts.length}

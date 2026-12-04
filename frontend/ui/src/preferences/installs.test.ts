@@ -1,10 +1,14 @@
 import type { AgentConnection, Backend, TerminalRequest } from "@novadeck/core/port"
 import { createStore } from "@novadeck/core/store"
+import { workspaceFixture } from "@novadeck/core/testing"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   connectInstalled,
+  installKey,
+  installProject,
   readInstalls,
+  showProject,
   startInstalled,
   stepInstall,
   writeInstalls,
@@ -118,6 +122,8 @@ describe("the installs under way, kept for a reload", () => {
       { agent: "agy", terminalId: "04", ran: false },
       // One asked for by the tour: nothing is started for the person to sign in once it ends.
       { agent: "opencode", terminalId: "05", ran: false, quiet: true },
+      // One on another machine followed.
+      { agent: "codex", terminalId: "06", ran: false, machine: "vps-id", word: "vps" },
     ]
     writeInstalls(installs)
     expect(readInstalls()).toEqual(installs)
@@ -199,5 +205,83 @@ describe("starting an installed agent", () => {
       "~/app",
     )
     expect(added).toEqual([{ command: "agy" }])
+  })
+})
+
+describe("an install on another machine", () => {
+  const vps = "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a"
+  // The fixture's project, and two more, "api" and "web", on vps.
+  const workspace = () => {
+    const shown = workspaceFixture()
+    const project = shown.projects[0]!
+    return {
+      ...shown,
+      projects: [
+        project,
+        { ...project, id: "api", name: "api" },
+        { ...project, id: "web", name: "web" },
+      ],
+    }
+  }
+  const onVps = (id: string) => (id === "api" || id === "web" ? vps : undefined)
+
+  it("is kept apart from one of the same agent here", () => {
+    expect(installKey("claude")).toBe("claude")
+    expect(installKey("claude", vps)).toBe(`claude@${vps}`)
+  })
+
+  it("runs in the project on screen where it is that machine's, else the first there", () => {
+    const shown = workspace()
+    expect(installProject(shown, vps, onVps)?.id).toBe("api")
+    expect(installProject({ ...shown, activeProjectId: "web" }, vps, onVps)?.id).toBe("web")
+  })
+
+  it("has no project to run in where that machine has none", () => {
+    expect(installProject(workspace(), vps, () => undefined)).toBeUndefined()
+  })
+})
+
+describe("the project an install's terminal opens in", () => {
+  const vps = "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a"
+  const shown = () => {
+    const fixture = workspaceFixture()
+    const project = fixture.projects[0]!
+    return {
+      ...fixture,
+      projects: [project, { ...project, id: "api", name: "api" }],
+      activeProjectId: "api",
+    }
+  }
+
+  it("is a project here for an install here, while one on vps is on screen", () => {
+    const onVps = (id: string) => (id === "api" ? vps : undefined)
+    expect(installProject(shown(), undefined, onVps)?.id).toBe(shown().projects[0]!.id)
+  })
+
+  it("comes on screen before the terminal opens, however long the switch takes", async () => {
+    const store = createStore(shown())
+    const here = store.getSnapshot().projects[0]!
+    // The switch lands later, as one read from the runner first does.
+    const switching = vi.fn<(project: { id: string }) => void>((project) =>
+      setTimeout(() => store.update((now) => ({ ...now, activeProjectId: project.id })), 20),
+    )
+    await expect(showProject(store, here, switching)).resolves.toBe(true)
+    expect(switching).toHaveBeenCalledOnce()
+    expect(store.getSnapshot().activeProjectId).toBe(here.id)
+    // Already on screen: no switch.
+    await expect(showProject(store, here, switching)).resolves.toBe(true)
+    expect(switching).toHaveBeenCalledOnce()
+  })
+
+  it("gives up where the project never comes on screen", async () => {
+    vi.useFakeTimers()
+    try {
+      const store = createStore(shown())
+      const shownNow = showProject(store, store.getSnapshot().projects[0]!, () => {})
+      await vi.advanceTimersByTimeAsync(5_000)
+      await expect(shownNow).resolves.toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

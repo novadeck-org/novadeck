@@ -50,6 +50,9 @@ const windowOrder = (a: UsageWindow, b: UsageWindow): number =>
 export type AgentAccount = {
   readonly kind: "windows"
   readonly program: string
+  // The machine whose account it is, by its runner's id; absent for the own machine's, so one
+  // machine's accounts are as they ever were.
+  readonly machine?: string
   readonly name: string
   readonly windows: readonly UsageWindow[]
   readonly busiest: UsageWindow
@@ -61,7 +64,22 @@ export type AgentSeat = {
   readonly context: string
   readonly id: string
   readonly program: string
+  // The machine it runs on, by its runner's id, where that isn't the own one (as the
+  // roster's terminal says it).
+  readonly machine?: string
 }
+
+// Where the machines are named: the own runner's id, whose terminals run here, and each
+// machine's word by its id, as the footer says "on vps".
+export type MachineWords = {
+  readonly here?: string
+  readonly words: Readonly<Record<string, string>>
+}
+
+// What an account is kept by in the order: its program alone on the own machine, as it was
+// before machines, so a saved order still applies; another machine's adds its id.
+export const accountKey = (account: { program: string; machine?: string }): string =>
+  account.machine === undefined ? account.program : `${account.program}@${account.machine}`
 
 // Every running terminal in every session: subscriptions are the account's, whichever
 // reports them.
@@ -71,7 +89,14 @@ export const runningSeats = (workspace: Workspace): readonly AgentSeat[] =>
       session.state.roster.terminals.flatMap((terminal) =>
         // Nova runs on Novadeck's model: nothing of it is the person's pi account.
         terminal.state === "running" && !terminal.nova
-          ? [{ context: `${project.id}/${session.id}`, id: terminal.id, program: terminal.process }]
+          ? [
+              {
+                context: `${project.id}/${session.id}`,
+                id: terminal.id,
+                program: terminal.process,
+                ...(terminal.machine !== undefined && { machine: terminal.machine }),
+              },
+            ]
           : [],
       ),
     ),
@@ -83,15 +108,19 @@ export const sameSeats = (a: readonly AgentSeat[], b: readonly AgentSeat[]): boo
     (seat, index) =>
       seat.context === b[index]!.context &&
       seat.id === b[index]!.id &&
-      seat.program === b[index]!.program,
+      seat.program === b[index]!.program &&
+      seat.machine === b[index]!.machine,
   )
 
 // Where an agent's subscription stands among the others until the person moves it: in
 // this order, then any other agent after them.
 const defaultOrder: readonly string[] = harnesses.map(({ id }) => id)
 
-const rank = (program: string, order: readonly string[]): number => {
-  const placed = order.indexOf(program)
+const rank = (account: AgentAccount, order: readonly string[]): number => {
+  const { program } = account
+  // Another machine's account the person never moved takes its agent's place.
+  const own = order.indexOf(accountKey(account))
+  const placed = own >= 0 ? own : order.indexOf(program)
   if (placed >= 0) return placed
   const known = defaultOrder.indexOf(program)
   return order.length + (known >= 0 ? known : defaultOrder.length)
@@ -111,14 +140,21 @@ export const accountUsage = (
   telemetry: Telemetry,
   now = Date.now(),
   order: readonly string[] = [],
+  machines: MachineWords = { words: {} },
 ): readonly AgentAccount[] => {
+  // An agent signed in on each machine has an account on each; a machine's own is the seats
+  // that say no machine, or this one's.
   const byAgent = new Map<string, Map<string, UsageWindow>>()
+  const places = new Map<string, { program: string; machine?: string }>()
   // The models each agent's terminals run, as their records name them.
   const models = new Map<string, string[]>()
-  for (const { context, id, program } of seats) {
+  for (const seat of seats) {
+    const { context, id, program } = seat
     if (!agentNames[program]) continue
+    const machine = seat.machine === machines.here ? undefined : seat.machine
+    const place = accountKey({ program, ...(machine !== undefined && { machine }) })
     const model = telemetry[context]?.[id]?.model
-    if (model) models.set(program, [...(models.get(program) ?? []), model.toLowerCase()])
+    if (model) models.set(place, [...(models.get(place) ?? []), model.toLowerCase()])
     const seen = new Map<string, number>()
     for (const limit of telemetry[context]?.[id]?.limits ?? []) {
       const name = windowName(limit.minutes)
@@ -127,8 +163,9 @@ export const accountUsage = (
       seen.set(label, nth + 1)
       if (limit.resetsAt !== null && limit.resetsAt <= now) continue
       const key = `${label}#${nth}`
-      const windows = byAgent.get(program) ?? new Map<string, UsageWindow>()
-      byAgent.set(program, windows)
+      const windows = byAgent.get(place) ?? new Map<string, UsageWindow>()
+      byAgent.set(place, windows)
+      places.set(place, { program, ...(machine !== undefined && { machine }) })
       const known = windows.get(key)
       const later = (limit.resetsAt ?? 0) - (known?.resetsAt ?? 0)
       if (!known || later > 0 || (later === 0 && limit.used > known.used))
@@ -143,8 +180,14 @@ export const accountUsage = (
         })
     }
   }
+  // Of each agent, how many machines have an account: the machine is named only where that
+  // tells two of one agent apart; the own machine's stays plain.
+  const machinesOf = new Map<string, number>()
+  for (const { program } of places.values())
+    machinesOf.set(program, (machinesOf.get(program) ?? 0) + 1)
   return [...byAgent]
-    .map(([program, windows]): AgentAccount => {
+    .map(([place, windows]): AgentAccount => {
+      const { program, machine } = places.get(place)!
       const scopes = new Map<string, Set<number | null>>()
       for (const { scope, minutes } of windows.values())
         if (scope !== undefined) scopes.set(scope, (scopes.get(scope) ?? new Set()).add(minutes))
@@ -158,7 +201,7 @@ export const accountUsage = (
       // At a glance, what limits the work under way: the account's own windows and those of
       // the models its terminals run, not a model's used up that none runs now. Where none is
       // so, as Antigravity's quotas each cover some models, any.
-      const running = models.get(program) ?? []
+      const running = models.get(place) ?? []
       const limiting = sorted.filter(
         ({ scope }) =>
           scope === undefined || running.some((model) => model.includes(scope.toLowerCase())),
@@ -166,12 +209,16 @@ export const accountUsage = (
       return {
         kind: "windows",
         program,
-        name: agentNames[program]!,
+        ...(machine !== undefined && { machine }),
+        name:
+          machine !== undefined && machinesOf.get(program)! > 1
+            ? `${agentNames[program]!} on ${machines.words[machine] ?? "another machine"}`
+            : agentNames[program]!,
         windows: sorted,
         busiest: (limiting.length > 0 ? limiting : sorted).toSorted((a, b) => b.used - a.used)[0]!,
       }
     })
-    .toSorted((a, b) => rank(a.program, order) - rank(b.program, order))
+    .toSorted((a, b) => rank(a, order) - rank(b, order))
 }
 
 // Whether two readings of the accounts say the same, so a report that moves nothing the
@@ -187,7 +234,7 @@ export const movedOrder = (
   from: number,
   to: number,
 ): readonly string[] => {
-  const shown = accounts.map((account) => account.program)
+  const shown = accounts.map(accountKey)
   const [moved] = shown.splice(from, 1)
   if (moved === undefined) return order
   shown.splice(to, 0, moved)

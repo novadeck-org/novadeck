@@ -3,6 +3,7 @@ import { describe, expect, it } from "../test"
 import { terminalFixture, workspaceFixture } from "../testing"
 import type { AgentUsage, TerminalMetadata, Workspace } from "../types"
 import {
+  accountKey,
   accountUsage,
   movedOrder,
   nextAccountReset,
@@ -213,6 +214,77 @@ describe("the account's subscription usage", () => {
     expect(usageOf(terminals, 0, order).map((account) => account.program)).toEqual([
       "codex",
       "claude",
+    ])
+  })
+})
+
+describe("subscriptions on more than one machine", () => {
+  const limit = (used: number) => [{ minutes: 300, used, resetsAt: hour }]
+  const seat = (id: string, machine?: string) => ({
+    context: "project/initial",
+    id,
+    program: "claude",
+    ...(machine !== undefined && { machine }),
+  })
+  const telemetry = {
+    "project/initial": {
+      "1": { context: null, limits: limit(0.2), model: null, effort: null },
+      "2": { context: null, limits: limit(0.7), model: null, effort: null },
+    },
+  }
+  const machines = { here: "me", words: { vps: "vps" } }
+
+  it("keeps one harness's account on each machine apart, naming the other machine", () => {
+    const accounts = accountUsage([seat("1"), seat("2", "vps")], telemetry, 0, [], machines)
+    expect(
+      accounts.map((account) => [account.name, account.machine, account.busiest.used]),
+    ).toEqual([
+      ["Claude Code", undefined, 0.2],
+      ["Claude Code on vps", "vps", 0.7],
+    ])
+  })
+
+  it("counts a terminal that names the own runner as the own machine's", () => {
+    const accounts = accountUsage([seat("1", "me"), seat("2", "vps")], telemetry, 0, [], machines)
+    expect(accounts.map((account) => account.machine)).toEqual([undefined, "vps"])
+  })
+
+  it("names no machine while the harness runs on one", () => {
+    const accounts = accountUsage([seat("2", "vps")], telemetry, 0, [], machines)
+    expect(accounts.map((account) => account.name)).toEqual(["Claude Code"])
+  })
+
+  it("orders by the bare program key at home and a qualified one elsewhere", () => {
+    const seats = [seat("1"), seat("2", "vps")]
+    const shown = accountUsage(seats, telemetry, 0, [], machines)
+    expect(shown.map(accountKey)).toEqual(["claude", "claude@vps"])
+    const order = movedOrder(shown, [], 1, 0)
+    expect(order).toEqual(["claude@vps", "claude"])
+    expect(
+      accountUsage(seats, telemetry, 0, order, machines).map((account) => account.machine),
+    ).toEqual(["vps", undefined])
+    // An order saved before machines still places the own account.
+    expect(
+      accountUsage(seats, telemetry, 0, ["codex", "claude"], machines).map(accountKey),
+    ).toEqual(["claude", "claude@vps"])
+  })
+
+  it("places another machine's account the person never moved where its harness is", () => {
+    // Claude Code only on vps, Codex here; the saved order puts Codex first.
+    const seats = [seat("2", "vps"), { context: "project/initial", id: "3", program: "codex" }]
+    const both = {
+      "project/initial": {
+        ...telemetry["project/initial"],
+        "3": { context: null, limits: limit(0.1), model: null, effort: null },
+      },
+    }
+    expect(accountUsage(seats, both, 0, ["codex", "claude"], machines).map(accountKey)).toEqual([
+      "codex",
+      "claude@vps",
+    ])
+    expect(accountUsage(seats, both, 0, ["claude", "codex"], machines).map(accountKey)).toEqual([
+      "claude@vps",
+      "codex",
     ])
   })
 })
