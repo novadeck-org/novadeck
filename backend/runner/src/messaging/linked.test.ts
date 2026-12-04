@@ -505,6 +505,19 @@ describe("messages between two linked runners", () => {
     expect(!refused.ok && refused.reason).toContain("already has 50 messages waiting")
   })
 
+  it("says a message's sender on the other runner closed, once its roster no longer lists it", async () => {
+    const { a, b, moth, owl } = linked()
+    ok(
+      (await b.messaging.remote.settled(
+        b.messaging.sendAny(owl, { to: "moth@novadeck", text: "bye" }),
+      )) as SendAnswer,
+    )
+    b.messaging.unregister(owl, true)
+    const delivered = context(a.prompt(moth, "moth").stdout)
+    expect(delivered).toContain(`from="owl@api"`)
+    expect(delivered).toContain('closed="its terminal closed after sending this')
+  })
+
   it("stops a shared thread on both runners, dropping what waits unaccepted", async () => {
     const { a, b, moth, owl, links } = linked()
     ok(

@@ -7,7 +7,7 @@ import { Linked } from "./linked.js"
 import { deliverableAgent } from "./live.js"
 import type { Loops } from "./loops.js"
 import type { MessageStore } from "./message-store.js"
-import { isHanded } from "./messages.js"
+import { isHanded, type Message } from "./messages.js"
 import { postBudgetMs, type Remotes } from "./remotes.js"
 import type { RecipientAnswer, SendAnswer, Sending, TeamAnswer } from "./sending.js"
 import type { Sessions } from "./sessions.js"
@@ -123,6 +123,17 @@ export class RemoteSends {
       return { ...answer, sent: answer.sent.map((one) => settle(one) as RecipientAnswer) }
     const one = settle(answer)
     return one.ok ? (one as SendAnswer) : { ok: false, reason: one.reason }
+  }
+
+  /**
+   * Whether a message's sender on a linked runner closed since: that runner's roster, heard
+   * while its link is up, no longer lists it. A roster kept while it can't be reached says
+   * nothing either way.
+   */
+  closedThere(message: Message): boolean {
+    const { from } = message
+    if (from.kind !== "agent" || from.runner === undefined || !this.links) return false
+    return this.links.reachable(from.runner) && !this.links.listed(from.terminalId)
   }
 
   /** The linked runner a message kept here is for; undefined for any other message. */

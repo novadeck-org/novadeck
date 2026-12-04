@@ -156,6 +156,7 @@ export class Messaging {
       mode: options.mode,
       gated: options.gated,
       notes: this.ringNotes,
+      closedThere: (message: Message) => this.remote.closedThere(message),
     }
     this.leasing = new Leasing(options.leaseMs ?? 5_000, leasing)
     this.deliveries = new Deliveries({
