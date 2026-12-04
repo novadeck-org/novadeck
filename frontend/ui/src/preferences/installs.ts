@@ -1,6 +1,7 @@
 import { harnesses, type AgentName } from "@novadeck/core/harnesses"
 import type { Backend, TerminalRequest } from "@novadeck/core/port"
 import { activeProject } from "@novadeck/core/state"
+import type { Store } from "@novadeck/core/store"
 import type { Workspace, WorkspaceProject } from "@novadeck/core/types"
 
 // An agent's installer running in a terminal of its own: the terminal, and whether it was seen
@@ -22,18 +23,47 @@ export type PendingInstall = {
 export const installKey = (agent: AgentName, machine?: string): string =>
   machine === undefined ? agent : `${agent}@${machine}`
 
-// The project an install on another machine runs its terminal in: before a project lives on
-// several machines, its terminals run on its own. The one on screen where it is that machine's,
-// else the first there; undefined where it has none. `projectOf` says where each lives.
+// The project an install runs its terminal in, on its machine (undefined for this computer):
+// before a project lives on several machines, its terminals run on its own. The one on screen
+// where it is that machine's, else the first there; undefined where it has none. `projectOf`
+// says where each lives.
 export const installProject = (
   workspace: Workspace,
-  machine: string,
+  machine: string | undefined,
   projectOf: (projectId: string) => string | undefined,
 ): WorkspaceProject | undefined => {
   const there = (project: WorkspaceProject) => projectOf(project.id) === machine
   const shown = activeProject(workspace)
   return shown && there(shown) ? shown : workspace.projects.find(there)
 }
+
+// How long an install waits for its project to come on screen before it gives up.
+const shownMs = 5_000
+
+// Shows the project, then resolves once the workspace has it on screen: true, or false after
+// `shownMs`. A switch may take a moment, as one read from the runner first is (another window
+// may have changed it); resolves at once where it is on screen already.
+export const showProject = (
+  workspace: Pick<Store<Workspace>, "getSnapshot" | "subscribe">,
+  project: WorkspaceProject,
+  switchProject: (project: WorkspaceProject) => void,
+): Promise<boolean> =>
+  new Promise((resolve) => {
+    if (workspace.getSnapshot().activeProjectId === project.id) {
+      resolve(true)
+      return
+    }
+    const done = (shown: boolean) => {
+      clearTimeout(timer)
+      unsubscribe()
+      resolve(shown)
+    }
+    const unsubscribe = workspace.subscribe(() => {
+      if (workspace.getSnapshot().activeProjectId === project.id) done(true)
+    })
+    const timer = setTimeout(() => done(false), shownMs)
+    switchProject(project)
+  })
 
 // What a pending install's terminal is, as the workspace shows it; undefined once it is gone.
 export type InstallTerminal = { readonly busy: boolean; readonly directory: string }
@@ -126,7 +156,7 @@ export const writeInstalls = (installs: readonly PendingInstall[]): void => {
 
 type Starting = {
   readonly openRequested: (request: TerminalRequest) => void
-  readonly add: (options?: { readonly command?: string }) => string
+  readonly add: (options?: { readonly command?: string }) => unknown
 }
 
 // Starts the agent for the person to sign in: beside the installer's terminal, in its folder.

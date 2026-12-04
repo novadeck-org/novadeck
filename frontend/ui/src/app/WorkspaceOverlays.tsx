@@ -551,6 +551,7 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
             ...machine,
             agents: there,
             installing: installs.installingOn(machine.id),
+            failures: installs.failuresOn(machine.id),
             ...(machinesWithProjects.has(machine.id) && {
               onInstall: (agent: AgentName, command: string) => {
                 if (!settings) return install(agent, command, { on: machine })

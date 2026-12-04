@@ -6,9 +6,10 @@ import { useRef, useState } from "react"
 // A machine a folder can be opened on from here: its runner's id and its word.
 export type OpenOn = { readonly id: string; readonly word: string }
 
-// Whether the path typed is a full one: from the root, as `/srv/api`, or a drive, as `C:\code`.
+// Whether the path typed is a full one: from the root, as `/srv/api`, a drive, as `C:\code`, or a
+// share, as `\\srv\code`.
 // The runner takes it as it is, so `~` and a path from nowhere in particular mean nothing there.
-export const fullPath = (path: string): boolean => /^(\/|[A-Za-z]:[\\/])/.test(path)
+export const fullPath = (path: string): boolean => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(path)
 
 const machineBar = (machine: OpenOn): React.JSX.Element => (
   <SubjectBar>

@@ -1027,8 +1027,8 @@ export const Preferences = ({
               {agents && (
                 <Section
                   title={
-                    agents.elsewhere?.length && agents.here
-                      ? `Agents on ${agents.here}`
+                    agents.elsewhere?.length
+                      ? `Agents on ${agents.here ?? "this computer"}`
                       : "Connected agents"
                   }
                   {...(agents ? { description: agentsExplanation } : {})}

@@ -268,6 +268,25 @@ describe("subscriptions on more than one machine", () => {
       accountUsage(seats, telemetry, 0, ["codex", "claude"], machines).map(accountKey),
     ).toEqual(["claude", "claude@vps"])
   })
+
+  it("places another machine's account the person never moved where its harness is", () => {
+    // Claude Code only on vps, Codex here; the saved order puts Codex first.
+    const seats = [seat("2", "vps"), { context: "project/initial", id: "3", program: "codex" }]
+    const both = {
+      "project/initial": {
+        ...telemetry["project/initial"],
+        "3": { context: null, limits: limit(0.1), model: null, effort: null },
+      },
+    }
+    expect(accountUsage(seats, both, 0, ["codex", "claude"], machines).map(accountKey)).toEqual([
+      "codex",
+      "claude@vps",
+    ])
+    expect(accountUsage(seats, both, 0, ["claude", "codex"], machines).map(accountKey)).toEqual([
+      "claude@vps",
+      "codex",
+    ])
+  })
 })
 
 describe("the terminals that report to the account", () => {

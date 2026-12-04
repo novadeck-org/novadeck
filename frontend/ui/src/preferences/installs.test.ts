@@ -8,6 +8,7 @@ import {
   installKey,
   installProject,
   readInstalls,
+  showProject,
   startInstalled,
   stepInstall,
   writeInstalls,
@@ -237,5 +238,50 @@ describe("an install on another machine", () => {
 
   it("has no project to run in where that machine has none", () => {
     expect(installProject(workspace(), vps, () => undefined)).toBeUndefined()
+  })
+})
+
+describe("the project an install's terminal opens in", () => {
+  const vps = "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a"
+  const shown = () => {
+    const fixture = workspaceFixture()
+    const project = fixture.projects[0]!
+    return {
+      ...fixture,
+      projects: [project, { ...project, id: "api", name: "api" }],
+      activeProjectId: "api",
+    }
+  }
+
+  it("is a project here for an install here, while one on vps is on screen", () => {
+    const onVps = (id: string) => (id === "api" ? vps : undefined)
+    expect(installProject(shown(), undefined, onVps)?.id).toBe(shown().projects[0]!.id)
+  })
+
+  it("comes on screen before the terminal opens, however long the switch takes", async () => {
+    const store = createStore(shown())
+    const here = store.getSnapshot().projects[0]!
+    // The switch lands later, as one read from the runner first does.
+    const switching = vi.fn<(project: { id: string }) => void>((project) =>
+      setTimeout(() => store.update((now) => ({ ...now, activeProjectId: project.id })), 20),
+    )
+    await expect(showProject(store, here, switching)).resolves.toBe(true)
+    expect(switching).toHaveBeenCalledOnce()
+    expect(store.getSnapshot().activeProjectId).toBe(here.id)
+    // Already on screen: no switch.
+    await expect(showProject(store, here, switching)).resolves.toBe(true)
+    expect(switching).toHaveBeenCalledOnce()
+  })
+
+  it("gives up where the project never comes on screen", async () => {
+    vi.useFakeTimers()
+    try {
+      const store = createStore(shown())
+      const shownNow = showProject(store, store.getSnapshot().projects[0]!, () => {})
+      await vi.advanceTimersByTimeAsync(5_000)
+      await expect(shownNow).resolves.toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

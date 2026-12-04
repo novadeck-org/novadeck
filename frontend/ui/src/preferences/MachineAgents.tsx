@@ -2,6 +2,7 @@ import type { AgentName } from "@novadeck/core/harnesses"
 import type { Backend } from "@novadeck/core/port"
 import { useEffect, useSyncExternalStore } from "react"
 
+import { AddonFailure } from "./addon-parts"
 import { AgentSwitches } from "./AgentSwitches"
 
 // Another machine's harnesses, as Preferences > Agents groups them by machine
@@ -14,6 +15,8 @@ export type MachineAgents = {
   // Absent where an install can't run there now: it has no project for its terminal.
   readonly onInstall?: ((agent: AgentName, command: string) => void) | undefined
   readonly installing: ReadonlySet<AgentName>
+  // Why the last install of an agent there didn't end with it installed and connected.
+  readonly failures?: ReadonlyMap<AgentName, string>
 }
 
 // What the machine's group says under its title.
@@ -35,13 +38,18 @@ export const MachineAgentSwitches = ({
     void refresh().catch(() => {})
   }, [refresh])
   return (
-    <AgentSwitches
-      agents={list}
-      onChange={agents.set}
-      onInstall={machine.onInstall}
-      installing={machine.installing}
-      idPrefix={`agent-on-${machine.id}`}
-      listLabel={`Agents on ${machine.word}`}
-    />
+    <>
+      <AgentSwitches
+        agents={list}
+        onChange={agents.set}
+        onInstall={machine.onInstall}
+        installing={machine.installing}
+        idPrefix={`agent-on-${machine.id}`}
+        listLabel={`Agents on ${machine.word}`}
+      />
+      {[...(machine.failures ?? [])].map(([agent, why]) => (
+        <AddonFailure key={agent}>{why}</AddonFailure>
+      ))}
+    </>
   )
 }

@@ -200,7 +200,8 @@ export const WorkspaceSwitcher = ({
           machine={typing}
           onOpen={async (machine, directory) => {
             await onOpenOn(machine.id, directory)
-            setTyping(null)
+            // Only its own question: the person may have moved on to another meanwhile.
+            setTyping((now) => (now === machine ? null : now))
           }}
           onCancel={() => setTyping(null)}
           returnFocus={() => trigger.current}

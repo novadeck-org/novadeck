@@ -68,7 +68,8 @@ export type GrowingBackend = RunnerBackend & {
   // The runner whose project it is, by id: undefined for the own runner's.
   readonly projectOf: (projectId: string) => string | undefined
   // Makes the project with this id, about to be added, runner `id`'s: false where there is no
-  // slice of it.
+  // slice of it, or its link isn't up (a machine that dropped keeps its slice until it is back,
+  // which would then lose the project).
   readonly place: (projectId: string, id: string) => boolean
   // Runner `id`'s backend, where there is a slice of it.
   readonly backendOf: (id: string) => Backend | undefined
@@ -855,6 +856,8 @@ export function compositeBackend(
         place: (projectId: string, id: string) => {
           const slice = slices.find((each) => each.id === id)
           if (slice === undefined) return false
+          const link = slice.runner.backend.connection?.getSnapshot()
+          if (link !== undefined && link !== "connected") return false
           if (slice !== own) projects.note(projectId, slice)
           return true
         },

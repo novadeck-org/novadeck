@@ -1,6 +1,7 @@
 import type { BackendAction } from "@novadeck/core/port"
 import { workspaceFromSeed } from "@novadeck/core/seed"
 import { createTerminalState, workspaceReducer, type WorkspaceAction } from "@novadeck/core/state"
+import { WireError } from "@novadeck/wire"
 import { vi } from "vitest"
 
 import { runnerBackend, runnerSlice } from "../backend"
@@ -172,7 +173,17 @@ describe("a composite that grows", () => {
         name: "vps",
         runner: runnerSlice(away.api, away.listing, { ...away.options, late: true }),
       })
+      // Its link down: a project put there now would be lost once it is back.
+      away.probes.statuses.push({
+        state: "reconnecting",
+        error: new WireError("DISCONNECTED", "lost"),
+      })
+      const link = () => composite.backendOf(vps)?.connection?.getSnapshot()
+      await vi.waitFor(() => expect(link()).toBe("reconnecting"))
+      expect(composite.place("api", vps)).toBe(false)
+      expect(composite.projectOf("api")).toBeUndefined()
       away.probes.statuses.push({ state: "connected", epoch: "vps-1" })
+      await vi.waitFor(() => expect(link()).toBe("connected"))
       expect(composite.place("api", vps)).toBe(true)
       expect(composite.projectOf("api")).toBe(vps)
       expect(composite.projectOf("home")).toBeUndefined()

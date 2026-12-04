@@ -118,7 +118,9 @@ const defaultOrder: readonly string[] = harnesses.map(({ id }) => id)
 
 const rank = (account: AgentAccount, order: readonly string[]): number => {
   const { program } = account
-  const placed = order.indexOf(accountKey(account))
+  // Another machine's account the person never moved takes its agent's place.
+  const own = order.indexOf(accountKey(account))
+  const placed = own >= 0 ? own : order.indexOf(program)
   if (placed >= 0) return placed
   const known = defaultOrder.indexOf(program)
   return order.length + (known >= 0 ? known : defaultOrder.length)

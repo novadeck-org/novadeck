@@ -1421,10 +1421,12 @@ describe("the Agents tab on several machines", () => {
             agents: vpsAgents(),
             installing: new Set(),
             onInstall: (agent, given) => asked.push([agent, given]),
+            failures: new Map([["codex", "The installer ended, but Codex isn't on vps."]]),
           },
         ],
       },
     })
+    expect(document.body.textContent).toContain("The installer ended, but Codex isn't on vps.")
     const there = list("Agents on vps")!
     await act(async () =>
       there.querySelector<HTMLButtonElement>("button[data-agent-install]")?.click(),

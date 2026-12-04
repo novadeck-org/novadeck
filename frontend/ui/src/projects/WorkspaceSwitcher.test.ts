@@ -3,6 +3,7 @@ import { render, type Rendered } from "@novadeck/test-kit/render"
 import { act, createElement, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { fullPath } from "./OpenOnMachineDialog"
 import { moveProject, noArrangement, pinLimit, togglePin } from "./project-arrangement"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
 
@@ -137,5 +138,17 @@ describe("WorkspaceSwitcher on several machines", () => {
       "Novadeck can't reach that machine now.",
     )
     expect(document.body.textContent).toContain("Open a folder on vps")
+  })
+})
+
+describe("a folder's path typed for another machine", () => {
+  it("is full from the root, a drive or a share, never from home or nowhere", () => {
+    expect(["/srv/api", "C:\\code", "d:/code", "\\\\srv\\code"].map(fullPath)).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ])
+    expect(["~/api", "api", "./api", ""].map(fullPath)).toEqual([false, false, false, false])
   })
 })

@@ -9,6 +9,7 @@ import {
   connectInstalled,
   installKey,
   installProject,
+  showProject,
   readInstalls,
   startInstalled,
   writeInstalls,
@@ -78,6 +79,8 @@ export const useInstalls = (
   // Why the last install of an agent on this computer didn't end with it installed and
   // connected, in words, until it is installed again.
   readonly failures: ReadonlyMap<AgentName, string>
+  // The same of the installs on another machine.
+  readonly failuresOn: (machine: string) => ReadonlyMap<AgentName, string>
 } => {
   const { commands, backend, workspace } = useWorkspaceServices()
   const placing = backend.machines?.placing
@@ -120,6 +123,38 @@ export const useInstalls = (
     [failed],
   )
 
+  // Opens a terminal running `command` on the machine `on` (this computer where absent), in a
+  // project there, which comes on screen first: a terminal runs on its project's machine. Hands
+  // the terminal's id to `opened`, or to `refused` why none opened. Where the backend follows no
+  // machine, in the project on screen, at once, as ever.
+  const openOn = useCallback(
+    (
+      on: { readonly id: string; readonly word: string } | undefined,
+      options: { readonly title?: string; readonly command: string },
+      opened: (terminalId: string) => void,
+      refused: (why: string) => void,
+    ): void => {
+      if (!placing) {
+        opened(commands.add(options))
+        return
+      }
+      const project = installProject(workspace.getSnapshot(), on?.id, placing.projectOf)
+      const where = on?.word ?? "this computer"
+      if (!project) {
+        refused(`Open a folder on ${where} first: its installer runs in a project there.`)
+        return
+      }
+      void showProject(workspace, project, commands.switchProject).then((shown) => {
+        if (!shown) {
+          refused(`Novadeck couldn't show a project on ${where} to install in.`)
+          return
+        }
+        opened(commands.add({ ...options, ...(on && { machine: on.id }) }))
+      })
+    },
+    [commands, workspace, placing],
+  )
+
   const start = useCallback(
     (
       agent: AgentName,
@@ -131,33 +166,26 @@ export const useInstalls = (
     ) => {
       const on = options?.on
       const key = installKey(agent, on?.id)
-      if (on) {
-        const snapshot = workspace.getSnapshot()
-        const project = placing && installProject(snapshot, on.id, placing.projectOf)
-        if (!project) {
-          fail(key, `Open a folder on ${on.word} first: its installer runs in a project there.`)
-          return
-        }
-        if (project.id !== snapshot.activeProjectId) commands.switchProject(project)
-      }
-      const terminalId = commands.add({
-        title: `Install ${agentLabels[agent]}`,
-        command,
-        ...(on && { machine: on.id }),
-      })
-      fail(key, undefined)
-      installs.update((current) => [
-        ...current,
-        {
-          agent,
-          terminalId,
-          ran: false,
-          ...(options?.quiet && { quiet: true as const }),
-          ...(on && { machine: on.id, word: on.word }),
+      openOn(
+        on,
+        { title: `Install ${agentLabels[agent]}`, command },
+        (terminalId) => {
+          fail(key, undefined)
+          installs.update((current) => [
+            ...current,
+            {
+              agent,
+              terminalId,
+              ran: false,
+              ...(options?.quiet && { quiet: true as const }),
+              ...(on && { machine: on.id, word: on.word }),
+            },
+          ])
         },
-      ])
+        (why) => fail(key, why),
+      )
     },
-    [commands, installs, fail, workspace, placing],
+    [installs, fail, openOn],
   )
 
   useEffect(() => {
@@ -165,6 +193,12 @@ export const useInstalls = (
     const next: PendingInstall[] = []
     let changed = false
     for (const install of pending) {
+      // One on a machine not reached yet, as after a reload before it joins, waits for it: its
+      // terminal isn't in the workspace until then.
+      if (install.machine !== undefined && !agentsOf(install.machine)) {
+        next.push(install)
+        continue
+      }
       const terminal = terminals.get(install.terminalId)
       const result = stepInstall(install, terminal)
       if (result.step === "running") {
@@ -187,7 +221,23 @@ export const useInstalls = (
               `The installer ended, but ${agentLabels[install.agent]} isn't on ${install.word ?? "this computer"}. Its terminal shows why.`,
             )
           if (outcome !== "ready" || install.quiet) return
-          startInstalled(commands, install, terminal.directory)
+          // Where the installer's terminal closed meanwhile, the agent starts in a project on
+          // its machine instead.
+          const on =
+            install.machine === undefined
+              ? undefined
+              : { id: install.machine, word: install.word ?? "another machine" }
+          const elsewhere = {
+            openRequested: commands.openRequested,
+            add: (given?: { readonly command?: string }) =>
+              openOn(
+                on,
+                { command: given?.command ?? install.agent },
+                () => {},
+                () => {},
+              ),
+          }
+          startInstalled(elsewhere, install, terminal.directory)
         })
         .finally(() => {
           ending.current.delete(install.terminalId)
@@ -199,7 +249,7 @@ export const useInstalls = (
         })
     }
     if (changed) installs.update(() => next)
-  }, [pending, terminals, agentsOf, commands, installs, connecting, fail])
+  }, [pending, terminals, agentsOf, commands, installs, connecting, fail, openOn])
 
   // The keys of the installs under way, and the agents of those on one machine.
   const keys = useMemo(
@@ -225,8 +275,18 @@ export const useInstalls = (
     () => new Map([...failedNow].filter(([key]) => !key.includes("@")) as [AgentName, string][]),
     [failedNow],
   )
+  const failuresOn = useCallback(
+    (machine: string): ReadonlyMap<AgentName, string> =>
+      new Map(
+        harnesses.flatMap(({ id }) => {
+          const why = failedNow.get(installKey(id, machine))
+          return why === undefined ? [] : [[id, why] as const]
+        }),
+      ),
+    [failedNow],
+  )
   return useMemo(
-    () => ({ install: start, installing, installingOn, failures }),
-    [start, installing, installingOn, failures],
+    () => ({ install: start, installing, installingOn, failures, failuresOn }),
+    [start, installing, installingOn, failures, failuresOn],
   )
 }
