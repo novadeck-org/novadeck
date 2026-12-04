@@ -46,7 +46,7 @@ import {
   type Thread,
 } from "./messages.js"
 import { untrustedNote } from "./peers.js"
-import type { LinkedRunner } from "./remotes.js"
+import { longId, type LinkedRunner } from "./remotes.js"
 import { deliveredBytes } from "./sending.js"
 import type { Sessions } from "./sessions.js"
 
@@ -74,6 +74,12 @@ const refusal = (
 
 /** What the person did to a shared thread, as a link passes it on. */
 export type ThreadAction = "release" | "stop"
+
+/** Whether a thread is between these two terminals, either way round. */
+const pairOf = (thread: Thread, a: string, b: string): boolean => {
+  const [one, two] = thread.between
+  return (one === a && two === b) || (one === b && two === a)
+}
 
 /** Messages with agents on linked runners, as messaging keeps them (see the file's head). */
 export class Linked {
@@ -367,9 +373,13 @@ export class Linked {
       (each) => !each.response && each.to.terminalId === live.terminalId && undelivered(each),
     ).length
     if (waitingThere >= maxUndelivered) return refusal("full")
-    const known2 =
-      this.shared(runner.id, post.thread) ??
-      threadBetween(shared, post.from.terminalId, live.terminalId, at)
+    // The pair's live thread first, which both ends settle on by the smaller id, though one end
+    // let the thread lapse and began another meanwhile; else the one the post names, should it
+    // have lapsed here.
+    const named = this.shared(runner.id, post.thread)
+    if (named && !pairOf(named, post.from.terminalId, live.terminalId))
+      throw new DomainError("CONFLICT", "That thread is another pair's.")
+    const known2 = threadBetween(shared, post.from.terminalId, live.terminalId, at) ?? named
     // The recipient's half of the loop rule, added to the sender's: idle when neither end
     // worked since the thread's previous message, each judged by its own runner's clock.
     const quietHere =
@@ -381,9 +391,15 @@ export class Linked {
     const heldFrom = starts ? post.hop : (known2?.heldFrom ?? null)
     const heldFor = starts ? ("loop" as const) : (known2?.heldFor ?? null)
     const ownWord = this.wordOf(live.projectId)
+    // Both ends started a thread at once: the smaller id wins on both sides. A thread here that
+    // lapsed with that id gives it up, as no other end goes by it any more.
+    const linkId =
+      known2?.link && known2.link.thread < post.thread ? known2.link.thread : post.thread
+    const lapsed = this.shared(runner.id, linkId)
+    if (lapsed && lapsed.id !== known2?.id)
+      store.putThread({ ...lapsed, link: { ...lapsed.link!, thread: longId() } })
     const link = {
-      // Both ends started the thread at once: the smaller id wins on both sides.
-      thread: known2?.link && known2.link.thread < post.thread ? known2.link.thread : post.thread,
+      thread: linkId,
       runner: runner.id,
       project: post.from.projectId,
       word: projectWord(post.from.project),

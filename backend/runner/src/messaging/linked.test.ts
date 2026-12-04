@@ -409,6 +409,41 @@ describe("messages between two linked runners", () => {
     expect(a.records.threads().find(({ id }) => id === local!.id)?.stoppedAt).toBeNull()
   })
 
+  it("settles both runners on one thread for a pair after an outage, so a stop reaches the other", async () => {
+    // Which end's id is the smaller one is chance: each round draws it again.
+    for (let round = 0; round < 8; round++) {
+      const { a, b, clock, moth, owl, links } = linked()
+      ok(
+        (await a.messaging.remote.settled(
+          a.messaging.sendAny(moth, { to: "owl@api", text: "one" }),
+        )) as SendAnswer,
+      )
+      links.state.up = false
+      // The reply waits on the other runner; the thread lapses here, and a new one begins.
+      clock.now += 9 * 60_000
+      await b.messaging.remote.settled(
+        b.messaging.sendAny(owl, { to: "moth@novadeck", text: "reply" }),
+      )
+      clock.now += 3 * 60_000
+      await a.messaging.remote.settled(a.messaging.sendAny(moth, { to: "owl@api", text: "two" }))
+      links.state.up = true
+      links.flush()
+      links.flush()
+      // Every thread either end goes on with goes by the one id.
+      const live = (side: typeof a) =>
+        side.records
+          .threads()
+          .filter(({ lastAt }) => clock.now - lastAt <= 10 * 60_000)
+          .map(({ link }) => link!.thread)
+      expect(new Set([...live(a), ...live(b)]).size).toBe(1)
+      // The person stops, here, the thread its agent's latest message went in: there too.
+      const two = a.records.messages().find(({ text }) => text === "two")!
+      a.messaging.stop(two.thread)
+      links.flush()
+      expect(b.records.threads().some(({ stoppedAt }) => stoppedAt !== null)).toBe(true)
+    }
+  })
+
   it("stops a shared thread on both runners, dropping what waits unaccepted", async () => {
     const { a, b, moth, owl, links } = linked()
     ok(
