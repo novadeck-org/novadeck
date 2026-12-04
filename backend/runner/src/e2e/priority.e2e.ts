@@ -44,7 +44,7 @@ for (const setup of setups) {
         // Not in use, as a terminal in a window looking at another: it opens lowered.
         const terminal = await start(run, setup, { inUse: false })
         const shell = shellOf(run, terminal)
-        expect(getPriority(shell)).toBe(terminalPriority)
+        expect(getPriority(shell), `the shell ${shell}`).toBe(terminalPriority)
         // Everything under the shell, the agent's launcher and the agent among them, and what
         // they started (on Windows Codex's npm chain is shell, node, codex). One that has
         // ended since the read is gone, not unlowered.
@@ -82,7 +82,7 @@ for (const setup of setups) {
             "the agent in the terminal's foreground",
             10_000,
           )
-          expect(getPriority(agent)).toBe(terminalPriority)
+          expect(getPriority(agent), `the foreground group ${agent}`).toBe(terminalPriority)
         }
       })
     },
