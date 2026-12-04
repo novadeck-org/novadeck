@@ -52,6 +52,8 @@ const world = (
     readonly former?: false
     /** When the terminal that held `fox` before closed: just before it was given, if not. */
     readonly formerClosedAt?: number
+    /** Each handle History is asked an earlier holder of, in turn. */
+    readonly reads?: string[]
   } = {},
 ): World => {
   const agent = options.agent ?? "claude"
@@ -123,10 +125,12 @@ const world = (
       worktrees: () => [],
       stopping: () => false,
       save: (each) => void saved.push(each),
-      former: (_session, handle, before) =>
-        handle === "fox" && options.former !== false
+      former: (_session, handle, before) => {
+        options.reads?.push(handle)
+        return handle === "fox" && options.former !== false
           ? { title: "the old fox", closedAt: options.formerClosedAt ?? before - 1000 }
-          : undefined,
+          : undefined
+      },
     })
   return {
     peers: build(),
@@ -449,6 +453,15 @@ describe("the rule for a handle on a linked runner", () => {
   }
   const closedWhileRunning = { given: 3600, ago: 3601, title: "the old fox" }
 
+  it("leaves the tools that take a handle here to say a linked runner's isn't one", async () => {
+    const { peers, caller } = linked(fox(closedWhileRunning))
+    const first = await peers.target(peerOf(caller), "fox@api")
+    const again = await peers.target(peerOf(caller), "fox@api")
+    expect([first.ok, again.ok]).toEqual([false, false])
+    expect(text(first)).not.toContain("now is")
+    expect(text(again)).toBe(text(first))
+  })
+
   it("refuses the first send, naming the new holder and the closed one, as its roster said", async () => {
     const { peers } = linked(fox(closedWhileRunning))
     const first = await peers.send(call({ to: "fox@api", text: "hello" }))
@@ -475,6 +488,20 @@ describe("the rule for a handle on a linked runner", () => {
     const { peers } = linked(fox(closedWhileRunning))
     await peers.agents({ type: "agents", terminalId: "A", token: "k", request: { in: "api" } })
     expect(await peers.send(call({ to: "fox@api", text: "hi" }))).toMatchObject({ ok: true })
+  })
+
+  it("reads History for a rostered terminal's earlier holder once a minute, or when given anew", () => {
+    const reads: string[] = []
+    const { peers, records } = world({ reads })
+    const at = Date.now()
+    for (const second of [0, 1, 2, 59]) peers.roster(at + second * 1000)
+    expect(reads.toSorted()).toEqual(["fox", "moth", "owl"])
+    peers.roster(at + 61_000)
+    expect(reads).toHaveLength(6)
+    const held = records.get("F")!
+    records.set("F", { ...held, summary: { ...held.summary, handleGivenAt: at + 61_500 } })
+    peers.roster(at + 62_000)
+    expect(reads.slice(6)).toEqual(["fox"])
   })
 
   it("tells the other runner of a handle another terminal held here, with that one's title", () => {
