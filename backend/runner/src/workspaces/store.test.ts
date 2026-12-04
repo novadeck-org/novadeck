@@ -259,7 +259,7 @@ describe("workspace metadata", () => {
     expect(first.id).toMatch(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(27)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(28)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       expect(() =>
         database
@@ -496,13 +496,13 @@ describe("workspace metadata", () => {
     const path = join(directory(), "workspace.sqlite")
     const future = new DatabaseSync(path)
     future.exec(
-      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 28",
+      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 29",
     )
     future.close()
     expect(() => new WorkspaceStore(path)).toThrow(/newer/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(28)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(29)
       expect(database.prepare("SELECT value FROM future_data").get()?.value).toBe("saved")
     } finally {
       database.close()
@@ -554,7 +554,7 @@ describe("workspace metadata", () => {
     new WorkspaceStore(path).close()
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(27)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(28)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       // Every old table is gone, and so are the old names.
       expect(Object.keys(rowsOf(database)).toSorted()).toEqual(
@@ -567,6 +567,7 @@ describe("workspace metadata", () => {
           "links",
           "message_threads",
           "messages",
+          "preferences",
           "project_handles",
           "projects",
           "report_log",
@@ -1965,8 +1966,8 @@ describe("workspace metadata", () => {
       // and adds a step in store.ts's migrations, from schemas/<version before>.sql, which
       // is added for it. Then record the new digest here.
       expect({ version, digest }).toEqual({
-        version: 27,
-        digest: "1898fdabb536b03c31f30bbce6d5969fb25e76879b9da4a7e25068ff6a184bc0",
+        version: 28,
+        digest: "a15682cf0d02f42d9fe00dc44754856a420d460d37fc09e2d67cf28c30e9a3fc",
       })
     } finally {
       database.close()
@@ -2506,6 +2507,56 @@ main...feature', 'changes', '/p',
     expect(read(unaccepted.id)).toEqual(unaccepted)
     expect(read(gone.id)).toEqual(gone)
     expect(read(arrived.id)).toEqual(arrived)
+    migrated.close()
+    const fresh = join(directory(), "fresh.sqlite")
+    new WorkspaceStore(fresh).close()
+    const [carried, created] = [path, fresh].map((file) => {
+      const database = new DatabaseSync(file)
+      try {
+        return normalisedSchemaOf(database)
+      } finally {
+        database.close()
+      }
+    })
+    expect(carried).toEqual(created)
+  })
+
+  it("carries a workspace from 27, its preferences moved to their own table and stamped as before stamps", ({
+    directory,
+  }) => {
+    const path = join(directory(), "workspace.sqlite")
+    const runner = randomUUID()
+    const old = new DatabaseSync(path)
+    old.exec(`${readFileSync(new URL("schemas/27.sql", import.meta.url), "utf8")}
+      PRAGMA user_version = 27;
+      INSERT INTO settings (key, value) VALUES ('person:appearance', '{"theme":"dusk"}');
+      INSERT INTO settings (key, value) VALUES ('person:chat-view', 'true');
+      INSERT INTO settings (key, value) VALUES ('person.revision', '4');
+      INSERT INTO settings (key, value) VALUES ('agentMode', '"swarm"');
+      INSERT INTO devices (id, name, secret_hash, created_at)
+        VALUES ('${"d".repeat(22)}', 'Phone', zeroblob(32), 1);
+      INSERT INTO links (runner_id, name, word, url, outbound, key_id, secret_hash, created_at)
+        VALUES ('${runner}', 'vps', 'vps', NULL, NULL, '${"k".repeat(22)}', zeroblob(32), 1);`)
+    old.close()
+    const migrated = new WorkspaceStore(path)
+    expect(migrated.settings.preferences()).toEqual({
+      values: { appearance: '{"theme":"dusk"}', "chat-view": "true" },
+      at: { appearance: 0, "chat-view": 0 },
+      revision: 4,
+    })
+    // A setting from before stamps counts as 0, and is still read; one never set has none.
+    expect(migrated.settings.runner().agentMode).toBe("swarm")
+    expect(migrated.settings.personStamps()).toEqual({ agentMode: 0 })
+    // The person's change of it is stamped now; a carried one before that is dropped.
+    migrated.settings.saveRunner({ agentMode: "solo" }, { at: 50, now: 60 })
+    migrated.settings.saveRunner({ agentMode: "herd" }, { at: 40, carried: true, now: 60 })
+    expect(migrated.settings.runner().agentMode).toBe("solo")
+    expect(migrated.settings.personStamps().agentMode).toBe(50)
+    // The device from before keeps its row, a device of this runner's own.
+    expect(migrated.devices.find("d".repeat(22))).toMatchObject({ name: "Phone", via: null })
+    expect(migrated.links.revokes(runner)).toEqual([])
+    migrated.links.keepRevokes(runner, ["d".repeat(22)])
+    expect(migrated.links.revokes(runner)).toEqual(["d".repeat(22)])
     migrated.close()
     const fresh = join(directory(), "fresh.sqlite")
     new WorkspaceStore(fresh).close()

@@ -97,6 +97,22 @@ describe("what each principal may call", () => {
     expect(permits(session, ["machines", "invite"], () => true)).toBe(false)
   })
 
+  it("lets a device link machines and ask for a credential on one, as the owner may", () => {
+    for (const path of [
+      "machines.invite",
+      "machines.join",
+      "machines.rename",
+      "machines.remove",
+      "machines.credential",
+    ]) {
+      expect(asked(principals.device, path)).toBe(true)
+      expect(asked(principals.owner, path)).toBe(true)
+    }
+    // What a linked runner asks of this one is never the person's.
+    expect(asked(principals.device, "link.device")).toBe(false)
+    expect(asked(principals.owner, "link.device")).toBe(false)
+  })
+
   it("lets the owner add and revoke devices, and a device only revoke, as before the gate", () => {
     expect(asked(principals.owner, "devices.mint")).toBe(true)
     expect(asked(principals.owner, "devices.revoke")).toBe(true)

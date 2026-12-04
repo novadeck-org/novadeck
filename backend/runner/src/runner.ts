@@ -26,6 +26,7 @@ import { Forges } from "./forges/service.js"
 import { Nova } from "./harnesses/nova.js"
 import { createHarnesses, type HarnessesOptions } from "./harnesses/service.js"
 import { runnerIdentity } from "./identity.js"
+import { LinkDevices } from "./links/devices.js"
 import { Links, type LinksOptions } from "./links/links.js"
 import { LinkMessages } from "./links/messages.js"
 import { logs } from "./log.js"
@@ -953,6 +954,14 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     projects: () => store.projects().map(({ id, name }) => ({ id, name })),
     self: identity.id,
   })
+  // The person's frontends as devices of linked runners, and the revokes that follow them.
+  const linkDevices = new LinkDevices({
+    links,
+    records: store.links,
+    devices,
+    deviceRecords: store.devices,
+    appId: () => store.settings.appId(),
+  })
   const sessions = createSessions({
     revision: compatibility.revision,
     oldestClient: compatibility.oldestClient,
@@ -1000,6 +1009,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
       devices,
       links,
       linkMessages,
+      linkDevices,
     }),
     // What each principal may call: the owner everything, a device all but adding one, a
     // linked runner only what links call, once its hello passed, and an invite only pairing.
@@ -1049,6 +1059,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     close() {
       closing ??= (async () => {
         linkMessages.close()
+        linkDevices.close()
         links.close()
         // No new removal starts once the runner closes; one under way ends before the store.
         const tidying = worktrees.stop()

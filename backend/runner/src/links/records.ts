@@ -132,6 +132,26 @@ export class LinkRecords {
     void this.queries.run`UPDATE links SET roster = ${roster} WHERE runner_id = ${runnerId}`
   }
 
+  /** The devices revoked here whose revoke is yet to reach the linked runner, by id. */
+  revokes(runnerId: string): string[] {
+    const row = this.queries.get`SELECT revokes FROM links WHERE runner_id = ${runnerId}` as
+      | { revokes: string | null }
+      | undefined
+    if (row?.revokes == null) return []
+    try {
+      const ids: unknown = JSON.parse(row.revokes)
+      return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : []
+    } catch {
+      return []
+    }
+  }
+
+  /** Keeps the revokes yet to reach the linked runner; none forgets them. */
+  keepRevokes(runnerId: string, ids: readonly string[]): void {
+    const kept = ids.length === 0 ? null : JSON.stringify(ids)
+    void this.queries.run`UPDATE links SET revokes = ${kept} WHERE runner_id = ${runnerId}`
+  }
+
   /** Deletes the link: a link made again is a new row. Whether there was one. */
   remove(runnerId: string): boolean {
     const { changes } = this.queries.run`DELETE FROM links WHERE runner_id = ${runnerId}`

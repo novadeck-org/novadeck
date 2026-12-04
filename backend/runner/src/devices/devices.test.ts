@@ -239,3 +239,101 @@ describe("the runner's devices", () => {
     ])
   })
 })
+
+describe("devices minted at a linked runner's asking", () => {
+  const runner = "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a"
+  const app = { runner, device: "a".repeat(22) }
+
+  it("mints one per frontend, and a new one replaces it, ending its sessions", () => {
+    const { store, devices, revoked } = setUp()
+    const first = devices.mintFor(app, "laptop app", false)!
+    expect(devices.verify(first)).toMatchObject({ device: { name: "laptop app" } })
+    const second = devices.mintFor(app, "laptop app", false)!
+    expect(second).not.toBe(first)
+    const firstId = readCredential(first)!.id
+    // The first is gone, not revoked: a stale copy of it is unproved, which mints again.
+    expect(devices.verify(first)).toBe(false)
+    expect(revoked).toEqual([firstId])
+    expect(devices.verify(second)).toMatchObject({ device: { name: "laptop app" } })
+    expect(devices.list().map(({ name }) => name)).toEqual(["laptop app"])
+    // Another runner's frontend of the same id is another device here.
+    devices.mintFor(
+      { runner: "0b5a1d3c-2f4e-4a6b-8c9d-1e2f3a4b5c6d", device: app.device },
+      "x",
+      false,
+    )
+    expect(devices.list()).toHaveLength(2)
+    store.close()
+  })
+
+  it("won't mint over one signed out here unless the person asked, then mints a new one", () => {
+    const { store, devices } = setUp()
+    const first = devices.mintFor(app, "laptop app", false)!
+    devices.revoke(readCredential(first)!.id, ownerSession)
+    expect(devices.verify(first)).toEqual({ refused: "revoked" })
+    expect(devices.mintFor(app, "laptop app", false)).toBeNull()
+    const again = devices.mintFor(app, "laptop app", true)!
+    expect(devices.verify(again)).toMatchObject({ device: { name: "laptop app" } })
+    store.close()
+  })
+
+  it("revokes one at the linked runner's asking, and one it never minted is nothing to do", () => {
+    const { store, devices, revoked } = setUp()
+    const phone = { runner, device: "p".repeat(22) }
+    const credential = devices.mintFor(phone, "Phone", false)!
+    devices.revokeFor({ runner, device: "q".repeat(22) })
+    devices.revokeFor(phone)
+    expect(devices.verify(credential)).toEqual({ refused: "revoked" })
+    expect(revoked).toEqual([readCredential(credential)!.id])
+    // Revoked there, the person on that runner didn't sign it out here: minted again as asked.
+    expect(devices.mintFor(phone, "Phone", false)).toBeNull()
+    store.close()
+  })
+
+  it("keeps the newest revoked ones a linked runner asked for, as many as it needs", () => {
+    const { store, devices } = setUp()
+    for (let index = 0; index < 260; index += 1) {
+      const device = { runner, device: String(index).padStart(22, "0") }
+      devices.mintFor(device, "Phone", false)
+      devices.revokeFor(device)
+    }
+    // The newest still refuse a mint over them; the oldest went.
+    expect(devices.mintFor({ runner, device: "259".padStart(22, "0") }, "Phone", false)).toBeNull()
+    expect(store.devices.findVia({ runner, device: "0".padStart(22, "0") })).toBeUndefined()
+  })
+
+  it("forgets those of a runner no longer linked, ending their sessions", () => {
+    const { store, devices, revoked } = setUp()
+    const credential = devices.mintFor(app, "laptop app", false)!
+    const id = store.devices.findVia(app)!.id
+    devices.forgetUnlinked([runner])
+    expect(devices.verify(credential)).toBeDefined()
+    devices.forgetUnlinked([])
+    expect(store.devices.findVia(app)).toBeUndefined()
+    expect(revoked).toContain(id)
+  })
+
+  it("counts against the limit, though a replaced one doesn't count twice", () => {
+    const { store, devices } = setUp()
+    for (let index = 0; index < maxDevices - 1; index += 1) devices.mint(`D${index}`, ownerSession)
+    devices.mintFor(app, "laptop app", false)
+    expect(devices.mintFor(app, "laptop app", false)).toEqual(expect.any(String))
+    expect(() => devices.mintFor({ runner, device: "p".repeat(22) }, "Phone", false)).toThrow(
+      `${maxDevices} devices`,
+    )
+    store.close()
+  })
+
+  it("tells the cascade of this runner's own devices revoked, never of one minted for a link", () => {
+    const { store, devices } = setUp()
+    const told: string[] = []
+    const undo = devices.onRevoked((device) => told.push(device.name))
+    const own = devices.mint("Phone", ownerSession)
+    const linked = devices.mintFor(app, "laptop app", false)!
+    devices.revoke(readCredential(linked)!.id, ownerSession)
+    devices.revoke(own.device.id, ownerSession)
+    expect(told).toEqual(["Phone"])
+    undo()
+    store.close()
+  })
+})

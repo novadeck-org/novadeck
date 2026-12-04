@@ -1,19 +1,25 @@
-import { randomUUID } from "node:crypto"
+import { randomBytes, randomUUID } from "node:crypto"
 import type { SQLTagStore } from "node:sqlite"
 
 import {
   agentMode,
   defaultAgentMode,
   defaultHibernateMinutes,
+  maxForgottenPreferences,
   maxPreferences,
+  maxStamp,
+  personSettings,
   murmurCheck,
   runnerSettings,
   voiceCheck,
   voiceLanguage,
   voiceModel,
+  winsTie,
   type AgentMode,
   type MurmurCheck,
   type MurmurSettings,
+  type PersonSetting,
+  type PersonSettingsStamps,
   type RunnerSettings,
   type VoiceCheck,
   type VoiceSettings,
@@ -24,6 +30,10 @@ import { z } from "zod"
 // (`@novadeck/wire`), so a kept id the handshake would refuse to answer with is minted again.
 const runnerIdKey = "identity.id"
 const uuid = z.uuid()
+// Where the id of the runner's own desktop app is kept (`Settings.appId`), and its shape: a
+// device id's, as linked runners name it by (`link.device`).
+const appIdKey = "identity.app"
+const appIdShape = /^[A-Za-z0-9_-]{22}$/
 
 /** Settings to change; those left out, or undefined, stay as they are. */
 export type VoiceSettingsChange = {
@@ -90,6 +100,9 @@ const agentModeOf = (text: string | undefined): AgentMode => {
   }
 }
 
+const isPersonSetting = (key: string): key is PersonSetting =>
+  (personSettings as readonly string[]).includes(key)
+
 /** What the person chose, kept in the store's settings table: the runner's, voice input's and murmur's. */
 export class Settings {
   constructor(private readonly queries: SQLTagStore) {}
@@ -151,6 +164,19 @@ export class Settings {
     return id
   }
 
+  /**
+   * The id this runner names its owner's frontend by to linked runners (`link.device`'s `app`):
+   * minted the first time it is asked for and kept, so each linked runner keeps one credential
+   * for it, which a new one replaces.
+   */
+  appId(): string {
+    const saved = this.setting(appIdKey)
+    if (saved !== undefined && appIdShape.test(saved)) return saved
+    const id = randomBytes(16).toString("base64url")
+    this.saveSetting(appIdKey, id)
+    return id
+  }
+
   messagingPaused(): boolean {
     return this.setting("messagingPaused") === "true"
   }
@@ -204,10 +230,41 @@ export class Settings {
 
   // Each as JSON, which writes a switch as `true` or `false`, as it always was. An off for
   // stopping idle agents, which only an older UI sends, keeps the wait chosen: there is no off.
-  saveRunner(settings: RunnerSettingsChange): void {
-    for (const [key, value] of Object.entries(settings))
-      if (value !== undefined && !(key === "hibernateAfterMinutes" && value === null))
-        this.saveSetting(key, JSON.stringify(value))
+  // The person's settings (`personSettings`) are stamped as `stamping` says against what is
+  // held, and a carried one older than it is dropped. Answers what was saved.
+  saveRunner(settings: RunnerSettingsChange, stamping?: Stamping): RunnerSettingsChange {
+    const saved: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(settings)) {
+      if (value === undefined || (key === "hibernateAfterMinutes" && value === null)) continue
+      const text = JSON.stringify(value)
+      if (!isPersonSetting(key) || stamping === undefined) {
+        this.saveSetting(key, text)
+        saved[key] = value
+        continue
+      }
+      const held = this.queries.get`SELECT value, at FROM settings WHERE key = ${key}` as
+        | { value: string; at: number | null }
+        | undefined
+      const at = stamped(stamping, held, text)
+      if (at === undefined) continue
+      void this.queries.run`
+        INSERT INTO settings (key, value, at) VALUES (${key}, ${text}, ${at})
+        ON CONFLICT (key) DO UPDATE SET value = excluded.value, at = excluded.at`
+      saved[key] = value
+    }
+    return saved as RunnerSettingsChange
+  }
+
+  /** When each of the person's settings was set; 0 for one set before stamps, none for one never set. */
+  personStamps(): PersonSettingsStamps {
+    const rows = this.queries.all`SELECT key, at FROM settings` as {
+      key: string
+      at: number | null
+    }[]
+    const kept = new Map(rows.map(({ key, at }) => [key, at ?? 0]))
+    return Object.fromEntries(
+      personSettings.flatMap((key) => (kept.has(key) ? [[key, kept.get(key)]] : [])),
+    ) as PersonSettingsStamps
   }
 
   /** Voice input's settings: off, on the lighter model, and detecting the language, until chosen. */
@@ -317,18 +374,22 @@ export class Settings {
 
   /**
    * The person's preferences (`preferences` in the contract), each as the UI wrote it, by its
-   * key, and the revision they are at. Kept as `person:<key>` rows, beside `person.revision`.
+   * key, a forgotten one as null; when each was set (`at`); and the revision they are at. Kept
+   * in the `preferences` table, beside `person.revision` here.
    */
-  preferences(): { readonly values: Record<string, string>; readonly revision: number } {
-    const rows = this.queries.all`
-      SELECT key, value FROM settings WHERE key LIKE 'person:%' ORDER BY key` as {
+  preferences(): {
+    readonly values: Record<string, string | null>
+    readonly at: Record<string, number>
+    readonly revision: number
+  } {
+    const rows = this.queries.all`SELECT key, value, at FROM preferences ORDER BY key` as {
       key: string
-      value: string
+      value: string | null
+      at: number
     }[]
     return {
-      values: Object.fromEntries(
-        rows.map(({ key, value }) => [key.slice(personPrefix.length), value]),
-      ),
+      values: Object.fromEntries(rows.map(({ key, value }) => [key, value])),
+      at: Object.fromEntries(rows.map(({ key, at }) => [key, at])),
       revision: this.preferenceRevision(),
     }
   }
@@ -339,27 +400,76 @@ export class Settings {
   }
 
   /**
-   * Keeps `value` as the preference `key`, or forgets it for null; resolves the new revision.
-   * A new key past `maxPreferences` is refused (`undefined`), and changes nothing.
+   * Keeps `value` as the preference `key`, or forgets it for null (kept as null, stamped),
+   * stamped as `stamping` says against what is held (see `stamped`). Answers whether it changed
+   * anything, the revision, and the stamp the key has now; `undefined` for a new key past
+   * `maxPreferences`, which changes nothing. Forgotten keys past `maxForgottenPreferences` go,
+   * the oldest first.
    */
-  savePreference(key: string, value: string | null): number | undefined {
-    const row = `${personPrefix}${key}`
-    if (value === null) this.forgetSetting(row)
-    else {
-      if (this.setting(row) === undefined) {
-        const { count } = this.queries.get`
-          SELECT count(*) AS count FROM settings WHERE key LIKE 'person:%'` as { count: number }
-        if (Number(count) >= maxPreferences) return undefined
-      }
-      this.saveSetting(row, value)
+  savePreference(
+    key: string,
+    value: string | null,
+    stamping: Stamping,
+  ): { readonly changed: boolean; readonly revision: number; readonly at: number } | undefined {
+    const held = this.queries.get`SELECT value, at FROM preferences WHERE key = ${key}` as
+      | { value: string | null; at: number }
+      | undefined
+    const at = stamped(stamping, held, value)
+    if (at === undefined)
+      return { changed: false, revision: this.preferenceRevision(), at: held?.at ?? 0 }
+    if (value !== null && (held === undefined || held.value === null)) {
+      const { count } = this.queries.get`
+        SELECT count(*) AS count FROM preferences WHERE value IS NOT NULL` as { count: number }
+      if (Number(count) >= maxPreferences) return undefined
     }
+    void this.queries.run`
+      INSERT INTO preferences (key, value, at) VALUES (${key}, ${value}, ${at})
+      ON CONFLICT (key) DO UPDATE SET value = excluded.value, at = excluded.at`
+    if (value === null)
+      void this.queries.run`
+        DELETE FROM preferences WHERE value IS NULL AND key NOT IN (
+          SELECT key FROM preferences WHERE value IS NULL
+          ORDER BY at DESC, key LIMIT ${maxForgottenPreferences})`
     const revision = this.preferenceRevision() + 1
     this.saveSetting(personRevision, String(revision))
-    return revision
+    return { changed: true, revision, at }
   }
 }
 
-// Where the person's preferences are kept: `person:<key>` rows, and their revision. The
-// revision's key has no colon, so no preference is ever it.
-const personPrefix = "person:"
+/**
+ * How a change is stamped (`at` in the contract): `at`, when the person made it, by the
+ * writer's clock, or the runner's (`now`) where it says none; and whether it is `carried` from
+ * another runner, which keeps its own.
+ */
+export type Stamping = {
+  readonly at?: number | undefined
+  readonly carried?: boolean | undefined
+  readonly now: number
+}
+
+/**
+ * The stamp a change gets against what the runner holds (`held`), on the hybrid clock: a
+ * person's own change is stamped newer than what is held, so it is never ignored; a carried one
+ * keeps its own, and is dropped (`undefined`) where it is older than what is held, or at the
+ * same stamp where it doesn't win the tie (`winsTie`, which the same value never does). Held
+ * values from before stamps count as 0. `value` is the text kept: a preference's, a setting's
+ * JSON.
+ */
+export const stamped = (
+  { at, carried, now }: Stamping,
+  held: { readonly value: string | null; readonly at: number | null } | undefined,
+  value: string | null,
+): number | undefined => {
+  const heldAt = held?.at ?? 0
+  if (carried === true) {
+    const given = at ?? 0
+    if (held === undefined) return given
+    if (given < heldAt || (given === heldAt && !winsTie(value, held.value))) return undefined
+    return given
+  }
+  // Never past the latest stamp, so the next own change is still newer.
+  return held === undefined ? (at ?? now) : Math.min(Math.max(at ?? now, heldAt + 1), maxStamp)
+}
+
+// Where the revision of the person's preferences is kept.
 const personRevision = "person.revision"

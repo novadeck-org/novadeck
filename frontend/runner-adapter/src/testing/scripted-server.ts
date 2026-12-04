@@ -400,6 +400,7 @@ export const scriptedRunner = ({
       join: api.machines.join.handler(unplayed("machines.join")),
       remove: api.machines.remove.handler(unplayed("machines.remove")),
       rename: api.machines.rename.handler(unplayed("machines.rename")),
+      credential: api.machines.credential.handler(unplayed("machines.credential")),
     },
     link: {
       pair: api.link.pair.handler(unplayed("link.pair")),
@@ -409,6 +410,7 @@ export const scriptedRunner = ({
       follow: api.link.follow.handler(unplayed("link.follow")),
       release: api.link.release.handler(unplayed("link.release")),
       stop: api.link.stop.handler(unplayed("link.stop")),
+      device: api.link.device.handler(unplayed("link.device")),
     },
     tour: {
       prepare: api.tour.prepare.handler(unplayed("tour.prepare")),

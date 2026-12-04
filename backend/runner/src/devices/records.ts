@@ -9,32 +9,90 @@ export type DeviceRecord = {
   readonly lastSeenAt: number | null
   readonly expiresAt: number | null
   readonly revokedAt: number | null
+  /**
+   * For a device minted at a linked runner's asking (`link.device`): that runner, and the
+   * frontend it named (its own device's id, or its desktop app's); null for this runner's own.
+   */
+  readonly via: Via | null
 }
 
+/** A frontend as a linked runner named it: that runner's id, and the frontend's id there. */
+export type Via = { readonly runner: string; readonly device: string }
+
 /** A device as listed: all but its hash. */
-export type ListedDevice = Omit<DeviceRecord, "secretHash" | "expiresAt" | "revokedAt">
+export type ListedDevice = Omit<DeviceRecord, "secretHash" | "expiresAt" | "revokedAt" | "via">
+
+type DeviceRow = Omit<DeviceRecord, "via"> & {
+  readonly viaRunner: string | null
+  readonly viaDevice: string | null
+}
+
+const recordOf = ({ viaRunner, viaDevice, ...row }: DeviceRow): DeviceRecord => ({
+  ...row,
+  via: viaRunner !== null && viaDevice !== null ? { runner: viaRunner, device: viaDevice } : null,
+})
 
 /** The devices table (`devices` in the workspace schema), over the store's queries. */
 export class DeviceRecords {
   constructor(private readonly queries: SQLTagStore) {}
 
-  /** Keeps a new device; one with no `expiresAt`, as every device yet, never expires. */
+  /**
+   * Keeps a new device; one with no `expiresAt`, as every device yet, never expires. One `via`
+   * a linked runner that has a row for that frontend already throws.
+   */
   add(
     device: Pick<DeviceRecord, "id" | "name" | "secretHash" | "createdAt"> &
-      Partial<Pick<DeviceRecord, "expiresAt">>,
+      Partial<Pick<DeviceRecord, "expiresAt" | "via">>,
   ): void {
     void this.queries.run`
-      INSERT INTO devices (id, name, secret_hash, created_at, expires_at)
+      INSERT INTO devices (id, name, secret_hash, created_at, expires_at, via_runner, via_device)
       VALUES (${device.id}, ${device.name}, ${device.secretHash}, ${device.createdAt},
-        ${device.expiresAt ?? null})`
+        ${device.expiresAt ?? null}, ${device.via?.runner ?? null}, ${device.via?.device ?? null})`
   }
 
   /** The device with `id`, revoked or not. */
   find(id: string): DeviceRecord | undefined {
-    return this.queries.get`
+    const row = this.queries.get`
       SELECT id, name, secret_hash AS secretHash, created_at AS createdAt,
-        last_seen_at AS lastSeenAt, expires_at AS expiresAt, revoked_at AS revokedAt
-      FROM devices WHERE id = ${id}` as DeviceRecord | undefined
+        last_seen_at AS lastSeenAt, expires_at AS expiresAt, revoked_at AS revokedAt,
+        via_runner AS viaRunner, via_device AS viaDevice
+      FROM devices WHERE id = ${id}` as DeviceRow | undefined
+    return row && recordOf(row)
+  }
+
+  /** The device minted for the frontend `via` names, revoked or not. */
+  findVia(via: Via): DeviceRecord | undefined {
+    const row = this.queries.get`
+      SELECT id, name, secret_hash AS secretHash, created_at AS createdAt,
+        last_seen_at AS lastSeenAt, expires_at AS expiresAt, revoked_at AS revokedAt,
+        via_runner AS viaRunner, via_device AS viaDevice
+      FROM devices WHERE via_runner = ${via.runner} AND via_device = ${via.device}` as
+      | DeviceRow
+      | undefined
+    return row && recordOf(row)
+  }
+
+  /** The devices minted at the asking of a runner not in `linked`, revoked or not. */
+  unlinked(linked: readonly string[]): string[] {
+    const rows = this.queries.all`
+      SELECT id, via_runner AS viaRunner FROM devices WHERE via_runner IS NOT NULL` as {
+      id: string
+      viaRunner: string
+    }[]
+    return rows.filter((row) => !linked.includes(row.viaRunner)).map((row) => row.id)
+  }
+
+  /** Forgets the revoked devices minted at a linked runner's asking past its newest `keep`. */
+  trimRevokedVia(runner: string, keep: number): void {
+    void this.queries.run`
+      DELETE FROM devices WHERE id IN (
+        SELECT id FROM devices WHERE via_runner = ${runner} AND revoked_at IS NOT NULL
+        ORDER BY revoked_at DESC, rowid DESC LIMIT -1 OFFSET ${keep})`
+  }
+
+  /** Forgets the device, as a new credential for its frontend replaces it. */
+  delete(id: string): void {
+    void this.queries.run`DELETE FROM devices WHERE id = ${id}`
   }
 
   /** The devices not revoked, oldest first. */

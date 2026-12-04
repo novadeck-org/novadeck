@@ -105,7 +105,12 @@ export const compatibility: Compatibility = {
   // `link.release`, `link.stop`); a message handed to a linked runner says so (`handed`, a
   // party's `runner`, a thread's `shared`), and a machine lists its projects and the messages
   // waiting for it. A UI before it shows such a message as an ordinary one.
-  revision: 36,
+  // 37: a frontend follows linked machines as a device of each (`machines.credential`, which
+  // asks a linked runner to mint one through `link.device`); `preferences.set` and the person's
+  // runner settings take when a change was made (`at`) and whether it is one carried from
+  // another runner (`carried`), and `get`/`watch` answer each key's `at`, so the newest wins key
+  // by key across runners. A runner before it drops both and keeps the last write.
+  revision: 37,
   oldestClient: 11,
   oldestRunner: 12,
 }

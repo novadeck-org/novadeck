@@ -549,22 +549,24 @@ describe("workspace metadata API", () => {
     const a = await app.connect()
     const b = await app.connect()
     const changes = await b.client.preferences.watch()
-    expect((await changes.next()).value).toEqual({ values: {}, revision: 0, writer: null })
+    expect((await changes.next()).value).toEqual({ values: {}, revision: 0, writer: null, at: {} })
     await expect(
       a.client.preferences.set({ key: "appearance", value: '{"theme":"dusk"}', writer: "a" }),
-    ).resolves.toEqual({ revision: 1 })
+    ).resolves.toEqual({ revision: 1, at: expect.any(Number) })
     expect((await changes.next()).value).toEqual({
       values: { appearance: '{"theme":"dusk"}' },
       revision: 1,
       writer: "a",
+      at: { appearance: expect.any(Number) },
     })
-    // Each key on its own: B's change of another keeps A's.
+    // Each key on its own: B's change of another keeps A's. A forgotten key is kept as null.
     await b.client.preferences.set({ key: "chat-view", value: "true", writer: "b" })
     await a.client.preferences.set({ key: "appearance", value: null, writer: "a" })
     await expect(a.client.preferences.get()).resolves.toEqual({
-      values: { "chat-view": "true" },
+      values: { appearance: null, "chat-view": "true" },
       revision: 3,
       writer: null,
+      at: { appearance: expect.any(Number), "chat-view": expect.any(Number) },
     })
     // What a key or a value may be, and how many keys.
     await expect(
@@ -592,6 +594,32 @@ describe("workspace metadata API", () => {
     await a.client.settings.set({ agentMode: "solo" })
     expect((await settings.next()).value).toMatchObject({ agentMode: "solo" })
     await settings.return?.(undefined)
+  })
+
+  it("keeps the newest of the person's settings, stamped, dropping a carried older one", async ({
+    resources,
+  }) => {
+    const app = await fixture(resources)
+    const a = await app.connect()
+    // None set yet: each is the runner's default, with no stamp to hold against another's.
+    expect((await a.client.settings.get()).at).toEqual({})
+    // The person's change, stamped by their device's clock.
+    await a.client.settings.set({ agentMode: "solo", at: 5_000 })
+    // Another runner's older value, carried: dropped. A machine's own setting in it still saves.
+    await a.client.settings.set({ agentMode: "swarm", at: 4_000, carried: true, keepMain: false })
+    expect(await a.client.settings.get()).toMatchObject({
+      agentMode: "solo",
+      keepMain: false,
+      at: { agentMode: 5_000 },
+    })
+    // A newer carried one wins, at its own stamp; a change of the person here is stamped past it,
+    // even from a device whose clock is behind.
+    await a.client.settings.set({ agentMode: "swarm", at: 6_000, carried: true })
+    await a.client.settings.set({ agentMode: "herd", at: 1_000 })
+    expect(await a.client.settings.get()).toMatchObject({
+      agentMode: "herd",
+      at: { agentMode: 6_001 },
+    })
   })
 
   it("offers no Nova switch where the runner has no shell files to start it from", async ({

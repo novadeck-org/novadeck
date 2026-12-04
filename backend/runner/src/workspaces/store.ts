@@ -120,7 +120,13 @@ const projectOf = ({ pinned, ...project }: ProjectRow): Project => ({
 // (`from_runner`, `to_runner`, `accepted_at`, `remote_state`, `remote_gone`), and a thread the
 // id it shares with that runner, its far end and the person's release or stop yet to reach it
 // (`link_thread`, `peer_runner`, `peer_project`, `peer_project_word`, `pending`).
-const schemaVersion = 27
+// 28: a frontend follows linked runners as a device of each: a device minted at a linked
+// runner's asking keeps that runner and the frontend it named (`via_runner`, `via_device`), a
+// link the device revokes yet to reach it (`links.revokes`); the person's preferences have a
+// table of their own, each stamped when it was set and a forgotten one kept as null
+// (`preferences`), and a setting keeps its stamp (`settings.at`), so the newest wins across
+// runners.
+const schemaVersion = 28
 const schema = `
   CREATE TABLE projects (
     position INTEGER PRIMARY KEY,
@@ -230,7 +236,18 @@ const schema = `
   ) STRICT;
   CREATE TABLE settings (
     key TEXT PRIMARY KEY,
-    value TEXT NOT NULL
+    value TEXT NOT NULL,
+    -- When the person set it, on the hybrid clock (settings.ts), for the settings that are the
+    -- person's; null for the rest, and for one set before version 28.
+    at REAL
+  ) STRICT;
+  -- The person's preferences (preferences.*), each as the UI wrote it, stamped when it was set
+  -- on the hybrid clock; a forgotten one is kept as a null value with its stamp, so another
+  -- runner's older value doesn't bring it back.
+  CREATE TABLE preferences (
+    key TEXT PRIMARY KEY,
+    value TEXT,
+    at REAL NOT NULL
   ) STRICT;
   -- Agent messaging (dev-docs/agent-messaging.md).
   CREATE TABLE message_threads (
@@ -474,8 +491,13 @@ const schema = `
     last_seen_at REAL,
     -- Kept for credentials that expire, as pairing may give; none does yet.
     expires_at REAL,
-    revoked_at REAL
+    revoked_at REAL,
+    -- A device minted at a linked runner's asking (link.device): that runner, and the
+    -- frontend it named, its own device or its desktop app, which has one row here at most.
+    via_runner TEXT CHECK (via_runner IS NULL OR length(via_runner) = 36),
+    via_device TEXT CHECK (via_device IS NULL OR length(via_device) = 22)
   ) STRICT;
+  CREATE UNIQUE INDEX devices_via ON devices(via_runner, via_device);
   CREATE TABLE links (
     -- The other runner's identity id: what the link is to, whatever it calls itself.
     runner_id TEXT PRIMARY KEY CHECK(length(runner_id) = 36),
@@ -492,6 +514,8 @@ const schema = `
     created_at REAL NOT NULL,
     -- The roster it last told this runner, as JSON: kept while it can't be reached.
     roster TEXT,
+    -- The devices revoked here whose revoke is yet to reach it, by id, as JSON.
+    revokes TEXT,
     CHECK ((url IS NULL) = (outbound IS NULL)),
     CHECK ((key_id IS NULL) = (secret_hash IS NULL)),
     -- One end dials, the other is dialled.
@@ -1492,6 +1516,26 @@ const migrations: Readonly<Record<number, Step>> = {
     ALTER TABLE messages ADD COLUMN accepted_at REAL;
     ALTER TABLE messages ADD COLUMN remote_state TEXT;
     ALTER TABLE messages ADD COLUMN remote_gone TEXT;
+  `,
+  // Frontends follow linked runners as devices. No device was minted at a link's asking yet,
+  // and no revoke waits. The person's preferences move to a table of their own, and they and
+  // the settings count as set before stamps (0, or null).
+  27: `
+    ALTER TABLE devices ADD COLUMN via_runner TEXT
+      CHECK (via_runner IS NULL OR length(via_runner) = 36);
+    ALTER TABLE devices ADD COLUMN via_device TEXT
+      CHECK (via_device IS NULL OR length(via_device) = 22);
+    CREATE UNIQUE INDEX devices_via ON devices(via_runner, via_device);
+    ALTER TABLE links ADD COLUMN revokes TEXT;
+    ALTER TABLE settings ADD COLUMN at REAL;
+    CREATE TABLE preferences (
+      key TEXT PRIMARY KEY,
+      value TEXT,
+      at REAL NOT NULL
+    ) STRICT;
+    INSERT INTO preferences (key, value, at)
+      SELECT substr(key, 8), value, 0 FROM settings WHERE key LIKE 'person:%';
+    DELETE FROM settings WHERE key LIKE 'person:%';
   `,
 }
 // SQLite's primary result codes that say a step doesn't fit the database it met, or that
