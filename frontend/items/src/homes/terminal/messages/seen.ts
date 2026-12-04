@@ -1,4 +1,4 @@
-import { registerPerson, savePerson } from "@novadeck/core/person"
+import { mergePersonBy, registerPerson, savePerson } from "@novadeck/core/person"
 import { createStore, type MutableStore } from "@novadeck/core/store"
 
 // How far the person has read each conversation (the latest message they saw there), so an
@@ -230,6 +230,16 @@ const quietly = (run: () => void): void => {
     taking -= 1
   }
 }
+
+// Copies of the record kept by several runners merge, as two devices' do: what was read on any
+// counts as read. A copy that can't be read gives way to the other.
+mergePersonBy(seenPersonKey, (mine, theirs) => {
+  const a = decodeSeen(mine)
+  const b = decodeSeen(theirs)
+  if (!a) return theirs
+  if (!b) return mine
+  return encodeSeen(mergeSeen(a, b))
+})
 
 // Follows the person's record on the runner: another device's, as it comes, merges into this
 // one's, and this one's reads go there a moment after the person reads, or at once where
