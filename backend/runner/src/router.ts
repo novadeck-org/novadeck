@@ -25,6 +25,7 @@ import type { Forges } from "./forges/service.js"
 import type { Nova } from "./harnesses/nova.js"
 import type { Harnesses } from "./harnesses/service.js"
 import type { History } from "./history.js"
+import type { LinkDevices } from "./links/devices.js"
 import type { Links } from "./links/links.js"
 import type { LinkMessages } from "./links/messages.js"
 import { logs } from "./log.js"
@@ -199,6 +200,14 @@ const noLinkMessages: Pick<LinkMessages, "roster" | "postFrom" | "followFrom" | 
   },
 }
 
+// What a router without links answers of the person's frontends: no machine to follow.
+const noLinkDevices: Pick<LinkDevices, "credential" | "device"> = {
+  credential: () => Promise.reject(new DomainError("NOT_FOUND", "This runner keeps no links.")),
+  device: () => {
+    throw new DomainError("FORBIDDEN", "This runner keeps no links.")
+  },
+}
+
 // What a router without devices answers: none, and none can be added.
 const noDevices: Pick<Devices, "mint" | "list" | "revoke"> = {
   mint: () => {
@@ -264,6 +273,8 @@ export const createRouter = (options: {
   links?: Links
   /** The messages linked runners' agents send each other; without it, none. */
   linkMessages?: Pick<LinkMessages, "roster" | "postFrom" | "followFrom" | "passedOn">
+  /** The person's frontends as devices of linked runners; without it, none. */
+  linkDevices?: Pick<LinkDevices, "credential" | "device">
 }) => {
   const { store, terminals, feedback, projects, items, agents, uploads, voice, murmur } = options
   const history = options.history ?? noHistory
@@ -275,6 +286,7 @@ export const createRouter = (options: {
   const devices: Pick<Devices, "mint" | "list" | "revoke"> = options.devices ?? noDevices
   const links = options.links ?? noLinks
   const linkMessages = options.linkMessages ?? noLinkMessages
+  const linkDevices = options.linkDevices ?? noLinkDevices
   // A plan's content says whether Novadeck's plugin is installed into its agent, which the
   // companions can't know: it is looked up as the content leaves.
   const withSkill = async (content: ItemContent, agent: AgentName | undefined) =>
@@ -295,6 +307,7 @@ export const createRouter = (options: {
       ...settings,
       transcriptsAvailable: await options.transcriptsAvailable(),
       ...(options.nova && { nova, novaFetch: options.nova.state() }),
+      at: store.settings.personStamps(),
     }
   }
   const settingsFeed = new SettingsFeed(runnerSettings)
@@ -687,13 +700,15 @@ export const createRouter = (options: {
         // Nova has no switch since revision 33: a UI before it may still set one, which is
         // dropped, as `nova` reads as always on. Its switch turned on still starts Nova's download,
         // as that UI's tour waits for it and never asks with `tour.fetch`.
-        const { nova, ...change } = input
-        store.settings.saveRunner(change)
+        // The person's settings are stamped (revision 37): a carried one older than what is
+        // held is dropped, so only what was saved is acted on.
+        const { nova, at, carried, ...change } = input
+        const saved = store.settings.saveRunner(change, { at, carried, now: Date.now() })
         options.settingsSaved?.()
         if (nova === true) options.nova?.download()
-        if (input.shippingGate !== undefined) options.shippingSwitched?.()
-        if (input.murmur !== undefined) murmur.switched()
-        if (input.transcripts !== undefined) terminals.keepTranscripts(input.transcripts)
+        if (saved.shippingGate !== undefined) options.shippingSwitched?.()
+        if (saved.murmur !== undefined) murmur.switched()
+        if (saved.transcripts !== undefined) terminals.keepTranscripts(saved.transcripts)
         void settingsFeed.changed().catch((error: unknown) =>
           log.error("settings.feed-failed", "Novadeck could not tell clients of a change.", {
             err: error,
@@ -732,6 +747,10 @@ export const createRouter = (options: {
       join: api.machines.join.handler(({ input }) => links.join(input.url, input.invite)),
       remove: api.machines.remove.handler(({ input }) => links.remove(input.id)),
       rename: api.machines.rename.handler(({ input }) => links.rename(input.id, input.word)),
+      // A credential on that machine for the frontend asking (revision 37): links/devices.ts.
+      credential: api.machines.credential.handler(({ input, context }) =>
+        linkDevices.credential(input.id, input.asked === true, context.session),
+      ),
     },
     link: {
       pair: api.link.pair.handler(({ input, context }) =>
@@ -759,6 +778,10 @@ export const createRouter = (options: {
       ),
       stop: api.link.stop.handler(({ input, context }) =>
         linkMessages.passedOn(context.session, input.thread, "stop"),
+      ),
+      // The person's frontends as devices here (revision 37): links/devices.ts.
+      device: api.link.device.handler(({ input, context }) =>
+        linkDevices.device(input, context.session),
       ),
     },
     tour: {

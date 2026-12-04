@@ -720,6 +720,36 @@ tell each other their agents and projects, and carry their agents' messages (ste
 - All are new in revision 35 (`since: 35`). The links are kept in the workspace's `links`
   table (schema 26); invites and states are not.
 
+#### The person's frontends on linked machines
+
+A frontend follows every machine its own runner is linked to, as a device of each
+(architecture/multi-runner-frontend.md, "Credentials"; `links/devices.ts`). All of this is
+`since: 37`.
+
+- **Asking.** `machines.credential({ id, asked? })`, the owner's or a device's, answers
+  `{ credential }`: a device credential on the machine `id`, which the frontend gives as the
+  handshake's `token` when it dials the machine's `url`. The runner asks that machine over the
+  link, `link.device({ device, revoke: false, asked? })`, naming the caller as it keeps it: the
+  owner's connection is this runner's desktop app, `{ app: <id> }` (an id the runner mints once
+  and keeps, `identity.app`), named "<runner name> app" there; a device is `{ id, name }`, named
+  as it is here. A machine not linked is `NOT_FOUND`; one whose link isn't up, or below 37, a
+  `CONFLICT` saying so.
+- **One per frontend per machine.** The machine keeps the device row beside the asking runner's
+  id and the frontend's (`devices.via_runner`, `via_device`, schema 28). A new mint for the same
+  frontend deletes the earlier row and ends its sessions: a stale copy of the earlier credential
+  is then unproved, which a frontend answers by asking again.
+- **Signed out there.** A row the person revoked on that machine is never minted over unless the
+  call says the person asked (`asked`, their "Sign in again"): until then the answer is
+  `{ credential: null }`, and a frontend shows the machine signed out. Its handshake there is
+  refused `revoked` meanwhile, as any revoked device's.
+- **Signed out here.** Revoking one of this runner's own devices revokes it on every linked
+  machine (`link.device({ device, revoke: true })`; one the machine never minted is nothing to
+  do). A machine that can't be reached then is told once its link is up: the revokes wait in
+  `links.revokes` (schema 28), at most 256 a machine, oldest dropped first.
+- **Linking from a frontend.** `machines.invite`, `join`, `rename` and `remove` stay open to a
+  device as to the owner (a device can run the runner's own command line anyway), so a frontend
+  can link two servers itself; `devices.*` stay as they are.
+
 #### Messages between linked runners' agents
 
 An agent messages one on a linked runner by its address, `fox@api`, as one of another project
@@ -793,13 +823,33 @@ before, and that copy is also where the app reads the person's first, so a start
   (`projects.arrange`).
 
 Each preference is text (the UI's JSON) under a key (`[a-z][a-z0-9.-]*`, at most 64 characters),
-at most 64 keys and 16,384 characters each. The runner keeps it as written, under `person:<key>` in its
-settings, without reading it; the UI reads it as it reads a saved preference, so what an older or
-newer build wrote reads as its default where it can't be read. `set` keeps one key, or forgets
-it for `null`: the last change wins, key by key, so two devices changing different things never
-undo each other. `watch` yields every preference, then each change, with the revision every
-change raises and the `writer` (a client's own token) whose change it was, which that client
-skips; a reader slower than the changes gets each key once, as it is when it reads it.
+at most 64 keys and 16,384 characters each. The runner keeps it as written, in its `preferences`
+table (schema 28; `person:<key>` settings before), without reading it; the UI reads it as it reads
+a saved preference, so what an older or newer build wrote reads as its default where it can't be
+read. `set` keeps one key, or forgets it for `null`: the newest change wins, key by key, so two
+devices changing different things never undo each other. `watch` yields every preference, then
+each change, with the revision every change raises and the `writer` (a client's own token) whose
+change it was, which that client skips; a reader slower than the changes gets each key once, as it
+is when it reads it.
+
+**Across runners (revision 37).** A frontend that follows several runners writes the person's
+preferences to each, so "newest" needs a clock all of them share: a hybrid one.
+
+- `set` takes `at`, when the person made the change in epoch ms (the runner's clock where left
+  out). The runner keeps it stamped `max(at, held + 1)`, so a person's own change is never
+  ignored, however far behind the device's clock is, and answers the stamp with the revision.
+- A value `carried` from another runner (a frontend's write-back to a runner that differs) keeps
+  its own `at`, and is dropped where it is older than the one held, or the same value at the same
+  stamp; a tie of two values goes to the carried one, as the frontend carrying it chose it.
+- A forgotten key is kept as `null` with its stamp, outside the 64-key cap (the newest 256), so
+  a runner that still has the old value doesn't bring it back.
+- `get` and `watch` answer `at` per key, and list forgotten keys as `null`. What was kept before
+  stamps counts as 0.
+- **The person's runner settings** (`personSettings`: `welcomed`, `inboxOrder`, `worktrees`,
+  `agentMode`, `shippingGate`) take `at` and `carried` the same way in `settings.set`, kept in
+  `settings.at`, and `settings.get`/`watch` answer each one's stamp (`at`). The rest of the
+  settings are each machine's own and ignore both.
+- A runner before 37 drops `at` and `carried` (unknown input keys), and keeps the last write.
 
 As a device first connects to a runner that keeps them, it takes each preference the runner has,
 and gives it each the person chose there that the runner lacks; a default is no choice, and is

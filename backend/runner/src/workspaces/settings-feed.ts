@@ -21,6 +21,7 @@ class PreferenceReader {
       ? {
           values: { ...earlier.values, ...change.values },
           revision: change.revision,
+          at: { ...earlier.at, ...change.at },
           // Folded with another's change, it is no longer one client's alone.
           writer: earlier.writer === change.writer ? change.writer : null,
         }
@@ -80,9 +81,10 @@ export class PreferenceFeed {
 
   constructor(private readonly current: () => PreferenceChange) {}
 
-  /** Tells every reader the preference changed, as `writer` changed it. */
-  changed(key: string, value: string | null, revision: number, writer: string): void {
-    for (const reader of this.readers) reader.push({ values: { [key]: value }, revision, writer })
+  /** Tells every reader the preference changed, as `writer` changed it, stamped `at`. */
+  changed(key: string, value: string | null, revision: number, writer: string, at: number): void {
+    for (const reader of this.readers)
+      reader.push({ values: { [key]: value }, revision, writer, at: { [key]: at } })
   }
 
   /** One client's stream: every preference, then each change, until `signal` aborts. */

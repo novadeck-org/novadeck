@@ -1,0 +1,113 @@
+import type { Session } from "@novadeck/wire/server"
+
+import { describe, expect, it } from "../test.js"
+import { LinkDevices, type LinkDevicesOptions } from "./devices.js"
+
+const vps = { id: "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a", name: "vps", word: "vps" }
+const owner = { principal: { owner: true } } as Session
+const phone = { principal: { device: { id: "p".repeat(22), name: "Phone" } } } as Session
+
+type Asked = { device: unknown; revoke: boolean; asked?: boolean }
+
+// The person's frontends over fake links: `up` says whether vps's link is up, at what revision,
+// and what its `link.device` answers.
+const setUp = (link: { revision: number; answer?: (input: Asked) => Promise<unknown> } | null) => {
+  const asked: Asked[] = []
+  const pending = new Map<string, string[]>()
+  const listeners = new Set<() => void>()
+  let up = link
+  const revoked: ((device: { id: string; name: string }) => void)[] = []
+  const options: LinkDevicesOptions = {
+    links: {
+      runner: (id) => (id === vps.id ? vps : undefined),
+      runners: () => [vps.id],
+      session: () =>
+        up === null
+          ? undefined
+          : ({
+              revision: up.revision,
+              client: {
+                link: {
+                  device: (input: Asked) => {
+                    asked.push(input)
+                    return up?.answer?.(input) ?? Promise.resolve({ credential: "ndd_x" })
+                  },
+                },
+              },
+            } as never),
+      subscribe: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    },
+    records: {
+      revokes: (id) => pending.get(id) ?? [],
+      keepRevokes: (id, ids) => void pending.set(id, [...ids]),
+    },
+    devices: {
+      mintFor: () => null,
+      revokeFor: () => {},
+      onRevoked: (listener) => {
+        revoked.push(listener)
+        return () => {}
+      },
+    },
+    deviceRecords: { find: (id) => ({ name: id === "p".repeat(22) ? "Phone" : "?" }) as never },
+    appId: () => "a".repeat(22),
+  }
+  const devices = new LinkDevices(options)
+  return {
+    devices,
+    asked,
+    pending,
+    revoke: (id: string) => revoked.forEach((listener) => listener({ id, name: "Phone" })),
+    bring: (next: typeof link) => {
+      up = next
+      listeners.forEach((listener) => listener())
+    },
+  }
+}
+
+describe("a frontend asking for a credential on a linked machine", () => {
+  it("names the owner as the runner's app, a device as itself, and passes the person's ask", async () => {
+    const { devices, asked } = setUp({ revision: 37 })
+    await devices.credential(vps.id, false, owner)
+    await devices.credential(vps.id, true, phone)
+    expect(asked).toEqual([
+      { device: { app: "a".repeat(22) }, revoke: false },
+      { device: { id: "p".repeat(22), name: "Phone" }, revoke: false, asked: true },
+    ])
+  })
+
+  it("says a machine not linked, one not reached now, or one too old to mint, apart", async () => {
+    await expect(setUp(null).devices.credential("x", false, owner)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    })
+    await expect(setUp(null).devices.credential(vps.id, false, owner)).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "vps can't be reached now.",
+    })
+    await expect(
+      setUp({ revision: 36 }).devices.credential(vps.id, false, owner),
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: expect.stringContaining("update Novadeck"),
+    })
+  })
+})
+
+describe("a device signed out here", () => {
+  it("waits for a linked machine that can't take it, and is sent once its link is up", async () => {
+    const { revoke, bring, pending, asked } = setUp(null)
+    revoke("p".repeat(22))
+    expect(pending.get(vps.id)).toEqual(["p".repeat(22)])
+    // Up, but refusing: it waits still.
+    bring({ revision: 37, answer: () => Promise.reject(new Error("lost")) })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(pending.get(vps.id)).toEqual(["p".repeat(22)])
+    bring({ revision: 37 })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(pending.get(vps.id)).toEqual([])
+    expect(asked.at(-1)).toEqual({ device: { id: "p".repeat(22), name: "Phone" }, revoke: true })
+  })
+})

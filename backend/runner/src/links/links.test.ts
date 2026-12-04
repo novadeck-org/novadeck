@@ -329,6 +329,110 @@ describe("two runners linking", () => {
   })
 })
 
+// A frontend of the person's, as a device of the runner listening on `port`, by `credential`.
+const deviceOf = async (resources: Resources, port: number, credential: string) => {
+  const client = await connectRunner(
+    websocket(`ws://127.0.0.1:${port}/api/rpc`, { token: credential }),
+    { retryDelay: () => 20 },
+  )
+  resources.defer(() => client.close())
+  return client
+}
+
+// Whether the runner at `port` takes `credential`, or why not.
+const handshake = async (port: number, credential: string) =>
+  connectRunner(websocket(`ws://127.0.0.1:${port}/api/rpc`, { token: credential })).then(
+    async (client) => {
+      await client.close()
+      return "taken"
+    },
+    (error: { code?: string; data?: { reason?: string } }) =>
+      error.data?.reason ?? error.code ?? "failed",
+  )
+
+const deviceNames = async (client: Runner) => (await client.devices.list()).map(({ name }) => name)
+
+describe("the person's frontends on linked machines", () => {
+  it("mints the app a credential on the other machine, which a new mint replaces", async ({
+    resources,
+  }) => {
+    const { a, b, invite } = await linked(resources)
+    // The joiner's app asks its own runner for a credential on the machine it dials.
+    const first = await b.client.machines.credential(invite.runner.id)
+    expect(first.credential).toMatch(/^ndd_/)
+    const app = await deviceOf(resources, a.port, first.credential!)
+    expect(await deviceNames(app)).toEqual(["vps app"])
+    // Asked again, as after a cleared app folder: the earlier one goes, and only one is kept.
+    const second = await b.client.machines.credential(invite.runner.id)
+    expect(second.credential).not.toBe(first.credential)
+    expect(await handshake(a.port, first.credential!)).toBe("UNAUTHORIZED")
+    expect(await handshake(a.port, second.credential!)).toBe("taken")
+    expect(await deviceNames(a.client)).toEqual(["vps app"])
+  })
+
+  it("says the app was signed out there, and mints over it only when the person asks", async ({
+    resources,
+  }) => {
+    const { a, b, invite } = await linked(resources)
+    const { credential } = await b.client.machines.credential(invite.runner.id)
+    const [row] = await a.client.devices.list()
+    await a.client.devices.revoke(row!.id)
+    expect(await handshake(a.port, credential!)).toBe("revoked")
+    await expect(b.client.machines.credential(invite.runner.id)).resolves.toEqual({
+      credential: null,
+    })
+    const again = await b.client.machines.credential(invite.runner.id, true)
+    expect(await handshake(a.port, again.credential!)).toBe("taken")
+  })
+
+  it("mints a device of this runner one in its own name, and refuses a machine not linked", async ({
+    resources,
+  }) => {
+    const { a, b } = await linked(resources)
+    // A device of the listener asks for one on the joiner, which the listener reaches back.
+    const phone = await a.client.devices.mint("Phone")
+    const device = await deviceOf(resources, a.port, phone.credential)
+    const [vps] = await a.client.machines.list()
+    const { credential } = await device.machines.credential(vps!.id)
+    expect(await deviceNames(await deviceOf(resources, b.port, credential!))).toEqual(["Phone"])
+    await expect(device.machines.credential(randomUUID())).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    })
+  })
+
+  it("revokes a device signed out here on the linked machine, at once or once it is back", async ({
+    resources,
+  }) => {
+    const { a, b } = await linked(resources)
+    const [vps] = await a.client.machines.list()
+    const devices = await Promise.all(
+      ["Phone", "Tablet"].map((name) => a.client.devices.mint(name)),
+    )
+    const credentials = await Promise.all(
+      devices.map(async ({ credential }) => {
+        const device = await deviceOf(resources, a.port, credential)
+        return (await device.machines.credential(vps!.id)).credential!
+      }),
+    )
+    expect((await deviceNames(b.client)).toSorted()).toEqual(["Phone", "Tablet"])
+    // Signed out here while the other machine is up: it is signed out there at once.
+    await a.client.devices.revoke(devices[0]!.device.id)
+    await vi.waitFor(async () => expect(await deviceNames(b.client)).toEqual(["Tablet"]), {
+      timeout: 10_000,
+      interval: 50,
+    })
+    expect(await handshake(b.port, credentials[0]!)).toBe("revoked")
+    // Signed out here while it is away: kept, and sent once it is back.
+    await b.stop()
+    await a.client.devices.revoke(devices[1]!.device.id)
+    const again = await runner(resources, "vps", { database: b.database })
+    await vi.waitFor(async () => expect(await deviceNames(again.client)).toEqual([]), {
+      timeout: 10_000,
+      interval: 50,
+    })
+  })
+})
+
 describe("the runner's link commands", () => {
   it("prints an invite code on one runner and links the other with it", async ({ resources }) => {
     const a = await listener(resources, "laptop")

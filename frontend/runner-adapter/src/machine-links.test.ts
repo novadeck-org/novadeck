@@ -32,6 +32,7 @@ const calls = () => {
     join: vi.fn<Calls["join"]>(async () => vps),
     remove: vi.fn<Calls["remove"]>(async () => {}),
     rename: vi.fn<Calls["rename"]>(async () => ({ ...vps, word: "box" })),
+    credential: vi.fn<Calls["credential"]>(async () => ({ credential: null })),
   } satisfies Calls
   return { machines, watched }
 }

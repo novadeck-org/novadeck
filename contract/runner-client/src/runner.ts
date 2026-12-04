@@ -45,9 +45,10 @@ import {
   type PlanSaveResult,
   type Project,
   type RequestAnswer,
-  type RunnerSettings,
+  type RunnerSettingsChange,
   type RunnerSettingsState,
   type PreferenceChange,
+  type MachineCredential,
   type SessionChange,
   type ProjectsChange,
   type SessionPatch,
@@ -931,8 +932,12 @@ export type Runner = {
   }
   readonly settings: {
     get(): Promise<RunnerSettingsState>
-    /** Changes the settings given; the others stay. */
-    set(settings: Partial<RunnerSettings>): Promise<void>
+    /**
+     * Changes the settings given; the others stay. From revision 37 the person's settings take
+     * `at`, when the person made the change, and `carried`, for one carried from another runner,
+     * which a runner before it drops.
+     */
+    set(settings: RunnerSettingsChange): Promise<void>
     /**
      * The settings now, then as any client changes them, again after each reconnection
      * (revision 3; ask `supports("settings.watch")` first).
@@ -946,8 +951,17 @@ export type Runner = {
   readonly preferences: {
     /** Every preference kept, and their revision. */
     get(): Promise<PreferenceChange>
-    /** Keeps `value` (JSON text) as `key`, or forgets it for null, as `writer`; the new revision. */
-    set(key: string, value: string | null, writer: string): Promise<number>
+    /**
+     * Keeps `value` (JSON text) as `key`, or forgets it for null, as `writer`; the new revision.
+     * From revision 37, `stamp` says when the person made the change (`at`), or that it is one
+     * carried from another runner (`carried`), which a runner before it drops.
+     */
+    set(
+      key: string,
+      value: string | null,
+      writer: string,
+      stamp?: { readonly at?: number; readonly carried?: boolean },
+    ): Promise<number>
     /** Every preference, then each change, opened again (every preference first) after each reconnection. */
     watch(): AsyncIterableIterator<PreferenceChange, undefined>
   }
@@ -980,6 +994,12 @@ export type Runner = {
     remove(id: string): Promise<void>
     /** Changes the word a machine goes by here. */
     rename(id: string, word: string): Promise<Machine>
+    /**
+     * A device credential on that machine for this frontend, which it then dials at the
+     * machine's `url`; null where that machine signed it out, which `asked` (the person signing
+     * in again) mints over (revision 37; ask `supports("machines.credential")` first).
+     */
+    credential(id: string, asked?: boolean): Promise<MachineCredential>
   }
   /** Novadeck's tour, a live run of Nova in a folder of Novadeck's. */
   readonly tour: {
@@ -1408,6 +1428,8 @@ export const connectRunner = async (
       join: (url, invite) => call((client) => client.machines.join({ url, invite })),
       remove: (id) => call((client) => client.machines.remove({ id })),
       rename: (id, word) => call((client) => client.machines.rename({ id, word })),
+      credential: (id, asked) =>
+        call((client) => client.machines.credential({ id, ...(asked === true && { asked }) })),
     },
     tour: {
       prepare: () => call((client) => client.tour.prepare({})),
