@@ -43,6 +43,20 @@ allowBuilds:
   koffi: false
   msw: false
   node-pty: true
+
+# Security fixes that electron-builder's own ranges don't reach yet (it asks for tar ^7 and
+# minimatch ^9 / ^10). Both run only while the app is packaged, never in it. Packaging calls
+# tar 8's `create()` and `extract({ file })`, which keep their promise form, and minimatch 11's
+# `Minimatch` and `minimatch()`; the packaged file list is the same as with the old versions.
+# node-gyp 12 pipes downloads into `tar.extract()` as a stream, which tar 8 no longer is, so it
+# would fail, but it runs only to rebuild native modules, which electron-builder.yml turns off
+# (`npmRebuild: false`). Remove each line once electron-builder takes the fixed version itself.
+overrides:
+  app-builder-lib>tar: 8.0.4
+  node-gyp>tar: 8.0.4
+  app-builder-lib>minimatch: 11.0.10
+  "@electron/universal>minimatch": 11.0.10
+
 # A dependency version is accepted only once it has been published three days (the value is in
 # minutes), so a hijacked release is usually pulled before it reaches us. Setting it also turns
 # on pnpm's strict mode (`minimumReleaseAgeStrict`), which is the gate: an install fails rather
