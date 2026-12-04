@@ -953,19 +953,21 @@ const among = (from: DeckTerminal, to: DeckTerminal): boolean =>
 // Checks a teammate started on Nova, by the lead's open_agent: pi's program from Novadeck's own
 // folder (`<data>/nova`), on the tour's model and thinking level whatever the call named,
 // carrying Novadeck's extension, and its footer naming GPT-6 Luna. Only on Linux, as the runner
-// reads no foreground process's argv on Windows or macOS.
+// reads no foreground process's argv on Windows or macOS. The launcher (`/bin/sh <data>/shell/nova/nova`)
+// runs first with the same words, while it asks the runner for the program, so the check waits
+// for the program it then execs.
 const onLuna = async (run: E2E, mate: DeckTerminal): Promise<void> => {
   if (process.platform !== "linux") return
   const wanted = `--model ${novaDefaultModel} --thinking ${tourEffort}`
+  const program = join(run.sandbox.root, "data", "nova")
   const argv = await poll(
     () => {
       const words = mate.summary().process?.argv?.join(" ")
-      return words?.includes(wanted) ? words : undefined
+      return words?.includes(wanted) && words.includes(program) ? words : undefined
     },
-    `${mate.handle} to start on ${wanted} (now ${mate.summary().process?.argv?.join(" ")})`,
+    `${mate.handle} to start ${program} on ${wanted} (now ${mate.summary().process?.argv?.join(" ")})`,
     45_000,
   )
-  expect(argv).toContain(join(run.sandbox.root, "data", "nova"))
   expect(argv).toContain(" -e ")
   await poll(
     async () => {
