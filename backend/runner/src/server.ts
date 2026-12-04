@@ -1,4 +1,7 @@
-import { maxWebSocketMessageBytes } from "@novadeck/protocol"
+import type { IncomingMessage } from "node:http"
+import type { Duplex } from "node:stream"
+
+import { maxMachines, maxWebSocketMessageBytes } from "@novadeck/protocol"
 
 import { startHttpServer, type HttpOptions, type HttpServer } from "./http.js"
 import type { RunnerOptions } from "./runner.js"
@@ -10,6 +13,10 @@ export type ServerOptions = HttpOptions &
     database?: string
     /** The name the runner's handshake gives; see `RunnerOptions.name`. */
     name?: string
+    /** Where other runners reach this one to link; see `RunnerOptions.publicUrl`. */
+    publicUrl?: string
+    /** How this runner dials linked ones, for tests; see `RunnerOptions.linkSocket`. */
+    linkSocket?: RunnerOptions["linkSocket"]
     /** Where the shell integration goes; see `RunnerOptions.shell`. */
     shell?: string
     /** Where pasted files go; see `RunnerOptions.uploads`. */
@@ -37,20 +44,35 @@ export type Server = HttpServer &
     persist: () => void
   }>
 
+// The path an upgrade asks for, without its query.
+const pathOf = (request: IncomingMessage): string => {
+  const url = request.url ?? "/"
+  const query = url.indexOf("?")
+  return query < 0 ? url : url.slice(0, query)
+}
+
 /** Standalone runner: HTTP status plus a token-authenticated WebSocket runner API. */
 export const startServer = async (options: ServerOptions = {}): Promise<Server> => {
   if (options.token === undefined) return { ...(await startHttpServer(options)), persist: () => {} }
-  const [{ createRunner }, { serveWebSocket, tokenCheck }, { loadTranscriptKeyFile }, { logs }] =
-    await Promise.all([
-      import("./index.js"),
-      import("@novadeck/wire/server"),
-      import("./transcript-key-file.js"),
-      import("./log.js"),
-    ])
+  const [
+    { createRunner },
+    { serveWebSocket, serveLinks, tokenCheck },
+    { loadTranscriptKeyFile },
+    { logs },
+    { linkPath },
+  ] = await Promise.all([
+    import("./index.js"),
+    import("@novadeck/wire/server"),
+    import("./transcript-key-file.js"),
+    import("./log.js"),
+    import("./links/links.js"),
+  ])
   const keyFile = options.transcriptKeyFile
   const runner = createRunner({
     ...(options.database !== undefined && { database: options.database }),
     ...(options.name !== undefined && { name: options.name }),
+    ...(options.publicUrl !== undefined && { publicUrl: options.publicUrl }),
+    ...(options.linkSocket !== undefined && { linkSocket: options.linkSocket }),
     ...(options.shell !== undefined && { shell: options.shell }),
     ...(options.uploads !== undefined && { uploads: options.uploads }),
     ...(options.dialogs !== undefined && { dialogs: options.dialogs }),
@@ -69,6 +91,7 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
     terminals: { maxTerminals: 32, ...options.terminals },
   })
   let sockets: ReturnType<typeof serveWebSocket>
+  let linkSockets: ReturnType<typeof serveLinks>
   try {
     // The owner's token, then a device's own credential (`devices` in the contract). The
     // owner's is checked first and always, in constant time, as before devices.
@@ -81,12 +104,27 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
       // Room for a terminal's largest initial snapshot, and the traffic beside it.
       sendBudgetBytes: runner.snapshotBytes + 8 * 1024 * 1024,
     })
+    // Linked runners, on their own path: a link's credential or an invite, never the owner's
+    // token or a device's, and no browser (no Origin is allowed).
+    linkSockets = serveLinks(runner.sessions, {
+      path: linkPath,
+      verify: (token) => runner.links.verify(token),
+      origins: [],
+      maxPayloadBytes: maxWebSocketMessageBytes,
+      sendBudgetBytes: 8 * 1024 * 1024,
+      heartbeatMs: 15_000,
+      maxConnections: 2 * maxMachines,
+      arrived: (half, session) => runner.links.arrived(half, session),
+    })
   } catch (error) {
     await runner.close()
     throw error
   }
   const server = await startHttpServer(options, {
-    attach: (listener) => listener.on("upgrade", sockets.upgrade),
+    attach: (listener) =>
+      listener.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) =>
+        (pathOf(request) === linkPath ? linkSockets : sockets).upgrade(request, socket, head),
+      ),
     async close() {
       // The runner first: its last save is made while every shell still runs, before the
       // clients' sessions end, which can take a while.
@@ -94,7 +132,7 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
       // Awaited below; until then a failure must not count as unhandled.
       closing.catch(() => {})
       try {
-        await sockets.close()
+        await Promise.all([sockets.close(), linkSockets.close()])
       } finally {
         await closing
       }

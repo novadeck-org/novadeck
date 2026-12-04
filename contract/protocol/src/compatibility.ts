@@ -98,7 +98,10 @@ export const compatibility: Compatibility = {
   // 34: `tour.available` says whether Nova's free model has money left, so a UI offers the tour
   // after the welcome dialog only while it has; one before it, or a runner before it, offers it
   // as before.
-  revision: 34,
+  // 35: runners link to each other as machines (`machines.*`, which the person calls, and
+  // `link.*`, which only a linked runner may, over the link's own connection); a UI offers
+  // machines only of a runner at 35.
+  revision: 35,
   oldestClient: 11,
   oldestRunner: 12,
 }

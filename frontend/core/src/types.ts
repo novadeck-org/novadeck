@@ -72,6 +72,9 @@ export type PreferencesValue = {
   // Whether a terminal's tab and window header show its handle's critter, the avatar the
   // Messages pane draws, in its program's place.
   agentAvatars: boolean
+  // Whether Preferences shows its Machines page, an Experimental switch this device keeps: off
+  // by default, and where unset.
+  machines?: boolean
   // Whether the desktop app keeps this computer from sleeping on its own while an agent works.
   // Off by default. Saved before as `keepAwake`, which defaulted on (preferences-storage.ts).
   stayAwake: boolean

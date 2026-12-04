@@ -1,5 +1,5 @@
 {
-  "revision": 34,
+  "revision": 35,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -9371,6 +9371,248 @@
         "additionalProperties": false
       },
       "output": {"x-optional":true}
+    },
+    "machines.list": {
+      "since": 35,
+      "input": {"x-optional":true},
+      "output": {
+        "maxItems": 64,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {"type":"string","format":"uuid"},
+            "name": {"type":"string","minLength":1,"maxLength":64},
+            "word": {"type":"string","minLength":1,"maxLength":64},
+            "url": {"anyOf":[{"type":"string","maxLength":2048},{"type":"null"}]},
+            "state": {
+              "type": "string",
+              "enum": [
+                "connecting",
+                "connected",
+                "partly-linked",
+                "unreachable",
+                "refused",
+                "incompatible"
+              ],
+              "x-open": {"since":35,"unknown":{"fallback":"unreachable"}}
+            },
+            "since": {"type":"number"}
+          },
+          "required": ["id","name","word","url","state","since"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "machines.watch": {
+      "since": 35,
+      "input": {"x-optional":true},
+      "yields": {
+        "maxItems": 64,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {"type":"string","format":"uuid"},
+            "name": {"type":"string","minLength":1,"maxLength":64},
+            "word": {"type":"string","minLength":1,"maxLength":64},
+            "url": {"anyOf":[{"type":"string","maxLength":2048},{"type":"null"}]},
+            "state": {
+              "type": "string",
+              "enum": [
+                "connecting",
+                "connected",
+                "partly-linked",
+                "unreachable",
+                "refused",
+                "incompatible"
+              ],
+              "x-open": {"since":35,"unknown":{"fallback":"unreachable"}}
+            },
+            "since": {"type":"number"}
+          },
+          "required": ["id","name","word","url","state","since"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "machines.invite": {
+      "since": 35,
+      "input": {"x-optional":true},
+      "output": {
+        "type": "object",
+        "properties": {
+          "runner": {
+            "type": "object",
+            "properties": {
+              "id": {"type":"string","format":"uuid"},
+              "name": {"type":"string","minLength":1,"maxLength":64}
+            },
+            "required": ["id","name"],
+            "additionalProperties": false
+          },
+          "url": {"type":"string","minLength":1,"maxLength":2048},
+          "invite": {"type":"string","minLength":1,"maxLength":512},
+          "expiresAt": {"type":"number"}
+        },
+        "required": ["runner","url","invite","expiresAt"],
+        "additionalProperties": false
+      }
+    },
+    "machines.join": {
+      "since": 35,
+      "input": {
+        "type": "object",
+        "properties": {
+          "url": {"type":"string","minLength":1,"maxLength":2048},
+          "invite": {"type":"string","minLength":1,"maxLength":512}
+        },
+        "required": ["url","invite"],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string","format":"uuid"},
+          "name": {"type":"string","minLength":1,"maxLength":64},
+          "word": {"type":"string","minLength":1,"maxLength":64},
+          "url": {"anyOf":[{"type":"string","maxLength":2048},{"type":"null"}]},
+          "state": {
+            "type": "string",
+            "enum": [
+              "connecting",
+              "connected",
+              "partly-linked",
+              "unreachable",
+              "refused",
+              "incompatible"
+            ],
+            "x-open": {"since":35,"unknown":{"fallback":"unreachable"}}
+          },
+          "since": {"type":"number"}
+        },
+        "required": ["id","name","word","url","state","since"],
+        "additionalProperties": false
+      }
+    },
+    "machines.remove": {
+      "since": 35,
+      "input": {
+        "type": "object",
+        "properties": {"id":{"type":"string","format":"uuid"}},
+        "required": ["id"],
+        "additionalProperties": false
+      },
+      "output": {"x-optional":true}
+    },
+    "machines.rename": {
+      "since": 35,
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string","format":"uuid"},
+          "word": {"type":"string","minLength":1,"maxLength":64}
+        },
+        "required": ["id","word"],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string","format":"uuid"},
+          "name": {"type":"string","minLength":1,"maxLength":64},
+          "word": {"type":"string","minLength":1,"maxLength":64},
+          "url": {"anyOf":[{"type":"string","maxLength":2048},{"type":"null"}]},
+          "state": {
+            "type": "string",
+            "enum": [
+              "connecting",
+              "connected",
+              "partly-linked",
+              "unreachable",
+              "refused",
+              "incompatible"
+            ],
+            "x-open": {"since":35,"unknown":{"fallback":"unreachable"}}
+          },
+          "since": {"type":"number"}
+        },
+        "required": ["id","name","word","url","state","since"],
+        "additionalProperties": false
+      }
+    },
+    "link.pair": {
+      "since": 35,
+      "scope": "link",
+      "input": {
+        "type": "object",
+        "properties": {
+          "runner": {
+            "type": "object",
+            "properties": {
+              "id": {"type":"string","format":"uuid"},
+              "name": {"type":"string","minLength":1,"maxLength":64}
+            },
+            "required": ["id","name"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["runner"],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "runner": {
+            "type": "object",
+            "properties": {
+              "id": {"type":"string","format":"uuid"},
+              "name": {"type":"string","minLength":1,"maxLength":64}
+            },
+            "required": ["id","name"],
+            "additionalProperties": false
+          },
+          "credential": {"type":"string","minLength":1,"maxLength":512}
+        },
+        "required": ["runner","credential"],
+        "additionalProperties": false
+      }
+    },
+    "link.hello": {
+      "since": 35,
+      "scope": "link",
+      "input": {
+        "type": "object",
+        "properties": {
+          "runner": {
+            "type": "object",
+            "properties": {
+              "id": {"type":"string","format":"uuid"},
+              "name": {"type":"string","minLength":1,"maxLength":64}
+            },
+            "required": ["id","name"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["runner"],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "runner": {
+            "type": "object",
+            "properties": {
+              "id": {"type":"string","format":"uuid"},
+              "name": {"type":"string","minLength":1,"maxLength":64}
+            },
+            "required": ["id","name"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["runner"],
+        "additionalProperties": false
+      }
     },
     "tour.prepare": {
       "input": {

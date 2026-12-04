@@ -25,6 +25,7 @@ import type { Forges } from "./forges/service.js"
 import type { Nova } from "./harnesses/nova.js"
 import type { Harnesses } from "./harnesses/service.js"
 import type { History } from "./history.js"
+import type { Links } from "./links/links.js"
 import { logs } from "./log.js"
 import type { Feedback } from "./messaging/feedback.js"
 import type { Murmur } from "./murmur/service.js"
@@ -151,6 +152,34 @@ const noTour: Pick<Tour, "prepare" | "brief" | "nudge" | "artist" | "keep"> = {
   keep: () => Promise.reject(new DomainError("CONFLICT", "No tour is offered.")),
 }
 
+// What a router without links answers: none, and none can be made.
+const noLinks: Pick<
+  Links,
+  "list" | "watch" | "invite" | "join" | "remove" | "rename" | "pair" | "hello"
+> = {
+  list: () => [],
+  watch: async function* (signal) {
+    yield []
+    await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()))
+  },
+  invite: () => {
+    throw new DomainError("CONFLICT", "This runner keeps no links.")
+  },
+  join: () => Promise.reject(new DomainError("CONFLICT", "This runner keeps no links.")),
+  remove: () => {
+    throw new DomainError("NOT_FOUND", "This runner isn't linked to that machine.")
+  },
+  rename: () => {
+    throw new DomainError("NOT_FOUND", "This runner isn't linked to that machine.")
+  },
+  pair: () => {
+    throw new DomainError("FORBIDDEN", "This runner keeps no links.")
+  },
+  hello: () => {
+    throw new DomainError("FORBIDDEN", "This runner keeps no links.")
+  },
+}
+
 // What a router without devices answers: none, and none can be added.
 const noDevices: Pick<Devices, "mint" | "list" | "revoke"> = {
   mint: () => {
@@ -212,6 +241,8 @@ export const createRouter = (options: {
   preferences?: Preferences
   /** The devices with credentials of their own; without it there are none, and none can be added. */
   devices?: Devices
+  /** The runners this one is linked to; without it there are none, and none can be made. */
+  links?: Links
 }) => {
   const { store, terminals, feedback, projects, items, agents, uploads, voice, murmur } = options
   const history = options.history ?? noHistory
@@ -221,6 +252,7 @@ export const createRouter = (options: {
   const forges = options.forges ?? noForges
   const tour: Pick<Tour, "prepare" | "brief" | "nudge" | "artist" | "keep"> = options.tour ?? noTour
   const devices: Pick<Devices, "mint" | "list" | "revoke"> = options.devices ?? noDevices
+  const links = options.links ?? noLinks
   // A plan's content says whether Novadeck's plugin is installed into its agent, which the
   // companions can't know: it is looked up as the content leaves.
   const withSkill = async (content: ItemContent, agent: AgentName | undefined) =>
@@ -667,6 +699,24 @@ export const createRouter = (options: {
       list: api.devices.list.handler(() => devices.list()),
       revoke: api.devices.revoke.handler(({ input, context }) =>
         devices.revoke(input.id, context.session),
+      ),
+    },
+    machines: {
+      list: api.machines.list.handler(() => links.list()),
+      watch: api.machines.watch.handler(({ signal }) =>
+        links.watch(signal ?? new AbortController().signal),
+      ),
+      invite: api.machines.invite.handler(() => links.invite()),
+      join: api.machines.join.handler(({ input }) => links.join(input.url, input.invite)),
+      remove: api.machines.remove.handler(({ input }) => links.remove(input.id)),
+      rename: api.machines.rename.handler(({ input }) => links.rename(input.id, input.word)),
+    },
+    link: {
+      pair: api.link.pair.handler(({ input, context }) =>
+        links.pair(input.runner, context.session),
+      ),
+      hello: api.link.hello.handler(({ input, context }) =>
+        links.hello(input.runner, context.session),
       ),
     },
     tour: {

@@ -6,6 +6,7 @@ export const preferencesTabs = [
   { id: "terminal", label: "Terminal" },
   { id: "notifications", label: "Notifications" },
   { id: "addons", label: "Addons" },
+  { id: "machines", label: "Machines" },
   { id: "shortcuts", label: "Shortcuts" },
   { id: "about", label: "About" },
   { id: "experimental", label: "Experimental" },

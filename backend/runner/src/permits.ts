@@ -1,6 +1,31 @@
+import { contract } from "@novadeck/protocol"
 import type { Permission, ProvenSession } from "@novadeck/wire/server"
 
 import { mintForbidden } from "./devices/devices.js"
+
+type Node = { readonly [key: string]: unknown }
+const isNode = (value: unknown): value is Node => typeof value === "object" && value !== null
+
+// Every procedure's dotted path, with its scope, as its meta says (`.meta({ scope })`).
+const scopes = (node: unknown, path: readonly string[] = []): [string, unknown][] => {
+  if (!isNode(node)) return []
+  if ("~orpc" in node) {
+    const meta = (node["~orpc"] as { readonly meta?: Node }).meta
+    return [[path.join("."), meta?.scope]]
+  }
+  return Object.entries(node).flatMap(([key, child]) => scopes(child, [...path, key]))
+}
+
+/** The procedures only a linked runner may call, by dotted path: those scoped to links. */
+export const linkScoped: ReadonlySet<string> = new Set(
+  scopes(contract)
+    .filter(([, scope]) => scope === "link")
+    .map(([path]) => path),
+)
+
+// The only call an invite may make, and the first a link must make on each connection.
+const pairing = "link.pair"
+const greeting = "link.hello"
 
 // The procedures only the owner may call, by dotted path, with what anyone else is told.
 const ownersOnly: ReadonlyMap<string, string> = new Map([["devices.mint", mintForbidden]])
@@ -8,20 +33,32 @@ const ownersOnly: ReadonlyMap<string, string> = new Map([["devices.mint", mintFo
 /**
  * What a session may call of the runner's contract, which the wire's gate asks before each
  * call (`SessionsOptions.permits`); a refused call is `FORBIDDEN` and the connection goes on.
- * The owner may call everything. A device may call everything but what only the owner may
+ * The procedures scoped to links (`linkScoped`) are a linked runner's alone, and it may call
+ * nothing else: `link.hello` first on each connection (`greeted` says whether it passed), then
+ * the rest, but never `link.pair`, which is an invite's, its only call. The owner may call
+ * everything else. A device may call everything else but what only the owner may
  * (`ownersOnly`): it adds no device. Which devices it may revoke turns on the id it gives, so
- * that rule stays `Devices.revoke`'s own. A linked runner and an invite call only what the
- * contract gives links, which it doesn't yet: they are refused everything. A principal no rule
- * names is refused.
+ * that rule stays `Devices.revoke`'s own. A principal no rule names is refused.
  */
-export const permits = (session: ProvenSession, path: readonly string[]): Permission => {
+export const permits = (
+  session: ProvenSession,
+  path: readonly string[],
+  greeted: (session: ProvenSession) => boolean = () => false,
+): Permission => {
   const { principal } = session
+  const dotted = path.join(".")
+  const linked = linkScoped.has(dotted)
+  if ("invite" in principal) return dotted === pairing
+  if ("link" in principal) {
+    if (!linked || dotted === pairing) return false
+    return dotted === greeting || greeted(session) || { forbidden: "Say link.hello first." }
+  }
+  if (linked) return false
   if ("owner" in principal) return true
   if ("device" in principal) {
-    const forbidden = ownersOnly.get(path.join("."))
+    const forbidden = ownersOnly.get(dotted)
     return forbidden === undefined || { forbidden }
   }
-  if ("link" in principal || "invite" in principal) return false
   return refuse(principal)
 }
 

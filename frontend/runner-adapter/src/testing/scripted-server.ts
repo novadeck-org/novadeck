@@ -393,6 +393,18 @@ export const scriptedRunner = ({
       list: api.devices.list.handler(() => []),
       revoke: api.devices.revoke.handler(unplayed("devices.revoke")),
     },
+    machines: {
+      list: api.machines.list.handler(() => []),
+      watch: api.machines.watch.handler(idle),
+      invite: api.machines.invite.handler(unplayed("machines.invite")),
+      join: api.machines.join.handler(unplayed("machines.join")),
+      remove: api.machines.remove.handler(unplayed("machines.remove")),
+      rename: api.machines.rename.handler(unplayed("machines.rename")),
+    },
+    link: {
+      pair: api.link.pair.handler(unplayed("link.pair")),
+      hello: api.link.hello.handler(unplayed("link.hello")),
+    },
     tour: {
       prepare: api.tour.prepare.handler(unplayed("tour.prepare")),
       fetch: api.tour.fetch.handler(unplayed("tour.fetch")),

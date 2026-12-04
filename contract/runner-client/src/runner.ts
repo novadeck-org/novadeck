@@ -33,6 +33,8 @@ import {
   type FilePart,
   type FolderMatch,
   type WroteFolder,
+  type Machine,
+  type MachineInvite,
   type MintedDevice,
   type MurmurSettings,
   type MurmurState,
@@ -961,6 +963,24 @@ export type Runner = {
     /** Revokes a device's credential and ends its sessions: any, as the owner, or this device. */
     revoke(id: string): Promise<void>
   }
+  /**
+   * Other runners this one is linked to (`machines.*`, revision 35; ask
+   * `supports("machines.list")` first).
+   */
+  readonly machines: {
+    /** The linked runners, oldest link first. */
+    list(): Promise<Machine[]>
+    /** The linked runners, then again on each change, opened again after each reconnection. */
+    watch(): AsyncIterableIterator<Machine[], undefined>
+    /** A one-use invite for another runner to join with, good for ten minutes. */
+    invite(): Promise<MachineInvite>
+    /** Links this runner to the one that made `invite`, which it dials at `url` from now on. */
+    join(url: string, invite: string): Promise<Machine>
+    /** Ends the link here and forgets it. */
+    remove(id: string): Promise<void>
+    /** Changes the word a machine goes by here. */
+    rename(id: string, word: string): Promise<Machine>
+  }
   /** Novadeck's tour, a live run of Nova in a folder of Novadeck's. */
   readonly tour: {
     /** Readies a run (`tour.prepare`), on Nova: its folder emptied and briefed, its launch line. */
@@ -1379,6 +1399,15 @@ export const connectRunner = async (
       mint: (name) => call((client) => client.devices.mint({ name })),
       list: () => call((client) => client.devices.list()),
       revoke: (id) => call((client) => client.devices.revoke({ id })),
+    },
+    machines: {
+      list: () => call((client) => client.machines.list()),
+      watch: () =>
+        followSession(connection, (client, signal) => client.machines.watch(undefined, { signal })),
+      invite: () => call((client) => client.machines.invite()),
+      join: (url, invite) => call((client) => client.machines.join({ url, invite })),
+      remove: (id) => call((client) => client.machines.remove({ id })),
+      rename: (id, word) => call((client) => client.machines.rename({ id, word })),
     },
     tour: {
       prepare: () => call((client) => client.tour.prepare({})),

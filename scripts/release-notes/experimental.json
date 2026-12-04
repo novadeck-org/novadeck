@@ -21,6 +21,16 @@
         "frontend/ui/src/app/NameChip.tsx",
         "frontend/ui/src/app/murmur-offer.ts"
       ]
+    },
+    "machines": {
+      "scopes": ["links", "machines"],
+      "paths": [
+        "backend/runner/src/links/",
+        "backend/runner/src/link-command.ts",
+        "frontend/core/src/machine-links.ts",
+        "frontend/runner-adapter/src/machine-links.ts",
+        "frontend/ui/src/preferences/MachinesPage.tsx"
+      ]
     }
   }
 }

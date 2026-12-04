@@ -1,6 +1,7 @@
 import { MURMUR_NAME } from "@novadeck/core/addons/murmur"
 import type { ForgeName } from "@novadeck/core/forges"
 import type { AgentName } from "@novadeck/core/harnesses"
+import type { MachineLinks } from "@novadeck/core/machine-links"
 import type { AgentMode } from "@novadeck/core/port"
 import type { NoticeSound } from "@novadeck/core/sounds"
 import { viewModes } from "@novadeck/core/state"
@@ -20,6 +21,7 @@ import {
   CircleHelp,
   Coffee,
   FlaskConical,
+  Network,
   GitBranch,
   GitMerge,
   History,
@@ -64,6 +66,7 @@ import { AgentSwitches } from "./AgentSwitches"
 import { builtInFont, fontChoices, isBundled } from "./font-choices"
 import { forgesExplanation, type ForgeRow } from "./forge-rows"
 import { ForgeRows } from "./ForgeRows"
+import { LinkedMachines, MachineLinking } from "./MachinesPage"
 import { murmurDescription } from "./murmur-addon"
 import { MurmurAddon, type MurmurAddonValue } from "./MurmurAddon"
 import { matchRows, rowsOf, type PreferenceRow } from "./preferences-search"
@@ -485,6 +488,7 @@ export const Preferences = ({
   systemSounds = false,
   hearSound,
   chat = false,
+  machineLinks,
 }: {
   open: boolean
   // The page to show; null for none named, which opens Agents where the backend has it, else
@@ -607,6 +611,9 @@ export const Preferences = ({
   logs?: () => void
   // Removing the desktop app; absent where the backend offers none, as for a portable copy.
   uninstall?: UninstallValue
+  // The runners the backend's runner is linked to, which the Machines page manages while its
+  // Experimental switch is on; absent where the backend links none.
+  machineLinks?: MachineLinks
 }): React.JSX.Element => {
   const dialog = useRef<HTMLDivElement>(null)
   const hasAgents = agents !== undefined
@@ -758,11 +765,14 @@ export const Preferences = ({
     showForges ||
     showAgentMode ||
     hasAgentExperiments
+  // Machines shows while its Experimental switch is on, where the backend's runner links.
+  const hasMachines = hasExperimental && value.machines === true && machineLinks !== undefined
   const hidden = (id: PreferencesTab): boolean =>
     (id === "agents" && !hasAgentsTab) ||
     (id === "addons" && !hasAddons) ||
     (id === "about" && !hasAbout) ||
-    (id === "experimental" && !hasExperimental)
+    (id === "experimental" && !hasExperimental) ||
+    (id === "machines" && !hasMachines)
   // Where no page is named, Agents opens where there is one, else Appearance.
   const shown =
     tab === null ? (hasAgentsTab ? "agents" : fallbackTab) : hidden(tab) ? fallbackTab : tab
@@ -817,6 +827,20 @@ export const Preferences = ({
       disabled: !murmurSwitch,
       // Only where the backend has Murmur and a runner with its switch (revision 20).
       hidden: !murmurSwitch,
+    },
+    {
+      id: "machines",
+      icon: Network,
+      page: "machines",
+      onPage: false,
+      label: "Machines",
+      description:
+        "Link this computer's runner to Novadeck runners on other machines, as a server's, from a Machines page in Preferences. For now a link only shows there, connected or not.",
+      checked: value.machines === true,
+      onToggle: (on: boolean) => onChange({ ...value, machines: on }),
+      disabled: !machineLinks,
+      // Only where the backend's runner links (revision 35).
+      hidden: !machineLinks,
     },
   ]
   const toggles = experimentalToggles.filter((toggle) => !toggle.hidden)
@@ -1612,6 +1636,19 @@ export const Preferences = ({
                     <MurmurAddon murmur={murmur} installable={murmurSwitch?.enabled ?? true} />
                   </Section>
                 )}
+              </TabPanel>
+            )}
+            {hasMachines && machineLinks && (
+              <TabPanel value="machines" className={panelClasses}>
+                <Section
+                  title="Link a machine"
+                  description="One runner others can reach makes an invite; the other joins with it. For now a link only shows here, connected or not."
+                >
+                  <MachineLinking links={machineLinks} />
+                </Section>
+                <Section title="Linked machines">
+                  <LinkedMachines links={machineLinks} />
+                </Section>
               </TabPanel>
             )}
             <TabPanel value="shortcuts" className={panelClasses}>

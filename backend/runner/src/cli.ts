@@ -2,6 +2,7 @@ import { loadEnvFile } from "node:process"
 
 import { readConfig } from "./config.js"
 import { endOnSignals, superviseRunner } from "./lifecycle.js"
+import { linkCommands, runLinkCommand } from "./link-command.js"
 import { startServer } from "./server.js"
 
 try {
@@ -9,6 +10,13 @@ try {
 } catch (error: unknown) {
   if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error
 }
+
+// `invite` and `join` ask the runner already running here, and exit.
+const [command] = process.argv.slice(2)
+if ((linkCommands as readonly (string | undefined)[]).includes(command))
+  process.exit(
+    await runLinkCommand(process.argv.slice(2), readConfig(), (line) => console.log(line)),
+  )
 
 const server = await startServer(readConfig())
 

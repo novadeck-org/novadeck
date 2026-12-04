@@ -2,7 +2,7 @@ import { contract } from "@novadeck/protocol"
 import type { Permission, Principal, ProvenSession } from "@novadeck/wire/server"
 
 import { mintForbidden } from "./devices/devices.js"
-import { permits } from "./permits.js"
+import { linkScoped, permits } from "./permits.js"
 import { describe, expect, it } from "./test.js"
 
 // Every procedure of the contract, by dotted path, in the contract's order.
@@ -25,11 +25,19 @@ const rules: Record<
   keyof typeof principals,
   { readonly served: Permission; readonly except: Record<string, Permission> }
 > = {
-  owner: { served: true, except: {} },
-  device: { served: true, except: { "devices.mint": { forbidden: mintForbidden } } },
-  // The contract gives links nothing yet.
-  link: { served: false, except: {} },
-  invite: { served: false, except: {} },
+  // No one but a linked runner, or an invite, calls what links do.
+  owner: { served: true, except: { "link.pair": false, "link.hello": false } },
+  device: {
+    served: true,
+    except: {
+      "devices.mint": { forbidden: mintForbidden },
+      "link.pair": false,
+      "link.hello": false,
+    },
+  },
+  // A link's greeting first; any other link procedure once it passed (below).
+  link: { served: false, except: { "link.hello": true } },
+  invite: { served: false, except: { "link.pair": true } },
 }
 
 const asked = (principal: Principal, path: string): Permission =>
@@ -61,6 +69,22 @@ describe("what each principal may call", () => {
     const all = new Set(procedures(contract))
     for (const { except } of Object.values(rules))
       for (const path of Object.keys(except)) expect(all).toContain(path)
+  })
+
+  it("marks every link.* procedure as a link's, and nothing else", () => {
+    const all = procedures(contract)
+    expect([...linkScoped].toSorted()).toEqual(
+      all.filter((path) => path.startsWith("link.")).toSorted(),
+    )
+    expect(linkScoped).toContain("link.hello")
+  })
+
+  it("never serves a link an invite's call or the person's, even once its hello passed", () => {
+    const session = { principal: principals.link } as ProvenSession
+    expect(permits(session, ["link", "hello"], () => true)).toBe(true)
+    expect(permits(session, ["link", "pair"], () => true)).toBe(false)
+    expect(permits(session, ["projects", "list"], () => true)).toBe(false)
+    expect(permits(session, ["machines", "invite"], () => true)).toBe(false)
   })
 
   it("lets the owner add and revoke devices, and a device only revoke, as before the gate", () => {
