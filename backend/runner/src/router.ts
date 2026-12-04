@@ -157,7 +157,7 @@ const noTour: Pick<Tour, "prepare" | "brief" | "nudge" | "artist" | "keep"> = {
 // What a router without links answers: none, and none can be made.
 const noLinks: Pick<
   Links,
-  "list" | "watch" | "invite" | "join" | "remove" | "rename" | "pair" | "hello"
+  "list" | "watch" | "invite" | "join" | "remove" | "rename" | "pair" | "hello" | "dropped"
 > = {
   list: () => [],
   watch: async function* (signal) {
@@ -178,6 +178,9 @@ const noLinks: Pick<
     throw new DomainError("FORBIDDEN", "This runner keeps no links.")
   },
   hello: () => {
+    throw new DomainError("FORBIDDEN", "This runner keeps no links.")
+  },
+  dropped: () => {
     throw new DomainError("FORBIDDEN", "This runner keeps no links.")
   },
 }
@@ -759,6 +762,8 @@ export const createRouter = (options: {
       hello: api.link.hello.handler(({ input, context }) =>
         links.hello(input.runner, context.session),
       ),
+      // The other runner removed this one (revision 38): this one forgets the link too.
+      drop: api.link.drop.handler(({ context }) => links.dropped(context.session)),
       // Messages between the two runners' agents (revision 36): links/messages.ts.
       roster: api.link.roster.handler(({ context, signal }) =>
         linkMessages.roster(context.session, signal ?? new AbortController().signal),

@@ -259,7 +259,7 @@ describe("workspace metadata", () => {
     expect(first.id).toMatch(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(28)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(29)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       expect(() =>
         database
@@ -496,13 +496,13 @@ describe("workspace metadata", () => {
     const path = join(directory(), "workspace.sqlite")
     const future = new DatabaseSync(path)
     future.exec(
-      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 29",
+      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 30",
     )
     future.close()
     expect(() => new WorkspaceStore(path)).toThrow(/newer/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(29)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(30)
       expect(database.prepare("SELECT value FROM future_data").get()?.value).toBe("saved")
     } finally {
       database.close()
@@ -554,7 +554,7 @@ describe("workspace metadata", () => {
     new WorkspaceStore(path).close()
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(28)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(29)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       // Every old table is gone, and so are the old names.
       expect(Object.keys(rowsOf(database)).toSorted()).toEqual(
@@ -1966,8 +1966,8 @@ describe("workspace metadata", () => {
       // and adds a step in store.ts's migrations, from schemas/<version before>.sql, which
       // is added for it. Then record the new digest here.
       expect({ version, digest }).toEqual({
-        version: 28,
-        digest: "a15682cf0d02f42d9fe00dc44754856a420d460d37fc09e2d67cf28c30e9a3fc",
+        version: 29,
+        digest: "d0cf6c49cd5698ba4297d99c09e2c7833d2cd642b7e1792c7175e1691eb5482d",
       })
     } finally {
       database.close()
@@ -2557,6 +2557,40 @@ main...feature', 'changes', '/p',
     expect(migrated.links.revokes(runner)).toEqual([])
     migrated.links.keepRevokes(runner, ["d".repeat(22)])
     expect(migrated.links.revokes(runner)).toEqual(["d".repeat(22)])
+    migrated.close()
+    const fresh = join(directory(), "fresh.sqlite")
+    new WorkspaceStore(fresh).close()
+    const [carried, created] = [path, fresh].map((file) => {
+      const database = new DatabaseSync(file)
+      try {
+        return normalisedSchemaOf(database)
+      } finally {
+        database.close()
+      }
+    })
+    expect(carried).toEqual(created)
+  })
+
+  it("carries a workspace from 28, its links machines still and one removed kept until told", ({
+    directory,
+  }) => {
+    const path = join(directory(), "workspace.sqlite")
+    const runner = randomUUID()
+    const old = new DatabaseSync(path)
+    old.exec(`${readFileSync(new URL("schemas/28.sql", import.meta.url), "utf8")}
+      PRAGMA user_version = 28;
+      INSERT INTO links (runner_id, name, word, url, outbound, key_id, secret_hash, created_at)
+        VALUES ('${runner}', 'vps', 'vps', NULL, NULL, '${"k".repeat(22)}', zeroblob(32), 1);`)
+    old.close()
+    const migrated = new WorkspaceStore(path)
+    expect(migrated.links.find(runner)).toMatchObject({ word: "vps" })
+    expect(migrated.links.find(runner)?.removedAt).toBeUndefined()
+    // Removed: it goes by its runner id until told, which frees its word.
+    expect(migrated.links.leave(runner, 5)).toBe(true)
+    expect(migrated.links.find(runner)).toMatchObject({ word: runner, removedAt: 5 })
+    expect(migrated.links.words().has("vps")).toBe(false)
+    expect(migrated.links.relink(runner, "vps")).toBe(true)
+    expect(migrated.links.find(runner)?.removedAt).toBeUndefined()
     migrated.close()
     const fresh = join(directory(), "fresh.sqlite")
     new WorkspaceStore(fresh).close()

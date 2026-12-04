@@ -110,7 +110,9 @@ export const compatibility: Compatibility = {
   // runner settings take when a change was made (`at`) and whether it is one carried from
   // another runner (`carried`), and `get`/`watch` answer each key's `at`, so the newest wins key
   // by key across runners. A runner before it drops both and keeps the last write.
-  revision: 37,
+  // 38: removing a machine tells it to forget the link too (`link.drop`), now or once it can be
+  // reached, so the two can link again. A runner before it forgets only its own side.
+  revision: 38,
   oldestClient: 11,
   oldestRunner: 12,
 }

@@ -18,7 +18,7 @@ import type { Devices } from "../devices/devices.js"
 import type { DeviceRecords } from "../devices/records.js"
 import { DomainError } from "../errors.js"
 import { logs } from "../log.js"
-import type { Links } from "./links.js"
+import type { Links, LinkSession } from "./links.js"
 import type { LinkRecords } from "./records.js"
 
 // How long a linked runner has to answer a mint or a revoke.
@@ -27,7 +27,7 @@ const askMs = 15_000
 const maxPendingRevokes = 256
 
 export type LinkDevicesOptions = {
-  readonly links: Pick<Links, "runner" | "runners" | "session" | "subscribe">
+  readonly links: Pick<Links, "runner" | "runners" | "untold" | "session" | "subscribe" | "onDrop">
   readonly records: Pick<LinkRecords, "revokes" | "keepRevokes">
   readonly devices: Pick<Devices, "mintFor" | "revokeFor" | "onRevoked" | "forgetUnlinked">
   readonly deviceRecords: Pick<DeviceRecords, "find">
@@ -55,6 +55,8 @@ export class LinkDevices {
         options.devices.forgetUnlinked(linked)
         for (const runnerId of linked) void this.flush(runnerId)
       }),
+      // A machine removed here takes the revokes that wait for it before it forgets the link.
+      options.links.onDrop((runnerId, link) => this.flush(runnerId, link)),
     )
   }
 
@@ -146,7 +148,8 @@ export class LinkDevices {
   // One of this runner's devices was revoked: every linked runner revokes it too, now or once
   // it can be reached.
   private revoked(deviceId: string): void {
-    for (const runnerId of this.options.links.runners()) {
+    // A machine removed here, yet to be told, takes it too, before it is.
+    for (const runnerId of [...this.options.links.runners(), ...this.options.links.untold()]) {
       const pending = this.options.records.revokes(runnerId).filter((id) => id !== deviceId)
       pending.push(deviceId)
       if (pending.length > maxPendingRevokes)
@@ -158,12 +161,12 @@ export class LinkDevices {
     }
   }
 
-  // Sends the revokes waiting for a linked runner, while its link is up; what fails waits for
-  // the next time it comes up.
-  private async flush(runnerId: string): Promise<void> {
+  // Sends the revokes waiting for a linked runner, while its link is up (or over `over`, a
+  // removed one's); what fails waits for the next time it comes up.
+  private async flush(runnerId: string, over?: LinkSession): Promise<void> {
     if (this.closed || this.sending.has(runnerId)) return
     if (this.options.records.revokes(runnerId).length === 0) return
-    const link = this.options.links.session(runnerId)
+    const link = over ?? this.options.links.session(runnerId)
     if (link === undefined || !serves(contract, ["link", "device"], link.revision)) return
     this.sending.add(runnerId)
     try {

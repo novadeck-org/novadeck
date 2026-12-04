@@ -693,7 +693,8 @@ tell each other their agents and projects, and carry their agents' messages (ste
   expired or mistyped invite is `FORBIDDEN`; a runner that can't be reached, too old to link,
   or this runner itself, a `CONFLICT` saying so. A runner linked already is a `CONFLICT` too,
   on either side: an invite adds a machine and never takes over one, as anyone a runner greeted
-  knows its id, so to link again the person removes the link on both sides first. Only the
+  knows its id, so to link again the person removes the link first (on either side, which tells
+  the other: see removing, below). Only the
   same joiner may pair again with the same invite, its answer lost, which drops the credential
   it was given before. An invite is spent once a connection proved the credential it gave.
 - **Greeting.** The first call of every connection, both ways, is `link.hello({ runner })`:
@@ -714,11 +715,25 @@ tell each other their agents and projects, and carry their agents' messages (ste
 - **Each machine** (`machines.list`, `machines.watch`) is its runner `id` (the key), its own
   `name`, its `word` here (its name folded as a project's is, made distinct as `ubuntu-2`;
   `machines.rename` changes it, folded, `CONFLICT` if another has it), the `url` this runner
-  dials it at (null where it dials here), its `state` and `since`. `machines.remove({ id })`
-  forgets the link and ends its sockets: the other side then shows `refused` if it dialled,
-  `unreachable` if it was dialled.
-- All are new in revision 35 (`since: 35`). The links are kept in the workspace's `links`
-  table (schema 26); invites and states are not.
+  dials it at (null where it dials here), its `state` and `since`.
+- **Removing.** `machines.remove({ id })` takes the machine off the list at once and ends the
+  link's sockets; what waits on that runner goes, as do the devices minted at its asking. From
+  revision 38 the other runner is told to forget the link too: the link is kept, marked removed
+  (`links.removed_at`, schema 29) and going by the runner's id so its word is free, on a fresh
+  connection, only for that: its own hello here is refused meanwhile, as one never linked. Once
+  this runner's hello passes there, the revokes that wait for it go first (`links.revokes`, a
+  device revoked meanwhile included), and the drop waits until it took them; then `link.drop()`,
+  after which the other runner forgets the link as its own
+  remove would, ending its sockets once the answer is out, and this one deletes the row. Where
+  it can't be reached, that waits for its next connection, after a restart too, for 30 days. A
+  removed link refused by the other runner (its credential unknown there: it forgot the link
+  already; not another runner answering at its address) is deleted too, and a runner before 38 isn't told: it forgets only its own side, and
+  shows the other `refused` if it dialled, `unreachable` if it was dialled. Joining a runner
+  removed here waits up to 8 s for it to be told; one still holding the link then is a
+  `CONFLICT` saying it hasn't heard yet, where it refuses as linked already. A runner that pairs again with an invite of this one's
+  had forgotten the link, and is linked again.
+- All are new in revision 35 (`since: 35`), `link.drop` in 38. The links are kept in the
+  workspace's `links` table (schema 26); invites and states are not.
 
 #### The person's frontends on linked machines
 
