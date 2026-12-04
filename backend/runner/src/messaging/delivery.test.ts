@@ -739,6 +739,35 @@ describe("the person's submission", () => {
     expect(["drafting", "ready"]).toContain(transition(next, empty).state)
   })
 
+  it("keeps the doubt of an Enter whose session binds late, through the prompt's hook, to the turn's end", () => {
+    // opencode makes its session at the first prompt: on a loaded Windows runner its
+    // SessionStart (hook shell fired 5.4 s after the Enter) came before the prompt's own
+    // hook, which took the Enter as spent on the binding and left a draft for good
+    // (videos.e2e, run 47223987888). Recorded times, from the shown prompt.
+    const origin = 1_796_340_335_863
+    const events: readonly DeliveryEvent[] = [
+      { type: "shown", at: origin, replaces: false },
+      key("content", origin + 258),
+      key("enter", origin + 555),
+      { type: "bound", ready: true, at: origin + 5970, firedAt: origin + 5920 },
+      {
+        type: "prompt",
+        by: "prompt",
+        at: origin + 7408,
+        startedAt: origin + 6322,
+        firedAt: origin + 6274,
+      },
+      { ...stop, at: origin + 9648, startedAt: origin + 9641 },
+    ]
+    const completed = events.reduce(
+      (delivery, event) => transition(delivery, event, 10_000),
+      unbound,
+    )
+    expect(completed).toMatchObject({ state: "drafting", byPerson: false, box: { doubted: true } })
+    const empty = { type: "emptied", at: origin + 10_000, epoch: completed.epoch } as const
+    expect(transition(completed, empty).state).toBe("settled")
+  })
+
   it("keeps real drafts and queued prompts out of a late prompt's screen recovery", () => {
     const late = prompted(at + 4000, at + 3000)
     const uncertain = run(drafting, enter, late)

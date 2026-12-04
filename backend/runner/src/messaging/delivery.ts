@@ -675,20 +675,26 @@ export const transition = (delivery: Delivery, event: DeliveryEvent, slackMs = 0
               strayed: false,
               // An expired Enter cannot attribute this turn, but with no later keys or
               // queued prompt the screen can still settle what that Enter left behind.
+              // A doubt the binding left (a session that bound after the Enter, past its
+              // window, as opencode's does at its first prompt) goes on into its first turn:
+              // the screen still decides. Not one of a turn already completed.
               doubted:
                 !person &&
                 delivery.state !== "ringing" &&
-                !box.empty &&
-                box.enteredAt !== null &&
-                box.enteredAt <= fired.at &&
-                box.typedAt === null &&
-                box.escapedAt === null &&
-                !box.typedSinceEnter &&
-                !box.strayed &&
-                !box.draftWhileAsked &&
-                (!box.queuing ||
-                  (delivery.state === "unknown" && box.queuingSince === box.enteredAt)) &&
-                !box.queued,
+                ((box.doubted &&
+                  delivery.state === "drafting" &&
+                  delivery.completedAt === undefined) ||
+                  (!box.empty &&
+                    box.enteredAt !== null &&
+                    box.enteredAt <= fired.at &&
+                    box.typedAt === null &&
+                    box.escapedAt === null &&
+                    !box.typedSinceEnter &&
+                    !box.strayed &&
+                    !box.draftWhileAsked &&
+                    (!box.queuing ||
+                      (delivery.state === "unknown" && box.queuingSince === box.enteredAt)) &&
+                    !box.queued)),
               ...(person && {
                 empty: box.typedAt === null && !box.strayed,
                 queuing: false,

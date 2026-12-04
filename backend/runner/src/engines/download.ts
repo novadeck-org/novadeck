@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { createReadStream, createWriteStream } from "node:fs"
+import { createReadStream, createWriteStream, type WriteStream } from "node:fs"
 import { mkdir, rename, rm } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { Readable } from "node:stream"
@@ -48,9 +48,12 @@ export const download = async (options: {
   await mkdir(dirname(to), { recursive: true })
   const hash = createHash("sha256")
   let received = 0
+  let file: WriteStream | undefined
   try {
+    const source = await open(from, signal)
+    file = createWriteStream(part)
     await pipeline(
-      await open(from, signal),
+      source,
       async function* (chunks: AsyncIterable<Uint8Array>) {
         for await (const chunk of chunks) {
           hash.update(chunk)
@@ -61,13 +64,16 @@ export const download = async (options: {
           yield chunk
         }
       },
-      createWriteStream(part),
+      file,
       { signal },
     )
     if (hash.digest("hex") !== options.sha256)
       throw new DownloadError("The download is damaged: its checksum doesn't match.")
     await rename(part, to)
   } catch (error) {
+    // The pipeline gives up at once, while the part's file may still be opening: it comes to
+    // be only then, so it goes once the stream has closed.
+    if (file && !file.closed) await new Promise((closed) => file!.once("close", closed))
     await rm(part, { force: true })
     if (error instanceof DownloadError || signal.aborted) throw error
     throw new DownloadError(

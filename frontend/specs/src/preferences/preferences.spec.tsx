@@ -418,6 +418,39 @@ const voiceCard = (): Locator => addons().getByRole("region", { name: "Voice inp
 /** The Addons tab's Murmur card, with its heading. */
 const murmurCard = (): Locator => addons().getByRole("region", { name: "Murmur" })
 
+/**
+ * What an install's card shows as it goes, kept from now on: each text it showed, and whether
+ * a progress bar and a Cancel ever showed. The demo moves an install on by its clock (1.2 s a
+ * step), so a step a slow machine took past while a spec clicked is still seen here.
+ */
+const watchCard = (card: Locator) => {
+  const element = card.element() as HTMLElement
+  const texts: string[] = []
+  let progress = false
+  let cancel = false
+  const look = (): void => {
+    texts.push(element.textContent ?? "")
+    progress ||= element.querySelector('[role="progressbar"]') !== null
+    cancel ||= [...element.querySelectorAll("button")].some(
+      (button) => button.textContent?.trim() === "Cancel",
+    )
+  }
+  const observer = new MutationObserver(look)
+  observer.observe(element, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+  })
+  onTestFinished(() => observer.disconnect())
+  look()
+  return {
+    showed: (text: string): boolean => texts.some((each) => each.includes(text)),
+    progress: (): boolean => progress,
+    cancel: (): boolean => cancel,
+  }
+}
+
 describe("Preferences Addons", () => {
   const showAddons = async (): Promise<void> => {
     await openPreferences()
@@ -441,16 +474,17 @@ describe("Preferences Addons", () => {
       await expect
         .element(voiceCard().getByRole("switch", { name: "Use voice input" }))
         .toBeDisabled()
+      const card = watchCard(voiceCard())
       await voiceCard().getByRole("button", { name: "Install" }).click()
-
-      await expect.element(voiceCard().getByText(/Downloading engine/)).toBeVisible()
-      await expect.element(voiceCard().getByRole("progressbar")).toBeVisible()
-      await expect.element(voiceCard().getByRole("button", { name: "Cancel" })).toBeVisible()
-      await expect.element(voiceCard().getByText(/Downloading model/)).toBeVisible()
 
       const enabled = voiceCard().getByRole("switch", { name: "Use voice input" })
       // The demo's install takes a few seconds, its three steps together.
       await expect.element(enabled, { timeout: 10_000 }).toHaveAttribute("aria-checked", "true")
+      // On its way, it said each download with a bar and a Cancel.
+      expect(card.showed("Downloading engine")).toBe(true)
+      expect(card.showed("Downloading model")).toBe(true)
+      expect(card.progress()).toBe(true)
+      expect(card.cancel()).toBe(true)
       await expect.element(voiceCard().getByText(/A test clip took/)).toBeVisible()
       await expect.element(voiceCard().getByText("Model", { exact: true })).not.toBeInTheDocument()
       await expect.element(voiceCard().getByText(/Also install/)).not.toBeInTheDocument()
@@ -519,16 +553,18 @@ describe("Preferences Addons", () => {
       await expect
         .element(murmurCard().getByRole("switch", { name: "Name terminals" }))
         .toBeDisabled()
+      const card = watchCard(murmurCard())
       await murmurCard().getByRole("button", { name: "Install" }).click()
 
-      await expect.element(murmurCard().getByText(/Downloading engine/)).toBeVisible()
-      await expect.element(murmurCard().getByRole("progressbar")).toBeVisible()
-      await expect.element(murmurCard().getByRole("button", { name: "Cancel" })).toBeVisible()
-      await expect.element(murmurCard().getByText(/Downloading model/)).toBeVisible()
-      await expect.element(murmurCard().getByText("Checking this computer")).toBeVisible()
       await expect
         .element(murmurCard().getByText("Runs on Intel Arc Graphics."), { timeout: 10_000 })
         .toBeVisible()
+      // On its way, it said each download with a bar and a Cancel, then its check.
+      expect(card.showed("Downloading engine")).toBe(true)
+      expect(card.showed("Downloading model")).toBe(true)
+      expect(card.showed("Checking this computer")).toBe(true)
+      expect(card.progress()).toBe(true)
+      expect(card.cancel()).toBe(true)
       await expect
         .element(murmurCard().getByRole("switch", { name: "Name terminals" }))
         .toHaveAttribute("aria-checked", "true")
