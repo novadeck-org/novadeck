@@ -7,7 +7,7 @@ import { context, describe, expect, it } from "../test"
 import { server } from "../test/server"
 import { github } from "./github"
 import { follow, pinsPath, type Deps } from "./main"
-import { branchOf, label, marker, type Issue, type Pull } from "./release"
+import { branchOf, labels, marker, type Issue, type Pull } from "./release"
 
 const api = "https://api.github.test"
 const repo = "test/repo"
@@ -201,7 +201,6 @@ const deps = (): Deps => {
     repo,
     gh: github("actions-token", globalThis.fetch, api),
     pr: github("app-token", globalThis.fetch, api),
-    prIsActions: false,
     fetch: globalThis.fetch,
     register: parseRegister({ aggregates: ["E2E"], flakes: [] }),
     sleep: async (ms) => {
@@ -218,7 +217,9 @@ describe("Harness Release", () => {
   context("for a release reported before", () => {
     it("runs nothing", async () => {
       const fake = fakeOf({
-        issues: [{ number: 9, state: "closed", body: marker("codex", next), html_url: "u" }],
+        issues: [
+          { number: 9, state: "closed", body: marker("codex", next, "fails"), html_url: "u" },
+        ],
       })
       fakeGitHub(fake)
 
@@ -248,8 +249,8 @@ describe("Harness Release", () => {
       expect(fake.reruns).toBe(1)
       expect(fake.issues).toHaveLength(1)
       const [issue] = fake.issues
-      expect(issue).toMatchObject({ title: `Codex ${next} fails the E2E`, labels: [label] })
-      expect(issue!.body).toContain(marker("codex", next))
+      expect(issue).toMatchObject({ title: `Codex ${next} fails the E2E`, labels: [labels.fails] })
+      expect(issue!.body).toContain(marker("codex", next, "fails"))
       expect(issue!.body).toContain("attempt 2, after a rerun of its failed jobs")
       expect(issue!.body).toContain("[Codex (1/2)](https://github.test/jobs/2)")
       expect(issue!.body).not.toContain("[E2E]")
@@ -324,6 +325,50 @@ describe("Harness Release", () => {
       expect(fake.refs).toEqual([])
       expect(fake.pulls).toEqual([there])
       expect(said.lines.at(-1)).toBe(`Codex ${next}: green; its pin bump is open already`)
+    })
+  })
+
+  context("for a green release its token can't bump", () => {
+    it("opens the ready-to-bump issue when the token may not push", async () => {
+      const fake = fakeOf({
+        conclusions: ["success"],
+        issues: [
+          { number: 8, state: "open", body: marker("codex", pinned, "passes"), html_url: "u" },
+        ],
+      })
+      fakeGitHub(fake)
+      server.use(
+        http.post(`${base}/git/trees`, () =>
+          HttpResponse.json(
+            { message: "Resource not accessible by personal access token" },
+            { status: 403 },
+          ),
+        ),
+      )
+
+      const said = await follow(deps(), facts)
+
+      expect(fake.pulls).toEqual([])
+      const ready = fake.issues.find((each) => each.number === 40)
+      expect(ready).toMatchObject({
+        title: `Codex ${next} passed the E2E: ready to bump`,
+        labels: [labels.passes],
+      })
+      expect(ready!.body).toContain(marker("codex", next, "passes"))
+      expect(ready!.body).toContain(`"version": "${next}"`)
+      expect(ready!.body).toContain("Resource not accessible by personal access token")
+      expect(fake.closed).toEqual([8])
+      expect(said.failed).toBe(false)
+    })
+
+    it("opens it too when no token is set", async () => {
+      const fake = fakeOf({ conclusions: ["success"] })
+      fakeGitHub(fake)
+
+      await follow({ ...deps(), pr: undefined }, facts)
+
+      expect(fake.refs).toEqual([])
+      expect(fake.issues[0]!.body).toContain("no HARNESS_WATCH_TOKEN is set")
     })
   })
 

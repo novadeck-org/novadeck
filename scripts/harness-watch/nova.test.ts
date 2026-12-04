@@ -90,7 +90,6 @@ describe("Nova's bump to a pi release", () => {
       commit: "c".repeat(40),
       pull: "#20",
       linuxSize: 59_026_468,
-      needsReopen: false,
     })
     expect(body.match(/^## (What|Why|Impact)$/gm)).toEqual(["## What", "## Why", "## Impact"])
     expect(body).toContain("Experimental: none")

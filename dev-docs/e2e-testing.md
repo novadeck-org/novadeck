@@ -1033,10 +1033,15 @@ hours of shipping. The watch runs the E2E on each new release within about an ho
     traces. A later run on the same release adds a comment there, open or closed.
   - **green:** opens the pin bump, `test(e2e): move the <Harness> pin to <version>`, on
     `harness-watch/<id>-<version>` (for Antigravity, each platform's archive and SHA-512 from its
-    manifest), and closes the watch's older bump of that harness still open. The run it cites ran
-    what a pin bump's dispatch on its branch would. For pi it also opens Nova's bump,
-    `fix(nova): run Nova on pi <version>`, with the release's sums, sizes and licence as #1450 read
-    them by hand: read pi's changelog against what Nova relies on before merging it.
+    manifest), labelled `harness-bump`, and closes the watch's older bump of that harness still
+    open. The run it cites ran what a pin bump's dispatch on its branch would; the bump's own
+    checks add the unit tests, which can name a version (#1449's did). For pi it also opens Nova's
+    bump, `fix(nova): run Nova on pi <version>`, with the release's sums, sizes and licence as
+    #1450 read them by hand: read pi's changelog against what Nova relies on before merging it.
+    Where the watch's token may not push the branch or open the pull request, or isn't set, it
+    opens `<Harness> <version> passed the E2E: ready to bump` instead, labelled `harness-bump`,
+    with the pin's new entry to open the bump from, and closes the watch's older such issue of
+    that harness.
   - A run that outlasts its wait (300 minutes, for both attempts) is reported in the release's
     issue as one that couldn't be followed; a cancelled one is reported nowhere.
 
@@ -1045,25 +1050,26 @@ hours of shipping. The watch runs the E2E on each new release within about an ho
   `gh workflow run harness-release.yml --ref main -f harness=codex -f version=0.175.0 -f force=true`.
   One release of a harness runs at a time; a newer one waiting replaces an older one waiting. Should
   a newer release come out between the Worker's look and the run's install, the run tests that
-  one, as its log says, and the report or the bump names it.
+  one, and the report or the bump names it, by the first job's log. Each job looks `latest` up
+  as it installs, so a release that comes out mid-run can leave a later job, as macOS's, which
+  wait for Linux's, on a newer one than that.
 
-GitHub starts no checks for a pull request the Actions token opens, so the bumps are pushed and
-opened by the watch's GitHub App where it is set up. Without it the Actions token opens them, and
-their body asks for a close and a reopen, which starts the checks.
+GitHub starts no checks for a pull request the Actions token opens, so the bumps are pushed (with
+the git data API) and opened with the watch's own token, which the Worker dispatches with too.
 
 To set it up, once, in the repository's settings:
 
 1. `HARNESS_WATCH_CLOUDFLARE_TOKEN` (secret): a Cloudflare API token on the account with Workers
    Scripts: Edit and Workers KV Storage: Edit. `CLOUDFLARE_ACCOUNT_ID` (variable) is the visitor
    demo's.
-2. `HARNESS_WATCH_DISPATCH_TOKEN` (secret): a fine-grained personal access token, owned by
-   novadeck-org, for this repository alone, with Actions: Read and write and nothing else. The
-   deploy puts it in the Worker as its `GITHUB_TOKEN` secret; it can dispatch a workflow, and
-   reach no code, issue or pull request.
-3. For the bumps' checks, a GitHub App with Contents and Pull requests: Read and write, installed
-   on this repository alone: its Client ID as `HARNESS_WATCH_APP_CLIENT_ID` (variable) and a
-   private key as `HARNESS_WATCH_APP_KEY` (secret).
-4. Run Harness Watch (`gh workflow run harness-watch.yml --ref main`), which deploys the Worker
+2. `HARNESS_WATCH_TOKEN` (secret): a fine-grained personal access token, owned by novadeck-org,
+   for this repository alone, with Actions, Contents and Pull requests: Read and write, and
+   nothing else. The deploy puts it in the Worker as its `GITHUB_TOKEN` secret, for its
+   dispatches; Harness Release pushes and opens the bumps with it. Issues, reruns and labels use
+   Harness Release's own Actions token. A token with Actions alone still runs everything, and
+   gets the "ready to bump" issues in place of the bumps. Once it expires, every tick of the
+   Worker fails.
+3. Run Harness Watch (`gh workflow run harness-watch.yml --ref main`), which deploys the Worker
    (`.github/workflows/harness-watch.yml`, as every change to it on `main` does) and finds or makes
    its KV namespace, `novadeck-harness-watch-seen` (`scripts/harness-watch/deploy.ts`).
 

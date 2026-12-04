@@ -12,7 +12,10 @@ import {
   pinTitle,
   prior,
   readJob,
-  superseded,
+  pinEntry,
+  readyAction,
+  supersededPulls,
+  supersededReports,
   testedVersion,
   type Ended,
   type Issue,
@@ -85,8 +88,8 @@ describe("Harness Release's decisions", () => {
 
     it("runs nothing for a release an issue reports, open or closed", () => {
       const issues = [
-        issue(7, `${marker("codex", "0.174.1")}\nolder`),
-        issue(9, `${marker("codex", "0.175.0")}\nfails`, "closed"),
+        issue(7, `${marker("codex", "0.174.1", "fails")}\nolder`),
+        issue(9, `${marker("codex", "0.175.0", "fails")}\nfails`, "closed"),
       ]
       expect(prior({ ...facts, issues, pulls: [] })).toEqual({
         kind: "skip",
@@ -95,7 +98,7 @@ describe("Harness Release's decisions", () => {
     })
 
     it("reads a marker only in an issue, not a pull request quoting it", () => {
-      const quoted = { ...issue(9, marker("codex", "0.175.0")), pull_request: {} }
+      const quoted = { ...issue(9, marker("codex", "0.175.0", "fails")), pull_request: {} }
       expect(prior({ ...facts, issues: [quoted], pulls: [] })).toEqual({ kind: "run" })
     })
 
@@ -108,7 +111,7 @@ describe("Harness Release's decisions", () => {
     })
 
     it("runs a reported release again when forced", () => {
-      const issues = [issue(9, marker("codex", "0.175.0"))]
+      const issues = [issue(9, marker("codex", "0.175.0", "fails"))]
       expect(prior({ ...facts, issues, pulls: [], force: true })).toEqual({ kind: "run" })
     })
   })
@@ -140,12 +143,12 @@ describe("Harness Release's decisions", () => {
           ],
           artifacts: [{ name: "e2e-traces-Codex-Linux-1", url: "https://github.test/a/4" }],
         }),
-        [issue(3, marker("codex", "0.174.1"))],
+        [issue(3, marker("codex", "0.174.1", "fails"))],
       )
 
       expect(action).toMatchObject({ kind: "open", title: "Codex 0.175.0 fails the E2E" })
       const body = action.kind === "open" ? action.body : ""
-      expect(body.split("\n")[0]).toBe(marker("codex", "0.175.0"))
+      expect(body.split("\n")[0]).toBe(marker("codex", "0.175.0", "fails"))
       expect(body).toContain("attempt 2, after a rerun of its failed jobs")
       expect(body).toContain("- [Codex (1/2)](https://github.test/jobs/3)")
       expect(body).toContain("  - `src/e2e/codex.e2e.ts > Codex > answers a question`")
@@ -181,14 +184,14 @@ describe("Harness Release's decisions", () => {
 
     it("adds to the release's issue rather than open a second", () => {
       const action = decide(ended({ conclusion: "failure" }), [
-        issue(9, marker("codex", "0.175.0"), "closed"),
+        issue(9, marker("codex", "0.175.0", "fails"), "closed"),
       ])
       expect(action).toMatchObject({ kind: "comment", issue: 9 })
     })
 
     it("reports a run that couldn't be followed to its end", () => {
       const action = decide(ended({ conclusion: "", lost: "it was still going." }), [])
-      expect(action).toMatchObject({ kind: "open", title: issueTitle("codex", "0.175.0") })
+      expect(action).toMatchObject({ kind: "open", title: issueTitle("codex", "0.175.0", "fails") })
       expect(action.kind === "open" && action.body).toContain("couldn't be followed to its end")
     })
 
@@ -272,12 +275,11 @@ describe("Harness Release's decisions", () => {
 
     it("is titled and written as the repository's pull requests are", () => {
       expect(pinTitle("claude", "2.1.337")).toBe("test(e2e): move the Claude Code pin to 2.1.337")
-      const body = pinBody(ended({ attempt: 2 }), true)
+      const body = pinBody(ended({ attempt: 2 }))
       expect(body.match(/^## (What|Why|Impact)$/gm)).toEqual(["## What", "## Why", "## Impact"])
       expect(body).toContain("from 0.174.0 to 0.175.0")
       expect(body).toContain("on attempt 2 after a rerun of its failed jobs")
-      expect(body).toContain("close and reopen it")
-      expect(pinBody(ended(), false)).not.toContain("close and reopen")
+      expect(body).not.toContain("close and reopen")
     })
 
     it("closes only the watch's own older bumps of the harness", () => {
@@ -288,7 +290,72 @@ describe("Harness Release's decisions", () => {
         pull(4, "fix/codex-0.174.1"),
         pull(5, branchOf("codex", "0.174.2"), "closed"),
       ]
-      expect(superseded(open, "codex", "0.175.0").map((each) => each.number)).toEqual([1])
+      expect(supersededPulls(open, "codex", "0.175.0").map((each) => each.number)).toEqual([1])
+    })
+  })
+
+  context("when its token can't open the bump", () => {
+    it("opens a ready-to-bump issue with the pin's new entry", () => {
+      const entry = pinEntry(bumpPins(pinsText, "codex", "0.175.0"), "codex")
+      const action = readyAction(ended({ attempt: 2 }), [], "its token may not (403).", {
+        json: entry,
+      })
+      expect(action).toMatchObject({
+        kind: "open",
+        outcome: "passes",
+        title: "Codex 0.175.0 passed the E2E: ready to bump",
+      })
+      const body = action.kind === "open" ? action.body : ""
+      expect(body.split("\n")[0]).toBe(marker("codex", "0.175.0", "passes"))
+      expect(body).toContain("```json\n" + entry + "\n```")
+      expect(JSON.parse(entry)).toEqual({
+        codex: { ...JSON.parse(pinsText).codex, version: "0.175.0" },
+      })
+      expect(body).toContain("titled `test(e2e): move the Codex pin to 0.175.0`")
+      expect(body).toContain("The watch didn't open it itself: its token may not (403).")
+    })
+
+    it("says why it has no entry, as when a manifest moved on", () => {
+      const action = readyAction(ended({ harness: "agy", version: "1.5.30" }), [], "403.", {
+        missing: "linux-x64's manifest names 1.5.31",
+      })
+      expect(action.kind === "open" && action.body).toContain(
+        "Its entry couldn't be written here: linux-x64's manifest names 1.5.31",
+      )
+    })
+
+    it("tells pi's to move Nova too", () => {
+      const action = readyAction(ended({ harness: "pi", version: "1.9.0" }), [], "403.", {
+        json: "{}",
+      })
+      expect(action.kind === "open" && action.body).toContain("harnesses/nova/src/pin.ts")
+    })
+
+    it("adds to the release's ready issue rather than open a second", () => {
+      const issues = [issue(14, marker("codex", "0.175.0", "passes"))]
+      expect(readyAction(ended(), issues, "403.", { json: "{}" })).toMatchObject({
+        kind: "comment",
+        issue: 14,
+      })
+    })
+
+    it("runs nothing for a release a ready issue reports", () => {
+      const issues = [issue(14, marker("codex", "0.175.0", "passes"), "closed")]
+      expect(
+        prior({ harness: "codex", version: "0.175.0", pinned: "0.174.0", issues, pulls: [] }),
+      ).toMatchObject({ kind: "skip" })
+    })
+
+    it("closes only the watch's own older ready issues of the harness", () => {
+      const issues = [
+        issue(1, marker("codex", "0.174.1", "passes")),
+        issue(2, marker("codex", "0.176.0", "passes")),
+        issue(3, marker("claude", "2.1.300", "passes")),
+        issue(4, marker("codex", "0.174.1", "fails")),
+        issue(5, marker("codex", "0.174.2", "passes"), "closed"),
+        issue(6, "codex 0.174.1 passes, by hand"),
+      ]
+      expect(supersededReports(issues, "codex", "0.175.0").map((each) => each.number)).toEqual([1])
     })
   })
 })

@@ -5,7 +5,8 @@ name: Harness Release
 # this; dev-docs/e2e-testing.md, "Harness release watch"). It runs E2E for that harness alone
 # on its latest release, reruns the failed jobs once, and then opens the release's issue, or
 # adds to it, when it still fails, or opens the pin bump when it passed (and for pi, Nova's
-# bump too). A release pinned already, or reported or bumped before, runs nothing unless
+# bump too), with the watch's own token, or where that token may not, an issue that says the
+# pin is ready to move. A release pinned already, or reported or bumped before, runs nothing unless
 # `force` says to. Run it by hand the same way: `gh workflow run harness-release.yml --ref main
 # -f harness=codex -f version=0.175.0`.
 run-name: Harness Release, ${{ inputs.harness }} ${{ inputs.version }}
@@ -48,22 +49,9 @@ jobs:
       actions: write
       # To open, label and comment on the release's issue.
       issues: write
-      # To label the bump's pull request, and to open it without the app below.
+      # To label the bump's pull request.
       pull-requests: write
     steps:
-      # The pin bump's pull request is opened by the watch's GitHub App when it is set up, as
-      # GitHub starts no checks for a pull request the Actions token opens. Without it the
-      # Actions token opens it, and its body asks for a close and reopen to start its checks.
-      - name: Make App Token
-        id: app
-        if: vars.HARNESS_WATCH_APP_CLIENT_ID != ''
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.HARNESS_WATCH_APP_CLIENT_ID }}
-          private-key: ${{ secrets.HARNESS_WATCH_APP_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-
       - name: Check Out Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -77,7 +65,11 @@ jobs:
       - name: Follow Release
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_TOKEN: ${{ steps.app.outputs.token }}
+          # The watch's own token (Actions, Contents and Pull requests), which pushes the bump's
+          # branch and opens it, so its checks run: GitHub starts none for a pull request the
+          # Actions token opens. Without it, or where it may not, the release's "ready to bump"
+          # issue says what to change.
+          PR_TOKEN: ${{ secrets.HARNESS_WATCH_TOKEN }}
           HARNESS: ${{ inputs.harness }}
           VERSION: ${{ inputs.version }}
           FORCE: ${{ inputs.force }}

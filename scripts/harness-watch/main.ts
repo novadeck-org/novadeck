@@ -4,9 +4,10 @@
 // latest release, waits for it, reruns its failed jobs once, and then opens or adds to the
 // release's issue when it still fails, or opens the pin bump when it passed, and for pi Nova's
 // bump too. GH_TOKEN (Actions' own: actions, issues) reads and dispatches runs and keeps the
-// issues; PR_TOKEN (a GitHub App's, when set up) pushes the bump's branch and opens it, as
-// GitHub starts no checks for a pull request the Actions token opens. GITHUB_REPOSITORY as
-// Actions sets it; MINUTES bounds the wait (300 by default).
+// issues. PR_TOKEN, the watch's own token (HARNESS_WATCH_TOKEN), pushes the bump's branch and
+// opens it, as GitHub starts no checks for a pull request the Actions token opens; without it,
+// or where it may not, the release's "ready to bump" issue says what to change instead.
+// GITHUB_REPOSITORY as Actions sets it; MINUTES bounds the wait (300 by default).
 
 import { createHash } from "node:crypto"
 import { appendFileSync, readFileSync } from "node:fs"
@@ -30,7 +31,7 @@ import {
   branchOf,
   bumpPins,
   decide,
-  label,
+  labels,
   nameOf,
   pinBody,
   pinTitle,
@@ -38,11 +39,15 @@ import {
   readJob,
   reportOf,
   runTitle,
-  superseded,
+  pinEntry,
+  readyAction,
+  supersededPulls,
+  supersededReports,
   testedVersion,
   type Ended,
   type FailedJob,
   type Issue,
+  type Outcome,
   type ManifestRelease,
   type Pull,
 } from "./release.ts"
@@ -54,10 +59,8 @@ export type Deps = {
   readonly repo: string
   /** GitHub as the Actions token: runs, issues, labels. */
   readonly gh: GitHub
-  /** GitHub as the token that pushes and opens the bumps. */
-  readonly pr: GitHub
-  /** Whether `pr` is the Actions token too, whose pull requests start no checks. */
-  readonly prIsActions: boolean
+  /** GitHub as the watch's own token, which pushes and opens the bumps; none when unset. */
+  readonly pr: GitHub | undefined
   /** Plain downloads: manifests, pi's release files. */
   readonly fetch: typeof globalThis.fetch
   readonly register: Register
@@ -109,8 +112,18 @@ export const fileAt = async (gh: GitHub, repo: string, path: string, ref: string
   return Buffer.from(content, "base64").toString("utf8")
 }
 
-const issuesOf = (deps: Deps) =>
-  pages<Issue>(deps.gh, `repos/${deps.repo}/issues?labels=${label}&state=all`, asList)
+/** Every issue the watch opened, of both labels. */
+const issuesOf = async (deps: Deps): Promise<Issue[]> => {
+  const [fails, passes] = await Promise.all(
+    Object.values(labels).map((name) =>
+      pages<Issue>(deps.gh, `repos/${deps.repo}/issues?labels=${name}&state=all`, asList),
+    ),
+  )
+  return [
+    ...(fails ?? []),
+    ...(passes ?? []).filter((each) => !fails?.some((one) => one.number === each.number)),
+  ]
+}
 
 const pullsOf = (deps: Deps, query: string) =>
   pages<Pull>(deps.gh, `repos/${deps.repo}/pulls?${query}`, asList)
@@ -239,13 +252,20 @@ export const endedOf = async (
   }
 }
 
-/** The label, made once; GitHub answers 422 when it is there already. */
-const ensureLabel = async (deps: Deps): Promise<void> => {
+const labelLooks: { readonly [outcome in Outcome]: { color: string; description: string } } = {
+  fails: { color: "d93f0b", description: "A harness release that fails the E2E" },
+  passes: {
+    color: "0e8a16",
+    description: "A harness release that passed the E2E: its pin can move",
+  },
+}
+
+/** The outcome's label, made once; GitHub answers 422 when it is there already. */
+const ensureLabel = async (deps: Deps, outcome: Outcome): Promise<void> => {
   try {
     await deps.gh.request("POST", `repos/${deps.repo}/labels`, {
-      name: label,
-      color: "d93f0b",
-      description: "A harness release the release watch ran the E2E on",
+      name: labels[outcome],
+      ...labelLooks[outcome],
     })
   } catch (error) {
     if (!(error instanceof GitHubError && error.status === 422)) throw error
@@ -270,7 +290,9 @@ export const openPull = async (
     deps.log(`#${there[0]!.number} is ${pull.branch}'s already`)
     return undefined
   }
-  const { pr, repo } = deps
+  const { repo } = deps
+  const pr = deps.pr
+  if (!pr) throw new GitHubError(401, "no HARNESS_WATCH_TOKEN is set")
   const main = (
     await pr.request<{ object: { sha: string } }>("GET", `repos/${repo}/git/ref/heads/main`)
   ).object.sha
@@ -309,7 +331,7 @@ export const openPull = async (
     body: pull.body,
   })
   await deps.gh.request("POST", `repos/${repo}/issues/${opened.number}/labels`, {
-    labels: [label],
+    labels: [labels.passes],
   })
   return opened
 }
@@ -331,12 +353,13 @@ const manifests = async (deps: Deps, pins: string) => {
 
 /** Opens the pin bump of a green run, and closes the watch's older ones it replaces. */
 const bump = async (deps: Deps, run: Ended): Promise<Pull | undefined> => {
+  const pr = deps.pr!
   const opened = await openPull(deps, {
     branch: branchOf(run.harness, run.version),
     title: pinTitle(run.harness, run.version),
-    body: pinBody(run, deps.prIsActions),
+    body: pinBody(run),
     files: async (main) => {
-      const pins = await fileAt(deps.pr, deps.repo, pinsPath, main)
+      const pins = await fileAt(pr, deps.repo, pinsPath, main)
       const releases = run.harness === "agy" ? await manifests(deps, pins) : {}
       return { [pinsPath]: bumpPins(pins, run.harness, run.version, releases) }
     },
@@ -344,16 +367,54 @@ const bump = async (deps: Deps, run: Ended): Promise<Pull | undefined> => {
   if (!opened) return undefined
   deps.log(`Opened #${opened.number}: ${opened.html_url}`)
   const open = await pullsOf(deps, "state=open")
-  for (const old of superseded(open, run.harness, run.version)) {
+  for (const old of supersededPulls(open, run.harness, run.version)) {
     // eslint-disable-next-line no-await-in-loop -- Few, one at a time.
-    await deps.pr.request("POST", `repos/${deps.repo}/issues/${old.number}/comments`, {
+    await pr.request("POST", `repos/${deps.repo}/issues/${old.number}/comments`, {
       body: `Superseded by #${opened.number}, which moves the pin to ${run.version}.`,
     })
     // eslint-disable-next-line no-await-in-loop -- Few, one at a time.
-    await deps.pr.request("PATCH", `repos/${deps.repo}/pulls/${old.number}`, { state: "closed" })
+    await pr.request("PATCH", `repos/${deps.repo}/pulls/${old.number}`, { state: "closed" })
     deps.log(`Closed #${old.number}, superseded`)
   }
   return opened
+}
+
+// What GitHub answers a token that may not do what it asked: refused, or, for a fine-grained
+// token without the permission, a resource it can't see.
+const refused = (error: unknown): error is GitHubError =>
+  error instanceof GitHubError && [401, 403, 404].includes(error.status)
+
+/** The pin's new entry for the ready issue, read with the Actions token, or why there is none. */
+const entryOf = async (
+  deps: Deps,
+  run: Ended,
+): Promise<{ readonly json: string } | { readonly missing: string }> => {
+  try {
+    const pins = await fileAt(deps.gh, deps.repo, pinsPath, "main")
+    const releases = run.harness === "agy" ? await manifests(deps, pins) : {}
+    return { json: pinEntry(bumpPins(pins, run.harness, run.version, releases), run.harness) }
+  } catch (error) {
+    return { missing: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/** Opens the issue that names a green release ready to bump, or adds to it. */
+const openReady = async (deps: Deps, run: Ended, issues: readonly Issue[], why: string) => {
+  const action = readyAction(run, issues, why, await entryOf(deps, run))
+  await ensureLabel(deps, "passes")
+  if (action.kind === "open") {
+    const issue = await deps.gh.request<Issue>("POST", `repos/${deps.repo}/issues`, {
+      title: action.title,
+      body: action.body,
+      labels: [labels.passes],
+    })
+    return issue
+  }
+  if (action.kind === "comment")
+    await deps.gh.request("POST", `repos/${deps.repo}/issues/${action.issue}/comments`, {
+      body: action.body,
+    })
+  return action.kind === "comment" ? { number: action.issue } : undefined
 }
 
 const sha256 = (bytes: ArrayBuffer): string =>
@@ -425,10 +486,9 @@ const bumpNova = async (deps: Deps, run: Ended, piPull: string): Promise<void> =
       commit,
       pull: piPull,
       linuxSize: linux[1].size,
-      needsReopen: deps.prIsActions,
     }),
     files: async (main) => {
-      const read = (path: string) => fileAt(deps.pr, deps.repo, path, main)
+      const read = (path: string) => fileAt(deps.pr!, deps.repo, path, main)
       const [pin, pinTest, installTest, demo] = await Promise.all([
         read(novaFiles.pin),
         read(novaFiles.pinTest),
@@ -507,15 +567,15 @@ export const follow = async (
   // The run may have installed a newer release than the one dispatched: what is reported.
   const reported = ended.version === version ? issues : await issuesOf(deps)
   const action = decide(ended, reported)
-  await ensureLabel(deps)
   if (action.kind === "none") {
     say(`${name}: ${action.reason} Nothing to report.`)
     said.failed = true
   } else if (action.kind === "open") {
+    await ensureLabel(deps, "fails")
     const issue = await deps.gh.request<Issue>("POST", `repos/${deps.repo}/issues`, {
       title: action.title,
       body: action.body,
-      labels: [label],
+      labels: [labels.fails],
     })
     say(`${name}: fails; opened #${issue.number}, ${issue.html_url}`)
   } else if (action.kind === "comment") {
@@ -523,32 +583,64 @@ export const follow = async (
       body: action.body,
     })
     say(`${name}: fails; added to #${action.issue}`)
-  } else {
-    const opened = await bump(deps, ended)
+  } else await green(deps, ended, reported, say, said)
+  return said
+}
+
+/** A green run's end: its pin bump, or where the token can't, its "ready to bump" issue. */
+const green = async (
+  deps: Deps,
+  run: Ended,
+  issues: readonly Issue[],
+  say: (line: string) => void,
+  said: Said,
+): Promise<void> => {
+  const name = `${nameOf(run.harness)} ${run.version}`
+  let where: string | undefined
+  let opened: Pull | undefined
+  await ensureLabel(deps, "passes")
+  try {
+    if (!deps.pr) throw new GitHubError(401, "no HARNESS_WATCH_TOKEN is set")
+    opened = await bump(deps, run)
+    where = opened ? `#${opened.number}` : undefined
     say(
       opened
-        ? `${nameOf(harness)} ${ended.version}: green; opened #${opened.number}, ${opened.html_url}`
-        : `${nameOf(harness)} ${ended.version}: green; its pin bump is open already`,
+        ? `${name}: green; opened #${opened.number}, ${opened.html_url}`
+        : `${name}: green; its pin bump is open already`,
     )
-    // A release reported failing before (a rerun forced since) is green now.
-    const report = reportOf(reported, harness, ended.version)
-    if (report?.state === "open" && opened) {
-      await deps.gh.request("PATCH", `repos/${deps.repo}/issues/${report.number}`, {
-        state: "closed",
-      })
-      await deps.gh.request("POST", `repos/${deps.repo}/issues/${report.number}/comments`, {
-        body: `Green on [a later run](${ended.url}): #${opened.number} moves the pin to it.`,
-      })
-    }
-    if (harness === "pi")
-      try {
-        await bumpNova(deps, ended, opened ? `#${opened.number}` : ended.url)
-      } catch (error) {
-        say(`Nova's bump to pi ${ended.version} failed: ${String(error)}`)
-        said.failed = true
-      }
+  } catch (error) {
+    if (!refused(error)) throw error
+    const why = `its token may not push the branch or open the pull request (${error.message.split("\n")[0]}).`
+    const issue = await openReady(deps, run, issues, why)
+    where = issue ? `#${issue.number}` : undefined
+    say(`${name}: green; ${why} Opened or added to its ready issue${where ? ` ${where}` : ""}.`)
   }
-  return said
+  // The watch's older ready issues of this harness, which this one replaces.
+  for (const old of supersededReports(issues, run.harness, run.version)) {
+    // eslint-disable-next-line no-await-in-loop -- Few, one at a time.
+    await deps.gh.request("POST", `repos/${deps.repo}/issues/${old.number}/comments`, {
+      body: `Superseded: ${run.version} passed too${where ? ` (${where})` : ""}.`,
+    })
+    // eslint-disable-next-line no-await-in-loop -- Few, one at a time.
+    await deps.gh.request("PATCH", `repos/${deps.repo}/issues/${old.number}`, { state: "closed" })
+  }
+  // A release reported failing before (a rerun forced since) is green now.
+  const report = reportOf(issues, run.harness, run.version, "fails")
+  if (report?.state === "open") {
+    await deps.gh.request("POST", `repos/${deps.repo}/issues/${report.number}/comments`, {
+      body: `Green on [a later run](${run.url})${where ? `: ${where}` : ""}.`,
+    })
+    await deps.gh.request("PATCH", `repos/${deps.repo}/issues/${report.number}`, {
+      state: "closed",
+    })
+  }
+  if (run.harness !== "pi" || !opened) return
+  try {
+    await bumpNova(deps, run, `#${opened.number}`)
+  } catch (error) {
+    say(`Nova's bump to pi ${run.version} failed: ${String(error)}`)
+    said.failed = true
+  }
 }
 
 const required = (name: string): string => {
@@ -561,13 +653,12 @@ if (import.meta.main) {
   try {
     const harness = required("HARNESS")
     if (!isHarness(harness)) throw new Error(`No harness ${harness}`)
-    const prToken = process.env.PR_TOKEN || required("GH_TOKEN")
+    const prToken = process.env.PR_TOKEN
     const said = await follow(
       {
         repo: required("GITHUB_REPOSITORY"),
         gh: github(required("GH_TOKEN")),
-        pr: github(prToken),
-        prIsActions: prToken === process.env.GH_TOKEN,
+        pr: prToken ? github(prToken) : undefined,
         fetch: globalThis.fetch,
         register: parseRegister(
           JSON.parse(readFileSync(new URL("../flakes/register.json", import.meta.url), "utf8")),

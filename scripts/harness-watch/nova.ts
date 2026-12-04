@@ -125,7 +125,6 @@ export const novaBody = (facts: {
   readonly commit: string
   readonly pull: string
   readonly linuxSize: number
-  readonly needsReopen: boolean
 }): string =>
   [
     "## What",
@@ -140,9 +139,5 @@ export const novaBody = (facts: {
     "",
     "## Impact",
     "",
-    `The first time Nova starts after the update, it downloads pi ${facts.version} (${(facts.linuxSize / 1e6).toFixed(1)} MB on Linux x64) into a new folder beside ${facts.old}'s. This PR's E2E runs Nova's tour files on Linux and Windows; a PR's macOS job runs only the core scenarios.${
-      facts.needsReopen
-        ? "\n\nThe Actions token opened this, and GitHub starts no checks for that: close and reopen it to run them."
-        : ""
-    }`,
+    `The first time Nova starts after the update, it downloads pi ${facts.version} (${(facts.linuxSize / 1e6).toFixed(1)} MB on Linux x64) into a new folder beside ${facts.old}'s. This PR's E2E runs Nova's tour files on Linux and Windows; a PR's macOS job runs only the core scenarios.`,
   ].join("\n")

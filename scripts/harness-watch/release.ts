@@ -1,27 +1,37 @@
 // What Harness Release (.github/workflows/harness-release.yml) decides about one harness
 // release, pure: whether it runs at all (a release pinned already, or reported or bumped
-// before, doesn't), what the issue of a failed run says, and the pin bump of a green one.
-// main.ts reads GitHub and does what this says.
+// before, doesn't), the issue of a failed run, and the pin bump of a green one, or, where the
+// watch's token can't push or open it, the issue that says the pin is ready to move, with its
+// new entry. main.ts reads GitHub and does what this says.
 
 import { harnesses } from "../../contract/protocol/src/harnesses.ts"
 import { readLog, type Failure, type Register } from "../flakes/match.ts"
 import { verdictOf, type Verdict } from "../nightly/report.ts"
 import { compareVersions, type HarnessId } from "./sources.ts"
 
-/** The label on every issue and pull request the watch opens. */
-export const label = "harness-release"
+/** How a release's run ended, as its issue says. */
+export type Outcome = "fails" | "passes"
+
+/** The label of each kind of issue the watch opens. */
+export const labels: { readonly [outcome in Outcome]: string } = {
+  fails: "harness-release",
+  passes: "harness-bump",
+}
 
 /** A harness's name, as people call it. */
 export const nameOf = (harness: HarnessId): string =>
   harnesses.find((each) => each.id === harness)?.name ?? harness
 
 /** The line that marks an issue as one release's report, which no person writes. */
-export const marker = (harness: HarnessId, version: string): string =>
-  `<!-- harness-release-watch: ${harness} ${version} -->`
+export const marker = (harness: HarnessId, version: string, outcome: Outcome): string =>
+  `<!-- harness-release-watch: ${harness} ${version} ${outcome} -->`
 
 /** The branch of a release's pin bump; Nova's, for pi's release, is `nova`'s. */
 export const branchOf = (harness: HarnessId | "nova", version: string): string =>
   `harness-watch/${harness}-${version}`
+
+// Any report's marker, read back: its harness, version and outcome.
+const markerPattern = /<!-- harness-release-watch: (\S+) (\S+) (fails|passes) -->/
 
 /** E2E's title for a run of one harness on its latest release (e2e.yml's `run-name`). */
 export const runTitle = (harness: HarnessId): string =>
@@ -45,22 +55,25 @@ export type Pull = {
   readonly head: { readonly ref: string }
 }
 
-/** The issue reporting this release, open or closed, if one is. */
+/** The issue reporting this release so, open or closed, if one is. */
 export const reportOf = (
   issues: readonly Issue[],
   harness: HarnessId,
   version: string,
+  outcome: Outcome,
 ): Issue | undefined =>
   issues.find(
-    (issue) => issue.pull_request === undefined && issue.body?.includes(marker(harness, version)),
+    (issue) =>
+      issue.pull_request === undefined && issue.body?.includes(marker(harness, version, outcome)),
   )
 
 export type Prior = { readonly kind: "run" } | { readonly kind: "skip"; readonly reason: string }
 
 /**
  * Whether a release's E2E runs: not when the pin is at it or past it, nor, unless forced,
- * when an issue reports it or a pull request (open, merged or closed) bumps the pin to it,
- * so a release is reported once however often it is dispatched.
+ * when an issue reports it, failing or ready (open or closed), or a pull request (open, merged
+ * or closed) bumps the pin to it, so a release is reported once however often it is
+ * dispatched.
  */
 export const prior = (facts: {
   readonly harness: HarnessId
@@ -74,7 +87,9 @@ export const prior = (facts: {
   if (compareVersions(version, pinned) <= 0)
     return { kind: "skip", reason: `${nameOf(harness)} is pinned at ${pinned} already.` }
   if (facts.force) return { kind: "run" }
-  const issue = reportOf(facts.issues, harness, version)
+  const issue =
+    reportOf(facts.issues, harness, version, "fails") ??
+    reportOf(facts.issues, harness, version, "passes")
   if (issue)
     return {
       kind: "skip",
@@ -93,7 +108,7 @@ export const prior = (facts: {
  * The watch's open pin bumps of the harness older than `version`, which a newer one
  * replaces: by their branches, so a person's own pull request is never among them.
  */
-export const superseded = (
+export const supersededPulls = (
   pulls: readonly Pull[],
   harness: HarnessId,
   version: string,
@@ -102,6 +117,26 @@ export const superseded = (
     const prefix = branchOf(harness, "")
     if (pull.state !== "open" || !pull.head.ref.startsWith(prefix)) return false
     return compareVersions(pull.head.ref.slice(prefix.length), version) < 0
+  })
+
+/**
+ * The watch's open "ready to bump" issues of the harness older than `version`, which a newer
+ * green release replaces: by their markers, so a person's own issue is never among them.
+ */
+export const supersededReports = (
+  issues: readonly Issue[],
+  harness: HarnessId,
+  version: string,
+): readonly Issue[] =>
+  issues.filter((issue) => {
+    const found = markerPattern.exec(issue.body ?? "")
+    return (
+      issue.state === "open" &&
+      issue.pull_request === undefined &&
+      found?.[1] === harness &&
+      found[3] === "passes" &&
+      compareVersions(found[2]!, version) < 0
+    )
   })
 
 // The install step's line for a harness: `claude 2.1.337: /path/to/bin`
@@ -154,15 +189,27 @@ export type Ended = {
 
 export type Action =
   | { readonly kind: "pin" }
-  | { readonly kind: "open"; readonly title: string; readonly body: string }
-  | { readonly kind: "comment"; readonly issue: number; readonly body: string }
+  | {
+      readonly kind: "open"
+      readonly outcome: Outcome
+      readonly title: string
+      readonly body: string
+    }
+  | {
+      readonly kind: "comment"
+      readonly outcome: Outcome
+      readonly issue: number
+      readonly body: string
+    }
   | { readonly kind: "none"; readonly reason: string }
 
 const failing = new Set(["failure", "timed_out", "startup_failure"])
 
-/** An issue's title for a release that failed. */
-export const issueTitle = (harness: HarnessId, version: string): string =>
-  `${nameOf(harness)} ${version} fails the E2E`
+/** An issue's title for a release that failed, or passed. */
+export const issueTitle = (harness: HarnessId, version: string, outcome: Outcome): string =>
+  outcome === "fails"
+    ? `${nameOf(harness)} ${version} fails the E2E`
+    : `${nameOf(harness)} ${version} passed the E2E: ready to bump`
 
 // The most of each a report lists: a file that failed whole can name dozens of tests.
 const jobsShown = 12
@@ -206,10 +253,7 @@ const jobLines = (job: FailedJob): string[] => {
 
 const report = (run: Ended): string => {
   const name = nameOf(run.harness)
-  const newer =
-    run.version === run.dispatched
-      ? ""
-      : ` The watch saw ${run.dispatched}; the run installed ${run.version}, newer still.`
+  const newer = newerThanSeen(run)
   const intro = run.lost
     ? `The E2E of ${name} ${run.version} couldn't be followed to its end: ${run.lost} [The run](${run.url}).`
     : `${name} ${run.version} fails the E2E: [${runTitle(run.harness)}](${run.url})${run.attempt > 1 ? `, attempt ${run.attempt}, after a rerun of its failed jobs` : ""}, ended \`${run.conclusion}\`.${newer}`
@@ -244,13 +288,14 @@ export const decide = (run: Ended, issues: readonly Issue[]): Action => {
   if (!run.lost && !failing.has(run.conclusion))
     return { kind: "none", reason: `The run ended \`${run.conclusion}\`.` }
   const body = report(run)
-  const issue = reportOf(issues, run.harness, run.version)
-  if (issue) return { kind: "comment", issue: issue.number, body }
+  const issue = reportOf(issues, run.harness, run.version, "fails")
+  if (issue) return { kind: "comment", outcome: "fails", issue: issue.number, body }
   return {
     kind: "open",
-    title: issueTitle(run.harness, run.version),
+    outcome: "fails",
+    title: issueTitle(run.harness, run.version, "fails"),
     body: [
-      marker(run.harness, run.version),
+      marker(run.harness, run.version, "fails"),
       body,
       "",
       `The pin stays at ${run.pinned}. People's ${nameOf(run.harness)} updates itself, so this is what they meet once it has.`,
@@ -259,6 +304,71 @@ export const decide = (run: Ended, issues: readonly Issue[]): Action => {
     ].join("\n"),
   }
 }
+
+/**
+ * A green run's issue, where the watch's token couldn't push or open its pin bump (`why`):
+ * the release is ready to bump, with the pin's new entry (`entry`, or why there is none), for
+ * a person or an agent to open. Adds to the one there instead.
+ */
+export const readyAction = (
+  run: Ended,
+  issues: readonly Issue[],
+  why: string,
+  entry: { readonly json: string } | { readonly missing: string },
+): Action => {
+  const body = `${ready(run, entry)}\n\nThe watch didn't open it itself: ${why}`
+  const issue = reportOf(issues, run.harness, run.version, "passes")
+  if (issue) return { kind: "comment", outcome: "passes", issue: issue.number, body }
+  return {
+    kind: "open",
+    outcome: "passes",
+    title: issueTitle(run.harness, run.version, "passes"),
+    body: [
+      marker(run.harness, run.version, "passes"),
+      body,
+      "",
+      `Opened by the harness release watch (dev-docs/e2e-testing.md, "Harness release watch"). A pull request that says it closes this one closes it once merged.`,
+    ].join("\n"),
+  }
+}
+
+// A green run's report: what to change, and how.
+const ready = (
+  run: Ended,
+  entry: { readonly json: string } | { readonly missing: string },
+): string => {
+  const name = nameOf(run.harness)
+  const tries =
+    run.attempt > 1 ? `, on attempt ${run.attempt} after a rerun of its failed jobs` : ""
+  const change =
+    "json" in entry
+      ? [
+          `Move \`${run.harness}\` in \`backend/runner/src/e2e/harnesses.json\` from ${run.pinned} to:`,
+          "",
+          "```json",
+          entry.json,
+          "```",
+        ]
+      : [
+          `Move \`${run.harness}\` in \`backend/runner/src/e2e/harnesses.json\` from ${run.pinned} to ${run.version}. Its entry couldn't be written here: ${entry.missing}`,
+        ]
+  return [
+    `${name} ${run.version} passed the E2E: [${runTitle(run.harness)}](${run.url})${tries}. It ran ${name}'s whole suite at this release on main, on Linux, Windows and macOS, with its Windows quirks and Mixed, as a pin bump's dispatch on its branch would; it had no probes, so the next latest-harness night's are the first on it.${newerThanSeen(run)}`,
+    "",
+    ...change,
+    "",
+    `Open it as a pull request titled \`${pinTitle(run.harness, run.version)}\`, so its checks run: a unit test can name the version, as #1449's did. Read ${name}'s changelog for what Novadeck relies on.${
+      run.harness === "pi"
+        ? " Nova runs the pi the pi E2E runs, so move its pin (`harnesses/nova/src/pin.ts`, its tests and the demo's download size) to this release too, as #1450 did."
+        : ""
+    }`,
+  ].join("\n")
+}
+
+const newerThanSeen = (run: Ended): string =>
+  run.version === run.dispatched
+    ? ""
+    : ` The watch saw ${run.dispatched}; the run installed ${run.version}, newer still.`
 
 /** One platform's release in Antigravity's own manifest. */
 export type ManifestRelease = {
@@ -289,7 +399,7 @@ export const bumpPins = (
     next.releases = Object.fromEntries(
       Object.entries(platforms).map(([platform, release]) => {
         const found = releases[release.manifest]
-        if (!found) throw new Error(`No manifest read for ${platform}: ${release.manifest}`)
+        if (!found) throw new Error(`no manifest read for ${platform}: ${release.manifest}`)
         if (found.version !== version)
           throw new Error(
             `${platform}'s manifest names ${found.version}, not ${version}: it moved on since the run`,
@@ -302,12 +412,16 @@ export const bumpPins = (
   return `${JSON.stringify({ ...pins, [harness]: next }, null, 2)}\n`
 }
 
-/** The pin bump's title. */
+/** The harness's entry alone, as `bumpPins` writes it, for an issue to quote. */
+export const pinEntry = (bumped: string, harness: HarnessId): string =>
+  JSON.stringify({ [harness]: (JSON.parse(bumped) as Record<string, unknown>)[harness] }, null, 2)
+
+/** The pin bump's title, for the pull request an agent opens. */
 export const pinTitle = (harness: HarnessId, version: string): string =>
   `test(e2e): move the ${nameOf(harness)} pin to ${version}`
 
 /** The pin bump's body. */
-export const pinBody = (run: Ended, needsReopen: boolean): string => {
+export const pinBody = (run: Ended): string => {
   const name = nameOf(run.harness)
   const tries =
     run.attempt > 1 ? `, on attempt ${run.attempt} after a rerun of its failed jobs` : ""
@@ -320,16 +434,12 @@ export const pinBody = (run: Ended, needsReopen: boolean): string => {
     "",
     "## Why",
     "",
-    `${name} ${run.version} is out, and people's ${name} updates itself to it. Its E2E on this release passed on Linux, Windows and macOS: [${runTitle(run.harness)}](${run.url})${tries}.`,
+    `${name} ${run.version} is out, and people's ${name} updates itself to it. Its E2E on this release passed on Linux, Windows and macOS: [${runTitle(run.harness)}](${run.url})${tries}.${newerThanSeen(run)}`,
     "",
-    `Opened by the harness release watch (dev-docs/e2e-testing.md, "Harness release watch").`,
+    `Opened by the harness release watch (dev-docs/e2e-testing.md, "Harness release watch"). Read ${name}'s changelog for what Novadeck relies on before merging.`,
     "",
     "## Impact",
     "",
-    `The pinned E2E, of pull requests and of the nights, runs ${name} ${run.version} from here on. The run above ran this harness's whole suite at this release on main, macOS included, with its Windows quirks and Mixed, as a pin bump's dispatch on its branch would; it had no probes, so the next latest-harness night's are the first on this release.${
-      needsReopen
-        ? "\n\nThe Actions token opened this, and GitHub starts no checks for that: close and reopen it to run them."
-        : ""
-    }`,
+    `The pinned E2E, of pull requests and of the nights, runs ${name} ${run.version} from here on. The run above ran ${name}'s whole suite at this release on main, macOS included, with its Windows quirks and Mixed, as a pin bump's dispatch on its branch would; it had no probes, so the next latest-harness night's are the first on this release. This pull request's own checks run the unit tests, which can name the version, as #1449's did.`,
   ].join("\n")
 }

@@ -50,7 +50,7 @@ export type Store = {
 /** What a tick reaches: KV, GitHub's token and where to dispatch. */
 export type Env = {
   readonly SEEN: Store
-  /** A fine-grained token with only Actions: write, on the repository alone. */
+  /** The watch's fine-grained token on the repository alone (HARNESS_WATCH_TOKEN). */
   readonly GITHUB_TOKEN: string
   /** `owner/name`, as `novadeck-org/novadeck`. */
   readonly REPOSITORY: string
