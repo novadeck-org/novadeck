@@ -5,7 +5,12 @@ import type { Messages } from "@novadeck/core/messages"
 import type { Backend, BackendAction, BackendSink } from "@novadeck/core/port"
 import type { ProjectSeed, WorkspaceSeed } from "@novadeck/core/seed"
 import type { Store } from "@novadeck/core/store"
-import type { TerminalMetadata, Workspace, WorkspaceTarget } from "@novadeck/core/types"
+import type {
+  TerminalMetadata,
+  Workspace,
+  WorkspaceSession,
+  WorkspaceTarget,
+} from "@novadeck/core/types"
 import type { Works } from "@novadeck/core/works"
 
 import type { RunnerBackend } from "../backend"
@@ -54,36 +59,69 @@ type Fn = (...args: never[]) => unknown
 const onMachine = (terminal: TerminalMetadata, machine: string | undefined): TerminalMetadata =>
   machine === undefined || terminal.machine !== undefined ? terminal : { ...terminal, machine }
 
+const projectSeedOnMachine = (project: ProjectSeed, machine: string): ProjectSeed => ({
+  ...project,
+  sessions: project.sessions.map((session) => ({
+    ...session,
+    terminals: session.terminals.map((terminal) => onMachine(terminal, machine)),
+  })),
+})
+
 const seedOnMachine = (seed: WorkspaceSeed, machine: string | undefined): WorkspaceSeed =>
   machine === undefined
     ? seed
-    : {
-        ...seed,
-        projects: seed.projects.map((project): ProjectSeed => ({
-          ...project,
-          sessions: project.sessions.map((session) => ({
-            ...session,
-            terminals: session.terminals.map((terminal) => onMachine(terminal, machine)),
-          })),
-        })),
-      }
+    : { ...seed, projects: seed.projects.map((project) => projectSeedOnMachine(project, machine)) }
 
+const sessionOnMachine = (session: WorkspaceSession, machine: string): WorkspaceSession => ({
+  ...session,
+  state: {
+    ...session.state,
+    roster: {
+      ...session.state.roster,
+      terminals: session.state.roster.terminals.map((terminal) => onMachine(terminal, machine)),
+    },
+  },
+})
+
+// What a slice reports, its terminals on its machine: those it adds or moves, and those of a
+// session or project it lays in whole.
 const actionOnMachine = (action: BackendAction, machine: string | undefined): BackendAction => {
   if (machine === undefined) return action
-  if (action.type === "terminal/add" || action.type === "terminal/move")
-    return { ...action, terminal: onMachine(action.terminal, machine) }
-  return action
+  switch (action.type) {
+    case "terminal/add":
+    case "terminal/move":
+      return { ...action, terminal: onMachine(action.terminal, machine) }
+    case "session/arrived":
+      return { ...action, session: sessionOnMachine(action.session, machine) }
+    case "project/sync":
+      return {
+        ...action,
+        project: {
+          ...action.project,
+          history: action.project.history.map((session) => sessionOnMachine(session, machine)),
+        },
+      }
+    default:
+      return action
+  }
 }
 
-// A workspace store as a slice sees it: its own projects alone.
-const projectedStore = (workspace: Store<Workspace>, owns: Owns): Store<Workspace> => {
+// A workspace store as a slice sees it: its own projects alone, worked out again as the
+// workspace, or which runner owns which project (`version`), changes.
+const projectedStore = (
+  workspace: Store<Workspace>,
+  owns: Owns,
+  version: () => number,
+): Store<Workspace> => {
   let seen: Workspace | undefined
+  let seenVersion = -1
   let projected: Workspace
   return {
     getSnapshot: () => {
       const snapshot = workspace.getSnapshot()
-      if (snapshot !== seen) {
+      if (snapshot !== seen || version() !== seenVersion) {
         seen = snapshot
+        seenVersion = version()
         projected = projectWorkspace(snapshot, [], owns).workspace
       }
       return projected
@@ -93,24 +131,35 @@ const projectedStore = (workspace: Store<Workspace>, owns: Owns): Store<Workspac
 }
 
 // A member every slice has the same way, from the own runner's, each call sent where `to` says
-// by its first argument; the `keep` members, and values, stay the own runner's.
+// by its first argument; the `keep` members, and values, stay the own runner's. A call some
+// runner lacks (one older than the rest) is left out, as a backend without it leaves it out.
 const routed =
-  <First>(to: (first: First) => Backend) =>
+  <First>(to: (first: First) => Backend, backends: readonly Backend[]) =>
   <T extends object>(
     ownMember: T,
     member: (backend: Backend) => T | undefined,
     keep: readonly string[] = [],
   ): T =>
     Object.fromEntries(
-      Object.entries(ownMember).map(([name, value]) =>
-        typeof value !== "function" || keep.includes(name)
-          ? [name, value]
-          : [
-              name,
-              (first: First, ...rest: never[]) =>
-                (member(to(first))?.[name as keyof T] as Fn | undefined)?.(first as never, ...rest),
-            ],
-      ),
+      Object.entries(ownMember)
+        .filter(
+          ([name, value]) =>
+            typeof value !== "function" ||
+            keep.includes(name) ||
+            backends.every((backend) => typeof member(backend)?.[name as keyof T] === "function"),
+        )
+        .map(([name, value]) =>
+          typeof value !== "function" || keep.includes(name)
+            ? [name, value]
+            : [
+                name,
+                (first: First, ...rest: never[]) =>
+                  (member(to(first))?.[name as keyof T] as Fn | undefined)?.(
+                    first as never,
+                    ...rest,
+                  ),
+              ],
+        ),
     ) as T
 
 // Each backend with the ids it holds, for a call that takes several.
@@ -182,12 +231,11 @@ export const compositeBackend = (
           for (const action of actions)
             if (action.type === "project/sync") projects.note(action.project.id, slice)
           const told = actions
-            // A slice tells only of its own projects; another's word on them is dropped.
+            // A slice tells only of its own projects; another's word on them is dropped, as a
+            // project another runner lists too whose own runner's copy stands.
             .filter((action) => {
               const projectId = actionProject(action)
-              return projectId === undefined || action.type === "project/sync"
-                ? true
-                : owner(projectId) === slice
+              return projectId === undefined || owner(projectId) === slice
             })
             .map((action) => actionOnMachine(action, machineOf(slice)))
           const same =
@@ -225,8 +273,8 @@ export const compositeBackend = (
       }
 
   // Calls whose first argument is a target or terminal key, or a project's id.
-  const byTarget = routed<WorkspaceTarget>(ownerOf)
-  const byProject = routed<string>((projectId) => owner(projectId).runner.backend)
+  const byTarget = routed<WorkspaceTarget>(ownerOf, backends)
+  const byProject = routed<string>((projectId) => owner(projectId).runner.backend, backends)
 
   const companions: Companions | undefined =
     ownBackend.companions &&
@@ -277,7 +325,9 @@ export const compositeBackend = (
       bind: (binding: InboxBinding) => {
         const stops = slices.map((slice) =>
           slice.runner.backend.inbox?.bind?.(
-            alone ? binding : { workspace: projectedStore(binding.workspace, owns(slice)) },
+            alone
+              ? binding
+              : { workspace: projectedStore(binding.workspace, owns(slice), projects.version) },
           ),
         )
         return () => {
@@ -484,8 +534,12 @@ export const compositeBackend = (
       },
     }),
     ...(ownBackend.syncProject && {
-      syncProject: (projectId) =>
-        owner(projectId).runner.backend.syncProject?.(projectId) ?? Promise.resolve(undefined),
+      syncProject: async (projectId) => {
+        const slice = owner(projectId)
+        const project = await slice.runner.backend.syncProject?.(projectId)
+        const machine = machineOf(slice)
+        return project && machine !== undefined ? projectSeedOnMachine(project, machine) : project
+      },
     }),
     start,
     ...(companions && { companions }),

@@ -14,6 +14,7 @@ import type { Workspace } from "@novadeck/core/types"
 import { afterEach, vi } from "vitest"
 
 import { runnerSlice, type RunnerBackend } from "../backend"
+import { startingTerminal } from "../sessions/seed"
 import { context, describe, expect, it } from "../test"
 import { id, scriptedRunner } from "../testing/scripted"
 import { compositeBackend, type RunnerSlice } from "./composite"
@@ -439,5 +440,287 @@ describe("a page over one runner", () => {
     backend.commit(workspace, actions)
     expect(commits[0]![0]).toBe(workspace)
     expect(commits[0]![1]).toBe(actions)
+  })
+})
+
+// A backend over one runner, with project `projectId`, whose every call with a key notes
+// `who` and the call's name in `log`, and whose Inbox, History, works and messages hold
+// `entry`, `row`, `root` and `thread`.
+const recording = (
+  who: string,
+  projectId: string,
+  log: string[],
+  {
+    entry: entryId,
+    row,
+    root,
+    thread,
+  }: { entry: string; row: string; root: string; thread: string },
+): RunnerBackend => {
+  const noted =
+    <R>(name: string, answer?: R) =>
+    (): R => {
+      log.push(`${who} ${name}`)
+      return answer as R
+    }
+  const store = slice(projectId, {
+    mountTerminal: noted("mount", {} as never),
+    typeInto: noted("typeInto", true),
+    observing: noted("observing", true),
+    takeControl: noted("takeControl", Promise.resolve()),
+    releaseLead: noted("releaseLead"),
+    resetTitle: noted("resetTitle"),
+    moveTerminal: noted("moveTerminal", Promise.resolve({} as never)),
+    syncProject: noted("syncProject", Promise.resolve(undefined)),
+    telemetry: { ...createStore({}), entry: noted("telemetry.entry", createStore(undefined)) },
+    conversations: {
+      conversation: noted("conversation", createStore({} as never)),
+      send: noted("send", Promise.resolve()),
+      interrupt: noted("interrupt", Promise.resolve({} as never)),
+      answer: noted("answer", Promise.resolve()),
+      refused: () => false,
+    } as never,
+    companions: {
+      follow: noted("follow", () => {}),
+      save: noted("save", Promise.resolve({} as never)),
+      trouble: noted("trouble"),
+    } as never,
+    messages: {
+      state: createStore({ ...noMessages, failed: { [thread]: "no" } }),
+      pause: () => {},
+      release: noted("release"),
+      stop: noted("stop"),
+      waits: noted("waits", true),
+    },
+    inbox: {
+      state: createStore<InboxState>({ items: [entry(entryId, 1)], answering: {}, failed: {} }),
+      answer: noted("inbox.answer"),
+      see: noted("inbox.see"),
+      read: noted("inbox.read"),
+      dismiss: noted("inbox.dismiss"),
+      snooze: noted("inbox.snooze"),
+      order: createStore<readonly string[]>([]),
+      arrange: noted("inbox.arrange"),
+      readFinishes: noted("inbox.readFinishes"),
+    },
+    history: {
+      state: createStore({ rows: [{ id: row, projectId, closedAt: 1 } as ClosedTerminal] }),
+      list: noted("history.list", Promise.resolve([])),
+    },
+    works: {
+      state: createStore({
+        works: [{ root, projectId } as never],
+        synced: true,
+        reported: true,
+      }),
+      watch: () => () => {},
+      look: noted("works.look"),
+      show: noted("works.show", Promise.resolve(null)),
+      close: noted("works.close", Promise.resolve({} as never)),
+      fetch: noted("works.fetch", Promise.resolve()),
+      origins: noted("works.origins", Promise.resolve([])),
+      preview: noted("works.preview", Promise.resolve({} as never)),
+    },
+  })
+  return {
+    ...store,
+    holds: () => {
+      log.push(`${who} holds`)
+      return true
+    },
+    restart: noted("restart"),
+    seen: noted("seen", () => {}),
+  }
+}
+
+describe("calls over two runners", () => {
+  it("send every call with a key to the runner that owns what it names", async () => {
+    const log: string[] = []
+    const { backend, holds, restart, seen } = compositeBackend([
+      {
+        id: "laptop",
+        name: "this computer",
+        runner: recording("here", "home", log, {
+          entry: "e1",
+          row: "r1",
+          root: "/a",
+          thread: "t1",
+        }),
+      },
+      {
+        id: vps,
+        name: "vps",
+        runner: recording("vps", "web", log, { entry: "e2", row: "r2", root: "/b", thread: "t2" }),
+      },
+    ])
+    const key = { projectId: "web", workspaceSessionId: "web-s", terminalId: "t" }
+    const element = {} as HTMLElement
+    backend.mountTerminal(element, key, {} as never)
+    backend.typeInto!(key, "x")
+    backend.observing!(key)
+    await backend.takeControl!(key)
+    backend.releaseLead!(key)
+    backend.resetTitle!(key)
+    await backend.moveTerminal!(key, "web-s2")
+    await backend.syncProject!("web")
+    backend.telemetry.entry({ context: "web/web-s", terminalId: "t" })
+    backend.conversations!.conversation(key)
+    await backend.conversations!.send(key, "hi")
+    await backend.conversations!.interrupt(key)
+    await backend.conversations!.answer(key, "q", {} as never)
+    backend.companions!.follow(key, "i" as never, { reveal: undefined }, () => {})
+    await backend.companions!.save(key, "i" as never, "text", 1 as never)
+    backend.companions!.trouble(key, "i" as never, 0, [])
+    backend.messages!.release("t2")
+    backend.messages!.stop("t2")
+    backend.messages!.waits!(key, null)
+    backend.inbox!.answer("e2", {} as never)
+    backend.inbox!.see("e2")
+    backend.inbox!.read!(["e2"])
+    backend.inbox!.dismiss!("e2")
+    backend.inbox!.snooze!("e2", true)
+    backend.inbox!.arrange!(["e2@1"])
+    backend.inbox!.readFinishes!([{ context: "web/web-s", terminalId: "t" }])
+    await backend.history!.list("web")
+    backend.works!.look("/b")
+    await backend.works!.show("/b")
+    await backend.works!.close("/b")
+    await backend.works!.fetch!("web")
+    await backend.works!.origins!("web")
+    await backend.works!.preview("web", "a.ts")
+    holds(key)
+    restart(key)
+    seen(key)
+    // Every call reached vps alone, but the own runner's Inbox order, which it keeps empty.
+    expect(log.filter((line) => !line.startsWith("vps "))).toEqual(["here inbox.arrange"])
+    expect(log.filter((line) => line.startsWith("vps "))).toHaveLength(36)
+  })
+
+  it("leaves out a call some runner lacks, as a backend without it does", () => {
+    const own = slice("home", {
+      conversations: {
+        send: async () => {},
+        takeBack: async () => {},
+        refused: () => false,
+      } as never,
+    })
+    const older = slice("web", {
+      conversations: { send: async () => {}, refused: () => false } as never,
+    })
+    const backend = over(own, older)
+    expect(backend.conversations!.send).toBeDefined()
+    expect(backend.conversations!.takeBack).toBeUndefined()
+    expect(
+      compositeBackend([{ id: "laptop", name: "this computer", runner: own }]).backend
+        .conversations!.takeBack,
+    ).toBeDefined()
+  })
+})
+
+describe("what the runners report", () => {
+  // Two runners whose backends report what the test dispatches through `report`.
+  const reporting = () => {
+    const sinks: { dispatch: (actions: readonly BackendAction[]) => void }[] = []
+    const starting: Partial<Backend> = {
+      start: (sink) => {
+        sinks.push(sink)
+        return () => {}
+      },
+    }
+    const backend = over(slice("home", starting), slice("web", starting))
+    const received: (readonly BackendAction[])[] = []
+    backend.start!({ dispatch: (actions) => void received.push(actions), open: () => {} })
+    return { backend, received, report: { here: sinks[0]!, vps: sinks[1]! } }
+  }
+  const session = (terminalId: string) =>
+    createWorkspaceSession(
+      {
+        name: "S",
+        state: createTerminalState([startingTerminal(terminalId, "/tmp")], "grid", "grid"),
+      },
+      { id: "s", now: 1 },
+    )
+  const project = (projectId: string, terminalId: string) => ({
+    id: projectId,
+    name: projectId,
+    directory: "/tmp",
+    activeSessionId: "s",
+    history: [session(terminalId)],
+  })
+  const machines = (action: BackendAction): (string | undefined)[] => {
+    if (action.type === "terminal/add") return [action.terminal.machine]
+    if (action.type === "session/arrived")
+      return action.session.state.roster.terminals.map((terminal) => terminal.machine)
+    if (action.type === "project/sync")
+      return action.project.history.flatMap((each) =>
+        each.state.roster.terminals.map((terminal) => terminal.machine),
+      )
+    return []
+  }
+
+  it("puts another runner's terminals on its machine, however they arrive", () => {
+    const { received, report } = reporting()
+    report.vps.dispatch([
+      { type: "project/sync", project: project("web", "t1") },
+      { type: "session/arrived", projectId: "web", session: session("t2") },
+      {
+        type: "terminal/add",
+        target: { projectId: "web", workspaceSessionId: "s" },
+        terminal: startingTerminal("t3", "/tmp"),
+      },
+    ])
+    expect(received.flat().flatMap(machines)).toEqual([vps, vps, vps])
+  })
+
+  it("hands on the own runner's reports as they are", () => {
+    const { received, report } = reporting()
+    const actions: BackendAction[] = [
+      {
+        type: "terminal/add",
+        target: { projectId: "home", workspaceSessionId: "s" },
+        terminal: startingTerminal("t1", "/tmp"),
+      },
+    ]
+    report.here.dispatch(actions)
+    expect(received).toEqual([actions])
+    expect(received[0]).toBe(actions)
+  })
+
+  it("keeps the own runner's project where another runner lays in one of its id", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const { received, report } = reporting()
+    report.vps.dispatch([
+      { type: "project/sync", project: project("home", "t9") },
+      {
+        type: "terminal/add",
+        target: { projectId: "home", workspaceSessionId: "s" },
+        terminal: startingTerminal("t8", "/tmp"),
+      },
+    ])
+    expect(received).toEqual([])
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("project home"))
+  })
+
+  it("says which machine a project synced from another runner runs on", async () => {
+    const seeded = await over(
+      slice("home", { syncProject: async () => undefined }),
+      slice("web", {
+        syncProject: async () => ({
+          id: "web",
+          name: "web",
+          directory: "/tmp",
+          sessions: [
+            {
+              id: "s",
+              name: "S",
+              terminals: [startingTerminal("t1", "/tmp")],
+              windows: [],
+              items: [],
+            },
+          ],
+        }),
+      }),
+    ).syncProject!("web")
+    expect(seeded!.sessions[0]!.terminals[0]!.machine).toBe(vps)
   })
 })
