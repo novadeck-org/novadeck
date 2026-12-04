@@ -141,6 +141,9 @@ export const followShown = (change: FollowChange, now: number): string => {
 const shownOf = (all: ReadonlyMap<string, FollowChange>, now: number) =>
   new Map([...all].map(([key, change]) => [key, followShown(change, now)]))
 
+// The most agents a linked runner's roster is kept with.
+const maxRosterAgents = 4096
+
 /** The messages linked runners' agents and this runner's send each other, over the links. */
 export class LinkMessages implements Remotes {
   private readonly kept = new Map<string, Kept>()
@@ -327,11 +330,16 @@ export class LinkMessages implements Remotes {
           continue
         }
         const kept = synced ? this.kept.get(runnerId)! : next
-        if (change.type === "agent")
-          kept.agents.set(change.agent.terminalId, { agent: change.agent, at: this.now() })
-        else if (change.type === "removed") kept.agents.delete(change.terminalId)
-        else if (change.type === "project") kept.projects.set(change.id, change)
-        else if (change.type === "forgot") kept.projects.delete(change.projectId)
+        // Up to as many as a roster may hold: a runner that told more is held to them.
+        if (change.type === "agent") {
+          const { terminalId } = change.agent
+          if (kept.agents.has(terminalId) || kept.agents.size < maxRosterAgents)
+            kept.agents.set(terminalId, { agent: change.agent, at: this.now() })
+        } else if (change.type === "removed") kept.agents.delete(change.terminalId)
+        else if (change.type === "project") {
+          if (kept.projects.has(change.id) || kept.projects.size < maxMachineProjects)
+            kept.projects.set(change.id, change)
+        } else if (change.type === "forgot") kept.projects.delete(change.projectId)
         if (synced) this.changed(runnerId)
       }
     } catch (error) {

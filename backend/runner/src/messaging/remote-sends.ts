@@ -154,6 +154,11 @@ export class RemoteSends {
   /** Whether a message kept for a linked runner's agent waits for that runner to accept it. */
   unaccepted(messageId: string): boolean {
     const message = this.host.store.message(messageId)
-    return message !== undefined && isHanded(message) && message.handed.acceptedAt === null
+    return (
+      message !== undefined &&
+      isHanded(message) &&
+      message.handed.acceptedAt === null &&
+      message.handed.state !== "gone"
+    )
   }
 }

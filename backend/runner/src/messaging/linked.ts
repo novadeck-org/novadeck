@@ -200,6 +200,8 @@ export class Linked {
       holds.setRun(message.thread, { count: answer.run, senders: [] })
       store.put({
         ...message,
+        // Delivered by the time it was answered, as a post sent again after a lost answer is.
+        deliveredAt: message.deliveredAt ?? (answer.state === "delivered" ? now() : null),
         handed: {
           acceptedAt: now(),
           state: answer.state,
@@ -490,7 +492,8 @@ export class Linked {
       },
       text: post.text,
       // This runner's clock: its holds and waits compare only its own instants.
-      sentAt: at - post.age * 1000,
+      // As old as its sender's runner says, up to a month: no older than a kept message gets.
+      sentAt: at - Math.min(post.age, 30 * 24 * 3600) * 1000,
       state: waiting({ hop: post.hop }, thread, store.isPaused()),
       deliveredAt: null,
       notified: false,
