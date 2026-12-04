@@ -225,7 +225,19 @@ const branchMs = 5_000
  * their messages: it reads where each terminal is (its git checkout, branch and state) only
  * when an answer describes the terminals, and passes the rest to messaging.
  */
+// How long a rostered terminal's former holder, as History said, is told before it is read again.
+const formerReadMs = 60_000
+
 export class TerminalPeers {
+  /**
+   * The terminal that held each rostered terminal's handle before, as History last said, for the
+   * handle given at `givenAt`, and when it was read: the roster is told each second, History
+   * reads a project's closed terminals, and the answer only changes as History forgets.
+   */
+  private readonly formers = new Map<
+    string,
+    { readonly givenAt: number; readonly at: number; readonly former: Former | undefined }
+  >()
   /** Each folder's git branch, as last read, and when, so agents listing peers read few. */
   private readonly branches = new Map<
     string,
@@ -358,7 +370,11 @@ export class TerminalPeers {
    * second; durations in seconds.
    */
   roster(now = Date.now()): readonly LinkedAgent[] {
-    return this.options.messaging.remote.rostered().flatMap(({ asleep, untrusted, ...entry }) => {
+    const rostered = this.options.messaging.remote.rostered()
+    const listed = new Set(rostered.map((each) => each.terminalId))
+    for (const terminalId of this.formers.keys())
+      if (!listed.has(terminalId)) this.formers.delete(terminalId)
+    return rostered.flatMap(({ asleep, untrusted, ...entry }) => {
       const record = this.options.terminal(entry.terminalId)
       if (!record) return []
       const terminal = peerOf(record)
@@ -369,8 +385,7 @@ export class TerminalPeers {
       const signIn = summary.startup?.screen === "sign-in"
       // A handle another terminal held: what the reuse guard on the other runner reads.
       const givenAt = summary.handleGivenAt ?? 0
-      const former =
-        givenAt > 0 ? this.options.former?.(summary.sessionId, entry.handle, givenAt) : undefined
+      const former = givenAt > 0 ? this.formerOf(summary, entry.handle, givenAt, now) : undefined
       return [
         {
           ...entry,
@@ -399,6 +414,21 @@ export class TerminalPeers {
         },
       ]
     })
+  }
+
+  /** The terminal that held a rostered terminal's handle before it, read again each minute. */
+  private formerOf(
+    summary: { readonly id: string; readonly sessionId: string },
+    handle: string,
+    givenAt: number,
+    now: number,
+  ): Former | undefined {
+    const kept = this.formers.get(summary.id)
+    if (kept && kept.givenAt === givenAt && now - kept.at < formerReadMs && now >= kept.at)
+      return kept.former
+    const former = this.options.former?.(summary.sessionId, handle, givenAt)
+    this.formers.set(summary.id, { givenAt, at: now, former })
+    return former
   }
 
   /**
@@ -457,12 +487,14 @@ export class TerminalPeers {
    */
   async target(caller: PeerTerminal, to: string): Promise<PeerAnswer> {
     const { messaging } = this.options
-    const record = this.options.terminal(caller.summary.id)
-    const stranger = record && this.strangers(record, [to])
-    if (stranger) return { ok: false, reason: stranger }
     const found = messaging.peer(caller.summary.id, to)
-    // Where `to` is a handle there, nothing needs describing: no branches or plans read.
-    if (found.ok) return found
+    // Where `to` is a handle there, nothing needs describing: no branches or plans read. Only
+    // such a handle is guarded: one elsewhere, as on a linked runner, can't be called again.
+    if (found.ok) {
+      const record = this.options.terminal(caller.summary.id)
+      const stranger = record && this.strangers(record, [to])
+      return stranger ? { ok: false, reason: stranger } : found
+    }
     const about = await this.whereabouts(caller.summary.sessionId)
     return messaging.peer(caller.summary.id, to, (id) => about.get(id))
   }

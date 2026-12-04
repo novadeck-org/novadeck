@@ -94,10 +94,14 @@ export const listenRunner = async (
   runner: Runner,
   options: HttpOptions & Readonly<{ token: string }>,
 ): Promise<HttpServer> => {
+  // The runner is closed on any failure to serve it, as below.
   const [{ serveWebSocket, serveLinks, tokenCheck }, { linkPath }] = await Promise.all([
     import("@novadeck/wire/server"),
     import("./links/links.js"),
-  ])
+  ]).catch(async (error: unknown) => {
+    await runner.close()
+    throw error
+  })
   let sockets: ReturnType<typeof serveWebSocket>
   let linkSockets: ReturnType<typeof serveLinks>
   try {
