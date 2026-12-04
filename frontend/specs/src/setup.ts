@@ -26,10 +26,11 @@ afterAll(() => {
 
 // Whether the page draws a frame within `ms`: Playwright's actions and the specs' settle waits
 // all need frames, and a page that draws none while its timers still run leaves each spec to
-// wait out its 30 s. Quality run 47390514906 (Test (Linux, 1/3)) had one: from a spec in
-// inbox.spec.tsx on, every spec of the file timed out on all three tries, each failure's
-// screenshot stuck "waiting for element to be stable", until the step's 22 minutes ran out with
-// no error read. Such a page now fails each spec at once, saying so.
+// wait out its 30 s, and 5 s more for its failure's screenshot on CI. Quality run 47390514906
+// (Test (Linux, 1/3)) had such a page, or one whose body moved on every frame, which its log
+// can't tell apart: from a spec in inbox.spec.tsx on, every spec of the file timed out on all
+// three tries, each failure's screenshot stuck "waiting for element to be stable", until the
+// step's 22 minutes ran out with no error read. A page that draws none now fails each try fast.
 const drawsWithin = (ms: number): Promise<boolean> =>
   new Promise((resolve) => {
     const timer = setTimeout(() => resolve(false), ms)
@@ -38,24 +39,15 @@ const drawsWithin = (ms: number): Promise<boolean> =>
       resolve(true)
     })
   })
-// How many specs in a row found the page drawing no frame. The first waits 20 s for one: a
-// loaded macOS runner's page once drew none for over 15 s and then drew again (the register's
-// viewers-diff-marker-frames-timeout). The ones after it wait 1 s: run 47390514906's page drew
-// none for the rest of its file, 17 minutes.
+// How many spec tries in a row, retries included, found the page drawing no frame. The first
+// waits 20 s for one: a loaded macOS runner's page once drew none for over 15 s and then drew
+// again (the register's viewers-diff-marker-frames-timeout). The ones after it wait 1 s: run
+// 47390514906's page drew none, if that was it, for the rest of its file, 17 minutes.
 let frameless = 0
 const firstFrameMs = 20_000
 
 beforeEach(async ({ task }) => {
   file = task.file
-  const waited = frameless === 0 ? firstFrameMs : 1_000
-  if (!(await drawsWithin(waited))) {
-    frameless += 1
-    throw new Error(
-      `The page drew no frame in ${waited / 1000} s (${frameless} spec${frameless === 1 ? "" : "s"} in a row): ` +
-        "an action or a settle wait can't end without one",
-    )
-  }
-  frameless = 0
   // A spec that resizes the page puts it back: one that doesn't would run every spec after it in
   // its file at its size, but only when the file runs whole. The page goes back to size and the
   // spec after it fails here, naming the cause, so the rest of the file runs as it would alone.
@@ -78,5 +70,15 @@ beforeEach(async ({ task }) => {
   window.history.replaceState(null, "", "/")
   // Toasts that land mid-spec don't take its presses (support/toasts.tsx).
   toastsPassThrough()
+  // Once the last spec's app is gone, as it may be what held the frames back.
+  const waited = frameless === 0 ? firstFrameMs : 1_000
+  if (!(await drawsWithin(waited))) {
+    frameless += 1
+    throw new Error(
+      `The page drew no frame in ${waited / 1000} s (${frameless} ${frameless === 1 ? "try" : "tries"} in a row): ` +
+        "an action or a settle wait can't end without one",
+    )
+  }
+  frameless = 0
   // Vitest's 10 s for a hook, on top of the wait for a frame.
 }, firstFrameMs + 10_000)
