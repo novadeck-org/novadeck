@@ -50,6 +50,24 @@ const following = (run: E2E, terminal: DeckTerminal) => {
   }
 }
 
+/**
+ * Waits for the screen to show the turn running, where the program says so on its screen, before
+ * typing mid-turn. The turn starts by its hooks before that: opencode sends a first prompt and
+ * then moves from its home screen to the session's on a 50 ms timer (`submit` in its
+ * packages/tui/src/component/prompt/index.tsx, 1.19.6), the session's screen with a box of its
+ * own, and keys typed before the move are lost with the home screen's box. On a loaded Windows
+ * runner the keys came 6 ms after the hook and were lost (#1454's run 47370965549); opencode's
+ * status row says `esc interrupt` only on the session's screen.
+ */
+const runningShows = async (setup: AgentSetup, terminal: DeckTerminal): Promise<void> => {
+  const { working } = harnesses[setup.agent].box
+  if (!working) return
+  await terminal.poll(async () => {
+    const screen = await terminal.screenText()
+    return screen && working(screen) ? true : undefined
+  }, "its screen to show the turn running")
+}
+
 for (const setup of setups) {
   describe.skipIf(!supported)(setup.name, () => {
     const it = e2e(setup)
@@ -403,6 +421,7 @@ for (const setup of setups) {
       const mark = t1.mark()
       await t1.prompt("Hold on")
       await t1.reached("working", { after: mark })
+      await runningShows(setup, t1)
       t1.press("Half a thought")
       await t1.until("Half a thought")
 
@@ -1166,6 +1185,7 @@ for (const setup of setups) {
       const mark = t1.mark()
       await t1.prompt("Hold on")
       await t1.reached("working", { after: mark })
+      await runningShows(setup, t1)
       t1.press("half a thought")
       await t1.until("half a thought")
 
@@ -1267,6 +1287,7 @@ for (const setup of setups) {
       const mark = t1.mark()
       await t1.prompt("Hold on")
       await t1.reached("working", { after: mark })
+      await runningShows(setup, t1)
       t1.press("/help me")
       await box.shows((shown) => shown?.text === "/help me")
       await expect(

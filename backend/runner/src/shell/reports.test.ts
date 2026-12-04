@@ -235,6 +235,58 @@ describe("relay sessions", () => {
     )
   })
 
+  it("gives a worktree call longer than other calls too, as it waits its turn in the runner's queue", async ({
+    resources,
+  }) => {
+    const slow = async (asked: Call) => {
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      return asked.type === "openWorktree"
+        ? { ok: false, reason: "Answered late." }
+        : { ok: true, text: "Listed." }
+    }
+    const reports = await listenForReports(handlers({ call: slow }), {
+      answerMs: 50,
+      worktreeMs: 2_000,
+    })
+    resources.defer(() => reports.close())
+    const answers = await session(reports.endpoint, [
+      hello(),
+      tool(1, "open_worktree", { branch: "world", title: "World" }),
+      tool(2, "showing", {}),
+      end,
+    ])
+    expect(JSON.stringify(answers)).toContain("Answered late.")
+    expect(answers).toContainEqual(
+      expect.objectContaining({ id: 2, result: expect.objectContaining({ isError: true }) }),
+    )
+  })
+
+  it("tells an open_worktree it waited out that the worktree may yet open, and one that failed that it failed", async ({
+    resources,
+  }) => {
+    const reports = await listenForReports(
+      handlers({
+        call: (asked) =>
+          asked.request.branch === "broken"
+            ? Promise.reject(new Error("broken"))
+            : new Promise(() => {}),
+      }),
+      { answerMs: 50, worktreeMs: 50 },
+    )
+    resources.defer(() => reports.close())
+    const answers = await session(reports.endpoint, [
+      hello(),
+      tool(1, "open_worktree", { branch: "slow", title: "Slow" }),
+      tool(2, "open_worktree", { branch: "broken", title: "Broken" }),
+      end,
+    ])
+    const text = (id: number) =>
+      JSON.stringify(answers.find((answer) => (answer as { id?: number }).id === id))
+    expect(text(1)).toContain("Novadeck is still opening the worktree")
+    expect(text(1)).not.toContain("couldn't open")
+    expect(text(2)).toContain("Novadeck couldn't open the worktree.")
+  })
+
   // What a failure of Novadeck's own adds to its tool's words.
   const nudge =
     "\nIf this looks like a bug in Novadeck, you can draft feedback with the feedback tool."

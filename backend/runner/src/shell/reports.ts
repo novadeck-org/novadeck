@@ -281,11 +281,16 @@ const serveSession = (
 }
 
 /** An answer, or `failed` once it fails or `ms` pass. */
-const within = async <T>(answer: Promise<T>, ms: number, failed: T): Promise<T> => {
+const within = async <T>(
+  answer: Promise<T>,
+  ms: number,
+  failed: T,
+  late: T = failed,
+): Promise<T> => {
   const timeout = new AbortController()
   const result = await Promise.race([
     answer.catch(() => failed),
-    sleep(Math.max(0, ms), failed, { signal: timeout.signal }).catch(() => failed),
+    sleep(Math.max(0, ms), late, { signal: timeout.signal }).catch(() => failed),
   ])
   timeout.abort()
   return result
@@ -310,6 +315,11 @@ export type ReportsOptions = {
    * included: by default 24 s, past the runner's 20 s wait for the client.
    */
   readonly lookMs?: number
+  /**
+   * The same for a worktree call, and a describe that titles a worktree, which wait their turn
+   * in the runner's queue: by default `worktreeCallMs`.
+   */
+  readonly worktreeMs?: number
 }
 
 /** What the endpoint hands on, each to the runner, which checks its token. */
@@ -374,6 +384,33 @@ export type Reports = {
  */
 export const openCallMs = 24_000
 
+/**
+ * How long a worktree call (`open_worktree`, `take_worktree`, `give_worktree`,
+ * `close_worktree`) waits for its answer by default, as long as an open call's. The runner does
+ * them one at a time (`serial` in worktrees/worktrees.ts), each a few git commands, so one waits
+ * for those already asked: on a loaded Windows runner two builders opening theirs at once took
+ * 5.7 s and over 8 s, past the 8 s other calls get, and the second was told Novadeck couldn't
+ * open the worktree it then went on to make (#1449's run 47390514931). A call queued behind
+ * longer work (a Trash of large worktrees, a slow fetch before an open) can still run past it:
+ * an open is then told it may yet open (`lateCalls`).
+ */
+export const worktreeCallMs = openCallMs
+
+/**
+ * What a call the runner goes on with after its answer's time ran out is told: not that it
+ * failed, as the runner may yet do it. Called again, `open_worktree` names the worktree's folder
+ * if it opened meanwhile (it refuses a second one in its group, saying where the first is).
+ */
+const lateCalls: Partial<Record<Call["type"], { ok: false; reason: string }>> = {
+  openWorktree: {
+    ok: false,
+    reason:
+      "Novadeck is still opening the worktree, slower than its answer could wait, so it may yet " +
+      "open. Call open_worktree again with the same branch in a moment: if it opened, the answer " +
+      "says where.",
+  },
+}
+
 export const listenForReports = async (
   handlers: ReportHandlers,
   options: ReportsOptions = {},
@@ -384,8 +421,18 @@ export const listenForReports = async (
     answerMs = 8_000,
     lookMs = 24_000,
     openMs = openCallMs,
+    worktreeMs = worktreeCallMs,
   } = options
-  const callMs = { look: lookMs, open: openMs } as Partial<Record<Call["type"], number>>
+  const callMs = {
+    look: lookMs,
+    open: openMs,
+    openWorktree: worktreeMs,
+    takeWorktree: worktreeMs,
+    giveWorktree: worktreeMs,
+    closeWorktree: worktreeMs,
+    // Titling a worktree waits in the same queue (`retitle`).
+    describe: worktreeMs,
+  } as Partial<Record<Call["type"], number>>
   const directory =
     platform === "win32" ? undefined : await mkdtemp(join(tmpdir(), "novadeck-reports-"))
   const endpoint =
@@ -396,10 +443,12 @@ export const listenForReports = async (
   const relayCall =
     (from: { terminalId: string; token: string }): McpCall =>
     (type, request) =>
-      within(handlers.call({ type, ...from, request }), callMs[type] ?? answerMs, {
-        ...unansweredCalls[type],
-        unexplained: true,
-      })
+      within(
+        handlers.call({ type, ...from, request }),
+        callMs[type] ?? answerMs,
+        { ...unansweredCalls[type], unexplained: true },
+        lateCalls[type] ?? { ...unansweredCalls[type], unexplained: true },
+      )
   /**
    * Answers a relay's hook with one line, a `HookAnswer`: a report at once, an ask by
    * its deadline or as `unheard`. The relay then prints what it delivers and, holding a
