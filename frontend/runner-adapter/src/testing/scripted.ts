@@ -16,7 +16,7 @@ import type { CompanionWatchItem, Runner, TerminalWatchItem } from "@novadeck/ru
 import { noTheme } from "@novadeck/terminal-views/theme"
 import type { WireStatus } from "@novadeck/wire/client"
 
-import { runnerBackend, type RunnerApi } from "../backend"
+import { runnerBackend, type RunnerApi, type RunnerBackendOptions } from "../backend"
 import { startingTerminal, type ListedCompanions, type RunnerListing } from "../sessions/seed"
 import { encodeSession } from "../sessions/state"
 import { channel } from "./channel"
@@ -124,9 +124,52 @@ const terminalsOf = (
       }),
   )
 
-// A runner the test scripts: each session's saved terminals, what the runner still
-// lists. Every call that could start a shell is noted.
-export const scripted = ({
+type ScriptedParams = Parameters<typeof scriptedRunner>[0]
+
+// A runner the test scripts, under a backend over it alone that has started: each session's
+// saved terminals, what the runner still lists. Every call that could start a shell is noted.
+export const scripted = (params: ScriptedParams) => {
+  const { api, listing, options, probes } = scriptedRunner(params)
+  const { apply = false, workspace: initial, open = () => {} } = params
+  const received: BackendAction[] = []
+  const created = runnerBackend(api, listing, options)
+  let workspace =
+    initial ??
+    workspaceFromSeed(created.backend.seed, {
+      view: "grid",
+      windowedView: "grid",
+      now: 1,
+    })
+  created.backend.commit(workspace, [])
+  // Commits as the store would, with the backend seeing each commit.
+  const commit = (...actions: WorkspaceAction[]): Workspace => {
+    workspace = actions.reduce(workspaceReducer, workspace)
+    created.backend.commit(workspace, actions)
+    return workspace
+  }
+  const stop = created.backend.start!({
+    dispatch: (actions) => {
+      received.push(...actions)
+      if (apply) commit(...actions)
+    },
+    open,
+  })
+  probes.statuses.push({ state: "connected", epoch: "runner-1" })
+  return {
+    ...created,
+    ...probes,
+    received,
+    stop,
+    listing,
+    commit,
+    workspace: () => workspace,
+  }
+}
+
+// A runner the test scripts, and what a backend over it takes: its api, listing and options,
+// and what the test pushes through it and reads of it. Its one project is `project`.
+export const scriptedRunner = ({
+  project = "p",
   shown,
   background = [],
   listed = [],
@@ -146,7 +189,6 @@ export const scripted = ({
   respond = async () => undefined,
   content = () => channel<never>().iterator,
   createSession = unused,
-  apply = false,
   transcriptsAvailable = true,
   forges,
   inboxOrder,
@@ -155,7 +197,6 @@ export const scripted = ({
   feedback,
   feedbackCalls = {},
   requests = channel<never>().iterator,
-  open = () => {},
   answerRequest = async () => {},
   createProject = unused,
   move = () => new Promise<never>(() => {}),
@@ -167,8 +208,9 @@ export const scripted = ({
   keepMain,
   records,
   late,
-  workspace: initial,
 }: {
+  // The id of the runner's one project.
+  project?: string
   // Which projects' records the backend writes, as a slice of a page over several runners
   // does; every project where absent.
   records?: (projectId: string) => boolean
@@ -243,7 +285,6 @@ export const scripted = ({
   const inbox = channel<InboxEntry[]>()
   // Each `feedback.watch` opens its own stream, the last of which the test pushes drafts to.
   const watches: ReturnType<typeof channel<FeedbackDraft[]>>[] = []
-  const received: BackendAction[] = []
   const statuses = channel<WireStatus>()
   const calls: Call[] = []
   // The terminals whose messages are followed, in order.
@@ -387,12 +428,12 @@ export const scripted = ({
   } as unknown as RunnerApi
   const listing: RunnerListing = [
     {
-      project: { id: "p", name: "P", cwd: "/tmp", pinned: false },
+      project: { id: project, name: project.toUpperCase(), cwd: "/tmp", pinned: false },
       sessions: [
         {
           session: {
             id: id(8),
-            projectId: "p",
+            projectId: project,
             name: "Shown",
             visitedAt: 5,
             state: encodeSession(savedSession(shown, 5, id(8))),
@@ -403,7 +444,7 @@ export const scripted = ({
         {
           session: {
             id: id(9),
-            projectId: "p",
+            projectId: project,
             name: "Background",
             visitedAt: 1,
             state: encodeSession(savedSession(background, 1, id(9))),
@@ -413,7 +454,7 @@ export const scripted = ({
       ],
     },
   ]
-  const created = runnerBackend(api, listing, {
+  const options: RunnerBackendOptions = {
     theme: noTheme,
     saveDelay: 10,
     transcripts: true,
@@ -441,55 +482,36 @@ export const scripted = ({
     ...(feedback ? { feedback } : {}),
     ...(records ? { records } : {}),
     ...(late ? { late } : {}),
-  })
-  let workspace =
-    initial ??
-    workspaceFromSeed(created.backend.seed, {
-      view: "grid",
-      windowedView: "grid",
-      now: 1,
-    })
-  created.backend.commit(workspace, [])
-  // Commits as the store would, with the backend seeing each commit.
-  const commit = (...actions: WorkspaceAction[]): Workspace => {
-    workspace = actions.reduce(workspaceReducer, workspace)
-    created.backend.commit(workspace, actions)
-    return workspace
   }
-  const stop = created.backend.start!({
-    dispatch: (actions) => {
-      received.push(...actions)
-      if (apply) commit(...actions)
-    },
-    open,
-  })
-  statuses.push({ state: "connected", epoch: "runner-1" })
   const of = (call: string) => calls.filter((item) => item.call === call).map((item) => item.input)
-  const key = (terminalId: string) => ({ projectId: "p", workspaceSessionId: id(8), terminalId })
+  const key = (terminalId: string) => ({
+    projectId: project,
+    workspaceSessionId: id(8),
+    terminalId,
+  })
   return {
-    ...created,
-    changes,
-    items,
-    inbox,
-    statuses,
-    settingsChanges,
-    // What the test pushes as `agents.watch` (with `follows`).
-    agentChanges,
-    preferenceChanges,
-    // Changes how the runner answers `preferences.set` from now on.
-    answerPreference: (answer: () => Promise<number>) => {
-      answers.preference = answer
-    },
-    watches,
-    received,
-    calls,
-    sessionSaves,
-    followed,
-    of,
-    stop,
-    key,
+    api,
     listing,
-    commit,
-    workspace: () => workspace,
+    options,
+    probes: {
+      changes,
+      items,
+      inbox,
+      statuses,
+      settingsChanges,
+      // What the test pushes as `agents.watch` (with `follows`).
+      agentChanges,
+      preferenceChanges,
+      // Changes how the runner answers `preferences.set` from now on.
+      answerPreference: (answer: () => Promise<number>) => {
+        answers.preference = answer
+      },
+      watches,
+      calls,
+      sessionSaves,
+      followed,
+      of,
+      key,
+    },
   }
 }
