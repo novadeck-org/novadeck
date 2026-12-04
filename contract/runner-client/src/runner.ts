@@ -1408,8 +1408,8 @@ export const connectRunner = async (
     },
     preferences: {
       get: () => call((client) => client.preferences.get()),
-      set: async (key, value, writer) =>
-        (await call((client) => client.preferences.set({ key, value, writer }))).revision,
+      set: async (key, value, writer, stamp) =>
+        (await call((client) => client.preferences.set({ key, value, writer, ...stamp }))).revision,
       watch: () =>
         followSession(connection, (client, signal) =>
           client.preferences.watch(undefined, { signal }),

@@ -566,6 +566,26 @@ describe("the person's Send or Stop over a question", () => {
   })
 })
 
+describe("the person's preferences", () => {
+  it("sends when the person made a change, or that it is carried, only where given", async () => {
+    const seen: unknown[] = []
+    const { runner } = await fakeRunner({
+      preferences: {
+        set: api.preferences.set.handler(({ input }) => {
+          seen.push(input)
+          return { revision: seen.length }
+        }),
+      },
+    })
+    await runner.preferences.set("appearance", '"dusk"', "w", { at: 20, carried: true })
+    await runner.preferences.set("appearance", '"noon"', "w")
+    expect(seen).toEqual([
+      { key: "appearance", value: '"dusk"', writer: "w", at: 20, carried: true },
+      { key: "appearance", value: '"noon"', writer: "w" },
+    ])
+  })
+})
+
 describe("supports", () => {
   it("answers for a procedure by its path", async () => {
     const { runner } = await fakeRunner({})
