@@ -260,6 +260,18 @@ export class Links {
   }
   private joining: Promise<unknown> = Promise.resolve()
 
+  // Why joining failed, as the person is told, with what broke it logged: a failure that isn't
+  // the other runner's refusal says only that it couldn't be reached.
+  private joinFailed(error: unknown): DomainError {
+    const refused = joinRefused(error)
+    if (!(error instanceof DomainError))
+      this.log.warn("link.join-failed", "Joining another runner failed.", {
+        data: { code: refused.code },
+        err: error,
+      })
+    return refused
+  }
+
   private async joinOnce(address: string, invite: string): Promise<Machine> {
     const url = linkUrl(address)
     const signal = AbortSignal.timeout(joinMs)
@@ -277,7 +289,7 @@ export class Links {
       outputs: answerReaders,
       signal,
     }).catch((error: unknown) => {
-      throw joinRefused(error)
+      throw this.joinFailed(error)
     })
     const connection = await wire
     try {
@@ -304,7 +316,7 @@ export class Links {
       const paired = await session.client.link
         .pair({ runner: this.self() }, { signal })
         .catch((error: unknown) => {
-          throw joinRefused(error)
+          throw this.joinFailed(error)
         })
       if (paired.runner.id !== server.id)
         throw new DomainError("CONFLICT", "Another runner answered than the one at that address.")
