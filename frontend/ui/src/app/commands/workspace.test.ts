@@ -841,15 +841,30 @@ describe("workspace commands", () => {
       }
       return { workspace, machines }
     }
+    // Experimental and its Machines switch on, as the person sees machines.
+    const seeing = <App extends ReturnType<typeof openCommands>>(app: App): App => {
+      app.ui.update((state) => ({
+        ...state,
+        flags: { ...state.flags, IS_EXPERIMENTAL: true },
+        preferences: { ...state.preferences, machines: true },
+      }))
+      return app
+    }
 
     it("opens a plain shell beside the selected terminal, on its machine", () => {
-      const app = openCommands(onVps())
+      const app = seeing(openCommands(onVps()))
       app.commands.add()
       expect(app.allocated.at(-1)).toMatchObject({ machine: vps })
     })
 
+    it("opens one here while the person doesn't see machines", () => {
+      const app = openCommands(onVps())
+      app.commands.add()
+      expect(app.allocated.at(-1)).not.toHaveProperty("machine")
+    })
+
     it("opens one here beside a terminal whose machine isn't connected", () => {
-      const app = openCommands(onVps("incompatible"))
+      const app = seeing(openCommands(onVps("incompatible")))
       app.commands.add()
       expect(app.allocated.at(-1)).not.toHaveProperty("machine")
     })

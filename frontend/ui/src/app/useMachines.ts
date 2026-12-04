@@ -5,23 +5,17 @@ import type { Tile } from "@novadeck/core/types"
 import { useMemo, useSyncExternalStore } from "react"
 
 import type { AwayRow } from "../projects/WorkspaceSwitcher"
-import {
-  useFeatureFlag,
-  useUiState,
-  useWorkspaceServices,
-  useWorkspaceState,
-} from "./controller/context"
+import { useUiState, useWorkspaceServices, useWorkspaceState } from "./controller/context"
+import type { UiState } from "./ui-store"
 
 // No machines, for a backend that lists none, as every runner yet.
 const none = createStore<readonly Machine[]>([])
 
 // Whether the person sees machines: Experimental and its Machines switch on. Off, the app shows
 // one machine's worth, as with one runner, whatever the backend lists.
-export const useMachinesShown = (): boolean => {
-  const experimental = useFeatureFlag("IS_EXPERIMENTAL")
-  const machines = useUiState((state) => state.preferences.machines === true)
-  return experimental && machines
-}
+export const machinesShownIn = (state: UiState): boolean =>
+  state.flags.IS_EXPERIMENTAL && state.preferences.machines === true
+export const useMachinesShown = (): boolean => useUiState(machinesShownIn)
 
 // The machines the backend lists, this one among them (machines.ts); none where it lists none,
 // and none while the person doesn't see machines.
