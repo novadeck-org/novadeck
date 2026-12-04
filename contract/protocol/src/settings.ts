@@ -113,14 +113,15 @@ export const personSettings = [
   "shippingGate",
 ] as const
 
-// When each of the person's settings was set (see `stamp` in preferences.ts); 0 for one never
-// set, or set before revision 37.
+// When each of the person's settings was set (see `stamp` in preferences.ts); 0 for one set
+// before revision 37. One never set has none: its value is the runner's default, which a value
+// the person chose on another runner, however old, wins over.
 export const personSettingsStamps = z.strictObject({
-  welcomed: stamp,
-  inboxOrder: stamp,
-  worktrees: stamp,
-  agentMode: stamp,
-  shippingGate: stamp,
+  welcomed: stamp.optional(),
+  inboxOrder: stamp.optional(),
+  worktrees: stamp.optional(),
+  agentMode: stamp.optional(),
+  shippingGate: stamp.optional(),
 })
 
 // A change of the settings (`settings.set`): those given, and, from revision 37, when the
