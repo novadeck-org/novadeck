@@ -336,6 +336,9 @@ export class Linked {
         return this.answerOf(known)
       throw new DomainError("CONFLICT", "Another message has that id.")
     }
+    // A runner speaks for its own terminals only, never for one here.
+    if (sessions.get(post.from.terminalId))
+      throw new DomainError("FORBIDDEN", "That terminal is one of this runner's own.")
     const live = sessions.get(post.to.terminalId)
     if (!live) return refusal("no-terminal")
     if (live.handle !== post.to.handle) {
@@ -352,7 +355,10 @@ export class Linked {
         ? refusal("untrusted", { agent: live.untrusted })
         : refusal("no-agent")
     const at = now()
-    const stopped = stoppedBetween(store.threads(), post.from.terminalId, live.terminalId, at)
+    // Only the threads shared with that runner: a post never reaches into one between this
+    // runner's own terminals, or with another runner's.
+    const shared = [...store.threads()].filter((thread) => thread.link?.runner === runner.id)
+    const stopped = stoppedBetween(shared, post.from.terminalId, live.terminalId, at)
     if (stopped)
       return refusal("stopped", {
         for: Math.max(0, (threadMs - (at - Math.max(stopped.lastAt, stopped.stoppedAt!))) / 1000),
@@ -363,7 +369,7 @@ export class Linked {
     if (waitingThere >= maxUndelivered) return refusal("full")
     const known2 =
       this.shared(runner.id, post.thread) ??
-      threadBetween(store.threads(), post.from.terminalId, live.terminalId, at)
+      threadBetween(shared, post.from.terminalId, live.terminalId, at)
     // The recipient's half of the loop rule, added to the sender's: idle when neither end
     // worked since the thread's previous message, each judged by its own runner's clock.
     const quietHere =
@@ -380,7 +386,7 @@ export class Linked {
       thread: known2?.link && known2.link.thread < post.thread ? known2.link.thread : post.thread,
       runner: runner.id,
       project: post.from.projectId,
-      word: post.from.project,
+      word: projectWord(post.from.project),
       pending: known2?.link?.pending ?? [],
     }
     const thread: Thread = known2
@@ -414,7 +420,7 @@ export class Linked {
         handle: post.from.handle,
         agent: post.from.agent,
         sessionId: null,
-        project: post.from.project,
+        project: projectWord(post.from.project),
         runner: runner.id,
       },
       to: {

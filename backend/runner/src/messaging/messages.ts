@@ -431,6 +431,9 @@ export const agentLabelOf = (agent: AgentName, nova?: boolean): string =>
 export const escapeText = (text: string): string =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 
+/** A value as it goes inside one of the wrapper's attributes: never able to end it. */
+const escapeAttribute = (value: string): string => escapeText(value).replaceAll('"', "&quot;")
+
 /**
  * The messages one delivery carries, oldest first: as many as `fits` takes together, and
  * always the first, which `send` made sure fits on its own.
@@ -821,7 +824,7 @@ export const wrap = (
           : from.kind === "person"
             ? "you"
             : "novadeck"
-      return `<message id="${id}" from="${name}"${agent}${attribute}${closed} thread="${thread}" sent="${clock(sentAt)}">${escapeText(text)}</message>`
+      return `<message id="${id}" from="${escapeAttribute(name)}"${agent}${attribute}${closed} thread="${thread}" sent="${clock(sentAt)}">${escapeText(text)}</message>`
     }),
     "</novadeck-messages>",
   ].join("\n")

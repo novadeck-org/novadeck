@@ -368,6 +368,47 @@ describe("messages between two linked runners", () => {
     expect(b.prompt(owl, "owl").stdout ?? "").not.toContain(sent.id)
   })
 
+  it("takes a post only from the other runner's own terminals, into threads shared with it", () => {
+    const { a, moth, novadeck } = linked()
+    const fox = a.open("fox", novadeck, "codex")
+    ok(a.messaging.send(moth, { to: "fox", text: "local hello" }) as SendAnswer)
+    const first = a.prompt(fox, "fox")
+    a.messaging.acknowledge(fox, first.leaseId!)
+    const [local] = a.records.threads()
+    const post = (from: string, id: string) =>
+      linkPost.parse({
+        id,
+        thread: "b".repeat(24),
+        hop: 2,
+        run: 0,
+        quiet: false,
+        from: {
+          terminalId: from,
+          handle: "moth",
+          projectId: novadeck.id,
+          project: '"/>',
+          agent: "claude",
+        },
+        to: { terminalId: fox, handle: "fox" },
+        text: "from afar",
+        age: 0,
+      })
+    // Speaking for a terminal of this runner's: refused.
+    expect(() => a.messaging.remote.linked.arrive(post(moth, `m-${"a".repeat(24)}`), vps)).toThrow(
+      /this runner's own/,
+    )
+    // From one of its own, though with this runner's handle and project: a thread of its own.
+    expect(
+      a.messaging.remote.linked.arrive(post(randomUUID(), `m-${"c".repeat(24)}`), vps).ok,
+    ).toBe(true)
+    expect(a.records.threads().find(({ id }) => id === local!.id)?.link).toBeUndefined()
+    // Its project's word can't end the attribute it is written in.
+    expect(context(a.prompt(fox, "fox").stdout)).toContain('from="moth@&quot;/&gt;"')
+    // Its stop stops the thread it shares, never the local one.
+    a.messaging.remote.linked.passedOn(vps.id, "b".repeat(24), "stop")
+    expect(a.records.threads().find(({ id }) => id === local!.id)?.stoppedAt).toBeNull()
+  })
+
   it("stops a shared thread on both runners, dropping what waits unaccepted", async () => {
     const { a, b, moth, owl, links } = linked()
     ok(

@@ -815,7 +815,9 @@ export class Sending {
     if (!target.takes || (target.agent === null && target.expecting === null))
       return answer(refused(`${named} has no agent running there that Novadeck can deliver to.`))
     const now = this.host.now()
-    if (stoppedBetween(store.threads(), live.terminalId, target.terminalId, now))
+    // Only the threads shared with that runner, whatever its roster says of its terminals' ids.
+    const shared = [...store.threads()].filter((thread) => thread.link?.runner === runner.id)
+    if (stoppedBetween(shared, live.terminalId, target.terminalId, now))
       return answer(
         refused(
           `The user stopped your thread with ${named} in Novadeck. ` +
@@ -824,7 +826,7 @@ export class Sending {
       )
     const same = duplicateOf(store.messages(), live.terminalId, target.terminalId, text, now)
     if (same) return answer(this.handed(same.id) ?? refused(stopping))
-    const known = threadBetween(store.threads(), live.terminalId, target.terminalId, now)
+    const known = threadBetween(shared, live.terminalId, target.terminalId, now)
     // The sender's half of the loop rule: its own end did no work since the thread's previous
     // message. The recipient's runner adds its own end, and holds the message if need be.
     const quiet =
