@@ -1,6 +1,6 @@
 import type { Machine } from "@novadeck/core/machines"
 import type { Backend } from "@novadeck/core/port"
-import { isDemoMachines } from "@novadeck/demo/machines"
+import { demoVps, isDemoMachineLinks, isDemoMachines } from "@novadeck/demo/machines"
 
 import { sessionTarget } from "./terminals"
 import type { DemoActionContext, DemoActionGroup } from "./types"
@@ -8,10 +8,49 @@ import type { DemoActionContext, DemoActionGroup } from "./types"
 const vps: Machine = { name: "vps", reachable: true }
 const gpuBox: Machine = { name: "gpu-box", reachable: true }
 
+// The panel's groups for other machines: those a terminal can run on, and the linked runners.
+export const machinesGroups = (
+  backend: Partial<Pick<Backend, "machines" | "machineLinks">>,
+): readonly DemoActionGroup[] => [...otherMachinesGroups(backend), ...linkedMachinesGroups(backend)]
+
+// The panel's Linked machines group: the runners this one is linked to, as Preferences >
+// Machines lists them once Experimental and its Machines switch are on.
+const linkedMachinesGroups = (
+  backend: Partial<Pick<Backend, "machineLinks">>,
+): readonly DemoActionGroup[] => {
+  const links = isDemoMachineLinks(backend.machineLinks) ? backend.machineLinks : undefined
+  if (!links) return []
+  return [
+    {
+      section: "App",
+      title: "Linked machines",
+      actions: [
+        {
+          label: "vps linked",
+          hint: 'Preferences > Machines (Experimental, Machines on) lists vps: "Connected · Dialled at wss://vps.example/api/link"',
+          run: () => links.set([demoVps]),
+        },
+        {
+          label: "vps can't be reached, 3 messages waiting",
+          hint: "vps's row says \"Can't be reached · 3 messages waiting · Dialled at …\": messages this runner's agents sent its agents, kept until it accepts them",
+          run: () => links.set([{ ...demoVps, state: "unreachable", waiting: 3 }]),
+        },
+        {
+          label: "No linked machines",
+          hint: 'Preferences > Machines says "No machine is linked yet."',
+          run: () => links.set([]),
+        },
+      ],
+    },
+  ]
+}
+
 // The panel's Machines group: other machines a project's terminals can run on, which no runner
 // offers yet. Listing some gives "+ Terminal" its menu of them; a terminal opened from it, or one
 // the panel moves there, carries a server in its icon's corner and says so in its header.
-export const machinesGroups = (backend: Pick<Backend, "machines">): readonly DemoActionGroup[] => {
+const otherMachinesGroups = (
+  backend: Partial<Pick<Backend, "machines">>,
+): readonly DemoActionGroup[] => {
   const machines = isDemoMachines(backend.machines) ? backend.machines : undefined
   if (!machines) return []
   // The selected terminal as running on `machine`, a display-only fixture: the demo runs it here.
