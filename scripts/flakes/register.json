@@ -1244,6 +1244,52 @@
       "status": "fixed",
       "cause": "The test typed the person's text at a wall-clock 300 ms after the Escape, taking for granted that the interrupt's settled() had seen the box calm by then (about 150 ms). When a loaded runner stalled the event loop, the text landed while settled() was still looking, so it took the box as not emptied, skipped the wait for a queued turn and handed the text back ({ returned: 'mine' }) instead of leaving it. #1407 changed only opencode's shell-leave pause and didn't touch this. A 400 ms busy-wait injected at 5 ms failed it 3 of 3 with this error. The person now types as the wait for the queued turn begins (the first look at whether a turn works after the Escape), and the sibling case \"returns the person's text with the queued one…\", which typed at 350 ms, the same way; with the stall injected it passed 3 of 3. Nothing is lost in the product: text typed within the settle is handed back, by design.",
       "seen": ["fix/spec-flakes-1130 run 46512418012 (Windows 1/3), passed on retry"]
+    },
+    {
+      "id": "runner-download-part-opens-late",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/engines/download.test.ts > downloading a file > ",
+      "signature": "expected \\[ 'model\\.bin\\.part' \\] to deeply equal \\[\\]",
+      "status": "fixed",
+      "cause": "A race in the product (backend/runner's engines/download.ts): stream.pipeline rejects as soon as a part of it fails, before the part file's write stream has finished opening, and download removed the part at once, so on a busy runner the file came to be only after its removal and stayed (a download too large left model.bin.part behind). With the write stream's open held 50 ms, the pipeline rejected after 4 ms and the part appeared after the rm. It now waits for the write stream to close before removing the part. A new case holds the part's open 50 ms: it fails with this error on the old code and passes with the fix.",
+      "seen": [
+        "ci/nightly-report-timeouts Nightly Quality run 47226099183 (Linux 3/3), passed on retry"
+      ]
+    },
+    {
+      "id": "e2e-opencode-late-bind-drafting",
+      "jobs": [
+        "^(?:opencode|OpenCode) \\(Windows(?:, [1-4][/-][2-4])?\\)$",
+        "^(?:opencode|OpenCode) \\(macOS(?:, [1-4][/-][2-4])?\\)$",
+        "^(?:opencode|OpenCode)(?: \\([1-4][/-][2-4]\\))?$",
+        "^Mixed(?: \\((?:macOS|Windows)\\))?$",
+        "^Core scenarios \\(macOS\\)$"
+      ],
+      "test": "src/e2e/videos.e2e.ts > opencode > shows a recording it rendered, from the second it names",
+      "signature": "can't reach settled: timed out after \\d+ ms\\. \\w+: ready → drafting → working → drafting\\.",
+      "status": "fixed",
+      "cause": "A race in the product's delivery state (backend/runner messaging/delivery.ts), for any harness whose session binds after the person's Enter. opencode makes its session at its first prompt, and on a loaded Windows runner its SessionStart hook came 5.4 s after the Enter (the runner's loop also stalled 4.7 s), past the 2 s submit window, so the binding kept the box as a draft held in doubt, for the screen to settle. The prompt's own hook, next, worked the doubt out afresh from the Enter the binding had already spent and dropped it, so the turn's Stop left the terminal Drafting with nothing to settle it, though its screen showed an empty box after the answer. A doubt the binding left now goes on into that session's first turn (not one from a turn already completed), so the screen's empty box settles it. A unit test replays the run's recorded events: it ends drafting with no doubt on the old code and settles with the fix.",
+      "seen": ["feat/runner-links E2E run 47223987888 (OpenCode (Windows, 1/3)), passed on retry"]
+    },
+    {
+      "id": "e2e-pi-macos-priority-nice-zero",
+      "jobs": ["^Pi \\(macOS(?:, [1-4][/-][2-4])?\\)$", "^Core scenarios \\(macOS\\)$"],
+      "test": "src/e2e/priority.e2e.ts > An agent started as its terminal opens in pi > runs at a lowered priority, with its shell",
+      "signature": "expected \\+0 to be 10",
+      "status": "known",
+      "cause": "Unknown, seen once on macOS: the shell or the agent's foreground group read nice 0 where the terminal lowers it to 10 (the assertion didn't say which; the trace holds no priorities). Ruled out from the code: a read before the lowering (the shell is lowered at its spawn, seconds before the read), the in-use raise (the terminal opens unused, and macOS refuses a raise to anyone but root), and the wrong process (pi leads its own group; a failed poll fails with its own words). The lead, not reproduced (nice survives exec on Linux): node-pty's spawn-helper execs the shell after its pid is known, and the one setPriority at spawn, which swallows errors, may miss while the shell is mid-exec, leaving the shell and all it starts at the suite's priority. Not repaired: the two assertions now name the process they read (`the shell <pid>` or `the foreground group <pid>`), which tells the next time whether the shell itself missed its lowering.",
+      "seen": ["main's E2E run 47201939276 (Pi (macOS, 3/3)), passed on retry"]
+    },
+    {
+      "id": "ui-preferences-install-step-passed",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/preferences/preferences.spec.tsx > Preferences Addons > ",
+      "signature": "Cannot find element with locator: .*getByRole\\('region', \\{ name: '(?:Murmur|Voice input)' \\}\\)\\.getByText\\(\\/Downloading (?:engine|model)\\/\\)",
+      "status": "fixed",
+      "cause": "The demo's install moves on by its clock, 1.2 s a step, and the two install specs looked for each step's text live after clicking Install. On a loaded machine the click took 3.8 s, so the engine's download was over before the spec looked and \"Downloading engine\" never showed again. The card had shown it: the specs now watch the card from before the click and check, once the install is done, that it said each download, the check, a bar and a Cancel. With a 2.5 s pause after the click, the old specs failed both with this error and the new ones pass. The Cancel specs were fixed the same way before (ui-preferences-murmur-cancel), by holding the install.",
+      "seen": [
+        "fix/ci-flakes-1203 and fix/ci-flakes-1204 local full runs under load (Murmur, then voice and Murmur), not yet on CI"
+      ]
     }
   ]
 }
