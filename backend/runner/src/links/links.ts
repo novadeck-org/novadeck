@@ -260,6 +260,15 @@ export class Links {
   }
   private joining: Promise<unknown> = Promise.resolve()
 
+  // Why joining failed, as the person is told. A failure that isn't the other runner's refusal
+  // tells them only that it couldn't be reached, so what broke it is logged.
+  private joinFailed(error: unknown): DomainError {
+    const refused = joinRefused(error)
+    if (refused.message === unreachable)
+      this.log.warn("link.join-failed", "Joining another runner failed.", { err: error })
+    return refused
+  }
+
   private async joinOnce(address: string, invite: string): Promise<Machine> {
     const url = linkUrl(address)
     const signal = AbortSignal.timeout(joinMs)
@@ -277,7 +286,7 @@ export class Links {
       outputs: answerReaders,
       signal,
     }).catch((error: unknown) => {
-      throw joinRefused(error)
+      throw this.joinFailed(error)
     })
     const connection = await wire
     try {
@@ -304,7 +313,7 @@ export class Links {
       const paired = await session.client.link
         .pair({ runner: this.self() }, { signal })
         .catch((error: unknown) => {
-          throw joinRefused(error)
+          throw this.joinFailed(error)
         })
       if (paired.runner.id !== server.id)
         throw new DomainError("CONFLICT", "Another runner answered than the one at that address.")
@@ -644,6 +653,8 @@ const aborted = (signal: AbortSignal) =>
   })
 
 // Why joining failed, as the person is told.
+const unreachable = "That runner couldn't be reached at that address."
+
 const joinRefused = (error: unknown): DomainError => {
   if (error instanceof DomainError) return error
   // A call's refusal comes as the client's own error, made a wire error here.
@@ -662,5 +673,5 @@ const joinRefused = (error: unknown): DomainError => {
       "CONFLICT",
       "That runner and this one are too far apart in versions to link: update the older.",
     )
-  return new DomainError("CONFLICT", "That runner couldn't be reached at that address.")
+  return new DomainError("CONFLICT", unreachable)
 }

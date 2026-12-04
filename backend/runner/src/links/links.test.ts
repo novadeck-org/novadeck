@@ -15,6 +15,7 @@ import { vi } from "vitest"
 import { WebSocket } from "ws"
 
 import { runLinkCommand } from "../link-command.js"
+import { logs, useLogger } from "../log.js"
 import { startServer, type ServerOptions } from "../server.js"
 import { describe, expect, it } from "../test.js"
 import type { Resources } from "../testing/resources.js"
@@ -23,6 +24,21 @@ import { linkUrl, wordFor } from "./links.js"
 const token = "novadeck-link-tests-only-not-a-production-credential"
 // The name a test resolves to this machine, so Host and Origin checks see a real host name.
 const peerHost = "peer.novadeck.test"
+
+// The runner's `link.join-failed` lines from now until `restore`, with what they carry.
+const joinWarnings = () => {
+  const lines: Record<string, unknown>[] = []
+  const before = logs.current()
+  const line = (code: string, _text: string, extra?: Record<string, unknown>): void => {
+    if (code === "link.join-failed") lines.push(extra ?? {})
+  }
+  useLogger({
+    for: () => ({ debug: line, info: line, warn: line, error: line, fatal: line }) as never,
+    flush: () => {},
+    close: () => {},
+  })
+  return { lines, restore: () => useLogger(before) }
+}
 
 const freePort = () =>
   new Promise<number>((resolve, reject) => {
@@ -166,9 +182,16 @@ describe("two runners linking", () => {
     const a = await listener(resources, "laptop")
     const b = await runner(resources, "vps")
     const { url, invite } = await a.client.machines.invite()
-    await expect(b.client.machines.join(url, `${invite.slice(0, -2)}xx`)).rejects.toMatchObject({
-      code: "FORBIDDEN",
-    })
+    const warned = joinWarnings()
+    try {
+      await expect(b.client.machines.join(url, `${invite.slice(0, -2)}xx`)).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      })
+      // A refusal says why itself: nothing broke, so nothing is logged.
+      expect(warned.lines).toEqual([])
+    } finally {
+      warned.restore()
+    }
     expect(await a.client.machines.list()).toEqual([])
   })
 
@@ -180,9 +203,16 @@ describe("two runners linking", () => {
   it("says a runner can't be reached at an address nothing answers at", async ({ resources }) => {
     const b = await runner(resources, "vps")
     const nowhere = await freePort()
-    await expect(
-      b.client.machines.join(`ws://127.0.0.1:${nowhere}/api/link`, "ndi_x"),
-    ).rejects.toMatchObject({ code: "CONFLICT" })
+    const warned = joinWarnings()
+    try {
+      await expect(
+        b.client.machines.join(`ws://127.0.0.1:${nowhere}/api/link`, "ndi_x"),
+      ).rejects.toMatchObject({ code: "CONFLICT" })
+      // The person is told only that; the log keeps what broke it.
+      expect(warned.lines).toEqual([expect.objectContaining({ err: expect.anything() })])
+    } finally {
+      warned.restore()
+    }
   }, 30_000)
 
   it("shows the dialler refused once the listener removes the link", async ({ resources }) => {
