@@ -444,6 +444,34 @@ describe("messages between two linked runners", () => {
     }
   })
 
+  it("tells a long hold on the other runner once, though each word of it comes a little late", async () => {
+    const { a, clock, moth } = linked()
+    const sent = ok(
+      (await a.messaging.remote.settled(
+        a.messaging.sendAny(moth, { to: "owl@api", text: "hi" }),
+      )) as SendAnswer,
+    )
+    const word = (seconds: number) =>
+      a.messaging.remote.linked.followed(
+        vps.id,
+        followChange.parse({
+          type: "message",
+          id: sent.id,
+          state: "queued",
+          held: null,
+          deliveredAgo: null,
+          waits: { why: "away", for: seconds },
+        }),
+      )
+    clock.now += 200_000
+    word(199.998)
+    expect(a.messaging.heldFrom(moth)).toHaveLength(1)
+    // The next poll's word, 5 ms in flight: the same hold.
+    clock.now += 1_000
+    word(200.995)
+    expect(a.messaging.heldFrom(moth)).toEqual([])
+  })
+
   it("stops a shared thread on both runners, dropping what waits unaccepted", async () => {
     const { a, b, moth, owl, links } = linked()
     ok(

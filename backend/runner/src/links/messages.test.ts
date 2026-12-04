@@ -1,7 +1,7 @@
 import { linkedAgent, type LinkedAgent } from "@novadeck/protocol"
 
 import { describe, expect, it } from "../test.js"
-import { aged, rosterKey } from "./messages.js"
+import { aged, followShown, rosterKey } from "./messages.js"
 
 const at = 1_800_000_000_000
 
@@ -41,5 +41,37 @@ describe("a roster's agents", () => {
       reused: { given: 65, ago: 95, title: "the old fox" },
     })
     expect(aged({ agent: fox(10), at }, at + 5000).reused).toBeUndefined()
+  })
+})
+
+describe("a follow's change, as it is compared", () => {
+  const change = {
+    type: "message",
+    id: "m-1",
+    state: "delivered",
+    held: null,
+    deliveredAgo: 0,
+  } as const
+  const waiting = {
+    ...change,
+    state: "queued",
+    deliveredAgo: null,
+    waits: { why: "away", for: 30 },
+  } as const
+
+  it("isn't told again for only growing older", () => {
+    expect(followShown({ ...change, deliveredAgo: 1 }, 101_000)).toBe(followShown(change, 100_000))
+    expect(followShown({ ...waiting, waits: { why: "away", for: 31 } }, 101_000)).toBe(
+      followShown(waiting, 100_000),
+    )
+  })
+
+  it("is told again once it changed", () => {
+    expect(followShown({ ...waiting, waits: { why: "dialog", for: 31 } }, 101_000)).not.toBe(
+      followShown(waiting, 100_000),
+    )
+    expect(followShown({ ...change, state: "gone", gone: "closed" }, 100_000)).not.toBe(
+      followShown(change, 100_000),
+    )
   })
 })

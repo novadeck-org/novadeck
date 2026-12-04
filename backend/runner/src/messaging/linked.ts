@@ -75,6 +75,10 @@ const refusal = (
 /** What the person did to a shared thread, as a link passes it on. */
 export type ThreadAction = "release" | "stop"
 
+// How far a duration heard from a linked runner may move between its words, by the time each
+// took to arrive, before it is a new one.
+const jitterMs = 5_000
+
 /** Whether a thread is between these two terminals, either way round. */
 const pairOf = (thread: Thread, a: string, b: string): boolean => {
   const [one, two] = thread.between
@@ -231,10 +235,20 @@ export class Linked {
     // Gone here (its link removed, its thread stopped) is gone for good, whatever that says.
     if (handed.state === "gone") return
     const gone = change.state === "gone"
+    // A hold's start as first heard: each later word moves it by the time it took to arrive,
+    // which isn't a new hold, so it is told once.
+    const heard = change.waits === undefined ? undefined : now() - change.waits.for * 1000
+    const kept = handed.waits
     const waits =
-      change.waits === undefined
+      change.waits === undefined || heard === undefined
         ? undefined
-        : { why: change.waits.why, since: now() - change.waits.for * 1000 }
+        : {
+            why: change.waits.why,
+            since:
+              kept?.why === change.waits.why && Math.abs(kept.since - heard) < jitterMs
+                ? kept.since
+                : heard,
+          }
     const next: Message = {
       ...message,
       ...(gone && { notified: false }),

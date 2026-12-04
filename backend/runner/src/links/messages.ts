@@ -123,9 +123,23 @@ const sleep = (ms: number, signal: AbortSignal) =>
 const followKey = (change: FollowChange) =>
   change.type === "message" ? `m:${change.id}` : change.type === "thread" ? `t:${change.id}` : ""
 
+/**
+ * A follow's change as compared, at `now`: its durations as the instants they count from, to
+ * the second, so one that only grew older isn't sent again.
+ */
+export const followShown = (change: FollowChange, now: number): string => {
+  if (change.type !== "message") return JSON.stringify(change)
+  const since = (seconds: number) => Math.round(now / 1000 - seconds)
+  return JSON.stringify({
+    ...change,
+    deliveredAgo: change.deliveredAgo === null ? null : since(change.deliveredAgo),
+    ...(change.waits && { waits: { ...change.waits, for: since(change.waits.for) } }),
+  })
+}
+
 // Each change as compared, by key.
-const shownOf = (all: ReadonlyMap<string, FollowChange>) =>
-  new Map([...all].map(([key, change]) => [key, JSON.stringify(change)]))
+const shownOf = (all: ReadonlyMap<string, FollowChange>, now: number) =>
+  new Map([...all].map(([key, change]) => [key, followShown(change, now)]))
 
 /** The messages linked runners' agents and this runner's send each other, over the links. */
 export class LinkMessages implements Remotes {
@@ -566,9 +580,9 @@ export class LinkMessages implements Remotes {
     signal: AbortSignal,
   ): AsyncGenerator<FollowChange> {
     const runner = this.caller(session)
-    let last = shownOf(this.linked.everything(runner.id))
+    let last = shownOf(this.linked.everything(runner.id), this.now())
     for (const change of this.linked.standing(runner.id, open)) {
-      last.set(followKey(change), JSON.stringify(change))
+      last.set(followKey(change), followShown(change, this.now()))
       yield change
     }
     yield { type: "synced" }
@@ -577,7 +591,7 @@ export class LinkMessages implements Remotes {
       await sleep(this.pollMs, signal)
       if (signal.aborted) return
       const now = this.linked.everything(runner.id)
-      const shown = shownOf(now)
+      const shown = shownOf(now, this.now())
       for (const [k, json] of shown) if (last.get(k) !== json) yield now.get(k)!
       last = shown
     }
