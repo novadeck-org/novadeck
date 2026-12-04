@@ -23,12 +23,13 @@ import { transcripts } from "./transcripts.js"
  * with the step's `created_at`; the log is the shell's output as it runs. Its end is a system message to the agent, whether a turn
  * runs or not: `Task id "<id>" finished with result:` and `Command exited with code N.`, or
  * `Task id "<id>" was canceled with result:` for one the agent killed, which has no code
- * (the call's own step, `Task "<id>" cancelled.`, says the same).
+ * (the call's own step, `Task "<id>" cancelled.`, says the same). From 1.5.24 a line of the
+ * form `Duration: 30s` comes between the two, so any such `Name: value` lines are passed over.
  */
 const running =
   /(?:^|\n)Tool is running as a background task with task id: (\S+)\nTask Description: ([\s\S]*?)\nTask logs are available at:(?: (file:\/\/[^\n]*))?/
 const finished =
-  /Task id "([^"\n]+)" (?:finished|was canceled) with result:\n(?:Command exited with code (-?\d{1,10})\.)?/g
+  /Task id "([^"\n]+)" (?:finished|was canceled) with result:\n(?:[A-Z][A-Za-z ]{0,40}: [^\n]*\n){0,8}(?:Command exited with code (-?\d{1,10})\.)?/g
 // The step's times come first, once a pair up to 1.5.3 and twice over from 1.5.7.
 const cancelled = /^(?:(?:Created|Completed) At: [^\n]*\n)*Task "([^"\n]+)" cancelled\.$/
 
