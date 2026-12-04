@@ -184,7 +184,8 @@ downloaded from the address its own installer's manifest gives, checked against 
 pinned SHA-512 before anything of it runs, and only its program is kept, as `agy`. With
 `NOVADECK_E2E_HARNESS=latest` it reads that manifest for the newest release instead. A
 copy of a harness installed anywhere else on the machine is never used. To move a pin,
-change it and run the suite.
+change it and run the suite. For a release whose E2E passes, the harness release watch opens
+that change itself ("Harness release watch", below).
 
 A pin may also name the programs its harness fetches for itself at its first start online,
 which the suite, offline, installs beside it (`tools`): pi lists files for its `@` menu with
@@ -1006,6 +1007,77 @@ on a real `Terminals`, so a rename or a move fails in a second, with no harness.
 when another file under `src/e2e/` casts the deck's `Terminals` (or the deck) to `unknown`,
 `never` or `any`, until the test checks what that one reaches. It can't tell a caller that
 stops going through a member a probe wraps.
+
+### Harness release watch
+
+People's harnesses update themselves, so a release that breaks Novadeck reaches them within
+hours of shipping. The watch runs the E2E on each new release within about an hour or two:
+
+- **A Cloudflare Worker** (`scripts/harness-watch/worker.ts`, `wrangler.toml` beside it) reads
+  each harness's newest release every 15 minutes, where `NOVADECK_E2E_HARNESS=latest` installs it
+  from (npm's `latest`, Antigravity's Linux manifest; `sources.ts`, which a test holds to
+  `harnesses.json`), and keeps the newest it saw of each in KV. For each newer one it dispatches
+  Harness Release (`.github/workflows/harness-release.yml`) with the harness and the version. It
+  runs on Cloudflare because GitHub's crons start 12 to 25 hours late here. A harness it sees for
+  the first time, as on its first tick, is recorded, not dispatched. A dispatch GitHub refuses is
+  tried again on the next tick, and fails the tick in the Worker's events (an expired token does
+  that every tick). Its lines are in the Worker's logs on Cloudflare's dashboard.
+- **Harness Release** (`scripts/harness-watch/main.ts`) runs E2E for that harness alone at its
+  latest release (`-f harness=latest -f harnesses=<id>`, titled `E2E on the latest harnesses, only
+  <id>`): its shards on all three systems, the whole suite on macOS, its Windows quirks and Mixed,
+  without probes. It waits for the run, reruns its failed jobs once, as a flake may have failed
+  them, and then:
+  - **still failing:** opens one issue for the release, `<Harness> <version> fails the E2E`,
+    labelled `harness-release`, with each failed job, its failed tests and their error lines, the
+    registered flakes among them (`scripts/flakes/register.json`) and links to the run and its
+    traces. A later run on the same release adds a comment there, open or closed.
+  - **green:** opens the pin bump, `test(e2e): move the <Harness> pin to <version>`, on
+    `harness-watch/<id>-<version>` (for Antigravity, each platform's archive and SHA-512 from its
+    manifest), labelled `harness-bump`, and closes the watch's older bump of that harness still
+    open. The run it cites ran what a pin bump's dispatch on its branch would; the bump's own
+    checks add the unit tests, which can name a version (#1449's did). For pi it also opens Nova's
+    bump, `fix(nova): run Nova on pi <version>`, with the release's sums, sizes and licence as
+    #1450 read them by hand: read pi's changelog against what Nova relies on before merging it.
+    Where the watch's token may not push the branch or open the pull request, or isn't set, it
+    opens `<Harness> <version> passed the E2E: ready to bump` instead, labelled `harness-bump`,
+    with the pin's new entry to open the bump from, and closes the watch's older such issue of
+    that harness.
+  - A job waits 300 minutes for its run; when the Macs keep it longer, the job dispatches another
+    that follows the same run on (`run`, `follows`), up to three more, and only a run still going
+    after all of them is reported as one that couldn't be followed. Anything else that goes wrong
+    once E2E is dispatched is reported on the release's issue too, as the Worker won't dispatch
+    that release again; a cancelled run is reported nowhere.
+  - Mixed runs every harness at its latest release, so another's can fail it: a failed Mixed job's
+    report names each harness's release it ran. Should Nova's bump fail, as when pi's GitHub
+    release isn't up yet, the pi bump says so, to move Nova's pin by hand.
+
+  A release the pin is at or past, or that an issue reports or a pull request bumps the pin to
+  (open, merged or closed), runs nothing. To run one again:
+  `gh workflow run harness-release.yml --ref main -f harness=codex -f version=0.175.0 -f force=true`.
+  One release of a harness runs at a time; a newer one waiting replaces an older one waiting. Should
+  a newer release come out between the Worker's look and the run's install, the run tests that
+  one, and the report or the bump names it, by the first job's log. Each job looks `latest` up
+  as it installs, so a release that comes out mid-run can leave a later job, as macOS's, which
+  wait for Linux's, on a newer one than that.
+
+GitHub starts no checks for a pull request the Actions token opens, so the bumps are pushed (with
+the git data API) and opened with the watch's own token, which the Worker dispatches with too.
+
+To set it up, once, in the repository's settings:
+
+1. `HARNESS_WATCH_CLOUDFLARE_TOKEN` (secret): a Cloudflare API token on the account with Workers
+   Scripts: Edit and Workers KV Storage: Edit. `CLOUDFLARE_ACCOUNT_ID` (variable) is the visitor
+   demo's.
+2. `HARNESS_WATCH_TOKEN` (secret): a fine-grained personal access token, owned by novadeck-org,
+   for this repository alone, with Actions, Contents and Pull requests: Read and write, and
+   nothing else. The deploy puts it in the Worker as its `GITHUB_TOKEN` secret, for its
+   dispatches; Harness Release pushes and opens the bumps with it. Issues, reruns and labels use
+   Harness Release's own Actions token. A token with Actions alone still runs everything, and
+   gets the "ready to bump" issues in place of the bumps. Once it expires, every tick of the
+   Worker fails.
+3. Run Harness Watch (`gh workflow run harness-watch.yml --ref main`), which deploys the Worker
+   (`.github/workflows/harness-watch.yml`, as every change to it on `main` does) and finds or makes
+   its KV namespace, `novadeck-harness-watch-seen` (`scripts/harness-watch/deploy.ts`).
 
 ## Adding a harness
 

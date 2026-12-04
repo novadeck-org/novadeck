@@ -1,0 +1,92 @@
+name: Harness Release
+
+# One harness release, as the harness release watch finds it (scripts/harness-watch, a
+# Cloudflare Worker that reads each harness's newest release every 15 minutes and dispatches
+# this; dev-docs/e2e-testing.md, "Harness release watch"). It runs E2E for that harness alone
+# on its latest release, reruns the failed jobs once, and then opens the release's issue, or
+# adds to it, when it still fails, or opens the pin bump when it passed (and for pi, Nova's
+# bump too), with the watch's own token, or where that token may not, an issue that says the
+# pin is ready to move. A release pinned already, or reported or bumped before, runs nothing unless
+# `force` says to. Run it by hand the same way: `gh workflow run harness-release.yml --ref main
+# -f harness=codex -f version=0.175.0`.
+run-name: Harness Release, ${{ inputs.harness }} ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      harness:
+        description: The harness, by its id
+        type: choice
+        options: [claude, codex, agy, opencode, pi]
+      version:
+        description: Its release, as 2.1.337
+        required: true
+        type: string
+      force:
+        description: Run it even when an issue reports it or a pull request bumps the pin to it
+        type: boolean
+        default: false
+      # A job waits 300 minutes for its run at most; when the Macs are busy longer, it starts
+      # another to follow the same run on (three at most), rather than dispatch E2E again.
+      run:
+        description: An E2E run to follow on, as an earlier job of this release leaves it
+        type: string
+        default: ""
+      follows:
+        description: How many jobs followed that run on before
+        type: string
+        default: "0"
+
+permissions:
+  contents: read
+
+# One release of a harness at a time, so a second waits for the first's issue or pull request
+# and finds it; a third replaces the second while it waits, as only the newest matters.
+concurrency:
+  # A job following a run on has a group of its own, so it never replaces a newer release
+  # waiting in its harness's.
+  group: harness-release-${{ inputs.harness }}${{ inputs.run != '' && format('-run-{0}', inputs.run) || '' }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Follow Release
+    runs-on: ubuntu-latest
+    # Two attempts of E2E, each waiting for macOS runners: the script's own wait stops at 300
+    # minutes and reports the run as lost, inside this.
+    timeout-minutes: 330
+    permissions:
+      contents: read
+      # To dispatch E2E, read its jobs and logs, rerun its failed jobs, and dispatch the job
+      # that follows a long run on.
+      actions: write
+      # To open, label and comment on the release's issue.
+      issues: write
+      # To label the bump's pull request.
+      pull-requests: write
+    steps:
+      - name: Check Out Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set Up Node
+        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        with:
+          runtime: node@26
+
+      - name: Follow Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The watch's own token (Actions, Contents and Pull requests), which pushes the bump's
+          # branch and opens it, so its checks run: GitHub starts none for a pull request the
+          # Actions token opens. Without it, or where it may not, the release's "ready to bump"
+          # issue says what to change.
+          PR_TOKEN: ${{ secrets.HARNESS_WATCH_TOKEN }}
+          HARNESS: ${{ inputs.harness }}
+          VERSION: ${{ inputs.version }}
+          FORCE: ${{ inputs.force }}
+          MINUTES: "300"
+          RUN: ${{ inputs.run }}
+          FOLLOWS: ${{ inputs.follows }}
+        run: node scripts/harness-watch/main.ts
