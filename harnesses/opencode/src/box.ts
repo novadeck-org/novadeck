@@ -295,10 +295,12 @@ export const box: BoxProfile = {
   // sandbox: 14 keys typed as its prompt hook began never showed, those 311 ms on did): the prompt
   // is taken once its history shows one more row of its first line than before the paste (a
   // prompt sent twice has two), or, where that line wraps or is cut short on a narrow screen, one
-  // more row of any prompt, with the assistant's row or the QUEUED badge after it.
+  // more row of any prompt, with the assistant's row or the QUEUED badge after it. An image sent
+  // alone stands as `[Image 1]`, a shell command as `$ <command>`: one more row of any prompt
+  // (probed 2026-12-04, 1.19.6, probes/first-prompt-move.e2e.ts). Its home screen, the box
+  // centred, has none, so a first prompt reads as taken only once it has moved to the session's.
   echoed: (screen, text, before) => {
     const first = text.split("\n")[0]!.trim().slice(0, 30)
-    if (first === "") return true
     const prompts = (drawn: ScreenText | undefined) => {
       const rows = clipped(drawn?.rows ?? [])
       const found = drawn ? frameOf(rows) : undefined

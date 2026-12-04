@@ -436,6 +436,20 @@ describe("opencode's sent prompt", () => {
     )
   })
 
+  it("is taken, sent as an image alone or a shell command, only once a row of it stands in the session's history", () => {
+    const home = screen("homeEmpty")
+    const sent = screen("sessEmpty")
+    const showing = (row: string) => ({
+      ...sent,
+      rows: sent.rows.map((each) => (each.includes("┃  SLOW one") ? `  ┃  ${row}` : each)),
+    })
+    // Still on its home screen, where keys typed now are lost: not taken.
+    expect(box.echoed?.(home, "", home)).toBe(false)
+    expect(box.echoed?.(home, "echo shell first", home)).toBe(false)
+    expect(box.echoed?.(showing("[Image 1]"), "", home)).toBe(true)
+    expect(box.echoed?.(showing("$ echo shell first"), "echo shell first", home)).toBe(true)
+  })
+
   it("is taken as queued once its badge stands under it", () => {
     expect(box.echoed?.(screen("queued"), "second while busy")).toBe(true)
   })

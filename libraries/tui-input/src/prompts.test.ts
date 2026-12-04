@@ -727,6 +727,100 @@ describe("prompts", () => {
     expect(enters(written)).toBe(1)
   })
 
+  describe("a first prompt the program echoes only once it has moved to its session's screen", () => {
+    // opencode binds as it sends a session's first prompt, and echoes it only once it has moved
+    // from its home screen to the session's, whose box loses keys typed before the move.
+    const echoingAfter = (
+      host: PromptHost,
+      written: string[],
+      echoesMs: number | undefined,
+    ): { host: PromptHost; writesAtEcho: () => number | undefined } => {
+      let enteredAt: number | undefined
+      let writesAtEcho: number | undefined
+      return {
+        host: {
+          ...host,
+          type: (id, data) => {
+            if (data === "\r") enteredAt ??= Date.now()
+            return host.type(id, data)
+          },
+          admit: (id) => ({
+            ...host.admit(id),
+            echoed: () => {
+              const shows =
+                echoesMs !== undefined &&
+                enteredAt !== undefined &&
+                Date.now() - enteredAt >= echoesMs
+              if (shows) writesAtEcho ??= written.length
+              return shows
+            },
+          }),
+        },
+        writesAtEcho: () => writesAtEcho,
+      }
+    }
+
+    it("hold the next prompt until it echoes, when it binds past the echo wait and echoes after", async () => {
+      const { host: plain, written } = terminal({ bindsMs: 150 })
+      const { host, writesAtEcho } = echoingAfter(plain, written, 300)
+      const prompts = new Prompts(host, plain.queue, { ...fast, echoMs: 100, bindMs: 2_000 })
+      await Promise.all([prompts.prompt("t", "First"), prompts.prompt("t", "Second")])
+      expect(written).toEqual(["\x1b[200~First\x1b[201~", "\r", "\x1b[200~Second\x1b[201~", "\r"])
+      // The echo was read with only the first's paste and Enter written.
+      expect(writesAtEcho()).toBe(2)
+    })
+
+    it("hold the next prompt until it echoes, when it binds at once", async () => {
+      const { host: plain, written } = terminal({ bindsMs: 10 })
+      const { host, writesAtEcho } = echoingAfter(plain, written, 250)
+      const prompts = new Prompts(host, plain.queue, { ...fast, echoMs: 100, bindMs: 2_000 })
+      await Promise.all([prompts.prompt("t", "First"), prompts.prompt("t", "Second")])
+      expect(writesAtEcho()).toBe(2)
+      expect(enters(written)).toBe(2)
+    })
+
+    it("give up on one that never echoes at its echo and bind waits together, counted from its Enter", async () => {
+      const { host: plain, written } = terminal({ bindsMs: 300 })
+      const { host } = echoingAfter(plain, written, undefined)
+      const started = Date.now()
+      await new Prompts(host, plain.queue, { ...fast, echoMs: 100, bindMs: 400 }).prompt(
+        "t",
+        "First",
+      )
+      const took = Date.now() - started
+      // From the Enter, a few ms in, 500 ms; from the bind it would be 800.
+      expect(took).toBeGreaterThanOrEqual(500)
+      expect(took).toBeLessThan(700)
+      expect(enters(written)).toBe(1)
+    })
+
+    it("wait no longer than the echo wait for a later prompt, its session bound", async () => {
+      const { host: plain, written } = terminal()
+      const { host } = echoingAfter(plain, written, undefined)
+      const started = Date.now()
+      await new Prompts(host, plain.queue, { ...fast, echoMs: 100, bindMs: 2_000 }).prompt(
+        "t",
+        "Later",
+      )
+      expect(Date.now() - started).toBeLessThan(500)
+    })
+
+    it("hold the next entry after a shell command only where the command starts the session", async () => {
+      const waits = async (startsOnShell: boolean): Promise<number> => {
+        const { host: plain, written } = terminal({ shell: true, startsOnShell, bindsMs: 10 })
+        const { host } = echoingAfter(plain, written, 300)
+        const started = Date.now()
+        await new Prompts(host, plain.queue, { ...fast, echoMs: 100, bindMs: 2_000 }).prompt(
+          "t",
+          "!echo hi",
+        )
+        return Date.now() - started
+      }
+      expect(await waits(true)).toBeGreaterThanOrEqual(300)
+      expect(await waits(false)).toBeLessThan(250)
+    })
+  })
+
   it("not wait for a session after a paste that failed", async () => {
     const { host } = terminal({ takes: "nothing", bindsMs: 60_000 })
     const started = Date.now()
