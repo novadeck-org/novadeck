@@ -834,6 +834,64 @@ describe("shell commands", () => {
     expect(enters(written)).toBe(1)
   })
 
+  it("hold the next prompt, past its session's bind, until a first prompt's overdue echo shows", async () => {
+    // opencode binds as it sends a first prompt, and echoes it only once it has moved to the
+    // session's screen, whose box loses keys typed before the move.
+    const { host, written } = terminal({ bindsMs: 10 })
+    let enteredAt: number | undefined
+    let writesAtEcho: number | undefined
+    const echoing: PromptHost = {
+      ...host,
+      type: (id, data) => {
+        if (data === "\r") enteredAt ??= Date.now()
+        return host.type(id, data)
+      },
+      admit: (id) => ({
+        ...host.admit(id),
+        echoed: () => {
+          const shows = enteredAt !== undefined && Date.now() - enteredAt >= 250
+          if (shows) writesAtEcho ??= written.length
+          return shows
+        },
+      }),
+    }
+    const prompts = new Prompts(echoing, host.queue, { ...fast, echoMs: 100, bindMs: 2_000 })
+    await Promise.all([prompts.prompt("t", "First"), prompts.prompt("t", "Second")])
+    expect(written).toEqual(["\x1b[200~First\x1b[201~", "\r", "\x1b[200~Second\x1b[201~", "\r"])
+    expect(writesAtEcho).toBe(2)
+  })
+
+  it("give up on a first prompt's echo within its echo and bind waits together", async () => {
+    const { host, written } = terminal({ bindsMs: 10 })
+    const silent: PromptHost = {
+      ...host,
+      admit: (id) => ({ ...host.admit(id), echoed: () => false }),
+    }
+    const started = Date.now()
+    await new Prompts(silent, host.queue, { ...fast, echoMs: 100, bindMs: 200 }).prompt(
+      "t",
+      "First",
+    )
+    const took = Date.now() - started
+    expect(took).toBeGreaterThanOrEqual(300)
+    expect(took).toBeLessThan(1_000)
+    expect(enters(written)).toBe(1)
+  })
+
+  it("wait no longer than its echo wait for a later prompt's echo", async () => {
+    const { host } = terminal()
+    const silent: PromptHost = {
+      ...host,
+      admit: (id) => ({ ...host.admit(id), echoed: () => false }),
+    }
+    const started = Date.now()
+    await new Prompts(silent, host.queue, { ...fast, echoMs: 100, bindMs: 2_000 }).prompt(
+      "t",
+      "Later",
+    )
+    expect(Date.now() - started).toBeLessThan(1_000)
+  })
+
   it("paste a multi-line command with its line breaks as returns", async () => {
     const { host, written } = terminal({ shell: true, takes: "box" })
     await new Prompts(host, host.queue, fast).prompt("t", "! echo a\r\necho b")
