@@ -166,7 +166,7 @@ again without it. These tests skip anywhere else. Its traces upload as
 | Codex       | npm, `@openai/codex`                                                                       | 0.173.0 |
 | Antigravity | an archive, by its address and SHA-512 (Linux, macOS, Windows; x86-64, and arm64 on macOS) | 1.5.21  |
 | opencode    | npm, `opencode-ai`                                                                         | 1.19.6  |
-| pi          | npm, `@earendil-works/pi-coding-agent`                                                     | 1.7.0   |
+| pi          | npm, `@earendil-works/pi-coding-agent`                                                     | 1.8.0   |
 
 `install.ts` installs each harness into `<cache>/<harness>-<version>`, staging it first
 in a folder with a random name so an interrupted install never counts as done, and

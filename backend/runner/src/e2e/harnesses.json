@@ -16,7 +16,7 @@
   },
   "pi": {
     "package": "@earendil-works/pi-coding-agent",
-    "version": "1.7.0",
+    "version": "1.8.0",
     "bin": "pi",
     "tools": {
       "fd": {
