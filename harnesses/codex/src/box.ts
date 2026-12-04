@@ -108,14 +108,17 @@ const lastDrawn = ({ rows }: ScreenText): string => rows.findLast((row) => row.t
  * is in no root's box, whatever that pane shows, its archive prompt (Ctrl-C) among them. With the
  * root's pane in focus, only that pane is read. Its footer may say what the root waits on
  * ("Side from main thread · main needs input · ⌃/ to switch", from its source), and from 0.171.0
- * Ctrl-C archives it ("^c to archive") rather than closing it (fixtures/side.probe.json).
+ * Ctrl-C archives it ("^c to archive") rather than closing it (fixtures/side.probe.json). From
+ * 0.174.0, where Codex leaves the transcript to the terminal (`tui.alternate_screen = "never"`, an
+ * inline terminal), the side conversation goes to the terminal's scrollback, and its label numbers
+ * it and cycles them: "Side 1/2 from main thread · ^/ to cycle · ^c to archive" (`app/side.rs`).
  */
 const overlay = (shown: ScreenText): boolean => {
   const { screen, sidebar } = paneOf(shown)
   return (
     sidebar ||
     footer(screen).some((row) =>
-      /(^|\s)reverse-i-search:|\? \/ esc close|Side from main thread · (?:[^·]+ · )*(?:ctrl\+|\^|⌃)\/ to switch|· esc (?:back|clear search\/close)\s*$/.test(
+      /(^|\s)reverse-i-search:|\? \/ esc close|Side(?: \d+\/\d+)? from main thread · (?:[^·]+ · )*(?:ctrl\+|\^|⌃)\/ to (?:switch|cycle)|· esc (?:back|clear search\/close)\s*$/.test(
         row,
       ),
     ) ||
