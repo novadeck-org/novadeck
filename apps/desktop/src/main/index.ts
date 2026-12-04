@@ -23,6 +23,7 @@ import {
   ipcMain,
   type IpcMainEvent,
   Menu,
+  MessageChannelMain,
   nativeImage,
   nativeTheme,
   net,
@@ -79,6 +80,7 @@ import { logNewDumps } from "./logs/crash-dumps.js"
 import { goneBadly, goneData } from "./logs/process-gone.js"
 import { registerLogIpc } from "./logs/ui.js"
 import { updateLogOn } from "./logs/updates.js"
+import { followMachines } from "./machines/index.js"
 import { applyBadge, registerBadgeIpc } from "./notices/badge.js"
 import { notificationOptions, registerNoticeIpc, showNotices } from "./notices/notices.js"
 import { ntdllQuery, platformQuiet, registerQuietIpc, windowsProbe } from "./notices/quiet.js"
@@ -339,6 +341,8 @@ const updatesLog = updateLogOn(logger.for("updates"))
 const quitting = notQuitting()
 let server: HttpServer | undefined
 let runner: RunnerProcess | undefined
+// Other machines the app follows; set once the runner starts, and does nothing until a page asks.
+let machines: { close(): Promise<void> } | undefined
 // Names this run of the app; see `PortableHost.run`.
 const run = randomUUID()
 
@@ -435,7 +439,8 @@ const shutDown = (): Promise<RunnerEnd> =>
     persist: () => runner?.persist(),
     save: () => saveWindows(appWindows()),
     closeRunner: () => runner?.close(),
-    closeServer: () => server?.close(),
+    // Beside the runner's close, so its relays to other machines end as the app does.
+    closeServer: () => Promise.all([server?.close(), machines?.close()]).then(() => undefined),
   })
 
 // The page's Inbox count on the app's icon, as this platform shows one.
@@ -686,6 +691,17 @@ const launch = async (): Promise<void> => {
     channel: runnerPortChannel,
     allow: (event) => appWindow(event) !== undefined,
     deliver: (port) => runner?.deliver(port) ?? false,
+  })
+  machines = followMachines({
+    ipc: ipcMain,
+    fromApp: (event) => appWindow(event) !== undefined,
+    pages: () => appPages(appWindows()),
+    channel: () => new MessageChannelMain(),
+    deliver: (port) => runner?.deliver(port) ?? false,
+    storage: safeStorage,
+    platform: process.platform,
+    file: join(app.getPath("userData"), "machine-credentials"),
+    log: logger.for("machines"),
   })
   // The window follows the page: native menus and the page's prefers-color-scheme use
   // its scheme, and the window its ground.

@@ -277,6 +277,11 @@ export type RunnerBackendOptions = {
   // (project/sync), and its terminals in a project the page already has (terminal/add). False
   // where absent: its listing is the seed.
   readonly late?: boolean
+  // The word of the machine this runner runs on, where that isn't this page's (one the desktop app
+  // follows): dropped and pasted files are uploaded, as a path here names nothing there, and a page
+  // its agents show on that machine's own loopback can't load here, nor be looked at from here
+  // (architecture/multi-runner-frontend.md, "Things that make sense only on the own machine").
+  readonly elsewhere?: () => string
 }
 
 type TerminalSize = { readonly cols: number; readonly rows: number }
@@ -2324,7 +2329,10 @@ export const runnerSlice = (
     const onLook = (look: PageLook): void => {
       if (!live) return
       void track(
-        answerLook(look, { fresh: options.pageLook })
+        answerLook(look, {
+          fresh: options.pageLook,
+          ...(options.elsewhere && { servedOn: options.elsewhere }),
+        })
           .then((answer) => runner.companions.answerLook(answer))
           .catch(() => {}),
       )
@@ -2448,7 +2456,11 @@ export const runnerSlice = (
     }
   }
 
-  const screenOptions = screensOptions(runtime, { theme: options.theme, messages: messages.state })
+  const screenOptions = screensOptions(runtime, {
+    theme: options.theme,
+    messages: messages.state,
+    elsewhere: options.elsewhere !== undefined,
+  })
   const screens = createTerminalScreens(screenOptions)
   const backend: Backend = {
     seed,
@@ -2492,6 +2504,7 @@ export const runnerSlice = (
     start,
     companions: createRunnerCompanions(runner.companions, {
       livePages: options.livePages === true,
+      ...(options.elsewhere && { servedOn: options.elsewhere }),
       ...(options.pagePicture ? { picture: options.pagePicture } : {}),
       ...(options.pagePhone ? { phone: options.pagePhone } : {}),
       ...(options.pageZoom ? { zoom: options.pageZoom } : {}),

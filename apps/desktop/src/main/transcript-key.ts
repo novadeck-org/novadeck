@@ -21,7 +21,7 @@ type Files = {
 }
 
 /** The Linux backends that keep a secret behind the person's keyring; any other keeps it in the clear. */
-const keyrings: ReadonlySet<string> = new Set([
+export const keyrings: ReadonlySet<string> = new Set([
   "gnome_libsecret",
   "kwallet",
   "kwallet5",
@@ -39,7 +39,7 @@ const keyBytes = 32
 // Electron is upgraded. Elsewhere `v10` is the real Keychain or DPAPI key, and the tag
 // says nothing.
 const keyringTag = Buffer.from("v11")
-const behindKeyring = (platform: NodeJS.Platform, wrapped: Buffer): boolean =>
+export const behindKeyring = (platform: NodeJS.Platform, wrapped: Buffer): boolean =>
   platform !== "linux" || wrapped.subarray(0, keyringTag.length).equals(keyringTag)
 
 /** Whether `text` is the base64 of a 32-byte key. */

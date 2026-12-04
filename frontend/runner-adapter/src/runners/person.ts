@@ -55,25 +55,38 @@ export type PersonFanOut = {
   readonly value: (key: string) => string | null | undefined
   // Called after values change. Returns what stops it.
   readonly onChange: (listener: () => void) => () => void
+  // A runner that joins later, as a machine the desktop app follows once reached: once it says,
+  // it takes the winning copies, and its newer ones go to the others.
+  readonly join: (slice: SlicePerson | undefined) => void
+  // A runner that leaves: its copies count no more.
+  readonly leave: (slice: SlicePerson | undefined) => void
   readonly stop: () => void
+}
+
+// One runner's part in the fan-out: its copies, once it has said; what was sent to it to settle a
+// difference, so it goes once; the person's changes it couldn't take, carried once it tells
+// anything.
+type PreferencesMember = {
+  readonly slice: SlicePerson | undefined
+  readonly store: SlicePerson["preferences"]
+  readonly held: Map<string, Held>
+  said: boolean
+  readonly carried: Map<string, Held>
+  readonly unsent: Map<string, Held>
+  stop?: (() => void) | undefined
 }
 
 /**
  * Follows the person's preferences on every slice that keeps them; `slices[0]` is the own
- * runner, without whose preferences there is nothing to follow (undefined).
+ * runner, without whose preferences there is nothing to follow (undefined). Slices may join and
+ * leave after (`join`, `leave`); the own runner stays.
  */
 export const preferencesFanOut = (
   slices: readonly (SlicePerson | undefined)[],
   now: () => number = Date.now,
 ): PersonFanOut | undefined => {
   if (!slices[0]?.preferences) return undefined
-  const stores = slices.map((slice) => slice?.preferences)
-  // Each runner's copies, once it has said; what was sent to it to settle a difference, so it
-  // goes once; the person's changes it couldn't take, carried once it tells anything.
-  const held = stores.map(() => new Map<string, Held>())
-  const said = stores.map(() => false)
-  const carried = stores.map(() => new Map<string, Held>())
-  const unsent = stores.map(() => new Map<string, Held>())
+  const members: PreferencesMember[] = []
   // The copies that won, as last settled.
   let won = new Map<string, Won>()
   // What the app was told, or set itself, by key.
@@ -81,31 +94,33 @@ export const preferencesFanOut = (
   const listeners = new Set<Parameters<PersonPreferences["subscribe"]>[0]>()
   const changeListeners = new Set<() => void>()
   let first = true
+  let stopped = false
 
   // Sends a copy to one runner: carried, which it drops where it holds a newer one, or as the
   // person's own change (`own`), which it keeps as newer than what it holds.
-  const send = (index: number, key: string, copy: Held, own: boolean): void => {
-    const store = stores[index]
+  const send = (member: PreferencesMember, key: string, copy: Held, own: boolean): void => {
+    const { store } = member
     if (!store) return
-    if (!own) carried[index]!.set(key, copy)
+    if (!own) member.carried.set(key, copy)
     void store.set(key, copy.value, { at: copy.at, ...(!own && { carried: true }) }).then(
       () => {},
       () => {
         // A change of the person's goes again when it next tells anything, carried as made: a
         // newer one it took meanwhile stands. What settled a difference is worked out again.
-        if (own) unsent[index]!.set(key, copy)
-        else carried[index]!.delete(key)
+        if (own) member.unsent.set(key, copy)
+        else member.carried.delete(key)
       },
     )
   }
 
   const winners = (): Map<string, Held> => {
-    const keys = new Set(held.flatMap((copies, index) => (said[index] ? [...copies.keys()] : [])))
+    const saying = members.filter((member) => member.said)
+    const keys = new Set(saying.flatMap((member) => [...member.held.keys()]))
     return new Map(
       [...keys].flatMap((key) => {
         const copy = winner(
           key,
-          held.map((copies, index) => (said[index] ? copies.get(key) : undefined)),
+          saying.map((member) => member.held.get(key)),
         )
         return copy ? [[key, copy] as const] : []
       }),
@@ -117,21 +132,21 @@ export const preferencesFanOut = (
   const settle = (): void => {
     won = winners()
     for (const [key, copy] of won)
-      for (const [index, copies] of held.entries()) {
-        if (!said[index]) continue
-        const mine = copies.get(key)
+      for (const member of members) {
+        if (!member.said) continue
+        const mine = member.held.get(key)
         if (mine?.value === copy.value || (mine === undefined && copy.value === null)) continue
-        const sent = carried[index]!.get(key)
+        const sent = member.carried.get(key)
         if (sent?.value === copy.value && (copy.merged || sent.at === copy.at)) continue
         if (copy.merged) {
           // Copies merged go to each that differs as the person's own change: carried at the
           // newest copy's stamp, the runner holding that copy could keep it.
           const merged = { value: copy.value, at: now() }
-          carried[index]!.set(key, merged)
-          send(index, key, merged, true)
-        } else send(index, key, copy, false)
+          member.carried.set(key, merged)
+          send(member, key, merged, true)
+        } else send(member, key, copy, false)
       }
-    if (!said[0]) return
+    if (!members[0]?.said) return
     const changed = Object.fromEntries(
       [...won]
         .filter(([key, copy]) => (told.get(key) ?? null) !== copy.value || !told.has(key))
@@ -146,32 +161,52 @@ export const preferencesFanOut = (
     if (Object.keys(changed).length > 0) for (const listener of changeListeners) listener()
   }
 
-  const stops = stores.map((store, index) =>
-    store?.watch((values, at) => {
-      said[index] = true
-      const copies = held[index]!
+  const join = (slice: SlicePerson | undefined): void => {
+    if (stopped || members.some((member) => member.slice === slice && slice !== undefined)) return
+    const member: PreferencesMember = {
+      slice,
+      store: slice?.preferences,
+      held: new Map(),
+      said: false,
+      carried: new Map(),
+      unsent: new Map(),
+    }
+    members.push(member)
+    member.stop = member.store?.watch((values, at) => {
+      member.said = true
       for (const [key, value] of Object.entries(values)) {
-        copies.set(key, { value, at: at[key] ?? 0 })
-        const sent = carried[index]!.get(key)
-        if (sent && sent.value !== value) carried[index]!.delete(key)
+        member.held.set(key, { value, at: at[key] ?? 0 })
+        const sent = member.carried.get(key)
+        if (sent && sent.value !== value) member.carried.delete(key)
       }
       // The person's changes it couldn't take go again, carried as they were made.
-      for (const [key, copy] of unsent[index]!) {
-        unsent[index]!.delete(key)
-        send(index, key, copy, false)
+      for (const [key, copy] of member.unsent) {
+        member.unsent.delete(key)
+        send(member, key, copy, false)
       }
       settle()
-    }),
-  )
+    })
+  }
+
+  const leave = (slice: SlicePerson | undefined): void => {
+    // The own runner stays: without it there is nothing to follow.
+    const index = members.findIndex((member) => member.slice === slice)
+    if (slice === undefined || index < 1) return
+    const [member] = members.splice(index, 1)
+    member!.stop?.()
+    settle()
+  }
+
+  for (const slice of slices) join(slice)
 
   const set = (key: string, value: string | null): void => {
     const copy = { value, at: now() }
     told.set(key, value)
-    for (const [index, store] of stores.entries()) {
-      if (!store) continue
+    for (const member of members) {
+      if (!member.store) continue
       // Shown at once; the runner tells what it kept, newer than what it held.
-      held[index]!.set(key, copy)
-      send(index, key, copy, true)
+      member.held.set(key, copy)
+      send(member, key, copy, true)
     }
     won = winners()
   }
@@ -185,13 +220,16 @@ export const preferencesFanOut = (
         return () => listeners.delete(listener)
       },
     },
-    value: (key) => (said[0] ? won.get(key)?.value : undefined),
+    value: (key) => (members[0]?.said ? won.get(key)?.value : undefined),
     onChange: (listener) => {
       changeListeners.add(listener)
       return () => changeListeners.delete(listener)
     },
+    join,
+    leave,
     stop: () => {
-      for (const stop of stops) stop?.()
+      stopped = true
+      for (const member of members) member.stop?.()
       listeners.clear()
       changeListeners.clear()
     },
@@ -209,20 +247,37 @@ const copyOf = (settings: RunnerSettingsState | undefined, key: PersonSetting) =
   return value === undefined ? undefined : { value, at: settings?.at?.[key] }
 }
 
+/** The person's runner settings as several runners keep them, kept the same. */
+export type SettingsFanOut = {
+  // A runner that joins later: it takes the newest copies, and its newer ones go to the others.
+  readonly join: (slice: SlicePerson | undefined) => void
+  // A runner that leaves: its copies count no more.
+  readonly leave: (slice: SlicePerson | undefined) => void
+  readonly stop: () => void
+}
+
+// One runner's part: its settings as last told, and what was carried to it, so it goes once.
+type SettingsMember = {
+  readonly slice: SlicePerson | undefined
+  readonly store: SlicePerson["settings"]
+  known: RunnerSettingsState | undefined
+  readonly carried: Map<PersonSetting, Held>
+  stop?: (() => void) | undefined
+}
+
 /**
  * Keeps the person's runner settings (`personSettings`: agent mode, the shipping gate, agent
  * worktrees, the welcome and the Inbox's order) the same on every slice, as preferences are:
  * the newest copy of each, a tie as runners settle it, carried to those that differ. The person's
- * own changes go to every runner from the switches themselves. Returns what stops it.
+ * own changes go to every runner from the switches themselves. Slices may join and leave after.
  */
-export const settingsFanOut = (slices: readonly (SlicePerson | undefined)[]): (() => void) => {
-  const stores = slices.map((slice) => slice?.settings)
-  const known: (RunnerSettingsState | undefined)[] = stores.map(() => undefined)
-  const carried = stores.map(() => new Map<PersonSetting, Held>())
+export const settingsFanOut = (slices: readonly (SlicePerson | undefined)[]): SettingsFanOut => {
+  const members: SettingsMember[] = []
+  let stopped = false
 
   const settle = (): void => {
     for (const key of personSettings) {
-      const copies = known.map((settings) => copyOf(settings, key))
+      const copies = members.map((member) => copyOf(member.known, key))
       let best: { value: unknown; at: number } | undefined
       for (const copy of copies) {
         const at = copy?.at
@@ -237,27 +292,48 @@ export const settingsFanOut = (slices: readonly (SlicePerson | undefined)[]): ((
       }
       if (!best) continue
       for (const [index, copy] of copies.entries()) {
-        const store = stores[index]
+        const member = members[index]!
+        const { store } = member
         if (!store || !copy || same(copy.value, best.value)) continue
         const text = JSON.stringify(best.value)
-        const sent = carried[index]!.get(key)
+        const sent = member.carried.get(key)
         if (sent?.value === text && sent.at === best.at) continue
-        carried[index]!.set(key, { value: text, at: best.at })
+        member.carried.set(key, { value: text, at: best.at })
         void store
           .set({ [key]: best.value, at: best.at, carried: true })
-          .catch(() => carried[index]!.delete(key))
+          .catch(() => member.carried.delete(key))
       }
     }
   }
 
-  const stops = stores.map((store, index) =>
-    store?.watch((settings) => {
-      known[index] = settings
+  const join = (slice: SlicePerson | undefined): void => {
+    if (stopped || members.some((member) => member.slice === slice && slice !== undefined)) return
+    const member: SettingsMember = {
+      slice,
+      store: slice?.settings,
+      known: undefined,
+      carried: new Map(),
+    }
+    members.push(member)
+    member.stop = member.store?.watch((settings) => {
+      member.known = settings
       settle()
-    }),
-  )
-  return () => {
-    for (const stop of stops) stop?.()
+    })
+  }
+
+  for (const slice of slices) join(slice)
+
+  return {
+    join,
+    leave: (slice) => {
+      const index = members.findIndex((member) => member.slice === slice)
+      if (slice === undefined || index < 1) return
+      members.splice(index, 1)[0]!.stop?.()
+    },
+    stop: () => {
+      stopped = true
+      for (const member of members) member.stop?.()
+    },
   }
 }
 

@@ -348,3 +348,27 @@ export const windowKeysChannel = "novadeck:window-keys"
 
 /** Given to the page's preload: the window's key, a UUID (see `DesktopApp.windowKey`). */
 export const windowKeyArgumentPrefix = "--novadeck-window-key="
+
+/**
+ * Renderer-to-main request for a port to another machine the app follows, `{ id, machine }`
+ * (the request's id and the machine's runner id); the answer arrives on the same channel with the
+ * id, as the runner's does. Main relays the port to the machine, adding the credential it keeps;
+ * see main/machines/.
+ */
+export const machinePortChannel = "novadeck:machine-port"
+
+/**
+ * Main-to-renderer report of why the app has no credential for each machine that lacks one (a
+ * `MachineAccess` by runner id), sent to every app window on each change. A page that starts
+ * listening asks for the current one on `machineAccessRequestChannel`.
+ */
+export const machineAccessChannel = "novadeck:machine-access"
+
+/** Renderer-to-main request to be told, on `machineAccessChannel`, of the current state. */
+export const machineAccessRequestChannel = "novadeck:machine-access-request"
+
+/**
+ * Renderer-to-main request (`invoke`) to sign in again on a machine, given its runner id; answers
+ * whether main got a credential there.
+ */
+export const machineSignInChannel = "novadeck:machine-sign-in"

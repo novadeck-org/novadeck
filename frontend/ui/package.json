@@ -20,6 +20,7 @@
     "./layouts/grid/Grid": "./src/layouts/grid/Grid.tsx",
     "./package.json": "./package.json",
     "./preferences/Preferences": "./src/preferences/Preferences.tsx",
+    "./preferences/preferences-storage": "./src/preferences/preferences-storage.ts",
     "./search/TerminalSearch": "./src/search/TerminalSearch.tsx",
     "./shell/WorkspaceHeader": "./src/shell/WorkspaceHeader.tsx",
     "./shell/WorkspacePanels": "./src/shell/WorkspacePanels.tsx",

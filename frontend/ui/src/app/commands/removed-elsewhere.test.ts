@@ -39,4 +39,19 @@ describe("what another client removed", () => {
     app.commands.removedElsewhere([gone("initial")])
     expect(app.ui.getSnapshot().told).toBeNull()
   })
+
+  it("says the project is on a machine this app doesn't reach, where that machine left", () => {
+    const fixture = workspaceFixture()
+    const other = { ...fixture.projects[0]!, id: "web", name: "Web" }
+    const app = openCommands({
+      workspace: { ...fixture, activeProjectId: "web", projects: [...fixture.projects, other] },
+      url: "/projects/web/sessions/initial/grid?terminal=01",
+    })
+    app.commands.removedElsewhere([{ type: "project/gone", projectId: "web", now: 1, on: "vps" }])
+    expect(app.workspace.getSnapshot().projects.map(({ id }) => id)).toEqual(["project"])
+    expect(app.ui.getSnapshot().told).toMatchObject({
+      said: "“Web” is on vps, which this app doesn't reach now.",
+      subject: "Showing “Project”.",
+    })
+  })
 })

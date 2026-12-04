@@ -1,4 +1,5 @@
 import type { MachineLink, MachineLinks } from "@novadeck/core/machine-links"
+import type { Machine, Machines } from "@novadeck/core/machines"
 import { createStore } from "@novadeck/core/store"
 import type { PreferencesValue } from "@novadeck/core/types"
 import { nextFrame, render, type Rendered } from "@novadeck/test-kit/render"
@@ -194,5 +195,53 @@ describe("the Machines page", () => {
     act(() => button("Remove vps")?.click())
     await eventually(() => expect(document.body.textContent).toContain("No machine is linked yet."))
     expect(calls).toContain(`remove ${vps.id}`)
+  })
+
+  it("says how this app reaches a machine it follows, and signs in again where it was signed out", async () => {
+    const { links, list } = fakeLinks()
+    list.update(() => [vps])
+    const followed = createStore<readonly Machine[]>([
+      { id: vps.id, word: "vps", name: "vps", state: "signed-out" },
+    ])
+    const asked: string[] = []
+    const machines: Machines = {
+      here: "0b9d6c43-6d2e-4b8a-9f51-3c2a7e1d5f60",
+      list: followed,
+      signIn: async (id) => {
+        asked.push(id)
+        followed.update((each) => each.map((one) => ({ ...one, state: "connected" as const })))
+        return true
+      },
+    }
+    await show({ value: on, experimental, machineLinks: links, machines })
+    const description = () => document.getElementById(`machine-${vps.id}-description`)?.textContent
+    expect(description()).toBe(
+      "Connected · It signed this app out · Dialled at wss://vps.example/api/link",
+    )
+    act(() => button("Sign in to vps again")?.click())
+    await eventually(() =>
+      expect(description()).toBe(
+        "Connected · This app is connected to it · Dialled at wss://vps.example/api/link",
+      ),
+    )
+    expect(asked).toEqual([vps.id])
+    expect(button("Sign in to vps again")).toBeUndefined()
+  })
+
+  it("says so where the machine doesn't let this app in again", async () => {
+    const { links, list } = fakeLinks()
+    list.update(() => [vps])
+    const machines: Machines = {
+      here: "0b9d6c43-6d2e-4b8a-9f51-3c2a7e1d5f60",
+      list: createStore<readonly Machine[]>([
+        { id: vps.id, word: "vps", name: "vps", state: "signed-out" },
+      ]),
+      signIn: async () => false,
+    }
+    await show({ value: on, experimental, machineLinks: links, machines })
+    act(() => button("Sign in to vps again")?.click())
+    await eventually(() =>
+      expect(document.body.textContent).toContain("vps didn't let this app in. Try again later."),
+    )
   })
 })

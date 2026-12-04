@@ -2,8 +2,9 @@ import type { Store } from "./store"
 
 // Machines: the computers whose runners this frontend follows, so a project's terminals can run
 // on any of them while the person works from here (architecture/multi-runner-frontend.md, 5).
-// Each is keyed by its runner's id. No backend follows another runner yet: only the demo lists
-// machines, from its debug panel. Until a backend lists more than this one, nothing of this shows.
+// Each is keyed by its runner's id. The desktop app follows them behind the Experimental `machines`
+// switch; the demo lists them from its debug panel. Until a backend lists more than this one,
+// nothing of this shows.
 
 // How a machine stands for this frontend: dialled and answering; before its first answer; out of
 // reach; linked to only some of the machines here; refusing this frontend; too far apart in
@@ -39,6 +40,12 @@ export type Machines = {
   // Every machine followed, this one among them, in the order the backend lists them; empty
   // while there are none but this one.
   readonly list: Store<readonly Machine[]>
+  // Turns following the other machines on or off, as the Experimental `machines` switch is: off,
+  // the backend reaches none and lists none. Absent where the backend follows none.
+  readonly follow?: (on: boolean) => void
+  // Signs this app in again on a machine that signed it out (`signed-out`), as the person asked;
+  // resolves whether it could. Absent where the backend can't.
+  readonly signIn?: (id: string) => Promise<boolean>
 }
 
 // Whether a machine's terminals take input and new ones can open there.
@@ -137,4 +144,24 @@ export const awayNote = (machine: Machine | undefined): string => {
     default:
       return `on ${word} · can't be reached`
   }
+}
+
+// Whether `url` is served on its machine's own loopback (localhost, 127.x, ::1, 0.0.0.0), which
+// only that machine opens: a page another machine's agent shows there can't load here.
+export const isLoopback = (url: string): boolean => {
+  let host: string
+  try {
+    host = new URL(url).hostname.toLowerCase()
+  } catch {
+    return false
+  }
+  return (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    /^127(?:\.\d{1,3}){3}$/.test(host) ||
+    host === "[::1]" ||
+    host === "::1" ||
+    host === "0.0.0.0" ||
+    host === "[::]"
+  )
 }

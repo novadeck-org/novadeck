@@ -25,9 +25,10 @@ export const machinesGroups = (
 // The panel's Linked machines group: the runners this one is linked to, as Preferences >
 // Machines lists them once Experimental and its Machines switch are on.
 const linkedMachinesGroups = (
-  backend: Partial<Pick<Backend, "machineLinks">>,
+  backend: Partial<Pick<Backend, "machines" | "machineLinks">>,
 ): readonly DemoActionGroup[] => {
   const links = isDemoMachineLinks(backend.machineLinks) ? backend.machineLinks : undefined
+  const machines = isDemoMachines(backend.machines) ? backend.machines : undefined
   if (!links) return []
   return [
     {
@@ -49,6 +50,18 @@ const linkedMachinesGroups = (
           hint: 'Preferences > Machines says "No machine is linked yet."',
           run: () => links.set([]),
         },
+        ...(machines
+          ? [
+              {
+                label: "vps signed this app out",
+                hint: 'vps\'s row adds "It signed this app out" and a Sign in again button, which signs in and says "This app is connected to it"',
+                run: () => {
+                  links.set([demoVps])
+                  machines.set([demoLaptop, { ...demoVpsMachine, state: "signed-out" }])
+                },
+              },
+            ]
+          : []),
       ],
     },
   ]

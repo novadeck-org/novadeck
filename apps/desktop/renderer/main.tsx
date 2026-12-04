@@ -5,6 +5,7 @@ import { desktopApp, isWindowControlsSide } from "@novadeck/protocol/bridge"
 import { App } from "@novadeck/ui/app/App"
 import { pageTheme } from "@novadeck/ui/app/page-theme"
 import { start } from "@novadeck/ui/entries/start"
+import { readPreferences } from "@novadeck/ui/preferences/preferences-storage"
 
 import { reportPageErrors } from "./page-errors"
 
@@ -22,8 +23,18 @@ if (isWindowControlsSide(controlsSide) && desktopApp()?.onWindowControls)
 // the connection instead of the entry point.
 const runner: BackendSelection = {
   connect: async (signal, progress) => {
-    const { connectRunnerBackend, desktopTransport } = await import("@novadeck/runner-adapter")
-    return connectRunnerBackend(signal, progress, { transport: desktopTransport, theme: pageTheme })
+    const { connectRunnerBackend, desktopMachines, desktopTransport } =
+      await import("@novadeck/runner-adapter")
+    return connectRunnerBackend(signal, progress, {
+      transport: desktopTransport,
+      theme: pageTheme,
+      // Other machines are followed from the start where the Experimental `machines` switch is
+      // on: Experimental builds, and this device's switch. The workspace turns it on or off later.
+      machines: desktopMachines(async () => {
+        if (readPreferences().machines !== true) return false
+        return (await desktopApp()?.updateChannel?.()) === "experimental"
+      }),
+    })
   },
 }
 

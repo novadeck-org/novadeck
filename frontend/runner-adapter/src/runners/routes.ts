@@ -12,6 +12,8 @@ export type Route<Slice> = {
   readonly of: (id: string) => Slice | undefined
   // Counts each change of which slice holds an id, for what is worked out from the map.
   readonly version: () => number
+  // The ids `slice` holds now.
+  readonly held: (slice: Slice) => readonly string[]
 }
 
 export const createRoute = <Slice>(
@@ -51,5 +53,6 @@ export const createRoute = <Slice>(
     },
     of: (id) => slices.get(id),
     version: () => version,
+    held: (slice) => [...slices].filter(([, each]) => each === slice).map(([id]) => id),
   }
 }

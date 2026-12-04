@@ -1,6 +1,6 @@
 import type { EventEmitter } from "node:events"
 
-import { runnerPortMessage, type DesktopApp } from "@novadeck/protocol/bridge"
+import { machinePortMessage, runnerPortMessage, type DesktopApp } from "@novadeck/protocol/bridge"
 import { pageSignInChannel, pageSignInMessage } from "@novadeck/viewers/browser/sign-in"
 import { pageRequestChannel, pageRequestMessage } from "@novadeck/viewers/browser/trouble"
 import { afterEach, beforeEach, vi } from "vitest"
@@ -40,6 +40,10 @@ import {
   openPortableDownloadChannel,
   showDataFolderChannel,
   updateNewsChannel,
+  machineAccessChannel,
+  machineAccessRequestChannel,
+  machinePortChannel,
+  machineSignInChannel,
   runnerPortChannel,
   sandboxChannel,
   saveBeforeQuitChannel,
@@ -1217,5 +1221,47 @@ describe("the window's own controls", () => {
       electron.renderer.emit(windowControlsChannel, {}, 0)
       expect(insets).toEqual([74])
     })
+  })
+})
+
+describe("following other machines, in the page", () => {
+  const machine = "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f"
+
+  it("asks for a port to a machine by its id, and the port reaches the page as a window message", () => {
+    const posted = vi.fn<(message: unknown, origin: string, transfer: unknown[]) => void>()
+    vi.stubGlobal("window", { postMessage: posted })
+    try {
+      electron.exposed.requestMachine?.("request-1", machine)
+      electron.exposed.requestMachine?.("request-2", 7 as unknown as string)
+      expect(electron.messages).toEqual([[machinePortChannel, { id: "request-1", machine }]])
+      const port = {}
+      electron.renderer.emit(machinePortChannel, { ports: [port] }, "request-1")
+      expect(posted).toHaveBeenCalledWith({ type: machinePortMessage, id: "request-1" }, "*", [
+        port,
+      ])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("asks to be told the access on listening, and passes on only a valid one", () => {
+    const heard: unknown[] = []
+    const stop = electron.exposed.watchMachineAccess!((access) => heard.push(access))
+    expect(electron.sent).toEqual([machineAccessRequestChannel])
+    electron.renderer.emit(machineAccessChannel, {}, { [machine]: "signed-out" })
+    electron.renderer.emit(machineAccessChannel, {}, { [machine]: "banned" })
+    electron.renderer.emit(machineAccessChannel, {}, "nope")
+    stop()
+    electron.renderer.emit(machineAccessChannel, {}, {})
+    expect(heard).toEqual([{ [machine]: "signed-out" }])
+  })
+
+  it("signs in on a machine, and resolves whether main got a credential", async () => {
+    electron.answer = true
+    expect(await electron.exposed.signInMachine!(machine)).toBe(true)
+    expect(electron.messages).toEqual([[machineSignInChannel, machine]])
+    electron.answer = "yes"
+    expect(await electron.exposed.signInMachine!(machine)).toBe(false)
+    expect(await electron.exposed.signInMachine!(7 as unknown as string)).toBe(false)
   })
 })
