@@ -192,6 +192,8 @@ export type BackendAction = Extract<
       | "project/renamed"
       // A project another client made, read from the runner.
       | "project/sync"
+      // A machine that can't be reached, and its projects from the own runner's kept roster.
+      | "machine/away"
   }
 >
 

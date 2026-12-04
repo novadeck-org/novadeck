@@ -1,22 +1,62 @@
-import { machineOf, type Machine } from "@novadeck/core/machines"
+import { awayNote, machineOf, type Machine } from "@novadeck/core/machines"
 import { isWindow } from "@novadeck/core/roster"
 import { createStore } from "@novadeck/core/store"
 import type { Tile } from "@novadeck/core/types"
-import { useSyncExternalStore } from "react"
+import { useMemo, useSyncExternalStore } from "react"
 
-import { useWorkspaceServices } from "./controller/context"
+import type { AwayRow } from "../projects/WorkspaceSwitcher"
+import {
+  useFeatureFlag,
+  useUiState,
+  useWorkspaceServices,
+  useWorkspaceState,
+} from "./controller/context"
 
 // No machines, for a backend that lists none, as every runner yet.
 const none = createStore<readonly Machine[]>([])
 
-// The other machines the backend lists (machines.ts); none where it lists none.
-export const useMachines = (): readonly Machine[] => {
-  const list = useWorkspaceServices().backend.machines?.list ?? none
-  return useSyncExternalStore(list.subscribe, list.getSnapshot, list.getSnapshot)
+// Whether the person sees machines: Experimental and its Machines switch on. Off, the app shows
+// one machine's worth, as with one runner, whatever the backend lists.
+export const useMachinesShown = (): boolean => {
+  const experimental = useFeatureFlag("IS_EXPERIMENTAL")
+  const machines = useUiState((state) => state.preferences.machines === true)
+  return experimental && machines
 }
 
-// The machine a terminal runs on, where that isn't here; never a window's.
+// The machines the backend lists, this one among them (machines.ts); none where it lists none,
+// and none while the person doesn't see machines.
+export const useMachines = (): readonly Machine[] => {
+  const list = useWorkspaceServices().backend.machines?.list ?? none
+  const listed = useSyncExternalStore(list.subscribe, list.getSnapshot, list.getSnapshot)
+  return useMachinesShown() ? listed : none.getSnapshot()
+}
+
+// The machine a terminal runs on, where that isn't here, while the person sees machines; never a
+// window's.
 export const useMachineOf = (tile: Tile): Machine | undefined => {
   const list = useMachines()
-  return isWindow(tile) ? undefined : machineOf(list, tile.machine)
+  const shown = useMachinesShown()
+  const here = useWorkspaceServices().backend.machines?.here
+  return isWindow(tile) || !shown ? undefined : machineOf(list, tile.machine, here)
+}
+
+const noAway: readonly AwayRow[] = []
+
+// The projects on machines that can't be reached (machines.ts), greyed in the switcher, while the
+// person sees machines.
+export const useAwayProjects = (): readonly AwayRow[] => {
+  const away = useWorkspaceState((workspace) => workspace.away)
+  const list = useMachines()
+  const shown = useMachinesShown()
+  return useMemo(
+    () =>
+      !shown || !away?.length
+        ? noAway
+        : away.map(({ id, name, machine }) => ({
+            id,
+            name,
+            note: awayNote(list.find((each) => each.id === machine)),
+          })),
+    [away, list, shown],
+  )
 }

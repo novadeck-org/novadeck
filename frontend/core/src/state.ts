@@ -28,6 +28,7 @@ import {
   withBar,
 } from "./items/transitions"
 import { emptyLayout, pruneCanvasLayout, spanTerminal } from "./layout/workspace-layout"
+import type { AwayProject } from "./machines"
 import { sharedState, type SharedView } from "./restore"
 import {
   addTerminal,
@@ -146,6 +147,10 @@ export type WorkspaceAction =
   | { type: "project/gone"; projectId: string; now: number; enabledViews?: ViewMode[] }
   | { type: "sessions/arranged"; projectId: string; order: readonly string[] }
   | { type: "project/renamed"; projectId: string; name: string }
+  // A machine that can't be reached, and its projects as the own runner's kept roster lists them
+  // (machines.ts): they replace what was listed for it before, leaving out any the workspace has.
+  // An empty list takes its projects away, as once it connects.
+  | { type: "machine/away"; machine: string; projects: readonly { id: string; name: string }[] }
   // The person deletes a session, closing its terminals. A project's last one stays: a
   // project always has a session. Deleting the open one opens the one visited last.
   | {
@@ -408,7 +413,26 @@ const updateLayout = (
   return layout === state.layout ? state : { ...state, layout }
 }
 
-export const workspaceReducer = (workspace: Workspace, action: WorkspaceAction): Workspace => {
+// The workspace with `away` as its projects on machines that can't be reached; none drops the field.
+const withAway = (workspace: Workspace, away: readonly AwayProject[]): Workspace => {
+  if (away.length) return { ...workspace, away }
+  const { away: _gone, ...rest } = workspace
+  return rest
+}
+
+// A project on a machine that can't be reached gives way to the real one once the workspace has
+// it, however it came: listed by its machine, synced, or added.
+const realOnesIn = (workspace: Workspace): Workspace => {
+  const { away } = workspace
+  if (!away?.length) return workspace
+  const kept = away.filter(({ id }) => !workspace.projects.some((project) => project.id === id))
+  return kept.length === away.length ? workspace : withAway(workspace, kept)
+}
+
+export const workspaceReducer = (workspace: Workspace, action: WorkspaceAction): Workspace =>
+  realOnesIn(reduce(workspace, action))
+
+const reduce = (workspace: Workspace, action: WorkspaceAction): Workspace => {
   switch (action.type) {
     case "project/add": {
       if (action.activate && !action.initialSession) return workspace
@@ -488,6 +512,13 @@ export const workspaceReducer = (workspace: Workspace, action: WorkspaceAction):
           each.id === project.id ? { ...project, activeSessionId } : each,
         ),
       }
+    }
+    case "machine/away": {
+      const others = (workspace.away ?? []).filter((each) => each.machine !== action.machine)
+      const listed = action.projects
+        .filter(({ id }) => !workspace.projects.some((project) => project.id === id))
+        .map(({ id, name }) => ({ id, name, machine: action.machine }))
+      return withAway(workspace, [...others, ...listed])
     }
     case "project/remove": {
       const others = workspace.projects.filter((project) => project.id !== action.projectId)

@@ -1,4 +1,4 @@
-import type { Machine } from "@novadeck/core/machines"
+import { reachable, type Machine } from "@novadeck/core/machines"
 import type { LucideIcon } from "lucide-react"
 
 // A terminal's program icon, and the machine it runs on where that isn't here: a corner of the
@@ -13,7 +13,12 @@ export const MachineIcon = ({
   readonly machine?: Machine | undefined
 }): React.JSX.Element =>
   machine ? (
-    <span className="machine-icon" data-machine={machine.name} data-reachable={machine.reachable}>
+    <span
+      className="machine-icon"
+      data-machine={machine.word}
+      data-machine-id={machine.id}
+      data-reachable={reachable(machine)}
+    >
       <Icon size={14} strokeWidth={1.5} className="machine-icon-program" />
       <svg
         className="machine-icon-server"
@@ -38,6 +43,6 @@ export const MachineIcon = ({
 // How a terminal's description says where it runs, where that isn't here.
 export const machineWords = (machine: Machine | undefined): string | undefined =>
   machine &&
-  (machine.reachable
-    ? `runs on ${machine.name}`
-    : `runs on ${machine.name}, which can't be reached`)
+  (reachable(machine)
+    ? `runs on ${machine.word}`
+    : `runs on ${machine.word}, which can't be reached`)

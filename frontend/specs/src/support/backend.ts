@@ -38,7 +38,7 @@ import { demoTurns } from "@novadeck/demo/agents/turns"
 import { isDemoInbox } from "@novadeck/demo/inbox"
 import { demoInboxEntriesAll } from "@novadeck/demo/inbox/fixtures"
 import { demoResolved, demoResolvedEntries } from "@novadeck/demo/inbox/resolved"
-import { isDemoMachines } from "@novadeck/demo/machines"
+import { demoLaptop, isDemoMachines } from "@novadeck/demo/machines"
 import { isDemoMessages } from "@novadeck/demo/messages"
 import { demoTerminalId } from "@novadeck/demo/samples"
 import type { SampleArtifact } from "@novadeck/demo/showcase/artifacts"
@@ -759,9 +759,18 @@ export const addTeammate = (lead: string): void => {
       }
 }
 
-/** The backend lists `list` as the other machines a terminal can run on (none at first, as on
- * every runner yet). */
-export const listMachines = (list: readonly Machine[]): void => {
+/** The backend lists `others` as the other machines a terminal can run on, beside this one,
+ * laptop (none at first, as on every runner yet). */
+export const listMachines = (others: readonly Machine[]): void => {
   for (const { backend } of started)
-    if (isDemoMachines(backend.machines)) backend.machines.set(list)
+    if (isDemoMachines(backend.machines))
+      backend.machines.set(others.length ? [demoLaptop, ...others] : [])
+}
+
+/** The backend says `machine` can't be reached, and lists `projects` from its kept roster. */
+export const awayProjects = (
+  machine: string,
+  projects: readonly { readonly id: string; readonly name: string }[],
+): void => {
+  for (const { sink } of started) sink.dispatch([{ type: "machine/away", machine, projects }])
 }

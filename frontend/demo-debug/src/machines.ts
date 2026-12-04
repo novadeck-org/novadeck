@@ -1,12 +1,21 @@
 import type { Machine } from "@novadeck/core/machines"
 import type { Backend } from "@novadeck/core/port"
-import { demoVps, isDemoMachineLinks, isDemoMachines } from "@novadeck/demo/machines"
+import {
+  demoGpuBox,
+  demoLaptop,
+  demoVps,
+  demoVpsMachine,
+  isDemoMachineLinks,
+  isDemoMachines,
+} from "@novadeck/demo/machines"
 
 import { sessionTarget } from "./terminals"
 import type { DemoActionContext, DemoActionGroup } from "./types"
 
-const vps: Machine = { name: "vps", reachable: true }
-const gpuBox: Machine = { name: "gpu-box", reachable: true }
+const vps = demoVpsMachine
+const gpuBox = demoGpuBox
+// Machines are Experimental: what the group shows needs Experimental and its Machines switch on.
+const shown = "With Experimental and Machines on, "
 
 // The panel's groups for other machines: those a terminal can run on, and the linked runners.
 export const machinesGroups = (
@@ -45,23 +54,30 @@ const linkedMachinesGroups = (
   ]
 }
 
-// The panel's Machines group: other machines a project's terminals can run on, which no runner
-// offers yet. Listing some gives "+ Terminal" its menu of them; a terminal opened from it, or one
-// the panel moves there, carries a server in its icon's corner and says so in its header.
+// The panel's Machines group: the machines this frontend follows, which no runner offers yet, by
+// their runners' ids. Listing more than this one gives "+ Terminal" its menu of them; a terminal
+// opened from it, or one the panel moves there, carries a server in its icon's corner and says so
+// in its header; a machine's kept projects list greyed in the switcher while it can't be reached.
 const otherMachinesGroups = (
   backend: Partial<Pick<Backend, "machines">>,
 ): readonly DemoActionGroup[] => {
   const machines = isDemoMachines(backend.machines) ? backend.machines : undefined
   if (!machines) return []
+  const list = (...others: readonly Machine[]) => machines.set([demoLaptop, ...others])
   // The selected terminal as running on `machine`, a display-only fixture: the demo runs it here.
-  const runOn = (machine: string) => (context: DemoActionContext) => {
+  const runOn = (machine: Machine) => (context: DemoActionContext) => {
     const key = context.selected()
     if (!key) return context.note("Select a terminal first.")
     const listed = machines.list.getSnapshot()
-    if (!listed.some((each) => each.name === machine))
-      machines.set([...listed, machine === vps.name ? vps : gpuBox])
+    if (!listed.some((each) => each.id === machine.id))
+      machines.set([...(listed.length ? listed : [demoLaptop]), machine])
     context.dispatch?.([
-      { type: "terminal/update", target: sessionTarget(key), terminalId: key.terminalId, machine },
+      {
+        type: "terminal/update",
+        target: sessionTarget(key),
+        terminalId: key.terminalId,
+        machine: machine.id,
+      },
     ])
   }
   return [
@@ -71,18 +87,23 @@ const otherMachinesGroups = (
       actions: [
         {
           label: "One other machine",
-          hint: '"+ Terminal" gets a ⌄ beside it: New terminal on laptop (this computer) or vps; vps opens one whose icon has a server in its corner and whose header says "on vps"',
-          run: () => machines.set([vps]),
+          hint: `${shown}"+ Terminal" gets a ⌄ beside it: New terminal on laptop (this computer) or vps; vps opens one whose icon has a server in its corner and whose header says "on vps"`,
+          run: () => list(vps),
         },
         {
           label: "Two other machines",
-          hint: "The ⌄ menu lists laptop, vps and gpu-box; Ctrl Shift T's keys sit on the row it opens on: the selected terminal's machine",
-          run: () => machines.set([vps, gpuBox]),
+          hint: `${shown}the ⌄ menu lists laptop, vps and gpu-box; Ctrl Shift T's keys sit on the row it opens on: the selected terminal's machine`,
+          run: () => list(vps, gpuBox),
         },
         {
           label: "gpu-box can't be reached",
-          hint: 'gpu-box\'s row in the ⌄ menu is greyed out with "can\'t reach"; its terminals\' icons dim, their server and "on gpu-box" turn the warning ink',
-          run: () => machines.set([vps, { ...gpuBox, reachable: false }]),
+          hint: `${shown}gpu-box's row in the ⌄ menu is greyed out with "can't reach"; its terminals' icons dim, their server and "on gpu-box" turn the warning ink`,
+          run: () => list(vps, { ...gpuBox, state: "unreachable" }),
+        },
+        {
+          label: "vps needs an update",
+          hint: `${shown}vps's row in the ⌄ menu is greyed out with "needs an update"; its terminals' headers say to update Novadeck on vps`,
+          run: () => list({ ...vps, state: "incompatible", update: "there" }, gpuBox),
         },
         {
           label: "No other machines",
@@ -91,13 +112,38 @@ const otherMachinesGroups = (
         },
         {
           label: "Selected runs on vps",
-          hint: 'The selected tab\'s icon gets a server in its corner, its header says "on vps", and a new terminal opens beside it on vps',
-          run: runOn(vps.name),
+          hint: `${shown}the selected tab's icon gets a server in its corner, its header says "on vps", and a new terminal opens beside it on vps`,
+          run: runOn(vps),
         },
         {
           label: "Selected runs on gpu-box",
           hint: 'As on vps, for gpu-box; with gpu-box unreachable its icon dims and "on gpu-box" turns the warning ink',
-          run: runOn(gpuBox.name),
+          run: runOn(gpuBox),
+        },
+        {
+          label: "vps away, with its projects",
+          hint: `${shown}vps can't be reached, and the project switcher lists its projects api and web greyed, "on vps · can't be reached"`,
+          run: (context: DemoActionContext) => {
+            list({ ...vps, state: "unreachable" })
+            context.dispatch?.([
+              {
+                type: "machine/away",
+                machine: vps.id,
+                projects: [
+                  { id: "demo-away-api", name: "api" },
+                  { id: "demo-away-web", name: "web" },
+                ],
+              },
+            ])
+          },
+        },
+        {
+          label: "vps back",
+          hint: "vps is connected again and its greyed projects leave the switcher",
+          run: (context: DemoActionContext) => {
+            list(vps)
+            context.dispatch?.([{ type: "machine/away", machine: vps.id, projects: [] }])
+          },
         },
       ],
     },
