@@ -5,7 +5,12 @@ import {
   type MachineLink,
   type MachineLinks,
 } from "@novadeck/core/machine-links"
-import type { Machine, Machines } from "@novadeck/core/machines"
+import type {
+  LinkingResult,
+  Machine,
+  MachineLinking as Linking,
+  Machines,
+} from "@novadeck/core/machines"
 import { useState, useSyncExternalStore } from "react"
 
 import { AddonFailure, AddonRow, addonRowClasses } from "./addon-parts"
@@ -15,7 +20,9 @@ import { settingsCardClasses, settingsStackClasses } from "./settings"
 // Preferences > Machines (Experimental): linking this computer's runner to Novadeck runners on
 // other machines. One runner others can reach makes an invite; the other pastes it to join.
 // The list says how each link stands, and, where this app follows the machines, how this app
-// reaches each: one that signed this app out offers to sign in again.
+// reaches each: one that signed this app out offers to sign in again. Where it follows them, a
+// machine added here is linked to every other one followed, a pair that isn't can be finished
+// from its row, and a rename takes on every machine (`MachineLinking`).
 
 // How this app reaches a machine it follows, as a row says it; none where the link says it all.
 const reachText = (machine: Machine): string | null => {
@@ -48,6 +55,19 @@ const at = (ms: number): string =>
   new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
 
 const buttonClasses = "button min-h-8 shrink-0 px-3 text-control"
+
+// What linking a machine to the others came to, as the person is told; none where all went.
+const linkedText = (result: LinkingResult, added: boolean): string | null => {
+  if (result.unreached)
+    return added
+      ? `Linked to ${result.word}. Once this app reaches it, use Finish on its row to link it to the other machines.`
+      : `This app can't reach ${result.word} now. Try again once it can.`
+  const failed = result.failed.map(
+    ({ word, why }) => `Couldn't link ${result.word} to ${word}: ${why}`,
+  )
+  if (failed.length > 0) return [...failed, "Try Finish on its row again later."].join(" ")
+  return added ? `Linked to ${result.word}, and ${result.word} to every machine here.` : null
+}
 
 const InviteRow = ({ links }: { readonly links: MachineLinks }): React.JSX.Element => {
   const [invite, setInvite] = useState<MachineInvite | null>(null)
@@ -99,7 +119,14 @@ const InviteRow = ({ links }: { readonly links: MachineLinks }): React.JSX.Eleme
   )
 }
 
-const JoinRow = ({ links }: { readonly links: MachineLinks }): React.JSX.Element => {
+const JoinRow = ({
+  links,
+  linking,
+}: {
+  readonly links: MachineLinks
+  // Where this app follows the machines: the machine added is linked to every one followed.
+  readonly linking?: Linking | undefined
+}): React.JSX.Element => {
   const [code, setCode] = useState("")
   const [failure, setFailure] = useState<string | null>(null)
   const [joined, setJoined] = useState<string | null>(null)
@@ -110,12 +137,14 @@ const JoinRow = ({ links }: { readonly links: MachineLinks }): React.JSX.Element
     setJoining(true)
     setFailure(null)
     setJoined(null)
-    links
-      .join(code)
+    const joinedText = linking
+      ? linking.add(code).then((result) => linkedText(result, true))
+      : links.join(code).then((machine) => `Linked to ${machine.name}.`)
+    joinedText
       .then(
-        (machine) => {
+        (text) => {
           setCode("")
-          setJoined(`Linked to ${machine.name}.`)
+          setJoined(text)
         },
         (error: unknown) => setFailure(failureOf(error)),
       )
@@ -126,8 +155,12 @@ const JoinRow = ({ links }: { readonly links: MachineLinks }): React.JSX.Element
       <AddonRow
         scope="machines"
         id="join"
-        label="Join a runner"
-        description="Paste the invite code another runner made, to link this one to it."
+        label={linking ? "Add a machine" : "Join a runner"}
+        description={
+          linking
+            ? "Paste an invite code from another machine's runner. This computer links to it, then links it to every other machine this app follows."
+            : "Paste the invite code another runner made, to link this one to it."
+        }
       />
       <div className={addonRowClasses}>
         <label className="field flex min-h-8 min-w-0 flex-1 items-center px-2.5">
@@ -143,7 +176,7 @@ const JoinRow = ({ links }: { readonly links: MachineLinks }): React.JSX.Element
           />
         </label>
         <button type="submit" className={buttonClasses} disabled={joining || !code.trim()}>
-          Join
+          {linking ? "Add" : "Join"}
         </button>
       </div>
       {(failure || joined) && (
@@ -166,12 +199,18 @@ const MachineRow = ({
   links,
   followed,
   signIn,
+  linking,
+  unlinked,
 }: {
   readonly machine: MachineLink
   readonly links: MachineLinks
   // How this app reaches it, where it follows the machines.
   readonly followed?: Machine | undefined
   readonly signIn?: Machines["signIn"]
+  // Where it follows them: linking the machines to each other, and the words of those this one
+  // isn't linked to.
+  readonly linking?: Linking | undefined
+  readonly unlinked?: readonly string[] | undefined
 }): React.JSX.Element => {
   const [renaming, setRenaming] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
@@ -183,6 +222,11 @@ const MachineRow = ({
       .then(after, (error: unknown) => setFailure(failureOf(error)))
       .finally(() => setBusy(false))
   }
+  const finish = (): void =>
+    run(async () => {
+      const told = linkedText(await linking!.finish(machine.id), false)
+      if (told) throw new Error(told)
+    })
   const where = machine.url === null ? "Dials this runner" : `Dialled at ${machine.url}`
   const named = machine.word === machine.name ? "" : ` · calls itself ${machine.name}`
   return (
@@ -195,6 +239,7 @@ const MachineRow = ({
           machineLinkStateText[machine.state],
           machineLinkWaitingText(machine.waiting),
           followed ? reachText(followed) : null,
+          unlinked?.length ? `Not linked to ${unlinked.join(", ")}` : null,
           `${where}${named}`,
         ]
           .filter((part) => part !== null)
@@ -217,6 +262,17 @@ const MachineRow = ({
               Sign in again
             </button>
           )}
+          {linking && unlinked?.length ? (
+            <button
+              type="button"
+              className={buttonClasses}
+              aria-label={`Finish linking ${machine.word}`}
+              disabled={busy}
+              onClick={finish}
+            >
+              Finish
+            </button>
+          ) : null}
           <button
             type="button"
             className={buttonClasses}
@@ -244,7 +300,8 @@ const MachineRow = ({
           onSubmit={(event) => {
             event.preventDefault()
             run(
-              () => links.rename(machine.id, renaming),
+              () =>
+                linking ? linking.rename(machine.id, renaming) : links.rename(machine.id, renaming),
               () => setRenaming(null),
             )
           }}
@@ -282,12 +339,24 @@ const noFollowing = {
   subscribe: () => () => {},
   getSnapshot: () => noMachines,
 }
+const noUnlinked: Readonly<Record<string, readonly string[]>> = {}
+const noLinking = {
+  subscribe: () => () => {},
+  getSnapshot: () => noUnlinked,
+}
 
 // Making an invite, and joining with one: the page's first section.
-export const MachineLinking = ({ links }: { readonly links: MachineLinks }): React.JSX.Element => (
+export const MachineLinking = ({
+  links,
+  machines,
+}: {
+  readonly links: MachineLinks
+  // The machines this app follows; absent where it follows none.
+  readonly machines?: Machines
+}): React.JSX.Element => (
   <div className={settingsStackClasses}>
     <InviteRow links={links} />
-    <JoinRow links={links} />
+    <JoinRow links={links} linking={machines?.linking} />
   </div>
 )
 
@@ -305,6 +374,15 @@ export const LinkedMachines = ({
     following?.list.subscribe ?? noFollowing.subscribe,
     following?.list.getSnapshot ?? noFollowing.getSnapshot,
   )
+  const linking = following?.linking
+  const unlinked = useSyncExternalStore(
+    linking?.unlinked.subscribe ?? noLinking.subscribe,
+    linking?.unlinked.getSnapshot ?? noLinking.getSnapshot,
+  )
+  const wordOf = (id: string): string =>
+    followed.find((each) => each.id === id)?.word ??
+    machines.find((each) => each.id === id)?.word ??
+    "another machine"
   return machines.length === 0 ? (
     <p className="settings-description m-0 text-control">No machine is linked yet.</p>
   ) : (
@@ -316,6 +394,8 @@ export const LinkedMachines = ({
           links={links}
           followed={followed.find((each) => each.id === machine.id)}
           {...(following?.signIn && { signIn: following.signIn })}
+          linking={linking}
+          unlinked={unlinked[machine.id]?.map(wordOf)}
         />
       ))}
     </div>

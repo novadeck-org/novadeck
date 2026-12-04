@@ -1,0 +1,195 @@
+import type { LinkingResult, Machine, MachineLinking } from "@novadeck/core/machines"
+import { createStore, type Store } from "@novadeck/core/store"
+import { readInviteCode, type Machine as LinkedMachine } from "@novadeck/protocol"
+import type { Runner } from "@novadeck/runner-client"
+
+import { consume } from "../streams"
+
+// Linking the machines this frontend follows to each other (architecture/multi-runner-frontend.md,
+// "Linking from the frontend"; step 3.7): one hop from here reaches every machine only while each
+// two are linked directly, so a machine added here is linked to every other one followed, and a
+// pair that isn't can be finished. A pair links by an invite on one runner and a join on the other:
+// the one others can reach makes the invite (a desktop's runner makes none). Every call goes to a
+// runner over this frontend's own connection to it, as a device of each.
+
+// A runner this frontend reaches: the own one, or a machine followed and reached.
+export type LinkingParty = {
+  readonly id: string
+  readonly runner: Pick<Runner, "machines">
+}
+
+export type LinkingOptions = {
+  readonly own: LinkingParty
+  // The machines followed and reached now, the own runner not among them.
+  readonly reached: () => readonly LinkingParty[]
+  // The machines followed, as the page lists them: their words, and when they change.
+  readonly machines: Store<readonly Machine[]>
+  // How long `add` waits for this frontend to reach the machine it added (20 s).
+  readonly reachMs?: number
+}
+
+export type Linking = MachineLinking & { readonly stop: () => void }
+
+// What a failed call tells the person: the runner's own words where it gave some.
+const why = (error: unknown): string =>
+  error instanceof Error && error.message ? error.message : "Something went wrong."
+
+// Links two runners: an invite on the one others reach, a join on the other.
+const pair = async (one: LinkingParty, other: LinkingParty): Promise<void> => {
+  let refused: unknown
+  for (const [inviting, joining] of [
+    [one, other],
+    [other, one],
+  ] as const) {
+    let invite: Awaited<ReturnType<Runner["machines"]["invite"]>>
+    try {
+      // eslint-disable-next-line no-await-in-loop -- The second asks only where the first can't.
+      invite = await inviting.runner.machines.invite()
+    } catch (error) {
+      refused = error
+      continue
+    }
+    // eslint-disable-next-line no-await-in-loop -- As above.
+    await joining.runner.machines.join(invite.url, invite.invite)
+    return
+  }
+  throw refused
+}
+
+export const machineLinking = (options: LinkingOptions): Linking => {
+  const { own, reached, machines, reachMs = 20_000 } = options
+  // Each runner reached, by id: the machines it links to, as it last said; and what stops it.
+  const lists = new Map<string, ReadonlySet<string>>()
+  const watches = new Map<string, () => void>()
+  const unlinked = createStore<Readonly<Record<string, readonly string[]>>>({})
+  let stopped = false
+
+  const parties = (): readonly LinkingParty[] => [own, ...reached()]
+
+  const wordOf = (id: string): string =>
+    machines.getSnapshot().find((machine) => machine.id === id)?.word ?? "another machine"
+
+  // Each two runners reached that both said what they link to, and one doesn't list the other.
+  const settle = (): void => {
+    const known = parties().filter((party) => lists.has(party.id))
+    const next: Record<string, string[]> = {}
+    for (const one of known)
+      for (const other of known) {
+        if (one.id === other.id) continue
+        if (lists.get(one.id)!.has(other.id) && lists.get(other.id)!.has(one.id)) continue
+        ;(next[one.id] ??= []).push(other.id)
+      }
+    if (JSON.stringify(next) !== JSON.stringify(unlinked.getSnapshot())) unlinked.update(() => next)
+  }
+
+  // Follows what each runner reached links to, as runners are reached and lost.
+  const sync = (): void => {
+    if (stopped) return
+    const now = new Map(parties().map((party) => [party.id, party]))
+    for (const [id, stop] of watches)
+      if (!now.has(id)) {
+        stop()
+        watches.delete(id)
+        lists.delete(id)
+      }
+    for (const [id, party] of now) {
+      if (watches.has(id)) continue
+      const changes = party.runner.machines.watch()
+      watches.set(id, () => void changes.return?.())
+      void consume(changes, (linked: readonly LinkedMachine[]) => {
+        if (stopped || !watches.has(id)) return
+        lists.set(id, new Set(linked.map((machine) => machine.id)))
+        settle()
+      })
+    }
+    settle()
+  }
+  const unsubscribe = machines.subscribe(sync)
+  sync()
+
+  // Links `party` to each runner reached it isn't linked to, as far as both said.
+  const linkAll = async (
+    party: LinkingParty,
+    only?: ReadonlySet<string>,
+  ): Promise<LinkingResult> => {
+    const failed: { word: string; why: string }[] = []
+    for (const other of parties()) {
+      if (other.id === party.id || (only && !only.has(other.id))) continue
+      if (lists.get(party.id)?.has(other.id) && lists.get(other.id)?.has(party.id)) continue
+      try {
+        // eslint-disable-next-line no-await-in-loop -- One pair at a time, as each runner joins in turn.
+        await pair(party, other)
+      } catch (error) {
+        failed.push({ word: wordOf(other.id), why: why(error) })
+      }
+    }
+    return { word: wordOf(party.id), failed }
+  }
+
+  // The machine `id`, where this frontend reaches it now.
+  const reachedBy = (id: string): LinkingParty | undefined =>
+    reached().find((party) => party.id === id)
+
+  // The machine `id` once this frontend reaches it, or undefined after `reachMs`.
+  const reachedOne = (id: string): Promise<LinkingParty | undefined> =>
+    new Promise((resolve) => {
+      const now = reachedBy(id)
+      if (now) {
+        resolve(now)
+        return
+      }
+      const done = (party: LinkingParty | undefined) => {
+        clearTimeout(timer)
+        stop()
+        resolve(party)
+      }
+      const stop = machines.subscribe(() => {
+        const party = reachedBy(id)
+        if (party) done(party)
+      })
+      const timer = setTimeout(() => done(undefined), reachMs)
+    })
+
+  return {
+    unlinked,
+    add: async (code) => {
+      const read = readInviteCode(code)
+      if (read === undefined)
+        throw new Error("That isn't an invite code: copy it whole from the other runner.")
+      const added = await own.runner.machines.join(read.url, read.invite)
+      const party = await reachedOne(added.id)
+      if (party === undefined) return { word: added.word, failed: [], unreached: true }
+      // Every other machine followed, the own runner linked to it already by the join.
+      const others = new Set(reached().map(({ id }) => id))
+      others.delete(added.id)
+      const result = await linkAll(party, others)
+      return { ...result, word: added.word }
+    },
+    finish: async (id) => {
+      const party = parties().find((each) => each.id === id)
+      if (party === undefined) return { word: wordOf(id), failed: [], unreached: true }
+      return linkAll(party)
+    },
+    rename: async (id, word) => {
+      await own.runner.machines.rename(id, word)
+      // Every other runner reached that holds a word for it takes the same.
+      const kept: string[] = []
+      for (const party of reached()) {
+        if (party.id === id || !lists.get(party.id)?.has(id)) continue
+        try {
+          // eslint-disable-next-line no-await-in-loop -- One runner at a time.
+          await party.runner.machines.rename(id, word)
+        } catch (error) {
+          kept.push(`${wordOf(party.id)} kept its old word: ${why(error)}`)
+        }
+      }
+      if (kept.length > 0) throw new Error(["Renamed here.", ...kept].join(" "))
+    },
+    stop: () => {
+      stopped = true
+      unsubscribe()
+      for (const stop of watches.values()) stop()
+      watches.clear()
+    },
+  }
+}

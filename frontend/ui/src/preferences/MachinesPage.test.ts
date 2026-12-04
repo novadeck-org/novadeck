@@ -1,5 +1,5 @@
 import type { MachineLink, MachineLinks } from "@novadeck/core/machine-links"
-import type { Machine, Machines } from "@novadeck/core/machines"
+import type { Machine, MachineLinking, Machines } from "@novadeck/core/machines"
 import { createStore } from "@novadeck/core/store"
 import type { PreferencesValue } from "@novadeck/core/types"
 import { nextFrame, render, type Rendered } from "@novadeck/test-kit/render"
@@ -243,5 +243,109 @@ describe("the Machines page", () => {
     await eventually(() =>
       expect(document.body.textContent).toContain("vps didn't let this app in. Try again later."),
     )
+  })
+})
+
+describe("the Machines page, where this app follows the machines", () => {
+  const nas: MachineLink = {
+    ...vps,
+    id: "2c4e6a8b-1d3f-4b5c-8e7a-9f0b1c2d3e4f",
+    name: "nas",
+    word: "nas",
+    url: "wss://nas.example/api/link",
+  }
+  const following = (linking: Partial<MachineLinking> = {}) => {
+    const unlinked = createStore<Readonly<Record<string, readonly string[]>>>({})
+    const calls: string[] = []
+    const machines: Machines = {
+      here: "0b9d6c43-6d2e-4b8a-9f51-3c2a7e1d5f60",
+      list: createStore<readonly Machine[]>([
+        { id: vps.id, word: "vps", name: "vps", state: "connected" },
+        { id: nas.id, word: "nas", name: "nas", state: "connected" },
+      ]),
+      linking: {
+        unlinked,
+        add: async (code) => {
+          calls.push(`add ${code}`)
+          return { word: "nas", failed: [{ word: "vps", why: "vps was busy." }] }
+        },
+        finish: async (id) => {
+          calls.push(`finish ${id}`)
+          unlinked.update(() => ({}))
+          return { word: "vps", failed: [] }
+        },
+        rename: async (id, word) => {
+          calls.push(`rename ${id} ${word}`)
+        },
+        ...linking,
+      },
+    }
+    return { machines, unlinked, calls }
+  }
+
+  it("adds a machine by its invite, and says which machine it couldn't be linked to", async () => {
+    const { links, calls: own } = fakeLinks()
+    const { machines, calls } = following()
+    await show({ value: on, experimental, machineLinks: links, machines })
+    expect(document.getElementById("machines-join")?.textContent).toBe("Add a machine")
+    type(
+      document.querySelector<HTMLInputElement>('input[aria-label="Invite code"]')!,
+      "wss://nas#x",
+    )
+    act(() => button("Add")?.click())
+    await eventually(() =>
+      expect(document.body.textContent).toContain(
+        "Couldn't link nas to vps: vps was busy. Try Finish on its row again later.",
+      ),
+    )
+    expect(calls).toEqual(["add wss://nas#x"])
+    // The own runner's join alone isn't asked: the add does it.
+    expect(own).toEqual([])
+  })
+
+  it("says what a machine isn't linked to, finishes it, and renames it everywhere", async () => {
+    const { links, list, calls: own } = fakeLinks()
+    list.update(() => [vps, nas])
+    const { machines, unlinked, calls } = following()
+    unlinked.update(() => ({ [vps.id]: [nas.id], [nas.id]: [vps.id] }))
+    await show({ value: on, experimental, machineLinks: links, machines })
+    const description = () => document.getElementById(`machine-${vps.id}-description`)?.textContent
+    expect(description()).toContain("Not linked to nas")
+    act(() => button("Finish linking vps")?.click())
+    await eventually(() => expect(description()).not.toContain("Not linked"))
+    expect(calls).toEqual([`finish ${vps.id}`])
+    expect(button("Finish linking vps")).toBeUndefined()
+    act(() => button("Rename vps")?.click())
+    type(document.querySelector<HTMLInputElement>('input[aria-label="New word for vps"]')!, "box")
+    act(() => button("Save")?.click())
+    await eventually(() => expect(calls).toContain(`rename ${vps.id} box`))
+    expect(own).toEqual([])
+  })
+
+  it("says what a finish couldn't link, in the runner's words", async () => {
+    const { links, list } = fakeLinks()
+    list.update(() => [vps, nas])
+    const { machines, unlinked } = following({
+      finish: async () => ({ word: "vps", failed: [{ word: "nas", why: "nas refused it." }] }),
+    })
+    unlinked.update(() => ({ [vps.id]: [nas.id] }))
+    await show({ value: on, experimental, machineLinks: links, machines })
+    act(() => button("Finish linking vps")?.click())
+    await eventually(() =>
+      expect(document.body.textContent).toContain("Couldn't link vps to nas: nas refused it."),
+    )
+  })
+
+  it("joins and renames on this computer's runner alone where this app follows none", async () => {
+    const { links, list, calls } = fakeLinks()
+    list.update(() => [vps])
+    await show({ value: on, experimental, machineLinks: links })
+    expect(document.getElementById("machines-join")?.textContent).toBe("Join a runner")
+    expect(button("Add")).toBeUndefined()
+    expect(button("Finish linking vps")).toBeUndefined()
+    act(() => button("Rename vps")?.click())
+    type(document.querySelector<HTMLInputElement>('input[aria-label="New word for vps"]')!, "box")
+    act(() => button("Save")?.click())
+    await eventually(() => expect(calls).toEqual([`rename ${vps.id} box`]))
   })
 })
