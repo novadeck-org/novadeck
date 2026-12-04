@@ -179,11 +179,13 @@ describe.skipIf(process.platform !== "linux")("the descriptors of the installed 
   afterEach(() => rm(folder, { recursive: true, force: true }))
 
   // A program that lists its own open descriptors into $OUT, as the installed app would see them.
+  // It writes the list beside $OUT and moves it there once whole, so the test never reads a list
+  // the program is still writing, one line at a time.
   const program = async (): Promise<string> => {
     const file = join(folder, "program")
     await writeFile(
       file,
-      '#!/bin/bash\nexec > "$OUT"\nfor f in /proc/$$/fd/*; do echo "${f##*/}"; done\n',
+      '#!/bin/bash\nexec > "$OUT.part"\nfor f in /proc/$$/fd/*; do echo "${f##*/}"; done\nmv "$OUT.part" "$OUT"\n',
       { mode: 0o755 },
     )
     return file

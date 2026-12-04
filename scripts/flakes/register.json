@@ -1290,6 +1290,15 @@
       "seen": [
         "fix/ci-flakes-1203 and fix/ci-flakes-1204 local full runs under load (Murmur, then voice and Murmur), not yet on CI"
       ]
+    },
+    {
+      "id": "desktop-install-descriptors-partial-list",
+      "jobs": ["^Test \\(Linux(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/main/install/start.test.ts > the descriptors of the installed copy > ",
+      "signature": "AssertionError: expected \\[ '0'.* to deeply equal ",
+      "status": "fixed",
+      "cause": "The test read the program's list of its descriptors as soon as the file had any text, while the program was still writing it a line at a time: on a loaded runner it read 13 of the 14 lines (up to 8, the glob's order puts 9 last) and missed one it handed on. With a 50 ms pause after each line both descriptor tests failed this way. The program now writes the list beside its file and moves it into place once whole, and with the same pause both pass.",
+      "seen": ["feat/link-messages-machines run 47271269399 (Test (Linux, 2/3)), passed on retry"]
     }
   ]
 }
