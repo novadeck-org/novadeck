@@ -219,10 +219,10 @@ describe("workspace commands", () => {
         const on = new Map<string, string>()
         const placing = {
           projectOf: (id: string) => on.get(id),
-          place: (id: string, machine: string) => {
-            if (!reached) return false
-            on.set(id, machine)
-            return true
+          place: async (project: { id: string; directory: string }, machine: string) => {
+            if (!reached) throw new Error("Novadeck can't reach vps now. Try again once it can.")
+            if (project.directory === "/nope") throw new Error("There's no folder /nope on vps.")
+            on.set(project.id, machine)
           },
           agents: () => undefined,
         }
@@ -252,13 +252,23 @@ describe("workspace commands", () => {
         expect(opened).toHaveLength(2)
       })
 
+      it("adds nothing where that machine has no such folder", async () => {
+        const { machines } = following()
+        const app = openCommands({ machines })
+        const before = app.workspace.getSnapshot()
+        await expect(app.commands.openFolder({ machine: vps, directory: "/nope" })).rejects.toThrow(
+          "There's no folder /nope on vps.",
+        )
+        expect(app.workspace.getSnapshot()).toBe(before)
+      })
+
       it("adds nothing where that machine can't be reached", async () => {
         const { machines } = following(false)
         const app = openCommands({ machines })
         const before = app.workspace.getSnapshot()
         await expect(
           app.commands.openFolder({ machine: vps, directory: "/srv/api" }),
-        ).rejects.toThrow("can't reach that machine")
+        ).rejects.toThrow("Novadeck can't reach vps now.")
         expect(app.workspace.getSnapshot()).toBe(before)
       })
     })

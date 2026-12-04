@@ -88,9 +88,14 @@ export type MachinePlacing = {
   // The machine a project lives on, by its runner's id; undefined for this one's, or for one no
   // machine reported.
   readonly projectOf: (projectId: string) => string | undefined
-  // Makes the project with this id, which the page is about to add, the machine's: it is made
-  // there, with its folder there. False where this frontend doesn't reach the machine now.
-  readonly place: (projectId: string, machine: string) => boolean
+  // Makes the project, which the page is about to add, on the machine, in its folder there, and
+  // makes it the machine's. Rejects, with what to tell the person, where this frontend doesn't
+  // reach the machine now or it has no such folder: then nothing is made, and the page adds
+  // nothing.
+  readonly place: (
+    project: { readonly id: string; readonly name: string; readonly directory: string },
+    machine: string,
+  ) => Promise<void>
   // The machine's harnesses as `Backend["agents"]` is this one's: what is installed and
   // connected there, and connecting them. Undefined where this frontend doesn't reach it now.
   readonly agents: (machine: string) => Backend["agents"]
