@@ -5,17 +5,16 @@ name: CI Scoreboard
 # rerun per workflow, the Mac hours a day, and the macOS queue's p90 beside Linux's and
 # Windows'. Nobody sees these otherwise: a flaky job or a Mac queue gets slower a push at a
 # time, and the plan to cut Mac use (architecture/ci-plan) needs a number to be judged by.
-# Pull request runs of Quality and E2E count, and Nightly Quality's runs where it exists. Above
-# the tables is the merge queue's bar (architecture/ci-plan/merge-queue.md), of the last 14
-# days: the share of PR runs a rerun cleared, and the nights that were green first time.
+# Pull request runs of Quality and E2E count, and Nightly Quality's nights on main. Above
+# the tables is the merge queue's bar (architecture/ci-plan/merge-queue.md): the share of the
+# last 14 days' PR runs a rerun cleared, and of the last 14 nights those green first time.
 on:
   schedule:
     # Sunday morning, when few pull requests run: the run takes most of an hour's API
     # budget and may wait for the next, so it keeps clear of the weekday rush and of Known
-    # Flakes' daily Tally (06:41), which reads the same token's budget. After the nights
-    # (really about 00:30 to 04:00), so the week it reports ends with Saturday's. GitHub
-    # starts this repository's scheduled runs about seven hours late (quality-nightly.yml),
-    # so this one too, which keeps it after them.
+    # Flakes' daily Tally (06:41), which reads the same token's budget. GitHub starts this
+    # repository's scheduled runs hours late (12 to 25 hours in early December), so the hour
+    # is a wish. The nights it counts are started by hand since 12-04.
     - cron: "7 4 * * 0"
   workflow_dispatch:
     inputs:

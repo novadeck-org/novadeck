@@ -1290,6 +1290,24 @@
       "seen": [
         "fix/ci-flakes-1203 and fix/ci-flakes-1204 local full runs under load (Murmur, then voice and Murmur), not yet on CI"
       ]
+    },
+    {
+      "id": "desktop-install-descriptors-partial-list",
+      "jobs": ["^Test \\(Linux(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/main/install/start.test.ts > the descriptors of the installed copy > would hold them all without it",
+      "signature": "AssertionError: expected \\[ '0'.* to deeply equal ArrayContaining",
+      "status": "fixed",
+      "cause": "The test read the program's list of its descriptors as soon as the file had any text, while the program was still writing it a line at a time: on a loaded runner it read 13 of the 15 lines (up to 7, in the glob's order) and missed two it handed on, 8 and 9. With a 50 ms pause after each line both descriptor tests failed this way; the other one only fails so when it reads two lines or fewer, which a regression of the closer can look like too, so this entry names only this test. The program now writes the list beside its file and moves it into place once whole, and with the same pause both pass.",
+      "seen": ["feat/link-messages-machines run 47271269399 (Test (Linux, 2/3)), passed on retry"]
+    },
+    {
+      "id": "runner-e2e-tour-nova-launcher-argv",
+      "jobs": ["^Pi(?: \\([1-4][/-][2-4]\\))?$"],
+      "test": "src/e2e/tour-story.e2e.ts > Nova > ",
+      "signature": "AssertionError: expected '\\/bin\\/sh .+' to contain '.+\\/data\\/nova'",
+      "status": "fixed",
+      "cause": "The tour story's check of a teammate on Nova waited for its terminal's foreground argv to name the tour's model and thinking level, then checked it named Novadeck's own pi (`<data>/nova`). Nova's launcher (`/bin/sh <data>/shell/nova/nova`) runs first with those same words while it asks the runner for the program, so a check that came before its exec read the launcher's argv. With a 3 s pause before the launcher's exec the test failed this way every time; it now waits for the program itself, and passes with the pause.",
+      "seen": ["feat/link-messages-runner run 47265488532 (Pi (1/4)), passed on retry"]
     }
   ]
 }

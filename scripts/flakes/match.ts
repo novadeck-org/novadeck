@@ -145,6 +145,19 @@ export type JobVerdict = {
   // The registered flakes it failed as, and failures no flake explains.
   readonly flakes: readonly string[]
   readonly unknown: readonly string[]
+  // Set when a step ran out of its time with no test failing, as `unknown`'s one entry says.
+  readonly outOfTime?: string
+}
+
+// The line Actions prints when a step's `timeout-minutes` ends it.
+const stepTimeout = /##\[error\]The action '(.+)' has timed out after (\d+) minutes/
+
+// A step that ran out of its time, said in words, as `Run Test (Windows, 2/3)` with its limit.
+export const outOfTimeIn = (text: string): string | undefined => {
+  const match = stepTimeout.exec(text)
+  return match
+    ? `its step "${match[1]}" ran out of its ${match[2]} minutes with no test failing`
+    : undefined
 }
 
 const named = (job: string, flake: Flake): boolean =>
@@ -160,8 +173,10 @@ export const judgeJob = (register: Register, job: string, log: string): JobVerdi
       (each) =>
         each.test === undefined && named(job, each) && new RegExp(each.signature).test(text),
     )
-    return flake
-      ? { job, flakes: [flake.id], unknown: [] }
+    if (flake) return { job, flakes: [flake.id], unknown: [] }
+    const outOfTime = outOfTimeIn(text)
+    return outOfTime
+      ? { job, flakes: [], unknown: [outOfTime], outOfTime }
       : { job, flakes: [], unknown: ["no failed test in its log"] }
   }
   const flakes: string[] = []

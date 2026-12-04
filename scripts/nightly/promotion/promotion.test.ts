@@ -212,7 +212,7 @@ describe("a release's promotion", () => {
   })
 
   it("judges a night by its commit, not the date it started: the evening before or after midnight", () => {
-    // GitHub starts the nightly's cron hours late: one night on the evening before the
+    // GitHub started the nightly's cron hours late (it has none since 12-04): one night on the evening before the
     // release, on its commit, and the next just after midnight, on a later one, both count;
     // the newest, after midnight, is the one named.
     const evening = night({ id: 5, createdAt: "2026-11-12T17:41:00Z", sha: release })

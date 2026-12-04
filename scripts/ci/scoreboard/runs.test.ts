@@ -1,6 +1,6 @@
 import { describe, expect, it } from "../../test"
 import { mergeQueueBar } from "./bar"
-import { runsOf } from "./main"
+import { nightsWatched, runsOf } from "./main"
 import { compute, type Job } from "./scoreboard"
 
 // The Actions API as gh answers it: the repository's workflows, and E2E's runs, whose own
@@ -63,6 +63,12 @@ describe("the runs the scoreboard reads", () => {
       [10, "E2E"],
       [11, "E2E"],
     ])
+  })
+
+  // The nights alone, read further back: 14 started by hand can span more than 14 days.
+  it("read the nights alone further back, with no pull request's run", () => {
+    const nights = runsOf("o/r", since, since + 86_400_000, gh, nightsWatched)
+    expect(nights.map((run) => run.id)).toEqual([11])
   })
 
   it("count an E2E run titled by its pull request, and the pinned night, in the bar", () => {

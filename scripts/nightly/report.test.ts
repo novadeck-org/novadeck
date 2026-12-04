@@ -130,6 +130,11 @@ describe("a nightly run's report", () => {
   it("reports E2E's pinned run apart from its own night, under its own title", () => {
     expect(nameOf("E2E", "schedule")).toBe("E2E")
     expect(nameOf("E2E", "workflow_dispatch")).toBe("E2E (pinned)")
+    expect(nameOf("E2E", "workflow_dispatch", "E2E on the pinned harnesses")).toBe("E2E (pinned)")
+    // Its own night, started by hand since 12-04.
+    expect(nameOf("E2E", "workflow_dispatch", "E2E on the latest harnesses, with probes")).toBe(
+      "E2E",
+    )
     expect(nameOf("Nightly Quality", "workflow_dispatch")).toBe("Nightly Quality")
     const pinned = decide(run({ workflow: "E2E (pinned)" }), null)
     expect(pinned).toMatchObject({
@@ -226,6 +231,34 @@ describe("a nightly run's report", () => {
         ].join("\n"),
       )
       expect(action.kind === "comment" && action.body).toContain("Some jobs' logs weren't read")
+    })
+
+    // As Test (Windows, 2/3) on 12-03: every test file that ran passed, and the step ended at
+    // its limit.
+    it("says a job ran out of time where its step hit its limit with no test failing", () => {
+      const log = [
+        "@novadeck/specs:test:  ✓  behaviour (chromium)  src/views/grid.spec.tsx (48 tests) 145300ms",
+        "##[error]The action 'Run Test (Windows, 2/3)' has timed out after 22 minutes.",
+      ].join("\n")
+      const action = decide(run({ failed: [job(5, "Test (Windows, 2/3)", log)] }), 7)
+      expect(action.kind === "comment" && action.body).toContain(
+        [
+          "- [Test (Windows, 2/3)](https://github.com/o/r/actions/runs/1/job/5)",
+          '  - Ran out of time: `its step "Run Test (Windows, 2/3)" ran out of its 22 minutes with no test failing`',
+        ].join("\n"),
+      )
+      expect(action.kind === "comment" && action.body).toContain(
+        "**A job ran out of time with no test failing**",
+      )
+      expect(action.kind === "comment" && action.body).not.toContain("Not explained")
+      // A fixed flake back beside it is the news.
+      const both = decide(
+        run({ failed: [job(5, "Test (Windows, 2/3)", log), job(6, "Test (macOS)", fixedLog)] }),
+        7,
+      )
+      expect(both.kind === "comment" && both.body).toContain(
+        "**A flake registered as fixed is back**",
+      )
     })
 
     it("names at most ten tests under a job", () => {

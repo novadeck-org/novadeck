@@ -1,11 +1,11 @@
 name: Nightly Quality
 
-# Every check Quality runs on a pull request, run whole on main each night: format, lint,
+# Every check Quality runs on a pull request, run whole on main for a night: format, lint,
 # typecheck, the installer's shell check, both builds and the whole test suite on Linux,
 # Windows and macOS. Quality runs only on pull requests, so this is what tests main after a
 # merge, and what still runs a test a pull request is allowed to skip. Its last job starts
 # E2E on main against the pinned harnesses, the versions pull requests test, as E2E's own
-# nightly runs the latest ones to catch drift. A failed night of either opens or updates its
+# night runs the latest ones to catch drift. A failed night of either opens or updates its
 # issue (Nightly Report, scripts/nightly), and a release is promoted only once both passed
 # at or after its commit.
 #
@@ -13,16 +13,11 @@ name: Nightly Quality
 # pull request that changes this workflow or the setup action runs it too, so an edit proves
 # itself before it merges; those runs start no E2E, and nothing counts them as a night.
 on:
-  schedule:
-    # Set for the delay GitHub measurably adds to this repository's scheduled runs, so the night
-    # really starts at night, when no pull request waits for the Macs: about 00:30 to 02:00
-    # UTC. Each day from 11-01 to 11-10 GitHub created E2E's 03:17 run at 10:10 to 11:32 and
-    # Timing's 02:41 run at 09:14 to 10:25, 6.5 to 8.3 hours late. Started on time, it runs in
-    # the early evening, beside pull requests: slower, as its macOS jobs wait for Macs, but not
-    # wrong. A night is a run, never a date: the report, the promotion check and the
-    # scoreboard count runs, whenever they start, and the scoreboard shows each night's
-    # scheduled and actual start, so a change in the delay shows.
-    - cron: "23 17 * * *"
+  # Started by hand on main when the Macs are free, as before a promotion:
+  # `gh workflow run quality-nightly.yml --ref main`. It had a cron until 12-04, when GitHub
+  # started it 12 to 25 hours late, in the day, beside the pull requests waiting for the same
+  # three Macs. A night is a run, never a date: the report, the promotion check and the
+  # scoreboard count runs, whenever they start.
   workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened]

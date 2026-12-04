@@ -2,7 +2,7 @@ name: Nightly Report
 
 # Each nightly run's end, on the issue that tracks its workflow (scripts/nightly): a failed
 # night opens it, or adds to the one still open; the first green night closes it. Nobody
-# otherwise sees a scheduled run fail, as nothing waits on it. A rerun of a night is
+# otherwise sees a night fail, as nothing waits on it. A rerun of a night is
 # reported too, by its attempt, except Known Flakes' own: GitHub starts no workflow from a
 # rerun its token makes, so a night that a flake's rerun made green stays open until the
 # next green night.
@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       run:
-        description: The id of a scheduled run to report on, dry
+        description: The id of a night's run to report on, dry
         required: true
       attempt:
         description: Its attempt
@@ -41,15 +41,23 @@ permissions:
 jobs:
   report:
     name: Report
-    # A night is a scheduled run, or E2E's run on the pinned harnesses, which Nightly Quality
-    # dispatches with the Actions token (`actor` stays that bot when a person reruns it).
-    # A run a person dispatched isn't reported: they are there to see it. A run's own name is
-    # its title, which E2E's `run-name` sets, so the workflow is known by `workflow.name`.
+    # A night is a scheduled run (Benchmark Timing's; the others' until 12-04), a Nightly
+    # Quality or a latest-harness E2E someone started on main, or E2E's run on the pinned
+    # harnesses, which Nightly Quality dispatches with the Actions token (`actor` stays that bot
+    # when a person reruns it). Any other dispatch isn't reported: whoever started it is there
+    # to see it. A run's own name is its title, which E2E's `run-name` sets, so the workflow is
+    # known by `workflow.name`, and the latest-harness night by its title, which names the
+    # probes: a run without them is no night.
     if: >-
       github.event.workflow_run.event == 'schedule' ||
       (github.event.workflow_run.event == 'workflow_dispatch' &&
       github.event.workflow.name == 'E2E' &&
       github.event.workflow_run.actor.login == 'github-actions[bot]') ||
+      (github.event.workflow_run.event == 'workflow_dispatch' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      (github.event.workflow.name == 'Nightly Quality' ||
+      (github.event.workflow.name == 'E2E' &&
+      github.event.workflow_run.display_title == 'E2E on the latest harnesses, with probes'))) ||
       github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     # Waiting for a pinned E2E run takes as long as it waits for Macs.

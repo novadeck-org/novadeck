@@ -24,18 +24,21 @@ export type Verdict = {
   readonly known: readonly string[]
   readonly back: readonly string[]
   readonly unexplained: readonly string[]
+  /** A step that ran out of its time with no test failing: no test's failure, nor a flake. */
+  readonly outOfTime: readonly string[]
 }
 
 /** A failed job's log judged against the register. */
 export const verdictOf = (register: Register, job: string, log: string): Verdict => {
-  const { flakes, unknown } = judgeJob(register, job, log)
+  const { flakes, unknown, outOfTime } = judgeJob(register, job, log)
   const fixed = new Set(
     register.flakes.filter((flake) => flake.status === "fixed").map((flake) => flake.id),
   )
   return {
     known: flakes.filter((id) => !fixed.has(id)),
     back: flakes.filter((id) => fixed.has(id)),
-    unexplained: unknown,
+    unexplained: unknown.filter((each) => each !== outOfTime),
+    outOfTime: outOfTime ? [outOfTime] : [],
   }
 }
 
@@ -67,13 +70,20 @@ export type Action =
   | { readonly kind: "edit"; readonly issue: number; readonly body: string }
   | { readonly kind: "none" }
 
+// E2E's title for a run on each harness's latest release (e2e.yml's `run-name`), its night's
+// with ", with probes" after it.
+const latestTitle = "E2E on the latest harnesses"
+
 /**
  * The name a night is reported under: its workflow's, except E2E's run on the pinned
- * harnesses, which Nightly Quality starts by dispatch, while E2E's own night (`schedule`)
- * runs the latest ones. A regression and a harness's drift get an issue each.
+ * harnesses, which Nightly Quality starts by dispatch, while E2E's own night runs the latest
+ * ones: started by hand with that title since 12-04, by its cron (`schedule`) before. A
+ * regression and a harness's drift get an issue each.
  */
-export const nameOf = (workflow: string, event: string): string =>
-  workflow === "E2E" && event === "workflow_dispatch" ? "E2E (pinned)" : workflow
+export const nameOf = (workflow: string, event: string, title = ""): string =>
+  workflow === "E2E" && event === "workflow_dispatch" && !title.startsWith(latestTitle)
+    ? "E2E (pinned)"
+    : workflow
 
 /** The tracking issue's title, by which it is found again. A workflow named for its night already says so once. */
 export const titleOf = (workflow: string): string =>
@@ -127,11 +137,14 @@ const reading = (jobs: readonly FailedJob[]): string => {
   if (read.length === 0) return ""
   const unexplained = read.some((verdict) => verdict.unexplained.length > 0)
   const back = read.some((verdict) => verdict.back.length > 0)
+  const outOfTime = read.some((verdict) => verdict.outOfTime.length > 0)
   const unread = read.length < jobs.length ? " Some jobs' logs weren't read; see them." : ""
   if (unexplained)
     return `**A failure no registered flake explains**, listed as "not explained" below: a break until shown to be a flake.${unread}`
   if (back)
     return `**A flake registered as fixed is back**, listed below: its fix didn't hold.${unread}`
+  if (outOfTime)
+    return `**A job ran out of time with no test failing**, listed as "ran out of time" below: its tests outgrew the step's limit, or one hung. The last test lines in its log name the file it was running.${unread}`
   return `**Every failure is a registered known flake** (\`scripts/flakes/register.json\`): a flaky night, not a break.${unread}`
 }
 
@@ -147,6 +160,7 @@ const failures = (run: Night): string => {
       ...(job.verdict
         ? [
             ...listed("Not explained", job.verdict.unexplained),
+            ...listed("Ran out of time", job.verdict.outOfTime),
             ...listed("Fixed flake back", job.verdict.back),
             ...listed("Known flake", job.verdict.known),
           ]
