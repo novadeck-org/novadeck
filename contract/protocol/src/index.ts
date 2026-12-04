@@ -245,18 +245,26 @@ export {
   maxInboxResolved,
   maxInboxEntryIdLength,
   runnerSettings,
+  runnerSettingsChange,
+  personSettings,
+  personSettingsStamps,
   novaFetch,
   type NovaFetch,
+  type PersonSetting,
+  type PersonSettingsStamps,
   type RunnerSettings,
+  type RunnerSettingsChange,
   type RunnerSettingsState,
 } from "./settings.js"
 export {
   device,
   deviceId,
   deviceName,
+  linkedDevice,
   maxDevices,
   mintedDevice,
   type Device,
+  type LinkedDevice,
   type MintedDevice,
 } from "./devices.js"
 export {
@@ -282,6 +290,7 @@ export {
 export {
   inviteCode,
   machine,
+  machineCredential,
   machineInvite,
   machineState,
   machineWord,
@@ -292,16 +301,19 @@ export {
   runnerId,
   runnerRef,
   type Machine,
+  type MachineCredential,
   type MachineInvite,
   type MachineState,
   type RunnerRef,
 } from "./machines.js"
 export {
+  maxForgottenPreferences,
   maxPreferenceLength,
   maxPreferences,
   preferenceChange,
   preferenceKey,
   preferenceValue,
+  stamp,
   type PreferenceChange,
 } from "./preferences.js"
 export { tourPrepared, type TourPrepared } from "./tour.js"

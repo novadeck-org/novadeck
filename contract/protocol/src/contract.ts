@@ -46,7 +46,7 @@ import {
   maxWroteFolders,
   wroteFolder,
 } from "./companions.js"
-import { device, deviceId, deviceName, mintedDevice } from "./devices.js"
+import { device, deviceId, deviceName, linkedDevice, mintedDevice } from "./devices.js"
 import { requestAnswer } from "./dialogs.js"
 import { feedbackDraft, maxFeedbackText } from "./feedback.js"
 import { directory, id, name } from "./fields.js"
@@ -61,9 +61,17 @@ import {
   maxFollowed,
   rosterChange,
 } from "./links.js"
-import { machine, machineInvite, maxMachines, pairedLink, runnerId, runnerRef } from "./machines.js"
+import {
+  machine,
+  machineCredential,
+  machineInvite,
+  maxMachines,
+  pairedLink,
+  runnerId,
+  runnerRef,
+} from "./machines.js"
 import { linkThreadId, messageId, terminalMessages, terminalRings, threadId } from "./messages.js"
-import { preferenceChange, preferenceKey, preferenceValue } from "./preferences.js"
+import { preferenceChange, preferenceKey, preferenceValue, stamp } from "./preferences.js"
 import {
   checkoutState,
   checkoutUpdate,
@@ -76,7 +84,7 @@ import {
   sessionPatch,
   workspaceSession,
 } from "./projects.js"
-import { runnerSettings, runnerSettingsState } from "./settings.js"
+import { runnerSettingsChange, runnerSettingsState } from "./settings.js"
 import { sliceChange } from "./slices.js"
 import {
   approval,
@@ -1116,8 +1124,10 @@ export const contract = {
   },
   settings: {
     get: procedure.input(z.void()).output(runnerSettingsState),
-    // Changes the settings given; the others stay.
-    set: procedure.input(runnerSettings.partial()).output(z.void()),
+    // Changes the settings given; the others stay. From revision 37 the person's settings
+    // (`personSettings`) take `at` and `carried` as `preferences.set` does, and `get` and `watch`
+    // answer when each was set (`at`).
+    set: procedure.input(runnerSettingsChange).output(z.void()),
     // The settings as they are now, then again each time a client changes them, so every
     // device the person uses follows. Ends with the connection.
     watch: procedure.meta({ since: 7 }).input(z.void()).output(eventIterator(runnerSettingsState)),
@@ -1129,7 +1139,12 @@ export const contract = {
     get: procedure.meta({ since: 7 }).input(z.void()).output(preferenceChange),
     // Keeps `value` as the preference `key`, or forgets it for null, as `writer` (a client
     // instance's own short token, which `watch` passes on) changed it; resolves the new
-    // revision. Last write wins, key by key. A key past `maxPreferences` is a CONFLICT.
+    // revision. A key past `maxPreferences` is a CONFLICT. From revision 37 the newest wins,
+    // key by key: `at` says when the person made the change (the runner's clock where left
+    // out), and the runner keeps it stamped newer than what it held, so a person's change is
+    // never ignored; one `carried` from another runner keeps its `at` and is dropped where it is
+    // older than what the runner holds. A forgotten key is kept as null with its stamp, outside
+    // `maxPreferences` (the oldest past `maxForgottenPreferences` go). It answers the stamp kept.
     set: procedure
       .meta({ since: 7 })
       .input(
@@ -1137,9 +1152,11 @@ export const contract = {
           key: preferenceKey,
           value: preferenceValue.nullable(),
           writer: z.string().min(1).max(64),
+          at: stamp.optional(),
+          carried: z.boolean().optional(),
         }),
       )
-      .output(z.strictObject({ revision: z.number().int().nonnegative() })),
+      .output(z.strictObject({ revision: z.number().int().nonnegative(), at: stamp.optional() })),
     // Every preference first, then each change: a reader slower than the changes gets each
     // key once, as it is when it reads it. Ends with the connection.
     watch: procedure.meta({ since: 7 }).input(z.void()).output(eventIterator(preferenceChange)),
@@ -1203,6 +1220,17 @@ export const contract = {
       .meta({ since: 35 })
       .input(z.strictObject({ id: runnerId, word: z.string().trim().min(1).max(64) }))
       .output(machine),
+    // A device credential on that machine for the frontend asking (revision 37), which then
+    // dials it at its `url`: this runner asks it to mint one over the link (`link.device`),
+    // naming the caller as that machine keeps it: the owner's connection is this runner's
+    // desktop app, a device is itself. Each mint replaces the caller's earlier credential
+    // there. Null where that machine signed the caller out, which it mints over only with
+    // `asked` (the person signing in again). One not linked is NOT_FOUND; one whose link
+    // isn't up, or too old to mint, a CONFLICT saying so.
+    credential: procedure
+      .meta({ since: 37 })
+      .input(z.strictObject({ id: runnerId, asked: z.boolean().optional() }))
+      .output(machineCredential),
   },
   // What a linked runner calls of this one, over the link's own connection
   // (dev-docs/backend-api.md, "Machines"). Each is scoped to links: no other session may call it.
@@ -1251,6 +1279,21 @@ export const contract = {
       .meta({ since: linkMessagingSince, scope: "link" })
       .input(z.strictObject({ thread: linkThreadId }))
       .output(z.void()),
+    // Mints a device credential here for one of the person's frontends, as the caller names it
+    // (`linkedDevice`), replacing the one this runner gave it before (its sessions end); or
+    // revokes it with `revoke`, as when the person signed that device out on the caller, which
+    // is nothing to do for one it never gave. One revoked here, by the person on this runner, is
+    // minted over only with `asked`: until then the answer is null. Revision 37.
+    device: procedure
+      .meta({ since: 37, scope: "link" })
+      .input(
+        z.strictObject({
+          device: linkedDevice,
+          revoke: z.boolean(),
+          asked: z.boolean().optional(),
+        }),
+      )
+      .output(machineCredential),
   },
   // Novadeck's tour, a live run of Novadeck's own agent in a folder of Novadeck's.
   tour: {

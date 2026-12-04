@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { openEnum } from "./open.js"
+import { stamp } from "./preferences.js"
 
 // How many of the Inbox's entries, and how long an entry's key (`<id>@<at>`), the person's order
 // of them and their snoozes keep.
@@ -102,6 +103,35 @@ export const novaFetch = z.strictObject({
   error: z.string().max(500).optional(),
 })
 
+// The runner settings that are the person's, not the machine's: a frontend following several
+// runners writes them to each, and the newest wins key by key, as preferences do (revision 37).
+export const personSettings = [
+  "welcomed",
+  "inboxOrder",
+  "worktrees",
+  "agentMode",
+  "shippingGate",
+] as const
+
+// When each of the person's settings was set (see `stamp` in preferences.ts); 0 for one never
+// set, or set before revision 37.
+export const personSettingsStamps = z.strictObject({
+  welcomed: stamp,
+  inboxOrder: stamp,
+  worktrees: stamp,
+  agentMode: stamp,
+  shippingGate: stamp,
+})
+
+// A change of the settings (`settings.set`): those given, and, from revision 37, when the
+// person made it (`at`) and whether it is one carried from another runner (`carried`), both
+// for the person's settings alone. A carried value older than the runner's is dropped; a
+// person's own change is kept, stamped newer than what the runner held.
+export const runnerSettingsChange = runnerSettings.partial().extend({
+  at: stamp.optional(),
+  carried: z.boolean().optional(),
+})
+
 // The settings as the runner reports them, with what it can do whatever they say.
 export const runnerSettingsState = runnerSettings.extend({
   // Whether transcripts can be kept here at all: they are kept only encrypted, so not where
@@ -109,9 +139,14 @@ export const runnerSettingsState = runnerSettings.extend({
   transcriptsAvailable: z.boolean(),
   // Where the fetch of Nova stands; absent from a runner before 26.
   novaFetch: novaFetch.optional(),
+  // When each of the person's settings was set; absent from a runner before 37.
+  at: personSettingsStamps.optional(),
 })
 
 export type AgentMode = z.infer<typeof agentMode>
 export type RunnerSettings = z.infer<typeof runnerSettings>
 export type RunnerSettingsState = z.infer<typeof runnerSettingsState>
+export type RunnerSettingsChange = z.infer<typeof runnerSettingsChange>
+export type PersonSetting = (typeof personSettings)[number]
+export type PersonSettingsStamps = z.infer<typeof personSettingsStamps>
 export type NovaFetch = z.infer<typeof novaFetch>

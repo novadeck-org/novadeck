@@ -66,7 +66,17 @@ export const pairedLink = z.strictObject({
   credential: z.string().min(1).max(512),
 })
 
+/**
+ * A device credential a linked runner minted for one of the person's frontends
+ * (`machines.credential`): the credential it dials that runner with, or null where that runner
+ * signed the device out (its row revoked there), which only the person asking again mints over.
+ */
+export const machineCredential = z.strictObject({
+  credential: z.string().min(1).max(512).nullable(),
+})
+
 export type Machine = z.infer<typeof machine>
+export type MachineCredential = z.infer<typeof machineCredential>
 export type MachineState = z.infer<typeof machineState>
 export type MachineInvite = z.infer<typeof machineInvite>
 export type RunnerRef = z.infer<typeof runnerRef>

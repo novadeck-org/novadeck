@@ -32,5 +32,17 @@ export const mintedDevice = z.strictObject({
   credential: z.string().min(1).max(512),
 })
 
+/**
+ * One of the person's frontends as a linked runner names it to this one (`link.device`): a
+ * device of that runner, by its id and name there, or that runner's own desktop app, by the id
+ * that runner keeps for it. This runner keeps it beside the asking runner's id, so each has one
+ * credential here at most.
+ */
+export const linkedDevice = z.union([
+  z.strictObject({ id: deviceId, name: deviceName }),
+  z.strictObject({ app: deviceId }),
+])
+
 export type Device = z.infer<typeof device>
+export type LinkedDevice = z.infer<typeof linkedDevice>
 export type MintedDevice = z.infer<typeof mintedDevice>
