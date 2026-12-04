@@ -92,6 +92,27 @@ const projectedStore = (workspace: Store<Workspace>, owns: Owns): Store<Workspac
   }
 }
 
+// A member every slice has the same way, from the own runner's, each call sent where `to` says
+// by its first argument; the `keep` members, and values, stay the own runner's.
+const routed =
+  <First>(to: (first: First) => Backend) =>
+  <T extends object>(
+    ownMember: T,
+    member: (backend: Backend) => T | undefined,
+    keep: readonly string[] = [],
+  ): T =>
+    Object.fromEntries(
+      Object.entries(ownMember).map(([name, value]) =>
+        typeof value !== "function" || keep.includes(name)
+          ? [name, value]
+          : [
+              name,
+              (first: First, ...rest: never[]) =>
+                (member(to(first))?.[name as keyof T] as Fn | undefined)?.(first as never, ...rest),
+            ],
+      ),
+    ) as T
+
 // Each backend with the ids it holds, for a call that takes several.
 const split = <Id>(ids: readonly Id[], of: (id: Id) => Backend): Map<Backend, Id[]> => {
   const by = new Map<Backend, Id[]>()
@@ -203,26 +224,9 @@ export const compositeBackend = (
         },
       }
 
-  // A member every slice has the same way, from the own runner's, its calls routed by target.
-  const byTarget = <T extends object>(
-    ownMember: T,
-    member: (backend: Backend) => T | undefined,
-    keep: readonly string[] = [],
-  ): T =>
-    Object.fromEntries(
-      Object.entries(ownMember).map(([name, value]) =>
-        typeof value !== "function" || keep.includes(name)
-          ? [name, value]
-          : [
-              name,
-              (target: WorkspaceTarget, ...rest: never[]) =>
-                (member(ownerOf(target))?.[name as keyof T] as Fn | undefined)?.(
-                  target as never,
-                  ...rest,
-                ),
-            ],
-      ),
-    ) as T
+  // Calls whose first argument is a target or terminal key, or a project's id.
+  const byTarget = routed<WorkspaceTarget>(ownerOf)
+  const byProject = routed<string>((projectId) => owner(projectId).runner.backend)
 
   const companions: Companions | undefined =
     ownBackend.companions &&
@@ -360,7 +364,7 @@ export const compositeBackend = (
   }
 
   const files: Backend["files"] = ownBackend.files && {
-    ...byTarget(ownBackend.files, (backend) => backend.files),
+    ...byProject(ownBackend.files, (backend) => backend.files),
     state: mergeStores(
       having((backend) => backend.files?.state),
       mergeFiles,

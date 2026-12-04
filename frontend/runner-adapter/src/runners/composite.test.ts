@@ -338,6 +338,29 @@ describe("merged views", () => {
     expect(told).toEqual(["here pause true", "vps pause true", "vps release t-1"])
   })
 
+  it("lists a project's folder, and syncs its checkout, on the project's runner", async () => {
+    const asked: string[] = []
+    const filesOf = (who: string) => ({
+      state: createStore({ projects: {} }),
+      list: async (projectId: string, folder: string) => {
+        asked.push(`${who} list ${projectId} ${folder}`)
+        return { entries: [] } as never
+      },
+      sync: async (projectId: string) => {
+        asked.push(`${who} sync ${projectId}`)
+        return {} as never
+      },
+    })
+    const backend = over(
+      slice("home", { files: filesOf("here") }),
+      slice("web", { files: filesOf("vps") }),
+    )
+    await backend.files!.list("web", "src")
+    await backend.files!.sync!("web")
+    await backend.files!.list("home", "")
+    expect(asked).toEqual(["vps list web src", "vps sync web", "here list home "])
+  })
+
   it("says the worst of the runners' connections", () => {
     const vpsConnection = createStore<BackendConnectionState>("connected")
     const backend = over(
