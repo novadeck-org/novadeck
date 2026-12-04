@@ -632,9 +632,6 @@ export class Prompts {
             )
       unexpanded = landed === "unexpanded"
       pressed = landed === true
-      // A program that reads the paste as keys takes an Enter soon after them as one more line.
-      if (pressed && profile.enterAfterKeysMs && profile.pastesAsKeys?.() === true)
-        await sleep(profile.enterAfterKeysMs)
       // A request may have come while the paste landed, its dialog taking the Enter as an
       // answer: with one waiting now, no Enter, and the paste stays as a draft.
       if (pressed) {
@@ -834,9 +831,8 @@ export class Prompts {
    * again (`pastedAgain`) one more where the program reads a paste as keys.
    */
   private budgetFor(images: number, profile: BoxProfile): HoldBudget {
-    const keys = profile.pastesAsKeys?.() === true
-    const pastes = keys ? 1 + pastesAgain : 1
-    const more = images * pastes * this.pasteMs + (keys ? (profile.enterAfterKeysMs ?? 0) : 0)
+    const pastes = profile.pastesAsKeys?.() === true ? 1 + pastesAgain : 1
+    const more = images * pastes * this.pasteMs
     return { inputMs: this.budget.inputMs + more, sizeMs: this.budget.sizeMs + more }
   }
 

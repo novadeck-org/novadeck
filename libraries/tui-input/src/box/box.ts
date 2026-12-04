@@ -114,12 +114,6 @@ export type BoxProfile = {
    */
   readonly pastesAsKeys?: (platform?: NodeJS.Platform) => boolean
   /**
-   * Where a paste is keys (`pastesAsKeys`), how long after the pasted text or image shows in the
-   * box an Enter waits, in milliseconds: the program takes an Enter that comes soon after a burst
-   * of typing as one more line of it, not as a submit. None where omitted.
-   */
-  readonly enterAfterKeysMs?: number
-  /**
    * Whether the screen shows a prompt just sent as taken: its first line echoed in the history,
    * and what the program draws once it has (opencode's assistant row, or its queued badge). A
    * program that drops what is typed for a moment after its Enter, while it takes the prompt, is

@@ -256,12 +256,6 @@ export const box: BoxProfile = {
   // it takes for a burst of typing: leading a paste, it submitted the box (seen on Windows CI,
   // 0.167.0, 2026-11-06, in every chat send over a draft).
   pastesAsKeys: (platform = process.platform) => platform === "win32",
-  // For 120 ms after the last key of a burst an Enter is a line break, not a submit, and the burst
-  // shows in the box 60 ms after its last key on Windows, so at most 60 ms of that is left when
-  // Novadeck sees it there (`PASTE_ENTER_SUPPRESS_WINDOW` and `PASTE_BURST_ACTIVE_IDLE_TIMEOUT` in
-  // codex-rs/tui/src/bottom_pane/paste_burst.rs, 0.174.0). An image alone pressed 293 ms after its
-  // paste stayed in the box unsent (Windows CI, 0.174.0, 2026-12-04). 200 ms leaves a margin.
-  enterAfterKeysMs: 200,
   overlay,
   // A queued message waits "to be submitted after next tool call", and an Escape sends it
   // at once as a steer, which a second Escape stops; the box stays empty (probed). One under
