@@ -542,10 +542,12 @@ export const runnerBackend = (
       : workspace
   // What other clients did to a project's record is laid in only by the backend that writes it.
   const dispatch = (actions: readonly BackendAction[]): void => {
-    const kept = actions.filter((action) => {
-      const projectId = recordOf(action)
-      return projectId === undefined || records(projectId)
-    })
+    const kept = options.records
+      ? actions.filter((action) => {
+          const projectId = recordOf(action)
+          return projectId === undefined || records(projectId)
+        })
+      : actions
     if (kept.length) sink?.dispatch(kept)
   }
   // Keeps what the terminal's agent says of its tokens and quotas, or, with none, forgets
@@ -1840,7 +1842,8 @@ export const runnerBackend = (
   // join it, as those of a session this window knew do.
   const arrive = (session: RunnerSession): boolean => {
     const project = latest?.projects.find(({ id }) => id === session.projectId)
-    if (!project || removedSessions.has(session.id)) return false
+    // A session in a project another runner keeps the record of is that runner's to lay in.
+    if (!project || !records(project.id) || removedSessions.has(session.id)) return false
     if (project.history.some(({ id }) => id === session.id)) return false
     asked.add(session.id)
     sessions.set(session.id, created)
@@ -1878,7 +1881,8 @@ export const runnerBackend = (
   const saves = createSessionSaves({
     save: sharing.save,
     ready: sessionById,
-    latest: () => latest,
+    // A host saves no layout of a project another runner keeps the record of.
+    latest: () => latest && recorded(latest),
     track,
     halted: () => halted,
     delay: saveDelay,
@@ -1897,6 +1901,8 @@ export const runnerBackend = (
     const initial = !initialized
     initialized = true
     latest = workspace
+    // A late backend started before the page's first commit joins once it knows the page.
+    if (!joined) queueMicrotask(join)
     reading = actions.some((action) => action.type === "project/sync")
     for (const project of workspace.projects) {
       if (!asked.has(project.id)) void projectReady(project)
@@ -1978,7 +1984,8 @@ export const runnerBackend = (
     const project = (await runner.projects.list()).find((each) => each.id === projectId)
     if (!project || halted) return undefined
     const entry = await listProject(runner, project, newId, now, records(project.id))
-    if (!entry || halted) return undefined
+    // A host with no session of the project here has nothing of it to lay in.
+    if (!entry?.sessions.length || halted) return undefined
     const one: RunnerListing = [entry]
     const terminals = entry.sessions.flatMap((each) => each.terminals)
     for (const { id } of terminals) lostAtStart.delete(id)
@@ -2082,18 +2089,26 @@ export const runnerBackend = (
   }
 
   // What a backend that joins a rendered page lays in of its listing as it first starts: a
-  // project the page lacks whole, and its terminals in one the page has already, as terminals
-  // the runner holds (`adopt`), never made again. Once only: what the runner says after comes as
-  // it does for any backend.
+  // project the page lacks whole, a session it lacks in a project it has, and its terminals in
+  // a session it has, as terminals the runner holds (`adopt`), never made again. Once only, and
+  // only once the page's workspace is known (the first commit): what the runner says after
+  // comes as it does for any backend. The page is the part of it the composite hands this
+  // backend, so a project another runner owns is the composite's to keep or drop.
   let joined = !options.late
   const join = (): void => {
-    if (joined) return
+    if (joined || !latest || !sink) return
     joined = true
-    const held = latest?.projects ?? []
+    const held = latest.projects
     const synced: BackendAction[] = []
-    for (const listed of seed.projects)
-      if (!held.some(({ id }) => id === listed.id))
-        synced.push({ type: "project/sync", project: projectFromSeed(listed, seedDefaults()) })
+    for (const listed of seed.projects) {
+      const project = projectFromSeed(listed, seedDefaults())
+      const there = held.find(({ id }) => id === listed.id)
+      if (!there) synced.push({ type: "project/sync", project })
+      else
+        for (const session of project.history)
+          if (!there.history.some(({ id }) => id === session.id))
+            synced.push({ type: "session/arrived", projectId: project.id, session })
+    }
     const shown = new Set(
       held.flatMap((project) =>
         project.history.flatMap(({ state }) => state.roster.terminals.map(({ id }) => id)),
