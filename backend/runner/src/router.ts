@@ -180,9 +180,9 @@ const noLinks: Pick<
   },
 }
 
-// What a router answers linked runners' messages until this runner keeps them: nothing.
+// What a router answers linked runners' messages until this runner carries them: nothing.
 const refuseLinkMessages = (): never => {
-  throw new DomainError("FORBIDDEN", "This runner keeps no links.")
+  throw new DomainError("FORBIDDEN", "This runner doesn't carry linked runners' messages yet.")
 }
 // eslint-disable-next-line require-yield -- Refused before anything is told.
 const refuseLinkWatch = async function* (): AsyncGenerator<never> {
