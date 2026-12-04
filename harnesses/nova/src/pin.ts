@@ -18,7 +18,8 @@ export type PiBuild = {
  * The pinned pi: its release's archives by system (`<platform>-<arch>`, as Node names them),
  * from its `SHA256SUMS`, and pi's MIT licence, by the commit the release's tag names, which
  * every copy keeps beside its program. Read 2026-11-30 from github.com/earendil-works/pi,
- * release v1.7.0, the version the pi e2e runs.
+ * release v1.7.0, which the pi e2e ran then (its pin, in backend/runner/src/e2e/harnesses.json,
+ * moves on its own).
  */
 export const pinnedPi = {
   version: "1.7.0",

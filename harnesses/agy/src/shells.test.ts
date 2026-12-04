@@ -10,13 +10,15 @@ import { followWords, planWords, shellEvents, type Calls } from "./shells.js"
 
 // Captured on Linux, whose log URLs name no drive; on Windows Antigravity's carry one
 // (`file:///C:/…`), as these are given here.
-const lines = (
-  loadProbe(import.meta.dirname, "shells.probe.json") as {
-    scenarios: { "three-shells": { lines: string[] } }
-  }
-).scenarios["three-shells"].lines.map((line) =>
-  process.platform === "win32" ? line.replaceAll("file:///", "file:///C:/") : line,
-)
+const captured = (name: string): string[] =>
+  (
+    loadProbe(import.meta.dirname, name) as {
+      scenarios: { "three-shells": { lines: string[] } }
+    }
+  ).scenarios["three-shells"].lines.map((line) =>
+    process.platform === "win32" ? line.replaceAll("file:///", "file:///C:/") : line,
+  )
+const lines = captured("shells.probe.json")
 const session = { sessionId: "b0000000-0000-4000-8000-000000000001", instance: "7" }
 const conversation = session.sessionId
 
@@ -46,6 +48,43 @@ describe("Antigravity's background shells, as captured", () => {
       { id: `${conversation}/task-6`, code: null },
       { id: `${conversation}/task-6`, code: null },
     ])
+  })
+
+  it("reads the exit code past the duration a finished shell's message names, as from 1.5.24", () => {
+    const events = replay(captured("shells.probe.1.5.24.json"))
+    expect(events.filter(({ type }) => type === "shell-started")).toMatchObject([
+      { id: `${conversation}/task-3`, command: "echo shell-a; sleep 40; exit 3" },
+      { id: `${conversation}/task-5`, command: "echo shell-c; sleep 30; exit 0" },
+      { id: `${conversation}/task-7`, command: "echo shell-b; sleep 600" },
+    ])
+    expect(events.filter(({ type }) => type === "shell-ended")).toMatchObject([
+      { id: `${conversation}/task-5`, code: 0 },
+      { id: `${conversation}/task-3`, code: 3 },
+      { id: `${conversation}/task-7`, code: null },
+      { id: `${conversation}/task-7`, code: null },
+    ])
+  })
+
+  it("takes no code from a canceled shell's message, nor from the output after its header", () => {
+    const message = (result: string) =>
+      JSON.stringify({
+        step_index: 9,
+        source: "SYSTEM",
+        type: "SYSTEM_MESSAGE",
+        status: "DONE",
+        created_at: "2026-12-04T12:48:48Z",
+        content: `<SYSTEM_MESSAGE>\n[Message] content=Task id "${conversation}/task-5" ${result}\n</SYSTEM_MESSAGE>`,
+      })
+    const codes = (result: string) =>
+      replay([message(result)]).map((event) => (event.type === "shell-ended" ? event.code : "?"))
+    expect(codes("was canceled with result:\nDuration: 2s\nTool execution was canceled")).toEqual([
+      null,
+    ])
+    expect(
+      codes(
+        "finished with result:\nDuration: 2s\n\nCommand output:\nCommand exited with code 9.\n",
+      ),
+    ).toEqual([null])
   })
 
   it("ends a killed shell by the call's own step whose times come twice over, as from 1.5.7", () => {
