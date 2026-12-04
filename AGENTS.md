@@ -56,6 +56,11 @@ nights'. A draft runs no macOS job; marking a pull request ready, or pushing to 
 queues its macOS jobs, and a newer push cancels its run in progress. Moving a pull request
 back to draft doesn't stop jobs already queued or running; cancelling its run does.
 
+A harness's pin bump dispatches the whole E2E suite for that harness alone, not every
+harness: `gh workflow run e2e.yml --ref <branch> -f harnesses=<id>` (several ids apart by
+commas). A pull request that also changes what every harness shares dispatches without
+`harnesses` (dev-docs/e2e-testing.md, "What is pinned").
+
 # Demo Debug Panel
 
 Every state a feature adds to the UI MUST be reachable on the demo backend, so it can be

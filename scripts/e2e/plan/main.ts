@@ -1,14 +1,22 @@
 import { execFileSync } from "node:child_process"
 import { appendFileSync, readdirSync, readFileSync } from "node:fs"
 
-import { followsChange, parseAffected, plan, type Durations, type Sharding } from "./plan.ts"
+import {
+  followsChange,
+  parseAffected,
+  parseHarnesses,
+  plan,
+  type Durations,
+  type Sharding,
+} from "./plan.ts"
 
 // `node scripts/e2e/plan/main.ts`: decides which E2E rows a run needs and prints the plan as
 // JSON; in Actions it also sets the job's outputs `run`, `held`, `os`, `quirks`, and each system's
 // rows (`linux`, `windows`, `macos`). A draft (`DRAFT`) holds macOS back. A pull request
 // reads its changes from `BASE_SHA` and `HEAD_SHA` (the full history must be there), and so
 // does a merge queue's group, its `merge_group.base_sha` and `head_sha` given as those; any
-// other event, or anything that can't be read, runs everything.
+// other event, or anything that can't be read, runs everything. A dispatch's `harnesses`
+// input (`HARNESSES`, ids apart by commas) keeps only those harnesses' rows, and Mixed.
 
 const pins = new URL("../../../backend/runner/src/e2e/harnesses.json", import.meta.url)
 const suite = new URL("../../../backend/runner/src/e2e/", import.meta.url)
@@ -93,7 +101,9 @@ export const main = (): void => {
   console.error(
     `${found.event || "no event"}: ${found.affected?.length ?? "unknown"} affected packages, ${found.files?.length ?? "unknown"} changed files`,
   )
-  const decided = plan(found, ids, sharding())
+  const only = parseHarnesses(process.env.HARNESSES, ids)
+  if (only) console.error(`Only ${only.join(", ")}, as the dispatch asked.`)
+  const decided = plan({ ...found, ...(only ? { only } : {}) }, ids, sharding())
   console.log(JSON.stringify(decided, null, 2))
   const output = process.env.GITHUB_OUTPUT
   if (output)

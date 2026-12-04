@@ -1,13 +1,14 @@
 name: E2E
 
-# The run's title says which harnesses a dispatch ran, and on the latest ones whether the probes
-# ran, as the run records no input: Promote to Stable counts only a run titled for the pinned
-# ones (scripts/nightly/promotion), as Nightly Quality dispatches it, and Nightly Report reports
-# as the latest-harness night only a run titled for the latest ones with the probes, so one
-# without them can't close a probe's failure. A pull request's run and a merge group's keep the
-# titles GitHub gives them.
+# The run's title says which harnesses a dispatch ran, on the latest ones whether the probes
+# ran, and which harnesses alone it ran when it named some (`, only codex`), as the run records
+# no input: Promote to Stable counts only a run titled for the pinned ones and no fewer
+# (scripts/nightly/promotion), as Nightly Quality dispatches it, and Nightly Report reports as
+# the latest-harness night only a run titled for the latest ones with the probes and no fewer,
+# so one without them can't close a probe's failure. A pull request's run and a merge group's
+# keep the titles GitHub gives them.
 run-name: >-
-  ${{ github.event_name == 'workflow_dispatch' && format('E2E on the {0} harnesses{1}', inputs.harness, inputs.harness == 'latest' && inputs.probes && ', with probes' || '')
+  ${{ github.event_name == 'workflow_dispatch' && format('E2E on the {0} harnesses{1}{2}', inputs.harness, inputs.harness == 'latest' && inputs.probes && ', with probes' || '', inputs.harnesses != '' && format(', only {0}', inputs.harnesses) || '')
   || github.event.pull_request.title || github.event.merge_group.head_commit.message || 'E2E' }}
 
 on:
@@ -36,6 +37,13 @@ on:
         description: Run the probes too (src/e2e/probes), as the latest-harness night does
         type: boolean
         default: false
+      # A pin bump's run: only these harnesses' rows, on all three systems, with their Windows
+      # quirks and Mixed (scripts/e2e/plan, `parseHarnesses`). The probes, when asked for, still
+      # run every harness's.
+      harnesses:
+        description: Only these harnesses, by their ids in harnesses.json (codex, or claude,agy), or empty for all
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -50,7 +58,7 @@ concurrency:
 
 jobs:
   # What a run needs, from what a pull request changed (scripts/e2e/plan); everything on a
-  # dispatch or when it can't tell. The jobs below take its rows as their
+  # dispatch, or the harnesses it names, or when it can't tell. The jobs below take its rows as their
   # matrices, and none runs when nothing the suite depends on changed. Linux runs for any
   # change that can reach the runner; Windows and macOS only for one that can break them
   # (`os`), as macOS runners are scarce, and macOS only once Linux's jobs have passed. The
@@ -88,6 +96,8 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
           DRAFT: ${{ github.event.pull_request.draft }}
+          # A dispatch's harnesses, to run only theirs; empty on every other event.
+          HARNESSES: ${{ inputs.harnesses }}
         run: node scripts/e2e/plan/main.ts
 
   # Linux's jobs, for any change the suite runs on. The Linux jobs keep their names; the
