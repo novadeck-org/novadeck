@@ -234,7 +234,8 @@ for (const setup of setups) {
 
       const after = await run.model.waitFor((call) => askedToClose(call, "fox"), { after: calls })
       expect(result(after)).toMatch(/Asked the user to confirm closing @fox/)
-      await t1.until("Asked.")
+      // Not "Asked." on screen: where the notice's Stop continues the turn, Codex from 0.174.0
+      // folds the turn's reply before it into its "▸ Worked for" row (seen in CI, 2026-12-04).
       const ask = await asks.next()
       expect(ask).toMatchObject({ from: t1.id, terminalId: t2.id })
       // The person's yes comes back to the agent as a message from Novadeck.

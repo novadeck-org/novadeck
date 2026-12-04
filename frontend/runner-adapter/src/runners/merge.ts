@@ -37,6 +37,52 @@ export const mergedStore = <Each, Merged>(
   }
 }
 
+// Tells its listeners each time a set of stores may have changed: a slice joined or left.
+export type Changes = (listener: () => void) => () => void
+
+// A store merged over a set of stores that changes (`sources` names them now; `changes` tells
+// when that may have changed): one store's value as it is, several's `combine`d, worked out again
+// only when the set or one of its values changed. A listener hears each change of the set too.
+export const growingStore = <Value>(
+  sources: () => readonly Store<Value>[],
+  combine: (values: readonly Value[]) => Value,
+  changes: Changes,
+): Store<Value> => {
+  let seen: readonly Value[] | undefined
+  let merged: Value
+  const getSnapshot = (): Value => {
+    const values = sources().map((store) => store.getSnapshot())
+    if (
+      seen &&
+      values.length === seen.length &&
+      values.every((value, index) => Object.is(value, seen![index]))
+    )
+      return merged
+    seen = values
+    merged = values.length === 1 ? values[0]! : combine(values)
+    return merged
+  }
+  return {
+    getSnapshot,
+    subscribe: (listener) => {
+      let stops: (() => void)[] = []
+      const follow = () => {
+        for (const stop of stops) stop()
+        stops = sources().map((store) => store.subscribe(listener))
+      }
+      follow()
+      const unchanged = changes(() => {
+        follow()
+        listener()
+      })
+      return () => {
+        unchanged()
+        for (const stop of stops) stop()
+      }
+    },
+  }
+}
+
 // The same store over one, or `combine` merged over several.
 export const mergeStores = <Value>(
   stores: readonly Store<Value>[],

@@ -153,7 +153,7 @@ describe("Nova's launcher", () => {
     const build = buildFor("linux", process.arch === "arm64" ? "arm64" : "x64")
     if (!build) throw new Error("no Linux build")
     expect(launcher?.content).toContain(
-      `novadeck_program='${join("/data", "nova", `1.7.0-${build.sha256.slice(0, 12)}`, "pi", "pi")}'`,
+      `novadeck_program='${join("/data", "nova", `1.8.0-${build.sha256.slice(0, 12)}`, "pi", "pi")}'`,
     )
     expect(launcher?.content).toContain(`'${paths.relay}' fetch nova`)
     expect(launcher?.content).toContain(`-e '${join(paths.plugins.pi, "novadeck.mjs")}'`)

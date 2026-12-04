@@ -4,7 +4,7 @@ import { isEmpty } from "@novadeck/tui-input/box"
 import { describe, expect, it } from "vitest"
 
 import { box } from "./box.js"
-import { paneOf } from "./panes.js"
+import { paneOf, sideFocused } from "./panes.js"
 
 const { versions } = loadProbe<{
   readonly versions: { readonly [version: string]: { readonly [label: string]: ScreenText } }
@@ -104,5 +104,50 @@ describe("a /side conversation over the whole screen", () => {
       cursor: { row: 0, column: 2 },
     }
     expect(box.overlay(screen)).toBe(true)
+  })
+
+  // From 0.174.0, where the terminal keeps the transcript, the label numbers the side
+  // conversation and cycles them (`app/side.rs`); the root's wait reads the same.
+  it("says so where the terminal keeps the transcript, numbered and cycled", () => {
+    const rows = [
+      "› Ask a follow-up question",
+      "",
+      "  fake-model default · Agent",
+      "  Side 1/2 from main thread · main needs approval · ^/ to cycle · ^c to archive",
+    ]
+    const screen: ScreenText = {
+      rows,
+      bright: rows,
+      bracketedPaste: true,
+      alternate: false,
+      columns: 99,
+      cursor: { row: 0, column: 2 },
+    }
+    expect(box.overlay(screen)).toBe(true)
+    expect(sideFocused(rows, screen.cursor)).toBe(true)
+  })
+
+  // From 0.174.0 a side conversation over a screen under 100 columns is a sidebar of its own,
+  // its tab strip on the first row (probed 0.174.0, 2026-12-04, at 99 columns).
+  it("is the sidebar where its tab strip heads the screen, and not where words merely end so", () => {
+    const below = [
+      "─".repeat(60),
+      "› Ask a follow-up question",
+      "─".repeat(60),
+      "  ← for agents · ? for shortcuts",
+    ]
+    const at = (top: string): ScreenText => {
+      const rows = [top, ...below]
+      return {
+        rows,
+        bright: rows,
+        bracketedPaste: true,
+        alternate: false,
+        columns: 60,
+        cursor: { row: 2, column: 2 },
+      }
+    }
+    expect(paneOf(at(" Side chat  ×                                   +  ›")).sidebar).toBe(true)
+    expect(paneOf(at("  press the strip's  +  ›")).sidebar).toBe(false)
   })
 })

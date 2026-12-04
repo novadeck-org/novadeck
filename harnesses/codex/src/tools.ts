@@ -215,6 +215,14 @@ const known = (name: string, fields: Fields | undefined, input: string): ToolRun
         title: "Renamed a task",
         detail: oneLine(textField(fields, "title")),
       }
+    case "codex_tui.open_in_codex": {
+      // From 0.174.0: shows a file in Codex's sidebar, `{ target: { type: "file", path, line? } }`
+      // (`open_in_codex.rs`). It opens a view and asks nothing.
+      const where = fieldsOf(fields?.target) ?? {}
+      const file = typeof where.path === "string" ? shortPath(where.path) : ""
+      const line = typeof where.line === "number" ? `:${where.line}` : ""
+      return { kind: "read", title: "Showed", detail: file && `${file}${line}` }
+    }
     case "list_mcp_resources":
     case "list_mcp_resource_templates":
       return { kind: "read", title: "Listed MCP resources", detail: "" }

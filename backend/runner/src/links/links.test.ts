@@ -481,6 +481,24 @@ describe("the person's frontends on linked machines", () => {
     expect(await deviceNames(a.client)).toEqual(["vps app"])
   })
 
+  it("keeps one device for the app across its runner's restarts", async ({ resources }) => {
+    const { a, b, invite } = await linked(resources)
+    const first = await b.client.machines.credential(invite.runner.id)
+    // The desktop app holds no credential across a restart where there's no keyring, so it asks
+    // again: the runner names its app as before, and the new credential replaces the old.
+    await b.stop()
+    const again = await runner(resources, "vps", { database: b.database })
+    await vi.waitFor(
+      async () =>
+        expect(await states(again.client)).toEqual([{ name: "laptop", state: "connected" }]),
+      { timeout: 10_000, interval: 50 },
+    )
+    const second = await again.client.machines.credential(invite.runner.id)
+    expect(await handshake(a.port, first.credential!)).toBe("UNAUTHORIZED")
+    expect(await handshake(a.port, second.credential!)).toBe("taken")
+    expect(await deviceNames(a.client)).toEqual(["vps app"])
+  })
+
   it("says the app was signed out there, and mints over it only when the person asks", async ({
     resources,
   }) => {

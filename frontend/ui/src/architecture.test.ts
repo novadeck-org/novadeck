@@ -352,6 +352,8 @@ describe("the UI's exports", () => {
     "./styles.css",
     "./theme/source",
     "./entries/start",
+    // The desktop app reads the Machines switch from it before the UI boots, to follow machines.
+    "./preferences/preferences-storage",
     // The desktop app finds the UI's folder through its manifest.
     "./package.json",
   ]

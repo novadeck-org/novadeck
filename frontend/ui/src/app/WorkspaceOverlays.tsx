@@ -731,6 +731,7 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
           {...(backend.openLogs ? { logs: backend.openLogs } : {})}
           {...(uninstall ? { uninstall } : {})}
           {...(backend.machineLinks ? { machineLinks: backend.machineLinks } : {})}
+          {...(backend.machines ? { machines: backend.machines } : {})}
           {...(backend.forges
             ? {
                 forges: {

@@ -30,9 +30,24 @@ export const demoGpuBox: Machine = {
   state: "connected",
 }
 
+// Signing in again to a machine that signed this app out lets it in at once.
 export const createDemoMachines = (): DemoMachines => {
   const list = createStore<readonly Machine[]>([])
-  return { here: demoLaptop.id, list, set: (next) => list.update(() => next) }
+  return {
+    here: demoLaptop.id,
+    list,
+    set: (next) => list.update(() => next),
+    signIn: async (id) => {
+      list.update((machines) =>
+        machines.map((each) =>
+          each.id === id && each.state === "signed-out"
+            ? { ...each, state: "connected" as const }
+            : each,
+        ),
+      )
+      return list.getSnapshot().some((each) => each.id === id)
+    },
+  }
 }
 
 export const isDemoMachines = (machines: Machines | undefined): machines is DemoMachines =>

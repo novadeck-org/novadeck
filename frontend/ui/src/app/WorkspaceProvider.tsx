@@ -27,6 +27,7 @@ import { WorkspaceServicesContext, type WorkspaceServices } from "./controller/c
 import { domEffects } from "./controller/effects"
 import { dialogDepthOf, useRouteSync } from "./controller/useRouteSync"
 import { dingOf } from "./ding"
+import { watchFollowing } from "./follow-machines"
 import { watchHistoryDrops } from "./history-drops"
 import { landInbox, noLanding } from "./inbox-landing"
 import { noticeBoard, watchBellRings, watchInboxPings } from "./inbox-pings"
@@ -210,6 +211,10 @@ export const WorkspaceProvider = ({
     return arrange ? keepProjectArrangement(services.ui, arrange, arranged) : undefined
   }, [services])
   useEffect(() => watchCrashLoop(services.backend.crashLoop?.crashes, services.ui), [services])
+  useEffect(
+    () => watchFollowing(services.backend.machines, services.backend.updates, services.ui),
+    [services],
+  )
   useEffect(() => watchUpdates(services.backend.updates, services.ui), [services])
   useEffect(
     () =>

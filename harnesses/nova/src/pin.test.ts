@@ -24,7 +24,7 @@ describe("the pinned pi", () => {
     expect(novaFolder("/data")).toBe(join("/data", "nova"))
     expect(novaHome("/data")).toBe(join("/data", "nova", "agent"))
     expect(novaBinary("/data", build)).toBe(
-      join("/data", "nova", `1.7.0-${build.sha256.slice(0, 12)}`, "pi", "pi"),
+      join("/data", "nova", `1.8.0-${build.sha256.slice(0, 12)}`, "pi", "pi"),
     )
   })
 })

@@ -6,7 +6,7 @@
   },
   "codex": {
     "package": "@openai/codex",
-    "version": "0.173.0",
+    "version": "0.174.0",
     "bin": "codex"
   },
   "opencode": {

@@ -91,7 +91,15 @@ export const screensOptions = (
     cap = parkedCap,
     theme,
     messages,
-  }: { pool?: RendererPool; cap?: number; theme: ThemeSource; messages?: Store<MessagesState> },
+    elsewhere = false,
+  }: {
+    pool?: RendererPool
+    cap?: number
+    theme: ThemeSource
+    messages?: Store<MessagesState>
+    // Whether the runner is on another machine than this page's, where a path here names nothing.
+    elsewhere?: boolean
+  },
 ): TerminalScreensOptions<TerminalKey> => ({
   keyOf: terminalKeyId,
   emulator: openEmulator({ pool, screenReader: true }),
@@ -126,8 +134,9 @@ export const screensOptions = (
   took: tookNotice,
   paste: {
     upload: (key, file) => runtime.upload(key.terminalId, file),
-    // The desktop app's runner is on this machine, so a copied file's own path names it.
-    pathOf: desktopApp()?.pathForFile,
+    // The desktop app's runner is on this machine, so a copied file's own path names it; one on
+    // another machine gets the file itself, uploaded.
+    ...(!elsewhere && { pathOf: desktopApp()?.pathForFile }),
     maxBytes: maxUploadBytes,
     notice: pasteNotice,
   },

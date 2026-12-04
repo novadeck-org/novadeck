@@ -386,8 +386,15 @@ export const answers = (text: string, reply: (call: Call) => Reply): Rule =>
 
 /** What the tool the agent last called answered, when the call is its look at that answer. */
 export const result = (call: Call): string | undefined => {
-  const last = call.turns.at(-1)
-  return last?.role === "tool" ? last.text : undefined
+  const [before, last] = call.turns.slice(-2)
+  if (last?.role === "tool") return last.text
+  // Codex from 0.174.0 follows a result, while a command of the thread still runs, with a
+  // snapshot of its command sessions (`<command_sessions>`, seen in CI, 2026-12-04).
+  return last?.role === "user" &&
+    last.text.startsWith("<command_sessions>") &&
+    before?.role === "tool"
+    ? before.text
+    : undefined
 }
 
 /** Removes the sandbox path as CLIs and JSON print it, before checking tool output. */

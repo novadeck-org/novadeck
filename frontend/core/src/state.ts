@@ -144,7 +144,15 @@ export type WorkspaceAction =
       now: number
       enabledViews?: ViewMode[]
     }
-  | { type: "project/gone"; projectId: string; now: number; enabledViews?: ViewMode[] }
+  | {
+      type: "project/gone"
+      projectId: string
+      now: number
+      enabledViews?: ViewMode[]
+      // The word of the machine it is on, where it went because that machine left the page
+      // (signed out here, unlinked, no longer followed), not because it was removed.
+      on?: string
+    }
   | { type: "sessions/arranged"; projectId: string; order: readonly string[] }
   | { type: "project/renamed"; projectId: string; name: string }
   // A machine that can't be reached, and its projects as the own runner's kept roster lists them

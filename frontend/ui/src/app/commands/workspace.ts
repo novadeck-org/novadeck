@@ -523,11 +523,15 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
           : [session?.name, activeSession(after)]
       // The last one stays: nothing moved.
       if (!now || now.id === (shown.type === "project/gone" ? project?.id : session?.id)) return
+      const on = shown.type === "project/gone" ? shown.on : undefined
       ui.update((state) => ({
         ...state,
         told: {
           id: effects.newId(),
-          said: `“${gone}” was removed elsewhere.`,
+          said:
+            on === undefined
+              ? `“${gone}” was removed elsewhere.`
+              : `“${gone}” is on ${on}, which this app doesn't reach now.`,
           subject: `Showing “${now.name}”.`,
         },
       }))

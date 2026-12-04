@@ -5,6 +5,7 @@ import {
   type MachineLink,
   type MachineLinks,
 } from "@novadeck/core/machine-links"
+import type { Machine, Machines } from "@novadeck/core/machines"
 import { useState, useSyncExternalStore } from "react"
 
 import { AddonFailure, AddonRow, addonRowClasses } from "./addon-parts"
@@ -13,7 +14,31 @@ import { settingsCardClasses, settingsStackClasses } from "./settings"
 
 // Preferences > Machines (Experimental): linking this computer's runner to Novadeck runners on
 // other machines. One runner others can reach makes an invite; the other pastes it to join.
-// Nothing crosses a link yet but its greeting: the list says how each link stands.
+// The list says how each link stands, and, where this app follows the machines, how this app
+// reaches each: one that signed this app out offers to sign in again.
+
+// How this app reaches a machine it follows, as a row says it; none where the link says it all.
+const reachText = (machine: Machine): string | null => {
+  switch (machine.state) {
+    case "connected":
+      return "This app is connected to it"
+    case "connecting":
+      return "This app is connecting to it"
+    case "unreachable":
+      return "This app can't reach it"
+    case "signed-out":
+      return "It signed this app out"
+    case "refused":
+      return "It refused this app"
+    case "incompatible":
+      return machine.update === "app"
+        ? "It's newer than this app. Update this app to reach it"
+        : `Its Novadeck is too old for this app. Update Novadeck on ${machine.word}`
+    case "partly-linked":
+    case "not-from-here":
+      return null
+  }
+}
 
 // What a failed call tells the person: the runner's own words where it gave some.
 const failureOf = (error: unknown): string =>
@@ -139,9 +164,14 @@ const JoinRow = ({ links }: { readonly links: MachineLinks }): React.JSX.Element
 const MachineRow = ({
   machine,
   links,
+  followed,
+  signIn,
 }: {
   readonly machine: MachineLink
   readonly links: MachineLinks
+  // How this app reaches it, where it follows the machines.
+  readonly followed?: Machine | undefined
+  readonly signIn?: Machines["signIn"]
 }): React.JSX.Element => {
   const [renaming, setRenaming] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
@@ -164,12 +194,29 @@ const MachineRow = ({
         description={[
           machineLinkStateText[machine.state],
           machineLinkWaitingText(machine.waiting),
+          followed ? reachText(followed) : null,
           `${where}${named}`,
         ]
           .filter((part) => part !== null)
           .join(" · ")}
       >
         <span className="flex shrink-0 gap-2">
+          {followed?.state === "signed-out" && signIn && (
+            <button
+              type="button"
+              className={buttonClasses}
+              aria-label={`Sign in to ${machine.word} again`}
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  if (!(await signIn(machine.id)))
+                    throw new Error(`${machine.word} didn't let this app in. Try again later.`)
+                })
+              }
+            >
+              Sign in again
+            </button>
+          )}
           <button
             type="button"
             className={buttonClasses}
@@ -229,6 +276,13 @@ const MachineRow = ({
   )
 }
 
+// No machine followed, for a page whose app follows none.
+const noMachines: readonly Machine[] = []
+const noFollowing = {
+  subscribe: () => () => {},
+  getSnapshot: () => noMachines,
+}
+
 // Making an invite, and joining with one: the page's first section.
 export const MachineLinking = ({ links }: { readonly links: MachineLinks }): React.JSX.Element => (
   <div className={settingsStackClasses}>
@@ -238,14 +292,31 @@ export const MachineLinking = ({ links }: { readonly links: MachineLinks }): Rea
 )
 
 // The linked machines, each with how its link stands: the page's second section.
-export const LinkedMachines = ({ links }: { readonly links: MachineLinks }): React.JSX.Element => {
+export const LinkedMachines = ({
+  links,
+  machines: following,
+}: {
+  readonly links: MachineLinks
+  // The machines this app follows, by how it reaches each; absent where it follows none.
+  readonly machines?: Machines
+}): React.JSX.Element => {
   const machines = useSyncExternalStore(links.list.subscribe, links.list.getSnapshot)
+  const followed = useSyncExternalStore(
+    following?.list.subscribe ?? noFollowing.subscribe,
+    following?.list.getSnapshot ?? noFollowing.getSnapshot,
+  )
   return machines.length === 0 ? (
     <p className="settings-description m-0 text-control">No machine is linked yet.</p>
   ) : (
     <div className={settingsStackClasses}>
       {machines.map((machine) => (
-        <MachineRow key={machine.id} machine={machine} links={links} />
+        <MachineRow
+          key={machine.id}
+          machine={machine}
+          links={links}
+          followed={followed.find((each) => each.id === machine.id)}
+          {...(following?.signIn && { signIn: following.signIn })}
+        />
       ))}
     </div>
   )

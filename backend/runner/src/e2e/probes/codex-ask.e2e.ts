@@ -19,7 +19,7 @@ import { poll } from "../deck.js"
 import { describe, e2e, expect, supported, type E2E } from "../fixture.js"
 import { installHarness, pins } from "../install.js"
 import { asked, gate, type Call, type Rule } from "../model/script.js"
-import { prompted } from "../scenarios.js"
+import { prompted, result } from "../scenarios.js"
 import { sleep } from "./support.js"
 
 // PROBE, not a test of Novadeck: how Codex (the pin, or the newest with NOVADECK_E2E_HARNESS=latest) asks the person for things in its
@@ -322,14 +322,14 @@ const shoot = async (t: DeckTerminal): Promise<{ wide: ScreenRecord; narrow: Scr
 const lastTool = (run: E2E): string | undefined =>
   run.model.calls.flatMap((call) => call.turns).findLast((turn) => turn.role === "tool")?.text
 
+/** Whether the call is the model's look at a tool's result (`result`). */
+const afterTool = (call: Call): boolean => result(call) !== undefined
+
 /** A rule: the first look at `words` answers with `reply`; the tool's result ends with "Finished". */
 const script = (words: string, reply: (call: Call) => ReturnType<Rule>): Rule[] => [
   // Never the harness's own calls, such as the title's: they offer no tools to call.
   (call) => (!call.side && asked(call, words) ? reply(call) : undefined),
-  (call) => {
-    const turn = call.turns.at(-1)
-    return turn?.role === "tool" ? { text: "Finished the request." } : undefined
-  },
+  (call) => (afterTool(call) ? { text: "Finished the request." } : undefined),
 ]
 
 const modelSaw = (run: E2E) => run.model.calls.map((call) => call.turns)
@@ -482,7 +482,7 @@ describe.skipIf(!supported)("Codex ask surfaces (probe)", () => {
             }
           : undefined,
       async (call) => {
-        if (call.side || call.turns.at(-1)?.role !== "tool") return undefined
+        if (call.side || !afterTool(call)) return undefined
         returned.open()
         await finish.opened
         return { text: "Finished the request." }

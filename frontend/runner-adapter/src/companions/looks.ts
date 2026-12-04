@@ -1,4 +1,5 @@
 import { pageSights, type PageSights } from "@novadeck/core/items/page-sights"
+import { isLoopback } from "@novadeck/core/machines"
 import {
   companionLimits,
   lookLimits,
@@ -36,13 +37,24 @@ export type Looks = {
       }) => Promise<DesktopPageLook>)
     | undefined
   readonly sights?: PageSights
+  /**
+   * The word of the machine the looking runner is on, where that isn't this computer: a page on
+   * its own loopback is that machine's, which this computer can't load.
+   */
+  readonly servedOn?: () => string
 }
+
+/** Why a look at a page on another machine's own loopback is refused. */
+export const loopbackElsewhere = (word: string): string =>
+  `This page is on ${word}'s own localhost, which this computer can't open. Show it at an address this computer reaches.`
 
 export const answerLook = async (
   look: PageLook,
-  { fresh, sights = pageSights }: Looks,
+  { fresh, sights = pageSights, servedOn }: Looks,
 ): Promise<PageLookAnswer> => {
   const { lookId, itemId } = look
+  if (servedOn && isLoopback(look.url))
+    return { lookId, reason: clip(loopbackElsewhere(servedOn()), lookLimits.reason) }
   // The runner waits only so long for an answer; one that comes later is no use to anyone.
   const before = Date.now() + lookDeadlineMs
   for (const sight of sights.of(itemId)) {

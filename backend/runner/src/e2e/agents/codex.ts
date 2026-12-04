@@ -66,11 +66,18 @@ const config = (
   catalogFile: string,
   // Folders trusted whatever `trusted` says: the tour's, a git repository Codex asks about.
   also: readonly string[] = [],
+  // OpenAI's own provider, pointed at the fake model, for its rate-limit popup (`popupConfig`).
+  openai = false,
 ): string =>
   `# Codex against Novadeck's fake model, for end-to-end tests.
 model = "fake-model"
 model_catalog_json = ${JSON.stringify(catalogFile)}
-model_provider = "novadeck-e2e"
+${
+  openai
+    ? `model_provider = "openai"
+openai_base_url = ${JSON.stringify(`${url}/v1`)}`
+    : `model_provider = "novadeck-e2e"`
+}
 # Its ChatGPT backend, which it asks for featured plugins on the way to its prompt.
 chatgpt_base_url = ${JSON.stringify(`${url}/backend-api/`)}
 check_for_update_on_startup = false
@@ -204,7 +211,9 @@ export const codex: AgentSetup = {
   rewind: { shows: /Browsing transcript · .*↵ rewind/, swallows: false },
   // With its rate limits reported nearly used up beside a turn's reply, it offers a
   // cheaper model once the turn completes, a menu with switching selected (probed
-  // 2026-10-02, 0.159.3).
+  // 2026-10-02, 0.159.3). From 0.174.0 only on OpenAI's own provider (`quota_provider_id`,
+  // `tui/src/chatwidget/rate_limits.rs`), so a seed of `popup: true` points that provider at the
+  // fake model, signed in with an API key (see `prepare`).
   popup: {
     reply: (text) => ({ text, limits: { usedPercent: 95 } }),
     shows: /Approaching rate limits[\s\S]*› 1\. Switch to /,
@@ -279,8 +288,16 @@ export const codex: AgentSetup = {
         seed?.folderTrusted !== false,
         catalogFile,
         (seed?.trustedInHome ?? []).map((one) => join(sandbox.home, one)),
+        seed?.popup === true,
       ),
     )
+    // Signed in with an API key, the fake model's credential, as OpenAI's provider needs a login.
+    if (seed?.popup === true)
+      await writeFile(
+        join(home, "auth.json"),
+        JSON.stringify({ auth_mode: "apikey", OPENAI_API_KEY: model.credential }),
+        { mode: 0o600 },
+      )
     if (seed?.promptHook !== undefined)
       await writeFile(
         join(home, "hooks.json"),

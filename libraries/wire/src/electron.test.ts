@@ -28,7 +28,7 @@ vi.mock("electron", () => {
   }
 })
 
-const { brokerPorts, relayPorts } = await import("./electron.js")
+const { brokerPorts, mainPort, relayKeyedPorts, relayPorts } = await import("./electron.js")
 
 const asking = (allowed = true) => {
   const sender = { postMessage: vi.fn<(channel: string, id: unknown, ports: unknown[]) => void>() }
@@ -106,5 +106,45 @@ describe("relayPorts", () => {
     const port = { close: () => {} }
     electron.renderer.emit("service-port", { ports: [port] }, "request-1")
     expect(posted).toHaveBeenCalledWith({ type: "page-port", id: "request-1" }, "*", [port])
+  })
+})
+
+describe("relayKeyedPorts", () => {
+  it("asks for a port naming what it reaches, and relays the answer as relayPorts does", () => {
+    const posted = vi.fn<(message: unknown, origin: string, transfer: unknown[]) => void>()
+    vi.stubGlobal("window", { postMessage: posted })
+    const request = relayKeyedPorts({ channel: "keyed", message: "page-port", key: "machine" })
+    request("request-1", "m1")
+    request("request-2", 7 as unknown as string)
+    expect(electron.renderer.sent).toEqual([["keyed", { id: "request-1", machine: "m1" }]])
+    const port = {}
+    electron.renderer.emit("keyed", { ports: [port] }, "request-1")
+    expect(posted).toHaveBeenCalledWith({ type: "page-port", id: "request-1" }, "*", [port])
+  })
+})
+
+describe("mainPort", () => {
+  it("lets a main-process port be listened to as a DOM port is", () => {
+    const port = Object.assign(new EventEmitter(), {
+      start: vi.fn<() => void>(),
+      close: vi.fn<() => void>(),
+      postMessage: vi.fn<(message: unknown) => void>(),
+    })
+    const like = mainPort(port as never)
+    const received: unknown[] = []
+    const closed = vi.fn<() => void>()
+    like.addEventListener("message", (event) => received.push(event.data))
+    like.addEventListener("close", closed)
+    like.start?.()
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a port's, not a window's
+    like.postMessage("out")
+    like.close()
+    port.emit("message", { data: "in" })
+    port.emit("close")
+    expect(received).toEqual(["in"])
+    expect(closed).toHaveBeenCalledOnce()
+    expect(port.start).toHaveBeenCalledOnce()
+    expect(port.postMessage).toHaveBeenCalledWith("out")
+    expect(port.close).toHaveBeenCalledOnce()
   })
 })

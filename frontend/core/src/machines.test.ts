@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
   awayNote,
   defaultMachine,
+  isLoopback,
   machineOf,
   machineStateText,
   otherMachines,
@@ -116,5 +117,29 @@ describe("awayNote", () => {
 
   it("names a machine no longer listed another machine", () => {
     expect(awayNote(undefined)).toBe("on another machine · can't be reached")
+  })
+})
+
+describe("isLoopback", () => {
+  it("is a page served on its machine's own loopback", () => {
+    for (const url of [
+      "http://localhost:5173/",
+      "http://app.localhost/",
+      "http://127.0.0.1:3000/x",
+      "http://127.1.2.3/",
+      "http://[::1]:8080/",
+      "http://0.0.0.0:4321/",
+    ])
+      expect(isLoopback(url), url).toBe(true)
+  })
+
+  it("isn't a page another computer can reach, nor text that isn't an address", () => {
+    for (const url of [
+      "https://example.com/",
+      "http://192.168.1.4:3000/",
+      "http://localhost.example.com/",
+      "not a url",
+    ])
+      expect(isLoopback(url), url).toBe(false)
   })
 })
