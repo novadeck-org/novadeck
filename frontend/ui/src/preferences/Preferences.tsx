@@ -839,7 +839,7 @@ export const Preferences = ({
       onPage: false,
       label: "Machines",
       description:
-        "For work on more than one computer, such as a server. A Machines page links its Novadeck runner to this one, and the desktop app shows its projects and terminals beside yours after it restarts.",
+        "For work across computers, such as a server. Link another computer's Novadeck in Preferences → Machines, and after a restart the desktop app shows its projects and terminals beside yours.",
       checked: value.machines === true,
       onToggle: (on: boolean) => onChange({ ...value, machines: on }),
       disabled: !machineLinks,
