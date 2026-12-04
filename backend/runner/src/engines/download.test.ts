@@ -4,7 +4,7 @@ import { join } from "node:path"
 
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
-import { afterAll, afterEach, beforeAll, vi } from "vitest"
+import { afterAll, afterEach, beforeAll, onTestFinished, vi } from "vitest"
 
 import { describe, expect, it } from "../test.js"
 import { folder, sha256 } from "../testing/engines.js"
@@ -91,13 +91,13 @@ describe("downloading a file", () => {
         50,
       )
     }) as typeof fs.open)
+    onTestFinished(() => slow.mockRestore())
     const to = join(await folder(resources), "model.bin")
 
     await expect(
       fetchTo("https://models.test/model.bin", to, sha256(data), undefined, data.length - 1),
     ).rejects.toThrow("larger than expected")
     await late
-    slow.mockRestore()
 
     expect(await readdir(join(to, ".."))).toEqual([])
   })
