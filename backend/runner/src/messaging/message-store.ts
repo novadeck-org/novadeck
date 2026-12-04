@@ -261,8 +261,8 @@ export class MessageStore {
     this.put({ ...message, state: "gone", notified: false, ...(response && { response }) })
   }
 
-  /** Forgets a message wholly, as a notice that went gone is. */
-  private discard(message: Message): void {
+  /** Forgets a message wholly, as a notice that went gone is, or a post a linked runner refused. */
+  discard(message: Message): void {
     if (this.ended) return
     this.forget(message)
     this.write(() => this.records.removeMessages([message.id]))

@@ -1,5 +1,6 @@
 // Two runners linking, each a whole standalone runner on this machine: one listens with a
 // public address and makes invites, the other joins and dials it.
+import { randomUUID } from "node:crypto"
 import { lookup as systemLookup } from "node:dns"
 import { mkdtemp, rm } from "node:fs/promises"
 import { createServer, type LookupFunction } from "node:net"
@@ -210,6 +211,35 @@ describe("two runners linking", () => {
       },
       { timeout: 10_000, interval: 50 },
     )
+  })
+
+  it("tells each runner the other's projects, kept while it can't be reached", async ({
+    resources,
+  }) => {
+    const { a, b } = await linked(resources)
+    const folder = await mkdtemp(join(tmpdir(), "novadeck-links-project-"))
+    resources.defer(() => rm(folder, { recursive: true, force: true }))
+    const api = await a.client.projects.create({ id: randomUUID(), name: "Api", cwd: folder })
+    const machineOf = async (client: Runner) => (await client.machines.list())[0]
+    await vi.waitFor(
+      async () =>
+        expect(await machineOf(b.client)).toMatchObject({
+          projects: expect.arrayContaining([{ id: api.id, name: "Api" }]),
+          waiting: 0,
+        }),
+      { timeout: 10_000, interval: 50 },
+    )
+    // Its own projects are never another machine's.
+    const own = new Set((await b.client.projects.list()).map(({ id }) => id))
+    expect((await machineOf(b.client))?.projects?.some(({ id }) => own.has(id))).toBe(false)
+    // The listener stops: the dialler keeps its roster, and still does once it restarts.
+    await a.stop()
+    await b.stop()
+    const again = await runner(resources, "vps", { database: b.database })
+    expect(await machineOf(again.client)).toMatchObject({
+      state: expect.not.stringMatching(/^connected$/),
+      projects: expect.arrayContaining([{ id: api.id, name: "Api" }]),
+    })
   })
 
   it("joins a machine linked already only once it was removed, then links again", async ({

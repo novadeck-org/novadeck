@@ -60,6 +60,8 @@ export type HoldsHost = {
  * what keeps their recipient's doorbell from it, which their sender is told of.
  */
 export class Holds {
+  /** The sender's messages held long on linked runners, as facts told once (`Linked.heldFacts`). */
+  remoteHeld: ((terminalId: string) => readonly string[]) | undefined
   /**
    * Each thread's idle messages in a row, and who sent them, kept in memory only: a restart
    * starts the count afresh. Frozen while the thread is held.
@@ -83,6 +85,11 @@ export class Holds {
   /** Notes that the message was judged idle when sent. */
   idle(messageId: string): void {
     this.idled.add(messageId)
+  }
+
+  /** Whether the message was judged idle when sent. */
+  wasIdle(messageId: string): boolean {
+    return this.idled.has(messageId)
   }
 
   /** The message was forgotten. */
@@ -141,9 +148,12 @@ export class Holds {
       each.ids.push(message.id)
       held.set(to.terminalId, each)
     }
-    return [...held.values()].map(({ recipient, waits, since, ids }) =>
-      holdFact(ids, recipient, waits, since),
-    )
+    return [
+      ...[...held.values()].map(({ recipient, waits, since, ids }) =>
+        holdFact(ids, recipient, waits, since),
+      ),
+      ...(this.remoteHeld?.(terminalId) ?? []),
+    ]
   }
 
   /**
@@ -151,7 +161,7 @@ export class Holds {
    * later of when the agent last went idle and when the message last came to wait (its
    * sending, or a pause's or a release's end); undefined unless both hold now.
    */
-  private heldSince(live: Live, message: Message): number | undefined {
+  heldSince(live: Live, message: Message): number | undefined {
     const { idleSince, root } = live
     if (idleSince === null || message.state !== "queued" || this.host.busy(live.terminalId))
       return undefined

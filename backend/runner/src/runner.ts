@@ -27,6 +27,7 @@ import { Nova } from "./harnesses/nova.js"
 import { createHarnesses, type HarnessesOptions } from "./harnesses/service.js"
 import { runnerIdentity } from "./identity.js"
 import { Links, type LinksOptions } from "./links/links.js"
+import { LinkMessages } from "./links/messages.js"
 import { logs } from "./log.js"
 import { Murmur } from "./murmur/service.js"
 import { permits } from "./permits.js"
@@ -872,7 +873,15 @@ const logFailure = (path: readonly string[], error: unknown): void => {
     })
 }
 
-const startRunner = (options: RunnerOptions): Runner => {
+const startRunner = (options: RunnerOptions): Runner => serveWired(options, wire(options))
+
+/**
+ * The runner's parts (`wire`) served: its router, the sessions clients and linked runners
+ * call it through, its devices and its links. `createRunner` serves the parts it wires; the
+ * end-to-end deck serves its own, so two decks link as two runners do. Internal: not exported
+ * from the package.
+ */
+export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire>): Runner => {
   const {
     store,
     shellFiles,
@@ -900,7 +909,7 @@ const startRunner = (options: RunnerOptions): Runner => {
     activity,
     clients,
     seen,
-  } = wire(options)
+  } = parts
   let closing: Promise<void> | undefined
   if (options.working)
     watchWorking(terminals.watch(workingWatcher), options.working, (id) =>
@@ -934,6 +943,15 @@ const startRunner = (options: RunnerOptions): Runner => {
     self: identity,
     ...(options.publicUrl !== undefined && { publicUrl: options.publicUrl }),
     ...(options.linkSocket !== undefined && { socket: options.linkSocket }),
+  })
+  // Messages between this runner's agents and linked runners', over the links.
+  const linkMessages = new LinkMessages({
+    links,
+    records: store.links,
+    messaging: terminals.messaging,
+    roster: (now) => terminals.peers.roster(now),
+    projects: () => store.projects().map(({ id, name }) => ({ id, name })),
+    self: identity.id,
   })
   const sessions = createSessions({
     revision: compatibility.revision,
@@ -981,6 +999,7 @@ const startRunner = (options: RunnerOptions): Runner => {
       seen,
       devices,
       links,
+      linkMessages,
     }),
     // What each principal may call: the owner everything, a device all but adding one, a
     // linked runner only what links call, once its hello passed, and an invite only pairing.
@@ -1029,6 +1048,7 @@ const startRunner = (options: RunnerOptions): Runner => {
     },
     close() {
       closing ??= (async () => {
+        linkMessages.close()
         links.close()
         // No new removal starts once the runner closes; one under way ends before the store.
         const tidying = worktrees.stop()
