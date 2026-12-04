@@ -165,7 +165,17 @@ export const scripted = ({
   tour,
   murmur,
   keepMain,
+  records,
+  late,
+  workspace: initial,
 }: {
+  // Which projects' records the backend writes, as a slice of a page over several runners
+  // does; every project where absent.
+  records?: (projectId: string) => boolean
+  // Whether the backend joins a page that already rendered `workspace`, rather than seeding it.
+  late?: boolean
+  // The workspace the page holds as the backend starts; its own seed's where absent.
+  workspace?: Workspace
   // Whether the runner has a tour; absent, as a runner without one.
   tour?: boolean
   shown: readonly Saved[]
@@ -238,6 +248,8 @@ export const scripted = ({
   const calls: Call[] = []
   // The terminals whose messages are followed, in order.
   const followed: string[] = []
+  // What the backend saved of its sessions' views (`sessions.save`).
+  const sessionSaves: unknown[] = []
   const note =
     <T>(call: string, answer: (input: unknown) => Promise<T>) =>
     (...input: unknown[]) => {
@@ -258,14 +270,17 @@ export const scripted = ({
       list: unused,
       create: note("create project", createProject),
       rename: unused,
-      remove: unused,
+      remove: note("remove project", async () => {}),
       arrange: unused,
     },
     sessions: {
       list: unused,
       create: note("create session", createSession),
-      rename: unused,
-      save: async () => {},
+      rename: note("rename session", async () => {}),
+      remove: note("remove session", async () => {}),
+      arrange: note("arrange sessions", async () => {}),
+      // Kept apart from `calls`, which the tests read as what a terminal or item asked for.
+      save: async (input: unknown) => void sessionSaves.push(input),
     },
     settings: {
       get: unused,
@@ -424,12 +439,16 @@ export const scripted = ({
     ...(inboxSnoozed ? { inboxSnoozed } : {}),
     ...(inboxHistory ? { inboxHistory } : {}),
     ...(feedback ? { feedback } : {}),
+    ...(records ? { records } : {}),
+    ...(late ? { late } : {}),
   })
-  let workspace = workspaceFromSeed(created.backend.seed, {
-    view: "grid",
-    windowedView: "grid",
-    now: 1,
-  })
+  let workspace =
+    initial ??
+    workspaceFromSeed(created.backend.seed, {
+      view: "grid",
+      windowedView: "grid",
+      now: 1,
+    })
   created.backend.commit(workspace, [])
   // Commits as the store would, with the backend seeing each commit.
   const commit = (...actions: WorkspaceAction[]): Workspace => {
@@ -464,6 +483,7 @@ export const scripted = ({
     watches,
     received,
     calls,
+    sessionSaves,
     followed,
     of,
     stop,
