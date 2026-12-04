@@ -2470,6 +2470,42 @@ main...feature', 'changes', '/p',
       pending: ["stop"],
     })
     expect(migrated.messages().find(({ id }) => id === handed.id)).toEqual(handed)
+    // One that runner hasn't accepted yet, for an agent this build doesn't know; one gone
+    // there, with why; and one from an agent there, to one here.
+    const unaccepted = {
+      ...handed,
+      id: `m-${"y".repeat(24)}`,
+      to: { ...handed.to, agent: "newer" },
+      handed: { acceptedAt: null, state: null, gone: null },
+      deliveredAt: null,
+    } as const
+    const gone = {
+      ...handed,
+      id: `m-${"z".repeat(24)}`,
+      handed: { acceptedAt: 21, state: "gone", gone: "@owl@api closed." },
+      deliveredAt: null,
+    } as const
+    const arrived = {
+      id: `m-${"w".repeat(24)}`,
+      projectId: "p",
+      thread: "t-2",
+      hop: 2,
+      from: { ...handed.from, terminalId: "c", handle: "owl", agent: "codex", runner },
+      to: { terminalId: "a", handle: "moth", agent: "claude", sessionId: "s-a", project: "api" },
+      text: "back here",
+      sentAt: 23,
+      state: "queued",
+      deliveredAt: null,
+      notified: false,
+      stopped: false,
+      fromLead: false,
+      toLead: false,
+    } as const
+    for (const each of [unaccepted, gone, arrived]) migrated.saveMessage(each)
+    const read = (id: string) => migrated.messages().find((each) => each.id === id)
+    expect(read(unaccepted.id)).toEqual(unaccepted)
+    expect(read(gone.id)).toEqual(gone)
+    expect(read(arrived.id)).toEqual(arrived)
     migrated.close()
     const fresh = join(directory(), "fresh.sqlite")
     new WorkspaceStore(fresh).close()
