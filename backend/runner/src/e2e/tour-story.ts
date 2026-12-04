@@ -965,7 +965,8 @@ const onLuna = async (run: E2E, mate: DeckTerminal): Promise<void> => {
       const words = mate.summary().process?.argv?.join(" ")
       return words?.includes(wanted) && words.includes(program) ? words : undefined
     },
-    `${mate.handle} to start ${program} on ${wanted} (now ${mate.summary().process?.argv?.join(" ")})`,
+    () =>
+      `${mate.handle} to start ${program} on ${wanted} (now ${mate.summary().process?.argv?.join(" ")})`,
     45_000,
   )
   expect(argv).toContain(" -e ")

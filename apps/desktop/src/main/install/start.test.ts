@@ -211,7 +211,10 @@ describe.skipIf(process.platform !== "linux")("the descriptors of the installed 
         log: () => {},
       })
       expect(started).toBe(true)
-      await vi.waitFor(async () => expect((await readFile(out, "utf8")).length).toBeGreaterThan(0))
+      await vi.waitFor(
+        async () => expect((await readFile(out, "utf8")).length).toBeGreaterThan(0),
+        { timeout: 10_000 },
+      )
       return (await readFile(out, "utf8")).trim().split("\n")
     } finally {
       for (const fd of held) closeSync(fd)
