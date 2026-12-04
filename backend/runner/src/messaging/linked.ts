@@ -174,12 +174,13 @@ export class Linked {
   /**
    * The runner answered a post: accepted, it stands where that runner said; refused while its
    * send waits, nothing of it is kept and the send says why; refused later, it is gone, and its
-   * sender is told once.
+   * sender is told once. One gone here meanwhile (its thread stopped, its link removed) stays
+   * gone, whatever the answer: the stop yet to reach that runner ends it there too.
    */
   answered(messageId: string, answer: LinkPostAnswer, text?: string): void {
     const { store, holds, now } = this.host
     const message = store.message(messageId)
-    if (!message || !isHanded(message)) return
+    if (!message || !isHanded(message) || message.handed.state === "gone") return
     if (answer.ok) {
       if (answer.asleep && this.settling.has(messageId)) this.woken.add(messageId)
       holds.setRun(message.thread, { count: answer.run, senders: [] })

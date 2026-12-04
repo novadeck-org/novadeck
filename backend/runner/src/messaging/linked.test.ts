@@ -346,6 +346,28 @@ describe("messages between two linked runners", () => {
     expect(next.ok && next.gone).toEqual([{ id: sent.id, to: "owl@api" }])
   })
 
+  it("keeps a message gone once the person stopped its thread, though its post is accepted after", async () => {
+    const { a, b, moth, owl, links } = linked()
+    links.state.up = false
+    const sent = ok(
+      (await a.messaging.remote.settled(
+        a.messaging.sendAny(moth, { to: "owl@api", text: "hi" }),
+      )) as SendAnswer,
+    )
+    // Its post is in flight when the person stops the thread here.
+    const post = a.messaging.remote.linked.postOf(sent.id)!
+    a.messaging.stop(a.records.threads()[0]!.id)
+    const answer = b.messaging.remote.linked.arrive(linkPost.parse(post), laptop)
+    a.messaging.remote.linked.answered(sent.id, linkPostAnswer.parse(answer))
+    const after = a.records.messages().find(({ id }) => id === sent.id)!
+    expect(isHanded(after) && after.handed.state).toBe("gone")
+    expect(a.messaging.remote.linked.unaccepted(vps.id)).toEqual([])
+    // The stop reaches the other runner once the link is up, before its agent takes it.
+    links.state.up = true
+    links.flush()
+    expect(b.prompt(owl, "owl").stdout ?? "").not.toContain(sent.id)
+  })
+
   it("stops a shared thread on both runners, dropping what waits unaccepted", async () => {
     const { a, b, moth, owl, links } = linked()
     ok(
