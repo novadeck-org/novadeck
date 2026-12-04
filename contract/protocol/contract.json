@@ -1,5 +1,5 @@
 {
-  "revision": 35,
+  "revision": 36,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -8270,6 +8270,7 @@
               "type": "object",
               "properties": {
                 "id": {"type":"string","pattern":"^t-[a-z0-9]{1,32}$"},
+                "shared": {"type":"string","pattern":"^[a-z0-9]{24}$"},
                 "peer": {
                   "oneOf": [
                     {
@@ -8291,7 +8292,16 @@
                             {"type":"null"}
                           ]
                         },
-                        "project": {"type":"string","minLength":1,"maxLength":256}
+                        "project": {"type":"string","minLength":1,"maxLength":256},
+                        "runner": {
+                          "type": "object",
+                          "properties": {
+                            "id": {"type":"string","format":"uuid"},
+                            "name": {"type":"string","minLength":1,"maxLength":64}
+                          },
+                          "required": ["id","name"],
+                          "additionalProperties": false
+                        }
                       },
                       "required": ["kind","terminalId","handle","agent"],
                       "additionalProperties": false
@@ -8340,7 +8350,16 @@
                                   {"type":"null"}
                                 ]
                               },
-                              "project": {"type":"string","minLength":1,"maxLength":256}
+                              "project": {"type":"string","minLength":1,"maxLength":256},
+                              "runner": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {"type":"string","format":"uuid"},
+                                  "name": {"type":"string","minLength":1,"maxLength":64}
+                                },
+                                "required": ["id","name"],
+                                "additionalProperties": false
+                              }
                             },
                             "required": ["kind","terminalId","handle","agent"],
                             "additionalProperties": false
@@ -8369,7 +8388,16 @@
                                 "enum": ["claude","codex","agy","opencode","pi","newer"],
                                 "x-open": {"since":3,"unknown":"placeholder"}
                               },
-                              "project": {"type":"string","minLength":1,"maxLength":256}
+                              "project": {"type":"string","minLength":1,"maxLength":256},
+                              "runner": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {"type":"string","format":"uuid"},
+                                  "name": {"type":"string","minLength":1,"maxLength":64}
+                                },
+                                "required": ["id","name"],
+                                "additionalProperties": false
+                              }
                             },
                             "required": ["kind","terminalId","handle","agent"],
                             "additionalProperties": false
@@ -8404,6 +8432,23 @@
                           "gone",
                           "undelivered"
                         ]
+                      },
+                      "handed": {
+                        "type": "object",
+                        "properties": {
+                          "to": {
+                            "type": "object",
+                            "properties": {
+                              "id": {"type":"string","format":"uuid"},
+                              "name": {"type":"string","minLength":1,"maxLength":64}
+                            },
+                            "required": ["id","name"],
+                            "additionalProperties": false
+                          },
+                          "acceptedAt": {"type":["number","null"]}
+                        },
+                        "required": ["to","acceptedAt"],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -8632,6 +8677,7 @@
               "type": "object",
               "properties": {
                 "id": {"type":"string","pattern":"^t-[a-z0-9]{1,32}$"},
+                "shared": {"type":"string","pattern":"^[a-z0-9]{24}$"},
                 "peer": {
                   "oneOf": [
                     {
@@ -8653,7 +8699,16 @@
                             {"type":"null"}
                           ]
                         },
-                        "project": {"type":"string","minLength":1,"maxLength":256}
+                        "project": {"type":"string","minLength":1,"maxLength":256},
+                        "runner": {
+                          "type": "object",
+                          "properties": {
+                            "id": {"type":"string","format":"uuid"},
+                            "name": {"type":"string","minLength":1,"maxLength":64}
+                          },
+                          "required": ["id","name"],
+                          "additionalProperties": false
+                        }
                       },
                       "required": ["kind","terminalId","handle","agent"],
                       "additionalProperties": false
@@ -8702,7 +8757,16 @@
                                   {"type":"null"}
                                 ]
                               },
-                              "project": {"type":"string","minLength":1,"maxLength":256}
+                              "project": {"type":"string","minLength":1,"maxLength":256},
+                              "runner": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {"type":"string","format":"uuid"},
+                                  "name": {"type":"string","minLength":1,"maxLength":64}
+                                },
+                                "required": ["id","name"],
+                                "additionalProperties": false
+                              }
                             },
                             "required": ["kind","terminalId","handle","agent"],
                             "additionalProperties": false
@@ -8731,7 +8795,16 @@
                                 "enum": ["claude","codex","agy","opencode","pi","newer"],
                                 "x-open": {"since":3,"unknown":"placeholder"}
                               },
-                              "project": {"type":"string","minLength":1,"maxLength":256}
+                              "project": {"type":"string","minLength":1,"maxLength":256},
+                              "runner": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {"type":"string","format":"uuid"},
+                                  "name": {"type":"string","minLength":1,"maxLength":64}
+                                },
+                                "required": ["id","name"],
+                                "additionalProperties": false
+                              }
                             },
                             "required": ["kind","terminalId","handle","agent"],
                             "additionalProperties": false
@@ -8766,6 +8839,23 @@
                           "gone",
                           "undelivered"
                         ]
+                      },
+                      "handed": {
+                        "type": "object",
+                        "properties": {
+                          "to": {
+                            "type": "object",
+                            "properties": {
+                              "id": {"type":"string","format":"uuid"},
+                              "name": {"type":"string","minLength":1,"maxLength":64}
+                            },
+                            "required": ["id","name"],
+                            "additionalProperties": false
+                          },
+                          "acceptedAt": {"type":["number","null"]}
+                        },
+                        "required": ["to","acceptedAt"],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -9397,7 +9487,21 @@
               ],
               "x-open": {"since":35,"unknown":{"fallback":"unreachable"}}
             },
-            "since": {"type":"number"}
+            "since": {"type":"number"},
+            "projects": {
+              "maxItems": 1000,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {"type":"string","format":"uuid"},
+                  "name": {"type":"string","minLength":1,"maxLength":200}
+                },
+                "required": ["id","name"],
+                "additionalProperties": false
+              }
+            },
+            "waiting": {"type":"integer","minimum":0,"maximum":9007199254740991}
           },
           "required": ["id","name","word","url","state","since"],
           "additionalProperties": false
@@ -9429,7 +9533,21 @@
               ],
               "x-open": {"since":35,"unknown":{"fallback":"unreachable"}}
             },
-            "since": {"type":"number"}
+            "since": {"type":"number"},
+            "projects": {
+              "maxItems": 1000,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {"type":"string","format":"uuid"},
+                  "name": {"type":"string","minLength":1,"maxLength":200}
+                },
+                "required": ["id","name"],
+                "additionalProperties": false
+              }
+            },
+            "waiting": {"type":"integer","minimum":0,"maximum":9007199254740991}
           },
           "required": ["id","name","word","url","state","since"],
           "additionalProperties": false
@@ -9489,7 +9607,21 @@
             ],
             "x-open": {"since":35,"unknown":{"fallback":"unreachable"}}
           },
-          "since": {"type":"number"}
+          "since": {"type":"number"},
+          "projects": {
+            "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type":"string","format":"uuid"},
+                "name": {"type":"string","minLength":1,"maxLength":200}
+              },
+              "required": ["id","name"],
+              "additionalProperties": false
+            }
+          },
+          "waiting": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
         "required": ["id","name","word","url","state","since"],
         "additionalProperties": false
@@ -9535,7 +9667,21 @@
             ],
             "x-open": {"since":35,"unknown":{"fallback":"unreachable"}}
           },
-          "since": {"type":"number"}
+          "since": {"type":"number"},
+          "projects": {
+            "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type":"string","format":"uuid"},
+                "name": {"type":"string","minLength":1,"maxLength":200}
+              },
+              "required": ["id","name"],
+              "additionalProperties": false
+            }
+          },
+          "waiting": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
         "required": ["id","name","word","url","state","since"],
         "additionalProperties": false
@@ -9613,6 +9759,397 @@
         "required": ["runner"],
         "additionalProperties": false
       }
+    },
+    "link.roster": {
+      "since": 36,
+      "scope": "link",
+      "input": {"x-optional":true},
+      "yields": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {"type":"string","const":"agent"},
+              "agent": {
+                "type": "object",
+                "properties": {
+                  "terminalId": {"type":"string","format":"uuid"},
+                  "handle": {"type":"string","pattern":"^[a-z]{2,12}(?:[2-9]|[1-9][0-9]{1,8})?$"},
+                  "projectId": {"type":"string","format":"uuid"},
+                  "sessionId": {"type":"string","format":"uuid"},
+                  "agent": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["claude","codex","agy","opencode","pi","newer"],
+                        "x-open": {"since":3,"unknown":"placeholder"}
+                      },
+                      {"type":"null"}
+                    ]
+                  },
+                  "expecting": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["claude","codex","agy","opencode","pi","newer"],
+                        "x-open": {"since":3,"unknown":"placeholder"}
+                      },
+                      {"type":"null"}
+                    ]
+                  },
+                  "nova": {"type":"boolean","const":true},
+                  "title": {"anyOf":[{"type":"string","maxLength":80},{"type":"null"}]},
+                  "summary": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},
+                  "state": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["busy","idle","asleep"],
+                        "x-open": {"since":36,"unknown":{"fallback":"idle"}}
+                      },
+                      {"type":"null"}
+                    ]
+                  },
+                  "for": {"anyOf":[{"type":"number","minimum":0},{"type":"null"}]},
+                  "waiting": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": ["approval","question","sign-in","other"],
+                            "x-open": {"since":36,"unknown":{"fallback":"other"}}
+                          },
+                          "subject": {"type":"string","maxLength":200}
+                        },
+                        "required": ["kind","subject"],
+                        "additionalProperties": false
+                      },
+                      {"type":"null"}
+                    ]
+                  },
+                  "waitingFor": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},
+                  "lead": {
+                    "anyOf": [
+                      {"type":"string","pattern":"^[a-z]{2,12}(?:[2-9]|[1-9][0-9]{1,8})?$"},
+                      {"type":"null"}
+                    ]
+                  },
+                  "takes": {"type":"boolean"},
+                  "reused": {
+                    "type": "object",
+                    "properties": {
+                      "given": {"type":"number","minimum":0},
+                      "ago": {"type":"number","minimum":0},
+                      "title": {"anyOf":[{"type":"string","maxLength":80},{"type":"null"}]}
+                    },
+                    "required": ["given","ago","title"],
+                    "additionalProperties": false
+                  },
+                  "formerly": {"type":"string","pattern":"^[a-z]{2,12}(?:[2-9]|[1-9][0-9]{1,8})?$"}
+                },
+                "required": [
+                  "terminalId",
+                  "handle",
+                  "projectId",
+                  "sessionId",
+                  "agent",
+                  "expecting",
+                  "title",
+                  "summary",
+                  "state",
+                  "for",
+                  "waiting",
+                  "waitingFor",
+                  "lead",
+                  "takes"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": ["type","agent"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {"type":"string","const":"removed"},
+              "terminalId": {"type":"string","format":"uuid"}
+            },
+            "required": ["type","terminalId"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {"type":"string","const":"project"},
+              "id": {"type":"string","format":"uuid"},
+              "name": {"type":"string","minLength":1,"maxLength":200},
+              "word": {"type":"string","minLength":1,"maxLength":256},
+              "home": {"type":"string","format":"uuid"},
+              "generation": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "held": {
+                "maxItems": 4096,
+                "type": "array",
+                "items": {"type":"string","pattern":"^[a-z]{2,12}(?:[2-9]|[1-9][0-9]{1,8})?$"}
+              },
+              "resting": {
+                "maxItems": 4096,
+                "type": "array",
+                "items": {"type":"string","pattern":"^[a-z]{2,12}(?:[2-9]|[1-9][0-9]{1,8})?$"}
+              }
+            },
+            "required": ["type","id","name","word","home","generation","held","resting"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {"type":"string","const":"forgot"},
+              "projectId": {"type":"string","format":"uuid"}
+            },
+            "required": ["type","projectId"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {"type":{"type":"string","const":"synced"}},
+            "required": ["type"],
+            "additionalProperties": false
+          }
+        ],
+        "x-open": {"since":36,"unknown":"drop"}
+      }
+    },
+    "link.post": {
+      "since": 36,
+      "scope": "link",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string","pattern":"^m-[a-z0-9]{1,32}$"},
+          "thread": {"type":"string","pattern":"^[a-z0-9]{24}$"},
+          "hop": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
+          "run": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "quiet": {"type":"boolean"},
+          "from": {
+            "type": "object",
+            "properties": {
+              "terminalId": {"type":"string","format":"uuid"},
+              "handle": {"type":"string","pattern":"^[a-z]{2,12}(?:[2-9]|[1-9][0-9]{1,8})?$"},
+              "projectId": {"type":"string","format":"uuid"},
+              "project": {"type":"string","minLength":1,"maxLength":256},
+              "agent": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["claude","codex","agy","opencode","pi"],
+                    "x-since": {"pi":15}
+                  },
+                  {"type":"null"}
+                ]
+              }
+            },
+            "required": ["terminalId","handle","projectId","project","agent"],
+            "additionalProperties": false
+          },
+          "to": {
+            "type": "object",
+            "properties": {
+              "terminalId": {"type":"string","format":"uuid"},
+              "handle": {"type":"string","pattern":"^[a-z]{2,12}(?:[2-9]|[1-9][0-9]{1,8})?$"}
+            },
+            "required": ["terminalId","handle"],
+            "additionalProperties": false
+          },
+          "text": {"type":"string","minLength":1,"maxLength":4096},
+          "age": {"type":"number","minimum":0}
+        },
+        "required": ["id","thread","hop","run","quiet","from","to","text","age"],
+        "additionalProperties": false
+      },
+      "output": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "ok": {"type":"boolean","const":true},
+              "state": {
+                "type": "string",
+                "enum": ["queued","leased","delivered","held","gone"],
+                "x-open": {"since":36,"unknown":{"fallback":"queued"}}
+              },
+              "held": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["paused","release"],
+                    "x-open": {"since":36,"unknown":{"fallback":"release"}}
+                  },
+                  {"type":"null"}
+                ]
+              },
+              "run": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "asleep": {"type":"boolean"}
+            },
+            "required": ["ok","state","held","run","asleep"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ok": {"type":"boolean","const":false},
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "no-terminal",
+                  "handle-moved",
+                  "no-agent",
+                  "untrusted",
+                  "stopped",
+                  "full",
+                  "held-full",
+                  "too-large",
+                  "closing"
+                ],
+                "x-open": {"since":36,"unknown":{"fallback":"closing"}}
+              },
+              "holder": {
+                "type": "object",
+                "properties": {
+                  "terminalId": {"type":"string","format":"uuid"},
+                  "handle": {"type":"string","pattern":"^[a-z]{2,12}(?:[2-9]|[1-9][0-9]{1,8})?$"},
+                  "title": {"anyOf":[{"type":"string","maxLength":80},{"type":"null"}]}
+                },
+                "required": ["terminalId","handle","title"],
+                "additionalProperties": false
+              },
+              "for": {"type":"number","minimum":0},
+              "agent": {
+                "type": "string",
+                "enum": ["claude","codex","agy","opencode","pi","newer"],
+                "x-open": {"since":3,"unknown":"placeholder"}
+              }
+            },
+            "required": ["ok","reason"],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "link.follow": {
+      "since": 36,
+      "scope": "link",
+      "input": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "maxItems": 1000,
+            "type": "array",
+            "items": {"type":"string","pattern":"^m-[a-z0-9]{1,32}$"}
+          }
+        },
+        "required": ["open"],
+        "additionalProperties": false
+      },
+      "yields": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {"type":"string","const":"message"},
+              "id": {"type":"string","pattern":"^m-[a-z0-9]{1,32}$"},
+              "state": {
+                "type": "string",
+                "enum": ["queued","leased","delivered","held","gone"],
+                "x-open": {"since":36,"unknown":{"fallback":"queued"}}
+              },
+              "held": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["paused","release"],
+                    "x-open": {"since":36,"unknown":{"fallback":"release"}}
+                  },
+                  {"type":"null"}
+                ]
+              },
+              "deliveredAgo": {"anyOf":[{"type":"number","minimum":0},{"type":"null"}]},
+              "gone": {
+                "type": "string",
+                "enum": ["closed","session-ended","wake-failed","stopped","unknown"],
+                "x-open": {"since":36,"unknown":{"fallback":"unknown"}}
+              },
+              "waits": {
+                "type": "object",
+                "properties": {
+                  "why": {
+                    "type": "string",
+                    "enum": [
+                      "working",
+                      "queued",
+                      "shell",
+                      "draft",
+                      "dialog",
+                      "asking",
+                      "failed",
+                      "away",
+                      "other"
+                    ],
+                    "x-open": {"since":36,"unknown":{"fallback":"other"}}
+                  },
+                  "for": {"type":"number","minimum":0}
+                },
+                "required": ["why","for"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["type","id","state","held","deliveredAgo"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {"type":"string","const":"thread"},
+              "id": {"type":"string","pattern":"^[a-z0-9]{24}$"},
+              "held": {"type":"boolean"},
+              "stopped": {"type":"boolean"}
+            },
+            "required": ["type","id","held","stopped"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {"type":{"type":"string","const":"synced"}},
+            "required": ["type"],
+            "additionalProperties": false
+          }
+        ],
+        "x-open": {"since":36,"unknown":"drop"}
+      }
+    },
+    "link.release": {
+      "since": 36,
+      "scope": "link",
+      "input": {
+        "type": "object",
+        "properties": {"thread":{"type":"string","pattern":"^[a-z0-9]{24}$"}},
+        "required": ["thread"],
+        "additionalProperties": false
+      },
+      "output": {"x-optional":true}
+    },
+    "link.stop": {
+      "since": 36,
+      "scope": "link",
+      "input": {
+        "type": "object",
+        "properties": {"thread":{"type":"string","pattern":"^[a-z0-9]{24}$"}},
+        "required": ["thread"],
+        "additionalProperties": false
+      },
+      "output": {"x-optional":true}
     },
     "tour.prepare": {
       "input": {

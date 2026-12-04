@@ -15,6 +15,7 @@ import { DatabaseSync, type SQLTagStore } from "node:sqlite"
 
 import {
   isAgentName,
+  newer,
   unsafeInLine,
   type AgentName,
   type Project,
@@ -28,7 +29,14 @@ import { DomainError } from "../errors.js"
 import { LinkRecords } from "../links/records.js"
 import { logs } from "../log.js"
 import type { InboxRecords, StoredEntry } from "../messaging/inbox.js"
-import { novadeckSender, personSender, type Message, type Thread } from "../messaging/messages.js"
+import {
+  novadeckSender,
+  personSender,
+  type Handed,
+  type Message,
+  type Thread,
+  type ThreadLink,
+} from "../messaging/messages.js"
 import type { MessageRecords } from "../messaging/records.js"
 import { storedReport, type LoggedReport, type LogWrite } from "../messaging/report-log.js"
 import {
@@ -107,7 +115,12 @@ const projectOf = ({ pinned, ...project }: ProjectRow): Project => ({
 // (`from_project_word`, `to_project_word`).
 // 26: runners link to each other: each link keeps the other runner by its id, its name and
 // word, and how the two reach each other (`links`).
-const schemaVersion = 26
+// 27: agents message agents on linked runners: a link keeps the roster it last heard
+// (`links.roster`), a message a remote party's runner and where it stands there
+// (`from_runner`, `to_runner`, `accepted_at`, `remote_state`, `remote_gone`), and a thread the
+// id it shares with that runner, its far end and the person's release or stop yet to reach it
+// (`link_thread`, `peer_runner`, `peer_project`, `peer_project_word`, `pending`).
+const schemaVersion = 27
 const schema = `
   CREATE TABLE projects (
     position INTEGER PRIMARY KEY,
@@ -236,10 +249,20 @@ const schema = `
     held_for TEXT CHECK (held_for IN ('loop')),
     last_at REAL NOT NULL,
     -- When the person stopped it; null if they have not, or released it since.
-    stopped_at REAL
+    stopped_at REAL,
+    -- Where its other terminal is on a linked runner: the id both runners know it by, that
+    -- runner, the far end's project and its word as that runner said; both project columns
+    -- above are then this runner's own. Null for a thread within this runner.
+    link_thread TEXT CHECK (link_thread IS NULL OR length(link_thread) = 24),
+    peer_runner TEXT,
+    peer_project TEXT,
+    peer_project_word TEXT,
+    -- The person's release and stop of it yet to reach that runner, in order, as JSON.
+    pending TEXT
   ) STRICT;
   CREATE INDEX message_threads_first_project ON message_threads(first_project);
   CREATE INDEX message_threads_second_project ON message_threads(second_project);
+  CREATE UNIQUE INDEX message_threads_link_thread ON message_threads(link_thread);
   CREATE TABLE messages (
     id TEXT PRIMARY KEY,
     -- Its sender's project: an agent's, or, for the person's and Novadeck's, its recipient's.
@@ -276,6 +299,15 @@ const schema = `
     -- addresses it (moth@api), as the address was when it was sent; null within one project.
     from_project_word TEXT,
     to_project_word TEXT,
+    -- The linked runner its sender or recipient runs on; null for this runner's own.
+    from_runner TEXT,
+    to_runner TEXT CHECK (from_runner IS NULL OR to_runner IS NULL),
+    -- For one to another runner (state 'remote' all its life): when that runner accepted it,
+    -- by this runner's clock, and where it stands there, as that runner said, with why it
+    -- won't arrive once gone.
+    accepted_at REAL,
+    remote_state TEXT,
+    remote_gone TEXT,
     CHECK (from_kind <> 'person' OR json_type(response, '$.askId') IS 'text'),
     CHECK ((from_kind = 'agent') = (from_terminal IS NOT NULL)),
     CHECK ((from_kind = 'agent') = (from_handle IS NOT NULL)),
@@ -458,6 +490,8 @@ const schema = `
     key_id TEXT UNIQUE CHECK(length(key_id) = 22),
     secret_hash BLOB CHECK(length(secret_hash) = 32),
     created_at REAL NOT NULL,
+    -- The roster it last told this runner, as JSON: kept while it can't be reached.
+    roster TEXT,
     CHECK ((url IS NULL) = (outbound IS NULL)),
     CHECK ((key_id IS NULL) = (secret_hash IS NULL)),
     -- One end dials, the other is dialled.
@@ -1441,6 +1475,24 @@ const migrations: Readonly<Record<number, Step>> = {
       CHECK ((url IS NULL) <> (key_id IS NULL))
     ) STRICT;
   `,
+  // Agents message agents on linked runners. No message or thread has gone to one yet, and
+  // no roster was heard.
+  26: `
+    ALTER TABLE links ADD COLUMN roster TEXT;
+    ALTER TABLE message_threads ADD COLUMN link_thread TEXT
+      CHECK (link_thread IS NULL OR length(link_thread) = 24);
+    ALTER TABLE message_threads ADD COLUMN peer_runner TEXT;
+    ALTER TABLE message_threads ADD COLUMN peer_project TEXT;
+    ALTER TABLE message_threads ADD COLUMN peer_project_word TEXT;
+    ALTER TABLE message_threads ADD COLUMN pending TEXT;
+    CREATE UNIQUE INDEX message_threads_link_thread ON message_threads(link_thread);
+    ALTER TABLE messages ADD COLUMN from_runner TEXT;
+    ALTER TABLE messages ADD COLUMN to_runner TEXT
+      CHECK (from_runner IS NULL OR to_runner IS NULL);
+    ALTER TABLE messages ADD COLUMN accepted_at REAL;
+    ALTER TABLE messages ADD COLUMN remote_state TEXT;
+    ALTER TABLE messages ADD COLUMN remote_gone TEXT;
+  `,
 }
 // SQLite's primary result codes that say a step doesn't fit the database it met, or that
 // it is damaged, as against a full disk, an I/O error or a lock, after which a later start
@@ -1891,6 +1943,11 @@ type MessageRow = {
   response: string | null
   from_project_word: string | null
   to_project_word: string | null
+  from_runner: string | null
+  to_runner: string | null
+  accepted_at: number | null
+  remote_state: string | null
+  remote_gone: string | null
 }
 
 type ThreadRow = {
@@ -1904,6 +1961,11 @@ type ThreadRow = {
   held_for: "loop" | null
   last_at: number
   stopped_at: number | null
+  link_thread: string | null
+  peer_runner: string | null
+  peer_project: string | null
+  peer_project_word: string | null
+  pending: string | null
 }
 
 // The person's and Novadeck's messages carry no sender terminal or thread in the store; the
@@ -1919,8 +1981,26 @@ const senderOf = (row: MessageRow): Message["from"] => {
     agent: isAgentName(row.from_agent) ? row.from_agent : null,
     sessionId: row.from_agent_session,
     ...(row.from_project_word !== null && { project: row.from_project_word }),
+    ...(row.from_runner !== null && { runner: row.from_runner }),
   }
 }
+
+// Where a message handed to a linked runner stands there; a state or reason a newer build
+// wrote that this one doesn't know reads as none yet.
+const handedOf = (row: MessageRow): Handed => ({
+  acceptedAt: row.accepted_at,
+  state: messageStates.has(row.remote_state ?? "")
+    ? (row.remote_state as NonNullable<Handed["state"]>)
+    : null,
+  gone: row.remote_gone,
+})
+const messageStates: ReadonlySet<string> = new Set([
+  "queued",
+  "leased",
+  "delivered",
+  "held",
+  "gone",
+] satisfies NonNullable<Handed["state"]>[])
 
 const threadOf = (row: MessageRow): string => {
   if (row.from_kind === "agent") return row.thread_id!
@@ -1931,6 +2011,20 @@ const threadOf = (row: MessageRow): string => {
 
 const kindOf = (from: Message["from"]): MessageRow["from_kind"] => from.kind
 
+// The release and stop a thread holds for its linked runner, in order; what a newer build kept
+// that this one can't read holds none.
+const pendingOf = (text: string | null): ThreadLink["pending"] => {
+  if (text === null) return []
+  try {
+    const parsed: unknown = JSON.parse(text)
+    return Array.isArray(parsed)
+      ? parsed.filter((each): each is "release" | "stop" => each === "release" || each === "stop")
+      : []
+  } catch {
+    return []
+  }
+}
+
 const messageOf = (row: MessageRow): Message => ({
   id: row.id,
   projectId: row.project_id,
@@ -1940,14 +2034,17 @@ const messageOf = (row: MessageRow): Message => ({
   to: {
     terminalId: row.to_terminal,
     handle: row.to_handle,
-    // Checked by `messages`, which leaves out a message to an agent this build doesn't know.
-    agent: row.to_agent as AgentName,
+    // Checked by `messages`, which leaves out a message to an agent this build doesn't know,
+    // but one handed to a linked runner, whose roster named it.
+    agent: isAgentName(row.to_agent) ? row.to_agent : newer,
     sessionId: row.to_agent_session,
     ...(row.to_project_word !== null && { project: row.to_project_word }),
+    ...(row.to_runner !== null && { runner: row.to_runner }),
   },
   text: row.text,
   sentAt: row.sent_at,
   state: row.state as Message["state"],
+  ...(row.state === "remote" && { handed: handedOf(row) }),
   deliveredAt: row.delivered_at,
   notified: row.notified === 1,
   stopped: row.stopped === 1,
@@ -2926,7 +3023,7 @@ export class WorkspaceStore
    */
   messages(): Message[] {
     return (this.queries.all`SELECT * FROM messages ORDER BY sent_at` as MessageRow[])
-      .filter((row) => isAgentName(row.to_agent))
+      .filter((row) => isAgentName(row.to_agent) || row.to_runner !== null)
       .map(messageOf)
   }
 
@@ -2935,11 +3032,13 @@ export class WorkspaceStore
     const kind = kindOf(from)
     // Only an agent's has a thread and a sender of its own (see `messageOf`).
     const agent = from.kind === "agent" ? from : null
+    const { handed } = message
     void this.queries.run`
       INSERT INTO messages (id, project_id, thread_id, hop, from_kind, from_terminal, from_handle,
         from_agent, from_agent_session, to_terminal, to_handle, to_agent, to_agent_session, text,
         sent_at, state, delivered_at, notified, stopped, from_lead, to_lead, response,
-        from_project_word, to_project_word)
+        from_project_word, to_project_word, from_runner, to_runner, accepted_at, remote_state,
+        remote_gone)
       VALUES (${message.id}, ${message.projectId}, ${agent ? message.thread : null}, ${message.hop},
         ${kind}, ${agent ? agent.terminalId : null}, ${agent ? agent.handle : null},
         ${agent ? agent.agent : null}, ${agent ? agent.sessionId : null}, ${to.terminalId},
@@ -2947,10 +3046,14 @@ export class WorkspaceStore
         ${message.state}, ${message.deliveredAt}, ${message.notified ? 1 : 0},
         ${message.stopped ? 1 : 0}, ${message.fromLead ? 1 : 0}, ${message.toLead ? 1 : 0},
         ${message.response ? JSON.stringify(message.response) : null},
-        ${agent?.project ?? null}, ${agent ? (to.project ?? null) : null})
+        ${agent?.project ?? null}, ${agent ? (to.project ?? null) : null},
+        ${agent?.runner ?? null}, ${to.runner ?? null}, ${handed?.acceptedAt ?? null},
+        ${handed?.state ?? null}, ${handed?.gone ?? null})
       ON CONFLICT (id) DO UPDATE SET to_agent_session = excluded.to_agent_session, state = excluded.state,
         delivered_at = excluded.delivered_at, notified = excluded.notified,
-        stopped = excluded.stopped, response = excluded.response
+        stopped = excluded.stopped, response = excluded.response,
+        accepted_at = excluded.accepted_at, remote_state = excluded.remote_state,
+        remote_gone = excluded.remote_gone
     `
   }
 
@@ -2970,18 +3073,32 @@ export class WorkspaceStore
       heldFor: row.held_for,
       lastAt: row.last_at,
       stoppedAt: row.stopped_at,
+      ...(row.link_thread !== null && {
+        link: {
+          thread: row.link_thread,
+          runner: row.peer_runner ?? "",
+          project: row.peer_project ?? "",
+          word: row.peer_project_word ?? "",
+          pending: pendingOf(row.pending),
+        },
+      }),
     }))
   }
 
   saveThread(thread: Thread): void {
     const [first, second] = thread.between
     const [firstProject, secondProject] = thread.projects
+    const { link } = thread
     void this.queries.run`
-      INSERT INTO message_threads (id, first_terminal, second_terminal, first_project, second_project, hops, held_from, held_for, last_at, stopped_at)
+      INSERT INTO message_threads (id, first_terminal, second_terminal, first_project, second_project, hops, held_from, held_for, last_at, stopped_at,
+        link_thread, peer_runner, peer_project, peer_project_word, pending)
       VALUES (${thread.id}, ${first}, ${second}, ${firstProject}, ${secondProject}, ${thread.hops},
-        ${thread.heldFrom}, ${thread.heldFor}, ${thread.lastAt}, ${thread.stoppedAt})
+        ${thread.heldFrom}, ${thread.heldFor}, ${thread.lastAt}, ${thread.stoppedAt},
+        ${link?.thread ?? null}, ${link?.runner ?? null}, ${link?.project ?? null},
+        ${link?.word ?? null}, ${link && link.pending.length > 0 ? JSON.stringify(link.pending) : null})
       ON CONFLICT (id) DO UPDATE SET hops = excluded.hops, held_from = excluded.held_from,
-        held_for = excluded.held_for, last_at = excluded.last_at, stopped_at = excluded.stopped_at
+        held_for = excluded.held_for, last_at = excluded.last_at, stopped_at = excluded.stopped_at,
+        link_thread = excluded.link_thread, pending = excluded.pending
     `
   }
 

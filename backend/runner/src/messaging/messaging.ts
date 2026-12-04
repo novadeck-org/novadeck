@@ -236,7 +236,9 @@ export class Messaging {
 
   /** Where the message is now; undefined once it is forgotten. */
   stateOf(messageId: string): MessageState | undefined {
-    return this.store.message(messageId)?.state
+    const message = this.store.message(messageId)
+    // One handed to a linked runner stands where that runner said, queued until it accepted it.
+    return message?.state === "remote" ? (message.handed?.state ?? "queued") : message?.state
   }
 
   /** Whether the message was sent by its recipient's running lead, so it is marked so. */

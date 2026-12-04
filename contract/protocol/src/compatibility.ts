@@ -101,7 +101,11 @@ export const compatibility: Compatibility = {
   // 35: runners link to each other as machines (`machines.*`, which the person calls, and
   // `link.*`, which only a linked runner may, over the link's own connection); a UI offers
   // machines only of a runner at 35.
-  revision: 35,
+  // 36: linked runners' agents message each other (`link.roster`, `link.post`, `link.follow`,
+  // `link.release`, `link.stop`); a message handed to a linked runner says so (`handed`, a
+  // party's `runner`, a thread's `shared`), and a machine lists its projects and the messages
+  // waiting for it. A UI before it shows such a message as an ordinary one.
+  revision: 36,
   oldestClient: 11,
   oldestRunner: 12,
 }
