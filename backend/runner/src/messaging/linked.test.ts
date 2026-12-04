@@ -89,12 +89,13 @@ const runner = (self: LinkedRunner, projects: readonly Place[], clock: Clock) =>
   }
   // The runner's roster of agents, as its link serves it.
   const roster = (): LinkedAgent[] =>
-    messaging.remote.rostered().map(({ asleep, ...entry }) =>
+    messaging.remote.rostered().map(({ asleep, untrusted, ...entry }) =>
       linkedAgent.parse({
         ...entry,
         title: null,
         summary: null,
         state: entry.agent ? (asleep ? "asleep" : "idle") : null,
+        ...(untrusted && { untrusted: true }),
         for: null,
         waiting: null,
         waitingFor: null,
@@ -516,6 +517,20 @@ describe("messages between two linked runners", () => {
     const delivered = context(a.prompt(moth, "moth").stdout)
     expect(delivered).toContain(`from="owl@api"`)
     expect(delivered).toContain('closed="its terminal closed after sending this')
+  })
+
+  it("says why an agent on the other runner whose hooks aren't trusted there can't be sent to", async () => {
+    const { a, b, moth, api } = linked()
+    const lynx = randomUUID()
+    b.messaging.register(lynx, { projectId: api.id, sessionId: randomUUID() }, "lynx", null)
+    b.messaging.untrusted(lynx, "codex")
+    const answer = (await a.messaging.remote.settled(
+      a.messaging.sendAny(moth, { to: "lynx@api", text: "hi" }),
+    )) as SendAnswer
+    expect(answer.ok).toBe(false)
+    expect(!answer.ok && answer.reason).toContain(
+      "@lynx@api has no agent Novadeck can deliver to: Codex runs there, but Novadeck's hooks aren't trusted",
+    )
   })
 
   it("stops a shared thread on both runners, dropping what waits unaccepted", async () => {

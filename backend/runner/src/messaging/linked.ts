@@ -45,8 +45,8 @@ import {
   type Message,
   type Thread,
 } from "./messages.js"
-import { untrustedNote } from "./peers.js"
-import { longId, type LinkedRunner } from "./remotes.js"
+import { untrustedThere } from "./peers.js"
+import { knownAgent, longId, type LinkedRunner } from "./remotes.js"
 import { deliveredBytes } from "./sending.js"
 import type { Sessions } from "./sessions.js"
 
@@ -672,9 +672,7 @@ export class Linked {
           ". Call agents to see who is there now."
         )
       case "untrusted":
-        return answer.agent !== undefined && answer.agent !== "newer"
-          ? `${named} has no agent Novadeck can deliver to: ${untrustedNote(answer.agent)}.`
-          : `${named} has no agent Novadeck can deliver to: its hooks aren't trusted on ${word}.`
+        return untrustedThere(named, knownAgent(answer.agent ?? null), word)
       case "stopped":
         return (
           `The user stopped your thread with ${named} in Novadeck. ` +

@@ -97,7 +97,9 @@ export const pickPlace = (named: readonly AnyPlace[], ownProject: string): AnyPl
 
 /** A roster's agent as `agents` describes a peer: what that runner said of it, by its address. */
 export const rosterPeer = (agent: LinkedAgent, place: RemotePlace, now: number): Peer => {
-  const bound = knownAgent(agent.agent)
+  // Hooks untrusted there: its harness runs, but no agent Novadeck can deliver to, as here.
+  const untrusted = agent.untrusted === true ? knownAgent(agent.agent) : null
+  const bound = untrusted ? null : knownAgent(agent.agent)
   const expecting = knownAgent(agent.expecting)
   const asleep = agent.state === "asleep"
   const busy = agent.state === "busy"
@@ -105,6 +107,7 @@ export const rosterPeer = (agent: LinkedAgent, place: RemotePlace, now: number):
     terminalId: agent.terminalId,
     handle: agent.handle,
     agent: bound,
+    untrusted,
     expecting,
     asleep,
     busy,

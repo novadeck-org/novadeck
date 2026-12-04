@@ -22,6 +22,8 @@ export type Rostered = {
   readonly expecting: AgentName | null
   readonly asleep: boolean
   readonly takes: boolean
+  /** Its agent runs, but Novadeck's hooks aren't trusted for it. */
+  readonly untrusted: boolean
   readonly lead: string | null
 }
 
@@ -79,6 +81,7 @@ export class RemoteSends {
       const agent = live.root?.agent ?? live.resting?.agent ?? live.shown?.agent ?? null
       const expecting = agent ? null : live.expecting
       if (!agent && !expecting && !live.untrusted) return []
+      const deliverable = deliverableAgent(live)
       return [
         {
           terminalId: live.terminalId,
@@ -88,7 +91,8 @@ export class RemoteSends {
           agent: agent ?? live.untrusted,
           expecting,
           asleep: sessions.asleep(live.terminalId),
-          takes: deliverableAgent(live).ok,
+          takes: deliverable.ok,
+          untrusted: !deliverable.ok && deliverable.code === "untrusted",
           lead: leading.leadOf(live.terminalId) ?? null,
         },
       ]

@@ -67,6 +67,7 @@ import {
   renderAgents,
   renderPlace,
   unknownHandle,
+  untrustedThere,
   type About,
   type Peer,
 } from "./peers.js"
@@ -812,6 +813,8 @@ export class Sending {
     const named = mention(address(target.handle, words.to))
     if (!remotes) return answer(refused(stopping))
     const agent = knownAgent(target.agent) ?? knownAgent(target.expecting)
+    if (target.untrusted === true)
+      return answer(refused(untrustedThere(named, knownAgent(target.agent), runner.word)))
     if (!target.takes || (target.agent === null && target.expecting === null))
       return answer(refused(`${named} has no agent running there that Novadeck can deliver to.`))
     const now = this.host.now()

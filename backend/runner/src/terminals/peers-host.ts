@@ -352,7 +352,7 @@ export class TerminalPeers {
    * second; durations in seconds.
    */
   roster(now = Date.now()): readonly LinkedAgent[] {
-    return this.options.messaging.remote.rostered().flatMap(({ asleep, ...entry }) => {
+    return this.options.messaging.remote.rostered().flatMap(({ asleep, untrusted, ...entry }) => {
       const record = this.options.terminal(entry.terminalId)
       if (!record) return []
       const terminal = peerOf(record)
@@ -365,6 +365,7 @@ export class TerminalPeers {
         {
           ...entry,
           ...(summary.nova === true && { nova: true as const }),
+          ...(untrusted && { untrusted: true as const }),
           title: summary.titleSource.kind === "default" ? null : shorten(summary.title, 80),
           summary: terminal.naming.summary === null ? null : shorten(terminal.naming.summary, 200),
           state: entry.agent ? (asleep ? "asleep" : busy ? "busy" : "idle") : null,

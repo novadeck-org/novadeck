@@ -462,6 +462,14 @@ export const untrustedNote = (agent: AgentName): string =>
     : `${agentLabel(agent)} runs there, but Novadeck's hooks are off for it in the user's ` +
       `settings (${agent === "claude" ? "disableAllHooks, or Novadeck's plugin disabled" : "Novadeck's plugin disabled"})`
 
+/**
+ * A send's refusal for an agent on a linked runner, `word`, whose hooks aren't trusted there:
+ * as for one here, by its harness where this build knows it.
+ */
+export const untrustedThere = (named: string, agent: AgentName | null, word: string): string =>
+  `${named} has no agent Novadeck can deliver to: ` +
+  `${agent ? untrustedNote(agent) : `its hooks aren't trusted on ${word}`}.`
+
 /** That a terminal's own session never bound, so replies can't reach it. */
 export const unboundNote =
   "Novadeck hasn't seen this terminal's own agent session, so replies can't reach you " +
