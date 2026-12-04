@@ -581,8 +581,15 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
         )
       if (existing) return switchProject(existing)
       const project = folderProject(directory, effects.newId())
-      if (on && !placing?.place(project.id, on.machine))
-        throw new Error("Novadeck can't reach that machine now. Try again once it can.")
+      if (on) {
+        // Made on that machine first: a folder it doesn't have is refused before it is listed.
+        if (!placing)
+          throw new Error("Novadeck can't reach that machine now. Try again once it can.")
+        await placing.place(project, on.machine)
+        // Its runner may have told of it already.
+        const told = workspace.getSnapshot().projects.find(({ id }) => id === project.id)
+        if (told) return switchProject(told)
+      }
       const initialSession = newWorkspaceSession(currentState(workspace.getSnapshot()), {
         id: effects.newId(),
         now: effects.now(),

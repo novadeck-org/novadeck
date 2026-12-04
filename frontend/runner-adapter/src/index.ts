@@ -1,4 +1,3 @@
-import type { MachinePlacing } from "@novadeck/core/machines"
 import type { BackendConnection, ConnectFailure, ThemeSource } from "@novadeck/core/port"
 import type { Project } from "@novadeck/protocol"
 import { desktopApp } from "@novadeck/protocol/bridge"
@@ -24,6 +23,7 @@ import { reportPoolTo, sizePoolTo } from "./desktop/renderer-pool"
 import { compositeBackend, type RunnerSlice } from "./runners/composite"
 import { followMachines, type Following, type Reached } from "./runners/follow"
 import { type Linking, machineLinking } from "./runners/linking"
+import { machinePlacing } from "./runners/placing"
 import { listProject } from "./sessions/listing"
 import type { RunnerListing } from "./sessions/seed"
 import { forgetClosedWindows } from "./sessions/views"
@@ -367,11 +367,11 @@ export const connectRunnerBackend = async (
           })
           linkings.push(linking)
           // Putting a project, and the installs of its harnesses, on a machine followed.
-          const placing: MachinePlacing = {
-            projectOf: composite.projectOf,
-            place: composite.place,
-            agents: (machine) => composite.backendOf(machine)?.agents,
-          }
+          const placing = machinePlacing({
+            composite,
+            reached: reachedNow,
+            machines: following.machines.list,
+          })
           next = {
             ...composite,
             backend: {

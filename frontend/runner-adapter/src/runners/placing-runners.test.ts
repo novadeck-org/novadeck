@@ -2,9 +2,11 @@ import { mkdtemp, realpath, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+import type { Machine } from "@novadeck/core/machines"
 import type { BackendAction } from "@novadeck/core/port"
 import { workspaceFromSeed } from "@novadeck/core/seed"
 import { createTerminalState, workspaceReducer, type WorkspaceAction } from "@novadeck/core/state"
+import { createStore } from "@novadeck/core/store"
 import type { Workspace } from "@novadeck/core/types"
 import { noTheme } from "@novadeck/terminal-views/theme"
 import { afterAll, vi } from "vitest"
@@ -13,6 +15,7 @@ import { runnerSlice } from "../backend"
 import { describe, expect, it } from "../test"
 import { startTestRunner } from "../testing/runner"
 import { compositeBackend } from "./composite"
+import { machinePlacing } from "./placing"
 
 // Putting a project on a machine (architecture/multi-runner-frontend.md, 5; step 3.7) over two
 // whole runners: this computer's and vps's, the page over both. A project placed on vps is made
@@ -78,7 +81,23 @@ describe("a project put on another machine, over two runners", () => {
       visitedAt: 1,
       state: createTerminalState([], "grid", "grid"),
     }
-    expect(composite.place(project.id, "vps")).toBe(true)
+    const placing = machinePlacing({
+      composite,
+      reached: () => [{ id: "vps", runner: vps.client }],
+      machines: createStore<readonly Machine[]>([
+        { id: "vps", word: "vps", name: "vps", state: "connected" },
+      ]),
+    })
+    // A folder vps doesn't have is refused there, and nothing is listed or made.
+    const missing = { id: crypto.randomUUID(), name: "nope", directory: join(folder, "nope") }
+    await expect(placing.place(missing, "vps")).rejects.toThrow(
+      `There's no folder ${missing.directory} on vps. Check the path.`,
+    )
+    expect(placing.projectOf(missing.id)).toBeUndefined()
+    expect((await vps.client.projects.list()).some(({ id }) => id === missing.id)).toBe(false)
+    // One it has is made there before the page lists it.
+    await placing.place(project, "vps")
+    expect(placing.projectOf(project.id)).toBe("vps")
     commit({ type: "project/add", project, activate: true, initialSession: session })
     // An installer's terminal in it.
     const target = { projectId: project.id, workspaceSessionId: session.id }

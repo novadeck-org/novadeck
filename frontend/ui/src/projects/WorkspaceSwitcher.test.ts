@@ -139,6 +139,18 @@ describe("WorkspaceSwitcher on several machines", () => {
     )
     expect(document.body.textContent).toContain("Open a folder on vps")
   })
+
+  it("can't be cancelled while vps makes the project, which would open it anyway", async () => {
+    let made = (): void => {}
+    const onOpenOn = () => new Promise<void>((resolve) => (made = resolve))
+    rendered = render(switcher({ openOn: [vps], onOpenOn }))
+    await act(async () => button("Switch workspace").click())
+    await act(async () => byText("Open folder on vps…")!.click())
+    await type("/srv/api")
+    await act(async () => byText("Open")!.click())
+    expect(byText("Cancel")!.disabled).toBe(true)
+    await act(async () => made())
+  })
 })
 
 describe("a folder's path typed for another machine", () => {

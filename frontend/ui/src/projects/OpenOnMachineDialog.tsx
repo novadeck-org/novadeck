@@ -74,8 +74,9 @@ export const OpenOnMachineDialog = ({
       open={machine !== null}
       role="dialog"
       closeOnInteractOutside
+      // Held open while the machine makes the project: closed then, it would still open.
       onOpenChange={(isOpen) => {
-        if (!isOpen) onCancel()
+        if (!isOpen && !opening) onCancel()
       }}
       label={title}
       initialFocusEl={() => input.current}
@@ -118,7 +119,7 @@ export const OpenOnMachineDialog = ({
             </p>
           )}
           <div className="mt-3 flex justify-end gap-2">
-            <button type="button" className="button" onClick={onCancel}>
+            <button type="button" className="button" disabled={opening} onClick={onCancel}>
               Cancel
             </button>
             <button type="submit" className="button primary" disabled={opening || !typed}>
