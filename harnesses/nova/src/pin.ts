@@ -17,53 +17,53 @@ export type PiBuild = {
 /**
  * The pinned pi: its release's archives by system (`<platform>-<arch>`, as Node names them),
  * from its `SHA256SUMS`, and pi's MIT licence, by the commit the release's tag names, which
- * every copy keeps beside its program. Read 2026-11-30 from github.com/earendil-works/pi,
- * release v1.7.0, which the pi e2e ran then (its pin, in backend/runner/src/e2e/harnesses.json,
+ * every copy keeps beside its program. Read 2026-12-04 from github.com/earendil-works/pi,
+ * release v1.8.0, which the pi e2e ran then (its pin, in backend/runner/src/e2e/harnesses.json,
  * moves on its own).
  */
 export const pinnedPi = {
-  version: "1.7.0",
-  source: "https://github.com/earendil-works/pi/releases/download/v1.7.0/",
+  version: "1.8.0",
+  source: "https://github.com/earendil-works/pi/releases/download/v1.8.0/",
   builds: {
     "linux-x64": {
       file: "pi-linux-x64.tar.gz",
-      sha256: "42f7ed67e83f727fe51dd2746d50dc45c7d1784159a9518296a282402ac68f4a",
-      size: 59_006_255,
+      sha256: "acb943e33e71fe6f4db786f869724d3f43fa20dccac5d6b6b7e0d7461831a2f0",
+      size: 59_026_468,
       program: "pi/pi",
     },
     "linux-arm64": {
       file: "pi-linux-arm64.tar.gz",
-      sha256: "cd209cfc90fb94fb4b00ccd785a8d64a4a154f924e52f88febeb6cf36d5c9a24",
-      size: 58_873_239,
+      sha256: "028f26cc2d025091b994193660d5dc08ad50a71b4ec14928661ae3c9ab6e2f9e",
+      size: 58_892_743,
       program: "pi/pi",
     },
     "darwin-x64": {
       file: "pi-darwin-x64.tar.gz",
-      sha256: "427d03ed20d14ddeddbe610f56cc7a493f5880f5800e0ecae174284a0a9c4691",
-      size: 50_667_023,
+      sha256: "54f3bfabcac202c0787aa80e5948798e4d35afeed8e492dab8e11e1cad21eccb",
+      size: 50_688_734,
       program: "pi/pi",
     },
     "darwin-arm64": {
       file: "pi-darwin-arm64.tar.gz",
-      sha256: "ff95a9ae160a55bb0417b35031a86c3fa52b39216999fba540b53568f2efc6eb",
-      size: 48_159_938,
+      sha256: "d5e34f47eea56ec0aad6ef1a3bebb7256dc33392cae5b642f51a35a8443604c4",
+      size: 48_179_247,
       program: "pi/pi",
     },
     "win32-x64": {
       file: "pi-windows-x64.zip",
-      sha256: "e98bb945fb7f6917a4bea1956759ce9faf07cf6bdd8c42bfef521eccf2276a17",
-      size: 62_025_323,
+      sha256: "0281e77aa0f6f0c7d7dbdc06dd1506595641fc33668bade8ab5e319d686ed879",
+      size: 62_045_181,
       program: "pi.exe",
     },
     "win32-arm64": {
       file: "pi-windows-arm64.zip",
-      sha256: "603d4eb1b85a233ba395aa0166c53fc219df56680a85332f0bdbfef0c98967f4",
-      size: 56_702_477,
+      sha256: "d7360bf2c005df7c263385b7de5673f3cdc0cf3ec82aa4f19715f3ab8631f44c",
+      size: 56_721_719,
       program: "pi.exe",
     },
   } satisfies { readonly [system: string]: PiBuild },
   licence: {
-    url: "https://raw.githubusercontent.com/earendil-works/pi/fb0fe823539f6d04850f6e34748c01f01f212e1f/LICENSE",
+    url: "https://raw.githubusercontent.com/earendil-works/pi/867444aa64f64a5dd69efe74a620530fa5fd37ea/LICENSE",
     sha256: "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7",
     size: 1069,
   },
