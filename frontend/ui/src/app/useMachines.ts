@@ -6,15 +6,12 @@ import { useMemo, useSyncExternalStore } from "react"
 
 import type { AwayRow } from "../projects/WorkspaceSwitcher"
 import { useUiState, useWorkspaceServices, useWorkspaceState } from "./controller/context"
-import type { UiState } from "./ui-store"
+import { machinesShownIn } from "./ui-store"
 
 // No machines, for a backend that lists none, as every runner yet.
 const none = createStore<readonly Machine[]>([])
 
-// Whether the person sees machines: Experimental and its Machines switch on. Off, the app shows
-// one machine's worth, as with one runner, whatever the backend lists.
-export const machinesShownIn = (state: UiState): boolean =>
-  state.flags.IS_EXPERIMENTAL && state.preferences.machines === true
+// Whether the person sees machines (machinesShownIn).
 export const useMachinesShown = (): boolean => useUiState(machinesShownIn)
 
 // The machines the backend lists, this one among them (machines.ts); none where it lists none,

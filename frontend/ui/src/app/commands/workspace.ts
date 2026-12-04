@@ -37,11 +37,11 @@ import {
   answerChatOffer,
   chatViewOn,
   holdChatOffer,
+  machinesShownIn,
   notePortableCardShown,
   withFeatureFlag,
   type UiState,
 } from "../ui-store"
-import { machinesShownIn } from "../useMachines"
 import { createChatCommands, type ChatCommands } from "./chat"
 import { createCompanionCommands, type CompanionCommands } from "./companion"
 import type { CommandContext } from "./context"
