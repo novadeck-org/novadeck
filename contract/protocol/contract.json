@@ -9210,11 +9210,11 @@
           "at": {
             "type": "object",
             "properties": {
-              "welcomed": {"type":"number","minimum":0},
-              "inboxOrder": {"type":"number","minimum":0},
-              "worktrees": {"type":"number","minimum":0},
-              "agentMode": {"type":"number","minimum":0},
-              "shippingGate": {"type":"number","minimum":0}
+              "welcomed": {"type":"integer","minimum":0,"maximum":8640000000000000},
+              "inboxOrder": {"type":"integer","minimum":0,"maximum":8640000000000000},
+              "worktrees": {"type":"integer","minimum":0,"maximum":8640000000000000},
+              "agentMode": {"type":"integer","minimum":0,"maximum":8640000000000000},
+              "shippingGate": {"type":"integer","minimum":0,"maximum":8640000000000000}
             },
             "required": ["welcomed","inboxOrder","worktrees","agentMode","shippingGate"],
             "additionalProperties": false
@@ -9268,7 +9268,7 @@
           "nova": {"type":"boolean"},
           "tourHelp": {"type":"boolean"},
           "murmur": {"type":"boolean"},
-          "at": {"type":"number","minimum":0},
+          "at": {"type":"integer","minimum":0,"maximum":8640000000000000},
           "carried": {"type":"boolean"}
         },
         "additionalProperties": false
@@ -9328,11 +9328,11 @@
           "at": {
             "type": "object",
             "properties": {
-              "welcomed": {"type":"number","minimum":0},
-              "inboxOrder": {"type":"number","minimum":0},
-              "worktrees": {"type":"number","minimum":0},
-              "agentMode": {"type":"number","minimum":0},
-              "shippingGate": {"type":"number","minimum":0}
+              "welcomed": {"type":"integer","minimum":0,"maximum":8640000000000000},
+              "inboxOrder": {"type":"integer","minimum":0,"maximum":8640000000000000},
+              "worktrees": {"type":"integer","minimum":0,"maximum":8640000000000000},
+              "agentMode": {"type":"integer","minimum":0,"maximum":8640000000000000},
+              "shippingGate": {"type":"integer","minimum":0,"maximum":8640000000000000}
             },
             "required": ["welcomed","inboxOrder","worktrees","agentMode","shippingGate"],
             "additionalProperties": false
@@ -9372,7 +9372,7 @@
           "at": {
             "type": "object",
             "propertyNames": {"type":"string","pattern":"^[a-z][a-z0-9.-]{0,63}$"},
-            "additionalProperties": {"type":"number","minimum":0}
+            "additionalProperties": {"type":"integer","minimum":0,"maximum":8640000000000000}
           }
         },
         "required": ["values","revision","writer"],
@@ -9387,7 +9387,7 @@
           "key": {"type":"string","pattern":"^[a-z][a-z0-9.-]{0,63}$"},
           "value": {"anyOf":[{"type":"string","minLength":1,"maxLength":16384},{"type":"null"}]},
           "writer": {"type":"string","minLength":1,"maxLength":64},
-          "at": {"type":"number","minimum":0},
+          "at": {"type":"integer","minimum":0,"maximum":8640000000000000},
           "carried": {"type":"boolean"}
         },
         "required": ["key","value","writer"],
@@ -9397,7 +9397,7 @@
         "type": "object",
         "properties": {
           "revision": {"type":"integer","minimum":0,"maximum":9007199254740991},
-          "at": {"type":"number","minimum":0}
+          "at": {"type":"integer","minimum":0,"maximum":8640000000000000}
         },
         "required": ["revision"],
         "additionalProperties": false
@@ -9421,7 +9421,7 @@
           "at": {
             "type": "object",
             "propertyNames": {"type":"string","pattern":"^[a-z][a-z0-9.-]{0,63}$"},
-            "additionalProperties": {"type":"number","minimum":0}
+            "additionalProperties": {"type":"integer","minimum":0,"maximum":8640000000000000}
           }
         },
         "required": ["values","revision","writer"],

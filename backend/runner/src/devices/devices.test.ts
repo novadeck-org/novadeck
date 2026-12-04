@@ -290,6 +290,29 @@ describe("devices minted at a linked runner's asking", () => {
     store.close()
   })
 
+  it("keeps the newest revoked ones a linked runner asked for, as many as it needs", () => {
+    const { store, devices } = setUp()
+    for (let index = 0; index < 260; index += 1) {
+      const device = { runner, device: String(index).padStart(22, "0") }
+      devices.mintFor(device, "Phone", false)
+      devices.revokeFor(device)
+    }
+    // The newest still refuse a mint over them; the oldest went.
+    expect(devices.mintFor({ runner, device: "259".padStart(22, "0") }, "Phone", false)).toBeNull()
+    expect(store.devices.findVia({ runner, device: "0".padStart(22, "0") })).toBeUndefined()
+  })
+
+  it("forgets those of a runner no longer linked, ending their sessions", () => {
+    const { store, devices, revoked } = setUp()
+    const credential = devices.mintFor(app, "laptop app", false)!
+    const id = store.devices.findVia(app)!.id
+    devices.forgetUnlinked([runner])
+    expect(devices.verify(credential)).toBeDefined()
+    devices.forgetUnlinked([])
+    expect(store.devices.findVia(app)).toBeUndefined()
+    expect(revoked).toContain(id)
+  })
+
   it("counts against the limit, though a replaced one doesn't count twice", () => {
     const { store, devices } = setUp()
     for (let index = 0; index < maxDevices - 1; index += 1) devices.mint(`D${index}`, ownerSession)

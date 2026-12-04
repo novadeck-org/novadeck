@@ -111,6 +111,22 @@ describe("the person's preferences", () => {
     })
   })
 
+  it("settles a tie of two values at one stamp the same way every runner does: the later text", ({
+    resources,
+  }) => {
+    const store = new WorkspaceStore()
+    resources.defer(() => store.close())
+    const preferences = new Preferences(store.settings, () => 4000)
+    preferences.set({ key: "appearance", value: '"noon"', writer: "x", at: 100, carried: true })
+    // Two frontends carry different copies at the same stamp: whichever comes first, "noon"
+    // stands, as '"noon"' sorts after '"dusk"'.
+    preferences.set({ key: "appearance", value: '"dusk"', writer: "y", at: 100, carried: true })
+    expect(preferences.get().values).toEqual({ appearance: '"noon"' })
+    preferences.set({ key: "theme", value: '"dusk"', writer: "y", at: 100, carried: true })
+    preferences.set({ key: "theme", value: '"noon"', writer: "x", at: 100, carried: true })
+    expect(preferences.get().values).toMatchObject({ theme: '"noon"' })
+  })
+
   it("keeps a forgotten key as null with its stamp, so an older carried value can't bring it back", ({
     resources,
   }) => {

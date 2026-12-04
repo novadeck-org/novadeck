@@ -29,7 +29,7 @@ const maxPendingRevokes = 256
 export type LinkDevicesOptions = {
   readonly links: Pick<Links, "runner" | "runners" | "session" | "subscribe">
   readonly records: Pick<LinkRecords, "revokes" | "keepRevokes">
-  readonly devices: Pick<Devices, "mintFor" | "revokeFor" | "onRevoked">
+  readonly devices: Pick<Devices, "mintFor" | "revokeFor" | "onRevoked" | "forgetUnlinked">
   readonly deviceRecords: Pick<DeviceRecords, "find">
   /** The id this runner names its owner's frontend by: its desktop app's. */
   readonly appId: () => string
@@ -48,9 +48,12 @@ export class LinkDevices {
     this.log = options.log ?? logs.for("links")
     this.undo.push(
       options.devices.onRevoked((device) => this.revoked(device.id)),
-      // A link that comes up takes what waits for it.
+      // A link that comes up takes what waits for it; one removed takes the devices minted
+      // at its asking.
       options.links.subscribe(() => {
-        for (const runnerId of options.links.runners()) void this.flush(runnerId)
+        const linked = options.links.runners()
+        options.devices.forgetUnlinked(linked)
+        for (const runnerId of linked) void this.flush(runnerId)
       }),
     )
   }
@@ -98,7 +101,13 @@ export class LinkDevices {
   private named(session: Session): LinkedDevice {
     const principal = session.principal
     if (principal === undefined || "owner" in principal) return { app: this.options.appId() }
-    if ("device" in principal) return { id: principal.device.id, name: principal.device.name }
+    if ("device" in principal) {
+      // A frontend minted here at a linked runner's asking follows machines from that runner:
+      // asked here, its credentials would outlive the person signing it out there.
+      if (this.options.deviceRecords.find(principal.device.id)?.via)
+        throw new DomainError("FORBIDDEN", "A machine's frontend follows machines from its own.")
+      return { id: principal.device.id, name: principal.device.name }
+    }
     throw new DomainError("FORBIDDEN", "Only the person's frontends follow machines.")
   }
 

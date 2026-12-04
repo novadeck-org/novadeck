@@ -72,6 +72,24 @@ export class DeviceRecords {
     return row && recordOf(row)
   }
 
+  /** The devices minted at the asking of a runner not in `linked`, revoked or not. */
+  unlinked(linked: readonly string[]): string[] {
+    const rows = this.queries.all`
+      SELECT id, via_runner AS viaRunner FROM devices WHERE via_runner IS NOT NULL` as {
+      id: string
+      viaRunner: string
+    }[]
+    return rows.filter((row) => !linked.includes(row.viaRunner)).map((row) => row.id)
+  }
+
+  /** Forgets the revoked devices minted at a linked runner's asking past its newest `keep`. */
+  trimRevokedVia(runner: string, keep: number): void {
+    void this.queries.run`
+      DELETE FROM devices WHERE id IN (
+        SELECT id FROM devices WHERE via_runner = ${runner} AND revoked_at IS NOT NULL
+        ORDER BY revoked_at DESC, rowid DESC LIMIT -1 OFFSET ${keep})`
+  }
+
   /** Forgets the device, as a new credential for its frontend replaces it. */
   delete(id: string): void {
     void this.queries.run`DELETE FROM devices WHERE id = ${id}`

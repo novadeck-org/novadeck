@@ -739,7 +739,11 @@ A frontend follows every machine its own runner is linked to, as a device of eac
 - **One per frontend per machine.** The machine keeps the device row beside the asking runner's
   id and the frontend's (`devices.via_runner`, `via_device`, schema 28). A new mint for the same
   frontend deletes the earlier row and ends its sessions: a stale copy of the earlier credential
-  is then unproved, which a frontend answers by asking again.
+  is then unproved, which a frontend answers by asking again. Such a device follows machines
+  from the runner that asked for it: `machines.credential` refuses it (`FORBIDDEN`), so a
+  credential never outlives the person signing the frontend out where it began. A machine keeps
+  the newest 256 revoked rows a linked runner asked for, and forgets every row minted at a
+  runner's asking, ending their sessions, once that runner is no longer linked.
 - **Signed out there.** A row the person revoked on that machine is never minted over unless the
   call says the person asked (`asked`, their "Sign in again"): until then `link.device` answers
   `{ credential: null }`, and `machines.credential` `refused: "signed-out"`. Its handshake there is
@@ -841,8 +845,12 @@ preferences to each, so "newest" needs a clock all of them share: a hybrid one.
   out). The runner keeps it stamped `max(at, held + 1)`, so a person's own change is never
   ignored, however far behind the device's clock is, and answers the stamp with the revision.
 - A value `carried` from another runner (a frontend's write-back to a runner that differs) keeps
-  its own `at`, and is dropped where it is older than the one held, or the same value at the same
-  stamp; a tie of two values goes to the carried one, as the frontend carrying it chose it.
+  its own `at`, and is dropped where it is older than the one held. Of two values at the same
+  stamp the one whose text sorts later stands (`winsTie`, a forgotten key's counting as empty),
+  on every runner and in every frontend, so two frontends carrying different copies to one
+  runner settle rather than take turns.
+- A stamp is a whole number no later than a `Date` holds (`maxStamp`), so the next own change
+  is still newer.
 - A forgotten key is kept as `null` with its stamp, outside the 64-key cap (the newest 256), so
   a runner that still has the old value doesn't bring it back.
 - `get` and `watch` answer `at` per key, and list forgotten keys as `null`. What was kept before

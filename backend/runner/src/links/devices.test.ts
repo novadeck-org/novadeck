@@ -7,6 +7,8 @@ import { LinkDevices, type LinkDevicesOptions } from "./devices.js"
 const vps = { id: "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a", name: "vps", word: "vps" }
 const owner = { principal: { owner: true } } as Session
 const phone = { principal: { device: { id: "p".repeat(22), name: "Phone" } } } as Session
+// A frontend minted here at another linked runner's asking.
+const carriedPhone = { principal: { device: { id: "v".repeat(22), name: "Phone" } } } as Session
 
 type Asked = { device: unknown; revoke: boolean; asked?: boolean }
 
@@ -18,6 +20,7 @@ const setUp = (link: { revision: number; answer?: (input: Asked) => Promise<unkn
   const listeners = new Set<() => void>()
   let up = link
   const revoked: ((device: { id: string; name: string }) => void)[] = []
+  const forgotten: string[][] = []
   const options: LinkDevicesOptions = {
     links: {
       runner: (id) => (id === vps.id ? vps : undefined),
@@ -48,12 +51,19 @@ const setUp = (link: { revision: number; answer?: (input: Asked) => Promise<unkn
     devices: {
       mintFor: () => null,
       revokeFor: () => {},
+      forgetUnlinked: (linked) => void forgotten.push([...linked]),
       onRevoked: (listener) => {
         revoked.push(listener)
         return () => {}
       },
     },
-    deviceRecords: { find: (id) => ({ name: id === "p".repeat(22) ? "Phone" : "?" }) as never },
+    deviceRecords: {
+      find: (id) =>
+        ({
+          name: id === "p".repeat(22) ? "Phone" : "?",
+          via: id === "v".repeat(22) ? { runner: "r", device: "d" } : null,
+        }) as never,
+    },
     appId: () => "a".repeat(22),
   }
   const devices = new LinkDevices(options)
@@ -61,6 +71,7 @@ const setUp = (link: { revision: number; answer?: (input: Asked) => Promise<unkn
     devices,
     asked,
     pending,
+    forgotten,
     revoke: (id: string) => revoked.forEach((listener) => listener({ id, name: "Phone" })),
     bring: (next: typeof link) => {
       up = next
@@ -70,6 +81,20 @@ const setUp = (link: { revision: number; answer?: (input: Asked) => Promise<unkn
 }
 
 describe("a frontend asking for a credential on a linked machine", () => {
+  it("refuses a frontend minted here at another runner's asking, which follows from there", async () => {
+    const { devices, asked } = setUp({ revision: 37 })
+    await expect(devices.credential(vps.id, false, carriedPhone)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    })
+    expect(asked).toEqual([])
+  })
+
+  it("forgets the devices minted for a runner no longer linked, as the links change", () => {
+    const { forgotten, bring } = setUp(null)
+    bring(null)
+    expect(forgotten.at(-1)).toEqual([vps.id])
+  })
+
   it("names the owner as the runner's app, a device as itself, and passes the person's ask", async () => {
     const { devices, asked } = setUp({ revision: 37 })
     await devices.credential(vps.id, false, owner)

@@ -312,12 +312,14 @@ export {
 } from "./machines.js"
 export {
   maxForgottenPreferences,
+  maxStamp,
   maxPreferenceLength,
   maxPreferences,
   preferenceChange,
   preferenceKey,
   preferenceValue,
   stamp,
+  winsTie,
   type PreferenceChange,
 } from "./preferences.js"
 export { tourPrepared, type TourPrepared } from "./tour.js"

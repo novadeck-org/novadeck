@@ -182,8 +182,27 @@ export class Devices {
       },
     )
     this.sessions?.revoke(held.id)
+    // Each stays to refuse a mint over it, as many as a runner's frontends need at most.
+    this.records.trimRevokedVia(via.runner, maxRevokedVia)
+  }
+
+  /**
+   * Forgets the devices minted at the asking of a runner no longer linked (`linked` are), and
+   * ends their sessions: nothing could revoke them here any more.
+   */
+  forgetUnlinked(linked: readonly string[]): void {
+    for (const id of this.records.unlinked(linked)) {
+      this.records.delete(id)
+      this.sessions?.revoke(id)
+      this.log.info("device.forgotten", "A device minted for a runner no longer linked went.", {
+        data: { device: id },
+      })
+    }
   }
 }
+
+// How many revoked devices minted at one linked runner's asking are kept.
+const maxRevokedVia = 256
 
 // Only the owner's session passes: a device's, a linked runner's or an invite's doesn't.
 const owner = (session: Session, message: string): void => {

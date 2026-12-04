@@ -7,12 +7,14 @@ import {
   defaultHibernateMinutes,
   maxForgottenPreferences,
   maxPreferences,
+  maxStamp,
   personSettings,
   murmurCheck,
   runnerSettings,
   voiceCheck,
   voiceLanguage,
   voiceModel,
+  winsTie,
   type AgentMode,
   type MurmurCheck,
   type MurmurSettings,
@@ -446,23 +448,25 @@ export type Stamping = {
 /**
  * The stamp a change gets against what the runner holds (`held`), on the hybrid clock: a
  * person's own change is stamped newer than what is held, so it is never ignored; a carried one
- * keeps its own, and is dropped (`undefined`) where it is older than what is held, or the same
- * value at the same stamp. A tie of two values at one stamp takes the carried one, as the
- * frontend that carries it chose it. Held values from before stamps count as 0.
+ * keeps its own, and is dropped (`undefined`) where it is older than what is held, or at the
+ * same stamp where it doesn't win the tie (`winsTie`, which the same value never does). Held
+ * values from before stamps count as 0. `value` is the text kept: a preference's, a setting's
+ * JSON.
  */
 export const stamped = (
   { at, carried, now }: Stamping,
-  held: { readonly value: unknown; readonly at: number | null } | undefined,
-  value: unknown,
+  held: { readonly value: string | null; readonly at: number | null } | undefined,
+  value: string | null,
 ): number | undefined => {
   const heldAt = held?.at ?? 0
   if (carried === true) {
     const given = at ?? 0
     if (held === undefined) return given
-    if (given < heldAt || (given === heldAt && held.value === value)) return undefined
+    if (given < heldAt || (given === heldAt && !winsTie(value, held.value))) return undefined
     return given
   }
-  return held === undefined ? (at ?? now) : Math.max(at ?? now, heldAt + 1)
+  // Never past the latest stamp, so the next own change is still newer.
+  return held === undefined ? (at ?? now) : Math.min(Math.max(at ?? now, heldAt + 1), maxStamp)
 }
 
 // Where the revision of the person's preferences is kept.
