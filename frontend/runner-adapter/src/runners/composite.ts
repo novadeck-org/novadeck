@@ -16,6 +16,7 @@ import type { Works } from "@novadeck/core/works"
 import type { RunnerBackend } from "../backend"
 import type { ProjectArrangement } from "../sessions/projects-feed"
 import {
+  growingStore,
   mergeApprovals,
   mergeBoot,
   mergeBusy,
@@ -30,7 +31,6 @@ import {
   mergeTelemetry,
   mergeTurns,
   mergeWorks,
-  mergedStore,
   sum,
   worstConnection,
 } from "./merge"
@@ -43,6 +43,21 @@ import { createRoute } from "./routes"
 // union of the slices' own, the own runner's first. What belongs to the whole app (settings,
 // preferences, the desktop's own services) is the own runner's. Over one slice every call
 // reaches that slice and every store is its own: production ships so.
+
+// A composite whose slices change after it is made: a machine the desktop app follows joins once
+// reached (its slice made `late`) and leaves once the person unlinks it or it ends for good.
+export type GrowingBackend = RunnerBackend & {
+  // Adds a runner's slice, started at once where the composite has started. One already there by
+  // its id is replaced.
+  readonly add: (slice: RunnerSlice) => void
+  // Removes the slice of runner `id` and stops it; its projects leave the workspace.
+  readonly remove: (id: string) => void
+  // The slices' runner ids now, the own runner's first.
+  readonly ids: () => readonly string[]
+  // Tells the page what the backend learned beside its slices, as a machine that can't be
+  // reached: at once where started, else once it starts.
+  readonly tell: (actions: readonly BackendAction[]) => void
+}
 
 export type RunnerSlice = {
   // The runner's id: its terminals' machine (TerminalMetadata.machine), where it isn't this one.
@@ -181,16 +196,44 @@ const holdsEntry =
 // The entry an Inbox order's key (`entryKey`, `id@at`) is of.
 const entryOf = (key: string): string => key.slice(0, key.lastIndexOf("@"))
 
-export const compositeBackend = (
+export function compositeBackend(slices: readonly [RunnerSlice, ...RunnerSlice[]]): RunnerBackend
+export function compositeBackend(
   slices: readonly [RunnerSlice, ...RunnerSlice[]],
-): RunnerBackend => {
-  const [own] = slices
-  const alone = slices.length === 1
-  const backends = slices.map((slice) => slice.runner.backend)
+  options: { readonly growing: true; readonly now?: () => number },
+): GrowingBackend
+export function compositeBackend(
+  initial: readonly [RunnerSlice, ...RunnerSlice[]],
+  how: { readonly growing?: boolean; readonly now?: () => number } = {},
+): RunnerBackend | GrowingBackend {
+  const [own] = initial
+  const growing = how.growing === true
+  const now = how.now ?? Date.now
+  // The slices now, the own runner's first; only a growing composite's change.
+  const slices: RunnerSlice[] = [...initial]
+  // Over one slice that never grows every call reaches it and every store is its own.
+  const alone = !growing && slices.length === 1
+  const current = (): Backend[] => slices.map((slice) => slice.runner.backend)
   const ownBackend = own.runner.backend
   const projects = createRoute<RunnerSlice>("project", own, (slice) => slice.name)
   for (const slice of slices)
     for (const project of slice.runner.backend.seed.projects) projects.note(project.id, slice)
+  // Who hears that the slices changed: the merged stores, which follow the new set.
+  const grown = new Set<() => void>()
+  const changes = (listener: () => void): (() => void) => {
+    grown.add(listener)
+    return () => grown.delete(listener)
+  }
+  const regrown = (): void => {
+    for (const listener of Array.from(grown)) listener()
+  }
+  // A store merged over each slice's `member`, the slices as they are now.
+  const merging = <V>(
+    member: (backend: Backend) => Store<V> | undefined,
+    combine: (values: readonly V[]) => V,
+  ): Store<V> =>
+    alone
+      ? mergeStores(having(member), combine)
+      : growingStore(() => having(member), combine, changes)
   // The slice whose project it is; one no slice reported (a project the person just made) is
   // the own runner's.
   const owner = (projectId: string): RunnerSlice => projects.of(projectId) ?? own
@@ -205,16 +248,24 @@ export const compositeBackend = (
   // The first slice, the own runner's first, whose `holds` says it has the id; the own runner's
   // where none does.
   const holder = (holds: (backend: Backend) => boolean): Backend =>
-    backends.find((backend) => holds(backend)) ?? ownBackend
+    current().find((backend) => holds(backend)) ?? ownBackend
   // The slices that have a member, with it.
   const having = <M>(member: (backend: Backend) => M | undefined): M[] =>
-    backends.map(member).filter((each): each is NonNullable<M> => each !== undefined)
+    current()
+      .map(member)
+      .filter((each): each is NonNullable<M> => each !== undefined)
 
-  const seed = alone
-    ? ownBackend.seed
-    : mergeSeeds(slices.map((slice) => seedOnMachine(slice.runner.backend.seed, machineOf(slice))))
+  const seed =
+    slices.length === 1
+      ? ownBackend.seed
+      : mergeSeeds(
+          slices.map((slice) => seedOnMachine(slice.runner.backend.seed, machineOf(slice))),
+        )
 
+  // The page's workspace as last committed, which a slice that joins later is handed first.
+  let committed: Workspace | undefined
   const commit: Backend["commit"] = (workspace, actions) => {
+    committed = workspace
     for (const slice of slices) {
       const part = projectWorkspace(workspace, actions, owns(slice))
       slice.runner.backend.commit(part.workspace, part.actions)
@@ -224,8 +275,13 @@ export const compositeBackend = (
         projects.forget(action.projectId)
   }
 
-  const start = (sink: BackendSink): (() => void) => {
-    const stops = slices.map((slice) =>
+  // The page's sink once started, and what stops each slice's start; a slice that joins later
+  // starts with the same sink.
+  let started: BackendSink | undefined
+  const stops = new Map<RunnerSlice, (() => void) | undefined>()
+  const startSlice = (slice: RunnerSlice, sink: BackendSink): void => {
+    stops.set(
+      slice,
       slice.runner.backend.start?.({
         dispatch: (actions) => {
           for (const action of actions)
@@ -254,18 +310,32 @@ export const compositeBackend = (
         open: sink.open,
       }),
     )
+  }
+  // What the backend told before the page started, which it hears as it starts.
+  let told: BackendAction[] = []
+  const tell = (actions: readonly BackendAction[]): void => {
+    if (started) started.dispatch([...actions])
+    else told.push(...actions)
+  }
+  const start = (sink: BackendSink): (() => void) => {
+    started = sink
+    for (const slice of slices) startSlice(slice, sink)
+    if (told.length) {
+      const early = told
+      told = []
+      sink.dispatch(early)
+    }
     return () => {
-      for (const stop of stops) stop?.()
+      started = undefined
+      for (const stop of stops.values()) stop?.()
+      stops.clear()
     }
   }
 
   const telemetry: Backend["telemetry"] = alone
     ? ownBackend.telemetry
     : {
-        ...mergedStore(
-          backends.map((backend) => backend.telemetry),
-          mergeTelemetry,
-        ),
+        ...merging((backend) => backend.telemetry, mergeTelemetry),
         entry: (key) => {
           const projectId = key.context.split("/")[0] ?? ""
           return owner(projectId).runner.backend.telemetry.entry(key)
@@ -273,8 +343,8 @@ export const compositeBackend = (
       }
 
   // Calls whose first argument is a target or terminal key, or a project's id.
-  const byTarget = routed<WorkspaceTarget>(ownerOf, backends)
-  const byProject = routed<string>((projectId) => owner(projectId).runner.backend, backends)
+  const byTarget = routed<WorkspaceTarget>(ownerOf, current())
+  const byProject = routed<string>((projectId) => owner(projectId).runner.backend, current())
 
   const companions: Companions | undefined =
     ownBackend.companions &&
@@ -299,10 +369,7 @@ export const compositeBackend = (
     }).messages
   const messages: Messages | undefined = ownBackend.messages && {
     ...ownBackend.messages,
-    state: mergeStores(
-      having((backend) => backend.messages?.state),
-      mergeMessages,
-    ),
+    state: merging((backend) => backend.messages?.state, mergeMessages),
     pause: (paused) => {
       for (const each of having((backend) => backend.messages)) each.pause(paused)
     },
@@ -314,24 +381,33 @@ export const compositeBackend = (
   }
 
   const inboxOf = (id: string): Inbox | undefined => holder(holdsEntry(id)).inbox
+  // The Inbox's bindings, each slice bound to each with its own part of the workspace.
+  const bindings = new Set<InboxBinding>()
+  const bound = new Map<RunnerSlice, Map<InboxBinding, (() => void) | undefined>>()
+  const bindSlice = (slice: RunnerSlice, binding: InboxBinding): void => {
+    const stop = slice.runner.backend.inbox?.bind?.(
+      alone
+        ? binding
+        : { workspace: projectedStore(binding.workspace, owns(slice), projects.version) },
+    )
+    bound.set(slice, (bound.get(slice) ?? new Map()).set(binding, stop))
+  }
+  const unbindSlice = (slice: RunnerSlice, binding: InboxBinding): void => {
+    const each = bound.get(slice)
+    each?.get(binding)?.()
+    each?.delete(binding)
+  }
   const ownInbox = ownBackend.inbox
   const inbox: Inbox | undefined = ownInbox && {
     ...ownInbox,
-    state: mergeStores(
-      having((backend) => backend.inbox?.state),
-      mergeInbox,
-    ),
+    state: merging((backend) => backend.inbox?.state, mergeInbox),
     ...(ownInbox.bind && {
       bind: (binding: InboxBinding) => {
-        const stops = slices.map((slice) =>
-          slice.runner.backend.inbox?.bind?.(
-            alone
-              ? binding
-              : { workspace: projectedStore(binding.workspace, owns(slice), projects.version) },
-          ),
-        )
+        bindings.add(binding)
+        for (const slice of slices) bindSlice(slice, binding)
         return () => {
-          for (const stop of stops) stop?.()
+          bindings.delete(binding)
+          for (const slice of slices) unbindSlice(slice, binding)
         }
       },
     }),
@@ -346,24 +422,18 @@ export const compositeBackend = (
     ...(ownInbox.dismiss && { dismiss: (id) => inboxOf(id)?.dismiss?.(id) }),
     ...(ownInbox.snooze && { snooze: (id, on) => inboxOf(id)?.snooze?.(id, on) }),
     ...(ownInbox.order && {
-      order: mergeStores(
-        having((backend) => backend.inbox?.order),
-        mergeOrder,
-      ),
+      order: merging((backend) => backend.inbox?.order, mergeOrder),
     }),
     ...(ownInbox.arrange && {
       arrange: (keys) => {
         if (alone) return ownInbox.arrange!(keys)
         const by = split(keys, (key) => holder(holdsEntry(entryOf(key))))
         // Every runner keeps its order: one that holds none of the entries now keeps none.
-        for (const backend of backends) backend.inbox?.arrange?.(by.get(backend) ?? [])
+        for (const backend of current()) backend.inbox?.arrange?.(by.get(backend) ?? [])
       },
     }),
     ...(ownInbox.turns && {
-      turns: mergeStores(
-        having((backend) => backend.inbox?.turns),
-        mergeTurns,
-      ),
+      turns: merging((backend) => backend.inbox?.turns, mergeTurns),
     }),
     ...(ownInbox.readFinishes && {
       readFinishes: (finishes) => {
@@ -377,10 +447,7 @@ export const compositeBackend = (
 
   const history: Backend["history"] = ownBackend.history && {
     ...ownBackend.history,
-    state: mergeStores(
-      having((backend) => backend.history?.state),
-      mergeHistory,
-    ),
+    state: merging((backend) => backend.history?.state, mergeHistory),
     list: (projectId) =>
       (owner(projectId).runner.backend.history ?? ownBackend.history!).list(projectId),
   }
@@ -400,10 +467,7 @@ export const compositeBackend = (
   }
 
   const approvals: Backend["approvals"] = ownBackend.approvals && {
-    pending: mergeStores(
-      having((backend) => backend.approvals?.pending),
-      mergeApprovals,
-    ),
+    pending: merging((backend) => backend.approvals?.pending, mergeApprovals),
     answer: (requestId, approved) =>
       holder(
         (backend) =>
@@ -415,10 +479,7 @@ export const compositeBackend = (
 
   const files: Backend["files"] = ownBackend.files && {
     ...byProject(ownBackend.files, (backend) => backend.files),
-    state: mergeStores(
-      having((backend) => backend.files?.state),
-      mergeFiles,
-    ),
+    state: merging((backend) => backend.files?.state, mergeFiles),
   }
 
   const worksOf = (root: string): Works | undefined =>
@@ -427,21 +488,23 @@ export const compositeBackend = (
         backend.works?.state.getSnapshot().works.some((work) => work.root === root) === true,
     ).works
   const ownWorks = ownBackend.works
+  // Each watch of the works, with what each slice's watch releases.
+  const watching = new Set<Map<RunnerSlice, () => void>>()
   const works: Works | undefined = ownWorks && {
-    state: mergeStores(
-      having((backend) => backend.works?.state),
-      mergeWorks,
-    ),
+    state: merging((backend) => backend.works?.state, mergeWorks),
     ...(ownWorks.made && {
-      made: mergeStores(
-        having((backend) => backend.works?.made),
-        mergeMade,
-      ),
+      made: merging((backend) => backend.works?.made, mergeMade),
     }),
     watch: () => {
-      const releases = having((backend) => backend.works).map((each) => each.watch())
+      const watch = new Map<RunnerSlice, () => void>()
+      for (const slice of slices) {
+        const release = slice.runner.backend.works?.watch()
+        if (release) watch.set(slice, release)
+      }
+      watching.add(watch)
       return () => {
-        for (const release of releases) release()
+        watching.delete(watch)
+        for (const release of watch.values()) release()
       }
     },
     look: (root) => worksOf(root)?.look(root),
@@ -459,24 +522,44 @@ export const compositeBackend = (
       (owner(projectId).runner.backend.works ?? ownWorks).preview(projectId, path),
   }
 
+  // Who follows the projects' arrangement, to follow a slice that joins or stop one that leaves.
+  const arrangers = new Set<{
+    readonly add: (slice: RunnerSlice) => void
+    readonly remove: (slice: RunnerSlice) => void
+  }>()
   const arrangedBy: Backend["arranged"] =
     ownBackend.arranged &&
     (alone
       ? ownBackend.arranged
       : (listener) => {
-          const told = new Map<number, ProjectArrangement>()
-          const stops = backends.map((backend, index) =>
-            backend.arranged?.((arrangement) => {
-              told.set(index, arrangement)
-              const each = [...told.entries()].toSorted(([a], [b]) => a - b).map(([, at]) => at)
-              listener({
-                order: mergeOrder(each.map((at) => at.order)),
-                pinned: mergeOrder(each.map((at) => at.pinned)),
-              })
-            }),
-          )
+          const arrangements = new Map<RunnerSlice, ProjectArrangement>()
+          const merged = () => {
+            const each = slices
+              .map((slice) => arrangements.get(slice))
+              .filter((at) => at !== undefined)
+            listener({
+              order: mergeOrder(each.map((at) => at.order)),
+              pinned: mergeOrder(each.map((at) => at.pinned)),
+            })
+          }
+          const follow = (slice: RunnerSlice): (() => void) | undefined =>
+            slice.runner.backend.arranged?.((arrangement) => {
+              arrangements.set(slice, arrangement)
+              merged()
+            })
+          const follows = new Map(slices.map((slice) => [slice, follow(slice)]))
+          const follower = {
+            add: (slice: RunnerSlice) => follows.set(slice, follow(slice)),
+            remove: (slice: RunnerSlice) => {
+              follows.get(slice)?.()
+              follows.delete(slice)
+              if (arrangements.delete(slice)) merged()
+            },
+          }
+          arrangers.add(follower)
           return () => {
-            for (const stop of stops) stop?.()
+            arrangers.delete(follower)
+            for (const stop of follows.values()) stop?.()
           }
         })
 
@@ -494,13 +577,15 @@ export const compositeBackend = (
 
   const busyTerminals: Backend["busyTerminals"] =
     ownBackend.busyTerminals &&
-    (async (options) =>
+    (async (asked) =>
       mergeBusy(
         await Promise.all(
-          backends.map((backend) => backend.busyTerminals?.(options) ?? Promise.resolve(undefined)),
+          current().map((backend) => backend.busyTerminals?.(asked) ?? Promise.resolve(undefined)),
         ),
       ))
 
+  // The font the page set last, which a slice that joins later is given too.
+  let lastFont: Parameters<Backend["setFont"]>[0] | undefined
   const backend: Backend = {
     // The whole app's: settings, preferences, the desktop's services, voice, the tour.
     ...ownBackend,
@@ -509,7 +594,8 @@ export const compositeBackend = (
     commit,
     mountTerminal: (element, key, props) => ownerOf(key).mountTerminal(element, key, props),
     setFont: (font) => {
-      for (const each of backends) each.setFont(font)
+      lastFont = font
+      for (const each of current()) each.setFont(font)
     },
     telemetry,
     ...(ownBackend.typeInto && {
@@ -519,18 +605,18 @@ export const compositeBackend = (
       observing: (key) => ownerOf(key).observing?.(key) ?? false,
     }),
     ...(ownBackend.takeControl && {
-      takeControl: (key, options) => ownerOf(key).takeControl?.(key, options) ?? Promise.resolve(),
+      takeControl: (key, control) => ownerOf(key).takeControl?.(key, control) ?? Promise.resolve(),
     }),
     // Every runner learns which terminal and project the person uses here: one not its own is
     // not an error (the contract), and tells it this client was used last.
     ...(ownBackend.activeTerminal && {
       activeTerminal: (terminalId, again) => {
-        for (const each of backends) each.activeTerminal?.(terminalId, again)
+        for (const each of current()) each.activeTerminal?.(terminalId, again)
       },
     }),
     ...(ownBackend.showingProject && {
       showingProject: (projectId, others) => {
-        for (const each of backends) each.showingProject?.(projectId, others)
+        for (const each of current()) each.showingProject?.(projectId, others)
       },
     }),
     ...(ownBackend.syncProject && {
@@ -564,32 +650,65 @@ export const compositeBackend = (
     }),
     ...(busyTerminals && { busyTerminals }),
     ...(ownBackend.connection && {
-      connection: mergeStores(
-        having((each) => each.connection),
-        worstConnection,
-      ),
+      connection: merging((each) => each.connection, worstConnection),
     }),
     ...(ownBackend.crashLoop && {
       crashLoop: {
-        crashes: mergeStores(
-          having((each) => each.crashLoop?.crashes),
-          sum,
-        ),
+        crashes: merging((each) => each.crashLoop?.crashes, sum),
         retry: () => {
           for (const each of having((slice) => slice.crashLoop)) each.retry()
         },
       },
     }),
     ...(ownBackend.boot && {
-      boot: mergeStores(
-        having((each) => each.boot),
-        mergeBoot,
-      ),
+      boot: merging((each) => each.boot, mergeBoot),
     }),
   }
 
   const runnerOf = (projectId: string): RunnerBackend => owner(projectId).runner
-  return {
+  // Ends a slice's part in the page: its start, Inbox bindings, works watches and arrangement.
+  const detach = (slice: RunnerSlice): void => {
+    stops.get(slice)?.()
+    stops.delete(slice)
+    for (const binding of bindings) unbindSlice(slice, binding)
+    bound.delete(slice)
+    for (const watch of watching) {
+      watch.get(slice)?.()
+      watch.delete(slice)
+    }
+    for (const arranger of arrangers) arranger.remove(slice)
+  }
+  const remove = (id: string): void => {
+    const slice = slices.find((each) => each.id === id)
+    if (!slice || slice === own) return
+    detach(slice)
+    slices.splice(slices.indexOf(slice), 1)
+    // Its projects leave with it, as ones removed elsewhere do.
+    const gone = projects.held(slice)
+    for (const projectId of gone) projects.forget(projectId)
+    if (started && gone.length)
+      started.dispatch(gone.map((projectId) => ({ type: "project/gone", projectId, now: now() })))
+    regrown()
+  }
+  const add = (slice: RunnerSlice): void => {
+    if (slice.id === own.id) return
+    if (slices.some((each) => each.id === slice.id)) remove(slice.id)
+    slices.push(slice)
+    for (const project of slice.runner.backend.seed.projects) projects.note(project.id, slice)
+    if (lastFont !== undefined) slice.runner.backend.setFont(lastFont)
+    for (const binding of bindings) bindSlice(slice, binding)
+    for (const watch of watching) {
+      const release = slice.runner.backend.works?.watch()
+      if (release) watch.set(slice, release)
+    }
+    for (const arranger of arrangers) arranger.add(slice)
+    // It joins knowing the page: its part of the workspace, then the page's sink.
+    if (committed)
+      slice.runner.backend.commit(projectWorkspace(committed, [], owns(slice)).workspace, [])
+    if (started) startSlice(slice, started)
+    regrown()
+  }
+  const composite: RunnerBackend = {
     backend,
     holds: (key) => runnerOf(key.projectId).holds(key),
     restart: (key) => runnerOf(key.projectId).restart(key),
@@ -598,4 +717,7 @@ export const compositeBackend = (
       await Promise.all(slices.map((slice) => slice.runner.idle()))
     },
   }
+  return growing
+    ? { ...composite, add, remove, tell, ids: () => slices.map((slice) => slice.id) }
+    : composite
 }

@@ -10,6 +10,39 @@ import type { NoticeSound } from "./sounds.js"
 export const runnerPortMessage = "novadeck:runner-port"
 
 /**
+ * The same for another machine the app follows (architecture/multi-runner-frontend.md, 1 and 4):
+ * the page calls `window.novadeck.requestMachine(id, machine)` with the machine's runner id, and
+ * the preload answers `{ type: machinePortMessage, id }` with a port the app's main process
+ * relays to that machine. Main holds the credential and puts it in the handshake as it passes, so
+ * the page's client sends none; a port main can't open (no credential, no address) closes at once.
+ */
+export const machinePortMessage = "novadeck:machine-port"
+
+/**
+ * Why the app has no credential to reach a followed machine with, as its main process knows:
+ * that machine signed this app out (`signed-out`, kept until the person signs in again); the own
+ * runner couldn't reach it to ask for one (`unreachable`); or Novadeck there is too old to give
+ * one (`outdated`). A machine main holds a credential for, or hasn't asked about yet, is absent.
+ */
+export type MachineAccess = "signed-out" | "unreachable" | "outdated"
+
+/** The `MachineAccess` of each machine that has one, by runner id, when `value` is that. */
+export const parseMachineAccess = (
+  value: unknown,
+): Readonly<Record<string, MachineAccess>> | undefined => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined
+  const entries = Object.entries(value as Record<string, unknown>)
+  return entries.every(
+    ([id, access]) =>
+      id.length > 0 &&
+      id.length <= 64 &&
+      (access === "signed-out" || access === "unreachable" || access === "outdated"),
+  )
+    ? (Object.fromEntries(entries) as Record<string, MachineAccess>)
+    : undefined
+}
+
+/**
  * The edge of the page's top a window's own controls sit over, where the page's header stands
  * in for its title bar: `start` (left), as macOS's buttons, or `end` (right), as Windows' are.
  */
@@ -43,6 +76,23 @@ export const parseKeepAwakeWish = (value: unknown): KeepAwakeWish | undefined =>
 
 export type DesktopBridge = {
   requestRunner(id: string): void
+  /**
+   * Asks for a port to the followed machine whose runner id is `machine` (`machinePortMessage`).
+   * Absent from apps that came before following other machines.
+   */
+  requestMachine?(id: string, machine: string): void
+  /**
+   * Tells `listener` each followed machine's `MachineAccess`, now and on each change. Returns what
+   * stops it. Absent from apps that came before following other machines.
+   */
+  watchMachineAccess?(
+    listener: (access: Readonly<Record<string, MachineAccess>>) => void,
+  ): () => void
+  /**
+   * The person asked to sign in again on a machine that signed this app out: main asks its
+   * runner for a new credential there, saying the person asked. Resolves whether it got one.
+   */
+  signInMachine?(machine: string): Promise<boolean>
   /** Asks the person to choose a folder; resolves its absolute path, or null when cancelled. */
   pickDirectory(): Promise<string | null>
   /**

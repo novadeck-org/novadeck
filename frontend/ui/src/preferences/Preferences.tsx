@@ -2,6 +2,7 @@ import { MURMUR_NAME } from "@novadeck/core/addons/murmur"
 import type { ForgeName } from "@novadeck/core/forges"
 import type { AgentName } from "@novadeck/core/harnesses"
 import type { MachineLinks } from "@novadeck/core/machine-links"
+import type { Machines } from "@novadeck/core/machines"
 import type { AgentMode } from "@novadeck/core/port"
 import type { NoticeSound } from "@novadeck/core/sounds"
 import { viewModes } from "@novadeck/core/state"
@@ -489,6 +490,7 @@ export const Preferences = ({
   hearSound,
   chat = false,
   machineLinks,
+  machines,
 }: {
   open: boolean
   // The page to show; null for none named, which opens Agents where the backend has it, else
@@ -614,6 +616,8 @@ export const Preferences = ({
   // The runners the backend's runner is linked to, which the Machines page manages while its
   // Experimental switch is on; absent where the backend links none.
   machineLinks?: MachineLinks
+  // The machines this app follows, by how it reaches each; absent where it follows none.
+  machines?: Machines
 }): React.JSX.Element => {
   const dialog = useRef<HTMLDivElement>(null)
   const hasAgents = agents !== undefined
@@ -835,7 +839,7 @@ export const Preferences = ({
       onPage: false,
       label: "Machines",
       description:
-        "Link this computer's runner to Novadeck runners on other machines, as a server's, from a Machines page in Preferences. For now a link only shows there, connected or not.",
+        "Link this computer's runner to Novadeck runners on other machines, as a server's, from a Machines page in Preferences. In the desktop app, their projects and terminals show beside yours after it restarts.",
       checked: value.machines === true,
       onToggle: (on: boolean) => onChange({ ...value, machines: on }),
       disabled: !machineLinks,
@@ -1642,12 +1646,12 @@ export const Preferences = ({
               <TabPanel value="machines" className={panelClasses}>
                 <Section
                   title="Link a machine"
-                  description="One runner others can reach makes an invite; the other joins with it. For now a link only shows here, connected or not."
+                  description="One runner others can reach makes an invite; the other joins with it. This app then shows the projects and terminals of every machine this computer links to."
                 >
                   <MachineLinking links={machineLinks} />
                 </Section>
                 <Section title="Linked machines">
-                  <LinkedMachines links={machineLinks} />
+                  <LinkedMachines links={machineLinks} {...(machines && { machines })} />
                 </Section>
               </TabPanel>
             )}

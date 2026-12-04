@@ -1,5 +1,7 @@
 import {
   desktopBadgeOf,
+  machinePortMessage,
+  parseMachineAccess,
   parseKeepAwakeWish,
   parsePortableState,
   parseProjectWindowShown,
@@ -33,7 +35,7 @@ import {
   pageRequestMessage,
   parsePageRequest,
 } from "@novadeck/viewers/browser/trouble"
-import { relayPorts } from "@novadeck/wire/electron"
+import { relayKeyedPorts, relayPorts } from "@novadeck/wire/electron"
 import { contextBridge, ipcRenderer, webUtils } from "electron"
 
 import {
@@ -74,6 +76,10 @@ import {
   portableChannel,
   rendererPoolChannel,
   quitAppChannel,
+  machineAccessChannel,
+  machineAccessRequestChannel,
+  machinePortChannel,
+  machineSignInChannel,
   runnerPortChannel,
   sandboxChannel,
   saveBeforeQuitChannel,
@@ -261,6 +267,28 @@ const pageLookOf = (look: unknown): DesktopPageLook => {
 const bridge = {
   // The page asks for each port to the runner; its answer comes as a window message.
   requestRunner: relayPorts({ channel: runnerPortChannel, message: runnerPortMessage }),
+  // The same for another machine the app follows, named by its runner id.
+  requestMachine: relayKeyedPorts({
+    channel: machinePortChannel,
+    message: machinePortMessage,
+    key: "machine",
+  }),
+  // Only a machine's access by runner id comes back; the request makes the main process answer
+  // with the current one, as the page may have started listening after it last changed.
+  watchMachineAccess: (listener) => {
+    const relay = (_event: unknown, access: unknown): void => {
+      const checked = parseMachineAccess(access)
+      if (checked) listener(checked)
+    }
+    ipcRenderer.on(machineAccessChannel, relay)
+    ipcRenderer.send(machineAccessRequestChannel)
+    return () => {
+      ipcRenderer.removeListener(machineAccessChannel, relay)
+    }
+  },
+  signInMachine: async (machine) =>
+    typeof machine === "string" &&
+    (await ipcRenderer.invoke(machineSignInChannel, machine)) === true,
   pickDirectory: async () => {
     const path: unknown = await ipcRenderer.invoke(directoryPickerChannel)
     return typeof path === "string" ? path : null

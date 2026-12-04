@@ -343,7 +343,18 @@ export const PageViewer = ({
   itemStore,
   trouble,
 }: ArtifactBodyProps<"page">): React.JSX.Element =>
-  page.live || page.snapshot ? (
+  page.servedOn !== undefined ? (
+    // On another machine's own localhost: this computer's browser would open its own instead.
+    <div className="artifact-browser">
+      <PaneTools
+        chip={<AddressField where={page.url} live={false} onGo={() => {}} onReturn={() => {}} />}
+        tools={[]}
+      />
+      <div className="artifact-status">
+        This page is on {page.servedOn}'s own localhost, so it can't open on this computer.
+      </div>
+    </div>
+  ) : page.live || page.snapshot ? (
     // Its own for each address: a new page starts at its own address, not the last one's.
     <ShownPage
       key={page.url}

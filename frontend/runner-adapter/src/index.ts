@@ -11,12 +11,22 @@ import {
 import { incompatibility, refusalOf, WireError } from "@novadeck/wire"
 import { websocket, type Transport, type WireStatus } from "@novadeck/wire/client"
 
-import { pause, runnerBackend, type RunnerBackend } from "./backend"
+import {
+  pause,
+  runnerBackend,
+  runnerSlice,
+  type RunnerBackend,
+  type RunnerBackendOptions,
+} from "./backend"
 import { desktopOptions } from "./desktop/app"
 import { reportPoolTo, sizePoolTo } from "./desktop/renderer-pool"
+import { compositeBackend, type RunnerSlice } from "./runners/composite"
+import { followMachines, type Following, type Reached } from "./runners/follow"
 import { listProject } from "./sessions/listing"
 import type { RunnerListing } from "./sessions/seed"
 import { forgetClosedWindows } from "./sessions/views"
+
+export { desktopMachines } from "./desktop/machines"
 
 /** The desktop app's runner: the one the app starts, over a port it hands the page. */
 export const desktopTransport = (): Transport => desktop()
@@ -38,16 +48,19 @@ export const webTransport = (): Transport => {
 // A project removed meanwhile, as from another window, is left out.
 // `records` says which projects' records this client writes: a host of a project another runner
 // keeps creates no session in it (every project where absent).
+// Only the own runner gets a Home: another machine's runner with no project lists none
+// (`makeHome` false).
 export const loadListing = async (
   runner: Pick<Runner, "projects" | "sessions" | "terminals" | "companions">,
   newId: () => string,
   now: () => number,
   records: (projectId: string) => boolean = () => true,
+  makeHome = true,
 ): Promise<RunnerListing> => {
   const load = (project: Project) => listProject(runner, project, newId, now, records(project.id))
   const listed = await Promise.all((await runner.projects.list()).map(load))
   const loaded = listed.filter((item) => item !== undefined)
-  if (loaded.length) return loaded
+  if (loaded.length || !makeHome) return loaded
   const home = await load(await runner.projects.create({ id: newId(), name: "Home" }))
   if (!home)
     throw new WireError<RunnerErrorCode>("NOT_FOUND", "The runner removed the new Home project.")
@@ -166,6 +179,76 @@ const unavailable = (error: unknown): Error => {
   return Object.assign(new Error(failure.message, { cause: error }), { failure })
 }
 
+// How the page follows the other machines its own runner links to (runners/follow.ts): how each
+// is reached, whether following starts on (the Experimental `machines` switch, as this device
+// keeps it), and what the desktop app knows of its credentials.
+export type MachinesOptions = {
+  readonly transport: (machine: string) => Transport
+  readonly follow: () => Promise<boolean>
+  readonly access?: Parameters<typeof followMachines>[0]["access"]
+  readonly signIn?: (machine: string) => Promise<boolean>
+  // How long the start waits for the machines followed to answer (1 s).
+  readonly waitMs?: number
+}
+
+// What another machine's runner said as it was reached: its listing and its own settings, which
+// its slice starts from as the own runner's does from its own.
+type Loaded = {
+  readonly listing: RunnerListing
+  readonly options: Partial<RunnerBackendOptions>
+}
+
+// A runner's own settings and agents, as its backend starts from them.
+const runnerSettings = async (runner: Runner): Promise<Partial<RunnerBackendOptions>> => {
+  const [settings, agents, forges] = await Promise.all([
+    runner.settings.get(),
+    runner.agents.list(),
+    // A runner from before forges has none, and the person is offered none. Cached: the
+    // start waits on no forge's tool; Preferences looks again as it opens.
+    runner.forges.list({ cached: true }).catch(() => undefined),
+  ])
+  const {
+    transcripts,
+    transcriptsAvailable,
+    welcomed,
+    inboxOrder,
+    inboxSnoozed,
+    inboxHistory,
+    hibernateAfterMinutes,
+    agentMode,
+    shippingGate,
+    worktrees,
+    nova,
+    novaFetch,
+    tourHelp,
+    murmur,
+    keepMain,
+  } = settings
+  return {
+    transcripts,
+    transcriptsAvailable,
+    agents,
+    ...(forges !== undefined && { forges }),
+    welcomed,
+    inboxOrder,
+    inboxSnoozed,
+    inboxHistory,
+    hibernateAfterMinutes,
+    agentMode,
+    shippingGate,
+    worktrees,
+    // Only from a runner that reports the switch (revision 16 on).
+    ...(nova !== undefined && { nova }),
+    ...(novaFetch !== undefined && { novaFetch }),
+    // Only from a runner that reports the switch (revision 33 on).
+    ...(tourHelp !== undefined && { tourHelp }),
+    // Only from a runner that reports the switch (revision 20 on).
+    ...(murmur !== undefined && { murmur }),
+    // Only from a runner that reports the switch (revision 24 on).
+    ...(keepMain !== undefined && { keepMain }),
+  }
+}
+
 // Connects to the desktop app's own runner, or in a browser to the one the build
 // names, and loads the workspace before the app renders. The counter run passes the
 // transport to its scripted runner. The entry hands over the page's theme, which the
@@ -173,7 +256,16 @@ const unavailable = (error: unknown): Error => {
 export const connectRunnerBackend = async (
   signal: AbortSignal,
   progress: (stage: "loading") => void,
-  { transport, theme }: { readonly transport: () => Transport; readonly theme: ThemeSource },
+  {
+    transport,
+    theme,
+    machines,
+  }: {
+    readonly transport: () => Transport
+    readonly theme: ThemeSource
+    // Where the page can follow other machines, as the desktop app can.
+    readonly machines?: MachinesOptions | undefined
+  },
 ): Promise<BackendConnection> => {
   const app = desktopApp()
   // Before anything makes the page's pool (the backend's views do, below).
@@ -185,34 +277,38 @@ export const connectRunnerBackend = async (
     throw unavailable(error)
   }
   progress("loading")
+  let following: Following<Loaded> | undefined
+  // The start failed: no follower starts after it, and one started stops.
+  let failed = false
   try {
-    const listing = await loadListing(runner, newId, Date.now)
-    const [
-      {
-        transcripts,
-        transcriptsAvailable,
-        welcomed,
-        inboxOrder,
-        inboxSnoozed,
-        inboxHistory,
-        hibernateAfterMinutes,
-        agentMode,
-        shippingGate,
-        worktrees,
-        nova,
-        novaFetch,
-        tourHelp,
-        murmur,
-        keepMain,
-      },
-      agents,
-      forges,
-    ] = await Promise.all([
-      runner.settings.get(),
-      runner.agents.list(),
-      // A runner from before forges has none, and the person is offered none. Cached: the
-      // start waits on no forge's tool; Preferences looks again as it opens.
-      runner.forges.list({ cached: true }).catch(() => undefined),
+    // Other machines are reached meanwhile; the start waits for them a moment at most, so a
+    // reachable machine's projects are in the first render (architecture/multi-runner-frontend.md,
+    // "Boot"). Only where the own runner links machines and the switch is on as the app starts:
+    // with it off, the backend is the own runner's alone, as before machines, and turning it on
+    // follows them from the next start.
+    const follows =
+      machines && runner.supports("machines.watch")
+        ? machines.follow().catch(() => false)
+        : Promise.resolve(false)
+    const followed = follows.then(async (on) => {
+      if (!on || !machines || failed) return
+      following = followMachines<Loaded>({
+        own: runner,
+        transport: machines.transport,
+        load: async (each) => ({
+          listing: await loadListing(each, newId, Date.now, undefined, false),
+          options: await runnerSettings(each),
+        }),
+        ...(machines.access && { access: machines.access }),
+        ...(machines.signIn && { signIn: machines.signIn }),
+      })
+      following.follow(true)
+      await following.settled(machines.waitMs ?? 1_000)
+    })
+    const [listing, ownSettings] = await Promise.all([
+      loadListing(runner, newId, Date.now),
+      runnerSettings(runner),
+      followed,
     ])
     const appOptions = desktopOptions(app)
     reportPoolTo(app)
@@ -227,32 +323,43 @@ export const connectRunnerBackend = async (
     const created: RunnerBackend[] = []
     return {
       createBackend: () => {
-        const next = runnerBackend(runner, listing, {
-          newId,
-          theme,
-          ...appOptions,
-          transcripts,
-          transcriptsAvailable,
-          agents,
-          ...(forges !== undefined && { forges }),
-          welcomed,
-          inboxOrder,
-          inboxSnoozed,
-          inboxHistory,
-          hibernateAfterMinutes,
-          agentMode,
-          shippingGate,
-          worktrees,
-          // Only from a runner that reports the switch (revision 16 on).
-          ...(nova !== undefined && { nova }),
-          ...(novaFetch !== undefined && { novaFetch }),
-          // Only from a runner that reports the switch (revision 33 on).
-          ...(tourHelp !== undefined && { tourHelp }),
-          // Only from a runner that reports the switch (revision 20 on).
-          ...(murmur !== undefined && { murmur }),
-          // Only from a runner that reports the switch (revision 24 on).
-          ...(keepMain !== undefined && { keepMain }),
-        })
+        const ownOptions: RunnerBackendOptions = { newId, theme, ...appOptions, ...ownSettings }
+        // Another machine's slice: its own settings, none of the app's that are this computer's
+        // alone (the folder picker), and the machine's word for what only works here.
+        const sliceOf = (reached: Reached<Loaded>, late: boolean): RunnerSlice => {
+          const { pickDirectory: _here, ...shared } = appOptions
+          return {
+            id: reached.id,
+            name: reached.word(),
+            runner: runnerSlice(reached.runner, reached.loaded.listing, {
+              newId,
+              theme,
+              ...shared,
+              ...reached.loaded.options,
+              elsewhere: reached.word,
+              ...(late && { late }),
+            }),
+          }
+        }
+        let next: RunnerBackend
+        if (following) {
+          const composite = compositeBackend(
+            [
+              {
+                id: runner.identity?.id ?? "here",
+                name: "this computer",
+                runner: runnerSlice(runner, listing, ownOptions),
+              },
+              ...following.reached().map((reached) => sliceOf(reached, false)),
+            ],
+            { growing: true },
+          )
+          following.attach(composite, (reached) => sliceOf(reached, true))
+          next = {
+            ...composite,
+            backend: { ...composite.backend, machines: following.machines },
+          }
+        } else next = runnerBackend(runner, listing, ownOptions)
         created.push(next)
         return next.backend
       },
@@ -261,6 +368,7 @@ export const connectRunnerBackend = async (
       // The app closes the connection before its workspace stops, and stopping sends
       // the last saves: let that happen, and let them land, before disconnecting.
       close: () => {
+        following?.close()
         setTimeout(() => {
           const idle = Promise.all(created.map((backend) => backend.idle()))
           void Promise.race([idle, pause(closeGraceMs)]).finally(() => runner.close())
@@ -268,6 +376,8 @@ export const connectRunnerBackend = async (
       },
     }
   } catch (error) {
+    failed = true
+    following?.close()
     void runner.close()
     throw unavailable(error)
   }

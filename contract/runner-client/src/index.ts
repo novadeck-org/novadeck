@@ -1,4 +1,4 @@
-export { desktop } from "./desktop.js"
+export { desktop, desktopMachine } from "./desktop.js"
 export { hasCode, type RunnerErrorCode } from "./errors.js"
 export {
   connectRunner,

@@ -22,3 +22,22 @@ export const relayPorts = (options: {
     if (typeof id === "string") ipcRenderer.send(options.channel, id)
   }
 }
+
+/**
+ * `relayPorts` for ports that name what they reach: the request sends `{ id, [key]: value }`
+ * (`{ id, machine }`), and the answer, as the other's, is `{ type: message, id }`
+ * with the port.
+ */
+export const relayKeyedPorts = (options: {
+  readonly channel: string
+  readonly message: string
+  readonly key: string
+}): ((id: string, key: string) => void) => {
+  ipcRenderer.on(options.channel, (event, id: string) => {
+    window.postMessage({ type: options.message, id }, "*", event.ports)
+  })
+  return (id, key) => {
+    if (typeof id === "string" && typeof key === "string")
+      ipcRenderer.send(options.channel, { id, [options.key]: key })
+  }
+}

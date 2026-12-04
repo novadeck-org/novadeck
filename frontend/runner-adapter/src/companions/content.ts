@@ -7,6 +7,7 @@ import {
   type PageTrouble,
   pageTroublesPerCall,
 } from "@novadeck/core/items"
+import { isLoopback } from "@novadeck/core/machines"
 import type { CompanionWindowMeta, WorkspaceTarget } from "@novadeck/core/types"
 import {
   companionLimits,
@@ -71,7 +72,11 @@ export const windowOf = ({
 
 // What an item holds, as the pane shows it. A page loads live where the app can load
 // it; a plan says itself whether it can be written and whether its agent has the skill.
-const contentOf = (content: RunnerContent, livePages: boolean): ItemContent => {
+const contentOf = (
+  content: RunnerContent,
+  livePages: boolean,
+  servedOn?: () => string,
+): ItemContent => {
   if (content.state === "unavailable") return content
   const { stamp } = content
   const shown = content.content
@@ -79,10 +84,17 @@ const contentOf = (content: RunnerContent, livePages: boolean): ItemContent => {
   if (shown.kind === newer) return { state: "unavailable", reason: "newer", size: null }
   if (shown.kind === "page") {
     const { scroll, ...page } = shown
+    // A page on another machine's own loopback is that machine's: it can't load here.
+    const away = servedOn && isLoopback(page.url) ? servedOn() : undefined
     return {
       state: "ready",
       stamp,
-      content: { ...page, ...(scroll !== undefined && { scroll }), live: livePages },
+      content: {
+        ...page,
+        ...(scroll !== undefined && { scroll }),
+        live: livePages && away === undefined,
+        ...(away !== undefined && { servedOn: away }),
+      },
     }
   }
   if (shown.kind === "shells")
@@ -154,12 +166,15 @@ export const createRunnerCompanions = (
   >,
   {
     livePages = false,
+    servedOn,
     picture,
     phone,
     zoom,
     inOrder = (_target, operation) => operation(),
   }: {
     readonly livePages?: boolean
+    // The word of the machine the runner is on, where that isn't this computer (`contentOf`).
+    readonly servedOn?: () => string
     readonly picture?: Companions["picture"]
     readonly phone?: Companions["phone"]
     readonly zoom?: Companions["zoom"]
@@ -184,7 +199,8 @@ export const createRunnerCompanions = (
     }
     void (async () => {
       try {
-        for await (const content of stream) if (!stopped) on(contentOf(content, livePages))
+        for await (const content of stream)
+          if (!stopped) on(contentOf(content, livePages, servedOn))
         // The stream ends on its own once the runner has the item no longer, as when it
         // was never there: it's gone.
         if (!stopped) on(gone)

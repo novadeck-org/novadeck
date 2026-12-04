@@ -283,6 +283,9 @@ export type PageContent = {
   readonly scroll?: string
   readonly live: boolean
   readonly snapshot?: string
+  // The machine whose own loopback serves it (localhost there), by its word, where that isn't
+  // this computer: this computer can't open it, so it doesn't load and isn't offered to open.
+  readonly servedOn?: string
 }
 
 // One file a layer of a change changed: how, and by how many lines. Lines that differ from
