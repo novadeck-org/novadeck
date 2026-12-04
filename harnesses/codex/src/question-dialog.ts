@@ -103,11 +103,19 @@ const questionRows = (
 }
 
 /**
+ * A row of `─` alone, at the dialog's indent, as Codex rules off its composers from 0.174.0, the
+ * notes field among them, where the terminal tells it no background colour (probed 0.174.0,
+ * 2026-12-04, the night's ask probe): what is typed in one follows its `›` or is indented more.
+ */
+const composerRule = (line: string): boolean => /^ {0,2}─{8,}$/.test(line)
+
+/**
  * Whether the notes field's own row, the `›` line under the options, starts with the words
  * (their first characters, as the field shows what fits): not any other row.
  */
 const notesStart = (rows: readonly string[], text: string): boolean => {
-  const lines = clean(rows)
+  // From 0.174.0 the field is ruled off above and below, as its composer is (`composerRule`).
+  const lines = clean(rows).filter((line) => !composerRule(line))
   const top = headerOf(lines)
   const first = top ? firstOption(lines, top.at + 1) : -1
   if (first < 0) return false

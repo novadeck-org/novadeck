@@ -352,6 +352,33 @@ describe("Codex's notes field, after the words are typed", () => {
     ).toBe(true)
     expect(wait.until([...base, "  › Make it a", "  tab or esc to clear notes"])).toBe(false)
   })
+
+  // From 0.174.0 the field is ruled off above and below, at the dialog's indent, where the
+  // terminal tells Codex no background colour (the night's ask probe, 2026-12-04).
+  it("reads the words between the rules 0.174.0 draws around the field", () => {
+    const text = "Purple with sparkles and a long tail that wraps past the row"
+    const steps = keys(rows, facts, {
+      type: "questions",
+      dialog: "d",
+      answers: [{ question: "color", options: ["2"], text }],
+    })!
+    const wait = steps[steps.findIndex((step) => "type" in step) + 1] as {
+      until: (rows: readonly string[]) => boolean
+    }
+    const base = rows.filter((row) => !row.includes("tab to add notes"))
+    const rule = `  ${"─".repeat(76)}`
+    const field = (...typed: string[]) => [
+      ...base,
+      rule,
+      ...typed,
+      rule,
+      "  tab or esc to clear notes | enter to submit answer",
+    ]
+    expect(
+      wait.until(field("  › Purple with sparkles and a long tail that wraps past", "    the row")),
+    ).toBe(true)
+    expect(wait.until(field("  › Add notes"))).toBe(false)
+  })
 })
 
 describe("Codex's request_user_input, set aside to talk it over", () => {

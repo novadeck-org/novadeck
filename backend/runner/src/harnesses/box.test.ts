@@ -961,8 +961,9 @@ describe("Antigravity's box cut short", () => {
 // What a ring's line or a person's draft may hold that the reader took for something else, read
 // off the screens real runs drew at a few sizes (fixtures/ring-reading.probe.json, from
 // e2e/probes/ring-reading.e2e.ts, 2026-11-07: Claude Code 2.1.316, Codex 0.167.0, Antigravity
-// 1.5.2), beside the views whose footers those words are. Each harness is held to all of them,
-// where it was misread or not.
+// 1.5.2; and Codex 0.174.0's, named with its version, of 2026-12-04, its composer between rules),
+// beside the views whose footers those words are. Each harness is held to all of them, where it
+// was misread or not.
 describe.each([
   { name: "Claude Code", harness: "claude", profile: claude },
   { name: "Codex", harness: "codex", profile: codex },

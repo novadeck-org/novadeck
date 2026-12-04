@@ -68,7 +68,7 @@ const panes = new WeakMap<ScreenText, Pane>()
 
 const split = (screen: ScreenText): Pane => {
   const at = splitAt(screen.rows)
-  if (at === undefined) return { screen, sidebar: false }
+  if (at === undefined) return { screen, sidebar: tabbed(screen.rows) }
   const sidebar = screen.cursor.column > at
   const [from, to] = sidebar ? [at + 1, screen.columns] : [0, at]
   const crop = (rows: readonly string[]) => rows.map((row) => cellSlice(row, from, to))
@@ -85,6 +85,15 @@ const split = (screen: ScreenText): Pane => {
     sidebar,
   }
 }
+
+/**
+ * Whether its first row is the tab strip a sidebar draws over the whole screen: its tabs, then
+ * `+` (a new side chat) and `›` (hide the sidebar) at the row's end. From 0.174.0 a side
+ * conversation on a screen too narrow for the sidebar beside the root's pane shows so, its
+ * footer giving no other sign of it at 40 columns (probed 0.174.0, 2026-12-04, the `codex views`
+ * screens of fixtures/ring-reading.probe.json; `sidebar_tab_strip.rs`).
+ */
+const tabbed = (rows: readonly string[]): boolean => / \+ {2}› ?$/.test(rows[0] ?? "")
 
 /**
  * The root's pane of `rows`, the left of a split screen, where Codex draws the root's dialogs;

@@ -190,6 +190,10 @@ for (const setup of setups) {
         await t1.until(setup.image!.shows)
         type("Read this")
         await t1.until("Read this")
+        // As a person pauses before Enter: words that come at once read to Codex as a paste, and an
+        // Enter within 120 ms of them is no submit (`PASTE_ENTER_SUPPRESS_WINDOW`), which from
+        // 0.174.0 still holds once they are drawn (seen in CI, 2026-12-04).
+        await new Promise((resolve) => setTimeout(resolve, 500))
         type("\r")
         await t1.until("Seen.")
 

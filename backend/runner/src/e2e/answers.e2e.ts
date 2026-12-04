@@ -1296,7 +1296,9 @@ describe.skipIf(!supported || !claudeSetup)("Claude Code's fullscreen view scrol
 // under it, with nothing on screen to say so; `q` closes the pager and shows the dialog, and
 // Escape would answer it (`probes/codex-hidden-dialog.e2e.ts`). With no window looking at the
 // terminal, Novadeck presses `q` itself. Claude Code's and Antigravity's dialogs need no such
-// key: Antigravity draws them over its own views.
+// key: Antigravity draws them over its own views. From 0.174.0 `/diff` opens a "Diff" tab in its
+// sidebar beside the conversation instead, and an approval then takes the whole screen, nothing
+// over it, so it answers with no key pressed (probed 0.174.0, 2026-12-04).
 describe.skipIf(!supported || !codexSetup)("Codex's /diff pager over an approval", () => {
   const it = e2e(codexSetup!)
 
@@ -1333,7 +1335,7 @@ describe.skipIf(!supported || !codexSetup)("Codex's /diff pager over an approval
     await t1.prompt("Run the thing")
     await sleep(3_000)
     await t1.submit("/diff")
-    await t1.until(/q close/, 20_000)
+    await t1.until(/q close|(?:^|│) Diff\s+×/m, 20_000)
 
     const request = await dialogOf(t1, "choices")
     expect(choices(request).detail).toContain("echo approved > probe-out.txt")

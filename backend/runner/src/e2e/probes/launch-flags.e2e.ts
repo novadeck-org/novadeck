@@ -147,6 +147,7 @@ for (const setup of setups) {
           terminal: {
             screen: () => Promise<string>
             submit: (text: string) => Promise<void>
+            escape: () => Promise<void>
           },
         ): Promise<string> => {
           if (probe.status) {
@@ -162,6 +163,10 @@ for (const setup of setups) {
             text = await terminal.screen()
           }
           found[`${label}Ms`] = Date.now() - since
+          // Codex's `/status` from 0.174.0 is a panel of tabs that stays up, "esc close" on its
+          // last row, where earlier versions wrote the report into the transcript: closed, so the
+          // next prompt goes to the box (seen in the probes' CI, 2026-12-04).
+          if (probe.status && /esc close\s*$/.test(text.trimEnd())) await terminal.escape()
           return text
         }
 
