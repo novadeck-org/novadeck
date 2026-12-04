@@ -1,7 +1,9 @@
 import {
   agentMode,
   listedNoticesMost,
+  newer,
   type AgentName,
+  type MessageState,
   type TerminalMessages,
 } from "@novadeck/protocol"
 import { z } from "zod"
@@ -54,6 +56,7 @@ import {
   waiting,
   wrap,
   address,
+  isHanded,
   type Message,
   type Thread,
 } from "./messages.js"
@@ -64,9 +67,21 @@ import {
   renderAgents,
   renderPlace,
   unknownHandle,
+  untrustedThere,
   type About,
   type Peer,
 } from "./peers.js"
+import {
+  knownAgent,
+  linkMessageId,
+  longId,
+  pickPlace,
+  placesOf,
+  rosterPeer,
+  type AnyPlace,
+  type RemoteRecipient,
+  type Remotes,
+} from "./remotes.js"
 import { SendRates, senderRate } from "./send-rates.js"
 import type { Sessions } from "./sessions.js"
 import { exchanged, renderTeam, type Look } from "./team.js"
@@ -77,7 +92,7 @@ export type SendAnswer =
       readonly ok: true
       readonly to: string
       readonly id: string
-      readonly state: Message["state"]
+      readonly state: MessageState
       /** When a queued message reaches its recipient. */
       readonly route?: string
       /** The recipient is asleep, no process running: this message wakes it. */
@@ -104,6 +119,19 @@ export type SendAnswer =
 const asleepRoute =
   "the recipient is asleep, with no process running: this message wakes it, and arrives " +
   "once its agent is back, which can take a minute"
+
+/**
+ * What `send` says of a message for a terminal on a linked runner, `word`, that runner hasn't
+ * accepted yet: it can't be reached, so the message waits here, in order.
+ */
+const keptRoute = (word: string): string =>
+  `once ${word} can be reached: ${word} is another machine, which can't be reached now, so ` +
+  "Novadeck keeps the message here and sends it then, in the order sent"
+
+/** What `send` says of a queued message a linked runner, `word`, accepted for its agent. */
+const handedRoute = (word: string): string =>
+  `on ${word}, another machine, which delivers it as any message there: once its agent can ` +
+  "take one"
 
 /** What `send` says of a queued message to a terminal asleep that can't be woken now, for `why`. */
 const stuckRoute = (why: string): string =>
@@ -317,11 +345,22 @@ type Words = { readonly from: string; readonly to: string }
  */
 type Located =
   | { readonly ok: true; readonly recipient: Live; readonly words?: Words }
+  | { readonly ok: true; readonly remote: RemoteRecipient; readonly words: Words }
   | { readonly ok: false; readonly reason?: string }
+
+/** A located terminal of this runner's, as every check of a local one reads it. */
+const localOf = (
+  located: Located,
+): { readonly recipient: Live; readonly words?: Words } | undefined =>
+  located.ok && "recipient" in located ? located : undefined
 
 /** The one terminal a send names, when it names one and not the team. */
 const single = (to: Addressees): string | undefined =>
   !to.team && to.handles.length === 1 ? to.handles[0] : undefined
+
+/** A recipient's handle, on this runner or a linked one. */
+const handleOf = (recipient: Live | RemoteRecipient): string =>
+  "terminalId" in recipient ? recipient.handle : recipient.agent.handle
 
 /** The handles a send names, bare, each once; none for a request that can't be read. */
 export const namedHandles = (request: unknown): readonly string[] => {
@@ -346,6 +385,8 @@ export type SendingHost = {
   readonly leading: Leading
   /** The projects there are, read each time, so a rename counts at once. */
   readonly projects: () => readonly Place[]
+  /** The linked runners' agents and the links' post queues; none before links start. */
+  readonly remotes: () => Remotes | undefined
 }
 
 /**
@@ -416,7 +457,10 @@ export class Sending {
     if (one === undefined) return this.sendTeam(live, parsed.data.to, text, about)
     const located = this.locate(live, one)
     if (!located.ok) return refused(located.reason ?? this.unknown(live, one, about))
-    const { answer } = this.sendTo(live, located.recipient, text, true, located.words)
+    const { answer } =
+      "remote" in located
+        ? this.sendRemote(live, located.remote, text, true, located.words)
+        : this.sendTo(live, located.recipient, text, true, located.words)
     return answer.ok ? { ...answer, ...this.extras(live) } : answer
   }
 
@@ -428,9 +472,9 @@ export class Sending {
   private locate(live: Live, written: string): Located {
     const { handle, project } = addressOf(written)
     const { sessions } = this.host
-    const places = project === null ? [] : this.host.projects()
+    const places = project === null ? [] : this.places()
     const named = project === null ? [] : projectsNamed(places, project)
-    const place = named.length === 1 ? named[0]! : undefined
+    const place = pickPlace(named, live.projectId)
     if (project === null || place?.id === live.projectId) {
       // A handle names one terminal of a project, but terminals made before that was so may
       // share one across sessions: the caller's own session's comes first, and several
@@ -452,8 +496,27 @@ export class Sending {
         ok: false,
         reason: unknownProject(project, named.length, otherWords(places, live.projectId)),
       }
-    const there = sessions.of(place.id)
     const word = projectWord(place.name)
+    const own = places.find((each) => each.id === live.projectId)
+    if (place.runner !== undefined) {
+      const agents = this.host.remotes()?.agentsIn(place.runner.id, place.id) ?? []
+      const agent = agents.find((each) => each.handle === handle)
+      if (!agent)
+        return {
+          ok: false,
+          reason: unknownThere(
+            handle,
+            word,
+            agents.map((each) => each.handle),
+          ),
+        }
+      return {
+        ok: true,
+        remote: { runner: place.runner, place: { ...place, runner: place.runner }, agent },
+        words: { from: projectWord(own?.name ?? live.projectId), to: word },
+      }
+    }
+    const there = sessions.of(place.id)
     const recipient = there.find((peer) => peer.handle === handle)
     if (!recipient)
       return {
@@ -464,12 +527,16 @@ export class Sending {
           there.map((peer) => peer.handle),
         ),
       }
-    const own = places.find((each) => each.id === live.projectId)
     return {
       ok: true,
       recipient,
       words: { from: projectWord(own?.name ?? live.projectId), to: word },
     }
+  }
+
+  /** This runner's projects, then the linked runners' it doesn't have, each once by id. */
+  private places(): readonly AnyPlace[] {
+    return placesOf(this.host.projects(), this.host.remotes()?.places() ?? [])
   }
 
   /** Why `handle` is no terminal there, describing every terminal there, as `send` does. */
@@ -497,8 +564,8 @@ export class Sending {
     text: string,
     about: About,
   ): SendAnswer | TeamAnswer {
-    const named: Live[] = []
-    const words = new Map<Live, Words>()
+    const named: (Live | RemoteRecipient)[] = []
+    const words = new Map<Live | RemoteRecipient, Words>()
     for (const handle of to.handles) {
       const located = this.locate(live, handle)
       // The name itself, unless `to` holds what no handle has, as `@fox · api`, which an
@@ -508,23 +575,30 @@ export class Sending {
           located.reason ??
             this.unknown(live, to.handles.every(handleShaped) ? handle : to.written, about),
         )
-      named.push(located.recipient)
-      if (located.words) words.set(located.recipient, located.words)
+      const recipient = "remote" in located ? located.remote : located.recipient
+      named.push(recipient)
+      if (located.words) words.set(recipient, located.words)
     }
     const led = this.teammates(live)
     const team = to.team ? this.teamOf(live, led) : []
-    const recipients = [...new Set([...team, ...named])]
+    const recipients: (Live | RemoteRecipient)[] = [...new Set([...team, ...named])]
     if (recipients.length === 0)
       return refused(
         "`team` names the terminals you lead, or, if you lead none, your lead and its other " +
           "members, and you have neither here; send to a terminal by its handle.",
       )
     // Only a lead's message to its own team is one direction for all: any other costs each.
-    const count = recipients.every((recipient) => led.includes(recipient)) ? 1 : recipients.length
+    const count = recipients.every(
+      (recipient) => "terminalId" in recipient && led.includes(recipient),
+    )
+      ? 1
+      : recipients.length
     const own = this.rates.sender(live.terminalId, this.host.now(), this.senderLimit(live), count)
     if (!own.ok) return refused(own.reason)
     const sent = recipients.map((recipient) =>
-      this.sendTo(live, recipient, text, false, words.get(recipient)),
+      "terminalId" in recipient
+        ? this.sendTo(live, recipient, text, false, words.get(recipient))
+        : this.sendRemote(live, recipient, text, false, words.get(recipient)!),
     )
     const kept = sent.filter((each) => each.kept).length
     if (kept > 0) own.spend(count === 1 ? 1 : kept)
@@ -535,7 +609,7 @@ export class Sending {
           .map(({ answer }, index) =>
             answer.ok
               ? ""
-              : `Not sent to ${mention(address(recipients[index]!.handle, words.get(recipients[index]!)?.to))}: ${answer.reason}`,
+              : `Not sent to ${mention(address(handleOf(recipients[index]!), words.get(recipients[index]!)?.to))}: ${answer.reason}`,
           )
           .join("\n"),
       )
@@ -546,7 +620,7 @@ export class Sending {
           ? answer
           : {
               ok: false,
-              to: address(recipients[index]!.handle, words.get(recipients[index]!)?.to),
+              to: address(handleOf(recipients[index]!), words.get(recipients[index]!)?.to),
               reason: answer.reason,
             },
       ),
@@ -718,6 +792,139 @@ export class Sending {
   }
 
   /**
+   * The caller's message to a terminal on a linked runner, as its sender half (see
+   * architecture/multi-runner.md, "A message across two runners"): checked here as one to a
+   * terminal of this runner's is, by its size, a stopped thread, the duplicate and the rates,
+   * kept in state `remote` and put on that link's post queue. The recipient's runner judges the
+   * rest, and holds it if the loop rule says so, when it is posted; until then the answer says
+   * it is kept, which `handed` turns into where it stands once the post is answered.
+   */
+  private sendRemote(
+    live: Live,
+    remote: RemoteRecipient,
+    text: string,
+    own: boolean,
+    words: Words,
+  ): { readonly answer: SendAnswer; readonly kept: boolean } {
+    const { store, holds } = this.host
+    const answer = (value: SendAnswer, kept = false) => ({ answer: value, kept })
+    const remotes = this.host.remotes()
+    const { agent: target, runner } = remote
+    const named = mention(address(target.handle, words.to))
+    if (!remotes) return answer(refused(stopping))
+    const agent = knownAgent(target.agent) ?? knownAgent(target.expecting)
+    if (target.untrusted === true)
+      return answer(refused(untrustedThere(named, knownAgent(target.agent), runner.word)))
+    if (!target.takes || (target.agent === null && target.expecting === null))
+      return answer(refused(`${named} has no agent running there that Novadeck can deliver to.`))
+    const now = this.host.now()
+    // Only the threads shared with that runner, whatever its roster says of its terminals' ids.
+    const shared = [...store.threads()].filter((thread) => thread.link?.runner === runner.id)
+    if (stoppedBetween(shared, live.terminalId, target.terminalId, now))
+      return answer(
+        refused(
+          `The user stopped your thread with ${named} in Novadeck. ` +
+            `Don't message ${named} about it again unless the user asks.`,
+        ),
+      )
+    const same = duplicateOf(store.messages(), live.terminalId, target.terminalId, text, now)
+    if (same) return answer(this.handed(same.id) ?? refused(stopping))
+    const known = threadBetween(shared, live.terminalId, target.terminalId, now)
+    // The sender's half of the loop rule: its own end did no work since the thread's previous
+    // message. The recipient's runner adds its own end, and holds the message if need be.
+    const quiet =
+      known !== undefined && this.host.loops.worked(live.terminalId, known.lastAt, now) === false
+    const hop = (known?.hops ?? 0) + 1
+    const thread: Thread = known
+      ? { ...known, hops: hop, lastAt: now }
+      : {
+          id: store.freshThreadId(),
+          between: [live.terminalId, target.terminalId],
+          // Both this runner's own: the far end's project is the link's to name.
+          projects: [live.projectId, live.projectId],
+          hops: 1,
+          heldFrom: null,
+          heldFor: null,
+          lastAt: now,
+          stoppedAt: null,
+          link: {
+            thread: longId(),
+            runner: runner.id,
+            project: remote.place.id,
+            word: words.to,
+            pending: [],
+          },
+        }
+    const to: { terminalId: string; handle: string; agent: Message["to"]["agent"] } = {
+      terminalId: target.terminalId,
+      handle: target.handle,
+      // A harness this build doesn't know, as that runner's roster said: nothing here delivers it.
+      agent: agent ?? newer,
+    }
+    const message: Message = {
+      ...this.draft(live, text, to, words),
+      id: linkMessageId(),
+      thread: thread.id,
+      hop,
+      to: { ...to, sessionId: null, project: words.to, runner: runner.id },
+      state: "remote",
+      handed: { acceptedAt: null, state: null, gone: null },
+    }
+    const vetted = this.vet(message, own)
+    if (!vetted.ok) return answer(vetted)
+    vetted.spend()
+    if (quiet) holds.idle(message.id)
+    this.host.loops.sent(live.terminalId, now)
+    store.putThread(thread)
+    store.put(message)
+    remotes.post(message.id)
+    return answer(this.handed(message.id) ?? refused(stopping), true)
+  }
+
+  /**
+   * What `send` answers of a message it kept for a terminal on a linked runner, as it stands
+   * now: kept here until that runner accepts it (held while this runner's pause keeps it in the
+   * queue), then where that runner said it is. Undefined for one no longer kept, as one that
+   * runner refused while its send waited.
+   */
+  handed(messageId: string, asleep = false): SendAnswer | undefined {
+    const message = this.host.store.message(messageId)
+    if (!message || !isHanded(message)) return undefined
+    const word =
+      (message.to.runner && this.host.remotes()?.runner(message.to.runner)?.word) ?? "that machine"
+    const base = {
+      ok: true,
+      to: address(message.to.handle, message.to.project),
+      id: message.id,
+    } as const
+    const { handed } = message
+    if (handed.acceptedAt === null)
+      return this.host.store.isPaused()
+        ? { ...base, state: "held", held: "paused" }
+        : { ...base, state: "queued", route: keptRoute(word) }
+    const state: MessageState = handed.state ?? "queued"
+    if (state === "held") {
+      const held = handed.held ?? "release"
+      return {
+        ...base,
+        state,
+        held,
+        ...(held === "release" && {
+          why:
+            `the user's release on ${word} holds your thread with ` +
+            `${mention(address(message.to.handle, message.to.project))}, as neither of you did ` +
+            "any work between messages. Get on with the work, or wait for the user, rather " +
+            "than messaging again.",
+        }),
+      }
+    }
+    if (state !== "queued") return { ...base, state }
+    return asleep
+      ? { ...base, state, asleep: true, route: asleepRoute }
+      : { ...base, state, route: handedRoute(word) }
+  }
+
+  /**
    * Why `send` would refuse the caller's message to a terminal not yet open, running
    * `agent`, as its task: every check `send` makes but the recipient's own; undefined
    * when it would take it.
@@ -744,7 +951,11 @@ export class Sending {
   private draft(
     live: Live,
     text: string,
-    to: { readonly terminalId: string; readonly handle: string; readonly agent: AgentName },
+    to: {
+      readonly terminalId: string
+      readonly handle: string
+      readonly agent: Message["to"]["agent"]
+    },
     words?: Words,
   ): Message {
     return {
@@ -787,16 +998,29 @@ export class Sending {
     | { readonly ok: true; readonly spend: () => void } {
     // Alone in a delivery, it must fit whichever harness it reaches, as it is printed.
     const size = deliveredBytes(message)
-    if (size > maxDeliveryBytes)
+    if (size > maxDeliveryBytes) {
+      // A path on this machine is no use to an agent on another.
+      const machine = message.to.runner && this.host.remotes()?.runner(message.to.runner)?.word
       return refused(
         `Delivered, this message would take ${size} bytes, over the ${maxDeliveryBytes} a ` +
           'delivery may: plain text of up to 4 KB fits, but characters such as < > & " and ' +
-          "line breaks take more room once escaped. Shorten it, or put it in a file and send " +
-          "its path.",
+          "line breaks take more room once escaped. " +
+          (message.to.runner
+            ? `Shorten it, or send it in parts: ${mention(address(message.to.handle, message.to.project))} ` +
+              `is on ${machine ? `${machine}, another machine` : "another machine"}, where a path on this one ` +
+              "is no use; or commit and push it so it can fetch it."
+            : "Shorten it, or put it in a file and send its path."),
       )
+    }
     const { to, from } = message
+    // For another machine's agent, those kept here that it hasn't accepted count too: what it
+    // accepted, it counts itself.
     const waitingThere = [...this.host.store.messages()].filter(
-      (each) => !each.response && each.to.terminalId === to.terminalId && undelivered(each),
+      (each) =>
+        !each.response &&
+        each.to.terminalId === to.terminalId &&
+        (undelivered(each) ||
+          (isHanded(each) && each.handed.acceptedAt === null && each.handed.state !== "gone")),
     ).length
     if (waitingThere >= maxUndelivered)
       return refused(
@@ -817,7 +1041,8 @@ export class Sending {
       ok: true,
       to: address(message.to.handle, message.to.project),
       id: message.id,
-      state: message.state,
+      // Only a message for this runner's own terminal is answered here, never one `remote`.
+      state: message.state as MessageState,
     } as const
     if (message.state === "held") {
       const held = this.host.store.holdOf(message)
@@ -871,7 +1096,7 @@ export class Sending {
     const gone = [...store.messages()].filter(
       (message) =>
         senderTerminal(message.from) === terminalId &&
-        message.state === "gone" &&
+        (message.state === "gone" || (isHanded(message) && message.handed.state === "gone")) &&
         !message.notified,
     )
     for (const message of gone) store.put({ ...message, notified: true })
@@ -960,6 +1185,15 @@ export class Sending {
     if (!live) return refused("Novadeck couldn't find the terminals here.")
     const located = this.locate(live, to)
     if (!located.ok) return refused(located.reason ?? `"${to}" is no terminal's handle here.`)
+    if ("remote" in located) {
+      const { agent } = located.remote
+      return {
+        ok: true,
+        terminalId: agent.terminalId,
+        handle: agent.handle,
+        agent: knownAgent(agent.agent) ?? knownAgent(agent.expecting),
+      }
+    }
     const { recipient } = located
     return {
       ok: true,
@@ -979,12 +1213,14 @@ export class Sending {
     const handles = lookedHandles(request)
     if (handles.length > 0)
       return handles.flatMap((handle) => {
-        const located = this.locate(live, handle)
-        return located.ok ? [located.recipient.terminalId] : []
+        const located = localOf(this.locate(live, handle))
+        return located ? [located.recipient.terminalId] : []
       })
     const written = placeOf(request)
     const place = written === undefined ? undefined : this.placeNamed(live, written)
-    return place?.ok ? place.terminals.map((each) => each.terminalId) : []
+    return place?.ok && place.remote === undefined
+      ? place.terminals.map((each) => each.terminalId)
+      : []
   }
 
   /**
@@ -995,17 +1231,34 @@ export class Sending {
     live: Live,
     written: string,
   ):
-    | { readonly ok: true; readonly word: string | null; readonly terminals: readonly Live[] }
+    | {
+        readonly ok: true
+        readonly word: string | null
+        readonly terminals: readonly Live[]
+        /** A linked runner's project, its agents as that runner's roster lists them. */
+        readonly remote?: readonly Peer[]
+      }
     | { readonly ok: false; readonly reason: string } {
     const word = projectWord(written)
-    const places = this.host.projects()
+    const places = this.places()
     const named = projectsNamed(places, word)
-    if (named.length !== 1)
+    const place = pickPlace(named, live.projectId)
+    if (!place)
       return {
         ok: false,
         reason: unknownProject(word, named.length, otherWords(places, live.projectId)),
       }
-    const place = named[0]!
+    if (place.runner !== undefined) {
+      const runner = place.runner
+      const now = this.host.now()
+      const agents = this.host.remotes()?.agentsIn(runner.id, place.id) ?? []
+      return {
+        ok: true,
+        word: projectWord(place.name),
+        terminals: [],
+        remote: agents.map((agent) => rosterPeer(agent, { ...place, runner }, now)),
+      }
+    }
     return place.id === live.projectId
       ? { ok: true, word: null, terminals: this.host.sessions.inProject(live) }
       : { ok: true, word: projectWord(place.name), terminals: this.host.sessions.of(place.id) }
@@ -1077,7 +1330,7 @@ export class Sending {
         this.host.now(),
       ),
     })
-    const others = projectsLine(otherWords(this.host.projects(), live.projectId))
+    const others = projectsLine(otherWords(this.places(), live.projectId))
     // As every answer to the caller does, it tells of its messages held long, once.
     const held = holds.heldFrom(terminalId)
     return { ok: true, text: [text, ...(others ? [others] : []), ...held].join("\n") }
@@ -1092,7 +1345,8 @@ export class Sending {
     const place = this.placeNamed(live, written)
     if (!place.ok) return refused(place.reason)
     const { word } = place
-    const peers = place.terminals.map((peer) => this.described(peer, about, word ?? undefined))
+    const peers =
+      place.remote ?? place.terminals.map((peer) => this.described(peer, about, word ?? undefined))
     const lead = this.host.leading.leadOf(live.terminalId) ?? null
     return {
       ok: true,
@@ -1124,11 +1378,17 @@ export class Sending {
           ),
       )
     const messages = [...this.host.store.messages()]
+    const now = this.host.now()
     const text = renderLookup({
       handle: live.handle,
       lead,
+      // One on a linked runner reads as its roster's line, for now.
       peers: located.flatMap(({ at }) =>
-        at.ok ? [this.described(at.recipient, about, at.words?.to)] : [],
+        !at.ok
+          ? []
+          : "remote" in at
+            ? [rosterPeer(at.remote.agent, at.remote.place, now)]
+            : [this.described(at.recipient, about, at.words?.to)],
       ),
       exchanges: (peer) => exchanged(messages, live.terminalId, peer),
       now: this.host.now(),
@@ -1177,9 +1437,14 @@ export class Sending {
           (senderTerminal(message.from) === terminalId || message.to.terminalId === terminalId),
       )
       .toSorted((a, b) => a.sentAt - b.sentAt)
+    const remotes = this.host.remotes()
     const threads = listedThreads(terminalId, mine, {
       thread: (id) => store.thread(id),
-      open: (id) => this.host.sessions.has(id),
+      open: (id) => this.host.sessions.has(id) || (remotes?.listed(id) ?? false),
+      runner: (id) => {
+        const runner = remotes?.runner(id)
+        return runner && { id: runner.id, name: runner.name }
+      },
       idled: (id) => holds.run(id)?.count ?? 0,
       holdOf: (message) => store.holdOf(message),
       now: this.host.now(),

@@ -62,6 +62,17 @@ export const linkPath = "/api/link"
 
 type Wire = ReturnType<typeof keep<typeof contract>>
 
+/** The other runner's session on a link's current connection: how this runner calls it. */
+export type LinkSession = ReturnType<Wire["session"]>
+
+/** What messaging adds to the links (links/messages.ts). */
+export type LinkAttachment = {
+  /** A link was removed: what waits on that runner goes. */
+  readonly removed: (runnerId: string) => void
+  /** What a machine adds for its runner: the projects it has, and the messages waiting for it. */
+  readonly machine: (runnerId: string) => Pick<Machine, "projects" | "waiting">
+}
+
 type Invite = {
   readonly hash: Uint8Array
   readonly expiresAt: number
@@ -134,6 +145,7 @@ export class Links {
   // The sessions whose `link.hello` passed, by session id: each the link's other direction.
   private readonly greeted = new Map<string, string>()
   private readonly listeners = new Set<() => void>()
+  private attachment: LinkAttachment | undefined
   private readonly log: Log
   private readonly now: () => number
   private closed = false
@@ -317,6 +329,7 @@ export class Links {
     this.sessions?.revokeLink(id)
     for (const [invite, kept] of this.invites) if (kept.runnerId === id) this.invites.delete(invite)
     this.log.info("link.removed", "A link was removed.", { data: { runner: id } })
+    this.attachment?.removed(id)
     this.changed()
   }
 
@@ -400,6 +413,50 @@ export class Links {
     this.closed = true
     // A map's own iteration goes on past the entry it just deleted.
     for (const id of this.live.keys()) this.stop(id)
+  }
+
+  // ---- For messaging (links/messages.ts) --------------------------------------------------
+
+  /** Adds messaging's part: a removal's sweep, and what a machine says of its runner's projects. */
+  attach(attachment: LinkAttachment): void {
+    this.attachment = attachment
+    this.changed()
+  }
+
+  /** The linked runner of id `runnerId`, by its name and the word it goes by here. */
+  runner(runnerId: string): { id: string; name: string; word: string } | undefined {
+    const record = this.options.records.find(runnerId)
+    return record && { id: record.runnerId, name: record.name, word: record.word }
+  }
+
+  /** The linked runners' ids, oldest link first. */
+  runners(): readonly string[] {
+    return this.options.records.all().map(({ runnerId }) => runnerId)
+  }
+
+  /**
+   * The other runner's session on the link's connection, once this runner's hello passed on
+   * it; undefined while the link isn't up that way.
+   */
+  session(runnerId: string): LinkSession | undefined {
+    const live = this.live.get(runnerId)
+    if (live?.hello !== "passed" || live.wire.status.value.state !== "connected") return undefined
+    try {
+      return live.wire.session()
+    } catch {
+      return undefined
+    }
+  }
+
+  /** Calls `listener` once the machines change, until the function it returns is called. */
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  /** Something a machine says changed outside the links, as the messages waiting for it. */
+  refresh(): void {
+    this.changed()
   }
 
   // ---- Running links ---------------------------------------------------------------------
@@ -550,6 +607,7 @@ export class Links {
       url: record.reach.dials ? record.reach.url : null,
       state: this.stateOf(record.runnerId),
       since: record.createdAt,
+      ...this.attachment?.machine(record.runnerId),
     }
   }
 

@@ -37,6 +37,16 @@ export const holdFact = (
   `(${waits ? waitReasons[waits] : "its agent is idle, but Novadeck can't wake it yet"}). ` +
   "The user is shown this in Novadeck's Inbox."
 
+/**
+ * What a sender is told of its messages for another machine's agent, `word`, that it hasn't
+ * accepted since `since`: kept here, they go once it can be reached, in order.
+ */
+export const keptFact = (ids: readonly string[], to: string, word: string, since: number): string =>
+  `Your ${ids.length === 1 ? "message" : "messages"} ${named(ids)} to ${mention(to)} ` +
+  `${ids.length === 1 ? "has" : "have"} not reached ${word}, another machine, since ${clock(since)}: ` +
+  `it can't be reached now. Novadeck keeps ${ids.length === 1 ? "it" : "them"} here and sends ` +
+  `${ids.length === 1 ? "it" : "them"} then, in the order sent.`
+
 /** A hold as a notice of its own, as a hook prints it; tool results embed `holdFact`. */
 export const holdNotice = (...hold: Parameters<typeof holdFact>): string =>
   noticeText("Messages", { facts: holdFact(...hold) })
@@ -60,6 +70,8 @@ export type HoldsHost = {
  * what keeps their recipient's doorbell from it, which their sender is told of.
  */
 export class Holds {
+  /** The sender's messages held long on linked runners, as facts told once (`Linked.heldFacts`). */
+  remoteHeld: ((terminalId: string) => readonly string[]) | undefined
   /**
    * Each thread's idle messages in a row, and who sent them, kept in memory only: a restart
    * starts the count afresh. Frozen while the thread is held.
@@ -83,6 +95,11 @@ export class Holds {
   /** Notes that the message was judged idle when sent. */
   idle(messageId: string): void {
     this.idled.add(messageId)
+  }
+
+  /** Whether the message was judged idle when sent. */
+  wasIdle(messageId: string): boolean {
+    return this.idled.has(messageId)
   }
 
   /** The message was forgotten. */
@@ -141,9 +158,12 @@ export class Holds {
       each.ids.push(message.id)
       held.set(to.terminalId, each)
     }
-    return [...held.values()].map(({ recipient, waits, since, ids }) =>
-      holdFact(ids, recipient, waits, since),
-    )
+    return [
+      ...[...held.values()].map(({ recipient, waits, since, ids }) =>
+        holdFact(ids, recipient, waits, since),
+      ),
+      ...(this.remoteHeld?.(terminalId) ?? []),
+    ]
   }
 
   /**
@@ -151,7 +171,7 @@ export class Holds {
    * later of when the agent last went idle and when the message last came to wait (its
    * sending, or a pause's or a release's end); undefined unless both hold now.
    */
-  private heldSince(live: Live, message: Message): number | undefined {
+  heldSince(live: Live, message: Message): number | undefined {
     const { idleSince, root } = live
     if (idleSince === null || message.state !== "queued" || this.host.busy(live.terminalId))
       return undefined

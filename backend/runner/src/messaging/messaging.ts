@@ -18,6 +18,7 @@ import type { Held, Message } from "./messages.js"
 import type { About } from "./peers.js"
 import { memoryMessages, type MessageRecords } from "./records.js"
 import { Relays, type InboxOwner } from "./relays.js"
+import { RemoteSends } from "./remote-sends.js"
 import { RingNotes, startRing } from "./ring-notes.js"
 import {
   Sending,
@@ -112,6 +113,8 @@ export class Messaging {
   private readonly holds: Holds
   private readonly leading: Leading
   private readonly sending: Sending
+  /** Messaging's side of the links: see `RemoteSends`. */
+  readonly remote: RemoteSends
   private readonly relays: Relays
   private readonly waits: LongWaits
   private readonly wakes: Wakes
@@ -153,6 +156,7 @@ export class Messaging {
       mode: options.mode,
       gated: options.gated,
       notes: this.ringNotes,
+      closedThere: (message: Message) => this.remote.closedThere(message),
     }
     this.leasing = new Leasing(options.leaseMs ?? 5_000, leasing)
     this.deliveries = new Deliveries({
@@ -178,6 +182,17 @@ export class Messaging {
       now,
       holds: this.holds,
       leading: this.leading,
+      projects: () => records.projects?.() ?? [],
+      remotes: () => this.remote.remotes,
+    })
+    this.remote = new RemoteSends({
+      sessions,
+      store,
+      holds: this.holds,
+      loops,
+      leading: this.leading,
+      sending: this.sending,
+      now,
       projects: () => records.projects?.() ?? [],
     })
     this.relays = new Relays({ sessions, store, now })
@@ -232,6 +247,8 @@ export class Messaging {
 
   pause(paused: boolean): void {
     this.store.pause(paused)
+    // What the pause kept in the links' queues goes once it ends.
+    if (!paused) this.remote.remotes?.resume()
   }
 
   /** Where the message is now; undefined once it is forgotten. */
@@ -538,12 +555,15 @@ export class Messaging {
     return this.holds.heldFrom(terminalId)
   }
 
+  /** The person released a thread; one shared with a linked runner is released there too. */
   release(threadId: string): void {
     this.holds.release(threadId)
+    this.remote.passed(threadId, "release")
   }
 
+  /** The person stopped a thread; one shared with a linked runner is stopped there too. */
   stop(threadId: string): void {
-    this.holds.stop(threadId)
+    this.remote.passed(threadId, "stop")
   }
 
   // Leads: see `Leading`.

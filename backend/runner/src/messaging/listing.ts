@@ -1,6 +1,19 @@
-import type { MessageThread } from "@novadeck/protocol"
+import type {
+  MessageParty,
+  MessageRecipient,
+  MessageState,
+  MessageThread,
+  RunnerRef,
+} from "@novadeck/protocol"
 
-import { addresseeParty, holdOf, senderParty, senderTerminal, stopBlocks } from "./messages.js"
+import {
+  addresseeParty,
+  holdOf,
+  isHanded,
+  senderParty,
+  senderTerminal,
+  stopBlocks,
+} from "./messages.js"
 import type { Message, Thread } from "./messages.js"
 
 /** The most threads, and the most messages in a thread, a terminal's listing holds. */
@@ -12,10 +25,64 @@ type Standing = {
   /** How many idle messages in a row the thread has (see `Holds.run`). */
   readonly idled: (id: string) => number
   readonly holdOf: (message: Message) => ReturnType<typeof holdOf>
-  /** Whether a terminal is open now, running or asleep, in whatever session or project. */
+  /**
+   * Whether a terminal is open now, running or asleep, in whatever session or project; one on
+   * a linked runner as its roster last said.
+   */
   readonly open: (terminalId: string) => boolean
+  /** A linked runner, by id, as this runner knows it; undefined for one no longer linked. */
+  readonly runner?: (runnerId: string) => RunnerRef | undefined
   readonly now: number
 }
+
+/** Where a message stands, as the contract says it, and why it is held, if it is. */
+const standingOf = (
+  message: Message,
+  standing: Standing,
+): { readonly state: MessageState; readonly held: "paused" | "release" | null } => {
+  if (!isHanded(message))
+    return {
+      state: message.state as MessageState,
+      held: message.state === "held" ? standing.holdOf(message) : null,
+    }
+  // Handed to a linked runner: queued here until it accepts it (held while this runner's pause
+  // keeps it in the post queue), then where it stands there, as that runner said.
+  const { handed } = message
+  if (handed.acceptedAt === null) {
+    const held = standing.holdOf(message)
+    return held === null ? { state: "queued", held: null } : { state: "held", held }
+  }
+  const state = handed.state ?? "queued"
+  return { state, held: state === "held" ? (handed.held ?? "release") : null }
+}
+
+/** A message handed to a linked runner says to which, and when it accepted it. */
+const handedOf = (message: Message, standing: Standing) => {
+  const runner = message.to.runner === undefined ? undefined : standing.runner?.(message.to.runner)
+  return isHanded(message) && runner
+    ? { handed: { to: runner, acceptedAt: message.handed.acceptedAt } }
+    : {}
+}
+
+/** A party on a linked runner says which, where this runner still knows it. */
+const onRunner = <Party extends MessageParty | MessageRecipient>(
+  party: Party,
+  runnerId: string | undefined,
+  standing: Standing,
+): Party => {
+  const runner = runnerId === undefined ? undefined : standing.runner?.(runnerId)
+  return party.kind === "agent" && runner ? { ...party, runner } : party
+}
+
+const fromParty = (message: Message, standing: Standing) =>
+  onRunner(
+    senderParty(message.from),
+    message.from.kind === "agent" ? message.from.runner : undefined,
+    standing,
+  )
+
+const toParty = (message: Message, standing: Standing) =>
+  onRunner(addresseeParty(message.to), message.to.runner, standing)
 
 /** When a thread's latest message was sent. */
 const latest = (thread: MessageThread): number => thread.messages.at(-1)?.sentAt ?? 0
@@ -61,10 +128,11 @@ export const listedThreads = (
     const [first] = inThread
     const peer =
       senderTerminal(first!.from) === terminalId
-        ? addresseeParty(first!.to)
-        : senderParty(first!.from)
+        ? toParty(first!, standing)
+        : fromParty(first!, standing)
     return {
       id,
+      ...(thread?.link && { shared: thread.link.thread }),
       peer,
       ...(peer.kind === "agent" && { peerOpen: standing.open(peer.terminalId) }),
       hops: thread?.hops ?? inThread.length,
@@ -76,15 +144,14 @@ export const listedThreads = (
         id: message.id,
         thread: message.thread,
         hop: message.hop,
-        from: senderParty(message.from),
-        to: addresseeParty(message.to),
+        from: fromParty(message, standing),
+        to: toParty(message, standing),
         text: listedText(message),
         sentAt: message.sentAt,
-        // One for a linked runner's agent stands where that runner said.
-        state: message.state === "remote" ? (message.handed?.state ?? "queued") : message.state,
-        held: message.state === "held" ? standing.holdOf(message) : null,
+        ...standingOf(message, standing),
         deliveredAt: message.deliveredAt,
         ...(message.response && !message.response.feedback && { inbox: "answer" as const }),
+        ...handedOf(message, standing),
       })),
     }
   })

@@ -285,7 +285,7 @@ export class Terminals {
   /** Agents' feedback drafts, held in memory for the app's feedback card. */
   readonly feedback: Feedback
   /** What agents messaging each other, and the runner API about their messages, are answered. */
-  private readonly peers: TerminalPeers
+  readonly peers: TerminalPeers
   /** Describes terminals with murmur; undefined without a describer. */
   private readonly murmur: Murmur | undefined
   /** The terminals closed in the last 7 days, which History lists and restores. */

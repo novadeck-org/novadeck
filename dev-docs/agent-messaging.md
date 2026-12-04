@@ -574,8 +574,17 @@ as its bare handle does.
 - **Threads** keep both terminals' projects (`first_project`, `second_project`), one project
   twice within one. Removing either project removes the thread and its messages.
 
-Other machines are planned but not built: `moth@api@vps` over paired peer runners, each the
-only authority over its own agents.
+**On linked runners** (Experimental, `machines`; architecture/multi-runner.md, step 2), the
+same address reaches a terminal of another runner's project: `moth@api` finds `api` among this
+runner's projects and those the linked runners' rosters name, one project once by its id, a
+word two share going to this runner's own. Each runner is the only authority over its own
+agents: the sender's checks its sender's half (size, a stopped thread, the duplicate, the
+rates), the recipient's the rest, and delivers it as any message. `send` waits up to 3 s for
+the other runner's answer; one that can't be reached keeps the message, "kept: it goes once
+vps can be reached", in order, and the sender is told once if it later goes. A too-large
+message for another machine says to send it in parts, not a path. `agents` names the linked
+runners' projects among "Other projects". See [Machines](backend-api.md#machines) for the
+procedures. A project on both runners (hosting) and its shared handles come later.
 
 ### Messages
 
