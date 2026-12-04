@@ -50,14 +50,15 @@ const lists: { readonly [agent in AgentName]: Classes } = {
       "Write",
     ],
   },
-  // Recorded from Codex 0.163.0, and checked on 0.167.0, 0.169.0, 0.170.0, 0.171.0 and 0.172.0 (the pin, 2026-11-24), with the fake
+  // Recorded from Codex 0.163.0, and checked on 0.167.0, 0.169.0, 0.170.0, 0.171.0, 0.172.0 and 0.174.0 (the pin, 2026-12-04), with the fake
   // model's catalog entry as OpenAI's gives its models (agents/codex.ts).
   // 0.167.0 offers mcp__codex_tui to a TUI without a daemon, where 0.166.0 offered only
   // mcp__codex_worktrees. create_thread, send_message_to_thread and fork_thread ask the
   // person to approve them, through its MCP approval form, which Novadeck reads though it
   // cuts their long values; they are not questions of their own.
   // request_permissions is Codex's, offered only to a model that supports it; Novadeck
-  // handles it all the same.
+  // handles it all the same. 0.174.0 adds mcp__codex_tui.open_in_codex, which shows a file in
+  // the thread's sidebar and asks nothing (`tui/src/open_in_codex.rs`).
   codex: {
     asking: ["request_user_input", "request_user_input_async", "request_permissions"],
     other: [
@@ -75,6 +76,7 @@ const lists: { readonly [agent in AgentName]: Classes } = {
       "mcp__codex_tui.list_archived_threads",
       "mcp__codex_tui.list_threads",
       "mcp__codex_tui.list_worktrees",
+      "mcp__codex_tui.open_in_codex",
       "mcp__codex_tui.read_thread",
       "mcp__codex_tui.send_message_to_thread",
       "mcp__codex_tui.set_thread_archived",

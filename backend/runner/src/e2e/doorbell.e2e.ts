@@ -772,7 +772,8 @@ for (const setup of setups) {
       await sleep(unrung)
       expect(states(t1, working.index)).not.toContain("ringing")
       held.open()
-      await t1.until("Done.")
+      // Its Stop delivers, the turn going on: not "Done." on screen, which Codex from 0.174.0 folds
+      // into the turn's "▸ Worked for" row once the turn continues (seen in CI, 2026-12-04).
       await run.model.waitFor((call) => delivered(call, "fox"), { after: calls, timeoutMs: 60_000 })
       expect(states(t1, mark)).not.toContain("ringing")
     })

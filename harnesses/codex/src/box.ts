@@ -8,8 +8,10 @@ import {
   leaveShell,
   markedBox,
   placeholderImages,
+  ruledBox,
   sameText,
   type BoxProfile,
+  type InputBox,
   type Markers,
 } from "@novadeck/tui-input/box"
 
@@ -37,8 +39,48 @@ export const shellFooter = (rows: readonly string[]): boolean => {
 const footer = (screen: ScreenText): readonly string[] => {
   const { rows } = screen
   const drawn = rows.findLastIndex((row) => row.trim() !== "")
+  const ruled = composerRules(screen)
+  if (ruled) return rows.slice(ruled.bottom + 1, drawn + 1)
   const blank = rows.slice(0, drawn).findLastIndex((row) => row.trim() === "")
   return blank < 0 ? footerRows(screen) : rows.slice(blank + 1, drawn + 1)
+}
+
+/**
+ * Whether its row is a rule across the whole pane: from 0.174.0 Codex draws its composer between
+ * two, gray, where the terminal tells it no background colour, and the footer right under the
+ * lower one; where the terminal tells one, it tints a blank row above and below the composer
+ * instead, as earlier versions left them blank (`chat_composer.rs`; probed 0.174.0 in the e2e
+ * sandbox, 2026-12-04, the 0.174.0 screens of fixtures/ring-reading.probe.json). It draws no
+ * other such row: a markdown rule is a short `———`, a table's are indented, and a row of `─` in a
+ * draft or a reply is indented under the box's marker.
+ */
+const fullRule = (row: string | undefined, columns: number): boolean =>
+  /^─+\s*$/.test(row ?? "") && cells((row ?? "").trimEnd()) >= columns - 1
+
+/**
+ * The rules its composer lies between, the cursor's row between them: the nearest above it and
+ * below it (`fullRule`). A box taller than its viewport stays between them, the footer pushed off
+ * the screen under the lower one where the screen is short (`blanks 5 80x12` and up).
+ */
+const composerRules = (screen: ScreenText): { top: number; bottom: number } | undefined => {
+  const { rows, columns, cursor } = screen
+  const top = rows.slice(0, cursor.row).findLastIndex((row) => fullRule(row, columns))
+  const below = rows.slice(cursor.row + 1).findIndex((row) => fullRule(row, columns))
+  return top < 0 || below < 0 ? undefined : { top, bottom: cursor.row + 1 + below }
+}
+
+/**
+ * Its box between its rules (`composerRules`): read as a box between rules from the screen's first
+ * column, of the rows from the top rule down to the lower one alone, so no row of `─` in a reply
+ * or a draft above them is taken for either.
+ */
+const ruledComposer = (screen: ScreenText) => {
+  const ruled = composerRules(screen)
+  if (!ruled) return undefined
+  const { top, bottom } = ruled
+  const cut = (rows: readonly string[]) =>
+    rows.map((row, at) => (at < top ? "" : row)).slice(0, bottom + 1)
+  return ruledBox({ ...screen, rows: cut(screen.rows), bright: cut(screen.bright) }, markers)
 }
 
 /** The last row it drew. */
@@ -66,14 +108,17 @@ const lastDrawn = ({ rows }: ScreenText): string => rows.findLast((row) => row.t
  * is in no root's box, whatever that pane shows, its archive prompt (Ctrl-C) among them. With the
  * root's pane in focus, only that pane is read. Its footer may say what the root waits on
  * ("Side from main thread · main needs input · ⌃/ to switch", from its source), and from 0.171.0
- * Ctrl-C archives it ("^c to archive") rather than closing it (fixtures/side.probe.json).
+ * Ctrl-C archives it ("^c to archive") rather than closing it (fixtures/side.probe.json). From
+ * 0.174.0, where Codex leaves the transcript to the terminal (`tui.alternate_screen = "never"`, an
+ * inline terminal), the side conversation goes to the terminal's scrollback, and its label numbers
+ * it and cycles them: "Side 1/2 from main thread · ^/ to cycle · ^c to archive" (`app/side.rs`).
  */
 const overlay = (shown: ScreenText): boolean => {
   const { screen, sidebar } = paneOf(shown)
   return (
     sidebar ||
     footer(screen).some((row) =>
-      /(^|\s)reverse-i-search:|\? \/ esc close|Side from main thread · (?:[^·]+ · )*(?:ctrl\+|\^|⌃)\/ to switch|· esc (?:back|clear search\/close)\s*$/.test(
+      /(^|\s)reverse-i-search:|\? \/ esc close|Side(?: \d+\/\d+)? from main thread · (?:[^·]+ · )*(?:ctrl\+|\^|⌃)\/ to (?:switch|cycle)|· esc (?:back|clear search\/close)\s*$/.test(
         row,
       ),
     ) ||
@@ -112,6 +157,8 @@ const queued = (screen: ScreenText): boolean =>
 const read = (shown: ScreenText) => {
   const { screen } = paneOf(shown)
   const { row, column } = screen.cursor
+  if (composerRules(screen))
+    return scrolledBox(screen, agreeing(ruledComposer(screen), shellFooter(screen.rows)))
   const above = screen.bright[row - 1]?.trimEnd() ?? ""
   const parked =
     column === 2 &&
@@ -121,7 +168,14 @@ const read = (shown: ScreenText) => {
   const found = parked
     ? markedBox({ ...screen, cursor: { row: row - 1, column: above.length } }, markers)
     : markedBox(screen, markers)
-  const box = agreeing(parked && found ? { ...found, last: row } : found, shellFooter(screen.rows))
+  return scrolledBox(
+    screen,
+    agreeing(parked && found ? { ...found, last: row } : found, shellFooter(screen.rows)),
+  )
+}
+
+/** Its box, marked as showing only a part where a dim arrow ends its first or last row. */
+const scrolledBox = (screen: ScreenText, box: InputBox | undefined) => {
   if (!box) return box
   const dim = (at: number, arrow: string) =>
     (screen.rows[at]?.trimEnd() ?? "").endsWith(arrow) &&
@@ -157,7 +211,7 @@ const turnUnseen = (whole: ScreenText, prompt?: string): boolean => {
   const { screen } = paneOf(whole)
   const above = screen.rows
     .slice(0, read(screen)?.first ?? 0)
-    .filter((row) => row.trim() !== "" && !idleRow.test(row))
+    .filter((row) => row.trim() !== "" && !idleRow.test(row) && !fullRule(row, screen.columns))
   const at = above.findLastIndex((row) => row.startsWith(`${markers.prompt} `))
   if (at < 0) return false
   const shown = above.slice(at)

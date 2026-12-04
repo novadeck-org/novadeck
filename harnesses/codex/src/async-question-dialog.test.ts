@@ -347,6 +347,35 @@ describe("Codex's async question", () => {
     ).toBeDefined()
   })
 
+  it("reads an idle screen between 0.174.0's rules, its status line wrapped by a long path", () => {
+    const rule = "─".repeat(120)
+    const ruled = [
+      "  >_ OpenAI Codex (v0.174.0)",
+      "     /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/novadeck-e2e-GXrUaU/project",
+      "",
+      "› Ask me about the button",
+      "",
+      "? Which color should the button be?",
+      "",
+      "  • Blue",
+      "  • Green",
+      "",
+      "• Finished the request.",
+      "",
+      "  Worked for <1s • 3:59 PM",
+      "",
+      rule,
+      "› Ask Codex to do anything",
+      rule,
+      "  fake-model default · /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/novadeck-e2e-GXrUaU/project · Ask me",
+      "  about the button",
+      "  ← for agents · ? for shortcuts",
+    ]
+    expect(read(ruled, one)?.prompt).toBeDefined()
+    // Without its composer and footer, nothing reads.
+    expect(read(ruled.slice(0, -6), one)).toBeUndefined()
+  })
+
   it("reads no idle screen with a turn running or anything else drawn on it", () => {
     const idle = screen("rui-async-offered", "wide", newest)
     expect(

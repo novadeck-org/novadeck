@@ -68,7 +68,7 @@ const panes = new WeakMap<ScreenText, Pane>()
 
 const split = (screen: ScreenText): Pane => {
   const at = splitAt(screen.rows)
-  if (at === undefined) return { screen, sidebar: false }
+  if (at === undefined) return { screen, sidebar: tabbed(screen.rows) }
   const sidebar = screen.cursor.column > at
   const [from, to] = sidebar ? [at + 1, screen.columns] : [0, at]
   const crop = (rows: readonly string[]) => rows.map((row) => cellSlice(row, from, to))
@@ -87,6 +87,15 @@ const split = (screen: ScreenText): Pane => {
 }
 
 /**
+ * Whether its first row is the tab strip a sidebar draws over the whole screen: its tabs, then
+ * `+` (a new side chat) and `›` (hide the sidebar) at the row's end, each tab closed by its `×`. From 0.174.0 a side
+ * conversation on a screen too narrow for the sidebar beside the root's pane shows so, its
+ * footer giving no other sign of it at 40 columns (probed 0.174.0, 2026-12-04, the `codex views`
+ * screens of fixtures/ring-reading.probe.json; `sidebar_tab_strip.rs`).
+ */
+const tabbed = (rows: readonly string[]): boolean => /^ *\S.* × .* \+ {2}› ?$/.test(rows[0] ?? "")
+
+/**
  * The root's pane of `rows`, the left of a split screen, where Codex draws the root's dialogs;
  * the rows as they are where nothing is split. Its dialogs are read only there, for every row
  * of a split screen goes on past the divider into the sidebar (fixtures/side-dialog.probe.json).
@@ -100,10 +109,12 @@ export const rootRows = (rows: readonly string[]): readonly string[] => {
  * What a side conversation shown over the whole screen says in its footer when the root waits
  * on the person: "Side from main thread · main needs approval · ^/ to switch · ^c to archive"
  * (0.170.0 and 0.171.0, probed 2026-11-20, fixtures/side-dialog.probe.json; "main needs input"
- * for a question, from its source).
+ * for a question, from its source). From 0.174.0, where the terminal keeps the transcript, it
+ * numbers the side conversation and cycles them: "Side 1/2 from main thread · main needs approval ·
+ * ^/ to cycle · ^c to archive" (`app/side.rs`).
  */
 const rootWaits =
-  /Side from main thread · (?:[^·]+ · )*main needs \w+ · (?:ctrl\+|\^|⌃)\/ to switch/
+  /Side(?: \d+\/\d+)? from main thread · (?:[^·]+ · )*main needs \w+ · (?:ctrl\+|\^|⌃)\/ to (?:switch|cycle)/
 
 /** The marker that leads Codex's composer row, and each prompt it echoes. */
 const marker = "›"

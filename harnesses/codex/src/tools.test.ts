@@ -233,6 +233,20 @@ suite("what Codex's subagent tools were", () => {
     expect(run("mcp__codex_tui__set_thread_title", { title: "New" }).detail).toBe("New")
   })
 
+  it("reads the file its TUI shows in the sidebar, from 0.174.0", () => {
+    expect(
+      run("mcp__codex_tui.open_in_codex", { target: { type: "file", path: "src/a.ts", line: 4 } }),
+    ).toEqual({ kind: "read", title: "Showed", detail: "src/a.ts:4" })
+    expect(
+      run("mcp__codex_tui__open_in_codex", { target: { type: "file", path: "README.md" } }).detail,
+    ).toBe("README.md")
+    expect(run("mcp__codex_tui.open_in_codex", {})).toEqual({
+      kind: "read",
+      title: "Showed",
+      detail: "",
+    })
+  })
+
   it("reads code mode's wait on a running cell", () => {
     expect(run("wait", { cell_id: "1", yield_time_ms: 1000, max_tokens: 100 })).toEqual({
       kind: "run",

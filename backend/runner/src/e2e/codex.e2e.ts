@@ -77,8 +77,13 @@ const rootInFocus = async (terminal: DeckTerminal): Promise<true | undefined> =>
 const quiet = 3000
 
 // What its approval dialog says of the thread asking, for a spawned agent's: the id's last
-// segment from 0.167.0, which agents spawned together don't share.
-const thread = (agentId: string) => new RegExp(`Thread: Agent \\(${agentId.slice(-12)}\\)`)
+// segment from 0.167.0, which agents spawned together don't share; from 0.174.0 its nickname, as
+// spawn_agent's result gives it (seen in CI, 2026-12-04).
+const thread = ({ agent_id, nickname }: Spawned) =>
+  new RegExp(`Thread: (?:Agent \\(${agent_id.slice(-12)}\\)|${nickname}\\s*$)`, "m")
+
+/** What spawn_agent answers the model. */
+type Spawned = { readonly agent_id: string; readonly nickname: string }
 
 /** Whether the call is of the spawned agent's own conversation, which its task began. */
 const helper = (call: Call): boolean =>
@@ -320,9 +325,10 @@ describe.skipIf(!supported)("Codex", () => {
       (call) => !call.side && result(call)?.includes('"agent_id"') === true,
       { after: calls },
     )
-    const agentId = (JSON.parse(result(spawned)!) as { agent_id: string }).agent_id
+    const agent = JSON.parse(result(spawned)!) as Spawned
+    const agentId = agent.agent_id
     await t1.until(codex.approval!.shows)
-    await t1.until(thread(agentId))
+    await t1.until(thread(agent))
     const waiting = await t1.poll(async () => {
       const detail = await t1.detail()
       return detail.requests.length > 0 ? detail : undefined
@@ -347,7 +353,7 @@ describe.skipIf(!supported)("Codex", () => {
     expect(messages(t1).map((one) => one.state)).toEqual(["queued"])
     expect((await t1.detail()).requests).toHaveLength(1)
     expect(run.model.calls.slice(calls).filter((call) => latest(call).match(ring))).toEqual([])
-    await t1.until(thread(agentId))
+    await t1.until(thread(agent))
 
     // The person presses Esc on the dialog, never Enter: Codex aborts the agent's turn,
     // which its own rollout records, the dialog gone from the screen.
@@ -361,7 +367,7 @@ describe.skipIf(!supported)("Codex", () => {
     // Its turn aborted, which ends it as its stop would: its thread stays open, and a
     // later turn of it would show it again.
     expect(after.activity?.subagents).toEqual([])
-    expect(thread(agentId).test(await t1.screen())).toBe(false)
+    expect(thread(agent).test(await t1.screen())).toBe(false)
     const records = rollout(run.sandbox.home, agentId)
     expect(
       records.some((one) => one.type === "event_msg" && one.payload?.type === "turn_aborted"),
