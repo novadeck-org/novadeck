@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, realpath, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -23,7 +23,8 @@ vi.setConfig({ testTimeout: 30_000 })
 const eventually = { timeout: 10_000, interval: 50 }
 
 const [here, vps] = await Promise.all([startTestRunner(), startTestRunner()])
-const folder = await mkdtemp(join(tmpdir(), "novadeck-placing-"))
+// As the runner keeps it: its real path (on Windows, the temp folder's long name, not 8.3's).
+const folder = await realpath(await mkdtemp(join(tmpdir(), "novadeck-placing-")))
 afterAll(async () => {
   await Promise.all([here.close(), vps.close()])
   await rm(folder, { recursive: true, force: true })
