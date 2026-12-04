@@ -1244,6 +1244,17 @@
       "status": "fixed",
       "cause": "The test typed the person's text at a wall-clock 300 ms after the Escape, taking for granted that the interrupt's settled() had seen the box calm by then (about 150 ms). When a loaded runner stalled the event loop, the text landed while settled() was still looking, so it took the box as not emptied, skipped the wait for a queued turn and handed the text back ({ returned: 'mine' }) instead of leaving it. #1407 changed only opencode's shell-leave pause and didn't touch this. A 400 ms busy-wait injected at 5 ms failed it 3 of 3 with this error. The person now types as the wait for the queued turn begins (the first look at whether a turn works after the Escape), and the sibling case \"returns the person's text with the queued one…\", which typed at 350 ms, the same way; with the stall injected it passed 3 of 3. Nothing is lost in the product: text typed within the settle is handed back, by design.",
       "seen": ["fix/spec-flakes-1130 run 46512418012 (Windows 1/3), passed on retry"]
+    },
+    {
+      "id": "runner-download-part-opens-late",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/engines/download.test.ts > downloading a file > ",
+      "signature": "expected \\[ 'model\\.bin\\.part' \\] to deeply equal \\[\\]",
+      "status": "fixed",
+      "cause": "A race in the product (backend/runner's engines/download.ts): stream.pipeline rejects as soon as a part of it fails, before the part file's write stream has finished opening, and download removed the part at once, so on a busy runner the file came to be only after its removal and stayed (a download too large left model.bin.part behind). With the write stream's open held 50 ms, the pipeline rejected after 4 ms and the part appeared after the rm. It now waits for the write stream to close before removing the part. A new case holds the part's open 50 ms: it fails with this error on the old code and passes with the fix.",
+      "seen": [
+        "ci/nightly-report-timeouts Nightly Quality run 47226099183 (Linux 3/3), passed on retry"
+      ]
     }
   ]
 }

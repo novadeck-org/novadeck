@@ -1,9 +1,10 @@
+import fs from "node:fs"
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
-import { afterAll, afterEach, beforeAll } from "vitest"
+import { afterAll, afterEach, beforeAll, vi } from "vitest"
 
 import { describe, expect, it } from "../test.js"
 import { folder, sha256 } from "../testing/engines.js"
@@ -72,6 +73,33 @@ describe("downloading a file", () => {
     expect(await readdir(join(to, ".."))).toEqual([])
     await fetchTo("https://models.test/model.bin", to, sha256(data), never, data.length)
     await expect(readFile(to)).resolves.toEqual(data)
+  })
+
+  it("leaves nothing where it stops before the part's file has opened", async ({ resources }) => {
+    // On a busy computer the part's file opens late, after the download has given up.
+    const opening = fs.open
+    let opened = (): void => {}
+    const late = new Promise<void>((resolve) => (opened = resolve))
+    const slow = vi.spyOn(fs, "open").mockImplementation(((...args: Parameters<typeof fs.open>) => {
+      const done = args.at(-1) as (...results: unknown[]) => void
+      setTimeout(
+        () =>
+          opening(...(args.slice(0, -1) as [string]), (...results: unknown[]) => {
+            done(...results)
+            opened()
+          }),
+        50,
+      )
+    }) as typeof fs.open)
+    const to = join(await folder(resources), "model.bin")
+
+    await expect(
+      fetchTo("https://models.test/model.bin", to, sha256(data), undefined, data.length - 1),
+    ).rejects.toThrow("larger than expected")
+    await late
+    slow.mockRestore()
+
+    expect(await readdir(join(to, ".."))).toEqual([])
   })
 
   it("explains a server that refuses", async ({ resources }) => {
