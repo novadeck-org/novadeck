@@ -1648,7 +1648,7 @@ export const Preferences = ({
                   title="Link a machine"
                   description="One runner others can reach makes an invite; the other joins with it. This app then shows the projects and terminals of every machine this computer links to."
                 >
-                  <MachineLinking links={machineLinks} />
+                  <MachineLinking links={machineLinks} {...(machines && { machines })} />
                 </Section>
                 <Section title="Linked machines">
                   <LinkedMachines links={machineLinks} {...(machines && { machines })} />

@@ -22,6 +22,7 @@ import { desktopOptions } from "./desktop/app"
 import { reportPoolTo, sizePoolTo } from "./desktop/renderer-pool"
 import { compositeBackend, type RunnerSlice } from "./runners/composite"
 import { followMachines, type Following, type Reached } from "./runners/follow"
+import { type Linking, machineLinking } from "./runners/linking"
 import { listProject } from "./sessions/listing"
 import type { RunnerListing } from "./sessions/seed"
 import { forgetClosedWindows } from "./sessions/views"
@@ -321,6 +322,7 @@ export const connectRunnerBackend = async (
     // StrictMode creates a backend twice and keeps the first, so the last one created is
     // not necessarily the one running: close waits on them all (an unstarted one is idle).
     const created: RunnerBackend[] = []
+    const linkings: Linking[] = []
     return {
       createBackend: () => {
         const ownOptions: RunnerBackendOptions = { newId, theme, ...appOptions, ...ownSettings }
@@ -355,9 +357,17 @@ export const connectRunnerBackend = async (
             { growing: true },
           )
           following.attach(composite, (reached) => sliceOf(reached, true))
+          // Linking the machines followed to each other, from Preferences > Machines.
+          const reachedNow = following.reached
+          const linking = machineLinking({
+            own: { id: runner.identity?.id ?? "here", runner },
+            reached: reachedNow,
+            machines: following.machines.list,
+          })
+          linkings.push(linking)
           next = {
             ...composite,
-            backend: { ...composite.backend, machines: following.machines },
+            backend: { ...composite.backend, machines: { ...following.machines, linking } },
           }
         } else next = runnerBackend(runner, listing, ownOptions)
         created.push(next)
@@ -368,6 +378,7 @@ export const connectRunnerBackend = async (
       // The app closes the connection before its workspace stops, and stopping sends
       // the last saves: let that happen, and let them land, before disconnecting.
       close: () => {
+        for (const linking of linkings) linking.stop()
         following?.close()
         setTimeout(() => {
           const idle = Promise.all(created.map((backend) => backend.idle()))

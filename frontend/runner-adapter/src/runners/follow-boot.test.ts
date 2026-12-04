@@ -62,6 +62,8 @@ describe("starting over a runner linked to other machines", () => {
       const backend = connection.createBackend()
       expect(reached).toEqual([vpsId])
       expect(backend.machines?.list.getSnapshot().map(({ word }) => word)).toContain("vps")
+      // Preferences > Machines links the machines followed to each other.
+      expect(backend.machines?.linking).toBeDefined()
       connection.close()
     })
   })

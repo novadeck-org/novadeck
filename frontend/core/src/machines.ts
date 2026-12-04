@@ -46,6 +46,36 @@ export type Machines = {
   // Signs this app in again on a machine that signed it out (`signed-out`), as the person asked;
   // resolves whether it could. Absent where the backend can't.
   readonly signIn?: (id: string) => Promise<boolean>
+  // Linking the machines followed to each other, from Preferences > Machines. Absent where the
+  // backend follows none.
+  readonly linking?: MachineLinking
+}
+
+// What linking a machine to the others came to: its word, the words of those it was linked to,
+// and each it couldn't be linked to, with why; `unreached` where this frontend doesn't reach it
+// yet, so none was tried.
+export type LinkingResult = {
+  readonly word: string
+  readonly linked: readonly string[]
+  readonly failed: readonly { readonly word: string; readonly why: string }[]
+  readonly unreached?: true
+}
+
+// Linking every machine followed to every other (architecture/multi-runner-frontend.md,
+// "Linking from the frontend"): one hop from this frontend reaches them all only while each two
+// are linked directly. A pair links by an invite on one and a join on the other.
+export type MachineLinking = {
+  // For each machine followed, by id, the others followed it isn't linked to: a pair to finish.
+  readonly unlinked: Store<Readonly<Record<string, readonly string[]>>>
+  // Adds the machine whose invite `code` is: this frontend's own runner joins it, then, once
+  // this frontend reaches it, it is linked to every other machine followed. Rejects where the
+  // own runner couldn't join, with what to tell the person.
+  readonly add: (code: string) => Promise<LinkingResult>
+  // Links the machine to each machine followed it isn't linked to.
+  readonly finish: (id: string) => Promise<LinkingResult>
+  // Renames it on every runner followed that holds a word for it; rejects where one couldn't,
+  // with what to tell the person.
+  readonly rename: (id: string, word: string) => Promise<void>
 }
 
 // Whether a machine's terminals take input and new ones can open there.
