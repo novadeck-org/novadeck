@@ -36,12 +36,15 @@ export const webTransport = (): Transport => {
 // Lists what the runner holds. A first run gets a "Home" project in the runner's home
 // directory, and every project without a session gets one, so the workspace can open.
 // A project removed meanwhile, as from another window, is left out.
+// `records` says which projects' records this client writes: a host of a project another runner
+// keeps creates no session in it (every project where absent).
 export const loadListing = async (
   runner: Pick<Runner, "projects" | "sessions" | "terminals" | "companions">,
   newId: () => string,
   now: () => number,
+  records: (projectId: string) => boolean = () => true,
 ): Promise<RunnerListing> => {
-  const load = (project: Project) => listProject(runner, project, newId, now)
+  const load = (project: Project) => listProject(runner, project, newId, now, records(project.id))
   const listed = await Promise.all((await runner.projects.list()).map(load))
   const loaded = listed.filter((item) => item !== undefined)
   if (loaded.length) return loaded

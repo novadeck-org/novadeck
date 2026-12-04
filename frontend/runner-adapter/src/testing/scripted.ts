@@ -8,6 +8,7 @@ import type {
   ForgeIntegration,
   InboxEntry,
   PreferenceChange,
+  Project,
   RunnerSettingsState,
   TerminalRequest,
   TerminalSummary,
@@ -130,7 +131,7 @@ type ScriptedParams = Parameters<typeof scriptedRunner>[0]
 // saved terminals, what the runner still lists. Every call that could start a shell is noted.
 export const scripted = (params: ScriptedParams) => {
   const { api, listing, options, probes } = scriptedRunner(params)
-  const { apply = false, workspace: initial, open = () => {} } = params
+  const { apply = false, workspace: initial, open = () => {}, startFirst = false } = params
   const received: BackendAction[] = []
   const created = runnerBackend(api, listing, options)
   let workspace =
@@ -140,20 +141,23 @@ export const scripted = (params: ScriptedParams) => {
       windowedView: "grid",
       now: 1,
     })
-  created.backend.commit(workspace, [])
   // Commits as the store would, with the backend seeing each commit.
   const commit = (...actions: WorkspaceAction[]): Workspace => {
     workspace = actions.reduce(workspaceReducer, workspace)
     created.backend.commit(workspace, actions)
     return workspace
   }
-  const stop = created.backend.start!({
-    dispatch: (actions) => {
-      received.push(...actions)
-      if (apply) commit(...actions)
-    },
-    open,
-  })
+  const begin = () =>
+    created.backend.start!({
+      dispatch: (actions) => {
+        received.push(...actions)
+        if (apply) commit(...actions)
+      },
+      open,
+    })
+  const early = startFirst ? begin() : undefined
+  created.backend.commit(workspace, [])
+  const stop = early ?? begin()
   probes.statuses.push({ state: "connected", epoch: "runner-1" })
   return {
     ...created,
@@ -208,9 +212,16 @@ export const scriptedRunner = ({
   keepMain,
   records,
   late,
+  runnerProjects,
 }: {
   // The id of the runner's one project.
   project?: string
+  // Whether the backend starts before the page's first commit, as a composite may start it
+  // (`scripted` reads it).
+  startFirst?: boolean
+  // The projects the runner lists (`projects.list`), each with no session, terminal or item;
+  // unused where absent.
+  runnerProjects?: readonly Project[]
   // Which projects' records the backend writes, as a slice of a page over several runners
   // does; every project where absent.
   records?: (projectId: string) => boolean
@@ -308,14 +319,14 @@ export const scriptedRunner = ({
       watch: () => preferenceChanges.iterator,
     },
     projects: {
-      list: unused,
+      list: runnerProjects ? async () => runnerProjects : unused,
       create: note("create project", createProject),
       rename: unused,
       remove: note("remove project", async () => {}),
       arrange: unused,
     },
     sessions: {
-      list: unused,
+      list: runnerProjects ? async () => [] : unused,
       create: note("create session", createSession),
       rename: note("rename session", async () => {}),
       remove: note("remove session", async () => {}),
@@ -368,7 +379,7 @@ export const scriptedRunner = ({
       }) as never,
     },
     terminals: {
-      list: unused,
+      list: runnerProjects ? async () => [] : unused,
       watch: () => changes.iterator,
       requests: () => requests,
       answerRequest: note("answer request", answerRequest),
@@ -402,7 +413,7 @@ export const scriptedRunner = ({
       ask: note("ask feedback", async () => {}),
     },
     companions: {
-      list: unused,
+      list: runnerProjects ? async () => ({ items: [], windows: [] }) : unused,
       watch: () => items.iterator,
       content: (...input: Parameters<typeof content>) => {
         calls.push({ call: "content", input })

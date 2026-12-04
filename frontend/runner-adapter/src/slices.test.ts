@@ -2,6 +2,7 @@ import { createTerminalState, createWorkspaceSession } from "@novadeck/core/stat
 import type { TerminalMetadata, Workspace } from "@novadeck/core/types"
 import { vi } from "vitest"
 
+import { loadListing } from "./index"
 import { listProject } from "./sessions/listing"
 import { startingTerminal } from "./sessions/seed"
 import { context, describe, expect, it } from "./test"
@@ -76,7 +77,7 @@ describe("a slice that joins a page already rendered", () => {
         workspace: pageWith([startingTerminal(id(1), "/tmp")]),
         apply: true,
       })
-      expect(app.received).toEqual([
+      expect(app.received.filter((action) => action.type === "terminal/add")).toEqual([
         expect.objectContaining({
           type: "terminal/add",
           target: { projectId: "p", workspaceSessionId: id(8) },
@@ -86,6 +87,74 @@ describe("a slice that joins a page already rendered", () => {
       ])
       await settled()
       expect(app.of("create")).toEqual([])
+      app.stop()
+    })
+  })
+
+  context("whose project the page has without one of its sessions", () => {
+    it("lays the session in, as the runner holds it, and creates nothing", async () => {
+      const app = scripted({
+        shown: [{ id: id(1), lastProcess: "" }],
+        // The runner's second session (id 9), which the page lacks, holds terminal 3.
+        background: [{ id: id(3), lastProcess: "" }],
+        listed: [keptSummary(id(1), id(8), { started: true })],
+        late: true,
+        workspace: pageWith([startingTerminal(id(1), "/tmp")]),
+        apply: true,
+        createSession: takes,
+      })
+      const arrived = app.received.filter((action) => action.type === "session/arrived")
+      expect(arrived).toEqual([
+        expect.objectContaining({
+          projectId: "p",
+          session: expect.objectContaining({ id: id(9) }),
+        }),
+      ])
+      expect(app.workspace().projects[0]!.history.map((session) => session.id)).toContain(id(9))
+      await settled()
+      expect(app.of("create session")).toEqual([])
+      expect(app.of("create project")).toEqual([])
+      app.stop()
+    })
+  })
+
+  context("started before the page's first commit", () => {
+    it("joins once it knows the page, laying in only what the page lacks", async () => {
+      const app = scripted({
+        shown: [
+          { id: id(1), lastProcess: "" },
+          { id: id(2), lastProcess: "" },
+        ],
+        listed: [
+          keptSummary(id(1), id(8), { started: true }),
+          keptSummary(id(2), id(8), { started: true }),
+        ],
+        late: true,
+        startFirst: true,
+        workspace: pageWith([startingTerminal(id(1), "/tmp")]),
+        apply: true,
+      })
+      await settled()
+      expect(app.received.filter((action) => action.type === "project/sync")).toEqual([])
+      expect(app.received.filter((action) => action.type === "terminal/add")).toEqual([
+        expect.objectContaining({ terminal: expect.objectContaining({ id: id(2) }) }),
+      ])
+      expect(app.of("create")).toEqual([])
+      app.stop()
+    })
+  })
+
+  context("whose project another runner keeps the record of, which the page lacks", () => {
+    it("lays in nothing of it: the project is its record's writer's to lay in", async () => {
+      const app = scripted({
+        shown: [{ id: id(1), lastProcess: "" }],
+        late: true,
+        records: () => false,
+        workspace: { projects: [], activeProjectId: "elsewhere" },
+        apply: true,
+      })
+      await settled()
+      expect(app.received.filter((action) => action.type === "project/sync")).toEqual([])
       app.stop()
     })
   })
@@ -138,6 +207,71 @@ describe("a slice that hosts a project another runner keeps the record of", () =
     app.stop()
   })
 
+  it("creates no project the page has that its runner lacks", async () => {
+    const app = scripted({
+      shown: [],
+      records: () => false,
+      createProject: takes,
+      workspace: {
+        projects: [{ ...pageWith([]).projects[0]!, id: "q", name: "q" }],
+        activeProjectId: "q",
+      },
+    })
+    const terminal = startingTerminal(id(33), "/tmp")
+    app.commit({
+      type: "terminal/add",
+      target: { projectId: "q", workspaceSessionId: id(8) },
+      terminal,
+    })
+    await vi.waitFor(() =>
+      expect(app.of("create")).toEqual([expect.objectContaining({ id: terminal.id })]),
+    )
+    expect(app.of("create project")).toEqual([])
+    app.stop()
+  })
+
+  it("removes no project the person removes", async () => {
+    const page = pageWith([])
+    const app = scripted({
+      shown: [],
+      records: (projectId) => projectId !== "p",
+      createProject: takes,
+      createSession: takes,
+      workspace: {
+        projects: [...page.projects, { ...page.projects[0]!, id: "q", name: "q" }],
+        activeProjectId: "q",
+      },
+    })
+    app.commit({ type: "project/remove", projectId: "p", now: 2 })
+    await settled()
+    await app.idle()
+    expect(app.of("remove project")).toEqual([])
+    app.stop()
+  })
+
+  it("syncs a project without creating a session in it", async () => {
+    const runnerProjects = [{ id: "q", name: "q", cwd: "/tmp", pinned: false }]
+    const host = scripted({ shown: [], records: () => false, runnerProjects, createSession: takes })
+    // With no session of its own here, the host has nothing of it to lay in.
+    expect(await host.backend.syncProject!("q")).toBeUndefined()
+    expect(host.of("create session")).toEqual([])
+    host.stop()
+    const writer = scripted({
+      shown: [],
+      runnerProjects,
+      createSession: async () => ({
+        id: id(34),
+        projectId: "q",
+        name: "S",
+        visitedAt: null,
+        state: null,
+      }),
+    })
+    await writer.backend.syncProject!("q")
+    expect(writer.of("create session")).toHaveLength(1)
+    writer.stop()
+  })
+
   it("still creates its terminals, in the session the host has", async () => {
     const app = scripted({ shown: [], records: () => false })
     const terminal = startingTerminal(id(31), "/tmp")
@@ -171,6 +305,38 @@ describe("a slice that writes the records", () => {
     await vi.waitFor(() => expect(app.of("remove session")).toEqual([{ sessionId: fresh }]))
     expect(app.of("create session")).toEqual([expect.objectContaining({ id: fresh })])
     app.stop()
+  })
+})
+
+describe("listing what a runner holds", () => {
+  it("creates no session in a project another runner keeps the record of", async () => {
+    const created: unknown[] = []
+    const runner = {
+      projects: { list: async () => [{ id: "q", name: "q", cwd: "/tmp", pinned: false }] },
+      sessions: {
+        list: async () => [],
+        create: async (input: { id: string; projectId: string; name: string }) => {
+          created.push(input)
+          return { ...input, visitedAt: null, state: null }
+        },
+      },
+      terminals: { list: async () => [] },
+      companions: { list: async () => ({ items: [], windows: [] }) },
+    } as never
+    const hosted = await loadListing(
+      runner,
+      () => "s1",
+      () => 1,
+      () => false,
+    )
+    expect(created).toEqual([])
+    expect(hosted.map((entry) => entry.project.id)).toEqual(["q"])
+    await loadListing(
+      runner,
+      () => "s2",
+      () => 1,
+    )
+    expect(created).toEqual([expect.objectContaining({ id: "s2", projectId: "q" })])
   })
 })
 
