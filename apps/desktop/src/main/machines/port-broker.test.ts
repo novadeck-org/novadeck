@@ -32,9 +32,9 @@ const setup = (
   const channels: { port1: ReturnType<typeof fakePort>; port2: ReturnType<typeof fakePort> }[] = []
   const relayed: Relay[] = []
   const closes = vi.fn<() => void>()
-  const refused = vi.fn<(machine: string, reason: string | undefined) => Promise<void>>(
-    async () => {},
-  )
+  const refused = vi.fn<
+    (machine: string, reason: string | undefined, credential: string) => Promise<void>
+  >(async () => {})
   const credential = "credential" in options ? options.credential : "minted"
   const links = {
     ...machineLinks({
@@ -112,7 +112,7 @@ describe("a request for a port to a machine", () => {
     relayed[0]!.outcome({ type: "refused", reason: "revoked" })
     relayed[0]!.outcome({ type: "proven" })
     expect(refused).toHaveBeenCalledOnce()
-    expect(refused).toHaveBeenCalledWith(machine, "revoked")
+    expect(refused).toHaveBeenCalledWith(machine, "revoked", "minted")
   })
 
   it("is ignored from a page that isn't the app's, or when it isn't well formed", () => {

@@ -51,6 +51,7 @@ export const followMachines = (options: {
       log: options.log,
     }),
     mint: runner.mint,
+    warn: (message, error) => options.log.warn("machines.links", message, { err: error }),
   })
   links.watch(tellMachineAccess(options.pages))
   registerMachineAccessIpc(options.ipc, {

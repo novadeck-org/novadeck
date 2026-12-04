@@ -130,11 +130,33 @@ describe("a composite that grows", () => {
       })
       received.length = 0
       composite.remove(vps)
-      expect(received).toEqual([{ type: "project/gone", projectId: "web", now: 7 }])
+      expect(received).toEqual([{ type: "project/gone", projectId: "web", now: 7, on: "vps" }])
       expect(composite.ids()).toEqual(["laptop"])
       // This computer's runner never leaves.
       composite.remove("laptop")
       expect(composite.ids()).toEqual(["laptop"])
+      stop()
+    })
+  })
+
+  context("when a machine is reached again over a new connection", () => {
+    it("puts the new slice in its place quietly, and takes out only projects it no longer has", () => {
+      const { composite, received, stop } = growing()
+      const first = runnerAt("web", 2)
+      composite.add({
+        id: vps,
+        name: "vps",
+        runner: runnerSlice(first.api, first.listing, { ...first.options, late: true }),
+      })
+      received.length = 0
+      const again = runnerAt("web", 2)
+      composite.add({
+        id: vps,
+        name: "vps",
+        runner: runnerSlice(again.api, again.listing, { ...again.options, late: true }),
+      })
+      expect(received.filter((action) => action.type === "project/gone")).toEqual([])
+      expect(composite.ids()).toEqual(["laptop", vps])
       stop()
     })
   })

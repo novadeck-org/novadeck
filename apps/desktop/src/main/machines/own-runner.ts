@@ -101,10 +101,16 @@ export const ownRunner = (options: {
     async address(machine) {
       if (closing) return undefined
       const own = started ?? start()
+      let timer: ReturnType<typeof setTimeout> | undefined
       await Promise.race([
         own.runner.then(() => own.listed),
-        new Promise<void>((resolve) => setTimeout(resolve, options.listMs ?? listMs).unref()),
-      ]).catch(() => {})
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, options.listMs ?? listMs)
+          timer.unref()
+        }),
+      ])
+        .catch(() => {})
+        .finally(() => clearTimeout(timer))
       return own.machines.get(machine)
     },
     async mint(machine, asked) {

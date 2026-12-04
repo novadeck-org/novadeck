@@ -65,7 +65,7 @@ describe("a machine's access", () => {
     const mint = vi.fn<Mint>(async () => ({ credential: "c1" }))
     const { links, store } = setup(mint)
     await links.credential("m")
-    await links.refused("m", "revoked")
+    await links.refused("m", "revoked", "c1")
     expect(store.held.size).toBe(0)
     expect(links.access()).toEqual({ m: "signed-out" })
     expect(await links.credential("m")).toBeUndefined()
@@ -79,12 +79,25 @@ describe("a machine's access", () => {
       const mint = vi.fn<Mint>(async () => ({ credential: `c${(count += 1)}` }))
       const { links, store } = setup(mint)
       expect(await links.credential("m")).toBe("c1")
-      await links.refused("m", reason)
+      await links.refused("m", reason, "c1")
       expect(store.held.size).toBe(0)
       expect(links.access()).toEqual({})
       expect(await links.credential("m")).toBe("c2")
     },
   )
+
+  it("keeps a credential minted since the one refused, as another window's sign-in made", async () => {
+    let count = 0
+    const mint = vi.fn<Mint>(async () => ({ credential: `c${(count += 1)}` }))
+    const { links, store } = setup(mint)
+    await links.credential("m")
+    await links.refused("m", undefined, "c1")
+    expect(await links.credential("m")).toBe("c2")
+    // A late refusal of the first, from a window still on it.
+    await links.refused("m", "revoked", "c1")
+    expect(store.held.get("m")).toBe("c2")
+    expect(links.access()).toEqual({})
+  })
 
   it("signs in again when the person asks, and clears signed-out", async () => {
     const answers = [{ credential: null }, { credential: "c2" }]

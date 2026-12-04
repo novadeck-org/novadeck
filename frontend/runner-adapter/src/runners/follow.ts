@@ -73,6 +73,9 @@ export type Following<Loaded> = {
   readonly close: () => void
 }
 
+// How long a connection must last for the next to start the backoff afresh.
+const steadyMs = 10_000
+
 const backoff = (attempt: number): number => Math.min(30_000, 1_000 * 2 ** Math.min(attempt, 5))
 
 const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
@@ -209,9 +212,9 @@ export const followMachines = <Loaded>(options: FollowOptions<Loaded>): Followin
     for (const { composite } of composites) composite.tell([awayAction(machine.id, projects)])
   }
 
+  // Adds the machine's slice to each page, or puts a new connection's in its place.
   const join = (reached: Reached<Loaded>): void => {
-    for (const { composite, slice } of composites)
-      if (!composite.ids().includes(reached.id)) composite.add(slice(reached))
+    for (const { composite, slice } of composites) composite.add(slice(reached))
   }
   const leave = (id: string): void => {
     for (const { composite } of composites) composite.remove(id)
@@ -243,7 +246,6 @@ export const followMachines = <Loaded>(options: FollowOptions<Loaded>): Followin
           runner.close()
           return
         }
-        attempt = 0
         const reached: Reached<Loaded> = {
           id,
           name: runner.identity?.name ?? wordOf(id),
@@ -253,6 +255,7 @@ export const followMachines = <Loaded>(options: FollowOptions<Loaded>): Followin
         }
         setReach(id, { state: "connected", reached })
         join(reached)
+        const since = Date.now()
         // eslint-disable-next-line no-await-in-loop -- Followed until it ends.
         const end = await followConnection(runner, signal, (connected) =>
           setReach(
@@ -263,14 +266,21 @@ export const followMachines = <Loaded>(options: FollowOptions<Loaded>): Followin
         runner.close()
         // Stopped here, it already left the pages.
         if (signal.aborted) return
-        leave(id)
         const failed = failedReach(end)
         setReach(id, failed)
+        // Signed out or too far apart in versions, it leaves the pages. A credential refused for
+        // another reason (expired, unproved) is made again by the app: the slice stays until the
+        // next connection takes its place.
+        if (failed.state === "signed-out" || failed.state === "incompatible") leave(id)
         if (failed.state === "signed-out") return
-        // A credential refused for another reason (expired, unproved) is made again by the app.
-        if (failed.state === "incompatible")
-          // eslint-disable-next-line no-await-in-loop -- Waits before trying again.
-          await sleep(incompatibleRetryMs, signal)
+        // A connection that lasted starts the backoff afresh; one ended soon after goes on
+        // backing off, so a machine that keeps refusing isn't dialled in a loop.
+        attempt = Date.now() - since >= steadyMs ? 0 : attempt + 1
+        // eslint-disable-next-line no-await-in-loop -- Waits before trying again.
+        await sleep(
+          failed.state === "incompatible" ? incompatibleRetryMs : retryMs(attempt),
+          signal,
+        )
       } catch (error) {
         runner?.close()
         if (signal.aborted) return
@@ -311,6 +321,15 @@ export const followMachines = <Loaded>(options: FollowOptions<Loaded>): Followin
     publish()
   }
 
+  // Forgets a run that ended signed out, so `sync` starts another. Its loop already returned, and
+  // it left the pages; a run under way is left be: its connection reaches the machine again on
+  // its own, with the credential signing in made.
+  const reachAgain = (id: string): void => {
+    if (reaches.get(id)?.state !== "signed-out") return
+    runs.delete(id)
+    reaches.delete(id)
+  }
+
   const start = (): void => {
     if (stopWatch || closed) return
     if (!own.supports("machines.watch")) {
@@ -332,18 +351,9 @@ export const followMachines = <Loaded>(options: FollowOptions<Loaded>): Followin
       }
     })().catch(() => {})
     stopAccess = options.access?.((next) => {
-      const was = access
       access = next
       // A machine signed in again is reached again.
-      for (const [id, run] of runs)
-        if (
-          was[id] === "signed-out" &&
-          next[id] !== "signed-out" &&
-          reaches.get(id)?.state === "signed-out"
-        ) {
-          run.abort()
-          runs.delete(id)
-        }
+      for (const id of runs.keys()) if (next[id] !== "signed-out") reachAgain(id)
       sync()
     })
   }
@@ -371,10 +381,8 @@ export const followMachines = <Loaded>(options: FollowOptions<Loaded>): Followin
     ...(options.signIn && {
       signIn: async (id) => {
         const signedIn = await options.signIn!(id)
-        if (signedIn) {
-          runs.get(id)?.abort()
-          runs.delete(id)
-          reaches.delete(id)
+        if (signedIn && !closed) {
+          reachAgain(id)
           sync()
         }
         return signedIn

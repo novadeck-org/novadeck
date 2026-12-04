@@ -241,6 +241,50 @@ describe("following other machines", () => {
       expect(signIn).toHaveBeenCalledWith(vps)
     })
 
+    it("keeps a connection under way when the person signs in from another window", async () => {
+      const there = machineRunner(vps, "vps")
+      const app = following(() => Promise.resolve(there.runner), { signIn: async () => true })
+      app.follower.follow(true)
+      app.machines([linked(vps, "vps")])
+      await app.follower.settled(1_000)
+      // Another window's reconnect was refused, so the app knows this machine signed it out,
+      // while this window's connection is still trying again.
+      there.statuses.push({
+        state: "reconnecting",
+        error: new WireError("DISCONNECTED", "Lost."),
+      })
+      app.access({ [vps]: "signed-out" })
+      await tick()
+      expect(app.states().vps).toBe("signed-out")
+      expect(await app.follower.machines.signIn!(vps)).toBe(true)
+      app.access({})
+      there.statuses.push({ state: "connected", epoch: "vps-2" })
+      await vi.waitFor(() => expect(app.states().vps).toBe("connected"))
+      // The one slice stays, over the connection that came back: none was dropped or added again.
+      expect(app.removed).toEqual([])
+      expect(app.connect).toHaveBeenCalledTimes(1)
+      expect(there.close).not.toHaveBeenCalled()
+    })
+
+    it("keeps its slice while a refused credential is made again, then swaps in the new connection", async () => {
+      const first = machineRunner(vps, "vps")
+      const second = machineRunner(vps, "vps")
+      const runners = [first.runner, second.runner]
+      const app = following(() => Promise.resolve(runners.shift()!), { retryMs: () => 0 })
+      app.follower.follow(true)
+      app.machines([linked(vps, "vps")])
+      await app.follower.settled(1_000)
+      first.statuses.push({
+        state: "closed",
+        error: new WireError("UNAUTHORIZED", "Refused.", { data: { reason: "expired" } }),
+      })
+      await vi.waitFor(() => expect(app.connect).toHaveBeenCalledTimes(2))
+      await vi.waitFor(() => expect(app.states().vps).toBe("connected"))
+      expect(app.removed).toEqual([])
+      expect(app.added).toEqual([vps, vps])
+      expect(first.close).toHaveBeenCalled()
+    })
+
     it("shows it signed out where the app knows so, without dialling it", async () => {
       const app = following(() => Promise.reject(new Error("never asked")))
       app.follower.follow(true)

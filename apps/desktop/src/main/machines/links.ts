@@ -25,11 +25,11 @@ export type MachineLinks = {
    */
   credential(machine: string): Promise<string | undefined>
   /**
-   * A relayed handshake was refused: `revoked` means the machine signed this app out, which
-   * stays until the person signs in; any other reason drops the credential held, so the next
-   * request mints again.
+   * A relayed handshake with `credential` was refused: `revoked` means the machine signed this
+   * app out, which stays until the person signs in; any other reason drops that credential, so
+   * the next request mints again. One held since, as another window's sign-in made, stays.
    */
-  refused(machine: string, reason: string | undefined): Promise<void>
+  refused(machine: string, reason: string | undefined, credential: string): Promise<void>
   /** Mints with the person's ask; resolves whether it got a credential. */
   signIn(machine: string): Promise<boolean>
   /** Each machine's `MachineAccess` that has one. */
@@ -46,6 +46,8 @@ const reasonOf = (error: unknown): "unreachable" | "not-linked" =>
 export const machineLinks = (options: {
   readonly store: CredentialStore
   readonly mint: Mint
+  /** Told why a mint failed, in the runner's words: as that machine's own refusal. */
+  readonly warn?: (message: string, error: unknown) => void
 }): MachineLinks => {
   const { store, mint } = options
   const access = new Map<string, MachineAccess>()
@@ -75,6 +77,7 @@ export const machineLinks = (options: {
           return credential
         } catch (error) {
           const reason = reasonOf(error)
+          options.warn?.(`No credential on ${machine}.`, error)
           if (reason === "not-linked") {
             await store.drop(machine)
             setAccess(machine, undefined)
@@ -102,7 +105,8 @@ export const machineLinks = (options: {
       }
       return shared
     },
-    async refused(machine, reason) {
+    async refused(machine, reason, credential) {
+      if ((await store.get(machine)) !== credential) return
       await store.drop(machine)
       if (reason === "revoked") setAccess(machine, "signed-out")
     },

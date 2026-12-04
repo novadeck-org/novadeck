@@ -683,18 +683,38 @@ export function compositeBackend(
     if (!slice || slice === own) return
     detach(slice)
     slices.splice(slices.indexOf(slice), 1)
-    // Its projects leave with it, as ones removed elsewhere do.
+    // Its projects leave with it, said as on its machine.
     const gone = projects.held(slice)
     for (const projectId of gone) projects.forget(projectId)
     if (started && gone.length)
-      started.dispatch(gone.map((projectId) => ({ type: "project/gone", projectId, now: now() })))
+      started.dispatch(
+        gone.map((projectId) => ({ type: "project/gone", projectId, now: now(), on: slice.name })),
+      )
     regrown()
   }
   const add = (slice: RunnerSlice): void => {
     if (slice.id === own.id) return
-    if (slices.some((each) => each.id === slice.id)) remove(slice.id)
+    const before = slices.find((each) => each.id === slice.id)
+    // A machine reached again over a new connection takes its slice's place quietly: only the
+    // projects it no longer has go.
+    const kept = new Set(slice.runner.backend.seed.projects.map((project) => project.id))
+    const dropped = before ? projects.held(before).filter((id) => !kept.has(id)) : []
+    if (before) {
+      detach(before)
+      slices.splice(slices.indexOf(before), 1)
+      for (const projectId of projects.held(before)) projects.forget(projectId)
+    }
     slices.push(slice)
     for (const project of slice.runner.backend.seed.projects) projects.note(project.id, slice)
+    if (started && dropped.length)
+      started.dispatch(
+        dropped.map((projectId) => ({
+          type: "project/gone",
+          projectId,
+          now: now(),
+          on: slice.name,
+        })),
+      )
     if (lastFont !== undefined) slice.runner.backend.setFont(lastFont)
     for (const binding of bindings) bindSlice(slice, binding)
     for (const watch of watching) {

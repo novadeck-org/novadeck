@@ -65,7 +65,7 @@ export const machinePorts = (options: {
       sendBudgetBytes: options.sendBudgetBytes ?? 16 * 1024 * 1024,
       heartbeatMs: options.heartbeatMs ?? 15_000,
       outcome: (outcome: RelayOutcome) => {
-        if (outcome.type === "refused") void options.links.refused(machine, outcome.reason)
+        if (outcome.type === "refused") void options.links.refused(machine, outcome.reason, token)
       },
     })
     open.add(handle)
