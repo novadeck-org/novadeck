@@ -1,6 +1,6 @@
 import type { RequestFacts } from "@novadeck/harness-core/dialogs"
 import type { RequestAnswer } from "@novadeck/protocol"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import {
   answer,
@@ -89,8 +89,9 @@ describe("Codex's request_user_input", () => {
     ])
     expect(option).toContainEqual({ type: "calmer than that" })
     const waits = wide.filter((step) => "until" in step)
-    expect(waits).toHaveLength(3)
-    // It waits for the row to be highlighted, then for the notes to open, then for the words.
+    expect(waits).toHaveLength(4)
+    // It waits for the row to be highlighted, then for the notes to open, then for the words,
+    // then for them to stand past Codex's burst window.
     const [highlight, notes] = waits as { until: (rows: readonly string[]) => boolean }[]
     expect(highlight!.until(rows)).toBe(false)
     const moved = [...rows]
@@ -351,6 +352,32 @@ describe("Codex's notes field, after the words are typed", () => {
       ]),
     ).toBe(true)
     expect(wait.until([...base, "  › Make it a", "  tab or esc to clear notes"])).toBe(false)
+  })
+
+  it("presses Enter only once the words have stood past Codex's burst window", () => {
+    vi.useFakeTimers()
+    try {
+      const steps = keys(rows, facts, {
+        type: "questions",
+        dialog: "d",
+        answers: [{ question: "color", options: [], text: "1" }],
+      })!
+      const typed = steps.findIndex((step) => "type" in step)
+      const hold = steps[typed + 2] as { until: (rows: readonly string[]) => boolean }
+      expect(steps[typed + 3]).toEqual({ press: "\r" })
+      const base = rows.filter((row) => !row.includes("tab to add notes"))
+      const open = (note: string) => [...base, `  › ${note}`, "", "  tab or esc to clear notes"]
+      expect(hold.until(open("1"))).toBe(false)
+      vi.advanceTimersByTime(130)
+      expect(hold.until(open("1"))).toBe(false)
+      // Words gone from the field start the wait over.
+      expect(hold.until(open("Add notes"))).toBe(false)
+      expect(hold.until(open("1"))).toBe(false)
+      vi.advanceTimersByTime(250)
+      expect(hold.until(open("1"))).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   // From 0.174.0 the field is ruled off above and below, at the dialog's indent, where the

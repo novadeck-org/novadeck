@@ -82,9 +82,11 @@ for (const setup of setups) {
         expect(deliveries(first)).toEqual([])
         // Its shell tool waits for the command up to 10 s (Antigravity), 30 s (Codex) or
         // 2 min (Claude Code); a run past that would end the turn on the tool's "still
-        // running", which this wait's failure then shows on screen.
-        await t1.until("The nested run said its word.", 60_000)
-        expect(ran).toBeDefined()
+        // running", which this wait's failure then shows on screen. Waited on as the model's
+        // call, not the reply's words: from 0.174.0 Codex folds a reply into its "▸ Worked for"
+        // row once a Stop continues the turn, as t1's does with fox's message (seen in CI,
+        // 2026-12-04).
+        await t1.poll(() => ran, "the nested run's word in its agent's shell output", 60_000)
 
         // t1's own Stop then delivers the message, in t1's own conversation: a Stop
         // continuing the turn, never a ring, and nothing settled before it.

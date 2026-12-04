@@ -103,6 +103,28 @@ const questionRows = (
 }
 
 /**
+ * How long words typed into a field stay shown before Enter: past the window after a burst of
+ * keys in which Codex takes an Enter as a newline, not a submit (`PASTE_ENTER_SUPPRESS_WINDOW`,
+ * 120 ms, `paste_burst.rs`). Where it reads a paste as keys (on Windows), the words are such a
+ * burst, and from 0.174.0 drawing them no longer ends the window: an Enter 126 ms after them left
+ * the question unanswered (Windows CI, 2026-12-04).
+ */
+const burstMs = 250
+
+/** A wait that holds until `shows` has held for `ms` on every screen since it first did. */
+const shownFor = (ms: number, shows: (rows: readonly string[]) => boolean) => {
+  let since: number | undefined
+  return (rows: readonly string[]): boolean => {
+    if (!shows(rows)) {
+      since = undefined
+      return false
+    }
+    since ??= Date.now()
+    return Date.now() - since >= ms
+  }
+}
+
+/**
  * A row of `─` alone, at the dialog's indent, as Codex rules off its composers from 0.174.0, the
  * notes field among them, where the terminal tells it no background colour (probed 0.174.0,
  * 2026-12-04, the night's ask probe): what is typed in one follows its `›` or is indented more.
@@ -215,6 +237,11 @@ export const questions = (lines: readonly string[], facts: RequestFacts): Parsed
           until: (screen) => notesStart(screen, text),
           timeoutMs: 5000,
           why: "the words in the notes field",
+        })
+        steps.push({
+          until: shownFor(burstMs, (screen) => notesStart(screen, text)),
+          timeoutMs: 5000,
+          why: "the words in the notes field past Codex's burst window",
         })
         steps.push({ press: "\r" })
       }
