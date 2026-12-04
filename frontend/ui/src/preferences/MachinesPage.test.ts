@@ -267,12 +267,12 @@ describe("the Machines page, where this app follows the machines", () => {
         unlinked,
         add: async (code) => {
           calls.push(`add ${code}`)
-          return { word: "nas", failed: [{ word: "vps", why: "vps was busy." }] }
+          return { word: "nas", linked: [], failed: [{ word: "vps", why: "vps was busy." }] }
         },
         finish: async (id) => {
           calls.push(`finish ${id}`)
           unlinked.update(() => ({}))
-          return { word: "vps", failed: [] }
+          return { word: "vps", linked: ["nas"], failed: [] }
         },
         rename: async (id, word) => {
           calls.push(`rename ${id} ${word}`)
@@ -295,7 +295,7 @@ describe("the Machines page, where this app follows the machines", () => {
     act(() => button("Add")?.click())
     await eventually(() =>
       expect(document.body.textContent).toContain(
-        "Couldn't link nas to vps: vps was busy. Try Finish on its row again later.",
+        "Linked to nas. Couldn't link nas to vps. vps was busy. Try Finish on its row later.",
       ),
     )
     expect(calls).toEqual(["add wss://nas#x"])
@@ -326,13 +326,17 @@ describe("the Machines page, where this app follows the machines", () => {
     const { links, list } = fakeLinks()
     list.update(() => [vps, nas])
     const { machines, unlinked } = following({
-      finish: async () => ({ word: "vps", failed: [{ word: "nas", why: "nas refused it." }] }),
+      finish: async () => ({
+        word: "vps",
+        linked: [],
+        failed: [{ word: "nas", why: "nas refused it." }],
+      }),
     })
     unlinked.update(() => ({ [vps.id]: [nas.id] }))
     await show({ value: on, experimental, machineLinks: links, machines })
     act(() => button("Finish linking vps")?.click())
     await eventually(() =>
-      expect(document.body.textContent).toContain("Couldn't link vps to nas: nas refused it."),
+      expect(document.body.textContent).toContain("Couldn't link vps to nas. nas refused it."),
     )
   })
 

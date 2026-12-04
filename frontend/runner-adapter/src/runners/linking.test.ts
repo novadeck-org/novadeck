@@ -2,6 +2,7 @@ import type { Machine } from "@novadeck/core/machines"
 import { createStore } from "@novadeck/core/store"
 import type { Machine as LinkedMachine } from "@novadeck/protocol"
 import type { Runner } from "@novadeck/runner-client"
+import { WireError } from "@novadeck/wire"
 import { vi } from "vitest"
 
 import { describe, expect, it } from "../test"
@@ -69,8 +70,15 @@ const fake = (name: Name, reached: boolean) => {
       tell()
       return link(other)
     },
+    remove: async (id: string) => {
+      asked.push(`remove ${id}`)
+      links = links.filter((each) => each.id !== id)
+      tell()
+    },
     rename: async (id: string, word: string) => {
       asked.push(`rename ${id} ${word}`)
+      if (!links.some((each) => each.id === id))
+        throw new WireError("NOT_FOUND", "This runner isn't linked to that machine.")
       links = links.map((each) => (each.id === id ? { ...each, word } : each))
       tell()
       return links.find((each) => each.id === id)!
@@ -115,7 +123,7 @@ describe("linking the machines a page follows", () => {
       }),
     )
     // Finishing vps: vps makes the invite, nas joins.
-    expect(await linking.finish(ids.vps)).toEqual({ word: "vps", failed: [] })
+    expect(await linking.finish(ids.vps)).toEqual({ word: "vps", linked: ["nas"], failed: [] })
     expect(vps.asked).toEqual(["invite"])
     expect(nas.asked).toEqual(["join ndi_vps"])
     vps.set(["desk", "nas"])
@@ -134,9 +142,9 @@ describe("linking the machines a page follows", () => {
       machines: page(["desk", "vps"]),
     })
     await vi.waitFor(() => expect(linking.unlinked.getSnapshot()[ids.desk]).toEqual([ids.vps]))
-    // The desk makes no invite: vps does, and the desk joins.
-    expect(await linking.finish(ids.desk)).toEqual({ word: "desk", failed: [] })
-    expect(desk.asked).toEqual(["invite", "join ndi_vps"])
+    // The desk makes no invite: vps does, and the desk joins, the link it kept alone gone first.
+    expect(await linking.finish(ids.desk)).toEqual({ word: "desk", linked: ["vps"], failed: [] })
+    expect(desk.asked).toEqual([`remove ${ids.vps}`, "invite", "join ndi_vps"])
     // A join refused says so, in the runner's words.
     desk.set(["vps"])
     vps.set([])
@@ -146,6 +154,7 @@ describe("linking the machines a page follows", () => {
     await vi.waitFor(() => expect(linking.unlinked.getSnapshot()[ids.desk]).toEqual([ids.vps]))
     expect(await linking.finish(ids.desk)).toEqual({
       word: "desk",
+      linked: [],
       failed: [{ word: "vps", why: "vps has no address others reach it at." }],
     })
     linking.stop()
@@ -170,7 +179,7 @@ describe("linking the machines a page follows", () => {
         { id: ids.nas, word: "nas", name: "nas", state: "connected" },
       ])
     }, 20)
-    expect(await adding).toEqual({ word: "nas", failed: [] })
+    expect(await adding).toEqual({ word: "nas", linked: ["vps"], failed: [] })
     expect(desk.asked).toEqual(["join ndi_nas"])
     expect(nas.asked).toEqual(["invite"])
     expect(vps.asked).toEqual(["join ndi_nas"])
@@ -187,6 +196,7 @@ describe("linking the machines a page follows", () => {
     })
     expect(await linking.add("wss://vps.example/api/link#ndi_vps")).toEqual({
       word: "vps",
+      linked: [],
       failed: [],
       unreached: true,
     })
@@ -216,8 +226,78 @@ describe("linking the machines a page follows", () => {
       throw new Error("Another machine here goes by that.")
     }
     await expect(linking.rename(ids.nas, "box")).rejects.toThrow(
-      "Renamed here. vps kept its old word: Another machine here goes by that.",
+      "Renamed here. vps kept its old word. Another machine here goes by that.",
     )
+    linking.stop()
+  })
+
+  it("finishes a link one side forgot by removing what the other still keeps, then linking", async () => {
+    const desk = fake("desk", false)
+    const vps = fake("vps", true)
+    const nas = fake("nas", true)
+    desk.set(["vps", "nas"])
+    vps.set(["desk", "nas"])
+    nas.set(["desk"])
+    const linking = machineLinking({
+      own: desk.party,
+      reached: () => [vps.party, nas.party],
+      machines: page(["desk", "vps", "nas"]),
+    })
+    await vi.waitFor(() => expect(linking.unlinked.getSnapshot()[ids.vps]).toEqual([ids.nas]))
+    expect(await linking.finish(ids.vps)).toEqual({ word: "vps", linked: ["nas"], failed: [] })
+    expect(vps.asked).toEqual([`remove ${ids.nas}`, "invite"])
+    expect(nas.asked).toEqual(["join ndi_vps"])
+    linking.stop()
+  })
+
+  it("tries the other way round where a join can't reach the address", async () => {
+    const desk = fake("desk", false)
+    const vps = fake("vps", true)
+    const nas = fake("nas", true)
+    desk.set(["vps", "nas"])
+    vps.set(["desk"])
+    nas.set(["desk"])
+    // vps can't reach the address nas gives on its own network.
+    const join = vps.machines.join
+    vps.machines.join = async (url, invite) => {
+      if (invite === "ndi_nas") throw new Error("That runner couldn't be reached at that address.")
+      return join(url, invite)
+    }
+    const linking = machineLinking({
+      own: desk.party,
+      reached: () => [vps.party, nas.party],
+      machines: page(["desk", "vps", "nas"]),
+    })
+    await vi.waitFor(() => expect(linking.unlinked.getSnapshot()[ids.nas]).toEqual([ids.vps]))
+    expect(await linking.finish(ids.nas)).toEqual({ word: "nas", linked: ["vps"], failed: [] })
+    expect(nas.asked).toEqual(["invite", "join ndi_vps"])
+    // Its join of nas's invite failed; then it made one, which nas joined.
+    expect(vps.asked).toEqual(["invite"])
+    linking.stop()
+  })
+
+  it("adds a machine linked already to the others without asking them again", async () => {
+    const desk = fake("desk", false)
+    const vps = fake("vps", true)
+    const nas = fake("nas", true)
+    desk.set(["vps"])
+    vps.set(["desk", "nas"])
+    const reached = [vps.party]
+    const machines = page(["desk", "vps"])
+    const linking = machineLinking({ own: desk.party, reached: () => reached, machines })
+    const adding = linking.add("wss://nas.example/api/link#ndi_nas")
+    // Linked to vps already, from their shells; its list comes once it is reached and watched.
+    nas.set(["desk", "vps"])
+    setTimeout(() => {
+      reached.push(nas.party)
+      machines.update((list) => [
+        ...list,
+        { id: ids.nas, word: "nas", name: "nas", state: "connected" },
+      ])
+    }, 20)
+    expect(await adding).toEqual({ word: "nas", linked: [], failed: [] })
+    expect(vps.asked).toEqual([])
+    expect(nas.asked).toEqual([])
     linking.stop()
   })
 })

@@ -93,12 +93,12 @@ describe("linking three machines from the desktop's page", () => {
     // The first: the desktop links to it; nothing else is followed.
     const addingVps = linking.add(await inviteOf(vps))
     setTimeout(() => reach(vps, "vps"), 200)
-    expect(await addingVps).toEqual({ word: "vps", failed: [] })
+    expect(await addingVps).toEqual({ word: "vps", linked: [], failed: [] })
 
     // The second: the desktop links to it, and it to vps.
     const addingNas = linking.add(await inviteOf(nas))
     setTimeout(() => reach(nas, "nas"), 200)
-    expect(await addingNas).toEqual({ word: "nas", failed: [] })
+    expect(await addingNas).toEqual({ word: "nas", linked: ["vps"], failed: [] })
     await vi.waitFor(async () => {
       expect(await linkedTo(desk.client)).toEqual(["nas", "vps"])
       expect(await linkedTo(vps.client)).toEqual(["desk", "nas"])
@@ -106,15 +106,15 @@ describe("linking three machines from the desktop's page", () => {
     }, eventually)
     await vi.waitFor(() => expect(linking.unlinked.getSnapshot()).toEqual({}), eventually)
 
-    // vps and nas are no longer linked: the page says which pair, and finishes it.
+    // vps removes nas, which may not hear of it (or, before revision 38, keeps its side): the
+    // page says which pair, and finishes it.
     await vps.client.machines.remove(nas.id)
-    await nas.client.machines.remove(vps.id).catch(() => {})
     await vi.waitFor(
       () =>
         expect(linking.unlinked.getSnapshot()).toEqual({ [vps.id]: [nas.id], [nas.id]: [vps.id] }),
       eventually,
     )
-    expect(await linking.finish(vps.id)).toEqual({ word: "vps", failed: [] })
+    expect(await linking.finish(vps.id)).toEqual({ word: "vps", linked: ["nas"], failed: [] })
     await vi.waitFor(async () => {
       expect(await linkedTo(vps.client)).toEqual(["desk", "nas"])
       expect(await linkedTo(nas.client)).toEqual(["desk", "vps"])

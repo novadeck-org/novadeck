@@ -51,10 +51,12 @@ export type Machines = {
   readonly linking?: MachineLinking
 }
 
-// What linking a machine to the others came to: its word, and each machine it couldn't be
-// linked to, with why; `unreached` where this frontend doesn't reach it yet, so none was tried.
+// What linking a machine to the others came to: its word, the words of those it was linked to,
+// and each it couldn't be linked to, with why; `unreached` where this frontend doesn't reach it
+// yet, so none was tried.
 export type LinkingResult = {
   readonly word: string
+  readonly linked: readonly string[]
   readonly failed: readonly { readonly word: string; readonly why: string }[]
   readonly unreached?: true
 }

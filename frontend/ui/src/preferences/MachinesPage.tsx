@@ -63,10 +63,15 @@ const linkedText = (result: LinkingResult, added: boolean): string | null => {
       ? `Linked to ${result.word}. Once this app reaches it, use Finish on its row to link it to the other machines.`
       : `This app can't reach ${result.word} now. Try again once it can.`
   const failed = result.failed.map(
-    ({ word, why }) => `Couldn't link ${result.word} to ${word}: ${why}`,
+    ({ word, why }) => `Couldn't link ${result.word} to ${word}. ${why}`,
   )
-  if (failed.length > 0) return [...failed, "Try Finish on its row again later."].join(" ")
-  return added ? `Linked to ${result.word}, and ${result.word} to every machine here.` : null
+  const linked = !added
+    ? []
+    : result.linked.length > 0
+      ? [`Linked to ${result.word}, and ${result.word} to ${result.linked.join(", ")}.`]
+      : [`Linked to ${result.word}.`]
+  if (failed.length > 0) return [...linked, ...failed, "Try Finish on its row later."].join(" ")
+  return linked.length > 0 ? linked.join(" ") : null
 }
 
 const InviteRow = ({ links }: { readonly links: MachineLinks }): React.JSX.Element => {
