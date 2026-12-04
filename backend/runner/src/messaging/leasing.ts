@@ -47,6 +47,11 @@ export type LeasingHost = {
   readonly mode?: (() => AgentMode) | undefined
   /** Whether the shipping gate covers the terminal's harness, which its approval rule says; no when omitted. */
   readonly gated?: ((agent: AgentName) => boolean) | undefined
+  /**
+   * Whether a message's sender, a terminal on a linked runner, closed since: its runner's
+   * roster no longer lists it. No when omitted.
+   */
+  readonly closedThere?: ((message: Message) => boolean) | undefined
   /** Told the messages a hook is given to print, which its harness may show as a block. */
   readonly notes?:
     | { readonly delivery: (terminalId: string, messages: readonly Message[]) => void }
@@ -135,6 +140,8 @@ export class Leasing {
     // A message whose sender closed since says so, as no reply reaches it.
     const fromClosed = (message: Message) => {
       const sender = senderTerminal(message.from)
+      if (message.from.kind === "agent" && message.from.runner !== undefined)
+        return this.host.closedThere?.(message) ?? false
       return sender !== undefined && this.host.sessions.closed(sender)
     }
     // A message kept before its mark was sized for may not fit with it: it goes unmarked,
