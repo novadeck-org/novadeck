@@ -29,6 +29,8 @@ const unrecorded: Readonly<Record<AgentName, readonly string[]>> = {
     "codex_tui.list_archived_threads",
     "codex_tui.list_threads",
     "codex_tui.list_worktrees",
+    // New in 0.174.0, which shows a file in its sidebar: no session of it is recorded yet.
+    "codex_tui.open_in_codex",
     "codex_tui.read_thread",
     "codex_tui.send_message_to_thread",
     "codex_tui.set_thread_archived",
