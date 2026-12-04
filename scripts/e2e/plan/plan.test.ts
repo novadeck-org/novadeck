@@ -9,12 +9,14 @@ import {
   allSystemsFolders,
   browserOnlyFiles,
   type Facts,
+  type Setup,
   core,
   coreName,
   followsChange,
   jobLimits,
   jobOverhead,
   parseAffected,
+  parseHarnesses,
   plan,
   quirks,
   select,
@@ -437,6 +439,73 @@ describe("E2E rows", () => {
   })
 })
 
+describe("E2E on some harnesses alone", () => {
+  const dispatch = (only: readonly string[]): Facts => ({
+    ...nightly,
+    event: "workflow_dispatch",
+    only,
+  })
+
+  it("reads a dispatch's harnesses by their ids, in any case and spacing, in the order of the pins", () => {
+    expect(parseHarnesses("codex", ids)).toEqual(["codex"])
+    expect(parseHarnesses(" AGY, codex ,,claude ", ids)).toEqual(["claude", "codex", "agy"])
+    expect(parseHarnesses("agy codex agy", ids)).toEqual(["codex", "agy"])
+  })
+
+  it("reads no harnesses, so all run, from an empty input or none", () => {
+    expect(parseHarnesses("", ids)).toBeUndefined()
+    expect(parseHarnesses(" , ", ids)).toBeUndefined()
+    expect(parseHarnesses(undefined, ids)).toBeUndefined()
+  })
+
+  it("refuses a name no pin has, saying which and what there is", () => {
+    expect(() => parseHarnesses("codex,Gemini,cursor", ids)).toThrow(
+      "harnesses names gemini, cursor, which no pin has: give some of claude, codex, opencode, agy, or none for all.",
+    )
+  })
+
+  it("runs one harness's rows on all three systems, its whole suite on macOS, its quirks, and Mixed", () => {
+    const planned = plan(dispatch(["codex"]), ids, sharding)
+    expect(planned.run).toBe(true)
+    expect(planned.os).toEqual([systems.linux, systems.windows, systems.macos])
+    expect(planned.e2e.map((setup) => setup.name)).toEqual(["Codex", "Mixed"])
+    expect(new Set(planned.rows.map((row) => row.setup.agents))).toEqual(
+      new Set(["codex", ids.join(",")]),
+    )
+    for (const system of Object.values(systems)) {
+      const of = planned.rows.filter((row) => row.os === system)
+      expect(of.filter((row) => row.setup.agents === "codex")).toHaveLength(
+        shardsOf("codex", system),
+      )
+      expect(of.filter((row) => row.setup.name === "Mixed")).toHaveLength(1)
+    }
+    expect(planned.jobs.macos.map((row) => row.job)).not.toContain(`${coreName} (macOS)`)
+    expect(planned.quirks.map((row) => row.agents)).toEqual(["codex"])
+  })
+
+  it("runs exactly the rows a whole run has of the harnesses named", () => {
+    const named = ["claude", "agy"]
+    const whole = plan({ ...nightly, event: "workflow_dispatch" }, ids, sharding)
+    const some = plan(dispatch(named), ids, sharding)
+    const kept = (row: { readonly setup: Setup }) =>
+      named.includes(row.setup.agents) || row.setup.name === "Mixed"
+    expect(some.rows).toEqual(whole.rows.filter(kept))
+    expect(some.quirks).toEqual(whole.quirks.filter((row) => named.includes(row.agents)))
+  })
+
+  it("plans as before when a dispatch names none", () => {
+    const { only: _, ...none } = dispatch([])
+    expect(plan(none, ids, sharding)).toEqual(
+      plan({ ...nightly, event: "workflow_dispatch" }, ids, sharding),
+    )
+  })
+
+  it("keeps a pull request's own choice within the harnesses named", () => {
+    const facts = { ...pullRequest(["@novadeck/harness-codex"]), only: ["claude"] }
+    expect(plan(facts, ids, sharding).run).toBe(false)
+  })
+})
+
 describe("a suite split into shards", () => {
   it("puts the longest files first, each onto the shard with the least so far", () => {
     const times = { "a.e2e.ts": 9, "b.e2e.ts": 7, "c.e2e.ts": 5, "d.e2e.ts": 4, "e.e2e.ts": 2 }
@@ -672,6 +741,37 @@ describe("the plan script", () => {
   })
 })
 
+describe("the plan script on some harnesses alone", () => {
+  const script = join(import.meta.dirname, "main.ts")
+  const env = (harnesses: string) => ({
+    ...process.env,
+    GITHUB_EVENT_NAME: "workflow_dispatch",
+    GITHUB_OUTPUT: "",
+    HARNESSES: harnesses,
+  })
+
+  it("plans only the harnesses a dispatch names, and Mixed", () => {
+    const printed = execFileSync(process.execPath, [script], {
+      env: env("codex"),
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    })
+    const planned = JSON.parse(printed) as ReturnType<typeof plan>
+    expect(planned.e2e.map((row) => row.name)).toEqual(["Codex", "Mixed"])
+    expect(planned.quirks.map((row) => row.agents)).toEqual(["codex"])
+  })
+
+  it("fails on a harness no pin names, rather than plan something else", () => {
+    expect(() =>
+      execFileSync(process.execPath, [script], {
+        env: env("codexx"),
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      }),
+    ).toThrow(/harnesses names codexx, which no pin has/)
+  })
+})
+
 // A path that names nothing selects nothing, silently: a folder moved without its entry here
 // would stop running the suite for changes to it.
 describe("the paths the plan names", () => {
@@ -754,6 +854,16 @@ describe("E2E's workflow", () => {
       expect(job(id)).toContain("    steps: *e2e-steps\n")
     }
     expect(job("quirks")).toContain("- name: Upload Retried Tests")
+  })
+
+  // A pin bump's dispatch names its harness; the title says so, so the promotion check and
+  // Nightly Report, which match the titles of whole runs exactly, never take it for one.
+  it("passes a dispatch's harnesses to the plan, and names them in the run's title", () => {
+    expect(job("plan")).toContain("HARNESSES: ${{ inputs.harnesses }}\n")
+    expect(workflow).toContain(
+      "inputs.harnesses != '' && format(', only {0}', inputs.harnesses) || ''",
+    )
+    expect(workflow).toMatch(/\n {6}harnesses:\n(?: {8}.*\n)*? {8}default: ""\n/)
   })
 
   it("has the gate wait on every job the plan can choose", () => {

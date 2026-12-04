@@ -76,7 +76,13 @@ harness's pin themselves; the workflow calls each once per harness, as steps can
 
 A `plan` job runs first and decides which rows the jobs get (`scripts/e2e/plan`; its rules
 are unit-tested in `plan.test.ts`), so a pull request runs only what it can affect. A
-dispatch, as the nights are, runs everything. A pull request runs every row when
+dispatch, as the nights are, runs everything, unless its `harnesses` input names some
+(`-f harnesses=codex`, ids apart by commas): then only their rows run, on all three systems
+and the whole suite on macOS, with their Windows quirks and the Mixed job, whose scenarios
+run every harness together; the probes, when asked for, still run every harness's. Its run is
+titled `E2E on the pinned harnesses, only codex`, so it never counts as the pinned night
+for a promotion, nor reports as a night. An id no pin has fails the plan. A pull request
+runs every row when
 turbo's lists (`turbo ls --affected`, from the pull request's base to its head, and the
 runner's own `turbo ls --filter @novadeck/runner...`) or git's list of changed files can't
 be had, on all three systems when git's list is missing and on those its files choose
@@ -185,6 +191,15 @@ pinned SHA-512 before anything of it runs, and only its program is kept, as `agy
 `NOVADECK_E2E_HARNESS=latest` it reads that manifest for the newest release instead. A
 copy of a harness installed anywhere else on the machine is never used. To move a pin,
 change it and run the suite.
+
+A pin bump's pull request runs that harness's rows on Linux and Windows, but on macOS only
+the core scenarios, as any pull request does, so before it merges dispatch the whole suite
+for that harness on its branch: `gh workflow run e2e.yml --ref <branch> -f harnesses=codex`
+(its id in `harnesses.json`). That runs its shards on all three systems, its Windows quirks
+and Mixed, in a fraction of a whole run's time, which waits hours for the three shared Macs.
+Name every harness whose pin moves (`-f harnesses=claude,agy`). A pull request that also
+changes what every harness shares (the runner's own code outside that harness's tests, the
+protocol, the terminal library) dispatches without `harnesses`, to run everything.
 
 A pin may also name the programs its harness fetches for itself at its first start online,
 which the suite, offline, installs beside it (`tools`): pi lists files for its `@` menu with

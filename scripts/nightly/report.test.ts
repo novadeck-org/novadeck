@@ -135,6 +135,13 @@ describe("a nightly run's report", () => {
     expect(nameOf("E2E", "workflow_dispatch", "E2E on the latest harnesses, with probes")).toBe(
       "E2E",
     )
+    // A dispatch of some harnesses alone keeps its kind, which nightly.yml reports neither way.
+    expect(
+      nameOf("E2E", "workflow_dispatch", "E2E on the latest harnesses, with probes, only codex"),
+    ).toBe("E2E")
+    expect(nameOf("E2E", "workflow_dispatch", "E2E on the pinned harnesses, only codex")).toBe(
+      "E2E (pinned)",
+    )
     expect(nameOf("Nightly Quality", "workflow_dispatch")).toBe("Nightly Quality")
     const pinned = decide(run({ workflow: "E2E (pinned)" }), null)
     expect(pinned).toMatchObject({
