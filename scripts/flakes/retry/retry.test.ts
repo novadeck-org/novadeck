@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { afterEach } from "vitest"
+import { afterEach, vi } from "vitest"
 
 import { context, describe, expect, it } from "../../test"
 import { onCi, retriesFor } from "./policy"
@@ -11,6 +11,11 @@ import { errorText, parseRecord, type Retried } from "./record"
 
 const root = join(import.meta.dirname, "..", "..", "..")
 const vitest = join(root, "node_modules", "vitest", "vitest.mjs")
+
+// Each test runs a whole Vitest run of a fixture, synchronously, which blocks this run's timer
+// until it returns: about a second alone, and past 5 s on a loaded machine (5.5 s in a full
+// local run beside another's, 2026-12-04).
+vi.setConfig({ testTimeout: 30_000 })
 
 const scratch: string[] = []
 afterEach(() => {
