@@ -255,13 +255,15 @@ export class Settings {
     return saved as RunnerSettingsChange
   }
 
-  /** When each of the person's settings was set; 0 for one never set, or set before stamps. */
+  /** When each of the person's settings was set; 0 for one set before stamps, none for one never set. */
   personStamps(): PersonSettingsStamps {
-    const rows = this.queries.all`
-      SELECT key, at FROM settings WHERE at IS NOT NULL` as { key: string; at: number }[]
-    const kept = new Map(rows.map(({ key, at }) => [key, at]))
+    const rows = this.queries.all`SELECT key, at FROM settings` as {
+      key: string
+      at: number | null
+    }[]
+    const kept = new Map(rows.map(({ key, at }) => [key, at ?? 0]))
     return Object.fromEntries(
-      personSettings.map((key) => [key, kept.get(key) ?? 0]),
+      personSettings.flatMap((key) => (kept.has(key) ? [[key, kept.get(key)]] : [])),
     ) as PersonSettingsStamps
   }
 

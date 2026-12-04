@@ -601,13 +601,8 @@ describe("workspace metadata API", () => {
   }) => {
     const app = await fixture(resources)
     const a = await app.connect()
-    expect((await a.client.settings.get()).at).toEqual({
-      welcomed: 0,
-      inboxOrder: 0,
-      worktrees: 0,
-      agentMode: 0,
-      shippingGate: 0,
-    })
+    // None set yet: each is the runner's default, with no stamp to hold against another's.
+    expect((await a.client.settings.get()).at).toEqual({})
     // The person's change, stamped by their device's clock.
     await a.client.settings.set({ agentMode: "solo", at: 5_000 })
     // Another runner's older value, carried: dropped. A machine's own setting in it still saves.

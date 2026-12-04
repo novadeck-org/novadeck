@@ -857,7 +857,9 @@ preferences to each, so "newest" needs a clock all of them share: a hybrid one.
   stamps counts as 0.
 - **The person's runner settings** (`personSettings`: `welcomed`, `inboxOrder`, `worktrees`,
   `agentMode`, `shippingGate`) take `at` and `carried` the same way in `settings.set`, kept in
-  `settings.at`, and `settings.get`/`watch` answer each one's stamp (`at`). The rest of the
+  `settings.at`, and `settings.get`/`watch` answer each one's stamp (`at`): 0 for one set before
+  stamps, none for one never set, whose value is the runner's default and gives way to a value
+  the person chose anywhere. The rest of the
   settings are each machine's own and ignore both.
 - A runner before 37 drops `at` and `carried` (unknown input keys), and keeps the last write.
 
