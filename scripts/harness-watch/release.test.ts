@@ -22,10 +22,11 @@ import {
   type Pull,
 } from "./release"
 
+// Files are read as GitHub's API answers them, with LF, though a Windows checkout has CRLF.
 const pinsText = readFileSync(
   new URL("../../backend/runner/src/e2e/harnesses.json", import.meta.url),
   "utf8",
-)
+).replaceAll("\r\n", "\n")
 const pins = JSON.parse(pinsText) as Record<string, { version: string }>
 
 const issue = (number: number, body: string, state = "open"): Issue => ({

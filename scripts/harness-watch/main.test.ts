@@ -15,10 +15,11 @@ const api = "https://api.github.test"
 const repo = "test/repo"
 const base = `${api}/repos/${repo}`
 
+// Files are read as GitHub's API answers them, with LF, though a Windows checkout has CRLF.
 const pinsText = readFileSync(
   new URL("../../backend/runner/src/e2e/harnesses.json", import.meta.url),
   "utf8",
-)
+).replaceAll("\r\n", "\n")
 const pinned = (JSON.parse(pinsText) as Record<string, { version: string }>).codex!.version
 // A release just after the pin.
 const next = pinned.replace(/\d+$/, (last) => String(Number(last) + 1))
@@ -61,7 +62,7 @@ const fakeGitHub = (fake: Fake) => {
       const text =
         path === pinsPath
           ? pinsText
-          : readFileSync(new URL(`../../${path}`, import.meta.url), "utf8")
+          : readFileSync(new URL(`../../${path}`, import.meta.url), "utf8").replaceAll("\r\n", "\n")
       return HttpResponse.json({ content: Buffer.from(text).toString("base64") })
     }),
     http.get(`${base}/issues`, () => HttpResponse.json(fake.issues)),
@@ -581,7 +582,10 @@ describe("Harness Release", () => {
 
   context("for a pi release whose E2E passes", () => {
     it("opens Nova's bump too, from the release on GitHub", async () => {
-      const pin = readFileSync(new URL("../../harnesses/nova/src/pin.ts", import.meta.url), "utf8")
+      const pin = readFileSync(
+        new URL("../../harnesses/nova/src/pin.ts", import.meta.url),
+        "utf8",
+      ).replaceAll("\r\n", "\n")
       const piPinned = (JSON.parse(pinsText) as Record<string, { version: string }>).pi!.version
       const novaPinned = /^ {2}version: "([^"]+)",$/m.exec(pin)![1]!
       const version = [piPinned, novaPinned]

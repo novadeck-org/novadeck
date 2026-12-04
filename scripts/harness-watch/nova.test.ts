@@ -15,7 +15,9 @@ import {
   type NovaRelease,
 } from "./nova"
 
-const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8")
+const read = (path: string) =>
+  // Files are read as GitHub's API answers them, with LF, though a Windows checkout has CRLF.
+  readFileSync(new URL(`../../${path}`, import.meta.url), "utf8").replaceAll("\r\n", "\n")
 
 const pin = read(novaFiles.pin)
 const old = pinnedVersion(pin)

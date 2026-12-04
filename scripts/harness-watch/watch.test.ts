@@ -8,7 +8,11 @@ import { compareVersions, ids, safeVersion, sources } from "./sources"
 import { diff, seenKey, tick, type Env, type Seen } from "./watch"
 
 const pins = JSON.parse(
-  readFileSync(new URL("../../backend/runner/src/e2e/harnesses.json", import.meta.url), "utf8"),
+  // Files are read as GitHub's API answers them, with LF, though a Windows checkout has CRLF.
+  readFileSync(
+    new URL("../../backend/runner/src/e2e/harnesses.json", import.meta.url),
+    "utf8",
+  ).replaceAll("\r\n", "\n"),
 ) as Record<string, { package?: string; releases?: Record<string, { manifest: string }> }>
 
 const store = (initial?: Seen) => {
