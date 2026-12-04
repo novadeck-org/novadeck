@@ -37,6 +37,16 @@ export const holdFact = (
   `(${waits ? waitReasons[waits] : "its agent is idle, but Novadeck can't wake it yet"}). ` +
   "The user is shown this in Novadeck's Inbox."
 
+/**
+ * What a sender is told of its messages for another machine's agent, `word`, that it hasn't
+ * accepted since `since`: kept here, they go once it can be reached, in order.
+ */
+export const keptFact = (ids: readonly string[], to: string, word: string, since: number): string =>
+  `Your ${ids.length === 1 ? "message" : "messages"} ${named(ids)} to ${mention(to)} ` +
+  `${ids.length === 1 ? "has" : "have"} not reached ${word}, another machine, since ${clock(since)}: ` +
+  `it can't be reached now. Novadeck keeps ${ids.length === 1 ? "it" : "them"} here and sends ` +
+  `${ids.length === 1 ? "it" : "them"} then, in the order sent.`
+
 /** A hold as a notice of its own, as a hook prints it; tool results embed `holdFact`. */
 export const holdNotice = (...hold: Parameters<typeof holdFact>): string =>
   noticeText("Messages", { facts: holdFact(...hold) })

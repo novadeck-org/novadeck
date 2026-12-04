@@ -24,7 +24,7 @@ import { DomainError } from "../errors.js"
 import { mention } from "../terminals/handles.js"
 import { projectWord, type Place } from "./addresses.js"
 import type { Waits } from "./delivery.js"
-import { holdFact, type Holds } from "./holds.js"
+import { holdFact, keptFact, type Holds } from "./holds.js"
 import { deliverableAgent } from "./live.js"
 import type { Loops } from "./loops.js"
 import type { MessageStore } from "./message-store.js"
@@ -78,6 +78,10 @@ export type ThreadAction = "release" | "stop"
 // How far a duration heard from a linked runner may move between its words, by the time each
 // took to arrive, before it is a new one.
 const jitterMs = 5_000
+
+// How long a message for another machine waits here, that machine unreachable, before its
+// sender is told (architecture/multi-runner.md, step 2).
+const unacceptedMs = 3 * 60_000
 
 /** Whether a thread is between these two terminals, either way round. */
 const pairOf = (thread: Thread, a: string, b: string): boolean => {
@@ -316,9 +320,30 @@ export class Linked {
     const { store, now } = this.host
     type Held = { to: string; ids: string[]; waits: Waits | null; since: number }
     const held = new Map<string, Held>()
+    type Kept = { to: string; word: string; ids: string[]; since: number }
+    const kept = new Map<string, Kept>()
     for (const message of store.messages()) {
       if (!isHanded(message) || message.from.kind !== "agent") continue
       if (message.from.terminalId !== terminalId) continue
+      // Kept here, as its machine can't be reached (not the person's pause): told once, at 3
+      // minutes, as the design has it.
+      if (message.handed.acceptedAt === null) {
+        if (message.handed.state === "gone" || store.isPaused()) continue
+        if (now() - message.sentAt < unacceptedMs || !store.tellHold(message.id, message.sentAt))
+          continue
+        const word =
+          (message.to.runner && this.host.runner(message.to.runner)?.word) ?? "that machine"
+        const each: Kept = kept.get(message.to.terminalId) ?? {
+          to: address(message.to.handle, message.to.project),
+          word,
+          ids: [],
+          since: message.sentAt,
+        }
+        each.since = Math.min(each.since, message.sentAt)
+        each.ids.push(message.id)
+        kept.set(message.to.terminalId, each)
+        continue
+      }
       const waits = message.handed.waits
       if (!waits || message.handed.state !== "queued" || now() - waits.since < longHoldMs) continue
       if (!store.tellHold(message.id, waits.since)) continue
@@ -332,7 +357,10 @@ export class Linked {
       each.ids.push(message.id)
       held.set(message.to.terminalId, each)
     }
-    return [...held.values()].map(({ ids, to, waits, since }) => holdFact(ids, to, waits, since))
+    return [
+      ...[...kept.values()].map(({ ids, to, word, since }) => keptFact(ids, to, word, since)),
+      ...[...held.values()].map(({ ids, to, waits, since }) => holdFact(ids, to, waits, since)),
+    ]
   }
 
   // ---- As the recipient's runner -------------------------------------------------------------

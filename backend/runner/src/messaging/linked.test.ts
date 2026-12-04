@@ -473,6 +473,24 @@ describe("messages between two linked runners", () => {
     expect(a.messaging.heldFrom(moth)).toEqual([])
   })
 
+  it("tells the sender once when the other runner hasn't taken its message for 3 minutes", async () => {
+    const { a, clock, moth, links } = linked()
+    links.state.up = false
+    const sent = ok(
+      (await a.messaging.remote.settled(
+        a.messaging.sendAny(moth, { to: "owl@api", text: "hi" }),
+      )) as SendAnswer,
+    )
+    clock.now += 2 * 60_000
+    expect(a.messaging.heldFrom(moth)).toEqual([])
+    clock.now += 60_000
+    const [told] = a.messaging.heldFrom(moth)
+    expect(told).toContain(sent.id)
+    expect(told).toContain("not reached vps, another machine")
+    clock.now += 60_000
+    expect(a.messaging.heldFrom(moth)).toEqual([])
+  })
+
   it("stops a shared thread on both runners, dropping what waits unaccepted", async () => {
     const { a, b, moth, owl, links } = linked()
     ok(
