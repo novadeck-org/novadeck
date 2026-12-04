@@ -352,7 +352,8 @@ export type BackendFields = {
     // `directory` is the row's, for the terminal to show until the backend says more; it
     // goes with no `title` or `launch`.
     closed?: string
-    // The machine to run it on, one `machines` lists; here where left out.
+    // The machine to run it on, by its runner's id, one `machines` lists; here where left out
+    // or this machine's own id.
     machine?: string
   }) => TerminalMetadata
   // Called inside every workspace store commit, before listeners, and once with []
@@ -458,8 +459,8 @@ export type BackendFields = {
     readonly enabled: Store<boolean>
     readonly set: (enabled: boolean) => void
   }
-  // Optional. The other machines a terminal can run on instead of here (machines.ts). No runner
-  // offers them yet: absent there, and only the demo lists any.
+  // Optional. The machines a terminal can run on, this one among them, by runner id and state
+  // (machines.ts). No runner offers them yet: absent there, and only the demo lists any.
   readonly machines?: Machines
   // Optional. The runners this one is linked to, which Preferences > Machines manages while its
   // Experimental switch is on (machine-links.ts). Absent where the backend links none, as a

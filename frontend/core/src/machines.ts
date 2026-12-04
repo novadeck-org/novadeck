@@ -97,13 +97,13 @@ export const machineStateText = (machine: Machine): string => {
     case "partly-linked":
       return `${on}, which isn't linked to every machine here yet.`
     case "refused":
-      return `${on}, which refused this computer. Link it again from Preferences.`
+      return `${on}, which refused this computer. Link it again to reach it.`
     case "incompatible":
       return machine.update === "app"
         ? `${on}, which is newer than this app. Update this app to reach it.`
         : `${on}, which needs an update. Update Novadeck on ${machine.word}.`
     case "signed-out":
-      return `${on}, where this computer was signed out. Sign in again from Preferences.`
+      return `${on}, where this computer was signed out. Sign in to it again to reach it.`
     case "not-from-here":
       return `${on}, which can't be reached from here. Open it there.`
     case "unreachable":

@@ -139,7 +139,7 @@ const otherMachinesGroups = (
         },
         {
           label: "vps back",
-          hint: "vps is connected again and its greyed projects leave the switcher",
+          hint: `${shown}vps is connected again and its greyed projects leave the switcher`,
           run: (context: DemoActionContext) => {
             list(vps)
             context.dispatch?.([{ type: "machine/away", machine: vps.id, projects: [] }])

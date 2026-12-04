@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  awayNote,
   defaultMachine,
   machineOf,
   machineStateText,
@@ -101,5 +102,19 @@ describe("machineStateText", () => {
 
   it("says a machine out of reach keeps its terminals running", () => {
     expect(machineStateText(gpuBox)).toMatch(/can't be reached\. It keeps running there/)
+  })
+})
+
+describe("awayNote", () => {
+  it("says why a project's machine can't be reached, in the switcher's words", () => {
+    expect(awayNote(gpuBox)).toBe("on gpu-box · can't be reached")
+    expect(awayNote({ ...vps, state: "not-from-here" })).toBe("on vps · open it there")
+    expect(awayNote({ ...vps, state: "incompatible" })).toBe("on vps · needs an update")
+    expect(awayNote({ ...vps, state: "signed-out" })).toBe("on vps · signed out here")
+    expect(awayNote({ ...vps, state: "connecting" })).toBe("on vps · connecting")
+  })
+
+  it("names a machine no longer listed another machine", () => {
+    expect(awayNote(undefined)).toBe("on another machine · can't be reached")
   })
 })

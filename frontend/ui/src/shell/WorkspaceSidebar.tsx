@@ -74,7 +74,7 @@ type Props = Omit<ComponentProps<typeof TerminalTabs>, "ids"> & {
   onCreate: () => void
   // The machines a new terminal can open on, this one among them, by their runners' ids, where the
   // backend lists others: "+ Terminal" then gets a menu of them (machines.ts). `here` is this
-  // one's id; `on` is where it opens unless the person picks: undefined for here.
+  // one's id; `on` is where it opens unless the person picks: undefined or this machine's id for here.
   machines?:
     | {
         here: string
