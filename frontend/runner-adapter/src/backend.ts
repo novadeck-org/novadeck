@@ -414,6 +414,9 @@ export type SlicePerson = {
   }
   // Keeps the Inbox's order as given, every runner's entries in it, not only this one's.
   readonly arrangeInbox?: (keys: readonly string[]) => void
+  // From now on, the person's changes of their settings here carry when they were made (`at`),
+  // as their preferences do, rather than taking the runner's clock.
+  readonly stamp?: () => void
 }
 
 const connectionState = (status: WireStatus): BackendConnectionState => {
@@ -487,6 +490,8 @@ export const runnerSlice = (
 ): RunnerBackend => {
   const newId = options.newId ?? (() => crypto.randomUUID())
   const now = options.now ?? Date.now
+  // Whether the person's settings changes carry this page's time (`SlicePerson.stamp`).
+  let stamping = false
   const lostAtStart = new Set(lostTerminals(listing))
   const runs = new Map(terminalRuns(listing))
   const leftovers = [...cleanlyExited(listing)]
@@ -1581,7 +1586,18 @@ export const runnerSlice = (
     stopAgents,
     novaDownload,
     ...switches
-  } = runnerSwitches(runner, options, track)
+  } = runnerSwitches(
+    {
+      agents: runner.agents,
+      ...(typeof runner.supports === "function" && { supports: runner.supports.bind(runner) }),
+      ...(runner.forges && { forges: runner.forges }),
+      settings: {
+        set: (change) => runner.settings.set(stamping ? { ...change, at: now() } : change),
+      },
+    },
+    options,
+    track,
+  )
   // Whether the runner has the call, as one from before it has none: the shipping gate's
   // standing permits are neither shown nor taken back there.
   const takeBack = takeBackCall(runner)
@@ -1842,7 +1858,8 @@ export const runnerSlice = (
       for (const tap of settingsTaps) tap(settings)
     })
   }
-  // The composite over several runners reads the settings too (runners/person.ts).
+  // The composite over several runners reads the settings too (runners/person.ts), and has
+  // the person's changes of them carry when they were made here (`stamp`).
   const settingsTaps = new Set<(settings: RunnerSettingsState) => void>()
   const stopSettings = (): void => {
     const ended = settingsStream
@@ -2645,6 +2662,9 @@ export const runnerSlice = (
   return {
     backend,
     person: {
+      stamp: () => {
+        stamping = true
+      },
       ...(person && { preferences: person.stamped }),
       ...(has("settings.watch") && {
         settings: {
@@ -2660,7 +2680,7 @@ export const runnerSlice = (
           const kept = fitted(keys)
           inboxOrder.update(() => kept)
           ordering += 1
-          void track(runner.settings.set({ inboxOrder: kept }))
+          void track(runner.settings.set({ inboxOrder: kept, at: now() }))
             .catch(() => {})
             .finally(() => (ordering -= 1))
         },

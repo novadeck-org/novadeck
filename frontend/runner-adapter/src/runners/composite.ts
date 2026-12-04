@@ -221,7 +221,10 @@ export const compositeBackend = (
   // The person's preferences and settings, the same on every runner (runners/person.ts).
   const person = alone ? undefined : preferencesFanOut(slices.map((slice) => slice.runner.person))
   // They listen to what each slice's own streams tell, and live as long as the slices do.
-  if (!alone) settingsFanOut(slices.map((slice) => slice.runner.person))
+  if (!alone) {
+    settingsFanOut(slices.map((slice) => slice.runner.person))
+    for (const slice of slices) slice.runner.person?.stamp?.()
+  }
   // Each runner's own `set` for a change of the person's: every runner keeps it as theirs.
   const everyRunner =
     <T>(member: (backend: Backend) => ((value: T) => void) | undefined) =>

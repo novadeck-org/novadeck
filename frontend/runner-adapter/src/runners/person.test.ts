@@ -176,9 +176,35 @@ describe("the person's preferences across runners", () => {
     fanOut.preferences.set("theme", "b")
     await settled()
     vps.answer(async () => {})
-    // Back, as it was before the change: the change goes again, as the person made it.
+    // Back, as it was before the change: the change goes again, carried as the person made it.
     vps.tell({ theme: "a" }, { theme: 10 })
-    expect(vps.sets.map((set) => set.stamp)).toEqual([{ at: 50 }, { at: 50 }])
+    expect(vps.sets.map((set) => set.stamp)).toEqual([{ at: 50 }, { at: 50, carried: true }])
+  })
+
+  it("lets a newer change another device made on a runner stand over one it couldn't take", async () => {
+    const here = runner()
+    const vps = runner()
+    const fanOut = preferencesFanOut([here.person, vps.person], () => 100)!
+    here.tell({}, {})
+    vps.tell({}, {})
+    vps.answer(() => Promise.reject(new Error("down")))
+    fanOut.preferences.set("theme", "dark")
+    await settled()
+    vps.answer(async () => {})
+    // Another device set it on vps later; vps is back.
+    vps.tell({ theme: "light" }, { theme: 200 })
+    // What it couldn't take goes carried, which vps drops; its newer one comes here.
+    expect(vps.sets.at(-1)).toEqual({
+      key: "theme",
+      value: "dark",
+      stamp: { at: 100, carried: true },
+    })
+    expect(here.sets.at(-1)).toEqual({
+      key: "theme",
+      value: "light",
+      stamp: { at: 200, carried: true },
+    })
+    expect(fanOut.value("theme")).toBe("light")
   })
 
   it("carries a forgotten key as forgotten, and never brings back one a runner never had", () => {
@@ -197,15 +223,29 @@ describe("the person's preferences across runners", () => {
     )
     const here = runner()
     const vps = runner()
-    const fanOut = preferencesFanOut([here.person, vps.person])!
+    const fanOut = preferencesFanOut([here.person, vps.person], () => 99)!
     here.tell({ "test-merged": "a,b" }, { "test-merged": 10 })
     vps.tell({ "test-merged": "b,c" }, { "test-merged": 5 })
     expect(fanOut.value("test-merged")).toBe("a,b,c")
-    expect(here.sets).toEqual([
-      { key: "test-merged", value: "a,b,c", stamp: { at: 10, carried: true } },
-    ])
+    // As the person's own change: the runner holding the newest copy takes it too.
+    expect(here.sets).toEqual([{ key: "test-merged", value: "a,b,c", stamp: { at: 99 } }])
+    expect(vps.sets).toEqual([{ key: "test-merged", value: "a,b,c", stamp: { at: 99 } }])
+    // Each tells what it kept: nothing more goes.
+    here.tell({ "test-merged": "a,b,c" }, { "test-merged": 99 })
+    vps.tell({ "test-merged": "a,b,c" }, { "test-merged": 99 })
+    expect(here.sets).toHaveLength(1)
+    expect(vps.sets).toHaveLength(1)
+  })
+
+  it("keeps a merged key forgotten where it was forgotten last", () => {
+    const here = runner()
+    const vps = runner()
+    const fanOut = preferencesFanOut([here.person, vps.person])!
+    here.tell({ "test-merged": null }, { "test-merged": 10 })
+    vps.tell({ "test-merged": "b,c" }, { "test-merged": 5 })
+    expect(fanOut.value("test-merged")).toBeNull()
     expect(vps.sets).toEqual([
-      { key: "test-merged", value: "a,b,c", stamp: { at: 10, carried: true } },
+      { key: "test-merged", value: null, stamp: { at: 10, carried: true } },
     ])
   })
 })
@@ -242,6 +282,20 @@ describe("the person's runner settings across runners", () => {
     })
     old.tellSettings({ agentMode: "solo", hibernateAfterMinutes: 5 })
     expect(old.settingsSets).toEqual([{ agentMode: "herd", at: 1, carried: true }])
+    expect(here.settingsSets).toEqual([])
+  })
+
+  it("lets a runner's default, never set there, give way to a choice made anywhere", () => {
+    const here = runner()
+    const vps = runner()
+    settingsFanOut([here.person, vps.person])
+    // Chosen on this computer before stamps (0); vps is fresh, its values its defaults.
+    here.tellSettings({ worktrees: false, inboxOrder: ["a@1"], at: stamps({}) })
+    vps.tellSettings({ worktrees: true, inboxOrder: [], at: {} })
+    expect(vps.settingsSets).toEqual([
+      { inboxOrder: ["a@1"], at: 0, carried: true },
+      { worktrees: false, at: 0, carried: true },
+    ])
     expect(here.settingsSets).toEqual([])
   })
 

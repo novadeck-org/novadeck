@@ -839,12 +839,13 @@ describe("the person's settings over two runners (3.6)", () => {
     app.backend.worktrees!.set(false)
     app.backend.shippingGate!.set(true)
     app.backend.agents!.finishWelcome()
+    // Each as the person changed it here, when (`at`).
     for (const runner of [app.here, app.away])
       expect(runner.of("settings")).toEqual([
-        { agentMode: "solo" },
-        { worktrees: false },
-        { shippingGate: true },
-        { welcomed: true },
+        { agentMode: "solo", at: expect.any(Number) },
+        { worktrees: false, at: expect.any(Number) },
+        { shippingGate: true, at: expect.any(Number) },
+        { welcomed: true, at: expect.any(Number) },
       ])
     app.here.settingsChanges.push(
       settingsWith({ agentMode: "solo", at: stamps({ agentMode: 50 }) }),
@@ -880,7 +881,10 @@ describe("the person's settings over two runners (3.6)", () => {
     app.backend.inbox!.arrange!(["x@1", "y@2"])
     await settled()
     for (const runner of [app.here, app.away])
-      expect(runner.of("settings")).toContainEqual({ inboxOrder: ["x@1", "y@2"] })
+      expect(runner.of("settings")).toContainEqual({
+        inboxOrder: ["x@1", "y@2"],
+        at: expect.any(Number),
+      })
     expect(app.backend.inbox!.order!.getSnapshot()).toEqual(["x@1", "y@2"])
     app.stop()
   })
