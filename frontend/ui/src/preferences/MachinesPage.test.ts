@@ -166,6 +166,20 @@ describe("the Machines page", () => {
     await eventually(() => expect(document.body.textContent).toContain("That invite was refused."))
   })
 
+  it("says how many messages wait for a machine, and nothing where none do", async () => {
+    const { links, list } = fakeLinks()
+    list.update(() => [{ ...vps, state: "unreachable", waiting: 3 }])
+    await show({ value: on, experimental, machineLinks: links })
+    const description = () => document.getElementById(`machine-${vps.id}-description`)?.textContent
+    expect(description()).toBe(
+      "Can't be reached · 3 messages waiting · Dialled at wss://vps.example/api/link",
+    )
+    act(() => list.update(() => [{ ...vps, waiting: 0 }]))
+    await eventually(() =>
+      expect(description()).toBe("Connected · Dialled at wss://vps.example/api/link"),
+    )
+  })
+
   it("renames and removes a linked machine", async () => {
     const { links, list, calls } = fakeLinks()
     list.update(() => [{ ...vps, state: "refused" }])

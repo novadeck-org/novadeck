@@ -1,5 +1,5 @@
 import type { WorkspaceAction } from "@novadeck/core/state"
-import { createDemoMachines } from "@novadeck/demo/machines"
+import { createDemoMachineLinks, createDemoMachines } from "@novadeck/demo/machines"
 
 import { machinesGroups } from "./machines"
 import { describe, expect, it } from "./test"
@@ -51,6 +51,22 @@ describe("the debug panel's Machines group", () => {
         machine: "gpu-box",
       },
     ])
+  })
+
+  it("links vps, has it out of reach with messages waiting, and unlinks it", () => {
+    const links = createDemoMachineLinks()
+    const [, group] = machinesGroups({ machines: createDemoMachines(), machineLinks: links })
+    expect(group?.title).toBe("Linked machines")
+    const run = (label: string) =>
+      void group!.actions
+        .find((action) => action.label === label)!
+        .run({} as unknown as DemoActionContext)
+    run("vps linked")
+    expect(links.list.getSnapshot()).toMatchObject([{ word: "vps", state: "connected" }])
+    run("vps can't be reached, 3 messages waiting")
+    expect(links.list.getSnapshot()).toMatchObject([{ state: "unreachable", waiting: 3 }])
+    run("No linked machines")
+    expect(links.list.getSnapshot()).toEqual([])
   })
 
   it("asks for a selected terminal first", () => {

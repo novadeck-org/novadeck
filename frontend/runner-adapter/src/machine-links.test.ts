@@ -49,6 +49,9 @@ describe("the runner's linked machines", () => {
     await vi.waitFor(() =>
       expect(links.links.list.getSnapshot()).toEqual([{ ...vps, state: "unreachable" }]),
     )
+    // How many messages wait for it, from a runner that says (revision 36).
+    watched.push([{ ...vps, waiting: 2, projects: [] }])
+    await vi.waitFor(() => expect(links.links.list.getSnapshot()).toEqual([{ ...vps, waiting: 2 }]))
     links.stop()
     expect(watched.returned()).toBe(1)
   })
