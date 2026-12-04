@@ -1010,8 +1010,14 @@ export class Sending {
       )
     }
     const { to, from } = message
+    // For another machine's agent, those kept here that it hasn't accepted count too: what it
+    // accepted, it counts itself.
     const waitingThere = [...this.host.store.messages()].filter(
-      (each) => !each.response && each.to.terminalId === to.terminalId && undelivered(each),
+      (each) =>
+        !each.response &&
+        each.to.terminalId === to.terminalId &&
+        (undelivered(each) ||
+          (isHanded(each) && each.handed.acceptedAt === null && each.handed.state !== "gone")),
     ).length
     if (waitingThere >= maxUndelivered)
       return refused(

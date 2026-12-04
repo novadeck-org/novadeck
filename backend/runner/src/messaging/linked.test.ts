@@ -491,6 +491,20 @@ describe("messages between two linked runners", () => {
     expect(a.messaging.heldFrom(moth)).toEqual([])
   })
 
+  it("keeps at most 50 messages for another machine's agent while that machine can't be reached", async () => {
+    const { a, clock, moth, links } = linked()
+    links.state.up = false
+    for (let each = 0; each < 50; each++) {
+      // A minute apart, under the rates.
+      clock.now += 60_000
+      ok(a.messaging.sendAny(moth, { to: "owl@api", text: `n${each}` }) as SendAnswer)
+    }
+    clock.now += 60_000
+    const refused = a.messaging.sendAny(moth, { to: "owl@api", text: "one more" }) as SendAnswer
+    expect(refused.ok).toBe(false)
+    expect(!refused.ok && refused.reason).toContain("already has 50 messages waiting")
+  })
+
   it("stops a shared thread on both runners, dropping what waits unaccepted", async () => {
     const { a, b, moth, owl, links } = linked()
     ok(
