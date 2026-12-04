@@ -242,6 +242,25 @@ describe("two runners linking", () => {
     })
   })
 
+  it("forgets a link both sides removed at once, and links again", async ({ resources }) => {
+    const { a, b } = await linked(resources)
+    const [vps] = await a.client.machines.list()
+    const [laptop] = await b.client.machines.list()
+    await Promise.all([a.client.machines.remove(vps!.id), b.client.machines.remove(laptop!.id)])
+    expect(await a.client.machines.list()).toEqual([])
+    expect(await b.client.machines.list()).toEqual([])
+    // Neither keeps it waiting to tell: a join at once pairs, and both show the other connected.
+    const again = await a.client.machines.invite()
+    await b.client.machines.join(again.url, again.invite)
+    await vi.waitFor(
+      async () => {
+        expect(await states(a.client)).toEqual([{ name: "vps", state: "connected" }])
+        expect(await states(b.client)).toEqual([{ name: "laptop", state: "connected" }])
+      },
+      { timeout: 10_000, interval: 50 },
+    )
+  })
+
   it("tells a machine removed while it was off once it is back, and links again", async ({
     resources,
   }) => {

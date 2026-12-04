@@ -720,15 +720,17 @@ tell each other their agents and projects, and carry their agents' messages (ste
   link's sockets; what waits on that runner goes, as do the devices minted at its asking. From
   revision 38 the other runner is told to forget the link too: the link is kept, marked removed
   (`links.removed_at`, schema 29) and going by the runner's id so its word is free, on a fresh
-  connection, only for that. Once its hello passes, the revokes that wait for it go first
-  (`links.revokes`), then `link.drop()`, after which the other runner forgets the link as its own
+  connection, only for that: its own hello here is refused meanwhile, as one never linked. Once
+  this runner's hello passes there, the revokes that wait for it go first (`links.revokes`, a
+  device revoked meanwhile included), and the drop waits until it took them; then `link.drop()`,
+  after which the other runner forgets the link as its own
   remove would, ending its sockets once the answer is out, and this one deletes the row. Where
   it can't be reached, that waits for its next connection, after a restart too, for 30 days. A
   removed link refused by the other runner (its credential unknown there: it forgot the link
-  already) is deleted too, and a runner before 38 isn't told: it forgets only its own side, and
+  already; not another runner answering at its address) is deleted too, and a runner before 38 isn't told: it forgets only its own side, and
   shows the other `refused` if it dialled, `unreachable` if it was dialled. Joining a runner
   removed here waits up to 8 s for it to be told; one still holding the link then is a
-  `CONFLICT` saying it hasn't heard yet. A runner that pairs again with an invite of this one's
+  `CONFLICT` saying it hasn't heard yet, where it refuses as linked already. A runner that pairs again with an invite of this one's
   had forgotten the link, and is linked again.
 - All are new in revision 35 (`since: 35`), `link.drop` in 38. The links are kept in the
   workspace's `links` table (schema 26); invites and states are not.

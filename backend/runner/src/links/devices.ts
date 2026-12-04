@@ -27,7 +27,7 @@ const askMs = 15_000
 const maxPendingRevokes = 256
 
 export type LinkDevicesOptions = {
-  readonly links: Pick<Links, "runner" | "runners" | "session" | "subscribe" | "onDrop">
+  readonly links: Pick<Links, "runner" | "runners" | "untold" | "session" | "subscribe" | "onDrop">
   readonly records: Pick<LinkRecords, "revokes" | "keepRevokes">
   readonly devices: Pick<Devices, "mintFor" | "revokeFor" | "onRevoked" | "forgetUnlinked">
   readonly deviceRecords: Pick<DeviceRecords, "find">
@@ -148,7 +148,8 @@ export class LinkDevices {
   // One of this runner's devices was revoked: every linked runner revokes it too, now or once
   // it can be reached.
   private revoked(deviceId: string): void {
-    for (const runnerId of this.options.links.runners()) {
+    // A machine removed here, yet to be told, takes it too, before it is.
+    for (const runnerId of [...this.options.links.runners(), ...this.options.links.untold()]) {
       const pending = this.options.records.revokes(runnerId).filter((id) => id !== deviceId)
       pending.push(deviceId)
       if (pending.length > maxPendingRevokes)

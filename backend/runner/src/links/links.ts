@@ -337,7 +337,7 @@ export class Links {
         .catch((error: unknown) => {
           const refused = this.joinFailed(error)
           // It still holds the link this runner removed, not having heard yet.
-          if (untold && refused.code === "CONFLICT" && refused.message !== unreachable)
+          if (untold && refused.code === "CONFLICT" && refused.message.includes("linked to that"))
             throw new DomainError(
               "CONFLICT",
               "That runner hasn't heard yet that this one removed it: try again once the two can reach each other.",
@@ -434,7 +434,9 @@ export class Links {
     const link = principal !== undefined && "link" in principal ? principal.link : undefined
     if (link === undefined || link.runnerId !== runner.id)
       throw new DomainError("FORBIDDEN", "A link greets as the runner its credential was given to.")
-    const record = this.options.records.find(runner.id)
+    // One removed here is refused, as one never linked: only this runner's hello there passes,
+    // to tell it to forget the link.
+    const record = this.machine(runner.id)
     if (record === undefined)
       throw new DomainError("FORBIDDEN", "This runner isn't linked to that one.")
     if (record.name !== runner.name) this.options.records.named(runner.id, runner.name)
@@ -504,6 +506,14 @@ export class Links {
     return this.linked().map(({ runnerId }) => runnerId)
   }
 
+  /** The runners removed here that are yet to be told, as revokes still go to them first. */
+  untold(): readonly string[] {
+    return this.options.records
+      .all()
+      .filter((record) => record.removedAt !== undefined)
+      .map(({ runnerId }) => runnerId)
+  }
+
   /**
    * Calls `hook` with a removed machine's session before it is told to forget the link, as
    * what waits for it goes first; until the function it returns is called.
@@ -563,6 +573,11 @@ export class Links {
         reach,
         createdAt: this.now(),
       })
+      // What still runs of an earlier link to it, forgotten moments ago (`dropped`), ends.
+      if (this.live.has(runner.id)) {
+        this.stop(runner.id)
+        this.sessions?.revokeLink(runner.id)
+      }
     } else {
       records.reach(runner.id, reach)
       if (earlier.name !== runner.name) records.named(runner.id, runner.name)
@@ -706,6 +721,12 @@ export class Links {
       const session = live.wire.session()
       // eslint-disable-next-line no-await-in-loop -- Each goes before the drop, in turn.
       for (const hook of this.beforeDrop) await hook(runnerId, session)
+      // A revoke it didn't take goes first, on the next connection: where it can take one.
+      if (
+        this.options.records.revokes(runnerId).length > 0 &&
+        serves(contract, ["link", "device"], session.revision)
+      )
+        throw new Error("Revokes still wait for that runner.")
       // A runner before revision 38 can't be told: it forgets only its own side, as before.
       if (serves(contract, ["link", "drop"], session.revision))
         await session.client.link.drop(undefined, { signal: AbortSignal.timeout(dropMs) })
@@ -731,6 +752,15 @@ export class Links {
   private forgotThere(runnerId: string, error: WireError | undefined): boolean {
     if (this.closed) return false
     if (error?.code !== "UNAUTHORIZED" && error?.code !== "FORBIDDEN") return false
+    // Another runner answering at its address says nothing of what it keeps.
+    const data: unknown = error.data
+    if (
+      typeof data === "object" &&
+      data !== null &&
+      "reason" in data &&
+      data.reason === otherServer
+    )
+      return false
     if (this.options.records.find(runnerId)?.removedAt === undefined) return false
     this.forget(runnerId)
     this.log.info("link.forgot-there", "A machine removed here had forgotten the link already.", {
