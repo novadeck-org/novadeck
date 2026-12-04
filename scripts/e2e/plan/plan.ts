@@ -290,7 +290,10 @@ const shardsOn: ReadonlyMap<string, ReadonlyMap<string, number>> = new Map([
     // records them.
     "opencode",
     new Map([
-      [systems.linux, 4],
+      // Five since its four came past a quarter under the limit, as re-recorded 2026-12-04.
+      // Those runs had no two-runner scenarios (links.e2e.ts): the plan weighs that file as
+      // its median one until a night records it.
+      [systems.linux, 5],
       [systems.windows, 3],
       [systems.macos, 3],
     ]),

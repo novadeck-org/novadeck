@@ -17,7 +17,9 @@ import type {
   TranscriptItem,
 } from "@novadeck/protocol"
 
-import { wire } from "../runner.js"
+import type { HttpServer } from "../http.js"
+import { serveWired, wire, type RunnerOptions } from "../runner.js"
+import { listenRunner } from "../server.js"
 import { shellPaths, type ShellPaths } from "../shell/scripts.js"
 import { handleWords } from "../terminals/handles.js"
 import type { Terminals } from "../terminals/index.js"
@@ -289,6 +291,19 @@ export type Requests = {
 export type DeckOptions = {
   /** The data folder: the workspace's database and Novadeck's shell files. */
   readonly data: string
+  /** The name of the project its terminals open in; "E2E" unless given. */
+  readonly projectName?: string
+  /**
+   * Serves the runner as a standalone runner does, on `port` with the owner's `token`, under
+   * `name`, so two decks link as two runners (`machines.*`); with `publicUrl`, it makes
+   * invites. Without it, the deck drives its parts in process only.
+   */
+  readonly serve?: {
+    readonly name: string
+    readonly port: number
+    readonly token: string
+    readonly publicUrl?: string
+  }
   /** The project folder terminals open in. */
   readonly project: string
   /** The whole environment of every process the deck starts. */
@@ -641,6 +656,8 @@ type Runner = {
   readonly clients: ReturnType<typeof wire>["clients"]
   /** Aborts as the runner closes, ending every watch of it. */
   readonly closing: AbortController
+  /** Its listener, where the deck serves it (`DeckOptions.serve`), which closes it. */
+  readonly listener?: HttpServer
 }
 
 // Closes the runner, once: ends every watch of it, saves and ends its terminals.
@@ -648,9 +665,14 @@ const stop = async (runner: Runner, model?: DeckOptions["model"]): Promise<void>
   if (runner.closing.signal.aborted) return
   runner.closing.abort()
   const end = async () => {
+    if (runner.listener) return runner.listener.close()
+    // As the runner closes: no worktree sweep starts once it does, and one under way ends
+    // before the store, which a sweep the closing terminals asked for would read closed.
+    const tidying = runner.worktrees.stop()
     try {
       await runner.terminals.shutdown()
     } finally {
+      await tidying
       runner.store.close()
     }
   }
@@ -708,7 +730,41 @@ export const createDeck = async (options: DeckOptions): Promise<Deck> => {
   const shellFolder = join(options.data, "shell")
   // Whether idle agents are stopped: people can't turn it off, so the deck holds it here.
   let stopsIdle = false
+  const wired: RunnerOptions = {
+    database: join(options.data, "workspace.sqlite"),
+    uploads: join(options.data, "uploads"),
+    shell: shellFolder,
+    // The sandbox's own, never the developer's, which the shims would pass to every agent.
+    worktreesRoot: worktreesRoot(options.env.HOME!),
+    ...(options.transcriptKey && { transcriptKey: options.transcriptKey }),
+    // Plugin commands run with the sandbox's environment as it is: a login shell's
+    // startup files, even the system's own in /etc/profile, could put another PATH
+    // before the pinned harnesses.
+    agents: { env: options.env, home: options.env.HOME!, login: false },
+    // bash, or on Windows cmd, whose integration reports its prompts as bash's does.
+    terminals: {
+      shell:
+        options.shell ??
+        (process.platform === "win32" ? (options.env.ComSpec ?? "cmd.exe") : "/bin/bash"),
+      baseEnv: options.env,
+      freshPath: options.freshPath ?? false,
+      // The list's order, not each session's shuffle, so scenarios know the handles given.
+      handleOrder: () => options.handles?.words ?? handleWords,
+      ...(options.handles && { handleCooldown: options.handles.cooldownMs }),
+      // Seconds, not the setting's minutes, once a scenario turns stopping idle agents on
+      // (`hibernated`); off until then, so no other scenario's agent is stopped mid-test.
+      hibernateAfterMinutes: () => (stopsIdle ? 1 : null),
+      hibernation: { windowMs: 5_000, sweepMs: 1_000 },
+      // No window reports what it looks at here: a held dialog is scrolled in after a moment.
+      answers: { graceMs: 300 },
+    },
+    ...(options.serve && {
+      name: options.serve.name,
+      ...(options.serve.publicUrl !== undefined && { publicUrl: options.serve.publicUrl }),
+    }),
+  }
   const start = async (): Promise<Runner> => {
+    const parts = wire(wired)
     const {
       store,
       shellFiles,
@@ -722,42 +778,22 @@ export const createDeck = async (options: DeckOptions): Promise<Deck> => {
       seen,
       activity,
       clients,
-    } = wire({
-      database: join(options.data, "workspace.sqlite"),
-      uploads: join(options.data, "uploads"),
-      shell: shellFolder,
-      // The sandbox's own, never the developer's, which the shims would pass to every agent.
-      worktreesRoot: worktreesRoot(options.env.HOME!),
-      ...(options.transcriptKey && { transcriptKey: options.transcriptKey }),
-      // Plugin commands run with the sandbox's environment as it is: a login shell's
-      // startup files, even the system's own in /etc/profile, could put another PATH
-      // before the pinned harnesses.
-      agents: { env: options.env, home: options.env.HOME!, login: false },
-      // bash, or on Windows cmd, whose integration reports its prompts as bash's does.
-      terminals: {
-        shell:
-          options.shell ??
-          (process.platform === "win32" ? (options.env.ComSpec ?? "cmd.exe") : "/bin/bash"),
-        baseEnv: options.env,
-        freshPath: options.freshPath ?? false,
-        // The list's order, not each session's shuffle, so scenarios know the handles given.
-        handleOrder: () => options.handles?.words ?? handleWords,
-        ...(options.handles && { handleCooldown: options.handles.cooldownMs }),
-        // Seconds, not the setting's minutes, once a scenario turns stopping idle agents on
-        // (`hibernated`); off until then, so no other scenario's agent is stopped mid-test.
-        hibernateAfterMinutes: () => (stopsIdle ? 1 : null),
-        hibernation: { windowMs: 5_000, sweepMs: 1_000 },
-        // No window reports what it looks at here: a held dialog is scrolled in after a moment.
-        answers: { graceMs: 300 },
-      },
-    })
+    } = parts
     // The runner carries on without its shell files; a test can't, as no agent would report.
     if ((await shellFiles) === undefined) {
       await terminals.shutdown()
       store.close()
       throw new Error("Novadeck's shell files could not be written")
     }
+    // Served, as a standalone runner is, its listener closes it.
+    const listener = options.serve
+      ? await listenRunner(serveWired(wired, parts), {
+          port: options.serve.port,
+          token: options.serve.token,
+        })
+      : undefined
     return {
+      ...(listener && { listener }),
       store,
       agents,
       terminals,
@@ -783,7 +819,7 @@ export const createDeck = async (options: DeckOptions): Promise<Deck> => {
   }[] = []
   const project = await runner.store.createProject({
     id: randomUUID(),
-    name: "E2E",
+    name: options.projectName ?? "E2E",
     cwd: options.project,
   })
   const session = runner.store.createSession({
