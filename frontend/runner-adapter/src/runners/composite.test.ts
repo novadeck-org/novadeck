@@ -1,7 +1,13 @@
 import type { ClosedTerminal } from "@novadeck/core/history"
 import type { InboxEntry, InboxState } from "@novadeck/core/inbox"
 import { noMessages, type MessagesState } from "@novadeck/core/messages"
-import type { Approval, Backend, BackendAction, BackendConnectionState } from "@novadeck/core/port"
+import type {
+  Approval,
+  Backend,
+  BackendAction,
+  BackendConnectionState,
+  TerminalRequest,
+} from "@novadeck/core/port"
 import { workspaceFromSeed } from "@novadeck/core/seed"
 import {
   createTerminalState,
@@ -11,12 +17,17 @@ import {
 } from "@novadeck/core/state"
 import { createStore } from "@novadeck/core/store"
 import type { Workspace } from "@novadeck/core/types"
-import type { PersonSettingsStamps, RunnerSettingsState } from "@novadeck/protocol"
+import type {
+  PersonSettingsStamps,
+  RunnerSettingsState,
+  TerminalRequest as RunnerRequest,
+} from "@novadeck/protocol"
 import { afterEach, vi } from "vitest"
 
 import { runnerSlice, type RunnerBackend } from "../backend"
 import { startingTerminal } from "../sessions/seed"
 import { context, describe, expect, it } from "../test"
+import { channel } from "../testing/channel"
 import { id, scriptedRunner } from "../testing/scripted"
 import { compositeBackend, type RunnerSlice } from "./composite"
 
@@ -42,7 +53,14 @@ const twoRunners = ({
   there = "web",
   follows = false,
   inboxOrder,
-}: { there?: string; follows?: boolean; inboxOrder?: readonly string[] } = {}) => {
+  asks,
+}: {
+  there?: string
+  follows?: boolean
+  inboxOrder?: readonly string[]
+  // vps's agents' requests for a terminal.
+  asks?: AsyncIterableIterator<RunnerRequest, undefined>
+} = {}) => {
   const here = scriptedRunner({
     shown: [{ id: id(1), lastProcess: "" }],
     project: "home",
@@ -58,6 +76,7 @@ const twoRunners = ({
     createSession: takes,
     follows,
     ...(inboxOrder && { inboxOrder }),
+    ...(asks && { requests: asks }),
   })
   const composite = compositeBackend([
     {
@@ -76,7 +95,11 @@ const twoRunners = ({
     return workspace
   }
   const received: BackendAction[] = []
-  const stop = backend.start!({ dispatch: (actions) => received.push(...actions), open: () => {} })
+  const opened: TerminalRequest[] = []
+  const stop = backend.start!({
+    dispatch: (actions) => received.push(...actions),
+    open: (request) => opened.push(request),
+  })
   here.probes.statuses.push({ state: "connected", epoch: "here-1" })
   away.probes.statuses.push({ state: "connected", epoch: "vps-1" })
   return {
@@ -85,6 +108,7 @@ const twoRunners = ({
     away: away.probes,
     commit,
     received,
+    opened,
     stop,
     workspace: () => workspace,
   }
@@ -880,6 +904,40 @@ describe("the person's settings over two runners (3.6)", () => {
     connection.update(() => "connected")
     expect(told).toEqual(["here pause true", "vps pause true", "vps pause true"])
     stop()
+  })
+})
+
+describe("an agent on another machine asking for a terminal", () => {
+  it("tells that runner which project this page shows, and opens the terminal there", async () => {
+    const asks = channel<RunnerRequest>()
+    const app = twoRunners({ asks: asks.iterator })
+    app.backend.showingProject!("web")
+    await settled()
+    // vps learns this page shows its project, so its agents' requests come here.
+    expect(app.away.of("showing")).toContain("web")
+    asks.push({
+      requestId: "r-1",
+      from: "agent-on-vps",
+      sessionId: id(8),
+      cwd: "/srv/web",
+      focus: false,
+    })
+    await vi.waitFor(() => expect(app.opened).toHaveLength(1))
+    // The app adds it where its "+" would: the project it shows, which runs on vps.
+    const terminal = app.backend.newTerminal({
+      target: { projectId: "web", workspaceSessionId: id(8) },
+      directory: app.opened[0]!.directory,
+    })
+    expect(terminal.machine).toBe(vps)
+    app.commit({
+      type: "terminal/add",
+      target: { projectId: "web", workspaceSessionId: id(8) },
+      terminal,
+    })
+    await settled()
+    expect(app.away.of("create")).toContainEqual(expect.objectContaining({ id: terminal.id }))
+    expect(app.here.of("create")).not.toContainEqual(expect.objectContaining({ id: terminal.id }))
+    app.stop()
   })
 })
 
