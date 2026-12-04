@@ -7,7 +7,7 @@ import { Linked } from "./linked.js"
 import { deliverableAgent } from "./live.js"
 import type { Loops } from "./loops.js"
 import type { MessageStore } from "./message-store.js"
-import { isHanded } from "./messages.js"
+import { isHanded, type Message } from "./messages.js"
 import { postBudgetMs, type Remotes } from "./remotes.js"
 import type { RecipientAnswer, SendAnswer, Sending, TeamAnswer } from "./sending.js"
 import type { Sessions } from "./sessions.js"
@@ -22,6 +22,8 @@ export type Rostered = {
   readonly expecting: AgentName | null
   readonly asleep: boolean
   readonly takes: boolean
+  /** Its agent runs, but Novadeck's hooks aren't trusted for it. */
+  readonly untrusted: boolean
   readonly lead: string | null
 }
 
@@ -79,6 +81,7 @@ export class RemoteSends {
       const agent = live.root?.agent ?? live.resting?.agent ?? live.shown?.agent ?? null
       const expecting = agent ? null : live.expecting
       if (!agent && !expecting && !live.untrusted) return []
+      const deliverable = deliverableAgent(live)
       return [
         {
           terminalId: live.terminalId,
@@ -88,7 +91,8 @@ export class RemoteSends {
           agent: agent ?? live.untrusted,
           expecting,
           asleep: sessions.asleep(live.terminalId),
-          takes: deliverableAgent(live).ok,
+          takes: deliverable.ok,
+          untrusted: !deliverable.ok && deliverable.code === "untrusted",
           lead: leading.leadOf(live.terminalId) ?? null,
         },
       ]
@@ -125,6 +129,17 @@ export class RemoteSends {
     return one.ok ? (one as SendAnswer) : { ok: false, reason: one.reason }
   }
 
+  /**
+   * Whether a message's sender on a linked runner closed since: that runner's roster, heard
+   * while its link is up, no longer lists it. A roster kept while it can't be reached says
+   * nothing either way.
+   */
+  closedThere(message: Message): boolean {
+    const { from } = message
+    if (from.kind !== "agent" || from.runner === undefined || !this.links) return false
+    return this.links.reachable(from.runner) && !this.links.listed(from.terminalId)
+  }
+
   /** The linked runner a message kept here is for; undefined for any other message. */
   runnerOf(messageId: string): string | undefined {
     const message = this.host.store.message(messageId)
@@ -139,6 +154,11 @@ export class RemoteSends {
   /** Whether a message kept for a linked runner's agent waits for that runner to accept it. */
   unaccepted(messageId: string): boolean {
     const message = this.host.store.message(messageId)
-    return message !== undefined && isHanded(message) && message.handed.acceptedAt === null
+    return (
+      message !== undefined &&
+      isHanded(message) &&
+      message.handed.acceptedAt === null &&
+      message.handed.state !== "gone"
+    )
   }
 }

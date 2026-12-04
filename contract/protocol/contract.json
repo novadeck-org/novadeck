@@ -9837,6 +9837,7 @@
                     ]
                   },
                   "takes": {"type":"boolean"},
+                  "untrusted": {"type":"boolean","const":true},
                   "reused": {
                     "type": "object",
                     "properties": {

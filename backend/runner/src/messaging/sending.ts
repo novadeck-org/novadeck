@@ -67,6 +67,7 @@ import {
   renderAgents,
   renderPlace,
   unknownHandle,
+  untrustedThere,
   type About,
   type Peer,
 } from "./peers.js"
@@ -823,10 +824,14 @@ export class Sending {
     const named = mention(address(target.handle, words.to))
     if (!remotes) return answer(refused(stopping))
     const agent = knownAgent(target.agent) ?? knownAgent(target.expecting)
+    if (target.untrusted === true)
+      return answer(refused(untrustedThere(named, knownAgent(target.agent), runner.word)))
     if (!target.takes || (target.agent === null && target.expecting === null))
       return answer(refused(`${named} has no agent running there that Novadeck can deliver to.`))
     const now = this.host.now()
-    if (stoppedBetween(store.threads(), live.terminalId, target.terminalId, now))
+    // Only the threads shared with that runner, whatever its roster says of its terminals' ids.
+    const shared = [...store.threads()].filter((thread) => thread.link?.runner === runner.id)
+    if (stoppedBetween(shared, live.terminalId, target.terminalId, now))
       return answer(
         refused(
           `The user stopped your thread with ${named} in Novadeck. ` +
@@ -835,7 +840,7 @@ export class Sending {
       )
     const same = duplicateOf(store.messages(), live.terminalId, target.terminalId, text, now)
     if (same) return answer(this.handed(same.id) ?? refused(stopping))
-    const known = threadBetween(store.threads(), live.terminalId, target.terminalId, now)
+    const known = threadBetween(shared, live.terminalId, target.terminalId, now)
     // The sender's half of the loop rule: its own end did no work since the thread's previous
     // message. The recipient's runner adds its own end, and holds the message if need be.
     const quiet =
@@ -1019,8 +1024,14 @@ export class Sending {
       )
     }
     const { to, from } = message
+    // For another machine's agent, those kept here that it hasn't accepted count too: what it
+    // accepted, it counts itself.
     const waitingThere = [...this.host.store.messages()].filter(
-      (each) => !each.response && each.to.terminalId === to.terminalId && undelivered(each),
+      (each) =>
+        !each.response &&
+        each.to.terminalId === to.terminalId &&
+        (undelivered(each) ||
+          (isHanded(each) && each.handed.acceptedAt === null && each.handed.state !== "gone")),
     ).length
     if (waitingThere >= maxUndelivered)
       return refused(
