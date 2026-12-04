@@ -41,11 +41,20 @@ export const machinePlacing = ({
       })
     } catch (error) {
       if (hasCode(error, "INVALID_DIRECTORY"))
-        throw new Error(`There's no folder ${project.directory} on ${word}.`, { cause: error })
-      throw error
+        throw new Error(`There's no folder ${project.directory} on ${word}. Check the path.`, {
+          cause: error,
+        })
+      // A link down, or closing as the runner restarts.
+      if (hasCode(error, "DISCONNECTED", "CLOSING", "CLOSED"))
+        throw new Error(unreached, { cause: error })
+      const why = error instanceof Error ? ` ${error.message}` : ""
+      throw new Error(`${word} didn't open that folder.${why}`, { cause: error })
     }
-    // Made there: its link dropped meanwhile, it joins the page once that machine is back.
-    if (!composite.place(project.id, machine)) throw new Error(unreached)
+    // Made there, then its link dropped: it joins the page once that machine is back.
+    if (!composite.place(project.id, machine))
+      throw new Error(
+        `${word} dropped as the project opened. It shows up here once ${word} is back.`,
+      )
   },
   agents: (machine) => composite.backendOf(machine)?.agents,
 })

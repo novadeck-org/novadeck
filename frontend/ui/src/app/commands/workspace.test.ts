@@ -221,7 +221,8 @@ describe("workspace commands", () => {
           projectOf: (id: string) => on.get(id),
           place: async (project: { id: string; directory: string }, machine: string) => {
             if (!reached) throw new Error("Novadeck can't reach vps now. Try again once it can.")
-            if (project.directory === "/nope") throw new Error("There's no folder /nope on vps.")
+            if (project.directory === "/nope")
+              throw new Error("There's no folder /nope on vps. Check the path.")
             on.set(project.id, machine)
           },
           agents: () => undefined,
@@ -257,7 +258,7 @@ describe("workspace commands", () => {
         const app = openCommands({ machines })
         const before = app.workspace.getSnapshot()
         await expect(app.commands.openFolder({ machine: vps, directory: "/nope" })).rejects.toThrow(
-          "There's no folder /nope on vps.",
+          "There's no folder /nope on vps. Check the path.",
         )
         expect(app.workspace.getSnapshot()).toBe(before)
       })

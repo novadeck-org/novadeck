@@ -91,7 +91,7 @@ describe("a project put on another machine, over two runners", () => {
     // A folder vps doesn't have is refused there, and nothing is listed or made.
     const missing = { id: crypto.randomUUID(), name: "nope", directory: join(folder, "nope") }
     await expect(placing.place(missing, "vps")).rejects.toThrow(
-      `There's no folder ${missing.directory} on vps.`,
+      `There's no folder ${missing.directory} on vps. Check the path.`,
     )
     expect(placing.projectOf(missing.id)).toBeUndefined()
     expect((await vps.client.projects.list()).some(({ id }) => id === missing.id)).toBe(false)
