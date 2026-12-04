@@ -671,8 +671,8 @@ runner over its local socket, each with its terminal's own token
 
 Runners link to each other as **machines** (architecture/multi-runner.md, step 1): each link is
 one WebSocket on `/api/link`, which one runner dials and both serve and call on (wire's
-`dial`, `serveLinks` and `inbound`, libraries/wire/README.md, "Links"). Over it, linked runners
-tell each other their agents and projects, and carry their agents' messages (step 2, below).
+`dial`, `serveLinks` and `inbound`, libraries/wire/README.md, "Links"). Nothing crosses a link
+yet but its greeting: later steps add what linked runners do together.
 
 - **Inviting.** `machines.invite()` answers `{ runner, url, invite, expiresAt }`: this runner,
   the link URL others dial it at, and a one-use invite, `ndi_<id>_<secret>`, good for ten
@@ -719,60 +719,6 @@ tell each other their agents and projects, and carry their agents' messages (ste
   `unreachable` if it was dialled.
 - All are new in revision 35 (`since: 35`). The links are kept in the workspace's `links`
   table (schema 26); invites and states are not.
-
-#### Messages between linked runners' agents
-
-An agent messages one on a linked runner by its address, `fox@api`, as one of another project
-here (architecture/multi-runner.md, step 2; [agent messaging](agent-messaging.md)). Only
-different projects: a project on both runners (by its id) is this runner's own, and a bare
-handle stays local. The links carry it; each runner's messaging judges and keeps its own end
-(`messaging/linked.ts`, `links/messages.ts`). Every `link.*` below is `since: 36`,
-`scope: "link"`; each output is open (an `openEnum` or `openUnion`), as two runners skew
-further apart than a UI and its runner. No instant crosses a link, only durations in seconds,
-each read by its reader's clock.
-
-- **Rosters.** `link.roster()` streams the runner's agents (`linkedAgent`: each terminal that
-  runs an agent or was opened to, in any project, as `agents` describes it, with whether a
-  message reaches it, `takes`) and projects (`id`, `name`, `word`; `home`, `generation`,
-  `held`, `resting` say only this runner's own until hosting), then `synced`, then each change,
-  read again each second (as `link.follow` is: fine while `machines` is Experimental, to be
-  told by events before it is stable). A handle another terminal held before carries `reused`
-  (when it was given, when the earlier one closed, its title), which the reuse guard reads.
-  The other runner keeps the last roster (`links.roster`, schema 27), so
-  addresses still resolve while it can't be reached. `machine.projects` names a machine's
-  projects this runner doesn't have (at most 1000), and `machine.waiting` how many messages wait
-  for it to accept them.
-- **Addresses.** `send`'s `fox@api` finds the project by its word among this runner's projects
-  and the linked runners', one project once by its id; a word two share goes to this runner's
-  own, then the caller's own project, else is refused naming them. `agents` lists the linked
-  runners' projects among "Other projects", and `in: "api"` lists their agents as the roster
-  said.
-- **Posts.** A message for a linked runner's agent is checked as a local send's sender half
-  (its size, a stopped thread, the 10 s duplicate, the rates) and kept in the local state
-  `remote` for its whole life, out of the local sweeps' way. It goes on the link's post queue,
-  one link's posts in order, as `link.post({ id, thread, hop, run, quiet, from, to, text, age })`:
-  the recipient's runner runs the recipient half (the terminal and its agent, `untrusted` hooks,
-  a stopped thread, 50 waiting, the delivered size, the loop rule with both ends' `quiet`, its
-  pause) and keeps it as an ordinary message from a remote sender (`from.runner`), or refuses it
-  (`ok: false`, a `reason`: an answer, not an error). The same id from the same runner answers
-  where it stands. A message id minted for another runner is `m-` and 24 characters; a shared
-  thread's id (`messageThread.shared`) is 24, minted by its first sender and kept beside each
-  runner's own.
-- **The wait.** `send` waits up to 3 s in all for its posts' answers, within the MCP call's
-  8 s: accepted, it answers as a local send does (queued, held, being woken); refused, nothing is
-  kept on either side and the answer says why; unanswered or unreachable, "kept, it goes once
-  vps can be reached". A post refused later makes the message `gone`, told to its sender once.
-  The person's pause keeps posts in the queue, held.
-- **Following.** `link.follow({ open })` streams where each post the runner accepted stands
-  (`queued`, `leased`, `delivered`, `held`, `gone` with why, and why its idle recipient can't be
-  rung), and the threads the two share that are held or stopped, then each change. A message's
-  `handed` (`{ to, acceptedAt }`) and a party's `runner` say so in the UI's listing.
-- **Release and stop.** The person's release or stop of a shared thread is kept in its row's
-  `pending` and passed on in order, `link.release({ thread })` and `link.stop({ thread })`,
-  which the other runner applies to its own row and never passes back. A stop also makes what
-  waits unaccepted `gone`.
-- **Removing a link** makes every message that waits on it, to be accepted or delivered,
-  `gone`, told to its sender once.
 
 ### Preferences
 
