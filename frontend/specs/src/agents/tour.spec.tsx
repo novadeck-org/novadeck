@@ -2,6 +2,7 @@ import { onTestFinished } from "vitest"
 import { cleanup } from "vitest-browser-react"
 import { page, userEvent, type Locator } from "vitest/browser"
 
+import { holdPiDownload } from "../support/backend"
 import { helpButton, takeTourFromHelp } from "../support/help"
 import { closePreferences, openPreferencesOn, preferencesDialog } from "../support/keyboard"
 import { workspaceSwitcher } from "../support/sessions"
@@ -180,12 +181,15 @@ describe("The tour", () => {
     })
 
     it("says how far Pi's download is, as the offer starts it, and starts once it is in place", async () => {
-      await openWorkspace(`${offered}&tourPi=download`)
+      // Held once some of it is in: it starts as the demo opens and is done in a few seconds,
+      // which a loaded machine's spec took before it read the consent.
+      await openWorkspace(`${offered}&tourPi=held`)
       await offerFromHelp()
       await consentSays("Downloading Pi")
       await consentSays("MB")
       const waiting = consent().getByRole("button", { name: "Waiting for Pi…" })
       await expect.element(waiting).toHaveAttribute("aria-disabled", "true")
+      holdPiDownload(false)
       await expect.element(start(), { timeout: 15_000 }).toBeVisible()
       expect(consent().query()?.textContent).not.toContain("Downloading Pi")
       await start().click()

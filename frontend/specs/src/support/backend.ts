@@ -40,6 +40,7 @@ import { demoInboxEntriesAll } from "@novadeck/demo/inbox/fixtures"
 import { demoResolved, demoResolvedEntries } from "@novadeck/demo/inbox/resolved"
 import { demoLaptop, isDemoMachines } from "@novadeck/demo/machines"
 import { isDemoMessages } from "@novadeck/demo/messages"
+import { isDemoNova } from "@novadeck/demo/nova"
 import { demoTerminalId } from "@novadeck/demo/samples"
 import type { SampleArtifact } from "@novadeck/demo/showcase/artifacts"
 import { createShowcaseDemo } from "@novadeck/demo/showcase/demo"
@@ -528,6 +529,14 @@ const started: {
   readonly seed: Backend["seed"]
   readonly backend: Backend
 }[] = []
+
+/**
+ * Lets the demo's Pi download go on (`on: false`), which `&tourPi=held` holds once some of it
+ * is in, or holds it again: a spec reads its progress there, not against its few seconds.
+ */
+export const holdPiDownload = (on: boolean): void => {
+  for (const { backend } of started) if (isDemoNova(backend.nova)) backend.nova.hold(on)
+}
 
 /**
  * The showcase's Build Studio agent shows `sample` in its pane, as its `show` would (the debug
