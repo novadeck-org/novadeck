@@ -411,7 +411,7 @@ describe("messages between two linked runners", () => {
 
   it("settles both runners on one thread for a pair after an outage, so a stop reaches the other", async () => {
     // Which end's id is the smaller one is chance: each round draws it again.
-    for (let round = 0; round < 8; round++) {
+    const round = async () => {
       const { a, b, clock, moth, owl, links } = linked()
       ok(
         (await a.messaging.remote.settled(
@@ -434,7 +434,7 @@ describe("messages between two linked runners", () => {
         side.records
           .threads()
           .filter(({ lastAt }) => clock.now - lastAt <= 10 * 60_000)
-          .map(({ link }) => link!.thread)
+          .map((thread) => thread.link!.thread)
       expect(new Set([...live(a), ...live(b)]).size).toBe(1)
       // The person stops, here, the thread its agent's latest message went in: there too.
       const two = a.records.messages().find(({ text }) => text === "two")!
@@ -442,6 +442,7 @@ describe("messages between two linked runners", () => {
       links.flush()
       expect(b.records.threads().some(({ stoppedAt }) => stoppedAt !== null)).toBe(true)
     }
+    await Promise.all(Array.from({ length: 8 }, round))
   })
 
   it("tells a long hold on the other runner once, though each word of it comes a little late", async () => {
