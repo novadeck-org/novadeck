@@ -24,7 +24,7 @@ import { DomainError } from "../errors.js"
 import { mention } from "../terminals/handles.js"
 import { projectWord, type Place } from "./addresses.js"
 import type { Waits } from "./delivery.js"
-import { holdFact, type Holds } from "./holds.js"
+import { holdFact, keptFact, type Holds } from "./holds.js"
 import { deliverableAgent } from "./live.js"
 import type { Loops } from "./loops.js"
 import type { MessageStore } from "./message-store.js"
@@ -45,8 +45,8 @@ import {
   type Message,
   type Thread,
 } from "./messages.js"
-import { untrustedNote } from "./peers.js"
-import type { LinkedRunner } from "./remotes.js"
+import { untrustedThere } from "./peers.js"
+import { knownAgent, longId, type LinkedRunner } from "./remotes.js"
 import { deliveredBytes } from "./sending.js"
 import type { Sessions } from "./sessions.js"
 
@@ -74,6 +74,20 @@ const refusal = (
 
 /** What the person did to a shared thread, as a link passes it on. */
 export type ThreadAction = "release" | "stop"
+
+// How far a duration heard from a linked runner may move between its words, by the time each
+// took to arrive, before it is a new one.
+const jitterMs = 5_000
+
+// How long a message for another machine waits here, that machine unreachable, before its
+// sender is told (architecture/multi-runner.md, step 2).
+const unacceptedMs = 3 * 60_000
+
+/** Whether a thread is between these two terminals, either way round. */
+const pairOf = (thread: Thread, a: string, b: string): boolean => {
+  const [one, two] = thread.between
+  return (one === a && two === b) || (one === b && two === a)
+}
 
 /** Messages with agents on linked runners, as messaging keeps them (see the file's head). */
 export class Linked {
@@ -174,17 +188,20 @@ export class Linked {
   /**
    * The runner answered a post: accepted, it stands where that runner said; refused while its
    * send waits, nothing of it is kept and the send says why; refused later, it is gone, and its
-   * sender is told once.
+   * sender is told once. One gone here meanwhile (its thread stopped, its link removed) stays
+   * gone, whatever the answer: the stop yet to reach that runner ends it there too.
    */
   answered(messageId: string, answer: LinkPostAnswer, text?: string): void {
     const { store, holds, now } = this.host
     const message = store.message(messageId)
-    if (!message || !isHanded(message)) return
+    if (!message || !isHanded(message) || message.handed.state === "gone") return
     if (answer.ok) {
       if (answer.asleep && this.settling.has(messageId)) this.woken.add(messageId)
       holds.setRun(message.thread, { count: answer.run, senders: [] })
       store.put({
         ...message,
+        // Delivered by the time it was answered, as a post sent again after a lost answer is.
+        deliveredAt: message.deliveredAt ?? (answer.state === "delivered" ? now() : null),
         handed: {
           acceptedAt: now(),
           state: answer.state,
@@ -224,10 +241,20 @@ export class Linked {
     // Gone here (its link removed, its thread stopped) is gone for good, whatever that says.
     if (handed.state === "gone") return
     const gone = change.state === "gone"
+    // A hold's start as first heard: each later word moves it by the time it took to arrive,
+    // which isn't a new hold, so it is told once.
+    const heard = change.waits === undefined ? undefined : now() - change.waits.for * 1000
+    const kept = handed.waits
     const waits =
-      change.waits === undefined
+      change.waits === undefined || heard === undefined
         ? undefined
-        : { why: change.waits.why, since: now() - change.waits.for * 1000 }
+        : {
+            why: change.waits.why,
+            since:
+              kept?.why === change.waits.why && Math.abs(kept.since - heard) < jitterMs
+                ? kept.since
+                : heard,
+          }
     const next: Message = {
       ...message,
       ...(gone && { notified: false }),
@@ -295,9 +322,30 @@ export class Linked {
     const { store, now } = this.host
     type Held = { to: string; ids: string[]; waits: Waits | null; since: number }
     const held = new Map<string, Held>()
+    type Kept = { to: string; word: string; ids: string[]; since: number }
+    const kept = new Map<string, Kept>()
     for (const message of store.messages()) {
       if (!isHanded(message) || message.from.kind !== "agent") continue
       if (message.from.terminalId !== terminalId) continue
+      // Kept here, as its machine can't be reached (not the person's pause): told once, at 3
+      // minutes, as the design has it.
+      if (message.handed.acceptedAt === null) {
+        if (message.handed.state === "gone" || store.isPaused()) continue
+        if (now() - message.sentAt < unacceptedMs || !store.tellHold(message.id, message.sentAt))
+          continue
+        const word =
+          (message.to.runner && this.host.runner(message.to.runner)?.word) ?? "that machine"
+        const each: Kept = kept.get(message.to.terminalId) ?? {
+          to: address(message.to.handle, message.to.project),
+          word,
+          ids: [],
+          since: message.sentAt,
+        }
+        each.since = Math.min(each.since, message.sentAt)
+        each.ids.push(message.id)
+        kept.set(message.to.terminalId, each)
+        continue
+      }
       const waits = message.handed.waits
       if (!waits || message.handed.state !== "queued" || now() - waits.since < longHoldMs) continue
       if (!store.tellHold(message.id, waits.since)) continue
@@ -311,7 +359,10 @@ export class Linked {
       each.ids.push(message.id)
       held.set(message.to.terminalId, each)
     }
-    return [...held.values()].map(({ ids, to, waits, since }) => holdFact(ids, to, waits, since))
+    return [
+      ...[...kept.values()].map(({ ids, to, word, since }) => keptFact(ids, to, word, since)),
+      ...[...held.values()].map(({ ids, to, waits, since }) => holdFact(ids, to, waits, since)),
+    ]
   }
 
   // ---- As the recipient's runner -------------------------------------------------------------
@@ -335,6 +386,9 @@ export class Linked {
         return this.answerOf(known)
       throw new DomainError("CONFLICT", "Another message has that id.")
     }
+    // A runner speaks for its own terminals only, never for one here.
+    if (sessions.get(post.from.terminalId))
+      throw new DomainError("FORBIDDEN", "That terminal is one of this runner's own.")
     const live = sessions.get(post.to.terminalId)
     if (!live) return refusal("no-terminal")
     if (live.handle !== post.to.handle) {
@@ -351,7 +405,10 @@ export class Linked {
         ? refusal("untrusted", { agent: live.untrusted })
         : refusal("no-agent")
     const at = now()
-    const stopped = stoppedBetween(store.threads(), post.from.terminalId, live.terminalId, at)
+    // Only the threads shared with that runner: a post never reaches into one between this
+    // runner's own terminals, or with another runner's.
+    const shared = [...store.threads()].filter((thread) => thread.link?.runner === runner.id)
+    const stopped = stoppedBetween(shared, post.from.terminalId, live.terminalId, at)
     if (stopped)
       return refusal("stopped", {
         for: Math.max(0, (threadMs - (at - Math.max(stopped.lastAt, stopped.stoppedAt!))) / 1000),
@@ -360,9 +417,13 @@ export class Linked {
       (each) => !each.response && each.to.terminalId === live.terminalId && undelivered(each),
     ).length
     if (waitingThere >= maxUndelivered) return refusal("full")
-    const known2 =
-      this.shared(runner.id, post.thread) ??
-      threadBetween(store.threads(), post.from.terminalId, live.terminalId, at)
+    // The pair's live thread first, which both ends settle on by the smaller id, though one end
+    // let the thread lapse and began another meanwhile; else the one the post names, should it
+    // have lapsed here.
+    const named = this.shared(runner.id, post.thread)
+    if (named && !pairOf(named, post.from.terminalId, live.terminalId))
+      throw new DomainError("CONFLICT", "That thread is another pair's.")
+    const known2 = threadBetween(shared, post.from.terminalId, live.terminalId, at) ?? named
     // The recipient's half of the loop rule, added to the sender's: idle when neither end
     // worked since the thread's previous message, each judged by its own runner's clock.
     const quietHere =
@@ -374,12 +435,18 @@ export class Linked {
     const heldFrom = starts ? post.hop : (known2?.heldFrom ?? null)
     const heldFor = starts ? ("loop" as const) : (known2?.heldFor ?? null)
     const ownWord = this.wordOf(live.projectId)
+    // Both ends started a thread at once: the smaller id wins on both sides. A thread here that
+    // lapsed with that id gives it up, as no other end goes by it any more.
+    const linkId =
+      known2?.link && known2.link.thread < post.thread ? known2.link.thread : post.thread
+    const lapsed = this.shared(runner.id, linkId)
+    if (lapsed && lapsed.id !== known2?.id)
+      store.putThread({ ...lapsed, link: { ...lapsed.link!, thread: longId() } })
     const link = {
-      // Both ends started the thread at once: the smaller id wins on both sides.
-      thread: known2?.link && known2.link.thread < post.thread ? known2.link.thread : post.thread,
+      thread: linkId,
       runner: runner.id,
       project: post.from.projectId,
-      word: post.from.project,
+      word: projectWord(post.from.project),
       pending: known2?.link?.pending ?? [],
     }
     const thread: Thread = known2
@@ -413,7 +480,7 @@ export class Linked {
         handle: post.from.handle,
         agent: post.from.agent,
         sessionId: null,
-        project: post.from.project,
+        project: projectWord(post.from.project),
         runner: runner.id,
       },
       to: {
@@ -425,7 +492,8 @@ export class Linked {
       },
       text: post.text,
       // This runner's clock: its holds and waits compare only its own instants.
-      sentAt: at - post.age * 1000,
+      // As old as its sender's runner says, up to a month: no older than a kept message gets.
+      sentAt: at - Math.min(post.age, 30 * 24 * 3600) * 1000,
       state: waiting({ hop: post.hop }, thread, store.isPaused()),
       deliveredAt: null,
       notified: false,
@@ -607,9 +675,7 @@ export class Linked {
           ". Call agents to see who is there now."
         )
       case "untrusted":
-        return answer.agent !== undefined && answer.agent !== "newer"
-          ? `${named} has no agent Novadeck can deliver to: ${untrustedNote(answer.agent)}.`
-          : `${named} has no agent Novadeck can deliver to: its hooks aren't trusted on ${word}.`
+        return untrustedThere(named, knownAgent(answer.agent ?? null), word)
       case "stopped":
         return (
           `The user stopped your thread with ${named} in Novadeck. ` +

@@ -89,12 +89,13 @@ const runner = (self: LinkedRunner, projects: readonly Place[], clock: Clock) =>
   }
   // The runner's roster of agents, as its link serves it.
   const roster = (): LinkedAgent[] =>
-    messaging.remote.rostered().map(({ asleep, ...entry }) =>
+    messaging.remote.rostered().map(({ asleep, untrusted, ...entry }) =>
       linkedAgent.parse({
         ...entry,
         title: null,
         summary: null,
         state: entry.agent ? (asleep ? "asleep" : "idle") : null,
+        ...(untrusted && { untrusted: true }),
         for: null,
         waiting: null,
         waitingFor: null,
@@ -344,6 +345,192 @@ describe("messages between two linked runners", () => {
     expect(a.messaging.remote.linked.waitingFor(vps.id)).toBe(0)
     const next = a.messaging.send(moth, { to: "owl@api", text: "again" })
     expect(next.ok && next.gone).toEqual([{ id: sent.id, to: "owl@api" }])
+  })
+
+  it("keeps a message gone once the person stopped its thread, though its post is accepted after", async () => {
+    const { a, b, moth, owl, links } = linked()
+    links.state.up = false
+    const sent = ok(
+      (await a.messaging.remote.settled(
+        a.messaging.sendAny(moth, { to: "owl@api", text: "hi" }),
+      )) as SendAnswer,
+    )
+    // Its post is in flight when the person stops the thread here.
+    const post = a.messaging.remote.linked.postOf(sent.id)!
+    a.messaging.stop(a.records.threads()[0]!.id)
+    const answer = b.messaging.remote.linked.arrive(linkPost.parse(post), laptop)
+    a.messaging.remote.linked.answered(sent.id, linkPostAnswer.parse(answer))
+    const after = a.records.messages().find(({ id }) => id === sent.id)!
+    expect(isHanded(after) && after.handed.state).toBe("gone")
+    expect(a.messaging.remote.linked.unaccepted(vps.id)).toEqual([])
+    // The stop reaches the other runner once the link is up, before its agent takes it.
+    links.state.up = true
+    links.flush()
+    expect(b.prompt(owl, "owl").stdout ?? "").not.toContain(sent.id)
+  })
+
+  it("takes a post only from the other runner's own terminals, into threads shared with it", () => {
+    const { a, moth, novadeck } = linked()
+    const fox = a.open("fox", novadeck, "codex")
+    ok(a.messaging.send(moth, { to: "fox", text: "local hello" }) as SendAnswer)
+    const first = a.prompt(fox, "fox")
+    a.messaging.acknowledge(fox, first.leaseId!)
+    const [local] = a.records.threads()
+    const post = (from: string, id: string) =>
+      linkPost.parse({
+        id,
+        thread: "b".repeat(24),
+        hop: 2,
+        run: 0,
+        quiet: false,
+        from: {
+          terminalId: from,
+          handle: "moth",
+          projectId: novadeck.id,
+          project: '"/>',
+          agent: "claude",
+        },
+        to: { terminalId: fox, handle: "fox" },
+        text: "from afar",
+        age: 0,
+      })
+    // Speaking for a terminal of this runner's: refused.
+    expect(() => a.messaging.remote.linked.arrive(post(moth, `m-${"a".repeat(24)}`), vps)).toThrow(
+      /this runner's own/,
+    )
+    // From one of its own, though with this runner's handle and project: a thread of its own.
+    expect(
+      a.messaging.remote.linked.arrive(post(randomUUID(), `m-${"c".repeat(24)}`), vps).ok,
+    ).toBe(true)
+    expect(a.records.threads().find(({ id }) => id === local!.id)?.link).toBeUndefined()
+    // Its project's word can't end the attribute it is written in.
+    expect(context(a.prompt(fox, "fox").stdout)).toContain('from="moth@&quot;/&gt;"')
+    // Its stop stops the thread it shares, never the local one.
+    a.messaging.remote.linked.passedOn(vps.id, "b".repeat(24), "stop")
+    expect(a.records.threads().find(({ id }) => id === local!.id)?.stoppedAt).toBeNull()
+  })
+
+  it("settles both runners on one thread for a pair after an outage, so a stop reaches the other", async () => {
+    // Which end's id is the smaller one is chance: each round draws it again.
+    const round = async () => {
+      const { a, b, clock, moth, owl, links } = linked()
+      ok(
+        (await a.messaging.remote.settled(
+          a.messaging.sendAny(moth, { to: "owl@api", text: "one" }),
+        )) as SendAnswer,
+      )
+      links.state.up = false
+      // The reply waits on the other runner; the thread lapses here, and a new one begins.
+      clock.now += 9 * 60_000
+      await b.messaging.remote.settled(
+        b.messaging.sendAny(owl, { to: "moth@novadeck", text: "reply" }),
+      )
+      clock.now += 3 * 60_000
+      await a.messaging.remote.settled(a.messaging.sendAny(moth, { to: "owl@api", text: "two" }))
+      links.state.up = true
+      links.flush()
+      links.flush()
+      // Every thread either end goes on with goes by the one id.
+      const live = (side: typeof a) =>
+        side.records
+          .threads()
+          .filter(({ lastAt }) => clock.now - lastAt <= 10 * 60_000)
+          .map((thread) => thread.link!.thread)
+      expect(new Set([...live(a), ...live(b)]).size).toBe(1)
+      // The person stops, here, the thread its agent's latest message went in: there too.
+      const two = a.records.messages().find(({ text }) => text === "two")!
+      a.messaging.stop(two.thread)
+      links.flush()
+      expect(b.records.threads().some(({ stoppedAt }) => stoppedAt !== null)).toBe(true)
+    }
+    await Promise.all(Array.from({ length: 8 }, round))
+  })
+
+  it("tells a long hold on the other runner once, though each word of it comes a little late", async () => {
+    const { a, clock, moth } = linked()
+    const sent = ok(
+      (await a.messaging.remote.settled(
+        a.messaging.sendAny(moth, { to: "owl@api", text: "hi" }),
+      )) as SendAnswer,
+    )
+    const word = (seconds: number) =>
+      a.messaging.remote.linked.followed(
+        vps.id,
+        followChange.parse({
+          type: "message",
+          id: sent.id,
+          state: "queued",
+          held: null,
+          deliveredAgo: null,
+          waits: { why: "away", for: seconds },
+        }),
+      )
+    clock.now += 200_000
+    word(199.998)
+    expect(a.messaging.heldFrom(moth)).toHaveLength(1)
+    // The next poll's word, 5 ms in flight: the same hold.
+    clock.now += 1_000
+    word(200.995)
+    expect(a.messaging.heldFrom(moth)).toEqual([])
+  })
+
+  it("tells the sender once when the other runner hasn't taken its message for 3 minutes", async () => {
+    const { a, clock, moth, links } = linked()
+    links.state.up = false
+    const sent = ok(
+      (await a.messaging.remote.settled(
+        a.messaging.sendAny(moth, { to: "owl@api", text: "hi" }),
+      )) as SendAnswer,
+    )
+    clock.now += 2 * 60_000
+    expect(a.messaging.heldFrom(moth)).toEqual([])
+    clock.now += 60_000
+    const [told] = a.messaging.heldFrom(moth)
+    expect(told).toContain(sent.id)
+    expect(told).toContain("not reached vps, another machine")
+    clock.now += 60_000
+    expect(a.messaging.heldFrom(moth)).toEqual([])
+  })
+
+  it("keeps at most 50 messages for another machine's agent while that machine can't be reached", async () => {
+    const { a, clock, moth, links } = linked()
+    links.state.up = false
+    for (let each = 0; each < 50; each++) {
+      // A minute apart, under the rates.
+      clock.now += 60_000
+      ok(a.messaging.sendAny(moth, { to: "owl@api", text: `n${each}` }) as SendAnswer)
+    }
+    clock.now += 60_000
+    const refused = a.messaging.sendAny(moth, { to: "owl@api", text: "one more" }) as SendAnswer
+    expect(refused.ok).toBe(false)
+    expect(!refused.ok && refused.reason).toContain("already has 50 messages waiting")
+  })
+
+  it("says a message's sender on the other runner closed, once its roster no longer lists it", async () => {
+    const { a, b, moth, owl } = linked()
+    ok(
+      (await b.messaging.remote.settled(
+        b.messaging.sendAny(owl, { to: "moth@novadeck", text: "bye" }),
+      )) as SendAnswer,
+    )
+    b.messaging.unregister(owl, true)
+    const delivered = context(a.prompt(moth, "moth").stdout)
+    expect(delivered).toContain(`from="owl@api"`)
+    expect(delivered).toContain('closed="its terminal closed after sending this')
+  })
+
+  it("says why an agent on the other runner whose hooks aren't trusted there can't be sent to", async () => {
+    const { a, b, moth, api } = linked()
+    const lynx = randomUUID()
+    b.messaging.register(lynx, { projectId: api.id, sessionId: randomUUID() }, "lynx", null)
+    b.messaging.untrusted(lynx, "codex")
+    const answer = (await a.messaging.remote.settled(
+      a.messaging.sendAny(moth, { to: "lynx@api", text: "hi" }),
+    )) as SendAnswer
+    expect(answer.ok).toBe(false)
+    expect(!answer.ok && answer.reason).toContain(
+      "@lynx@api has no agent Novadeck can deliver to: Codex runs there, but Novadeck's hooks aren't trusted",
+    )
   })
 
   it("stops a shared thread on both runners, dropping what waits unaccepted", async () => {

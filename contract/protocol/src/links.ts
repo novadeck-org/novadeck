@@ -74,6 +74,9 @@ export const linkedAgent = z.strictObject({
   lead: handle.nullable(),
   // Whether a message can be delivered there now, or once it wakes.
   takes: z.boolean(),
+  // Its agent runs, but Novadeck's hooks aren't trusted for it there: nothing is delivered until
+  // the person trusts them.
+  untrusted: z.literal(true).optional(),
   // Its handle was another terminal's before: how long ago it was given to this one, how long
   // ago that one closed, and that one's title. A caller's agent that may know the other is
   // refused its first send here (the reuse guard).
