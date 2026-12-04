@@ -1255,6 +1255,15 @@
       "seen": [
         "ci/nightly-report-timeouts Nightly Quality run 47226099183 (Linux 3/3), passed on retry"
       ]
+    },
+    {
+      "id": "e2e-opencode-late-bind-drafting",
+      "jobs": ["^OpenCode \\((?:Linux|macOS|Windows)(?:, [1-3][/-]3)?\\)$"],
+      "test": "src/e2e/videos.e2e.ts > opencode > shows a recording it rendered, from the second it names",
+      "signature": "can't reach settled: timed out after \\d+ ms\\. \\w+: ready → drafting → working → drafting\\.",
+      "status": "fixed",
+      "cause": "A race in the product's delivery state (backend/runner messaging/delivery.ts), for any harness whose session binds after the person's Enter. opencode makes its session at its first prompt, and on a loaded Windows runner its SessionStart hook came 5.4 s after the Enter (the runner's loop also stalled 4.7 s), past the 2 s submit window, so the binding kept the box as a draft held in doubt, for the screen to settle. The prompt's own hook, next, worked the doubt out afresh from the Enter the binding had already spent and dropped it, so the turn's Stop left the terminal Drafting with nothing to settle it, though its screen showed an empty box after the answer. A doubt the binding left now goes on into that session's first turn (not one from a turn already completed), so the screen's empty box settles it. A unit test replays the run's recorded events: it ends drafting with no doubt on the old code and settles with the fix.",
+      "seen": ["feat/runner-links E2E run 47223987888 (OpenCode (Windows, 1/3)), passed on retry"]
     }
   ]
 }
