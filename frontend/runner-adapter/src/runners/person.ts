@@ -5,6 +5,7 @@ import {
   personSettings,
   type PersonSetting,
   type RunnerSettingsState,
+  winsTie,
 } from "@novadeck/protocol"
 
 import type { SlicePerson } from "../backend"
@@ -13,18 +14,23 @@ import type { ProjectArrangement } from "../sessions/projects-feed"
 // The person's preferences and settings across several runners (architecture/
 // multi-runner-frontend.md, 3: "a hybrid clock"). The person's own change goes to every runner,
 // each of which keeps it as newer than what it held. Each runner tells every key with when it
-// was set (`at`); the newest copy of a key wins, a tie the own runner's (the first slice's),
-// and is carried to the runners whose copy differs, with its own `at`, which a runner holding a
-// newer one drops. A key whose copies merge (`personMerge`, as what was read on any device
+// was set (`at`); the newest copy of a key wins (a tie goes to the later text, as every runner
+// settles one: `winsTie`), and is carried to the runners whose copy differs, with its own `at`,
+// which a runner holding a newer one drops. A key whose copies merge (`personMerge`, as what was read on any device
 // counts as read) takes every copy, merged, newest `at`, and goes back to each that differs.
 
 // A key's copy on one runner: its value, null where it was forgotten, and when it was set.
 type Held = { readonly value: string | null; readonly at: number }
 
-// The newest of a key's copies, the earliest slice's on a tie.
+// The newest of a key's copies; of two at one stamp, the one runners keep (`winsTie`).
 const newest = (copies: readonly (Held | undefined)[]): Held | undefined => {
   let best: Held | undefined
-  for (const copy of copies) if (copy && (!best || copy.at > best.at)) best = copy
+  for (const copy of copies)
+    if (
+      copy &&
+      (!best || copy.at > best.at || (copy.at === best.at && winsTie(copy.value, best.value)))
+    )
+      best = copy
   return best
 }
 
@@ -193,7 +199,7 @@ const copyOf = (settings: RunnerSettingsState | undefined, key: PersonSetting) =
 /**
  * Keeps the person's runner settings (`personSettings`: agent mode, the shipping gate, agent
  * worktrees, the welcome and the Inbox's order) the same on every slice, as preferences are:
- * the newest copy of each, a tie the own runner's, carried to those that differ. The person's
+ * the newest copy of each, a tie as runners settle it, carried to those that differ. The person's
  * own changes go to every runner from the switches themselves. Returns what stops it.
  */
 export const settingsFanOut = (slices: readonly (SlicePerson | undefined)[]): (() => void) => {
@@ -205,7 +211,15 @@ export const settingsFanOut = (slices: readonly (SlicePerson | undefined)[]): ((
     for (const key of personSettings) {
       const copies = known.map((settings) => copyOf(settings, key))
       let best: { value: unknown; at: number } | undefined
-      for (const copy of copies) if (copy && (!best || copy.at > best.at)) best = copy
+      for (const copy of copies)
+        if (
+          copy &&
+          (!best ||
+            copy.at > best.at ||
+            (copy.at === best.at &&
+              winsTie(JSON.stringify(copy.value), JSON.stringify(best.value))))
+        )
+          best = copy
       if (!best) continue
       for (const [index, copy] of copies.entries()) {
         const store = stores[index]

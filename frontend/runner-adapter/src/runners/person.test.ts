@@ -108,15 +108,16 @@ describe("the person's preferences across runners", () => {
     expect(fanOut.value("appearance")).toBe('"light"')
   })
 
-  it("gives a tie to the own runner", () => {
+  it("settles a tie as the runners do, the later text standing, whichever runner holds it", () => {
     const here = runner()
     const vps = runner()
     const fanOut = preferencesFanOut([here.person, vps.person])!
-    here.tell({ theme: "a" }, { theme: 0 })
-    vps.tell({ theme: "b" })
-    expect(fanOut.value("theme")).toBe("a")
-    expect(vps.sets).toEqual([{ key: "theme", value: "a", stamp: { at: 0, carried: true } }])
-    expect(here.sets).toEqual([])
+    here.tell({ theme: "a", mode: "z" }, { theme: 0, mode: 0 })
+    vps.tell({ theme: "b", mode: "y" })
+    expect(fanOut.value("theme")).toBe("b")
+    expect(fanOut.value("mode")).toBe("z")
+    expect(here.sets).toEqual([{ key: "theme", value: "b", stamp: { at: 0, carried: true } }])
+    expect(vps.sets).toEqual([{ key: "mode", value: "z", stamp: { at: 0, carried: true } }])
   })
 
   it("carries a value once, and again only once the runner tells it otherwise", async () => {
@@ -210,7 +211,7 @@ describe("the person's preferences across runners", () => {
 })
 
 describe("the person's runner settings across runners", () => {
-  it("carries the newest of each, the own runner's on a tie, to the runners that differ", () => {
+  it("carries the newest of each to the runners that differ", () => {
     const here = runner()
     const vps = runner()
     settingsFanOut([here.person, vps.person])
@@ -234,9 +235,13 @@ describe("the person's runner settings across runners", () => {
     const here = runner()
     const old = runner()
     settingsFanOut([here.person, old.person])
-    here.tellSettings({ agentMode: "herd", hibernateAfterMinutes: 30 })
+    here.tellSettings({
+      agentMode: "herd",
+      hibernateAfterMinutes: 30,
+      at: stamps({ agentMode: 1 }),
+    })
     old.tellSettings({ agentMode: "solo", hibernateAfterMinutes: 5 })
-    expect(old.settingsSets).toEqual([{ agentMode: "herd", at: 0, carried: true }])
+    expect(old.settingsSets).toEqual([{ agentMode: "herd", at: 1, carried: true }])
     expect(here.settingsSets).toEqual([])
   })
 
