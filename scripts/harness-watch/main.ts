@@ -51,7 +51,7 @@ import {
   type ManifestRelease,
   type Pull,
 } from "./release.ts"
-import { compareVersions, isHarness, safeVersion, type HarnessId } from "./sources.ts"
+import { compareVersions, ids, isHarness, safeVersion, type HarnessId } from "./sources.ts"
 
 export const pinsPath = "backend/runner/src/e2e/harnesses.json"
 
@@ -161,23 +161,28 @@ export const dispatchE2E = async (deps: Deps, harness: HarnessId): Promise<numbe
   throw new Error(`The E2E run dispatched for ${harness} didn't show within 200 s`)
 }
 
-/** The run once its attempt `attempt` has ended, or undefined when `deadline` comes first. */
+/**
+ * The run once its attempt `attempt` (or a later one) has ended, as `ended`; when `deadline`
+ * comes first, the run as last read, as `last`.
+ */
 export const waitFor = async (
   deps: Deps,
   id: number,
   attempt: number,
   deadline: number,
-): Promise<Run | undefined> => {
+): Promise<{ readonly ended?: Run; readonly last?: Run }> => {
+  let last: Run | undefined
   for (;;) {
     let run: Run | undefined
     try {
       // eslint-disable-next-line no-await-in-loop -- Every minute until it ends.
       run = await deps.gh.request<Run>("GET", `repos/${deps.repo}/actions/runs/${id}`)
+      last = run
     } catch (error) {
       deps.log(`Run ${id} not read, waiting on: ${String(error)}`)
     }
-    if (run && run.run_attempt >= attempt && run.status === "completed") return run
-    if (deps.now() >= deadline) return undefined
+    if (run && run.run_attempt >= attempt && run.status === "completed") return { ended: run }
+    if (deps.now() >= deadline) return last ? { last } : {}
     // eslint-disable-next-line no-await-in-loop -- Every minute until it ends.
     await deps.sleep(poll)
   }
@@ -218,11 +223,22 @@ export const endedOf = async (
     // eslint-disable-next-line no-await-in-loop -- One log at a time; they are large.
     const log = at < logsRead ? await jobLog(deps, job.id) : undefined
     version ??= log === undefined ? undefined : testedVersion(log, facts.harness)
+    // Mixed runs every harness at its latest: which ones, as its install step says.
+    const versions =
+      log !== undefined && job.name.startsWith("Mixed")
+        ? Object.fromEntries(
+            ids.flatMap((id) => {
+              const found = testedVersion(log, id)
+              return found ? [[id, found]] : []
+            }),
+          )
+        : undefined
     read.push({
       name: job.name,
       conclusion: job.conclusion!,
       url: job.html_url,
       ...(log === undefined ? {} : readJob(deps.register, job.name, log)),
+      ...(versions ? { versions } : {}),
     })
   }
   // A green run's version, from the harness's own first job.
@@ -503,7 +519,17 @@ const bumpNova = async (deps: Deps, run: Ended, piPull: string): Promise<void> =
       }
     },
   })
-  if (opened) deps.log(`Opened #${opened.number}: ${opened.html_url}`)
+  if (!opened) return
+  deps.log(`Opened #${opened.number}: ${opened.html_url}`)
+  const open = await pullsOf(deps, "state=open")
+  for (const older of supersededPulls(open, "nova", run.version)) {
+    // eslint-disable-next-line no-await-in-loop -- Few, one at a time.
+    await deps.pr!.request("POST", `repos/${deps.repo}/issues/${older.number}/comments`, {
+      body: `Superseded by #${opened.number}, which moves Nova to pi ${run.version}.`,
+    })
+    // eslint-disable-next-line no-await-in-loop -- Few, one at a time.
+    await deps.pr!.request("PATCH", `repos/${deps.repo}/pulls/${older.number}`, { state: "closed" })
+  }
 }
 
 /** What became of the release, said in a line or a few, for the job's summary. */
@@ -517,6 +543,10 @@ export const follow = async (
     readonly version: string
     readonly force: boolean
     readonly minutes: number
+    /** An E2E run an earlier job dispatched, to follow on rather than dispatch one. */
+    readonly run?: number
+    /** How many jobs have followed it on before this one. */
+    readonly follows?: number
   },
 ): Promise<Said> => {
   const said: Said = { lines: [], failed: false }
@@ -536,34 +566,89 @@ export const follow = async (
     issuesOf(deps),
     pullsFor(deps, branchOf(harness, version)),
   ])
-  const before = prior({ harness, version, pinned, issues, pulls, force: facts.force })
+  const before = prior({
+    harness,
+    version,
+    pinned,
+    issues,
+    pulls,
+    force: facts.force || facts.run !== undefined,
+  })
   if (before.kind === "skip") {
     say(`${name}: nothing to run. ${before.reason}`)
     return said
   }
   const deadline = deps.now() + facts.minutes * 60_000
-  const id = await dispatchE2E(deps, harness)
-  say(`${name}: E2E dispatched, https://github.com/${deps.repo}/actions/runs/${id}`)
-  let run = await waitFor(deps, id, 1, deadline)
-  if (run && run.conclusion !== null && ["failure", "timed_out"].includes(run.conclusion)) {
-    say(`${name}: attempt 1 ended \`${run.conclusion}\`; its failed jobs run again`)
-    await deps.gh.request("POST", `repos/${deps.repo}/actions/runs/${id}/rerun-failed-jobs`)
-    run = await waitFor(deps, id, 2, deadline)
-  }
-  const ended: Ended = run
-    ? await endedOf(deps, run, { harness, version, pinned })
-    : {
-        harness,
-        version,
-        dispatched: version,
-        pinned,
-        conclusion: "",
-        url: `https://github.com/${deps.repo}/actions/runs/${id}`,
-        attempt: 1,
-        failed: [],
-        artifacts: [],
-        lost: `it was still going after ${facts.minutes} minutes of waiting for it.`,
+  const id = facts.run ?? (await dispatchE2E(deps, harness))
+  const url = `https://github.com/${deps.repo}/actions/runs/${id}`
+  say(facts.run ? `${name}: following E2E on, ${url}` : `${name}: E2E dispatched, ${url}`)
+  // Anything that goes wrong from here is reported on the release's issue: the Worker has
+  // marked the release seen, and dispatches it no more.
+  const lost = (why: string, attempt = 1): Ended => ({
+    harness,
+    version,
+    dispatched: version,
+    pinned,
+    conclusion: "",
+    url,
+    attempt,
+    failed: [],
+    artifacts: [],
+    lost: why,
+  })
+  let ended: Ended
+  try {
+    let waited = await waitFor(deps, id, 1, deadline)
+    const first = waited.ended
+    // A first attempt that failed reruns its failed jobs once; one followed on from an earlier
+    // job may have done that already.
+    if (first?.run_attempt === 1 && ["failure", "timed_out"].includes(first.conclusion ?? "")) {
+      say(`${name}: attempt 1 ended \`${first.conclusion}\`; its failed jobs run again`)
+      try {
+        await deps.gh.request("POST", `repos/${deps.repo}/actions/runs/${id}/rerun-failed-jobs`)
+        waited = await waitFor(deps, id, 2, deadline)
+      } catch (error) {
+        say(`${name}: its failed jobs couldn't run again (${String(error)}); attempt 1 stands`)
       }
+    }
+    if (!waited.ended) {
+      const follows = facts.follows ?? 0
+      if (follows < maxFollows) {
+        // A job runs 6 hours at most: the next one follows the run on, as the Macs may be busy.
+        await deps.gh.request(
+          "POST",
+          `repos/${deps.repo}/actions/workflows/harness-release.yml/dispatches`,
+          {
+            ref: "main",
+            inputs: {
+              harness,
+              version,
+              force: "true",
+              run: String(id),
+              follows: String(follows + 1),
+            },
+          },
+        )
+        say(`${name}: still going after ${facts.minutes} minutes; another job follows it on`)
+        return said
+      }
+      ended = lost(
+        `it was still going after ${(follows + 1) * facts.minutes} minutes of waiting for it.`,
+        waited.last?.run_attempt ?? 1,
+      )
+    } else ended = await endedOf(deps, waited.ended, { harness, version, pinned })
+  } catch (error) {
+    said.failed = true
+    say(`${name}: following its run failed: ${String(error)}`)
+    ended = lost(`Harness Release failed while following it: ${String(error).split("\n")[0]}`)
+  }
+  if (!ended.lost && compareVersions(ended.version, pinned) <= 0) {
+    say(
+      `${name}: the run installed ${ended.version}, which the pin is at or past; nothing to report.`,
+    )
+    said.failed = true
+    return said
+  }
   // The run may have installed a newer release than the one dispatched: what is reported.
   const reported = ended.version === version ? issues : await issuesOf(deps)
   const action = decide(ended, reported)
@@ -587,6 +672,9 @@ export const follow = async (
   return said
 }
 
+// How many jobs after the first follow one run on, each waiting `minutes`.
+const maxFollows = 3
+
 /** A green run's end: its pin bump, or where the token can't, its "ready to bump" issue. */
 const green = async (
   deps: Deps,
@@ -609,8 +697,9 @@ const green = async (
         : `${name}: green; its pin bump is open already`,
     )
   } catch (error) {
-    if (!refused(error)) throw error
-    const why = `its token may not push the branch or open the pull request (${error.message.split("\n")[0]}).`
+    const why = refused(error)
+      ? `its token may not push the branch or open the pull request (${error.message.split("\n")[0]}).`
+      : `opening it failed: ${String(error).split("\n")[0]}`
     const issue = await openReady(deps, run, issues, why)
     where = issue ? `#${issue.number}` : undefined
     say(`${name}: green; ${why} Opened or added to its ready issue${where ? ` ${where}` : ""}.`)
@@ -638,8 +727,13 @@ const green = async (
   try {
     await bumpNova(deps, run, `#${opened.number}`)
   } catch (error) {
-    say(`Nova's bump to pi ${run.version} failed: ${String(error)}`)
     said.failed = true
+    const why = String(error).split("\n")[0]
+    say(`Nova's bump to pi ${run.version} failed: ${why}`)
+    // Said where it's read, as no later run makes it: this release's bump is open.
+    await deps.gh.request("POST", `repos/${deps.repo}/issues/${opened.number}/comments`, {
+      body: `Nova's bump to pi ${run.version} couldn't be opened (${why}). Move Nova's pin by hand, as #1450 did, once pi's GitHub release has its archives and \`SHA256SUMS\`.`,
+    })
   }
 }
 
@@ -672,6 +766,8 @@ if (import.meta.main) {
         version: safeVersion(required("VERSION").trim().replace(/^v/, ""), "VERSION"),
         force: process.env.FORCE === "true",
         minutes: Number(process.env.MINUTES || 300),
+        ...(process.env.RUN ? { run: Number(process.env.RUN) } : {}),
+        ...(process.env.FOLLOWS ? { follows: Number(process.env.FOLLOWS) } : {}),
       },
     )
     if (process.env.GITHUB_STEP_SUMMARY)

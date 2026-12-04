@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 
 import { HttpResponse, http } from "msw"
@@ -8,6 +9,7 @@ import { server } from "../test/server"
 import { github } from "./github"
 import { follow, pinsPath, type Deps } from "./main"
 import { branchOf, labels, marker, type Issue, type Pull } from "./release"
+import { compareVersions } from "./sources"
 
 const api = "https://api.github.test"
 const repo = "test/repo"
@@ -373,21 +375,207 @@ describe("Harness Release", () => {
   })
 
   context("for a run that outlasts the wait", () => {
-    it("reports it as lost", async () => {
-      const fake = fakeOf()
-      fakeGitHub(fake)
+    const stillGoing = (attempt = 1) =>
       server.use(
         http.get(`${base}/actions/runs/77`, () =>
-          HttpResponse.json({ id: 77, status: "in_progress", conclusion: null, run_attempt: 1 }),
+          HttpResponse.json({
+            id: 77,
+            status: "in_progress",
+            conclusion: null,
+            run_attempt: attempt,
+          }),
+        ),
+      )
+
+    it("hands the run to another job to follow on", async () => {
+      const fake = fakeOf()
+      fakeGitHub(fake)
+      stillGoing()
+      const handed: unknown[] = []
+      server.use(
+        http.post(
+          `${base}/actions/workflows/harness-release.yml/dispatches`,
+          async ({ request }) => {
+            handed.push(await request.json())
+            return new HttpResponse(null, { status: 204 })
+          },
         ),
       )
 
       await follow(deps(), { ...facts, minutes: 5 })
 
+      expect(handed).toEqual([
+        {
+          ref: "main",
+          inputs: { harness: "codex", version: next, force: "true", run: "77", follows: "1" },
+        },
+      ])
+      expect(fake.issues).toEqual([])
+    })
+
+    it("follows the run it was handed, without dispatching E2E again", async () => {
+      const fake = fakeOf({ conclusions: ["failure", "failure"], attempt: 2 })
+      fakeGitHub(fake)
+
+      await follow(deps(), { ...facts, run: 77, follows: 1 })
+
+      expect(fake.dispatched).toEqual([])
+      expect(fake.reruns).toBe(0)
+      expect(fake.issues[0]!.body).toContain("attempt 2, after a rerun of its failed jobs")
+    })
+
+    it("reports it as lost once the last job's wait runs out", async () => {
+      const fake = fakeOf()
+      fakeGitHub(fake)
+      stillGoing(2)
+
+      await follow(deps(), { ...facts, minutes: 5, run: 77, follows: 3 })
+
       expect(fake.issues).toHaveLength(1)
       expect(fake.issues[0]!.body).toContain(
-        "couldn't be followed to its end: it was still going after 5 minutes",
+        "couldn't be followed to its end: it was still going after 20 minutes",
       )
+    })
+  })
+
+  context("when something goes wrong after the dispatch", () => {
+    it("reports attempt 1 when its failed jobs can't run again", async () => {
+      const fake = fakeOf({ conclusions: ["failure"] })
+      fakeGitHub(fake)
+      server.use(
+        http.post(`${base}/actions/runs/77/rerun-failed-jobs`, () =>
+          HttpResponse.json({ message: "nope" }, { status: 500 }),
+        ),
+      )
+
+      await follow(deps(), facts)
+
+      expect(fake.issues[0]!.title).toBe(`Codex ${next} fails the E2E`)
+      expect(fake.issues[0]!.body).toContain("[Codex (1/2)]")
+    })
+
+    it("reports a failure to follow the run on the release's issue", async () => {
+      const fake = fakeOf({ conclusions: ["failure", "failure"] })
+      fakeGitHub(fake)
+      server.use(
+        http.get(`${base}/actions/runs/77/attempts/:attempt/jobs`, () =>
+          HttpResponse.json({ message: "boom" }, { status: 502 }),
+        ),
+      )
+
+      const said = await follow(deps(), facts)
+
+      expect(said.failed).toBe(true)
+      expect(fake.issues[0]!.body).toContain(
+        "couldn't be followed to its end: Harness Release failed while following it",
+      )
+    })
+
+    it("reports nothing for a run that installed the pinned release", async () => {
+      const fake = fakeOf({ conclusions: ["success"], version: pinned })
+      fakeGitHub(fake)
+
+      const said = await follow(deps(), facts)
+
+      expect(fake.pulls).toEqual([])
+      expect(fake.issues).toEqual([])
+      expect(said.failed).toBe(true)
+    })
+  })
+
+  context("finding the run it dispatched", () => {
+    it("finds it by its title when GitHub doesn't name it", async () => {
+      const fake = fakeOf({ conclusions: ["success"] })
+      fakeGitHub(fake)
+      server.use(
+        http.post(`${base}/actions/workflows/e2e.yml/dispatches`, async ({ request }) => {
+          fake.dispatched.push(await request.json())
+          fake.attempt = 1
+          return new HttpResponse(null, { status: 204 })
+        }),
+        http.get(`${base}/actions/workflows/e2e.yml/runs`, () =>
+          HttpResponse.json({
+            workflow_runs: [
+              {
+                id: 70,
+                display_title: "E2E on the latest harnesses, only claude",
+                created_at: "2026-12-04T10:00:05Z",
+              },
+              {
+                id: 60,
+                display_title: "E2E on the latest harnesses, only codex",
+                created_at: "2026-12-04T08:00:00Z",
+              },
+              {
+                id: 77,
+                display_title: "E2E on the latest harnesses, only codex",
+                created_at: "2026-12-04T10:00:05Z",
+              },
+            ],
+          }),
+        ),
+      )
+
+      await follow(deps(), facts)
+
+      expect(fake.pulls.map((pull) => pull.title)).toEqual([
+        `test(e2e): move the Codex pin to ${next}`,
+      ])
+    })
+  })
+
+  context("a failed Mixed job", () => {
+    it("names every harness's release it ran", async () => {
+      const fake = fakeOf({ conclusions: ["failure", "failure"] })
+      fakeGitHub(fake)
+      server.use(
+        http.get(`${base}/actions/runs/77/attempts/:attempt/jobs`, () =>
+          HttpResponse.json({
+            jobs: [
+              {
+                id: 2,
+                name: "Mixed",
+                conclusion: "failure",
+                html_url: "https://github.test/jobs/2",
+              },
+            ],
+          }),
+        ),
+        http.get(`${base}/actions/jobs/2/logs`, () =>
+          HttpResponse.text(
+            [
+              `2026-12-04T10:00:00.0000000Z claude 2.1.400: /c`,
+              `2026-12-04T10:00:00.0000000Z codex ${next}: /d`,
+              " FAIL  src/e2e/doorbell.mixed.e2e.ts > rings",
+              "Error: no ring",
+              "⎯⎯⎯",
+            ].join("\n"),
+          ),
+        ),
+      )
+
+      await follow(deps(), facts)
+
+      expect(fake.issues[0]!.body).toContain(
+        `another's may be the cause: claude 2.1.400, codex ${next}`,
+      )
+    })
+  })
+
+  context("its scripts", () => {
+    it("load under plain Node, which runs them by stripping their types", () => {
+      for (const file of ["main.ts", "deploy.ts", "worker.ts"]) {
+        const url = new URL(file, import.meta.url).href
+        expect(() =>
+          execFileSync(
+            process.execPath,
+            ["--input-type=module", "-e", `await import(${JSON.stringify(url)})`],
+            {
+              stdio: "pipe",
+            },
+          ),
+        ).not.toThrow()
+      }
     })
   })
 
@@ -397,7 +585,7 @@ describe("Harness Release", () => {
       const piPinned = (JSON.parse(pinsText) as Record<string, { version: string }>).pi!.version
       const novaPinned = /^ {2}version: "([^"]+)",$/m.exec(pin)![1]!
       const version = [piPinned, novaPinned]
-        .toSorted((a, b) => (a < b ? 1 : -1))[0]!
+        .toSorted((a, b) => compareVersions(b, a))[0]!
         .replace(/\d+$/, (last) => String(Number(last) + 1))
       const files = [...pin.matchAll(/file: "([^"]+)",/g)].map((match) => match[1]!)
       const fake = fakeOf({ harness: "pi", version })

@@ -26,6 +26,16 @@ on:
         description: Run it even when an issue reports it or a pull request bumps the pin to it
         type: boolean
         default: false
+      # A job waits 300 minutes for its run at most; when the Macs are busy longer, it starts
+      # another to follow the same run on (three at most), rather than dispatch E2E again.
+      run:
+        description: An E2E run to follow on, as an earlier job of this release leaves it
+        type: string
+        default: ""
+      follows:
+        description: How many jobs followed that run on before
+        type: string
+        default: "0"
 
 permissions:
   contents: read
@@ -33,7 +43,9 @@ permissions:
 # One release of a harness at a time, so a second waits for the first's issue or pull request
 # and finds it; a third replaces the second while it waits, as only the newest matters.
 concurrency:
-  group: harness-release-${{ inputs.harness }}
+  # A job following a run on has a group of its own, so it never replaces a newer release
+  # waiting in its harness's.
+  group: harness-release-${{ inputs.harness }}${{ inputs.run != '' && format('-run-{0}', inputs.run) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -45,7 +57,8 @@ jobs:
     timeout-minutes: 330
     permissions:
       contents: read
-      # To dispatch E2E, read its jobs and logs, and rerun its failed jobs.
+      # To dispatch E2E, read its jobs and logs, rerun its failed jobs, and dispatch the job
+      # that follows a long run on.
       actions: write
       # To open, label and comment on the release's issue.
       issues: write
@@ -74,4 +87,6 @@ jobs:
           VERSION: ${{ inputs.version }}
           FORCE: ${{ inputs.force }}
           MINUTES: "300"
+          RUN: ${{ inputs.run }}
+          FOLLOWS: ${{ inputs.follows }}
         run: node scripts/harness-watch/main.ts

@@ -1042,8 +1042,14 @@ hours of shipping. The watch runs the E2E on each new release within about an ho
     opens `<Harness> <version> passed the E2E: ready to bump` instead, labelled `harness-bump`,
     with the pin's new entry to open the bump from, and closes the watch's older such issue of
     that harness.
-  - A run that outlasts its wait (300 minutes, for both attempts) is reported in the release's
-    issue as one that couldn't be followed; a cancelled one is reported nowhere.
+  - A job waits 300 minutes for its run; when the Macs keep it longer, the job dispatches another
+    that follows the same run on (`run`, `follows`), up to three more, and only a run still going
+    after all of them is reported as one that couldn't be followed. Anything else that goes wrong
+    once E2E is dispatched is reported on the release's issue too, as the Worker won't dispatch
+    that release again; a cancelled run is reported nowhere.
+  - Mixed runs every harness at its latest release, so another's can fail it: a failed Mixed job's
+    report names each harness's release it ran. Should Nova's bump fail, as when pi's GitHub
+    release isn't up yet, the pi bump says so, to move Nova's pin by hand.
 
   A release the pin is at or past, or that an issue reports or a pull request bumps the pin to
   (open, merged or closed), runs nothing. To run one again:

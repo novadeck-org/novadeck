@@ -2,11 +2,13 @@
 
 /** GitHub's answer to a request that failed: its status, and what it said. */
 export class GitHubError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
+  // A field of its own, not a parameter property: Node runs these scripts by stripping their
+  // types, which can't turn one into code.
+  readonly status: number
+
+  constructor(status: number, message: string) {
     super(message)
+    this.status = status
   }
 }
 

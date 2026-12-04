@@ -110,7 +110,7 @@ export const prior = (facts: {
  */
 export const supersededPulls = (
   pulls: readonly Pull[],
-  harness: HarnessId,
+  harness: HarnessId | "nova",
   version: string,
 ): readonly Pull[] =>
   pulls.filter((pull) => {
@@ -157,6 +157,11 @@ export type FailedJob = {
   readonly failures?: readonly Failure[]
   /** Its log against the known-flake register, when its log was read. */
   readonly verdict?: Verdict
+  /**
+   * The release of every harness it installed, for Mixed, which runs them all at their
+   * latest: another's may have failed it.
+   */
+  readonly versions?: { readonly [harness: string]: string }
 }
 
 /** A job's log read: its failed tests and their verdict. */
@@ -248,7 +253,16 @@ const jobLines = (job: FailedJob): string[] => {
       : []),
     ...(known.size > 0 ? [`  - Known flakes among them: ${[...known].map(code).join(", ")}`] : []),
   ]
-  return [head, ...tests, ...more, ...other]
+  const versions = job.versions
+    ? [
+        `  - It ran every harness at its latest release, so another's may be the cause: ${Object.entries(
+          job.versions,
+        )
+          .map(([id, version]) => `${id} ${version}`)
+          .join(", ")}`,
+      ]
+    : []
+  return [head, ...versions, ...tests, ...more, ...other]
 }
 
 const report = (run: Ended): string => {
