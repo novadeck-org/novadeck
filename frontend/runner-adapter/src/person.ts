@@ -5,6 +5,26 @@ import { consume } from "./streams"
 
 type Listener = Parameters<PersonPreferences["subscribe"]>[0]
 
+// Values the runner tells of, every one after each (re)connection, each with when it was set
+// (`at`; a key it gives none for counts as 0, from before stamps).
+type StampedListener = (
+  values: Readonly<Record<string, string | null>>,
+  at: Readonly<Record<string, number>>,
+) => void
+
+/** The person's preferences on one runner, stamped, for the composite over several. */
+export type StampedPreferences = {
+  // Everything the runner tells, the first after each connection holding every key. Returns
+  // what stops it.
+  readonly watch: (listener: StampedListener) => () => void
+  // Keeps the value as the person changed it at `at`, or as one carried from another runner.
+  readonly set: (
+    key: string,
+    value: string | null,
+    stamp: { readonly at: number; readonly carried?: boolean },
+  ) => Promise<unknown>
+}
+
 /**
  * The person's preferences as the runner keeps them (`preferences.*`), for the app's
  * person.ts: every value once the runner says, then each change another client made. This
@@ -18,12 +38,15 @@ export const runnerPreferences = (
   track: <T>(work: Promise<T>) => Promise<T>,
 ): {
   readonly preferences: PersonPreferences
+  // What the composite over several runners reads and writes instead (runners/person.ts).
+  readonly stamped: StampedPreferences
   readonly follow: () => void
   readonly stop: () => void
 } => {
   // This client's own name for its changes, which the runner passes on.
   const writer = crypto.randomUUID()
   const listeners = new Set<Listener>()
+  const taps = new Set<StampedListener>()
   // Every value, once the runner first said.
   let known: Record<string, string | null> | undefined
   let stream: AsyncIterableIterator<unknown> | undefined
@@ -56,12 +79,20 @@ export const runnerPreferences = (
         return () => listeners.delete(listener)
       },
     },
+    stamped: {
+      watch: (listener) => {
+        taps.add(listener)
+        return () => taps.delete(listener)
+      },
+      set: (key, value, stamp) => track(runner.preferences.set(key, value, writer, stamp)),
+    },
     follow: () => {
       if (stream) return
       const changes = runner.preferences.watch()
       stream = changes
       void consume(changes, (change) => {
         if (stream !== changes) return
+        for (const tap of taps) tap(change.values, change.at ?? {})
         const first = known === undefined
         known = { ...known, ...change.values }
         if (first) {

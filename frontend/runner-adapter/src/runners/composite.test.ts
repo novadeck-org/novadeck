@@ -11,6 +11,7 @@ import {
 } from "@novadeck/core/state"
 import { createStore } from "@novadeck/core/store"
 import type { Workspace } from "@novadeck/core/types"
+import type { PersonSettingsStamps, RunnerSettingsState } from "@novadeck/protocol"
 import { afterEach, vi } from "vitest"
 
 import { runnerSlice, type RunnerBackend } from "../backend"
@@ -35,19 +36,28 @@ afterEach(() => {
 })
 
 // This computer's runner with project "home" (terminal 1), and vps's with project "web"
-// (terminal 2), or with `there` as vps's project; the page over both, started.
-const twoRunners = ({ there = "web" }: { there?: string } = {}) => {
+// (terminal 2), or with `there` as vps's project; the page over both, started. With `follows`,
+// each tells of its settings and the person's preferences as the test pushes them.
+const twoRunners = ({
+  there = "web",
+  follows = false,
+  inboxOrder,
+}: { there?: string; follows?: boolean; inboxOrder?: readonly string[] } = {}) => {
   const here = scriptedRunner({
     shown: [{ id: id(1), lastProcess: "" }],
     project: "home",
     create: () => new Promise(() => {}),
     createSession: takes,
+    follows,
+    ...(inboxOrder && { inboxOrder }),
   })
   const away = scriptedRunner({
     shown: [{ id: id(2), lastProcess: "" }],
     project: there,
     create: () => new Promise(() => {}),
     createSession: takes,
+    follows,
+    ...(inboxOrder && { inboxOrder }),
   })
   const composite = compositeBackend([
     {
@@ -722,5 +732,172 @@ describe("what the runners report", () => {
       }),
     ).syncProject!("web")
     expect(seeded!.sessions[0]!.terminals[0]!.machine).toBe(vps)
+  })
+})
+
+// Stamps for each of the person's settings, 0 where not given.
+const stamps = (given: Partial<PersonSettingsStamps>): PersonSettingsStamps => ({
+  welcomed: 0,
+  inboxOrder: 0,
+  worktrees: 0,
+  agentMode: 0,
+  shippingGate: 0,
+  ...given,
+})
+
+// The runner's settings as a device left them.
+const settingsWith = (changed: Partial<RunnerSettingsState> = {}): RunnerSettingsState => ({
+  transcripts: true,
+  transcriptsAvailable: true,
+  welcomed: false,
+  inboxOrder: [],
+  inboxSnoozed: [],
+  inboxHistory: [],
+  hibernateAfterMinutes: 60,
+  agentModes: true,
+  agentMode: "herd",
+  shippingGate: false,
+  worktrees: false,
+  ...changed,
+})
+
+// What a runner was asked to keep of the person's preferences: key, value and stamp.
+const preferenceSets = (calls: unknown[]) =>
+  calls.map((input) => {
+    const [key, value, , stamp] = input as [string, string | null, string, unknown]
+    return { key, value, stamp }
+  })
+
+describe("the person's settings over two runners (3.6)", () => {
+  it("shows the newest of each preference, carried to the runner that differs", async () => {
+    const app = twoRunners({ follows: true })
+    const heard: Record<string, string | null>[] = []
+    app.backend.preferences!.subscribe((values) => heard.push({ ...values }))
+    app.here.preferenceChanges.push({
+      values: { appearance: '"dusk"' },
+      at: { appearance: 10 },
+      revision: 1,
+      writer: null,
+    })
+    await settled()
+    expect(heard).toEqual([{ appearance: '"dusk"' }])
+    // vps comes back with what another device chose later.
+    app.away.preferenceChanges.push({
+      values: { appearance: '"noon"' },
+      at: { appearance: 20 },
+      revision: 4,
+      writer: null,
+    })
+    await settled()
+    expect(heard.at(-1)).toEqual({ appearance: '"noon"' })
+    expect(preferenceSets(app.here.of("preference"))).toEqual([
+      { key: "appearance", value: '"noon"', stamp: { at: 20, carried: true } },
+    ])
+    expect(app.away.of("preference")).toEqual([])
+    app.stop()
+  })
+
+  it("sends the person's own change to every runner", async () => {
+    const app = twoRunners({ follows: true })
+    for (const runner of [app.here, app.away])
+      runner.preferenceChanges.push({ values: {}, revision: 1, writer: null })
+    await settled()
+    app.backend.preferences!.set("appearance", '"dawn"')
+    const [here] = preferenceSets(app.here.of("preference"))
+    expect(here).toMatchObject({ key: "appearance", value: '"dawn"' })
+    expect(preferenceSets(app.away.of("preference"))).toEqual([here])
+    app.stop()
+  })
+
+  it("sends a change of agent mode, the gate and worktrees to every runner, and carries the newest", async () => {
+    const app = twoRunners({ follows: true })
+    app.backend.agentMode!.set("solo")
+    app.backend.worktrees!.set(false)
+    app.backend.shippingGate!.set(true)
+    app.backend.agents!.finishWelcome()
+    for (const runner of [app.here, app.away])
+      expect(runner.of("settings")).toEqual([
+        { agentMode: "solo" },
+        { worktrees: false },
+        { shippingGate: true },
+        { welcomed: true },
+      ])
+    app.here.settingsChanges.push(
+      settingsWith({ agentMode: "solo", at: stamps({ agentMode: 50 }) }),
+    )
+    app.away.settingsChanges.push(
+      settingsWith({ agentMode: "herd", at: stamps({ agentMode: 20 }) }),
+    )
+    await settled()
+    expect(app.away.of("settings").at(-1)).toEqual({ agentMode: "solo", at: 50, carried: true })
+    app.stop()
+  })
+
+  it("keeps the person's project order and pins as one preference", async () => {
+    const app = twoRunners({ follows: true })
+    app.here.preferenceChanges.push({
+      values: { "projects-order": JSON.stringify({ order: ["web"], pinned: ["web"] }) },
+      at: { "projects-order": 5 },
+      revision: 1,
+      writer: null,
+    })
+    await settled()
+    // Each runner is sent its own projects' order too, which this one never answers.
+    void app.backend.arrange!({ order: ["home", "web"], pinned: [] }).catch(() => {})
+    const sent = preferenceSets(app.here.of("preference")).find(
+      (each) => each.key === "projects-order",
+    )
+    expect(JSON.parse(sent!.value!)).toEqual({ order: ["home", "web"], pinned: [] })
+    app.stop()
+  })
+
+  it("keeps the Inbox's order whole on every runner", async () => {
+    const app = twoRunners({ follows: true, inboxOrder: [] })
+    app.backend.inbox!.arrange!(["x@1", "y@2"])
+    await settled()
+    for (const runner of [app.here, app.away])
+      expect(runner.of("settings")).toContainEqual({ inboxOrder: ["x@1", "y@2"] })
+    expect(app.backend.inbox!.order!.getSnapshot()).toEqual(["x@1", "y@2"])
+    app.stop()
+  })
+
+  it("pauses a runner that comes back as the person last asked", async () => {
+    const told: string[] = []
+    const connection = createStore<BackendConnectionState>("connected")
+    const messagesOf = (who: string) => ({
+      state: createStore(noMessages),
+      pause: (paused: boolean) => void told.push(`${who} pause ${paused}`),
+      release: () => {},
+      stop: () => {},
+    })
+    const backend = over(
+      slice("home", { messages: messagesOf("here") }),
+      slice("web", { messages: messagesOf("vps"), connection }),
+    )
+    const stop = backend.start!({ dispatch: () => {}, open: () => {} })
+    backend.messages!.pause(true)
+    connection.update(() => "reconnecting")
+    connection.update(() => "connected")
+    expect(told).toEqual(["here pause true", "vps pause true", "vps pause true"])
+    stop()
+  })
+})
+
+describe("a page over one runner, as every page is with Machines off", () => {
+  it("is that runner's own in every setting of the person's", () => {
+    const one = scriptedRunner({ shown: [], follows: true, inboxOrder: [] })
+    const own = runnerSlice(one.api, one.listing, one.options)
+    const { backend } = compositeBackend([{ id: "here", name: "this computer", runner: own }])
+    expect(backend.preferences).toBe(own.backend.preferences)
+    expect(backend.agentMode).toBe(own.backend.agentMode)
+    expect(backend.shippingGate).toBe(own.backend.shippingGate)
+    expect(backend.worktrees).toBe(own.backend.worktrees)
+    expect(backend.agents).toBe(own.backend.agents)
+    expect(backend.arranged).toBe(own.backend.arranged)
+    expect(backend.arrange).toBe(own.backend.arrange)
+    expect(backend.inbox!.order).toBe(own.backend.inbox!.order)
+    // The Inbox's order goes as it did: trimmed to the runner's own entries.
+    backend.inbox!.arrange!(["gone@1"])
+    expect(one.probes.of("settings")).toEqual([{ inboxOrder: ["gone@1"] }])
   })
 })

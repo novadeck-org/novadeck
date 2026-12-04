@@ -39,6 +39,7 @@ import {
   type Approval as RunnerApproval,
   type TerminalExit,
   type PageLook,
+  type RunnerSettingsChange,
   type RunnerSettingsState,
   type TerminalRequest,
   type TerminalRequestAnswer,
@@ -69,7 +70,7 @@ import { answerLook, type Looks } from "./companions/looks"
 import { createRunnerFiles } from "./files"
 import { createRunnerHistory } from "./history"
 import { createRunnerMachineLinks } from "./machine-links"
-import { runnerPreferences } from "./person"
+import { runnerPreferences, type StampedPreferences } from "./person"
 import { compositeBackend } from "./runners/composite"
 import { recordOf } from "./runners/projection"
 import { listProject } from "./sessions/listing"
@@ -389,6 +390,10 @@ export type SurfaceRuntime = {
 
 export type RunnerBackend = {
   readonly backend: Backend
+  // What the composite over several runners keeps in step across them (runners/person.ts):
+  // the person's preferences and settings, stamped, and the Inbox's order whole. Absent over
+  // the composite itself.
+  readonly person?: SlicePerson
   // For tests: whether the adapter holds the terminal, and a wait for its I/O to land
   // (pending saves are sent at once).
   readonly holds: (key: TerminalKey) => boolean
@@ -397,6 +402,18 @@ export type RunnerBackend = {
   readonly restart: (key: TerminalKey) => void
   // For tests: what a mount's seen terminal tells the adapter, and the release.
   readonly seen: (key: TerminalKey) => () => void
+}
+
+/** The person's preferences and settings on one runner, for the composite over several. */
+export type SlicePerson = {
+  readonly preferences?: StampedPreferences
+  readonly settings?: {
+    // The runner's settings, each time it tells them. Returns what stops it.
+    readonly watch: (listener: (settings: RunnerSettingsState) => void) => () => void
+    readonly set: (change: RunnerSettingsChange) => Promise<unknown>
+  }
+  // Keeps the Inbox's order as given, every runner's entries in it, not only this one's.
+  readonly arrangeInbox?: (keys: readonly string[]) => void
 }
 
 const connectionState = (status: WireStatus): BackendConnectionState => {
@@ -432,7 +449,7 @@ const revival = (): Pick<RunnerEntry, "revived" | "revive"> => {
 // ones among them), and of those not listed, which may be back (a waiting agent's row while it
 // works, a request while its stream reconnects), as many as room is left for, those nearest
 // the end first, where the rows put off sit; the rest, gone for good mostly, go.
-const trimmed = (keys: readonly string[], listed: ReadonlySet<string>): string[] => {
+export const trimmed = (keys: readonly string[], listed: ReadonlySet<string>): string[] => {
   let room = maxInboxOrder - keys.filter((key) => listed.has(key)).length
   const away = new Set(
     keys
@@ -1822,8 +1839,11 @@ export const runnerSlice = (
       if (settingsStream !== changes) return
       takeSettings(settings)
       takeInbox(settings)
+      for (const tap of settingsTaps) tap(settings)
     })
   }
+  // The composite over several runners reads the settings too (runners/person.ts).
+  const settingsTaps = new Set<(settings: RunnerSettingsState) => void>()
   const stopSettings = (): void => {
     const ended = settingsStream
     settingsStream = undefined
@@ -2624,6 +2644,28 @@ export const runnerSlice = (
   const busy = (): boolean => saves.busy() || pending.size > 0
   return {
     backend,
+    person: {
+      ...(person && { preferences: person.stamped }),
+      ...(has("settings.watch") && {
+        settings: {
+          watch: (listener) => {
+            settingsTaps.add(listener)
+            return () => settingsTaps.delete(listener)
+          },
+          set: (change) => track(runner.settings.set(change)),
+        },
+      }),
+      ...(inboxOrder && {
+        arrangeInbox: (keys) => {
+          const kept = fitted(keys)
+          inboxOrder.update(() => kept)
+          ordering += 1
+          void track(runner.settings.set({ inboxOrder: kept }))
+            .catch(() => {})
+            .finally(() => (ordering -= 1))
+        },
+      }),
+    },
     holds: (key) => registry.get(key) !== undefined,
     restart: runtime.restart,
     seen: runtime.seen,

@@ -1,5 +1,5 @@
 import type { Conversations } from "@novadeck/core/conversation"
-import type { Inbox, InboxBinding } from "@novadeck/core/inbox"
+import { entryKey, type Inbox, type InboxBinding } from "@novadeck/core/inbox"
 import type { Companions } from "@novadeck/core/items"
 import type { Messages } from "@novadeck/core/messages"
 import type { Backend, BackendAction, BackendSink } from "@novadeck/core/port"
@@ -13,7 +13,7 @@ import type {
 } from "@novadeck/core/types"
 import type { Works } from "@novadeck/core/works"
 
-import type { RunnerBackend } from "../backend"
+import { trimmed, type RunnerBackend } from "../backend"
 import type { ProjectArrangement } from "../sessions/projects-feed"
 import {
   mergeApprovals,
@@ -34,6 +34,14 @@ import {
   sum,
   worstConnection,
 } from "./merge"
+import {
+  decodeArrangement,
+  encodeArrangement,
+  personOrder,
+  preferencesFanOut,
+  projectsOrderKey,
+  settingsFanOut,
+} from "./person"
 import { actionProject, projectArrangement, projectWorkspace, type Owns } from "./projection"
 import { createRoute } from "./routes"
 
@@ -210,6 +218,17 @@ export const compositeBackend = (
   const having = <M>(member: (backend: Backend) => M | undefined): M[] =>
     backends.map(member).filter((each): each is NonNullable<M> => each !== undefined)
 
+  // The person's preferences and settings, the same on every runner (runners/person.ts).
+  const person = alone ? undefined : preferencesFanOut(slices.map((slice) => slice.runner.person))
+  // They listen to what each slice's own streams tell, and live as long as the slices do.
+  if (!alone) settingsFanOut(slices.map((slice) => slice.runner.person))
+  // Each runner's own `set` for a change of the person's: every runner keeps it as theirs.
+  const everyRunner =
+    <T>(member: (backend: Backend) => ((value: T) => void) | undefined) =>
+    (value: T): void => {
+      for (const each of backends) member(each)?.(value)
+    }
+
   const seed = alone
     ? ownBackend.seed
     : mergeSeeds(slices.map((slice) => seedOnMachine(slice.runner.backend.seed, machineOf(slice))))
@@ -254,8 +273,23 @@ export const compositeBackend = (
         open: sink.open,
       }),
     )
+    // A runner that comes back, or later, pauses as the person last asked.
+    const rejoins = alone
+      ? []
+      : backends.map((backend) => {
+          let was = backend.connection?.getSnapshot()
+          return backend.connection?.subscribe(() => {
+            const state = backend.connection!.getSnapshot()
+            const back = state === "connected" && was !== "connected"
+            was = state
+            if (!back || wantedPause === undefined) return
+            if (backend.messages?.state.getSnapshot().paused !== wantedPause)
+              backend.messages?.pause(wantedPause)
+          })
+        })
     return () => {
       for (const stop of stops) stop?.()
+      for (const stop of rejoins) stop?.()
     }
   }
 
@@ -297,6 +331,9 @@ export const compositeBackend = (
           ))
       )
     }).messages
+  // Whether the person last paused messages: every runner keeps it, one that comes back
+  // differing takes it again (`start`).
+  let wantedPause: boolean | undefined
   const messages: Messages | undefined = ownBackend.messages && {
     ...ownBackend.messages,
     state: mergeStores(
@@ -304,6 +341,7 @@ export const compositeBackend = (
       mergeMessages,
     ),
     pause: (paused) => {
+      wantedPause = paused
       for (const each of having((backend) => backend.messages)) each.pause(paused)
     },
     release: (thread) => messagesOf(thread)?.release(thread),
@@ -345,18 +383,25 @@ export const compositeBackend = (
     }),
     ...(ownInbox.dismiss && { dismiss: (id) => inboxOf(id)?.dismiss?.(id) }),
     ...(ownInbox.snooze && { snooze: (id, on) => inboxOf(id)?.snooze?.(id, on) }),
-    ...(ownInbox.order && {
-      order: mergeStores(
-        having((backend) => backend.inbox?.order),
-        mergeOrder,
-      ),
-    }),
+    // The order is the person's, kept whole by every runner as their other settings are
+    // (`settingsFanOut`): the own runner's copy is it.
+    ...(ownInbox.order && { order: ownInbox.order }),
     ...(ownInbox.arrange && {
       arrange: (keys) => {
         if (alone) return ownInbox.arrange!(keys)
-        const by = split(keys, (key) => holder(holdsEntry(entryOf(key))))
-        // Every runner keeps its order: one that holds none of the entries now keeps none.
-        for (const backend of backends) backend.inbox?.arrange?.(by.get(backend) ?? [])
+        const listed = new Set(
+          backends.flatMap(
+            (backend) => backend.inbox?.state.getSnapshot().items.map(entryKey) ?? [],
+          ),
+        )
+        const kept = trimmed(keys, listed)
+        for (const slice of slices)
+          if (slice.runner.person?.arrangeInbox) slice.runner.person.arrangeInbox(kept)
+          else
+            // A runner without it keeps its own entries' order alone.
+            slice.runner.backend.inbox?.arrange?.(
+              kept.filter((key) => holdsEntry(entryOf(key))(slice.runner.backend)),
+            )
       },
     }),
     ...(ownInbox.turns && {
@@ -465,17 +510,32 @@ export const compositeBackend = (
       ? ownBackend.arranged
       : (listener) => {
           const told = new Map<number, ProjectArrangement>()
+          // The runners' orders, merged, under the person's (`projects-order`) where kept.
+          const tell = (): void => {
+            if (told.size === 0) return
+            const each = [...told.entries()].toSorted(([a], [b]) => a - b).map(([, at]) => at)
+            listener(
+              personOrder(decodeArrangement(person?.value(projectsOrderKey)), {
+                order: mergeOrder(each.map((at) => at.order)),
+                pinned: mergeOrder(each.map((at) => at.pinned)),
+              }),
+            )
+          }
+          let kept = person?.value(projectsOrderKey)
+          const stopPerson = person?.onChange(() => {
+            const now = person.value(projectsOrderKey)
+            if (now === kept) return
+            kept = now
+            tell()
+          })
           const stops = backends.map((backend, index) =>
             backend.arranged?.((arrangement) => {
               told.set(index, arrangement)
-              const each = [...told.entries()].toSorted(([a], [b]) => a - b).map(([, at]) => at)
-              listener({
-                order: mergeOrder(each.map((at) => at.order)),
-                pinned: mergeOrder(each.map((at) => at.pinned)),
-              })
+              tell()
             }),
           )
           return () => {
+            stopPerson?.()
             for (const stop of stops) stop?.()
           }
         })
@@ -485,6 +545,7 @@ export const compositeBackend = (
     (alone
       ? ownBackend.arrange
       : async (arrangement) => {
+          person?.preferences.set(projectsOrderKey, encodeArrangement(arrangement))
           await Promise.all(
             slices.map((slice) =>
               slice.runner.backend.arrange?.(projectArrangement(arrangement, owns(slice))),
@@ -586,6 +647,39 @@ export const compositeBackend = (
         mergeBoot,
       ),
     }),
+    // The person's settings: every runner keeps each change as theirs, and their copies are
+    // kept the same (runners/person.ts); the own runner's shows.
+    ...(person && { preferences: person.preferences }),
+    ...(!alone &&
+      ownBackend.agentMode && {
+        agentMode: {
+          ...ownBackend.agentMode,
+          set: everyRunner((each) => each.agentMode?.set),
+        },
+      }),
+    ...(!alone &&
+      ownBackend.shippingGate && {
+        shippingGate: {
+          ...ownBackend.shippingGate,
+          set: everyRunner((each) => each.shippingGate?.set),
+        },
+      }),
+    ...(!alone &&
+      ownBackend.worktrees && {
+        worktrees: {
+          ...ownBackend.worktrees,
+          set: everyRunner((each) => each.worktrees?.set),
+        },
+      }),
+    ...(!alone &&
+      ownBackend.agents && {
+        agents: {
+          ...ownBackend.agents,
+          finishWelcome: () => {
+            for (const each of backends) each.agents?.finishWelcome()
+          },
+        },
+      }),
   }
 
   const runnerOf = (projectId: string): RunnerBackend => owner(projectId).runner
