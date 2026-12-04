@@ -821,6 +821,28 @@ describe("prompts", () => {
     })
   })
 
+  it("press Enter only once a program that reads the paste as keys takes it as a submit", async () => {
+    const gaps = async (keys: boolean): Promise<number> => {
+      const { host } = terminal()
+      let pastedAt = 0
+      let gap = 0
+      const timing: PromptHost = {
+        ...host,
+        type: (id, data) => {
+          if (data.startsWith("\x1b[200~")) pastedAt = Date.now()
+          if (data === "\r") gap = Date.now() - pastedAt
+          return host.type(id, data)
+        },
+        admit: (id) => ({ ...host.admit(id), pastesAsKeys: () => keys, enterAfterKeysMs: 150 }),
+      }
+      await new Prompts(timing, host.queue, fast).prompt("t", "Hello there")
+      return gap
+    }
+    expect(await gaps(true)).toBeGreaterThanOrEqual(150)
+    // A paste that is text is pressed as soon as it shows.
+    expect(await gaps(false)).toBeLessThan(150)
+  })
+
   it("not wait for a session after a paste that failed", async () => {
     const { host } = terminal({ takes: "nothing", bindsMs: 60_000 })
     const started = Date.now()

@@ -1345,6 +1345,31 @@
       "status": "fixed",
       "cause": "The tour story's check of a teammate on Nova waited for its terminal's foreground argv to name the tour's model and thinking level, then checked it named Novadeck's own pi (`<data>/nova`). Nova's launcher (`/bin/sh <data>/shell/nova/nova`) runs first with those same words while it asks the runner for the program, so a check that came before its exec read the launcher's argv. With a 3 s pause before the launcher's exec the test failed this way every time; it now waits for the program itself, and passes with the pause.",
       "seen": ["feat/link-messages-runner run 47265488532 (Pi (1/4)), passed on retry"]
+    },
+    {
+      "id": "e2e-codex-windows-image-alone-enter-in-burst-window",
+      "jobs": ["^Codex \\(Windows(?:, [1-9][/-][1-9])?\\)$"],
+      "test": "src/e2e/images.e2e.ts > Codex > sends images with no words",
+      "signature": "Timed out after \\d+ ms waiting for \\w+ to show Seen\\.\\. Its agent: no agent\\.",
+      "status": "fixed",
+      "cause": "On Windows Codex reads a paste as keys, and for 120 ms after a burst's last key it takes an Enter as one more line, not a submit; the burst shows in the box 60 ms after its last key (`PASTE_ENTER_SUPPRESS_WINDOW`, `PASTE_BURST_ACTIVE_IDLE_TIMEOUT` in codex-rs/tui/src/bottom_pane/paste_burst.rs, 0.174.0). The queue pressed Enter as soon as the image showed, 293 ms after the paste was written on a loaded runner, and `[Image #1]` stayed in the box with no model call. Codex's box profile now has the queue wait 200 ms after a paste it reads as keys before the Enter (`enterAfterKeysMs`). Read from Codex's source, not reproduced: Windows only.",
+      "seen": [
+        "#1459 run 47426615810 (retry record retried-e2e-Codex-Windows-1-1), passed on retry"
+      ]
+    },
+    {
+      "id": "e2e-quit-tool-pids-read-before-written",
+      "jobs": [
+        "^(?:Claude Code|Codex|Antigravity|OpenCode|opencode|Pi|pi) \\((?:Windows|macOS|Linux)(?:, [1-9][/-][1-9])?\\)$",
+        "^(?:Claude Code|Codex|Antigravity|OpenCode|opencode|Pi|pi)(?: \\([1-9][/-][1-9]\\))?$"
+      ],
+      "test": "src/e2e/quit.e2e.ts > ",
+      "signature": "AssertionError: expected [01] to be greater than or equal to 2",
+      "status": "fixed",
+      "cause": "The test's own. It read the tool's pids as soon as `quit-tool.up` existed, but the file is there, empty, before its words are: a read in that moment took one pid, or none that runs, for the two (Windows CI, pi 1.8.0; the trace shows the tool and its child both running). The test now waits until the file holds both pids.",
+      "seen": [
+        "#1459 run 47426615810 (retry record retried-e2e-Pi-Windows-1-1, pi > leaves nothing of a tool that is running after a quit), passed on retry"
+      ]
     }
   ]
 }

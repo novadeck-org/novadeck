@@ -58,8 +58,17 @@ const running = async (
   const up = join(run.sandbox.project, "quit-tool.up")
   const after = run.model.mark()
   await terminal.prompt("Run the quit tool")
+  // The child's pid and its parent's, once the file holds both: it is there, empty, before its
+  // words are (a read in that moment on Windows CI took one pid for two, pi 1.8.0, 2026-12-04).
+  const pids = (): readonly number[] | undefined => {
+    if (!existsSync(up)) return undefined
+    const told = readFileSync(up, "utf8").trim().split(" ").map(Number)
+    return told.length === 2 && told.every((pid) => Number.isInteger(pid) && pid > 0)
+      ? told
+      : undefined
+  }
   const started = () => {
-    if (existsSync(up)) return true
+    if (pids()) return true
     // The tool's end, as its harness's sandbox refusing it, ends the wait, in its words.
     const ended = run.model.calls.slice(after).map(result).find(Boolean)
     if (ended) throw new Error(`The tool ended: ${ended.slice(0, 500)}`)
@@ -85,7 +94,7 @@ const running = async (
     await terminal.answer(ref, { dialog: dialog.id, type: "choice", option: yes.id })
     await terminal.poll(() => (started() ? true : undefined), "its tool to start", 60_000)
   }
-  return readFileSync(up, "utf8").split(" ").map(Number)
+  return pids()!
 }
 
 // What an agent started used to stay behind it: a hangup reaches its own group alone, tools run
