@@ -8,6 +8,14 @@ const runnerSource = dirname(createRequire(import.meta.url).resolve("@novadeck/r
 
 export default defineConfig({
   main: {
+    // ws loads bufferutil and utf-8-validate only if they're installed; bundled, each becomes an
+    // empty stub ws takes for the real thing, so the first masked frame of 48 bytes or more
+    // throws and every socket the app dials fails at its handshake. ws's own switches turn them
+    // off, for its JavaScript versions (src/main/bundled-ws.test.ts).
+    define: {
+      "process.env.WS_NO_BUFFER_UTIL": JSON.stringify("1"),
+      "process.env.WS_NO_UTF_8_VALIDATE": JSON.stringify("1"),
+    },
     ssr: {
       resolve: {
         // @xterm/headless's module field points at a browser entry it does not ship.
