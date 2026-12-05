@@ -87,7 +87,7 @@ describe("the debug panel's Inbox group", () => {
     const inbox = createDemoInbox(1, [])
     const notes: string[] = []
     // Lifecycle controls and variants change or add entries rather than adding a kind.
-    const kinds = inboxGroups(inbox, seed)[0]!.actions.length - 23
+    const kinds = inboxGroups(inbox, seed)[0]!.actions.length - 24
     for (let each = 0; each < kinds; each += 1) run(inbox, "A new entry arrives", notes)
     expect(inbox.state.getSnapshot().items).toHaveLength(kinds)
     run(inbox, "A new entry arrives", notes)
@@ -107,6 +107,18 @@ describe("the debug panel's Inbox group", () => {
         dialog: { type: "raw", text: expect.stringContaining("Field 1/2") },
       },
     })
+  })
+
+  it("adds a note of a browser that signed in, which no terminal holds", () => {
+    const inbox = createDemoInbox(1, [])
+    run(inbox, "Browser signed in")
+    const [entry] = inbox.state.getSnapshot().items
+    expect(entry).toMatchObject({
+      kind: "update",
+      update: { type: "signed-in", subject: "Firefox on Linux signed in through vps" },
+      source: { terminalId: "", projectName: "vps" },
+    })
+    inbox.answer(entry!.id, { kind: "update", action: "read" })
   })
 
   it("adds a permission whose command hides a line, for the card to mark", () => {

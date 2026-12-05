@@ -1,4 +1,6 @@
+import type { PageState } from "@novadeck/core/page"
 import type { ConnectFailure } from "@novadeck/core/port"
+import { demoPage } from "@novadeck/demo/page"
 
 import { bootFailures, failureKey } from "./boot-failures"
 import type { DemoLaunch, DemoShell } from "./debug-demo"
@@ -30,6 +32,36 @@ const copyOf = (failure: ConnectFailure): { label: string; hint: string } =>
       : failure.reload
         ? { label: "Older page", hint: "Reload only; loads the runner's newer page" }
         : { label: "Older app", hint: "Quit only; says to update this app" }
+
+// The sign-in screen a runner's page shows a browser before the app (Experimental Machines), by
+// its states: in the previews, the page's gate shows it in place of the demo.
+const signInStates: readonly {
+  readonly state: Exclude<PageState, "signed-in">
+  readonly label: string
+  readonly hint: string
+}[] = [
+  {
+    state: "needs-sign-in",
+    label: "Needs sign-in",
+    hint: "Says to open a sign-in link, and where to get one",
+  },
+  { state: "signing-in", label: "Signing in", hint: "Says Signing in." },
+  {
+    state: "code-refused",
+    label: "Code refused",
+    hint: "Says the link didn't work",
+  },
+  {
+    state: "signed-out-here",
+    label: "Signed out here",
+    hint: "Says this browser was signed out",
+  },
+  {
+    state: "unreachable",
+    label: "Can't reach",
+    hint: "Says the runner can't be reached",
+  },
+]
 
 // The panel's groups for the shell around the demo: how it starts, how it fails to,
 // its runner, its sandbox and the guides drawn over it.
@@ -89,6 +121,15 @@ export const shellGroups = ({
           run: () => rehearsals.rehearse({ fail: failureKey(failure) }),
         }
       }),
+    },
+    {
+      section: "App",
+      title: "Sign-in page",
+      actions: signInStates.map(({ state, label, hint }) => ({
+        label,
+        hint: `${hint}. The debug panel goes with the app: reload to come back`,
+        run: () => demoPage.set(state),
+      })),
     },
     {
       section: "App",

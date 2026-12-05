@@ -13,8 +13,11 @@ export type Answer = {
 
 /** How a client reaches a server. See `websocket`, `messagePort` and `brokeredPort`. */
 export type Transport = {
-  /** Sent in the handshake. Trusted transports omit it. */
-  readonly token?: string
+  /**
+   * Sent in the handshake. Trusted transports omit it. Read once `connect` resolves, so a
+   * transport may settle it as each channel opens.
+   */
+  readonly token?: string | undefined
   /** Opens one channel. Rejects with `CLOSED` when the transport can never connect again. */
   connect(signal: AbortSignal): Promise<Channel>
   /**

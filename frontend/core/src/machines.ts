@@ -1,3 +1,4 @@
+import type { Browsers } from "./page"
 import type { Backend } from "./port"
 import type { Store } from "./store"
 
@@ -53,6 +54,9 @@ export type Machines = {
   // Putting things on a machine: a new project, and its harness installs. Absent where the
   // backend follows none.
   readonly placing?: MachinePlacing
+  // The browsers signed in through the machines, their doors and sign-in links
+  // (architecture/multi-runner-3b-ui.md). Absent where the backend follows none.
+  readonly browsers?: Browsers
 }
 
 // What linking a machine to the others came to: its word, the words of those it was linked to,

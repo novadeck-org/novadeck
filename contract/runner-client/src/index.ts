@@ -1,4 +1,5 @@
 export { desktop, desktopMachine } from "./desktop.js"
+export { deviceUrl } from "./device-url.js"
 export { hasCode, type RunnerErrorCode } from "./errors.js"
 export {
   connectRunner,

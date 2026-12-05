@@ -1,4 +1,4 @@
-import type { BackendConnection, ConnectFailure, ThemeSource } from "@novadeck/core/port"
+import type { Backend, BackendConnection, ConnectFailure, ThemeSource } from "@novadeck/core/port"
 import type { Project } from "@novadeck/protocol"
 import { desktopApp } from "@novadeck/protocol/bridge"
 import {
@@ -20,10 +20,12 @@ import {
 } from "./backend"
 import { desktopOptions } from "./desktop/app"
 import { reportPoolTo, sizePoolTo } from "./desktop/renderer-pool"
+import { machineBrowsers, runnerCalls } from "./runners/browsers"
 import { compositeBackend, type RunnerSlice } from "./runners/composite"
-import { followMachines, type Following, type Reached } from "./runners/follow"
+import { followMachines, ownWord, type Following, type Reached } from "./runners/follow"
 import { type Linking, machineLinking } from "./runners/linking"
 import { machinePlacing } from "./runners/placing"
+import { signInNotes, withSignInNotes, type SignInNotes } from "./runners/sign-in-notes"
 import { listProject } from "./sessions/listing"
 import type { RunnerListing } from "./sessions/seed"
 import { forgetClosedWindows } from "./sessions/views"
@@ -185,10 +187,14 @@ const unavailable = (error: unknown): Error => {
 // is reached, whether following starts on (the Experimental `machines` switch, as this device
 // keeps it), and what the desktop app knows of its credentials.
 export type MachinesOptions = {
-  readonly transport: (machine: string) => Transport
+  readonly transport: (machine: string, url: string) => Transport
   readonly follow: () => Promise<boolean>
   readonly access?: Parameters<typeof followMachines>[0]["access"]
   readonly signIn?: (machine: string) => Promise<boolean>
+  // Where the page dials by tickets: told of each refusal, as a machine that signed it out.
+  readonly refused?: Parameters<typeof followMachines>[0]["refused"]
+  // This browser's device id on its own runner, where this frontend is a page signed in there.
+  readonly thisDevice?: () => string | undefined
   // How long the start waits for the machines followed to answer (1 s).
   readonly waitMs?: number
 }
@@ -260,13 +266,19 @@ export const connectRunnerBackend = async (
   progress: (stage: "loading") => void,
   {
     transport,
+    connect,
     theme,
     machines,
+    updates,
   }: {
-    readonly transport: () => Transport
+    readonly transport?: () => Transport
+    // The own runner, connected by the caller, as a page signed in as a device connects it.
+    readonly connect?: (signal: AbortSignal) => Promise<Runner>
     readonly theme: ThemeSource
     // Where the page can follow other machines, as the desktop app can.
     readonly machines?: MachinesOptions | undefined
+    // The app's updates where the page isn't the desktop app's, as a page a runner serves.
+    readonly updates?: Backend["updates"]
   },
 ): Promise<BackendConnection> => {
   const app = desktopApp()
@@ -274,7 +286,9 @@ export const connectRunnerBackend = async (
   sizePoolTo(app)
   let runner: Runner
   try {
-    runner = await connectRunner(transport(), { signal })
+    if (connect) runner = await connect(signal)
+    else if (transport) runner = await connectRunner(transport(), { signal })
+    else throw new WireError<RunnerErrorCode>("CLOSED", "No runner to connect to.")
   } catch (error) {
     throw unavailable(error)
   }
@@ -303,6 +317,7 @@ export const connectRunnerBackend = async (
         }),
         ...(machines.access && { access: machines.access }),
         ...(machines.signIn && { signIn: machines.signIn }),
+        ...(machines.refused && { refused: machines.refused }),
       })
       following.follow(true)
       await following.settled(machines.waitMs ?? 1_000)
@@ -312,7 +327,7 @@ export const connectRunnerBackend = async (
       runnerSettings(runner),
       followed,
     ])
-    const appOptions = desktopOptions(app)
+    const appOptions = { ...desktopOptions(app), ...(updates && { updates }) }
     reportPoolTo(app)
     // What windows gone for good kept in this device's storage goes, once the app says which
     // windows it still has.
@@ -324,6 +339,10 @@ export const connectRunnerBackend = async (
     // not necessarily the one running: close waits on them all (an unstarted one is idle).
     const created: RunnerBackend[] = []
     const linkings: Linking[] = []
+    const browsersMade: ReturnType<typeof machineBrowsers>[] = []
+    const notesMade: SignInNotes[] = []
+    // Whether following is on, as the app last turned it, for a backend created later.
+    let followingOn = false
     return {
       createBackend: () => {
         const ownOptions: RunnerBackendOptions = { newId, theme, ...appOptions, ...ownSettings }
@@ -372,11 +391,68 @@ export const connectRunnerBackend = async (
             reached: reachedNow,
             machines: following.machines.list,
           })
+          // The browsers signed in through each machine, its door and sign-in links, over this
+          // app's connection there.
+          const ownId = runner.identity?.id ?? "here"
+          const listed = following.machines.list
+          const machinesFollowed = (): readonly string[] => [
+            ownId,
+            ...listed
+              .getSnapshot()
+              .map((machine) => machine.id)
+              .filter((id) => id !== ownId),
+          ]
+          const browsers = machineBrowsers({
+            machines: machinesFollowed,
+            callsOf: (machine) => {
+              const there =
+                machine === ownId
+                  ? runner
+                  : reachedNow().find((reached) => reached.id === machine)?.runner
+              return there && runnerCalls(there)
+            },
+            ...(machines?.thisDevice && {
+              thisOne: () => {
+                const device = machines.thisDevice?.()
+                return device === undefined ? undefined : { machine: ownId, device }
+              },
+            }),
+          })
+          browsersMade.push(browsers)
+          // The Inbox's note of each browser signed in through a machine followed, while
+          // following is on.
+          const notes = signInNotes({
+            machines: machinesFollowed,
+            runnerOf: (machine) =>
+              machine === ownId
+                ? runner
+                : reachedNow().find((reached) => reached.id === machine)?.runner,
+            wordOf: (machine) =>
+              listed.getSnapshot().find((each) => each.id === machine)?.word ??
+              (machine === ownId ? ownWord(runner.identity?.name ?? "") : "another machine"),
+          })
+          notesMade.push(notes)
+          const follow = following.machines.follow
+          notes.follow(followingOn)
+          const { inbox } = composite.backend
           next = {
             ...composite,
             backend: {
               ...composite.backend,
-              machines: { ...following.machines, linking, placing },
+              ...(inbox && { inbox: withSignInNotes(inbox, notes) }),
+              machines: {
+                ...following.machines,
+                ...(follow && {
+                  follow: (on: boolean) => {
+                    followingOn = on
+                    for (const each of notesMade) each.follow(on)
+                    follow(on)
+                  },
+                }),
+                linking,
+                placing,
+                browsers,
+              },
             },
           }
         } else next = runnerBackend(runner, listing, ownOptions)
@@ -389,6 +465,8 @@ export const connectRunnerBackend = async (
       // the last saves: let that happen, and let them land, before disconnecting.
       close: () => {
         for (const linking of linkings) linking.stop()
+        for (const browsers of browsersMade) browsers.close()
+        for (const notes of notesMade) notes.close()
         following?.close()
         setTimeout(() => {
           const idle = Promise.all(created.map((backend) => backend.idle()))

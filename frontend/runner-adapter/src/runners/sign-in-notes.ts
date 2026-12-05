@@ -1,0 +1,235 @@
+import {
+  noteSource,
+  ordered,
+  type Inbox,
+  type InboxEntry,
+  type InboxState,
+} from "@novadeck/core/inbox"
+import type { Store } from "@novadeck/core/store"
+import type { DeviceSignIn } from "@novadeck/protocol"
+import type { Runner } from "@novadeck/runner-client"
+
+// The Inbox's note of each browser that signed in (architecture/multi-runner-3b-ui.md, "The
+// seam"): every machine followed tells its sign-ins (`devices.signIns`, live, again after each
+// reconnection), and the person is told of each once: an unread one is an open Update of no
+// terminal, "<name> signed in through <machine>", and reading it marks it read on its machine for
+// every frontend (`devices.readSignIns`); a read one stays as history. Only while following is on
+// (the Experimental `machines` switch).
+
+type FeedRunner = Pick<Runner, "devices" | "supports">
+
+export type SignInNotesOptions = {
+  // The machines followed, by runner id, the own one first.
+  readonly machines: () => readonly string[]
+  // This frontend's runner on a machine, where it reaches it now.
+  readonly runnerOf: (machine: string) => FeedRunner | undefined
+  // The machine's word, as the note names it.
+  readonly wordOf: (machine: string) => string
+  // How often it looks again for machines reached or left.
+  readonly everyMs?: number
+}
+
+export type SignInNotes = {
+  readonly entries: Store<readonly InboxEntry[]>
+  readonly follow: (on: boolean) => void
+  // Whether an Inbox entry is one of these notes.
+  readonly owns: (id: string) => boolean
+  readonly read: (ids: readonly string[]) => void
+  readonly close: () => void
+}
+
+const prefix = "signin:"
+const noteId = (machine: string, id: string): string => `${prefix}${machine}:${id}`
+const partsOf = (id: string): { readonly machine: string; readonly id: string } | undefined => {
+  if (!id.startsWith(prefix)) return undefined
+  const rest = id.slice(prefix.length)
+  const at = rest.indexOf(":")
+  return at < 1 ? undefined : { machine: rest.slice(0, at), id: rest.slice(at + 1) }
+}
+
+type Feed = {
+  readonly runner: FeedRunner
+  readonly feed: AsyncIterableIterator<DeviceSignIn[], undefined>
+  items: readonly DeviceSignIn[]
+}
+
+export const signInNote = (machine: string, word: string, item: DeviceSignIn): InboxEntry => ({
+  kind: "update",
+  update: {
+    type: "signed-in",
+    subject: `${item.device.name} signed in through ${word}`,
+    body: "Not you? Sign it out in Preferences → Machines → Browsers.",
+    machine,
+  },
+  id: noteId(machine, item.id),
+  source: noteSource(word, item.device.name),
+  at: item.at,
+  stopped: false,
+  seen: item.read,
+  ...(item.read && { settled: { how: "read", at: item.at } }),
+})
+
+export const signInNotes = (options: SignInNotesOptions): SignInNotes => {
+  const { machines, runnerOf, wordOf, everyMs = 5000 } = options
+  const feeds = new Map<string, Feed>()
+  // Read here, until the machine's feed says so.
+  const readHere = new Set<string>()
+  const listeners = new Set<() => void>()
+  let entries: readonly InboxEntry[] = []
+  let on = false
+  let closed = false
+  let timer: ReturnType<typeof setInterval> | undefined
+
+  const publish = (): void => {
+    entries = [...feeds].flatMap(([machine, { items }]) =>
+      items.map((item) =>
+        signInNote(
+          machine,
+          wordOf(machine),
+          readHere.has(noteId(machine, item.id)) ? { ...item, read: true } : item,
+        ),
+      ),
+    )
+    for (const listener of listeners) listener()
+  }
+
+  const end = (machine: string): void => {
+    const feed = feeds.get(machine)
+    if (!feed) return
+    feeds.delete(machine)
+    void feed.feed.return?.().catch(() => {})
+  }
+
+  const begin = (machine: string, runner: FeedRunner): void => {
+    const feed: Feed = { runner, feed: runner.devices.signIns(), items: [] }
+    feeds.set(machine, feed)
+    void (async () => {
+      try {
+        for await (const items of feed.feed) {
+          if (feeds.get(machine) !== feed) return
+          feed.items = items
+          for (const item of items) if (item.read) readHere.delete(noteId(machine, item.id))
+          publish()
+        }
+      } catch {
+        // A feed that ends with its connection starts again with the machine's next runner.
+      } finally {
+        if (feeds.get(machine) === feed) {
+          feeds.delete(machine)
+          publish()
+        }
+      }
+    })()
+  }
+
+  // Each machine reached has its feed, over the runner this frontend reaches it by now.
+  const reconcile = (): void => {
+    const wanted = on && !closed ? machines() : []
+    let changed = false
+    for (const machine of feeds.keys())
+      if (!wanted.includes(machine) || runnerOf(machine) !== feeds.get(machine)?.runner) {
+        end(machine)
+        changed = true
+      }
+    for (const machine of wanted) {
+      if (feeds.has(machine)) continue
+      const runner = runnerOf(machine)
+      if (runner?.supports("devices.signIns")) begin(machine, runner)
+    }
+    if (changed) publish()
+  }
+
+  const start = (): void => {
+    reconcile()
+    if (timer === undefined && on && !closed) timer = setInterval(reconcile, everyMs)
+  }
+  const stop = (): void => {
+    clearInterval(timer)
+    timer = undefined
+    reconcile()
+  }
+
+  return {
+    entries: {
+      getSnapshot: () => entries,
+      subscribe: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    },
+    follow: (next) => {
+      if (next === on || closed) return
+      on = next
+      if (on) start()
+      else stop()
+    },
+    owns: (id) => partsOf(id) !== undefined,
+    read: (ids) => {
+      const by = new Map<string, string[]>()
+      for (const id of ids) {
+        const parts = partsOf(id)
+        if (!parts || readHere.has(id)) continue
+        readHere.add(id)
+        by.set(parts.machine, [...(by.get(parts.machine) ?? []), parts.id])
+      }
+      if (by.size === 0) return
+      publish()
+      for (const [machine, raw] of by)
+        void runnerOf(machine)
+          ?.devices.readSignIns(raw)
+          .catch(() => {
+            // Not read there: it shows unread again, to read once more.
+            for (const id of raw) readHere.delete(noteId(machine, id))
+            publish()
+          })
+    },
+    close: () => {
+      closed = true
+      stop()
+      listeners.clear()
+    },
+  }
+}
+
+// The Inbox with the sign-in notes among its entries, newest first; opening or reading one marks
+// it read on its machine. Every other call goes to `inbox` as it was.
+export const withSignInNotes = (inbox: Inbox, notes: SignInNotes): Inbox => {
+  let last: { inner: InboxState; notes: readonly InboxEntry[]; state: InboxState } | undefined
+  const snapshot = (): InboxState => {
+    const inner = inbox.state.getSnapshot()
+    const shown = notes.entries.getSnapshot()
+    if (last?.inner !== inner || last.notes !== shown)
+      last = {
+        inner,
+        notes: shown,
+        state:
+          shown.length === 0 ? inner : { ...inner, items: ordered([...inner.items, ...shown]) },
+      }
+    return last.state
+  }
+  return {
+    ...inbox,
+    state: {
+      getSnapshot: snapshot,
+      subscribe: (listener) => {
+        const stops = [inbox.state.subscribe(listener), notes.entries.subscribe(listener)]
+        return () => {
+          for (const stop of stops) stop()
+        }
+      },
+    },
+    answer: (id, answer) => {
+      if (!notes.owns(id)) return inbox.answer(id, answer)
+      if (answer.kind === "update") notes.read([id])
+    },
+    see: (id) => {
+      if (!notes.owns(id)) return inbox.see(id)
+    },
+    read: (ids) => {
+      const mine = ids.filter(notes.owns)
+      if (mine.length > 0) notes.read(mine)
+      const theirs = ids.filter((id) => !notes.owns(id))
+      if (theirs.length > 0) inbox.read?.(theirs)
+    },
+  }
+}

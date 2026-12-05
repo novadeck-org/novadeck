@@ -182,6 +182,7 @@ export const labelOf = (entry: InboxEntry): string => {
     case "trouble":
       return "Novadeck noticed"
     case "update":
+      if (entry.update.type === "signed-in") return "A browser signed in"
       return entry.update.type === "done" ? "Done" : "Heads-up"
     case "permit":
       return "Allowed to ship"

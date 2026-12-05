@@ -39,8 +39,9 @@ type Reach<Loaded = unknown> =
 export type FollowOptions<Loaded> = {
   // The own runner: its id and name, and the machines it links to.
   readonly own: Pick<Runner, "machines" | "identity" | "supports">
-  // How a machine is reached, by its runner id (the desktop app's `desktopMachine`).
-  readonly transport: (machine: string) => Transport
+  // How a machine is reached, by its runner id and the link address the own runner dials it at
+  // (the desktop app's `desktopMachine`, a page's `credentialSocket`).
+  readonly transport: (machine: string, url: string) => Transport
   // What the machine's runner holds, as the page lists a runner's (`loadListing`, no Home).
   readonly load: (runner: Runner) => Promise<Loaded>
   readonly connect?: (transport: Transport, options: { signal: AbortSignal }) => Promise<Runner>
@@ -50,6 +51,9 @@ export type FollowOptions<Loaded> = {
   ) => () => void
   // Asks the app for a new credential where a machine signed it out (`signInMachine`).
   readonly signIn?: (machine: string) => Promise<boolean>
+  // Told each time a machine refused this frontend's credential or ticket (UNAUTHORIZED), with the
+  // refusal's reason, as `revoked`: where the frontend dials by tickets, as a page does.
+  readonly refused?: (machine: string, reason: string | undefined) => void
   // How long it waits before reaching a machine again, after `attempt` failures in a row.
   readonly retryMs?: (attempt: number) => number
   // How long it waits before trying a machine too far apart in versions again.
@@ -237,9 +241,10 @@ export const followMachines = <Loaded>(options: FollowOptions<Loaded>): Followin
         return
       }
       let runner: Runner | undefined
+      const each = transport(id, linked.find((machine) => machine.id === id)?.url ?? "")
       try {
         // eslint-disable-next-line no-await-in-loop -- One connection to a machine at a time.
-        runner = await connect(transport(id), { signal })
+        runner = await connect(each, { signal })
         // eslint-disable-next-line no-await-in-loop -- Listed once reached.
         const loaded = await load(runner)
         if (signal.aborted) {
@@ -266,6 +271,7 @@ export const followMachines = <Loaded>(options: FollowOptions<Loaded>): Followin
         runner.close()
         // Stopped here, it already left the pages.
         if (signal.aborted) return
+        tellRefused(id, end)
         const failed = failedReach(end)
         setReach(id, failed)
         // Signed out or too far apart in versions, it leaves the pages. A credential refused for
@@ -284,6 +290,7 @@ export const followMachines = <Loaded>(options: FollowOptions<Loaded>): Followin
       } catch (error) {
         runner?.close()
         if (signal.aborted) return
+        tellRefused(id, error)
         const failed = failedReach(error)
         setReach(id, failed)
         if (failed.state === "signed-out") return
@@ -295,6 +302,11 @@ export const followMachines = <Loaded>(options: FollowOptions<Loaded>): Followin
         attempt += 1
       }
     }
+  }
+
+  const tellRefused = (id: string, error: unknown): void => {
+    if (error instanceof WireError && hasCode(error, "UNAUTHORIZED"))
+      options.refused?.(id, refusalOf(error))
   }
 
   // Starts or stops reaching each machine as the own runner's list, and following, say.

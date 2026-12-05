@@ -1,4 +1,4 @@
-import type { InboxEntry } from "@novadeck/core/inbox"
+import { noteSource, type InboxEntry } from "@novadeck/core/inbox"
 import type { WorkspaceSeed } from "@novadeck/core/seed"
 import type { DemoInbox } from "@novadeck/demo/inbox"
 import {
@@ -212,6 +212,27 @@ export const inboxGroups = (
             if (entry) inbox.add(entry)
           },
         })),
+        {
+          label: "Browser signed in",
+          hint: "Update of no terminal, as the runner tells of a browser that signed in through a machine (Experimental Machines): no handle, no Show terminal",
+          run: () => {
+            const at = Date.now()
+            inbox.add({
+              kind: "update",
+              update: {
+                type: "signed-in",
+                subject: "Firefox on Linux signed in through vps",
+                body: "Not you? Sign it out in Preferences → Machines → Browsers.",
+                machine: "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a",
+              },
+              id: `signin:demo:${at}`,
+              source: noteSource("vps", "Firefox on Linux"),
+              at,
+              stopped: false,
+              seen: false,
+            })
+          },
+        },
         {
           label: "Command hiding lines",
           hint: "Unblock entry whose command buries a line under blank lines and spaces: the card counts its lines and marks them",

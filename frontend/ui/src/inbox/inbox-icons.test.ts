@@ -1,4 +1,4 @@
-import type { InboxEntry } from "@novadeck/core/inbox"
+import { noteSource, terminalless, type InboxEntry } from "@novadeck/core/inbox"
 import {
   ClipboardList,
   Flag,
@@ -15,7 +15,8 @@ import {
 } from "lucide-react"
 
 import { describe, expect, it } from "../test"
-import { iconOf, tintOf } from "./inbox-icons"
+import { iconKey, iconOf, tintOf } from "./inbox-icons"
+import { labelOf, subjectOf } from "./inbox-text"
 
 const source: InboxEntry["source"] = {
   projectId: "p",
@@ -122,5 +123,30 @@ describe("An Inbox entry's icon and tint", () => {
     expect(iconOf(resolved)).toBe(Gauge)
     expect(tintOf(resolved)).toBe("muted")
     expect(tintOf({ ...update("done"), settled: { how: "read", at: 1 } })).toBe("muted")
+  })
+})
+
+describe("A browser that signed in", () => {
+  const note: InboxEntry = {
+    kind: "update",
+    update: {
+      type: "signed-in",
+      subject: "Firefox on Linux signed in through vps",
+      body: "",
+      machine: "vps-id",
+    },
+    id: "signin:vps-id:1",
+    source: noteSource("vps", "Firefox on Linux"),
+    at: 1,
+    stopped: false,
+    seen: false,
+  }
+
+  it("is a note of no terminal, with its own icon and label", () => {
+    expect(terminalless(note)).toBe(true)
+    expect(iconKey(note)).toBe("signed-in")
+    expect(tintOf(note)).toBe("note")
+    expect(labelOf(note)).toBe("A browser signed in")
+    expect(subjectOf(note)).toBe("Firefox on Linux signed in through vps")
   })
 })

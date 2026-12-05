@@ -1,0 +1,66 @@
+import { WireError } from "@novadeck/wire"
+import { vi } from "vitest"
+
+import { describe, expect, it } from "../test"
+import { CodeRefused, httpSignIn, httpSignOut } from "./http"
+
+// Signing the page in and out of its own runner over HTTP, for the cookie.
+
+const page = "https://vps.example.com/"
+
+const answering = (status: number, body?: unknown) =>
+  vi.fn<typeof fetch>(
+    async () => new Response(body === undefined ? null : JSON.stringify(body), { status }),
+  )
+
+describe("signing the page in", () => {
+  it("posts the code and the browser's name beside the page, and gives the device's id", async () => {
+    const fetcher = answering(200, { device: { id: "d".repeat(22), name: "Firefox on Linux" } })
+    expect(await httpSignIn(page, fetcher)("K7QM-2D9X-PR4T-HV8N", "Firefox on Linux")).toBe(
+      "d".repeat(22),
+    )
+    const [url, init] = fetcher.mock.calls[0]!
+    expect(String(url)).toBe("https://vps.example.com/sign-in")
+    expect(init?.method).toBe("POST")
+    expect(init?.credentials).toBe("same-origin")
+    expect(JSON.parse(String(init?.body))).toEqual({
+      code: "K7QM-2D9X-PR4T-HV8N",
+      name: "Firefox on Linux",
+    })
+  })
+
+  it("says a code the runner refused was refused", async () => {
+    const refusals = [
+      [401, "code"],
+      [403, "off"],
+      [409, "full"],
+      [400, "input"],
+    ] as const
+    await Promise.all(
+      refusals.map(([status, error]) =>
+        expect(httpSignIn(page, answering(status, { error }))("K7QM", "Phone")).rejects.toThrow(
+          CodeRefused,
+        ),
+      ),
+    )
+  })
+
+  it("says the runner can't be reached where it doesn't answer, or fails", async () => {
+    const down = vi.fn<typeof fetch>(async () => {
+      throw new TypeError("Failed to fetch")
+    })
+    await expect(httpSignIn(page, down)("K7QM", "Phone")).rejects.toBeInstanceOf(WireError)
+    await expect(httpSignIn(page, answering(502))("K7QM", "Phone")).rejects.toBeInstanceOf(
+      WireError,
+    )
+  })
+})
+
+describe("signing the page out", () => {
+  it("posts beside the page, and takes a sign-out with no sign-in left as done", async () => {
+    const fetcher = answering(204)
+    await httpSignOut(page, fetcher)()
+    expect(String(fetcher.mock.calls[0]![0])).toBe("https://vps.example.com/sign-out")
+    await expect(httpSignOut(page, answering(401))()).resolves.toBeUndefined()
+  })
+})

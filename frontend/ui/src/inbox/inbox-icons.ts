@@ -5,6 +5,7 @@ import {
   Flag,
   Gauge,
   ListChecks,
+  LogIn,
   MailWarning,
   MessageCircleQuestionMark,
   MessageSquareLock,
@@ -38,6 +39,7 @@ export type IconKey =
   | "told"
   | "newer"
   | "permit"
+  | "signed-in"
 
 export const icons: Readonly<Record<IconKey, LucideIcon>> = {
   permission: ShieldQuestionMark,
@@ -54,6 +56,7 @@ export const icons: Readonly<Record<IconKey, LucideIcon>> = {
   told: MessageSquareText,
   newer: CircleDashed,
   permit: ShieldCheck,
+  "signed-in": LogIn,
 }
 
 // The kind of an entry, for its icon: a harness's dialog by what it asks (a permission, a plan, a
@@ -98,7 +101,7 @@ export const tintOf = (entry: InboxEntry): Tint => {
     case "update":
       return entry.update.type === "done"
         ? "success"
-        : entry.update.type === "newer"
+        : entry.update.type === "newer" || entry.update.type === "signed-in"
           ? "note"
           : "ink"
     case "permit":

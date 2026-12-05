@@ -1,4 +1,5 @@
-import { describe, expect, it } from "../../test"
+import { describe, expect, it } from "vitest"
+
 import { deviceUrl } from "./device-url.js"
 
 describe("a machine's device address", () => {
