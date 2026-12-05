@@ -694,8 +694,9 @@ architecture/multi-runner-frontend.md, "Step 3b"; `devices/sign-in.ts`):
   revoked is bound to, asked at each upgrade.
 - **Behind Experimental.** Both are `FORBIDDEN` unless the person's Experimental Machines switch
   is on here: the UI's `machines` person preference, which every frontend carries to the runners
-  it follows, read as `"true"`, so a server nobody has signed in to learns it from a desktop that
-  follows it. Turned off, devices signed in keep working: the switch hides the feature, it revokes
+  it follows, read as `"true"`. The runner's command `sign-in` turns it on (stamped now, as a
+  change in a window is) and says so: asking for a link on one's own server is opting in, so a
+  server no desktop follows works too. Turned off, devices signed in keep working: the switch hides the feature, it revokes
   nothing. Turned off on one device, it stays off: a device that was away and held it on takes the
   forgotten value rather than giving its own back (`frontend/core`'s `syncPerson`, for every person
   preference).

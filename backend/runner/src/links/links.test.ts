@@ -641,20 +641,26 @@ describe("the runner's link commands", () => {
     )
   })
 
-  it("prints a sign-in link for a phone or browser, once Machines is on", async ({ resources }) => {
+  it("prints a sign-in link for a phone or browser, turning Machines on", async ({ resources }) => {
     const a = await listener(resources, "laptop")
     const said: string[] = []
     const ask = () =>
       runLinkCommand(["sign-in"], { token, port: a.port }, (line) => said.push(line))
-    // Off: the runner's own words say how to turn it on.
-    expect(await ask()).toBe(1)
-    expect(said.at(-1)).toMatch(/Machines/)
-    await a.client.preferences.set("machines", "true", "app")
+    const link = new RegExp(
+      `^http://127\\.0\\.0\\.1:${a.port}/#sign-in=[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$`,
+    )
+    // Off, as on a server no desktop follows: asking for a link is opting in.
+    expect(await ask()).toBe(0)
+    expect(said[0]).toMatch(/^Machines is on now/)
+    expect(said.at(-1)).toMatch(link)
+    const kept = await a.client.preferences.get()
+    expect(kept.values.machines).toBe("true")
+    expect(kept.at?.machines).toBeGreaterThan(0)
+    // On already: only the link.
     said.length = 0
     expect(await ask()).toBe(0)
-    expect(said.at(-1)).toMatch(
-      new RegExp(`^http://127\\.0\\.0\\.1:${a.port}/#sign-in=[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$`),
-    )
+    expect(said.some((line) => line.startsWith("Machines is on"))).toBe(false)
+    expect(said.at(-1)).toMatch(link)
   })
 
   it("says what is wrong rather than linking", async ({ resources }) => {

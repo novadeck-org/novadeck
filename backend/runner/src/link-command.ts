@@ -1,7 +1,7 @@
 // The runner's link commands, for a runner no UI reaches, as one on a server: `invite` prints
 // an invite code for another runner to join with, `join <code>` links to the runner that made
-// one, and `sign-in` prints a sign-in link for a phone or browser. Each asks the runner already
-// running here, over its own API, as the owner.
+// one, and `sign-in` prints a sign-in link for a phone or browser (turning Machines on). Each
+// asks the runner already running here, over its own API, as the owner.
 import {
   answerReaders,
   compatibility,
@@ -69,6 +69,21 @@ export const runLinkCommand = async (
       return 0
     }
     if (command === "sign-in") {
+      // Asking for a sign-in on one's own server is opting in: the command turns the person's
+      // Machines switch on, stamped now as a change in a window is, so a server no desktop
+      // follows yet works too.
+      const { values } = await client.preferences.get()
+      if (values.machines !== "true") {
+        await client.preferences.set({
+          key: "machines",
+          value: "true",
+          writer: "novadeck-runner sign-in",
+          at: Date.now(),
+        })
+        out(
+          "Machines is on now; it shows in Preferences > Experimental on your other machines too.",
+        )
+      }
       const link = await client.devices.invite()
       out(
         `A sign-in link for a phone or browser, good once until ${new Date(link.expiresAt).toLocaleTimeString()}.`,

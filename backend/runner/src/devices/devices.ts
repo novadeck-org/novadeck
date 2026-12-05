@@ -18,10 +18,8 @@ import { pageOf, SignIns } from "./sign-in.js"
 export const mintForbidden = "Only the owner's connection can add a device."
 
 /** What `devices.invite` and `devices.pair` are told while the Machines switch is off here. */
-// A server nobody has signed in to learns of the switch from a desktop that follows it, so the
-// CLI's `sign-in` there says where to turn it on.
 export const machinesOff =
-  "Signing in a phone or browser is Experimental: turn on Machines in Preferences > Experimental, on a desktop that follows this machine."
+  "Signing in a phone or browser is Experimental: turn on Machines in Preferences > Experimental."
 
 export type DevicesOptions = {
   readonly now?: () => number
