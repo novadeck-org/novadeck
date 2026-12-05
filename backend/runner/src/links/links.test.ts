@@ -2,6 +2,7 @@
 // public address and makes invites, the other joins and dials it.
 import { randomUUID } from "node:crypto"
 import { lookup as systemLookup } from "node:dns"
+import { once } from "node:events"
 import { mkdtemp, rm } from "node:fs/promises"
 import { createServer, type LookupFunction } from "node:net"
 import { tmpdir } from "node:os"
@@ -9,7 +10,8 @@ import { join } from "node:path"
 
 import { compatibility, contract, type Machine } from "@novadeck/protocol"
 import { connectRunner, type Runner } from "@novadeck/runner-client"
-import { connect, websocket } from "@novadeck/wire/client"
+import { socketChannel } from "@novadeck/wire"
+import { connect, createWireClient, websocket } from "@novadeck/wire/client"
 import { dial } from "@novadeck/wire/server"
 import { vi } from "vitest"
 import { WebSocket } from "ws"
@@ -563,6 +565,59 @@ describe("the person's frontends on linked machines", () => {
   })
 })
 
+// A web page at `origin` on the runner listening on `port`, proving `token`: its wire client, or
+// how its socket (an HTTP status) or its handshake (a code) was refused.
+const pageOn = async (resources: Resources, port: number, origin: string, proof: string) => {
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/api/rpc`, { origin })
+  resources.defer(() => void socket.terminate())
+  const opened = await Promise.race([
+    once(socket, "open").then(() => true),
+    once(socket, "unexpected-response").then(
+      ([, response]) => (response as { statusCode: number }).statusCode,
+    ),
+  ])
+  if (opened !== true) return { refused: opened }
+  const client = createWireClient<typeof contract>(socketChannel(socket))
+  return client.wire.handshake({ protocolVersion: compatibility.revision, token: proof }).then(
+    () => ({ client }),
+    (error: { code?: string }) => ({ refused: error.code ?? "failed" }),
+  )
+}
+
+const pageClient = async (...args: Parameters<typeof pageOn>) => {
+  const page = await pageOn(...args)
+  if (!("client" in page)) throw new Error(`The page was refused: ${page.refused}`)
+  return page.client
+}
+
+describe("a page signed in on one machine, following another", () => {
+  it("gets a credential on the other machine good only from its own page", async ({
+    resources,
+  }) => {
+    const { a, b } = await linked(resources)
+    // The page a phone loaded from the listener, signed in there by a link.
+    const page = `http://127.0.0.1:${a.port}`
+    await a.client.preferences.set("machines", "true", "app")
+    const { code } = await a.client.devices.invite()
+    const signingIn = await pageClient(resources, a.port, page, code)
+    const { credential } = await signingIn.devices.pair({ name: "Firefox on Android" })
+    const phone = await pageClient(resources, a.port, page, credential)
+    // It asks its own runner for one on vps, which vps binds to the page that asked.
+    const [vps] = await phone.machines.list()
+    const there = await phone.machines.credential({ id: vps!.id })
+    expect(there.credential).toMatch(/^ndd_/)
+    expect(await deviceNames(b.client)).toEqual(["Firefox on Android"])
+    // vps lets that page in, and its credential proves it there from that page alone.
+    const followed = await pageClient(resources, b.port, page, there.credential!)
+    await expect(followed.projects.list()).resolves.toEqual([])
+    expect(await handshake(b.port, there.credential!)).toBe("UNAUTHORIZED")
+    // Another page is refused at the door: no device of vps is bound to it.
+    expect(await pageOn(resources, b.port, "https://evil.example.com", there.credential!)).toEqual({
+      refused: 403,
+    })
+  })
+})
+
 describe("the runner's link commands", () => {
   it("prints an invite code on one runner and links the other with it", async ({ resources }) => {
     const a = await listener(resources, "laptop")
@@ -583,6 +638,22 @@ describe("the runner's link commands", () => {
     await vi.waitFor(
       async () => expect(await states(a.client)).toEqual([{ name: "vps", state: "connected" }]),
       { timeout: 10_000, interval: 50 },
+    )
+  })
+
+  it("prints a sign-in link for a phone or browser, once Machines is on", async ({ resources }) => {
+    const a = await listener(resources, "laptop")
+    const said: string[] = []
+    const ask = () =>
+      runLinkCommand(["sign-in"], { token, port: a.port }, (line) => said.push(line))
+    // Off: the runner's own words say how to turn it on.
+    expect(await ask()).toBe(1)
+    expect(said.at(-1)).toMatch(/Machines/)
+    await a.client.preferences.set("machines", "true", "app")
+    said.length = 0
+    expect(await ask()).toBe(0)
+    expect(said.at(-1)).toMatch(
+      new RegExp(`^http://127\\.0\\.0\\.1:${a.port}/#sign-in=[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$`),
     )
   })
 

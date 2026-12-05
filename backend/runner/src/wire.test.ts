@@ -363,6 +363,90 @@ describe("devices with credentials of their own", () => {
   })
 })
 
+describe("a phone or browser signing in by a link", () => {
+  it("trades a link's code once, from the runner's page, for a device of that page alone", async ({
+    resources,
+  }) => {
+    const page = "https://vps.example.com"
+    const app = await fixture(resources, { publicUrl: "wss://vps.example.com" })
+    const owner = await app.connect()
+    // A socket from a browser page at `origin`, proving `token` (none: not yet).
+    const from = async (origin: string | undefined, proof?: string) => {
+      const socket = new NodeWebSocket(app.url, origin === undefined ? {} : { origin })
+      socket.binaryType = "arraybuffer"
+      resources.defer(() => void socket.terminate())
+      await once(socket, "open", { signal: AbortSignal.timeout(5_000) })
+      const client = createWireClient<typeof contract>(socketChannel(socket))
+      const proved =
+        proof === undefined
+          ? undefined
+          : await client.wire.handshake({ protocolVersion: compatibility.revision, token: proof })
+      return { client, socket, proved }
+    }
+    const refused = async (origin: string) => {
+      const socket = new NodeWebSocket(app.url, { origin })
+      resources.defer(() => void socket.terminate())
+      const [error] = (await once(socket, "error")) as [Error]
+      return error.message
+    }
+
+    // Experimental: off until the person turns Machines on, which their frontends carry here.
+    await expect(owner.client.devices.invite()).rejects.toMatchObject({ code: "FORBIDDEN" })
+    await owner.client.preferences.set({ key: "machines", value: "true", writer: "app" })
+    const { url, code } = await owner.client.devices.invite()
+    expect(url).toBe(`${page}/#sign-in=${code}`)
+
+    // Only the runner's own page, and its devices' pages, may open a socket at all.
+    expect(await refused("https://evil.example.com")).toContain("403")
+    const signingIn = await from(page, code)
+    expect(signingIn.proved).not.toHaveProperty("device")
+    // The code is good for one call alone.
+    await expect(signingIn.client.projects.list()).rejects.toMatchObject({ code: "FORBIDDEN" })
+    const { device, credential } = await signingIn.client.devices.pair({
+      name: "Firefox on Android",
+    })
+    // Spent: a second trade, or a handshake with it, is refused.
+    await expect(signingIn.client.devices.pair({ name: "Again" })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    })
+    await expect(from(page, code)).rejects.toMatchObject({ code: "UNAUTHORIZED" })
+
+    // The device is the page's: from it, it is in, and may run anything a device may.
+    const phone = await from(page, credential)
+    expect(phone.proved).toMatchObject({ device: { id: device.id, name: "Firefox on Android" } })
+    await expect(phone.client.projects.list()).resolves.toEqual([])
+    // From no page, or another the listener lets in, its credential proves nothing.
+    await expect(from(undefined, credential)).rejects.toMatchObject({ code: "UNAUTHORIZED" })
+    // And a device may make a link, rename and sign out any device.
+    await expect(phone.client.devices.invite()).resolves.toMatchObject({ url: expect.any(String) })
+    const laptop = await owner.client.devices.mint({ name: "Laptop" })
+    await expect(
+      phone.client.devices.rename({ id: laptop.device.id, name: "Old laptop" }),
+    ).resolves.toMatchObject({ id: laptop.device.id, name: "Old laptop" })
+    await expect(phone.client.devices.revoke({ id: laptop.device.id })).resolves.toBeUndefined()
+    await expect(owner.client.devices.list()).resolves.toEqual([
+      expect.objectContaining({ id: device.id, name: "Firefox on Android", connected: true }),
+    ])
+
+    // Turned off, no code is made or traded; the device signed in keeps working.
+    const next = await owner.client.devices.invite()
+    await owner.client.preferences.set({ key: "machines", value: null, writer: "app" })
+    const late = await from(page, next.code)
+    await expect(late.client.devices.pair({ name: "Tablet" })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    })
+    await expect(owner.client.devices.invite()).rejects.toMatchObject({ code: "FORBIDDEN" })
+    await expect(phone.client.projects.list()).resolves.toEqual([])
+    // A device signed out from its page: the page lets in no more once none is bound to it, but
+    // the runner's own page always does.
+    await owner.client.devices.revoke({ id: device.id })
+    await expect(from(page, credential)).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+      data: { reason: "revoked" },
+    })
+  })
+})
+
 describe("what a device's connection may call", () => {
   it("refuses a device adding one at the gate, telling it why, before its input is read", async ({
     resources,

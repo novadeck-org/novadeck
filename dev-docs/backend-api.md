@@ -644,8 +644,10 @@ user's); what tells them apart is who may add and revoke devices.
   (`backend/runner/src/permits.ts`): what each principal, the owner or a device, may call.
   **`devices.list()`**, to any connection, gives the devices not revoked, oldest first, each with `createdAt`,
   `lastSeenAt` (its last handshake or session end) and whether it is `connected` now.
-  **`devices.revoke({ id })`**: the owner may revoke any device, a device only itself.
-  All three are new in revision 6 (`since: 6`).
+  **`devices.revoke({ id })`**: the owner or any device may revoke any device (from revision
+  39; before, a device only itself), as a device can already run anything here and a lost
+  phone must be removable from another device. **`devices.rename({ id, name })`** (39) answers
+  the device renamed, open to the same. The first three are new in revision 6 (`since: 6`).
 - **Revoking** ends the device's sessions at once: their calls are refused, and their sockets
   close a moment later (`revokeGraceMs`), so a device that revoked itself is answered first. The client's reconnection is refused `UNAUTHORIZED` with `{ reason: "revoked" }`, as
   is every later handshake that proves the revoked credential, since its row stays; one that
@@ -661,11 +663,44 @@ user's); what tells them apart is who may add and revoke devices.
   logged only for an id the runner has.
 
 The first device gets its credential from the owner: a client with `NOVADECK_TOKEN` calls
-`devices.mint` (`runner.devices.mint(name)` in `@novadeck/runner-client`). Pairing, such as
-a code the owner approves in the app, is a way to hand that credential over, and needs no
-other change to the protocol. Agents' relays never use these credentials: they reach the
-runner over its local socket, each with its terminal's own token
-([Relay protocol](#relay-protocol)).
+`devices.mint` (`runner.devices.mint(name)` in `@novadeck/runner-client`), or signs a phone or
+browser in by a link (below).
+
+#### Signing in a phone or browser
+
+A web page the runner serves becomes one of its devices by a sign-in link (revision 39;
+architecture/multi-runner-frontend.md, "Step 3b"; `devices/sign-in.ts`):
+
+- **The link.** `devices.invite()`, the owner's or a device's, answers `{ url, code, expiresAt }`:
+  a one-use code, good for ten minutes and kept in memory only (16 at once, the oldest dropped),
+  and the runner's page with it in the fragment, `<page>/#sign-in=<code>`, so it never reaches a
+  log. The page is `NOVADECK_PUBLIC_URL`'s origin over `https:` (or `http:`; `wss:` is `https:`);
+  a runner without one is a `CONFLICT`. The code is 16 of Crockford's base32 letters (80 random
+  bits) in four groups, as `K7QM-2D9X-PR4T-HV8N`, short enough to type: `readSignInCode` in
+  `@novadeck/protocol` reads one as the person types or pastes it (any case, spaces and dashes
+  anywhere, O as 0, I and L as 1, or the whole link), into the only form a handshake takes. The
+  runner's command prints one: `pnpm --filter @novadeck/runner start sign-in`.
+- **Trading it.** The page gives the code as its handshake's `token`; a code spent, expired or
+  never made is `UNAUTHORIZED`. Its session's only call is `devices.pair({ name })` (no other
+  session may call it; `permits`), which spends the code and answers `{ device, credential }`, a
+  device named as the page names itself ("Firefox on Android") and bound to the page's origin,
+  the WebSocket upgrade's `Origin`. A code spent meanwhile (a second tab) is `FORBIDDEN`, 64
+  devices a `CONFLICT` that leaves the code good.
+- **A device bound to a page** (`devices.origin`, schema 30) is admitted only from that page: its
+  credential from another `Origin`, or none, is refused as a wrong one is, and logged. A device
+  bound to no page, as one the owner minted or a desktop app's, goes anywhere the listener lets in.
+  The listener lets in, beside `CORS_ORIGINS`, the runner's own page and every page a device not
+  revoked is bound to, asked at each upgrade.
+- **Behind Experimental.** Both are `FORBIDDEN` unless the person's Experimental Machines switch
+  is on here: the UI's `machines` person preference, which every frontend carries to the runners
+  it follows, read as `"true"`. Turned off, devices signed in keep working: the switch hides the
+  feature, it revokes nothing.
+- **On linked machines** a page's credential is bound to the same page: `machines.credential`
+  from a device whose session has an origin names it to the machine (`link.device`'s `origin`),
+  which binds the device it mints to it and so lets that page in. A machine before 39 would mint
+  one good from anywhere, so it is `refused: "outdated"`. Agents' relays never use these credentials: they reach the
+  runner over its local socket, each with its terminal's own token
+  ([Relay protocol](#relay-protocol)).
 
 ### Machines
 
@@ -683,7 +718,8 @@ tell each other their agents and projects, and carry their agents' messages (ste
   (`pnpm --filter @novadeck/runner start invite`, or `node dist/cli.js invite`) asks the runner
   running here, as the owner, and prints an invite code, one line holding the URL and the
   invite (`<url>#<invite>`, `inviteCode`); with `join <code>` it links that runner to the one
-  that made the code. The desktop app's Preferences > Machines (Experimental) takes the same code.
+  that made the code. With `sign-in` it prints a sign-in link for a phone or browser (see
+  [Signing in a phone or browser](#signing-in-a-phone-or-browser)). The desktop app's Preferences > Machines (Experimental) takes the same code.
 - **Joining.** `machines.join({ url, invite })` on the other runner dials `url` with the
   invite as the handshake's token and calls `link.pair` with its identity. The listener mints
   it a link credential, `ndl_<id>_<secret>` (a device's in shape, hashed under its own
@@ -769,7 +805,8 @@ A frontend follows every machine its own runner is linked to, as a device of eac
   `links.revokes` (schema 28), at most 256 a machine, oldest dropped first.
 - **Linking from a frontend.** `machines.invite`, `join`, `rename` and `remove` stay open to a
   device as to the owner (a device can run the runner's own command line anyway), so a frontend
-  can link two servers itself; `devices.*` stay as they are.
+  can link two servers itself; from revision 39 a device may also revoke and rename any device,
+  and make a sign-in link.
 
 #### Messages between linked runners' agents
 

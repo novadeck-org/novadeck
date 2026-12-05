@@ -10,7 +10,7 @@ const phone = { principal: { device: { id: "p".repeat(22), name: "Phone" } } } a
 // A frontend minted here at another linked runner's asking.
 const carriedPhone = { principal: { device: { id: "v".repeat(22), name: "Phone" } } } as Session
 
-type Asked = { device: unknown; revoke: boolean; asked?: boolean }
+type Asked = { device: unknown; revoke: boolean; asked?: boolean; origin?: string }
 
 // The person's frontends over fake links: `up` says whether vps's link is up, at what revision,
 // and what its `link.device` answers.
@@ -21,6 +21,7 @@ const setUp = (link: { revision: number; answer?: (input: Asked) => Promise<unkn
   let up = link
   const revoked: ((device: { id: string; name: string }) => void)[] = []
   const forgotten: string[][] = []
+  const minted: unknown[][] = []
   const dropHooks: ((runnerId: string, session: never) => Promise<void>)[] = []
   const options: LinkDevicesOptions = {
     links: {
@@ -56,7 +57,10 @@ const setUp = (link: { revision: number; answer?: (input: Asked) => Promise<unkn
       keepRevokes: (id, ids) => void pending.set(id, [...ids]),
     },
     devices: {
-      mintFor: () => null,
+      mintFor: (...args) => {
+        minted.push(args)
+        return null
+      },
       revokeFor: () => {},
       forgetUnlinked: (linked) => void forgotten.push([...linked]),
       onRevoked: (listener) => {
@@ -79,6 +83,7 @@ const setUp = (link: { revision: number; answer?: (input: Asked) => Promise<unkn
     asked,
     pending,
     forgotten,
+    minted,
     revoke: (id: string) => revoked.forEach((listener) => listener({ id, name: "Phone" })),
     // vps was removed here: what waits for it goes over `session` before it is told.
     drop: (session: unknown) =>
@@ -117,6 +122,29 @@ describe("a frontend asking for a credential on a linked machine", () => {
     ])
   })
 
+  it("names the page a device signed in from, for that machine to bind its credential to", async () => {
+    const { devices, asked } = setUp({ revision: 39 })
+    const page = { ...phone, origin: "https://vps.example.com" } as Session
+    await devices.credential(vps.id, false, page)
+    expect(asked).toEqual([
+      {
+        device: { id: "p".repeat(22), name: "Phone" },
+        revoke: false,
+        origin: "https://vps.example.com",
+      },
+    ])
+    // A machine before 39 would mint one good from anywhere, which its listener refuses anyway.
+    const older = setUp({ revision: 38 })
+    await expect(older.devices.credential(vps.id, false, page)).resolves.toEqual({
+      credential: null,
+      refused: "outdated",
+    })
+    expect(older.asked).toEqual([])
+    // A frontend that is no page asks it as before.
+    await older.devices.credential(vps.id, false, phone)
+    expect(older.asked).toHaveLength(1)
+  })
+
   it("says a machine not linked, one not reached now, or one too old to mint, apart", async () => {
     await expect(setUp(null).devices.credential("x", false, owner)).rejects.toMatchObject({
       code: "NOT_FOUND",
@@ -147,6 +175,26 @@ describe("a frontend asking for a credential on a linked machine", () => {
       credential: null,
       refused: "signed-out",
     })
+  })
+})
+
+describe("a linked runner asking for one of its frontends", () => {
+  it("mints it bound to the page the runner named, or to none", () => {
+    const { devices, minted } = setUp(null)
+    const link = { principal: { link: { runnerId: vps.id, name: "vps" } } } as Session
+    devices.device(
+      {
+        device: { id: "p".repeat(22), name: "Phone" },
+        revoke: false,
+        origin: "https://vps.example.com",
+      },
+      link,
+    )
+    devices.device({ device: { app: "a".repeat(22) }, revoke: false }, link)
+    expect(minted).toEqual([
+      [{ runner: vps.id, device: "p".repeat(22) }, "Phone", false, "https://vps.example.com"],
+      [{ runner: vps.id, device: "a".repeat(22) }, "vps app", false, undefined],
+    ])
   })
 })
 

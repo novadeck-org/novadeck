@@ -755,7 +755,9 @@ export const createRouter = (options: {
       pair: api.devices.pair.handler(({ input, context }) =>
         devices.pair(input.name, context.session),
       ),
-      rename: api.devices.rename.handler(({ input }) => devices.rename(input.id, input.name)),
+      rename: api.devices.rename.handler(({ input, context }) =>
+        devices.rename(input.id, input.name, context.session),
+      ),
     },
     machines: {
       list: api.machines.list.handler(() => links.list()),

@@ -306,7 +306,18 @@ The token is the owner's. The owner can give each device a credential of its own
 revoked alone (`devices.revoke`), ending that device's sessions at once, without rotating the
 token. The runner keeps only a SHA-256 hash of each device's 256-bit secret, and compares it
 in constant time after looking the device up by its public id. Only the owner's connections
-(the token's, or the desktop app's port) may add a device; a device may revoke only itself.
+(the token's, or the desktop app's port) may mint a device directly; the owner or any device
+may revoke or rename any device, since a device can already do anything the owner can.
+
+A phone or browser signs in by a link instead (`devices.invite`, `devices.pair`): a one-use code
+of 80 random bits, good for ten minutes, kept in memory only as its SHA-256, and carried in the
+link's fragment so it reaches no server log. Its session may make that one call and nothing
+else, and only while the person's Experimental Machines switch is on. The device it mints is
+bound to the page's origin (the WebSocket upgrade's `Origin`): its credential from any other
+page, or from no page, is refused, here and on the linked machines it gets credentials on, and
+a runner's listener lets in only its configured origins, its own page and its devices' pages.
+An `Origin` binds browsers, not other clients, which can send any `Origin`: the binding keeps a
+credential to the page that holds it, it is no proof against someone who stole it.
 A revoked credential's next handshake is told it was revoked, and only a handshake that
 proves that credential: a wrong secret learns nothing more than a wrong token does. Logs
 name a device by its id, never by its credential. Any connection may list the devices

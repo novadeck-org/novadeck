@@ -160,6 +160,42 @@ describe("serveWebSocket", () => {
     await raw(url, { origin: "https://trusted.test" })
   })
 
+  it("asks a function of the origins at each upgrade, for origins that come and go", async () => {
+    const allowed = new Set(["https://page.test"])
+    const { url } = await serve({ origins: (origin) => allowed.has(origin) })
+    await raw(url, { origin: "https://page.test" })
+    expect(await refusal(url, { origin: "https://later.test" })).toContain("403")
+    allowed.add("https://later.test")
+    await raw(url, { origin: "https://later.test" })
+    // A client that sends none, as Node's, is let in as ever.
+    await raw(url)
+  })
+
+  it("tells `verify` and the session the origin the socket came from", async () => {
+    const seen: (string | undefined)[] = []
+    const origins: (string | undefined)[] = []
+    const { url } = await serve(
+      {
+        origins: () => true,
+        verify: (given, origin) => {
+          seen.push(origin)
+          return given === "pass" && origin !== "https://evil.test"
+        },
+      },
+      { admit: (session) => void origins.push(session.origin) },
+    )
+    const page = await raw(url, { origin: "https://page.test" })
+    await page.client.wire.handshake({ protocolVersion, token: "pass" })
+    const evil = await raw(url, { origin: "https://evil.test" })
+    await expect(
+      evil.client.wire.handshake({ protocolVersion, token: "pass" }),
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" })
+    const node = await raw(url)
+    await node.client.wire.handshake({ protocolVersion, token: "pass" })
+    expect(seen).toEqual(["https://page.test", "https://evil.test", undefined])
+    expect(origins).toEqual(["https://page.test", undefined])
+  })
+
   it("counts unauthenticated sockets against its connections", async () => {
     const { url } = await serve({ maxConnections: 1 })
     await raw(url)

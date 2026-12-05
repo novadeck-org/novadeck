@@ -196,7 +196,8 @@ export class Devices {
   }
 
   /** Names a device anew: the owner or any device may. One not listed is NOT_FOUND. */
-  rename(id: string, name: string): Device {
+  rename(id: string, name: string, by: Session): Device {
+    person(by, "Only the person's own connections name a device.")
     if (!this.records.rename(id, name))
       throw new DomainError("NOT_FOUND", "The runner has no such device.")
     const device = this.list().find((listed) => listed.id === id)
@@ -218,6 +219,7 @@ export class Devices {
    * (`onRevoked`).
    */
   revoke(id: string, by: Session): void {
+    person(by, "Only the person's own connections sign a device out.")
     if (!this.records.revoke(id, this.now()))
       throw new DomainError("NOT_FOUND", "The runner has no such device.")
     this.log.info("device.revoked", "A device's credential was revoked.", {
@@ -313,6 +315,14 @@ export class Devices {
 
 // How many revoked devices minted at one linked runner's asking are kept.
 const maxRevokedVia = 256
+
+// Only the person's own sessions pass, the owner's or a device's: a linked runner's, an
+// invite's or a sign-in code's don't.
+const person = (session: Session, message: string): void => {
+  const { principal } = session
+  if (principal !== undefined && !("owner" in principal) && !("device" in principal))
+    throw new DomainError("FORBIDDEN", message)
+}
 
 // Only the owner's session passes: a device's, a linked runner's or an invite's doesn't.
 const owner = (session: Session, message: string): void => {
