@@ -33,6 +33,55 @@ export const mintedDevice = z.strictObject({
 })
 
 /**
+ * The web page a device's credential is good from, as a browser names it in a request's
+ * `Origin`: `https://host[:port]` (or `http:`), no path. A device a page signed in as is bound to
+ * it, here and on every machine the page follows (revision 39).
+ */
+export const pageOrigin = z
+  .string()
+  .max(256)
+  .regex(/^https?:\/\/[^\s/?#]+$/)
+
+// A sign-in code's letters: Crockford's base32, which leaves out I, L, O and U, so what the
+// person reads off one screen and types on another has no two letters alike.
+const codeLetters = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+
+/**
+ * A sign-in code as a runner makes it: 16 of Crockford's base32 letters (80 random bits) in
+ * four groups, as `K7QM-2D9X-PR4T-HV8N`. It is a page's handshake token for `devices.pair`.
+ */
+export const signInCode = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$/)
+
+/** What a sign-in link's fragment starts with: `<address>/#sign-in=<code>`. */
+export const signInFragment = "sign-in="
+
+/**
+ * The sign-in code in `text`, as a runner reads it: a code typed by hand (any case, dashes and
+ * spaces anywhere, O read as 0, I and L as 1) or a whole sign-in link pasted, or `undefined` for
+ * text that isn't one.
+ */
+export const readSignInCode = (text: string): string | undefined => {
+  const at = text.lastIndexOf(`#${signInFragment}`)
+  const given = at < 0 ? text : text.slice(at + 1 + signInFragment.length)
+  const letters = given.toUpperCase().replace(/[\s-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1")
+  if (letters.length !== 16 || [...letters].some((letter) => !codeLetters.includes(letter)))
+    return undefined
+  return letters.match(/.{4}/g)!.join("-")
+}
+
+/**
+ * A sign-in link a phone or browser signs in with (`devices.invite`): one use, good for ten
+ * minutes, kept in memory only. `url` is `<NOVADECK_PUBLIC_URL>/#sign-in=<code>`, the code in
+ * the fragment so it never reaches a log; `code` is the same, to type by hand.
+ */
+export const deviceInvite = z.strictObject({
+  url: z.string().min(1).max(2048),
+  code: signInCode,
+  // When it stops being good, in epoch ms.
+  expiresAt: z.number(),
+})
+
+/**
  * One of the person's frontends as a linked runner names it to this one (`link.device`): a
  * device of that runner, by its id and name there, or that runner's own desktop app, by the id
  * that runner keeps for it. This runner keeps it beside the asking runner's id, so each has one
@@ -44,5 +93,6 @@ export const linkedDevice = z.union([
 ])
 
 export type Device = z.infer<typeof device>
+export type DeviceInvite = z.infer<typeof deviceInvite>
 export type LinkedDevice = z.infer<typeof linkedDevice>
 export type MintedDevice = z.infer<typeof mintedDevice>

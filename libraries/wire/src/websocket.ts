@@ -14,9 +14,10 @@ export type WebSocketOptions = SocketServerOptions & {
   readonly token?: string
   /**
    * Checks the handshake's token in place of `token`, for other authentication, as a server
-   * whose devices have credentials of their own (`Verdict`).
+   * whose devices have credentials of their own (`Verdict`), with the browser origin the socket
+   * came from, where it sent one, as for a credential good only from one page.
    */
-  readonly verify?: (token: string | undefined) => Verdict
+  readonly verify?: (token: string | undefined, origin: string | undefined) => Verdict
   /** Calls one session may have in flight. An untrusted peer may not queue unbounded work. */
   readonly maxCalls?: number
 }
@@ -45,8 +46,11 @@ export const tokenCheck = (token: string | undefined): ((token: string | undefin
 export type SocketServerOptions = {
   /** Where clients connect; any other path is refused. */
   readonly path: string
-  /** Browser origins allowed to connect; clients that send no origin, such as Node's, may too. */
-  readonly origins: readonly string[]
+  /**
+   * Browser origins allowed to connect, or what tells, asked at each upgrade, as for origins
+   * that come and go; clients that send no origin, such as Node's, may connect too.
+   */
+  readonly origins: readonly string[] | ((origin: string) => boolean)
   /** Sockets open at once, authenticated or not. */
   readonly maxConnections?: number
   /** How often a peer must answer a ping, or be dropped. */
@@ -67,6 +71,8 @@ export type Accepted = {
   readonly authenticated: () => void
   /** Sets what ends with the socket, at once as it ends (`guardSocket`'s `ended`). */
   readonly ending: (ended: () => void) => void
+  /** The browser origin its upgrade came from, where it sent one. */
+  readonly origin: string | undefined
 }
 
 /**
@@ -81,8 +87,12 @@ export const socketServer = (options: SocketServerOptions, accept: (socket: Acce
   const maxPayload = positive("maxPayloadBytes", options.maxPayloadBytes)
   const wss = new WebSocketServer({ noServer: true, maxPayload, perMessageDeflate: false })
   let closing: Promise<void> | undefined
+  const allowed =
+    typeof options.origins === "function"
+      ? options.origins
+      : (origin: string) => (options.origins as readonly string[]).includes(origin)
 
-  wss.on("connection", (socket: WebSocket) => {
+  wss.on("connection", (socket: WebSocket, request: IncomingMessage) => {
     const timer = setTimeout(() => socket.close(1008, "Authentication required"), authMs)
     timer.unref()
     let ended: (() => void) | undefined
@@ -96,6 +106,7 @@ export const socketServer = (options: SocketServerOptions, accept: (socket: Acce
       ending: (then) => {
         ended = then
       },
+      origin: request.headers.origin,
     })
   })
 
@@ -105,7 +116,7 @@ export const socketServer = (options: SocketServerOptions, accept: (socket: Acce
       if (request.url !== options.path) return refuse(socket, 404, "Not Found")
       if (closing) return refuse(socket, 503, "Service Unavailable")
       const origin = request.headers.origin
-      if (origin !== undefined && !options.origins.includes(origin)) {
+      if (origin !== undefined && !allowed(origin)) {
         return refuse(socket, 403, "Forbidden")
       }
       if (wss.clients.size >= maxConnections) return refuse(socket, 429, "Too Many Requests")
@@ -133,9 +144,10 @@ export const serveWebSocket = (sessions: Sessions, options: WebSocketOptions) =>
     throw new Error("A WebSocket server takes a token or verify, not both")
   const verify = options.verify ?? tokenCheck(options.token)
   const maxCalls = positive("maxCalls", options.maxCalls ?? 32)
-  return socketServer(options, ({ channel, authenticated, ending }) => {
+  return socketServer(options, ({ channel, authenticated, ending, origin }) => {
     const session = serveChannel(sessions, channel, {
-      verify,
+      verify: (token) => verify(token, origin),
+      origin,
       maxCalls,
       authenticated,
       terminate: () => channel.terminate(),

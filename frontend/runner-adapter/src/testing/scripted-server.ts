@@ -415,6 +415,9 @@ export const scriptedRunner = ({
       mint: api.devices.mint.handler(unplayed("devices.mint")),
       list: api.devices.list.handler(() => []),
       revoke: api.devices.revoke.handler(unplayed("devices.revoke")),
+      invite: api.devices.invite.handler(unplayed("devices.invite")),
+      pair: api.devices.pair.handler(unplayed("devices.pair")),
+      rename: api.devices.rename.handler(unplayed("devices.rename")),
     },
     machines: {
       list: api.machines.list.handler(() => [...(machines ?? [])]),

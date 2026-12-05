@@ -27,6 +27,7 @@ export {
   type Sessions,
   type SessionsOptions,
   type SessionTransport,
+  type SignInIdentity,
   type Verdict,
 } from "./sessions.js"
 export { Versioned } from "./versioned.js"

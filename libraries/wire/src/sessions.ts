@@ -15,11 +15,14 @@ export type LinkIdentity = { readonly runnerId: string; readonly name: string }
 /** An invite to link, by its id: good for pairing and nothing else. */
 export type InviteIdentity = { readonly id: string }
 
+/** A sign-in code, by its id: good for becoming one of the owner's devices and nothing else. */
+export type SignInIdentity = { readonly id: string }
+
 /**
  * Whom a session proved itself as: the owner (by the owner's token, or any token on a trusted
  * transport), one of the owner's devices, by its own credential, another server linked to this
- * one, by its link's credential (or on a link this server dialled itself), or a server holding
- * an invite to link. Each is keyed by its kind, so another kind joins as one more member, with
+ * one, by its link's credential (or on a link this server dialled itself), a server holding
+ * an invite to link, or a page holding a sign-in code. Each is keyed by its kind, so another kind joins as one more member, with
  * what names it beside the key.
  */
 export type Principal =
@@ -27,6 +30,7 @@ export type Principal =
   | { readonly device: DeviceIdentity }
   | { readonly link: LinkIdentity }
   | { readonly invite: InviteIdentity }
+  | { readonly signIn: SignInIdentity }
 
 // Every kind of principal at once, to read one by its key without narrowing first.
 type Keyed = {
@@ -34,6 +38,7 @@ type Keyed = {
   readonly device: DeviceIdentity
   readonly link: LinkIdentity
   readonly invite: InviteIdentity
+  readonly signIn: SignInIdentity
 }
 
 // The owner, as a principal.
@@ -56,6 +61,11 @@ export type Session = {
   readonly principal: Principal | undefined
   /** The device it proved itself as, when its principal is one; none for the owner. */
   readonly device: DeviceIdentity | undefined
+  /**
+   * The browser origin its connection came from, as its WebSocket upgrade's `Origin` said;
+   * none for a client that sent none, as Node's, or a transport that has none, as a port.
+   */
+  readonly origin: string | undefined
   /** Set once the connection ended or a newer one of its client took over. */
   readonly closed: boolean
 }
@@ -82,6 +92,8 @@ export type SessionTransport = {
   readonly authenticated: () => void
   /** Calls the session may have in flight; beyond it, calls fail with `RESOURCE_LIMIT`. */
   readonly maxCalls: number
+  /** The browser origin the connection came from (`Session.origin`), where it says one. */
+  readonly origin?: string | undefined
 }
 
 class SessionRecord implements Session {
@@ -97,6 +109,10 @@ class SessionRecord implements Session {
   readonly ending = new AbortController()
 
   constructor(readonly transport: SessionTransport) {}
+
+  get origin(): string | undefined {
+    return this.transport.origin
+  }
 
   get device(): DeviceIdentity | undefined {
     return this.principal !== undefined && "device" in this.principal

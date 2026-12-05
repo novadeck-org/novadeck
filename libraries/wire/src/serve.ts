@@ -18,6 +18,8 @@ export type ServeChannelOptions = {
    * that may be dead; `channel.close()` by default.
    */
   readonly terminate?: () => void
+  /** The browser origin the channel came from (`Session.origin`), where it says one. */
+  readonly origin?: string | undefined
 }
 
 // What oRPC's peer hands over to send, as a channel sends it.
@@ -45,6 +47,7 @@ export const serveChannel = (
     terminate,
     authenticated: () => authenticated?.(session as ProvenSession),
     maxCalls: positive("maxCalls", options.maxCalls),
+    ...(options.origin !== undefined && { origin: options.origin }),
   })
   const peer = new ServerPeer((message) => {
     if (channel.open) channel.send(sendable(message))

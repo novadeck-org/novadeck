@@ -36,6 +36,7 @@ import {
   type Machine,
   type MachineInvite,
   type MintedDevice,
+  type DeviceInvite,
   type MurmurSettings,
   type MurmurState,
   type OriginFailing,
@@ -974,8 +975,23 @@ export type Runner = {
     mint(name: string): Promise<MintedDevice>
     /** The devices not revoked, oldest first. */
     list(): Promise<Device[]>
-    /** Revokes a device's credential and ends its sessions: any, as the owner, or this device. */
+    /**
+     * Revokes a device's credential and ends its sessions: any, as the owner or, from revision
+     * 39, as a device (before, a device only itself).
+     */
     revoke(id: string): Promise<void>
+    /**
+     * A sign-in link for a phone or browser, one use, good for ten minutes (revision 39; ask
+     * `supports("devices.invite")` first): FORBIDDEN unless the person's Machines switch is on.
+     */
+    invite(): Promise<DeviceInvite>
+    /**
+     * Trades the sign-in code this connection's handshake gave for a device of its own, named
+     * `name`, bound to the page it came from: the only call a sign-in code may make (revision 39).
+     */
+    pair(name: string): Promise<MintedDevice>
+    /** Names a device anew; the owner or any device may rename any (revision 39). */
+    rename(id: string, name: string): Promise<Device>
   }
   /**
    * Other runners this one is linked to (`machines.*`, revision 35; ask
@@ -1419,6 +1435,9 @@ export const connectRunner = async (
       mint: (name) => call((client) => client.devices.mint({ name })),
       list: () => call((client) => client.devices.list()),
       revoke: (id) => call((client) => client.devices.revoke({ id })),
+      invite: () => call((client) => client.devices.invite()),
+      pair: (name) => call((client) => client.devices.pair({ name })),
+      rename: (id, name) => call((client) => client.devices.rename({ id, name })),
     },
     machines: {
       list: () => call((client) => client.machines.list()),

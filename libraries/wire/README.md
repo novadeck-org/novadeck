@@ -128,9 +128,11 @@ beside the wire's own handshake.
     A session's `principal` is whom its latest handshake proved it to be, as its transport's
     `verify` says (`Verdict`): the owner (`true`, or `{ owner: true }`), a device
     (`{ device: { id, name } }`), another server linked to this one (`{ link: { runnerId,
-    name } }`) or one holding an invite to link (`{ invite: { id } }`), each keyed by its
-    kind, so another joins as one more. A second handshake that is refused, for its token,
-    its revision or by `admit`, leaves the session whom it was, and served.
+    name } }`), one holding an invite to link (`{ invite: { id } }`) or a page holding a
+    sign-in code (`{ signIn: { id } }`), each keyed by its kind, so another joins as one more.
+    Its `origin` is the browser origin its connection came from (a WebSocket upgrade's
+    `Origin`), none where the client sent none. A second handshake that is refused, for its
+    token, its revision or by `admit`, leaves the session whom it was, and served.
     A session whose client connects again is closed, and its transport ended, as the new
     one's handshake takes over: a client notices a dead connection before the server does.
     A session that handshakes again as another client is only that one's from then on.
@@ -163,11 +165,14 @@ beside the wire's own handshake.
     guarded at its own end, whichever end opened it: it pings, drops a far end that misses a
     pong or can't keep up with its sends, and tells `ended` at once as it ends.
     `socketServer(options, accept)` is the upgrade side every socket server here shares:
-    path, origins, connections, the handshake deadline, and a guarded socket for each.
+    path, origins (a list, or a function asked at each upgrade, for origins that come and
+    go), connections, the handshake deadline, and a guarded socket for each, with the origin
+    its upgrade came from.
   - `serveWebSocket(sessions, { path, token | verify, origins, maxPayloadBytes,
     sendBudgetBytes, maxConnections, maxCalls, heartbeatMs, authMs })`, sockets for clients
     that authenticate in their handshake: its `upgrade` takes an HTTP server's upgrade
-    requests. The token is compared as a SHA-256 digest in constant time; a socket has
+    requests. `verify(token, origin)` is given the socket's origin too, for a credential good
+    only from one page. The token is compared as a SHA-256 digest in constant time; a socket has
     `authMs` (10 s) to authenticate, answers a ping each `heartbeatMs` (30 s) or is dropped,
     and is cut off once its unsent bytes outgrow `sendBudgetBytes`. Unknown paths are 404,
     other origins 403, and sockets beyond `maxConnections` (32) 429. A peer's close frame

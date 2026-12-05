@@ -259,11 +259,17 @@ export {
 export {
   device,
   deviceId,
+  deviceInvite,
   deviceName,
   linkedDevice,
   maxDevices,
   mintedDevice,
+  pageOrigin,
+  readSignInCode,
+  signInCode,
+  signInFragment,
   type Device,
+  type DeviceInvite,
   type LinkedDevice,
   type MintedDevice,
 } from "./devices.js"

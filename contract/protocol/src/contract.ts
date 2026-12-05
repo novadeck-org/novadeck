@@ -46,7 +46,15 @@ import {
   maxWroteFolders,
   wroteFolder,
 } from "./companions.js"
-import { device, deviceId, deviceName, linkedDevice, mintedDevice } from "./devices.js"
+import {
+  device,
+  deviceId,
+  deviceInvite,
+  deviceName,
+  linkedDevice,
+  mintedDevice,
+  pageOrigin,
+} from "./devices.js"
 import { requestAnswer } from "./dialogs.js"
 import { feedbackDraft, maxFeedbackText } from "./feedback.js"
 import { directory, id, name } from "./fields.js"
@@ -1176,12 +1184,35 @@ export const contract = {
     // The devices not revoked, oldest first.
     list: procedure.meta({ since: 6 }).input(z.void()).output(z.array(device)),
     // Revokes a device's credential: its sessions end at once, and its next handshake is
-    // UNAUTHORIZED with `{ reason: "revoked" }`. The owner may revoke any device, a device
-    // only itself (FORBIDDEN otherwise); one not listed is NOT_FOUND.
+    // UNAUTHORIZED with `{ reason: "revoked" }`. The owner or any device may revoke any device
+    // (from revision 39; before, a device only itself, FORBIDDEN otherwise): a device can
+    // already run anything here, and a lost phone must be removable from another. One not
+    // listed is NOT_FOUND.
     revoke: procedure
       .meta({ since: 6 })
       .input(z.strictObject({ id: deviceId }))
       .output(z.void()),
+    // A sign-in link for a phone or browser (`deviceInvite`): one use, good for ten minutes,
+    // kept in memory. The owner's or a device's. FORBIDDEN unless the person's Experimental
+    // Machines switch is on here (the `machines` preference); a runner with no address it is
+    // reached at (NOVADECK_PUBLIC_URL) is a CONFLICT.
+    invite: procedure.meta({ since: 39 }).input(z.void()).output(deviceInvite),
+    // Trades a sign-in code, given as the handshake's token, for a device of its own, named
+    // `name` and bound to the page the connection came from (its `Origin`): its credential is
+    // good only from that page, here and on the machines the page follows. The only call a
+    // sign-in code may make, and only it may make it. A code spent, expired or mistyped is
+    // UNAUTHORIZED at the handshake; the Machines switch off here is FORBIDDEN; `maxDevices`
+    // not revoked at once, a CONFLICT.
+    pair: procedure
+      .meta({ since: 39 })
+      .input(z.strictObject({ name: deviceName }))
+      .output(mintedDevice),
+    // Names a device anew, as the person calls it. The owner or any device may rename any
+    // device, as any may revoke one; one not listed is NOT_FOUND.
+    rename: procedure
+      .meta({ since: 39 })
+      .input(z.strictObject({ id: deviceId, name: deviceName }))
+      .output(device),
   },
   // Other runners this one is linked to (dev-docs/backend-api.md, "Machines"). The owner's
   // and a device's: a device may already run any command here.
@@ -1287,7 +1318,9 @@ export const contract = {
     // (`linkedDevice`), replacing the one this runner gave it before (its sessions end); or
     // revokes it with `revoke`, as when the person signed that device out on the caller, which
     // is nothing to do for one it never gave. One revoked here, by the person on this runner, is
-    // minted over only with `asked`: until then the answer is null. Revision 37.
+    // minted over only with `asked`: until then the answer is null. Revision 37. From 39 a
+    // frontend that is a web page names its `origin`, which the credential minted is bound to
+    // (`pageOrigin`); a runner before it drops it, so the caller asks it for none then.
     device: procedure
       .meta({ since: 37, scope: "link" })
       .input(
@@ -1295,6 +1328,7 @@ export const contract = {
           device: linkedDevice,
           revoke: z.boolean(),
           asked: z.boolean().optional(),
+          origin: pageOrigin.optional(),
         }),
       )
       .output(linkedCredential),

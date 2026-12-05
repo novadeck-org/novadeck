@@ -112,7 +112,10 @@ export const compatibility: Compatibility = {
   // by key across runners. A runner before it drops both and keeps the last write.
   // 38: removing a machine tells it to forget the link too (`link.drop`), now or once it can be
   // reached, so the two can link again. A runner before it forgets only its own side.
-  revision: 38,
+  // 39: a phone or browser signs in by a link (`devices.invite`, `devices.pair`), as a device
+  // bound to its page's origin, which `link.device` carries to linked runners; any device may
+  // revoke or rename any device (`devices.rename`). A UI offers sign-in only of a runner at 39.
+  revision: 39,
   oldestClient: 11,
   oldestRunner: 12,
 }
