@@ -24,7 +24,7 @@ export type DialogRecord = {
   readonly refusals: readonly string[]
   readonly columns: number
   readonly rows: number
-  readonly request: Pick<RequestFacts, "kind" | "tool" | "input" | "cwd">
+  readonly request: Pick<RequestFacts, "kind" | "tool" | "input" | "cwd" | "home">
   readonly scenario: {
     readonly version?: string
     readonly events: readonly {
@@ -64,7 +64,13 @@ export const dialogRecord = (given: DialogRecordInput): DialogRecord => {
     refusals: given.refusals,
     columns,
     rows: given.rows.length,
-    request: { kind: request.kind, tool: request.tool, input: request.input, cwd: request.cwd },
+    request: {
+      kind: request.kind,
+      tool: request.tool,
+      input: request.input,
+      cwd: request.cwd,
+      ...(request.home !== undefined && { home: request.home }),
+    },
     scenario: {
       ...(given.version !== null && { version: given.version }),
       events: [

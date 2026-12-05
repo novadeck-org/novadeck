@@ -10,6 +10,7 @@ import {
   edit,
   permissionFacts,
   read,
+  redrawn,
   right,
   rowsOf,
   screens,
@@ -272,6 +273,103 @@ describe("opencode's permission dialogs for its other tools", () => {
         }),
       ),
     ).toBeUndefined()
+  })
+
+  // opencode draws a path under its home folder (`os.homedir()`) with `~`, and the folder itself as
+  // `~` (seen live 2026-12-05, 1.19.6), while its patterns stay whole.
+  const home = "/home/user"
+  const outside = (parentDir: string, at: string | null = home) => ({
+    ...permissionFacts("external_directory", {
+      patterns: [`${parentDir}/*`],
+      metadata: { filepath: `${parentDir}/outside.txt`, parentDir },
+      always: [`${parentDir}/*`],
+    }),
+    ...(at !== null && { home: at }),
+  })
+  const drawn = (dir: string, pattern: string) =>
+    redrawn("permExternal", ["directory /etc", `directory ${dir}`], ["- /etc/*", `- ${pattern}`])
+
+  it("reads an access to the home folder, or a folder under it, which it draws with `~`", () => {
+    const at = read(drawn("~", "/home/user/*"), outside("/home/user"))
+    expect(at.dialog).toMatchObject({ title: "Access external directory ~" })
+    expect(sent(at.keys(choice("once")))).toEqual(["\r"])
+    expect(
+      read(drawn("~/sub", "/home/user/sub/*"), outside("/home/user/sub")).dialog,
+    ).toMatchObject({ title: "Access external directory ~/sub" })
+    // Windows draws its separator: `~\sub`.
+    const windows = {
+      ...permissionFacts("external_directory", {
+        patterns: ["C:\\Users\\me\\sub\\*"],
+        metadata: { parentDir: "C:\\Users\\me\\sub" },
+      }),
+      cwd: "C:\\Users\\me\\project",
+      home: "C:\\Users\\me",
+    }
+    expect(read(drawn("~\\sub", "C:\\Users\\me\\sub\\*"), windows).dialog).toMatchObject({
+      title: "Access external directory ~\\sub",
+    })
+    // Windows finds it under the home folder whatever the case, as opencode does.
+    const lower = {
+      ...permissionFacts("external_directory", {
+        patterns: ["C:\\Users\\me\\sub\\*"],
+        metadata: { parentDir: "c:\\users\\me\\sub" },
+      }),
+      cwd: windows.cwd,
+      home: windows.home,
+    }
+    expect(read(drawn("~\\sub", "C:\\Users\\me\\sub\\*"), lower).dialog).toMatchObject({
+      title: "Access external directory ~\\sub",
+    })
+    // A home at the root, as a container's `HOME=/`.
+    expect(read(drawn("~/srv", "/srv/*"), { ...outside("/srv"), home: "/" }).dialog).toMatchObject({
+      title: "Access external directory ~/srv",
+    })
+  })
+
+  it("does not read a `~` it can't resolve to the request's own folder", () => {
+    const refused = (rows: readonly string[], facts: ReturnType<typeof outside>) =>
+      explain(() => readOn(rows, facts))
+    // No home folder known, another one, or another folder under it.
+    for (const [rows, facts] of [
+      [drawn("~", "/home/user/*"), outside("/home/user", null)],
+      [drawn("~", "/home/user/*"), outside("/home/user", "/home/other")],
+      [drawn("~/sub", "/home/user/sub/*"), outside("/home/user/other")],
+      [drawn("~/sub", "/home/user/sub/*"), outside("/home/user")],
+      [drawn("~", "/home/user/sub/*"), outside("/home/user/sub")],
+      [drawn("~sub", "/home/user/sub/*"), outside("/home/user/sub")],
+      [drawn("~/Sub", "/home/user/sub/*"), outside("/home/user/sub")],
+    ] as const) {
+      const { result, refusals } = refused(rows, facts)
+      expect(result).toBeUndefined()
+      expect(refusals).toContain("permission.external.1")
+    }
+    // Its patterns must still be the request's.
+    expect(readOn(drawn("~", "/home/user/x/*"), outside("/home/user"))).toBeUndefined()
+  })
+
+  it("reads a read or an edit of a file under the home folder, drawn with `~`", () => {
+    const rows = redrawn(
+      "permRead",
+      ["Read notes.txt", "Read ~/outside.txt"],
+      ["Path: notes.txt", "Path: ~/outside.txt"],
+    )
+    const asked = (at?: string) => ({
+      ...permissionFacts("read", { patterns: ["/home/user/outside.txt"] }),
+      ...(at !== undefined && { home: at }),
+    })
+    expect(read(rows, asked(home)).dialog).toMatchObject({
+      title: "Read ~/outside.txt",
+      detail: "~/outside.txt",
+    })
+    expect(readOn(rows, asked("/home/other"))).toBeUndefined()
+    expect(readOn(rows, asked())).toBeUndefined()
+    const edited = redrawn("permEdit", ["Edit notes.txt", "Edit ~/notes.txt"])
+    const changes = edit(
+      "/home/user/notes.txt",
+      diffOf(" line one", "-line two", "+line 2 changed", " line three"),
+    )
+    expect(read(edited, { ...changes, home }).dialog).toMatchObject({ title: "Edit ~/notes.txt" })
+    expect(readOn(edited, { ...changes, home: "/home/other" })).toBeUndefined()
   })
 
   it("reads a subagent task by its type and description", () => {
