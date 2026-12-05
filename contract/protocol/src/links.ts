@@ -239,7 +239,6 @@ export const followChange = openUnion(
       stopped: z.boolean(),
     }),
     z.strictObject({ type: z.literal("synced") }),
-    z.strictObject({ type: z.literal("door"), door }),
   ],
   { since: linkMessagingSince, unknown: "drop" },
 )

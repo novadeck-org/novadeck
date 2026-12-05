@@ -119,6 +119,8 @@ export class SignIns {
 export const ticketMs = 2 * 60_000
 // How many tickets are good at once; a new one past them drops the oldest.
 const maxTickets = 256
+// The most one device holds at once.
+const ticketsPerDevice = 4
 // What a ticket starts with, as a device's credential starts with `ndd_`.
 const ticketPrefix = "ndt_"
 
@@ -139,6 +141,11 @@ export class Tickets {
     const now = this.now()
     for (const [hash, ticket] of this.tickets)
       if (ticket.expiresAt <= now) this.tickets.delete(hash)
+    // A few per device, its oldest dropped first, so one device asking in a loop can't push
+    // other pages' tickets out.
+    const own = [...this.tickets].filter(([, ticket]) => ticket.device === device)
+    for (const [hash] of own.slice(0, Math.max(0, own.length - (ticketsPerDevice - 1))))
+      this.tickets.delete(hash)
     while (this.tickets.size >= maxTickets) this.tickets.delete(this.tickets.keys().next().value!)
     const ticket = `${ticketPrefix}${randomBytes(32).toString("base64url")}`
     const expiresAt = now + ticketMs

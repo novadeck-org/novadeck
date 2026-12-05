@@ -340,6 +340,14 @@ describe("signing in a phone or browser by a link", () => {
     expect(devices.verify(undefined, { cookie: cookieOf(credential) })).toBe(false)
     // Another runner's cookie on the same host is nothing of this one's.
     expect(devices.verify(undefined, { origin: page, cookie: `x=${credential}` })).toBeUndefined()
+    // Another cookie of its name set beside it (on a narrower path, so sent first) shuts no one
+    // out.
+    expect(
+      devices.verify(undefined, {
+        origin: page,
+        cookie: `${cookieName}=planted; ${cookieName}=${credential}`,
+      }),
+    ).toEqual(admitted)
     // A token given is what counts, not the cookie beside it.
     expect(
       devices.verify("nonsense", { origin: page, cookie: cookieOf(credential) }),
@@ -385,12 +393,16 @@ describe("signing in a phone or browser by a link", () => {
   it("signs a page out by its cookie, once, ending its sessions", () => {
     const { devices, signedIn, ended } = signingIn()
     const { device, credential } = signedIn()
-    expect(devices.signOut(undefined)).toBe(false)
-    expect(devices.signOut(cookieOf(`ndd_${device.id}_${mintCredential().secret}`))).toBe(false)
-    expect(devices.signOut(cookieOf(credential))).toBe(true)
+    expect(devices.signOut(undefined, page)).toBe(false)
+    expect(devices.signOut(cookieOf(`ndd_${device.id}_${mintCredential().secret}`), page)).toBe(
+      false,
+    )
+    // Only from its own page.
+    expect(devices.signOut(cookieOf(credential), "http://127.0.0.1:5173")).toBe(false)
+    expect(devices.signOut(cookieOf(credential), page)).toBe(true)
     expect(ended).toEqual([device.id])
     expect(devices.list()).toEqual([])
-    expect(devices.signOut(cookieOf(credential))).toBe(false)
+    expect(devices.signOut(cookieOf(credential), page)).toBe(false)
     expect(devices.verify(undefined, { origin: page, cookie: cookieOf(credential) })).toEqual({
       refused: "revoked",
     })
@@ -591,6 +603,14 @@ describe("tickets for a web page a linked runner names", () => {
     const third = devices.ticketFor(via, "Phone", false, page)!
     expect(devices.verify(third.ticket, { origin: "https://evil.example.com" })).toBe(false)
     expect(devices.verify(third.ticket, { origin: page })).toEqual({ refused: "ticket" })
+    // A few at once per page: one asking in a loop drops its own oldest, never others'.
+    const other = devices.ticketFor({ ...via, device: "q".repeat(22) }, "Tablet", false, page)!
+    const many = Array.from({ length: 5 }, () => devices.ticketFor(via, "Phone", false, page)!)
+    expect(devices.verify(many[0]!.ticket, { origin: page })).toEqual({ refused: "ticket" })
+    expect(devices.verify(many[4]!.ticket, { origin: page })).toMatchObject({ device: {} })
+    expect(devices.verify(other.ticket, { origin: page })).toMatchObject({
+      device: { name: "Tablet" },
+    })
     // A ticket never made is as one spent.
     expect(devices.verify(`ndt_${"x".repeat(43)}`, { origin: page })).toEqual({ refused: "ticket" })
   })

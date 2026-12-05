@@ -695,8 +695,11 @@ architecture/multi-runner-frontend.md, "Step 3b"; `devices/sign-in.ts`):
   `{ error }`: `origin` (403) from any other page or none, `input` (400) for a body that isn't
   one, `code` (401) for a code spent, expired, never made or mistyped, `off` (403) with Machines
   off, `full` (409) at 64 devices. `off`, `full` and a device the store can't keep leave the code
-  good. `POST /sign-out` signs the cookie's device out (as `devices.revoke`) and clears the
-  cookie: 204, or 401 `{ error: "signed-out" }` for a cookie that proves nothing, cleared too.
+  good. A body over 4 KB is `input` before it is read further, whether or not it says its
+  length. `POST /sign-out` signs the cookie's device out (as `devices.revoke`) from its own page
+  and clears the cookie: 204, or 401 `{ error: "signed-out" }` for a cookie that proves nothing
+  there, cleared too. Every cookie of the runner's name is tried, so one another page on the
+  host set beside it shuts no one out.
 - **A device bound to a page** (`devices.origin`, schema 30) proves itself at the WebSocket
   upgrade by its cookie (a handshake with no `token`), and is admitted only from that page: from
   another `Origin`, or none, it is refused as a wrong credential is, and logged. A token given
@@ -727,10 +730,12 @@ architecture/multi-runner-frontend.md, "Step 3b"; `devices/sign-in.ts`):
   device whose session has an origin names it to the machine (`link.device`'s `origin`), which
   keeps a device row for that page (`origin`, and `from`, the runner that asked) and answers a
   ticket, `ndt_` and 32 random bytes with `expiresAt`: good for one handshake there, as its
-  `token`, within two minutes, from that page only, kept in memory as its SHA-256 (256 at once).
+  `token`, within two minutes, from that page only, kept in memory as its SHA-256 (256 at once, 4 per page, its oldest dropped).
   A ticket spent or expired is `UNAUTHORIZED` with `{ reason: "ticket" }`, and the page asks for
   another; one from another page is refused, and spent. The row's own secret is discarded. A
   machine before 39 would mint a credential good from anywhere, so it is `refused: "outdated"`.
+  A page holding the owner's token (as `pnpm dev:web`'s) goes there by an id of its own, derived
+  from the app's and its origin, so it and the desktop app never replace each other's row.
   Agents' relays never use these credentials: they reach the runner over its local socket, each
   with its terminal's own token ([Relay protocol](#relay-protocol)).
 

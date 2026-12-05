@@ -45,7 +45,11 @@ export const doorReasons = ["no-address", "no-page", "off", "desktop", "unreacha
  * tells it to the runners linked to it.
  */
 export const door = z.strictObject({
-  url: z.string().min(1).max(2048).optional(),
+  url: z
+    .string()
+    .max(2048)
+    .regex(/^https?:\/\/[^\s]+$/)
+    .optional(),
   reason: openEnum(doorReasons, { since: 39, unknown: { fallback: "unreachable" } }).optional(),
 })
 
