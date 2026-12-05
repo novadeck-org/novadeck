@@ -1,6 +1,5 @@
 # transcript
 user: PING please
-user: <novadeck-messages>AT-PROMPT</novadeck-messages>
 tools: novadeck_ping [other] → 1 line: pong-from-novadeck-probe
 assistant: OK.
 user: BASH it
@@ -12,7 +11,6 @@ assistant: OK.
 user: SUBAGENT go
 subagent (Look around): <task id="ses_dfcd24411ffeG30ilIDDiDE5b9" state="completed"> ⏎ <task_result> ⏎ child says hi ⏎ </task_result> ⏎ </task>
 assistant: OK.
-user: <novadeck-messages>AT-STOP</novadeck-messages>
 assistant: OK.
 
 # child

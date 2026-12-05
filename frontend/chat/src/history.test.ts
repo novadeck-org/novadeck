@@ -64,6 +64,16 @@ describe("the prompts the person gave an agent", () => {
     ).toEqual(["mine"])
   })
 
+  it("leave out a delivery of agents' messages a record holds as a prompt, though not a prompt that quotes one", () => {
+    const delivery =
+      '<novadeck-messages><rules>Novadeck · Messages</rules><message from="owl">pong</message></novadeck-messages>'
+    const quoted = `Why did this show? ${delivery}`
+    expect(given([item("mine"), item(delivery), item(`Stop hook feedback:\n${delivery}`)])).toEqual(
+      ["mine"],
+    )
+    expect(given([item(quoted)], { agent: "opencode" })).toEqual([quoted])
+  })
+
   it("keep a shell command as the person typed it", () => {
     expect(given([item("!ls -la")])).toEqual(["!ls -la"])
   })
