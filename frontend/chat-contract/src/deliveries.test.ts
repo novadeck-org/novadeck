@@ -151,6 +151,22 @@ describe.each(Object.entries(records))("a delivery that continues %s's turn", (h
       ])
   })
 
+  // opencode's plugin and pi's extension keep Novadeck's notices printed after a delivery in the
+  // same text; Claude Code's records hold a prompt's apart, and a Stop's continuation none.
+  it.runIf(agent === "opencode" || agent === "pi")(
+    "shows the notices printed after it, as notices",
+    () => {
+      const notice = "Novadeck · Worktrees\n@newtz gave you its worktree on fix/x."
+      expect(
+        shown(agent, [
+          of.said("Do the thing please", 1),
+          of.delivered(`${delivery}\n\n${notice}`, 1),
+          of.replied("Done.", 2),
+        ]),
+      ).toEqual(["user: Do the thing please", "notice", "assistant: Done."])
+    },
+  )
+
   it("keeps a prompt of the person's that quotes one", () => {
     expect(shown(agent, [of.said(quoted, 1)])).toEqual([`user: ${quoted}`])
   })
