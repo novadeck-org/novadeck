@@ -1,6 +1,8 @@
 import type { Machine } from "@novadeck/core/machines"
 import type { Backend } from "@novadeck/core/port"
 import {
+  demoBrowsers,
+  demoDoors,
   demoGpuBox,
   demoLaptop,
   demoVps,
@@ -59,6 +61,45 @@ const linkedMachinesGroups = (
                   links.set([demoVps])
                   machines.set([demoLaptop, { ...demoVpsMachine, state: "signed-out" }])
                 },
+              },
+              {
+                label: "Browsers: two, one this one",
+                hint: 'Preferences > Machines shows "This browser" (Firefox on Android, its own Rename and Sign out) over Browsers, which lists it lit as "· This browser" and "Chrome on Windows", last seen, both through vps',
+                run: () =>
+                  machines.setBrowsers([{ ...demoBrowsers[0]!, thisOne: true }, demoBrowsers[1]!]),
+              },
+              {
+                label: "Browsers: none",
+                hint: 'Browsers says "No browser is signed in yet." under Sign in a browser',
+                run: () => machines.setBrowsers([]),
+              },
+              {
+                label: "Browsers: can't list",
+                hint: 'Browsers says "Can\'t list the browsers now."',
+                run: () => machines.setBrowsers(null),
+              },
+              {
+                label: "Doors: through vps",
+                hint: "Sign in a browser makes its link through vps, the one machine a browser can open (this computer is a desktop app)",
+                run: () => machines.setDoors(demoDoors),
+              },
+              {
+                label: "Doors: two",
+                hint: 'Sign in a browser offers vps or gpu-box in a "through" picker',
+                run: () =>
+                  machines.setDoors({
+                    ...demoDoors,
+                    [demoGpuBox.id]: { url: "https://gpu-box.example/" },
+                  }),
+              },
+              {
+                label: "Doors: none open",
+                hint: 'Sign in a browser is greyed, saying "vps has no public address. Set NOVADECK_PUBLIC_URL there."',
+                run: () =>
+                  machines.setDoors({
+                    [demoLaptop.id]: { reason: "desktop" },
+                    [demoVpsMachine.id]: { reason: "no-address" },
+                  }),
               },
             ]
           : []),

@@ -55,6 +55,8 @@ const at = (ms: number): string =>
   new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
 
 const buttonClasses = "button min-h-8 shrink-0 px-3 text-control"
+// A row's own Rename and Remove, quiet until hovered.
+const quietClasses = "button ghost min-h-8 shrink-0 px-2.5 text-control"
 
 // What linking a machine to the others came to, as the person is told; none where all went.
 const linkedText = (result: LinkingResult, added: boolean): string | null => {
@@ -280,7 +282,7 @@ const MachineRow = ({
           ) : null}
           <button
             type="button"
-            className={buttonClasses}
+            className={quietClasses}
             aria-label={`Rename ${machine.word}`}
             aria-expanded={renaming !== null}
             disabled={busy}
@@ -290,7 +292,7 @@ const MachineRow = ({
           </button>
           <button
             type="button"
-            className={buttonClasses}
+            className={quietClasses}
             aria-label={`Remove ${machine.word}`}
             disabled={busy}
             onClick={() => run(() => links.remove(machine.id))}

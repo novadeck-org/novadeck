@@ -3,7 +3,7 @@ import { createStore } from "@novadeck/core/store"
 
 // The demo's stand-in for a browser's page a runner serves (core's page.ts): signed in, so the
 // demo shows, until the debug panel's Sign-in page group puts it in another state. Its actions
-// answer at once: a code with "wrong" in it is refused, any other signs in after a moment, Retry
+// answer at once: a code with "wrong" in it (dashes aside) is refused, any other signs in after a moment, Retry
 // reaches the runner, and signing out asks for a sign-in.
 export type DemoPage = Page & {
   readonly session: ReturnType<typeof createStore<number>>
@@ -32,7 +32,8 @@ const createDemoPage = (): DemoPage => {
     signIn: (code) => {
       set("signing-in")
       setTimeout(
-        () => (code.toLowerCase().includes("wrong") ? set("code-refused") : begin()),
+        () =>
+          code.replaceAll("-", "").toLowerCase().includes("wrong") ? set("code-refused") : begin(),
         signingMs,
       )
     },

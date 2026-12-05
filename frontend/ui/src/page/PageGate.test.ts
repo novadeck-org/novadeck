@@ -7,14 +7,14 @@ import { afterEach, vi } from "vitest"
 import { context, describe, expect, it } from "../test"
 import { PageGate } from "./PageGate"
 
-// A runner's page in a browser: what it says until it is signed in, then the app.
+// A runner's page in a browser: the sign-in screen until it is signed in, then the app.
 
 const mounted: Rendered[] = []
 afterEach(() => mounted.splice(0).forEach((page) => page.unmount()))
 
-const fakePage = (initial: PageState) => {
+const fakePage = (initial: PageState, why: SignInClosed = "full") => {
   const state = createStore<PageState>(initial)
-  const closed = createStore<SignInClosed | null>(initial === "sign-in-closed" ? "full" : null)
+  const closed = createStore<SignInClosed | null>(initial === "sign-in-closed" ? why : null)
   const session = createStore(0)
   const page: Page = {
     state,
@@ -27,14 +27,23 @@ const fakePage = (initial: PageState) => {
   return { page, state, session }
 }
 
-const show = (initial: PageState) => {
-  const fake = fakePage(initial)
+const show = (initial: PageState, why?: SignInClosed) => {
+  const fake = fakePage(initial, why)
   const app = vi.fn<() => React.ReactElement>(() => createElement("p", null, "The app"))
   mounted.push(render(createElement(PageGate, { page: fake.page, session: fake.session, app })))
   return { ...fake, app }
 }
 
 const text = (): string => document.body.textContent ?? ""
+const button = (name: string): HTMLButtonElement | undefined =>
+  [...document.querySelectorAll("button")].find((each) => each.textContent?.trim() === name)
+const field = (): HTMLInputElement | null =>
+  document.querySelector('input[aria-label="Sign-in code"]')
+const type = (input: HTMLInputElement, value: string): void =>
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value)
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
 
 describe("the page's gate", () => {
   context("signed in", () => {
@@ -46,37 +55,79 @@ describe("the page's gate", () => {
     })
   })
 
-  it("says how a page needing a sign-in signs in, and shows the app once it is", () => {
-    const { state } = show("needs-sign-in")
-    expect(text()).not.toContain("The app")
-    expect(text()).toContain("Open a sign-in link")
-    expect(text()).toContain("Preferences > Machines > Sign in a phone or browser")
-    act(() => state.update(() => "signed-in"))
-    expect(text()).toContain("The app")
+  context("needing a sign-in", () => {
+    it("takes a typed code, and says where to get one", () => {
+      const { page } = show("needs-sign-in")
+      expect(text()).not.toContain("The app")
+      expect(text()).toContain("Preferences > Machines > Sign in a browser")
+      expect(text()).toContain("novadeck-runner sign-in")
+      type(field()!, "k7qm2d9x")
+      expect(field()!.value).toBe("K7QM-2D9X")
+      expect(button("Sign in")!.disabled).toBe(true)
+      type(field()!, "k7qm2d9xpr4thv8n")
+      act(() => button("Sign in")!.click())
+      expect(page.signIn).toHaveBeenCalledWith("K7QM-2D9X-PR4T-HV8N")
+    })
+
+    it("takes a pasted link whole", () => {
+      const { page } = show("needs-sign-in")
+      type(field()!, "https://vps.example/#sign-in=K7QM-2D9X-PR4T-HV8N")
+      act(() => button("Sign in")!.click())
+      expect(page.signIn).toHaveBeenCalledWith("https://vps.example/#sign-in=K7QM-2D9X-PR4T-HV8N")
+    })
+
+    it("names the server by the address the browser shows, never by its name", () => {
+      show("needs-sign-in")
+      expect(text()).toContain(location.host)
+    })
+
+    it("shows the app once the page signs in", () => {
+      const { state } = show("needs-sign-in")
+      act(() => state.update(() => "signed-in"))
+      expect(text()).toContain("The app")
+    })
   })
 
-  it("says a refused link was refused", () => {
+  it("says a refused code was refused, and takes another", () => {
     show("code-refused")
-    expect(text()).toContain("That link didn't work")
+    expect(text()).toContain("That code didn't work")
+    expect(field()!.getAttribute("aria-invalid")).toBe("true")
   })
 
-  it("says a browser signed out was signed out", () => {
-    show("signed-out-here")
+  it("keeps the code while it is checked, and offers nothing to press", () => {
+    const { state } = show("needs-sign-in")
+    type(field()!, "k7qm2d9xpr4thv8n")
+    act(() => state.update(() => "signing-in"))
+    expect(field()!.readOnly).toBe(true)
+    expect(document.querySelectorAll("button")).toHaveLength(0)
+    act(() => state.update(() => "code-refused"))
+    expect(field()!.value).toBe("K7QM-2D9X-PR4T-HV8N")
+  })
+
+  it("offers to sign in again where this browser was signed out", () => {
+    const { page } = show("signed-out-here")
     expect(text()).toContain("This browser was signed out")
+    act(() => button("Sign in again")!.click())
+    expect(page.signInAgain).toHaveBeenCalled()
   })
 
-  it("says the runner can't be reached, and that it keeps trying", () => {
-    show("unreachable")
-    expect(text()).toContain("Can't reach the runner. Novadeck keeps trying on its own.")
+  it("offers to try again where the runner can't be reached", () => {
+    const { page } = show("unreachable")
+    expect(text()).toContain("Can't reach")
+    act(() => button("Try now")!.click())
+    expect(page.retry).toHaveBeenCalled()
   })
 
-  it("says why a runner takes no sign-in now, and tries the link again when asked", () => {
+  it("says why a runner takes no sign-in now, and tries the code again when asked", () => {
     const { page } = show("sign-in-closed")
     expect(text()).toContain("as many browsers signed in as it takes")
-    const again = [...document.querySelectorAll("button")].find(
-      (button) => button.textContent === "Try again",
-    )
-    act(() => again?.click())
+    act(() => button("Try again")!.click())
     expect(page.retry).toHaveBeenCalled()
+  })
+
+  it("says where to turn Machines on where it's off there", () => {
+    show("sign-in-closed", "off")
+    expect(text()).toContain("Machines is off on this server")
+    expect(text()).toContain("Preferences > Experimental")
   })
 })

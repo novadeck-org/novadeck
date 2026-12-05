@@ -1,12 +1,89 @@
 import type { MachineLink, MachineLinks } from "@novadeck/core/machine-links"
 import type { Machine, Machines } from "@novadeck/core/machines"
-import { createStore } from "@novadeck/core/store"
+import type { Browsers, Door, SignedInBrowser } from "@novadeck/core/page"
+import { createStore, type MutableStore } from "@novadeck/core/store"
 
 // The demo's machines (machines.ts in core), by their runners' ids: none, as on every runner yet,
 // until the debug panel's Machines group lists some. This computer is "laptop"; vps is the
 // runner Preferences > Machines links, by the same id.
 export type DemoMachines = Machines & {
   readonly set: (list: readonly Machine[]) => void
+  // Sets the browsers Preferences > Machines > Browsers lists: null where this app can't list
+  // them.
+  readonly setBrowsers: (browsers: readonly DemoBrowser[] | null) => void
+  // Sets each machine's door, by id.
+  readonly setDoors: (doors: Readonly<Record<string, Door>>) => void
+}
+
+// A signed-in browser as the debug panel sets it: the seam's row without its actions.
+export type DemoBrowser = Omit<SignedInBrowser, "rename" | "signOut">
+
+// A phone signed in through vps now, and a browser through vps seen a day ago.
+export const demoBrowsers: readonly DemoBrowser[] = [
+  {
+    id: "p".repeat(22),
+    name: "Firefox on Android",
+    through: "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a",
+    lastSeenAt: null,
+    connected: true,
+    thisOne: false,
+  },
+  {
+    id: "b".repeat(22),
+    name: "Chrome on Windows",
+    through: "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a",
+    lastSeenAt: Date.UTC(2026, 11, 4, 18, 30),
+    connected: false,
+    thisOne: false,
+  },
+]
+
+// This computer is a desktop app, which a browser can't open; vps has a page at its address.
+export const demoDoors: Readonly<Record<string, Door>> = {
+  "0b9d6c43-6d2e-4b8a-9f51-3c2a7e1d5f60": { reason: "desktop" },
+  "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a": { url: "https://vps.example/" },
+}
+
+// The browsers' side: a made-up link, and browsers that sign out and rename at once.
+const demoMachineBrowsers = (): Browsers & {
+  readonly setBrowsers: DemoMachines["setBrowsers"]
+  readonly setDoors: DemoMachines["setDoors"]
+} => {
+  const list: MutableStore<readonly SignedInBrowser[] | null> = createStore<
+    readonly SignedInBrowser[] | null
+  >(null)
+  const doors = createStore<Readonly<Record<string, Door>>>(demoDoors)
+  const rows = (browsers: readonly DemoBrowser[] | null): readonly SignedInBrowser[] | null =>
+    browsers?.map((browser) => ({
+      ...browser,
+      rename: async (name: string) => {
+        list.update((now) =>
+          rows(
+            now?.map((each) => (each.id === browser.id ? { ...each, name: name.trim() } : each)) ??
+              null,
+          ),
+        )
+      },
+      signOut: async () => {
+        list.update((now) => now?.filter((each) => each.id !== browser.id) ?? null)
+      },
+    })) ?? null
+  list.update(() => rows(demoBrowsers))
+  return {
+    list,
+    doors,
+    signInLink: async (machine) => {
+      const door = doors.getSnapshot()[machine]
+      const url = door && "url" in door ? door.url : "https://vps.example/"
+      return {
+        url: `${url}#sign-in=K7QM-2D9X-PR4T-HV8N`,
+        code: "K7QM-2D9X-PR4T-HV8N",
+        expiresAt: Date.now() + 10 * 60_000,
+      }
+    },
+    setBrowsers: (browsers) => list.update(() => rows(browsers)),
+    setDoors: (next) => doors.update(() => next),
+  }
 }
 
 export const demoLaptop: Machine = {
@@ -33,10 +110,14 @@ export const demoGpuBox: Machine = {
 // Signing in again to a machine that signed this app out lets it in at once.
 export const createDemoMachines = (): DemoMachines => {
   const list = createStore<readonly Machine[]>([])
+  const browsers = demoMachineBrowsers()
   return {
     here: demoLaptop.id,
     list,
     set: (next) => list.update(() => next),
+    browsers: { list: browsers.list, doors: browsers.doors, signInLink: browsers.signInLink },
+    setBrowsers: browsers.setBrowsers,
+    setDoors: browsers.setDoors,
     signIn: async (id) => {
       list.update((machines) =>
         machines.map((each) =>

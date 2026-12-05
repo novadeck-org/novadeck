@@ -44,23 +44,27 @@ const signInStates: readonly {
   {
     state: "needs-sign-in",
     label: "Needs sign-in",
-    hint: "Says to open a sign-in link, and where to get one",
+    hint: "The code field and Sign in, and two ways to get a code",
   },
-  { state: "signing-in", label: "Signing in", hint: "Says Signing in." },
+  {
+    state: "signing-in",
+    label: "Signing in",
+    hint: "Signing in, the code kept, a running line and nothing to press",
+  },
   {
     state: "code-refused",
     label: "Code refused",
-    hint: "Says the link didn't work",
+    hint: "Says the code didn't work, under the field; a code with WRONG in it is refused again",
   },
   {
     state: "signed-out-here",
     label: "Signed out here",
-    hint: "Says this browser was signed out",
+    hint: "Says this browser was signed out, with Sign in again",
   },
   {
     state: "unreachable",
     label: "Can't reach",
-    hint: "Says the runner can't be reached",
+    hint: "Says the server can't be reached, with Try now",
   },
   {
     state: "sign-in-closed",

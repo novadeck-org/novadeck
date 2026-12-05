@@ -64,6 +64,7 @@ import { themes, type ThemeEntry, type ThemeId } from "../theme/themes"
 import { agentsExplanation, type AgentSwitch } from "./agent-switches"
 import { AgentModePicker } from "./AgentModePicker"
 import { AgentSwitches } from "./AgentSwitches"
+import { BrowsersList, ThisBrowser, useThisBrowser } from "./Browsers"
 import { builtInFont, fontChoices, isBundled } from "./font-choices"
 import { forgesExplanation, type ForgeRow } from "./forge-rows"
 import { ForgeRows } from "./ForgeRows"
@@ -337,6 +338,27 @@ const Section = ({
       )}
       {children}
     </section>
+  )
+}
+
+// Preferences > Machines' browsers: the browser it is open in, where it is one, then signing in a
+// browser and every browser signed in.
+const BrowserSections = ({ machines }: { readonly machines: Machines }): React.JSX.Element => {
+  const own = useThisBrowser(machines)
+  return (
+    <>
+      {own && (
+        <Section title="This browser">
+          <ThisBrowser browser={own.browser} word={own.word} />
+        </Section>
+      )}
+      <Section
+        title="Browsers"
+        description="Use your Novadeck from a browser on any computer. It comes in through one of your servers and shows every machine linked to it."
+      >
+        <BrowsersList machines={machines} />
+      </Section>
+    </>
   )
 }
 
@@ -1662,6 +1684,7 @@ export const Preferences = ({
             )}
             {hasMachines && machineLinks && (
               <TabPanel value="machines" className={panelClasses}>
+                {machines?.browsers && <BrowserSections machines={machines} />}
                 <Section
                   title="Link a machine"
                   description="One runner others can reach makes an invite; the other joins with it. This app then shows the projects and terminals of every machine this computer links to."
