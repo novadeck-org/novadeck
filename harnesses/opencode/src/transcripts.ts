@@ -148,10 +148,11 @@ const partItems = (
       if (!text.trim()) return []
       if (role === "user") {
         // What the plugin added to a prompt: a delivery of agents' messages, which the chat
-        // reads apart, or Novadeck's standing notices.
+        // reads apart, and Novadeck's notices, alone or printed after the delivery in the same
+        // text, each an item of its own as other harnesses' are.
         if (part.synthetic === true)
           return isDelivery(text)
-            ? [entry("user", "text", text, { at: time })]
+            ? [entry("user", "text", text, { at: time }), ...noticeEntries(text, time)]
             : noticeEntries(text, time)
         // The box puts a space after a pasted text it expands (a five-line paste stored as
         // "a\nb\nc\nd\ne ", probed 2026-11-22, 1.19.6): the words as typed end without it.

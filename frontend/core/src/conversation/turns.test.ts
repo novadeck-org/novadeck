@@ -588,6 +588,57 @@ describe("a turn the doorbell started", () => {
     })
   })
 
+  describe("beside a delivery of agents' messages its record holds as the person's words", () => {
+    // As opencode's plugin adds one to a prompt, and starts a Stop's continuation with one, and
+    // pi's extension keeps one: Claude Code's and Codex's records leave theirs out.
+    const delivery = (
+      at: number | null,
+      text = "<novadeck-messages><rules>Novadeck · Messages</rules><message>pong</message></novadeck-messages>",
+    ) => item({ role: "user", kind: "text", text, at })
+    const kinds = (items: readonly ChatItem[]) => groupItems(items).map((block) => block.kind)
+
+    it("shows no bubble of it, at a Stop's continuation or with a prompt, as Claude Code and Codex show none", () => {
+      expect(kinds([prompt(10_000), reply(11_000), delivery(12_000), reply(13_000)])).toEqual([
+        "user",
+        "assistant",
+        "assistant",
+      ])
+      expect(kinds([prompt(10_000), delivery(10_000), reply(11_000)])).toEqual([
+        "user",
+        "assistant",
+      ])
+      expect(
+        kinds([
+          delivery(
+            12_000,
+            "<novadeck-messages><rules>Novadeck · Inbox answers</rules></novadeck-messages>",
+          ),
+        ]),
+      ).toEqual([])
+    })
+
+    it("leaves the ring's window whole, so the ring brings what it delivered", () => {
+      const items = [ring(10_000), delivery(10_000), reply(11_000)]
+      expect(brought(items, [message(10_000)])).toEqual([[10_000]])
+    })
+
+    it("ends no turn: the time worked runs to the continuation's last words", () => {
+      const items = [prompt(10_000), reply(11_000), delivery(12_000), reply(15_000)]
+      const blocks = groupItems(items)
+      expect([...turnsWorked(blocks, false).values()]).toEqual([5_000])
+    })
+
+    it("keeps a prompt of the person's that quotes one mid-text", () => {
+      const quoted = item({
+        role: "user",
+        kind: "text",
+        text: "Why does <novadeck-messages> show?",
+        at: 10_000,
+      })
+      expect(groupItems([quoted])).toMatchObject([{ kind: "user", text: quoted.text }])
+    })
+  })
+
   it("is drawn again once what it brought is known", () => {
     const rung = ring(10_000)
     const before = groupItems([rung])[0]!

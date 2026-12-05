@@ -81,6 +81,25 @@ describe("Claude Code's ExitPlanMode", () => {
     expect(dialog.answered(step("k-plan-esc", "after-esc"))).toBe(true)
   })
 
+  // 2.1.337 sets its report hint at the end of the title row (its bundle: the dialog has no
+  // footer of its own).
+  it.each(["ctrl+x r to report unwanted prompt", "ctrl+x r to report", "reported, thanks"])(
+    "reads the short Exit plan mode dialog with %j on its title row",
+    (hint) => {
+      const rows = screen("plan", "120x40")
+      const at = rows.indexOf("   Exit plan mode?")
+      expect(at).toBeGreaterThanOrEqual(0)
+      const title = `   Exit plan mode?${" ".repeat(120 - 1 - 18 - hint.length)}${hint}`
+      expect(need(dialogs.read(rows.with(at, title), factsOf("plan"))).dialog).toMatchObject({
+        type: "choices",
+        title: "Exit plan mode?",
+      })
+      expect(
+        dialogs.read(rows.with(at, `   Exit plan mode?  ${hint} now`), factsOf("plan")),
+      ).toBeUndefined()
+    },
+  )
+
   it.each(sizes)("reads the short Exit plan mode dialog at %s", (size) => {
     const dialog = need(readOf("plan", size))
     expect(dialog.dialog).toEqual({

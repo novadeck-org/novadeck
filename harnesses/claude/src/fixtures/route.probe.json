@@ -1,0 +1,17 @@
+{
+  "harness": "claude",
+  "version": "2.1.337",
+  "source": "captured",
+  "how": "`claude -p` on a scratch home with a fake key and the model's URL a closed local port (2026-12-05), every hook logged: the api-request-route lines of its session file, at its start, after each request and at its exit; and, from real sessions on 2.1.337, the route as a login and as unrecorded, a compaction's derived-from and a plugin hook's data-flow-records (ids replaced)",
+  "lines": {
+    "route": [
+      "{\"type\":\"api-request-route\",\"provider\":\"customEndpoint\",\"credential\":\"key\",\"sessionId\":\"00000000-0000-4000-8000-000000000001\"}",
+      "{\"type\":\"api-request-route\",\"provider\":\"customEndpoint\",\"credential\":\"key\",\"sessionId\":\"00000000-0000-4000-8000-000000000001\"}",
+      "{\"type\":\"api-request-route\",\"provider\":\"customEndpoint\",\"credential\":\"key\",\"sessionId\":\"00000000-0000-4000-8000-000000000001\"}"
+    ],
+    "login": "{\"type\":\"api-request-route\",\"provider\":\"anthropic\",\"credential\":\"login\",\"sessionId\":\"00000000-0000-4000-8000-000000000002\"}",
+    "unrecorded": "{\"type\":\"api-request-route\",\"provider\":\"unrecorded\",\"credential\":\"unrecorded\",\"sessionId\":\"00000000-0000-4000-8000-000000000003\"}",
+    "derivedFrom": "{\"type\":\"derived-from\",\"v\":1,\"sessionId\":\"00000000-0000-4000-8000-000000000003\",\"sessions\":[{\"type\":\"claude_code_session\",\"id\":\"00000000-0000-4000-8000-000000000003\",\"via\":\"compact\"}]}",
+    "dataFlow": "{\"type\":\"data-flow-records\",\"v\":1,\"sessionId\":\"00000000-0000-4000-8000-000000000003\",\"records\":[{\"tool_name\":\"PluginHookText\",\"event_id\":\"event_00000000-0000-4000-8000-000000000004\",\"plugin_id\":\"unknown\"}],\"snapshot\":true}"
+  }
+}

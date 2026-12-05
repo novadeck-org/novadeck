@@ -833,6 +833,23 @@ describe("a dialog held out of view", () => {
     expect(tui.state).toBe("ask")
   })
 
+  it("is scrolled into view while a spinner turns, which its adapter holds still", async () => {
+    // As opencode's turns on a running tool's row, or its session list's, the whole time.
+    const { tui, dialogs, pressed } = held({
+      adapter: { ...holding(), steady: (rows) => rows.map((row) => row.replace(/^SPIN \d+$/, "")) },
+    })
+    let frame = 0
+    const drawn = tui.screen.bind(tui)
+    tui.screen = () => {
+      const screen = drawn()
+      frame += 1
+      return { ...screen, rows: [...screen.rows, `SPIN ${frame}`] }
+    }
+    dialogs.changed("t")
+    await until(() => pressed.length > 0)
+    expect(pressed).toEqual([REVEAL])
+  })
+
   it("is scrolled into view where no client says anything of the terminal", async () => {
     const { dialogs, pressed } = held()
     dialogs.changed("t")
