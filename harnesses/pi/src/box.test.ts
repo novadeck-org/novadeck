@@ -319,6 +319,32 @@ describe("pi's input box", () => {
       expect(box.read(withBox("ready", posix))?.text).toBe("[Image #1] what")
     })
 
+    it("shows an image path whatever its extension's case", () => {
+      const id = "0f8e2b8e-6d1a-4b8a-9d6e-3b2a1c0d9e8f"
+      for (const name of ["a.PNG", "b.Jpg", "c.JPEG", "d.gif", "e.WEBP"]) {
+        const pasted = `/home/a/.local/share/novadeck/uploads/${id}/${name}`
+        expect(box.read(withBox("ready", [`${pasted} what`]))?.text, name).toBe("[Image #1] what")
+      }
+    })
+
+    it("leaves the path of a dropped file that is no image as text", () => {
+      const id = "0f8e2b8e-6d1a-4b8a-9d6e-3b2a1c0d9e8f"
+      const note = `/home/a/.local/share/novadeck/uploads/${id}/pi-note.txt`
+      const dropped = withBox("ready", [`${note} is a file I just dropped`])
+      expect(box.read(dropped)?.text).toBe(`${note} is a file I just dropped`)
+      expect(box.images?.attached(dropped)).toBe(0)
+      for (const pasted of [
+        `"C:\\Users\\my name\\Novadeck\\uploads\\${id}\\notes.txt"`,
+        `C:\\Users\\a\\Novadeck\\uploads\\${id}\\report.pdf`,
+        `/Users/a/Library/Application\\ Support/Novadeck/uploads/${id}/diagram.svg`,
+      ])
+        expect(box.read(withBox("ready", [`${pasted} what`]))?.text, pasted).toBe(`${pasted} what`)
+      // Beside an image, only the image is marked, and counted.
+      const both = withBox("ready", [`${note} and ${path}`])
+      expect(box.read(both)?.text).toBe(`${note} and [Image #1]`)
+      expect(box.images?.attached(both)).toBe(1)
+    })
+
     it("leaves a path the person typed as text", () => {
       expect(read("pathTyped")?.text).toMatch(/^\/tmp\/.*shot\.png what is this$/)
       expect(box.images?.attached(screen("pathTyped"))).toBe(0)
