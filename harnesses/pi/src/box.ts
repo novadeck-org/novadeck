@@ -11,6 +11,7 @@ import {
 } from "@novadeck/tui-input/box"
 
 import { signedOut } from "./startup.js"
+import { imageMime } from "./uploads.js"
 
 /**
  * pi's input box (probed 2026-11-24, 1.6.0, 120x40, 60x20 and 80x12; fixtures/input-box.probe.json
@@ -149,7 +150,8 @@ const upload = new RegExp(
  * are joined where a row is full (`width` columns) before the paths are looked for; one with a
  * space it wraps there, which `upload` reads across (probed 2026-11-24, 1.6.0: Windows CI's
  * `"C:\Users\runneradmin\AppData\Local\Temp\novadeck e2e-…\shot.png"`, 120 columns with its
- * quotes, broke after `novadeck`).
+ * quotes, broke after `novadeck`). A path to a file that is no image (`imageMime`), as of a text
+ * file dropped on the terminal, stays its text, as the transcript keeps it (transcripts.ts).
  */
 const withImageMarks = (lines: readonly string[], width: number): string => {
   const joined: string[] = []
@@ -160,7 +162,9 @@ const withImageMarks = (lines: readonly string[], width: number): string => {
     else joined.push(line)
   }
   let count = 0
-  const marked = joined.join("\n").replace(upload, () => `[Image #${(count += 1)}]`)
+  const marked = joined
+    .join("\n")
+    .replace(upload, (path) => (imageMime(path) ? `[Image #${(count += 1)}]` : path))
   return count === 0 ? lines.join("\n") : marked
 }
 
