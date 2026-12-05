@@ -16,6 +16,7 @@ import {
   numbered,
   timeoutMs,
   typeable,
+  withoutReport,
 } from "./dialog-screen.js"
 
 /**
@@ -24,7 +25,9 @@ import {
  * mode left with no plan, the shorter "Exit plan mode?".
  */
 
+// Its title row, which from 2.1.337 may end with the report hint (see `withoutReport`).
 const planTitle = /^ {3}Exit plan mode\?$/
+const planTitleIs = (row: string): boolean => planTitle.test(withoutReport(row))
 const planAsk = "Claude has written up a plan and is ready to execute. Would you like to proceed?"
 // The question's last row; a narrow pane wraps it anywhere, so its last word is all this tells.
 const planQuestion = /proceed\?$/
@@ -35,7 +38,7 @@ const planHint = /^ {8}shift\+tab to approve with this feedback$/
 const feedback = "Tell Claude what to change"
 
 const planGone = (later: readonly string[]): boolean =>
-  !later.some((each) => planTitle.test(each) || planQuestion.test(each)) && idle(later)
+  !later.some((each) => planTitleIs(each) || planQuestion.test(each)) && idle(later)
 
 // "Ready to code?", asked at row `at`: the plan's file names this request.
 const readyToCode = (
@@ -106,7 +109,7 @@ const exitPlanMode = (
   input: Fields,
   file: string | undefined,
 ): DialogRead | undefined => {
-  const at = rows.findLastIndex((each) => planTitle.test(each))
+  const at = rows.findLastIndex((each) => planTitleIs(each))
   if (at < 0 || file !== undefined || nonBlank(input.plan) !== undefined)
     return refuse("plan.exitPlanMode.1")
   const says = rows.findIndex((each, index) => index > at && each !== "")
