@@ -49,6 +49,25 @@ export const flat = (text: string): string => text.replace(/[\s│]+/g, "")
 export const rule = /^─+$/
 export const dashed = /^╌+$/
 
+// From 2.1.337 a request's dialog offers to report it as unwanted, by a chord the person can
+// bind anew (`permissionPrompt:reportUnwanted`, `ctrl+x r` by default, lower case, its first
+// key held with ctrl, alt or meta), and says `reported, thanks` once used (2.1.337's bundle; the
+// 2026-12-05 parity run's saved dialog). Under a permission's options it ends the footer,
+// ` · ctrl+x r to report unwanted prompt`; a dialog with no footer of its own, such as a fetch,
+// `Exit plan mode?` or a background subagent's request, sets it at the end of its header row,
+// after at least one space, as `<chord> to report unwanted prompt`, `<chord> to report` or
+// `reported, thanks`, whichever fits.
+// A chord's keys: single letters, the first after at least one modifier's name.
+const chord = String.raw`(?:[a-z]{3,}\+)+[a-z](?: (?:[a-z]{3,}\+)*[a-z]){0,3}`
+export const reportHint = new RegExp(String.raw`^${chord} to report unwanted prompt$`)
+export const reportThanks = "reported, thanks"
+const reportAside = new RegExp(
+  String.raw` +(?:${chord} to report(?: unwanted prompt)?|reported, thanks)$`,
+)
+
+/** A dialog's header row without the report hint set at its end. */
+export const withoutReport = (row: string): string => row.replace(reportAside, "")
+
 /** A string with something in it but blanks. */
 export const nonBlank = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() !== "" ? value : undefined
