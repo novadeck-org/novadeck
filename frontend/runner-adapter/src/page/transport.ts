@@ -20,7 +20,8 @@ export const ticketSocket = (
       return token
     },
     async connect(signal) {
-      token = await ticket()
+      // No address to dial: no ticket is asked for, which would go unused.
+      token = url === undefined ? undefined : await ticket()
       if (url === undefined || token === undefined)
         throw new WireError<RunnerErrorCode>("DISCONNECTED", "No ticket to reach it with.")
       return websocket(url).connect(signal)

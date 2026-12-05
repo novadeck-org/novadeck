@@ -32,8 +32,6 @@ describe("signing the page in", () => {
   it("says a code the runner refused was refused", async () => {
     const refusals = [
       [401, "code"],
-      [403, "off"],
-      [409, "full"],
       [400, "input"],
     ] as const
     await Promise.all(
@@ -43,6 +41,26 @@ describe("signing the page in", () => {
         ),
       ),
     )
+  })
+
+  it("keeps a code the runner left good (Machines off there, no room) to trade again", async () => {
+    const refusals = [
+      [403, "off"],
+      [409, "full"],
+    ] as const
+    await Promise.all(
+      refusals.map(([status, error]) =>
+        expect(httpSignIn(page, answering(status, { error }))("K7QM", "Phone")).rejects.toThrow(
+          WireError,
+        ),
+      ),
+    )
+  })
+
+  it("gives up waiting on a runner that never answers", async () => {
+    const fetcher = answering(200, {})
+    await httpSignIn(page, fetcher)("K7QM", "Phone")
+    expect(fetcher.mock.calls[0]![1]?.signal).toBeInstanceOf(AbortSignal)
   })
 
   it("says the runner can't be reached where it doesn't answer, or fails", async () => {
@@ -62,5 +80,16 @@ describe("signing the page out", () => {
     await httpSignOut(page, fetcher)()
     expect(String(fetcher.mock.calls[0]![0])).toBe("https://vps.example.com/sign-out")
     await expect(httpSignOut(page, answering(401))()).resolves.toBeUndefined()
+  })
+
+  it("says so where it isn't signed out: no answer, or another refusal", async () => {
+    const down = vi.fn<typeof fetch>(async () => {
+      throw new TypeError("Failed to fetch")
+    })
+    await expect(httpSignOut(page, down)()).rejects.toBeInstanceOf(WireError)
+    await expect(httpSignOut(page, answering(403, { error: "origin" }))()).rejects.toBeInstanceOf(
+      WireError,
+    )
+    await expect(httpSignOut(page, answering(503))()).rejects.toBeInstanceOf(WireError)
   })
 })

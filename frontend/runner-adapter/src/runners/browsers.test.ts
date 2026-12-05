@@ -90,6 +90,42 @@ describe("the browsers signed in", () => {
     stop()
     browsers.close()
   })
+
+  it("reads again after a change, past a read that started before it", async () => {
+    const own = machine([row(phone, "Phone", { origin: page })])
+    const browsers = machineBrowsers({ machines: () => [vps], callsOf: () => own, everyMs: 10 })
+    const stop = browsers.list.subscribe(() => {})
+    await vi.waitFor(() => expect(browsers.list.getSnapshot()).toHaveLength(1))
+    // The next read, from before the rename, is slow to answer the old name.
+    let answer: (rows: DeviceRow[]) => void = () => {}
+    const before = own.list.mock.calls.length
+    own.list.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    await vi.waitFor(() => expect(own.list.mock.calls.length).toBeGreaterThan(before))
+    const renaming = browsers.list.getSnapshot()![0]!.rename("My phone")
+    answer([row(phone, "Phone", { origin: page })])
+    await renaming
+    expect(browsers.list.getSnapshot()![0]!.name).toBe("My phone")
+    stop()
+    browsers.close()
+  })
+
+  it("signs this browser out as the page does: its cookie goes too", async () => {
+    const own = machine([row(phone, "Phone", { origin: page })])
+    const signOutHere = vi.fn<() => Promise<void>>(async () => {})
+    const browsers = machineBrowsers({
+      machines: () => [vps],
+      callsOf: () => own,
+      thisOne: () => ({ machine: vps, device: phone }),
+      signOutHere,
+    })
+    const stop = browsers.list.subscribe(() => {})
+    await vi.waitFor(() => expect(browsers.list.getSnapshot()).toHaveLength(1))
+    await browsers.list.getSnapshot()![0]!.signOut()
+    expect(signOutHere).toHaveBeenCalled()
+    expect(own.revoke).not.toHaveBeenCalled()
+    stop()
+    browsers.close()
+  })
 })
 
 describe("each machine's door", () => {

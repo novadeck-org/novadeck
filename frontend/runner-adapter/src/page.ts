@@ -45,7 +45,7 @@ const addressFragment = (page: Window) => ({
 // What the page follows the other machines with: their link addresses as the own runner lists
 // them, each turned into its device address, and a ticket there for each connection.
 export const pageMachines = (
-  page: Pick<PageSession, "device">,
+  page: Pick<PageSession, "device" | "signOut">,
   keeper: MachineKeeper,
   follow: () => Promise<boolean>,
 ): MachinesOptions => ({
@@ -59,6 +59,7 @@ export const pageMachines = (
   signIn: (machine) => keeper.signIn(machine),
   refused: (machine, reason) => keeper.refused(machine, reason),
   thisDevice: () => page.device(),
+  signOutHere: () => page.signOut(),
 })
 
 export const startPage = (page: Window = window): PageStart => {
@@ -80,10 +81,14 @@ export const startPage = (page: Window = window): PageStart => {
         : { credential: null, refused: "outdated" }
     },
   })
+  // Each sign-in is another device, which no machine has signed out: what the keeper knew of the
+  // one before goes.
+  const stopSessions = session.session.subscribe(() => keeper.forget())
   return {
     page: session,
     machines: (follow) => pageMachines(session, keeper, follow),
     close: () => {
+      stopSessions()
       keeper.close()
       session.close()
       tabs.close()

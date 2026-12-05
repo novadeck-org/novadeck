@@ -44,6 +44,29 @@ describe("the page's tickets", () => {
     })
   })
 
+  it("hands the ticket a sign-in got to the dial its access change starts, asking once", async () => {
+    const ask = asking()
+    const keeper = machineKeeper({ ask })
+    keeper.refused(vps, "revoked")
+    // As following does: the access change reaches the machine again at once.
+    const dialled: Promise<string | undefined>[] = []
+    keeper.watch((access) => {
+      if (access[vps] === undefined) dialled.push(keeper.ticket(vps))
+    })
+    expect(await keeper.signIn(vps)).toBe(true)
+    expect(await Promise.all(dialled)).toEqual(["ticket-1"])
+    expect(ask).toHaveBeenCalledTimes(1)
+  })
+
+  it("forgets every sign-out once the page signs in anew, as another device", async () => {
+    const ask = asking()
+    const keeper = machineKeeper({ ask })
+    keeper.refused(vps, "revoked")
+    keeper.forget()
+    expect(keeper.access()).toEqual({})
+    expect(await keeper.ticket(vps)).toBe("ticket-1")
+  })
+
   it("asks again after any other refusal, as a spent ticket", async () => {
     const keeper = machineKeeper({ ask: asking() })
     keeper.refused(vps, undefined)

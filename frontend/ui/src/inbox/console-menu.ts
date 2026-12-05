@@ -1,7 +1,13 @@
 import { askToFixNudge } from "@novadeck/core/agents/steps"
 import type { ChatAnswer, ChatRequest } from "@novadeck/core/conversation"
 import { optionExtras } from "@novadeck/core/conversation/extras"
-import type { AskOption, InboxAnswer, InboxEntry, Trouble } from "@novadeck/core/inbox"
+import {
+  terminalless,
+  type AskOption,
+  type InboxAnswer,
+  type InboxEntry,
+  type Trouble,
+} from "@novadeck/core/inbox"
 
 import { actionOf, agentName, clock, recommended, waitLabel } from "./inbox-text"
 
@@ -265,7 +271,9 @@ const troubleMenu = (entry: InboxEntry, trouble: Trouble, now: number): Menu => 
 export type OwnEntry = Exclude<InboxEntry, { readonly kind: "request" }>
 
 // The menu of an entry of the Inbox's own, at `now`: a limit's reset is read against it.
-export const menuOf = (entry: OwnEntry, now: number): Menu => withTerminal(answersOf(entry, now))
+// A note of no terminal (a browser that signed in) has no way to one.
+export const menuOf = (entry: OwnEntry, now: number): Menu =>
+  terminalless(entry) ? answersOf(entry, now) : withTerminal(answersOf(entry, now))
 
 const answersOf = (entry: OwnEntry, now: number): Menu => {
   switch (entry.kind) {

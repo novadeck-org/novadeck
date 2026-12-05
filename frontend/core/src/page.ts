@@ -32,6 +32,7 @@ export type Page = {
   // From `unreachable`: tries again now. The page also tries again by itself.
   readonly retry: () => void
   // Signs this browser out at its own runner, which ends it on every machine, in every tab.
+  // Rejects where it couldn't (the runner didn't answer): then nothing changed, and the app runs on.
   readonly signOut: () => Promise<void>
 }
 
@@ -67,6 +68,8 @@ export type SignedInBrowser = {
   // Whether it is this browser.
   readonly thisOne: boolean
   readonly rename: (name: string) => Promise<void>
+  // Signs it out on the machine it came through, which ends it everywhere. On `thisOne` it is the
+  // page's own sign-out (`Page.signOut`): the cookie is cleared too, and every tab asks for a link.
   readonly signOut: () => Promise<void>
 }
 

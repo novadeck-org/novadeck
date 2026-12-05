@@ -29,7 +29,7 @@ export const SignInScreen = ({
         {lines[state]}
       </p>
       {state !== "signing-in" && state !== "unreachable" && (
-        <p className="m-0 text-control text-(--color-muted)">{hint}</p>
+        <p className="sign-in-hint m-0 text-control">{hint}</p>
       )}
     </div>
   </main>

@@ -47,6 +47,8 @@ export type BrowsersOptions = {
   readonly callsOf: (machine: string) => BrowserCalls | undefined
   // This browser's device id on the machine it signed in through, where this frontend is one.
   readonly thisOne?: () => { readonly machine: string; readonly device: string } | undefined
+  // Signs this browser itself out, as the page does (`Page.signOut`), where this frontend is one.
+  readonly signOutHere?: () => Promise<void>
   // How often what is subscribed to is read again.
   readonly everyMs?: number
 }
@@ -63,7 +65,7 @@ const sameDoors = (a: Readonly<Record<string, Door>>, b: Readonly<Record<string,
   JSON.stringify(a) === JSON.stringify(b)
 
 export const machineBrowsers = (options: BrowsersOptions): Browsers & { close: () => void } => {
-  const { machines, callsOf, thisOne = () => undefined, everyMs = 5_000 } = options
+  const { machines, callsOf, thisOne = () => undefined, signOutHere, everyMs = 5_000 } = options
   let list: readonly SignedInBrowser[] | null = null
   let doors: Readonly<Record<string, Door>> = {}
   const listListeners = new Set<() => void>()
@@ -80,20 +82,22 @@ export const machineBrowsers = (options: BrowsersOptions): Browsers & { close: (
 
   const browser = (machine: string, row: DeviceRow): SignedInBrowser => {
     const here = thisOne()
+    const self = here?.machine === machine && here.device === row.id
     return {
       id: row.id,
       name: row.name,
       through: machine,
       lastSeenAt: row.lastSeenAt,
       connected: row.connected,
-      thisOne: here?.machine === machine && here.device === row.id,
+      thisOne: self,
       rename: async (name) => {
         await calls(machine).rename(row.id, name)
-        await read()
+        await readAgain()
       },
       signOut: async () => {
+        if (self && signOutHere) return signOutHere()
         await calls(machine).revoke(row.id)
-        await read()
+        await readAgain()
       },
     }
   }
@@ -137,6 +141,12 @@ export const machineBrowsers = (options: BrowsersOptions): Browsers & { close: (
         reading = undefined
       })
     return reading
+  }
+
+  // Read after a change made here: a read already under way may have started before it.
+  const readAgain = async (): Promise<void> => {
+    await reading
+    await read()
   }
 
   const watched = (): boolean => listListeners.size + doorListeners.size > 0

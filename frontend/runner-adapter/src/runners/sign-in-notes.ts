@@ -13,8 +13,10 @@ import type { Runner } from "@novadeck/runner-client"
 // seam"): every machine followed tells its sign-ins (`devices.signIns`, live, again after each
 // reconnection), and the person is told of each once: an unread one is an open Update of no
 // terminal, "<name> signed in through <machine>", and reading it marks it read on its machine for
-// every frontend (`devices.readSignIns`); a read one stays as history. Only while following is on
-// (the Experimental `machines` switch).
+// every frontend (`devices.readSignIns`). One read here stays as history while this frontend runs;
+// one read before, or elsewhere, isn't shown, so the runner's last sixteen don't crowd the agents'
+// history out. A page isn't told of its own sign-in. Only while following is on (the Experimental
+// `machines` switch).
 
 type FeedRunner = Pick<Runner, "devices" | "supports">
 
@@ -25,6 +27,8 @@ export type SignInNotesOptions = {
   readonly runnerOf: (machine: string) => FeedRunner | undefined
   // The machine's word, as the note names it.
   readonly wordOf: (machine: string) => string
+  // This browser's own device, where this frontend is a page: its sign-in is no news to it.
+  readonly self?: () => { readonly machine: string; readonly device: string } | undefined
   // How often it looks again for machines reached or left.
   readonly everyMs?: number
 }
@@ -70,10 +74,12 @@ export const signInNote = (machine: string, word: string, item: DeviceSignIn): I
 })
 
 export const signInNotes = (options: SignInNotesOptions): SignInNotes => {
-  const { machines, runnerOf, wordOf, everyMs = 5000 } = options
+  const { machines, runnerOf, wordOf, self = () => undefined, everyMs = 5000 } = options
   const feeds = new Map<string, Feed>()
-  // Read here, until the machine's feed says so.
+  // Read here, until the machine's feed says so; and every one read here while this runs, kept as
+  // history.
   const readHere = new Set<string>()
+  const readSince = new Set<string>()
   const listeners = new Set<() => void>()
   let entries: readonly InboxEntry[] = []
   let on = false
@@ -81,14 +87,18 @@ export const signInNotes = (options: SignInNotesOptions): SignInNotes => {
   let timer: ReturnType<typeof setInterval> | undefined
 
   const publish = (): void => {
+    const me = self()
     entries = [...feeds].flatMap(([machine, { items }]) =>
-      items.map((item) =>
-        signInNote(
-          machine,
-          wordOf(machine),
-          readHere.has(noteId(machine, item.id)) ? { ...item, read: true } : item,
+      items
+        .filter((item) => !(me?.machine === machine && me.device === item.device.id))
+        .filter((item) => !item.read || readSince.has(noteId(machine, item.id)))
+        .map((item) =>
+          signInNote(
+            machine,
+            wordOf(machine),
+            readHere.has(noteId(machine, item.id)) ? { ...item, read: true } : item,
+          ),
         ),
-      ),
     )
     for (const listener of listeners) listener()
   }
@@ -170,18 +180,25 @@ export const signInNotes = (options: SignInNotesOptions): SignInNotes => {
         const parts = partsOf(id)
         if (!parts || readHere.has(id)) continue
         readHere.add(id)
+        readSince.add(id)
         by.set(parts.machine, [...(by.get(parts.machine) ?? []), parts.id])
       }
       if (by.size === 0) return
       publish()
-      for (const [machine, raw] of by)
-        void runnerOf(machine)
-          ?.devices.readSignIns(raw)
-          .catch(() => {
-            // Not read there: it shows unread again, to read once more.
-            for (const id of raw) readHere.delete(noteId(machine, id))
-            publish()
-          })
+      // Not read there (not reached now, or it didn't take it): it shows unread again, to read
+      // once more.
+      const unread = (machine: string, raw: readonly string[]): void => {
+        for (const id of raw) {
+          readHere.delete(noteId(machine, id))
+          readSince.delete(noteId(machine, id))
+        }
+        publish()
+      }
+      for (const [machine, raw] of by) {
+        const runner = runnerOf(machine)
+        if (!runner) unread(machine, raw)
+        else void runner.devices.readSignIns(raw).catch(() => unread(machine, raw))
+      }
     },
     close: () => {
       closed = true

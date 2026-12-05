@@ -132,6 +132,7 @@
 @import "./preferences/agent-mode-map.css" layer(components);
 @import "./preferences/welcome.css" layer(components);
 @import "./preferences/welcome-preview.css" layer(components);
+@import "./page/sign-in.css" layer(components);
 @import "@novadeck/tour/tour.css" layer(components);
 @import "./search/search.css" layer(components);
 

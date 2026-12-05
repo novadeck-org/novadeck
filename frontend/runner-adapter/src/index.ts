@@ -195,6 +195,8 @@ export type MachinesOptions = {
   readonly refused?: Parameters<typeof followMachines>[0]["refused"]
   // This browser's device id on its own runner, where this frontend is a page signed in there.
   readonly thisDevice?: () => string | undefined
+  // Signs this browser itself out, as the page does (`Page.signOut`), where this frontend is one.
+  readonly signOutHere?: () => Promise<void>
   // How long the start waits for the machines followed to answer (1 s).
   readonly waitMs?: number
 }
@@ -417,6 +419,7 @@ export const connectRunnerBackend = async (
                 return device === undefined ? undefined : { machine: ownId, device }
               },
             }),
+            ...(machines?.signOutHere && { signOutHere: machines.signOutHere }),
           })
           browsersMade.push(browsers)
           // The Inbox's note of each browser signed in through a machine followed, while
@@ -430,6 +433,12 @@ export const connectRunnerBackend = async (
             wordOf: (machine) =>
               listed.getSnapshot().find((each) => each.id === machine)?.word ??
               (machine === ownId ? ownWord(runner.identity?.name ?? "") : "another machine"),
+            ...(machines?.thisDevice && {
+              self: () => {
+                const device = machines.thisDevice?.()
+                return device === undefined ? undefined : { machine: ownId, device }
+              },
+            }),
           })
           notesMade.push(notes)
           const follow = following.machines.follow

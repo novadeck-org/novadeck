@@ -76,7 +76,10 @@ describe("sign-in notes", () => {
     notes.follow(true)
     here.push([signIn("a", "Firefox on Linux", 2000), signIn("b", "Safari on iPhone", 1000, true)])
     await settle()
-    const [open, read] = notes.entries.getSnapshot()
+    // One read before (here or by another frontend) isn't news, nor history to crowd out the
+    // agents'.
+    const [open, ...rest] = notes.entries.getSnapshot()
+    expect(rest).toEqual([])
     expect(open).toMatchObject({
       kind: "update",
       update: { type: "signed-in", subject: "Firefox on Linux signed in through laptop" },
@@ -85,7 +88,60 @@ describe("sign-in notes", () => {
       source: { terminalId: "", projectName: "laptop", title: "Firefox on Linux" },
     })
     expect(open!.settled).toBeUndefined()
-    expect(read).toMatchObject({ seen: true, settled: { how: "read" } })
+    notes.close()
+  })
+
+  it("keeps one read here as history, once its machine says it is read", async () => {
+    const here = feedRunner()
+    const notes = signInNotes({
+      machines: () => [own],
+      runnerOf: () => here.runner,
+      wordOf: (machine) => words[machine]!,
+    })
+    notes.follow(true)
+    here.push([signIn("a", "Firefox on Linux", 2000)])
+    await settle()
+    notes.read([notes.entries.getSnapshot()[0]!.id])
+    here.push([signIn("a", "Firefox on Linux", 2000, true)])
+    await settle()
+    expect(notes.entries.getSnapshot()).toMatchObject([{ seen: true, settled: { how: "read" } }])
+    notes.close()
+  })
+
+  it("tells a page nothing of its own sign-in", async () => {
+    const here = feedRunner()
+    const mine = signIn("a", "Firefox on Linux", 2000)
+    const notes = signInNotes({
+      machines: () => [own],
+      runnerOf: () => here.runner,
+      wordOf: (machine) => words[machine]!,
+      self: () => ({ machine: own, device: mine.device.id }),
+    })
+    notes.follow(true)
+    here.push([mine, signIn("b", "Safari on iPhone", 3000)])
+    await settle()
+    expect(notes.entries.getSnapshot().map((each) => each.source.title)).toEqual([
+      "Safari on iPhone",
+    ])
+    notes.close()
+  })
+
+  it("leaves one unread where its machine can't be reached to read it", async () => {
+    const there = feedRunner()
+    let reached: unknown = there.runner
+    const notes = signInNotes({
+      machines: () => [vps],
+      runnerOf: () => reached as never,
+      wordOf: (machine) => words[machine]!,
+    })
+    notes.follow(true)
+    there.push([signIn("x", "Chrome on Windows", 3000)])
+    await settle()
+    const [note] = notes.entries.getSnapshot()
+    reached = undefined
+    notes.read([note!.id])
+    expect(there.readSignIns).not.toHaveBeenCalled()
+    expect(notes.entries.getSnapshot()[0]!.settled).toBeUndefined()
     notes.close()
   })
 

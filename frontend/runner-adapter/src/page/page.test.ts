@@ -25,7 +25,11 @@ const ownRunner = () => {
       queued.length
         ? Promise.resolve({ value: queued.shift()!, done: false })
         : new Promise((resolve) => statuses.push(resolve)),
-    return: () => Promise.resolve({ value: undefined, done: true }),
+    // A watch stopped hears nothing more: what it waited on ends.
+    return: () => {
+      for (const waiting of statuses.splice(0)) waiting({ value: undefined, done: true })
+      return Promise.resolve({ value: undefined, done: true })
+    },
   }
   const revoke = vi.fn<(id: string) => Promise<void>>(async () => {})
   const me = vi.fn<() => Promise<{ id: string }>>(async () => ({ id: "m".repeat(22) }))
@@ -170,6 +174,29 @@ describe("the page", () => {
     })
   })
 
+  context("opened by a link it was signed in by already", () => {
+    it("shows the app by the cookie it still holds, not that the link was used", async () => {
+      const { session } = page({
+        cookie: true,
+        signIn: async () => {
+          throw new CodeRefused("Used.")
+        },
+        fragment: { read: () => "#sign-in=K7QM-2D9X-PR4T-HV8N", strip: () => {} },
+      })
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+    })
+
+    it("says the link was refused where no cookie signs it in", async () => {
+      const { session } = page({
+        signIn: async () => {
+          throw new CodeRefused("Used.")
+        },
+        fragment: { read: () => "#sign-in=K7QM-2D9X-PR4T-HV8N", strip: () => {} },
+      })
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("code-refused"))
+    })
+  })
+
   context("with a sign-in link opened in its tab later", () => {
     it("signs in with it, as the browser doesn't load the page again", async () => {
       let address = ""
@@ -194,6 +221,72 @@ describe("the page", () => {
       expect(signIn).toHaveBeenCalledWith("K7QM-2D9X-PR4T-HV8N", "Firefox on Linux")
       session.close()
       expect(changes.size).toBe(0)
+    })
+
+    it("leaves the app running where it is signed in already", async () => {
+      let address = ""
+      const changes = new Set<() => void>()
+      const { session, signIn } = page({
+        cookie: true,
+        fragment: {
+          read: () => address,
+          strip: () => {
+            address = ""
+          },
+          watch: (listener) => {
+            changes.add(listener)
+            return () => changes.delete(listener)
+          },
+        },
+      })
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+      address = "#sign-in=K7QM-2D9X-PR4T-HV8N"
+      for (const listener of changes) listener()
+      expect(address).toBe("")
+      expect(session.state.getSnapshot()).toBe("signed-in")
+      expect(session.session.getSnapshot()).toBe(1)
+      expect(signIn).not.toHaveBeenCalled()
+    })
+
+    it("starts the app again on its new sign-in, where a probe answered while it signed in", async () => {
+      let address = ""
+      const changes = new Set<() => void>()
+      const {
+        session,
+        signIn,
+        connect,
+        reached,
+        tabs: other,
+        setCookie,
+      } = page({
+        fragment: {
+          read: () => address,
+          strip: () => {
+            address = ""
+          },
+          watch: (listener) => {
+            changes.add(listener)
+            return () => changes.delete(listener)
+          },
+        },
+      })
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("needs-sign-in"))
+      // Another tab signed in: this one probes, and its answer is slow.
+      let answer: (runner: Runner) => void = () => {}
+      connect.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+      setCookie(true)
+      other.hear("signed-in")
+      // Meanwhile a link opened here trades, and its answer is slow too.
+      let traded: (device: string) => void = () => {}
+      signIn.mockImplementationOnce(() => new Promise((resolve) => (traded = resolve)))
+      address = "#sign-in=K7QM-2D9X-PR4T-HV8N"
+      for (const listener of changes) listener()
+      answer(reached.runner)
+      await vi.waitFor(() => expect(session.session.getSnapshot()).toBe(1))
+      traded("d".repeat(22))
+      await vi.waitFor(() => expect(session.session.getSnapshot()).toBe(2))
+      expect(session.state.getSnapshot()).toBe("signed-in")
+      expect(signIn).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -246,6 +339,20 @@ describe("the page", () => {
       expect(reached.runner.close).toHaveBeenCalled()
       expect(session.state.getSnapshot()).toBe("needs-sign-in")
       expect(other.told).toEqual(["signed-out"])
+    })
+
+    it("says it couldn't sign out where its runner didn't answer, and runs on", async () => {
+      const { session, signOut, reached, tabs: other } = page({ cookie: true })
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+      await session.connect(new AbortController().signal)
+      signOut.mockRejectedValueOnce(new WireError("DISCONNECTED", "Gone."))
+      await expect(session.signOut()).rejects.toBeInstanceOf(WireError)
+      expect(session.state.getSnapshot()).toBe("signed-in")
+      expect(reached.runner.close).not.toHaveBeenCalled()
+      expect(other.told).toEqual([])
+      // It still hears of being signed out from elsewhere.
+      reached.end(revoked())
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-out-here"))
     })
   })
 

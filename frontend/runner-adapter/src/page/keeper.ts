@@ -25,6 +25,9 @@ export type MachineKeeper = {
   readonly refused: (machine: string, reason: string | undefined) => void
   // Asks as the person asked; resolves whether it got a ticket, held for the next dial there.
   readonly signIn: (machine: string) => Promise<boolean>
+  // Forgets every machine's sign-out and any ticket held: the page signed in anew, as another
+  // device, which no machine has signed out.
+  readonly forget: () => void
   // Each machine's `MachineAccess` that has one, and each change of it.
   readonly access: () => Readonly<Record<string, MachineAccess>>
   readonly watch: (
@@ -47,15 +50,23 @@ export const machineKeeper = (options: { readonly ask: AskTicket }): MachineKeep
     else access.set(machine, next)
     for (const listener of listeners) listener(snapshot())
   }
-  // A ticket the person's sign-in got, until the dial it was asked for takes it.
-  const held = new Map<string, string>()
-  const run = async (machine: string, asked: boolean): Promise<string | undefined> => {
+  // A ticket the person's sign-in got, until the dial it was asked for takes it, or it is too old
+  // to be worth trying (a ticket is good for two minutes).
+  const held = new Map<string, { readonly ticket: string; readonly at: number }>()
+  const heldMs = 60_000
+  const run = async (
+    machine: string,
+    asked: boolean,
+    hold = false,
+  ): Promise<string | undefined> => {
     try {
       const { credential, refused = "signed-out" } = await ask(machine, asked)
       if (credential === null) {
         setAccess(machine, refused)
         return undefined
       }
+      // Held before the access changes: the dial that change starts takes this ticket.
+      if (hold) held.set(machine, { ticket: credential, at: Date.now() })
       setAccess(machine, undefined)
       return credential
     } catch (error) {
@@ -67,17 +78,16 @@ export const machineKeeper = (options: { readonly ask: AskTicket }): MachineKeep
     ticket: async (machine) => {
       const kept = held.get(machine)
       held.delete(machine)
-      if (kept !== undefined) return kept
+      if (kept !== undefined && Date.now() - kept.at < heldMs) return kept.ticket
       return access.get(machine) === "signed-out" ? undefined : run(machine, false)
     },
     refused: (machine, reason) => {
       if (reason === "revoked") setAccess(machine, "signed-out")
     },
-    signIn: async (machine) => {
-      const ticket = await run(machine, true)
-      if (ticket === undefined) return false
-      held.set(machine, ticket)
-      return true
+    signIn: async (machine) => (await run(machine, true, true)) !== undefined,
+    forget: () => {
+      held.clear()
+      for (const machine of access.keys()) setAccess(machine, undefined)
     },
     access: snapshot,
     watch: (listener) => {

@@ -103,10 +103,11 @@ export const pageSession = (options: PageOptions): PageSession => {
   }
 
   // The runner refused the cookie: none was sent (never signed in here, or signed out in another
-  // tab), or this device was signed out (revoked).
-  const refused = (reason: string | undefined): void => {
+  // tab), or this device was signed out (revoked). `as` is the state to say instead, as after a
+  // link the runner refused.
+  const refused = (reason: string | undefined, as?: PageState): void => {
     release()
-    set(reason === "revoked" ? "signed-out-here" : "needs-sign-in")
+    set(as ?? (reason === "revoked" ? "signed-out-here" : "needs-sign-in"))
   }
 
   // Watches the runner the app runs on for a refusal once connected, as when this device is
@@ -129,13 +130,16 @@ export const pageSession = (options: PageOptions): PageSession => {
     })().catch(() => {})
   }
 
-  // Asks the runner which device this browser is (`devices.me`, revision 39 on), where it can say.
+  // Asks the runner which device this browser is (`devices.me`, revision 39 on), where it can say:
+  // an answer that comes after a sign-out or another sign-in is no longer this browser's.
+  let signIns = 0
   const learn = (runner: Runner): void => {
     if (!runner.supports("devices.me")) return
+    const at = signIns
     void runner.devices
       .me()
       .then((answer) => {
-        if (!closed && answer) device = answer.id
+        if (!closed && answer && at === signIns) device = answer.id
       })
       .catch(() => {})
   }
@@ -146,11 +150,13 @@ export const pageSession = (options: PageOptions): PageSession => {
     attempt += 1
   }
 
-  // Connects the own runner by the cookie, to show the app; or says why not, or tries again.
-  const probe = async (): Promise<void> => {
+  // Connects the own runner by the cookie, to show the app; or says why not (`as` where a refusal
+  // should say something else), or tries again. Only while the page is signing in: a probe that
+  // answers once the page has moved on (signed in, or asking) is left.
+  const probe = async (as?: PageState): Promise<void> => {
     try {
       const runner = await connect(cookieSocket(url), { signal: reaching.signal })
-      if (closed || state.getSnapshot() === "signed-in" || asked(state.getSnapshot())) {
+      if (closed || state.getSnapshot() !== "signing-in") {
         void runner.close().catch(() => {})
         return
       }
@@ -159,8 +165,9 @@ export const pageSession = (options: PageOptions): PageSession => {
       learn(runner)
       begin()
     } catch (error) {
-      if (closed) return
-      if (unauthorized(error)) refused(refusalOf(error))
+      if (closed || (state.getSnapshot() !== "signing-in" && state.getSnapshot() !== "unreachable"))
+        return
+      if (unauthorized(error)) refused(refusalOf(error), as)
       else {
         set("unreachable")
         schedule()
@@ -173,7 +180,10 @@ export const pageSession = (options: PageOptions): PageSession => {
     clearTimeout(timer)
     if (closed || state.getSnapshot() !== "unreachable") return
     if (pending !== undefined) await trade(pending)
-    else await probe()
+    else {
+      set("signing-in")
+      await probe()
+    }
   }
 
   const trade = async (code: string): Promise<void> => {
@@ -184,8 +194,9 @@ export const pageSession = (options: PageOptions): PageSession => {
     } catch (error) {
       if (closed) return
       if (error instanceof CodeRefused) {
+        // A link already used, opened again in a browser it signed in: the cookie still holds.
         pending = undefined
-        set("code-refused")
+        await probe("code-refused")
       } else {
         set("unreachable")
         schedule()
@@ -194,7 +205,11 @@ export const pageSession = (options: PageOptions): PageSession => {
     }
     pending = undefined
     attempt = 0
+    signIns += 1
+    // A new device: whatever ran on the one before (a probe that answered meanwhile too) goes,
+    // and the app starts again on this one.
     release()
+    set("signing-in")
     tabs?.tell("signed-in")
     await probe()
   }
@@ -210,6 +225,8 @@ export const pageSession = (options: PageOptions): PageSession => {
       void probe()
     } else if (news === "signed-out" && now !== "needs-sign-in") {
       pending = undefined
+      signIns += 1
+      device = undefined
       clearTimeout(timer)
       release()
       set("needs-sign-in")
@@ -224,9 +241,15 @@ export const pageSession = (options: PageOptions): PageSession => {
     if (!linked.startsWith(`#${signInFragment}`)) return false
     options.fragment?.strip()
     if (pending !== undefined && state.getSnapshot() === "signing-in") return true
+    // Signed in already: a link opened again adds nothing, and the app keeps running.
+    if (state.getSnapshot() === "signed-in") return true
     const code = readSignInCode(linked)
     if (code) void trade(code)
-    else set("code-refused")
+    else {
+      // No code in it: refused, unless the cookie already signs this browser in.
+      set("signing-in")
+      void probe("code-refused")
+    }
     return true
   }
   if (!takeLink()) void probe()
@@ -253,8 +276,15 @@ export const pageSession = (options: PageOptions): PageSession => {
       // Its own refusal, as the revoke ends the connection, is this sign-out's, not news.
       stopEnd?.()
       stopEnd = undefined
-      await options.signOut().catch(() => {})
+      try {
+        await options.signOut()
+      } catch (error) {
+        // Not signed out: the app runs on as it was, and the person is told.
+        if (current) watchEnd(current)
+        throw error
+      }
       pending = undefined
+      signIns += 1
       device = undefined
       clearTimeout(timer)
       release()
