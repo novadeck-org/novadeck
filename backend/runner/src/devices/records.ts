@@ -24,11 +24,18 @@ export type DeviceRecord = {
 /** A frontend as a linked runner named it: that runner's id, and the frontend's id there. */
 export type Via = { readonly runner: string; readonly device: string }
 
-/** A device as listed: all but its hash. */
-export type ListedDevice = Omit<
-  DeviceRecord,
-  "secretHash" | "expiresAt" | "revokedAt" | "via" | "origin"
->
+/** A device as listed: all but its hash, with the linked runner that asked for it (`from`). */
+export type ListedDevice = Omit<DeviceRecord, "secretHash" | "expiresAt" | "revokedAt" | "via"> & {
+  readonly from: string | null
+}
+
+/** A sign-in to tell the person of (`devices.signIns`). */
+export type SignInNotice = {
+  readonly id: string
+  readonly device: { readonly id: string; readonly name: string }
+  readonly at: number
+  readonly read: boolean
+}
 
 type DeviceRow = Omit<DeviceRecord, "via"> & {
   readonly viaRunner: string | null
@@ -108,8 +115,53 @@ export class DeviceRecords {
   /** The devices not revoked, oldest first. */
   active(): ListedDevice[] {
     return this.queries.all`
-      SELECT id, name, created_at AS createdAt, last_seen_at AS lastSeenAt
+      SELECT id, name, created_at AS createdAt, last_seen_at AS lastSeenAt, origin,
+        via_runner AS "from"
       FROM devices WHERE revoked_at IS NULL ORDER BY created_at, rowid` as ListedDevice[]
+  }
+
+  /** Keeps a sign-in to tell, and forgets the oldest past the newest `keep`. */
+  addSignIn(notice: Omit<SignInNotice, "read">, keep: number): void {
+    void this.queries.run`
+      INSERT INTO device_sign_ins (id, device_id, name, at)
+      VALUES (${notice.id}, ${notice.device.id}, ${notice.device.name}, ${notice.at})`
+    void this.queries.run`
+      DELETE FROM device_sign_ins WHERE id IN (
+        SELECT id FROM device_sign_ins ORDER BY at DESC, rowid DESC LIMIT -1 OFFSET ${keep})`
+  }
+
+  /** The sign-ins kept, newest first. */
+  signIns(): SignInNotice[] {
+    const rows = this.queries.all`
+      SELECT id, device_id AS deviceId, name, at, read FROM device_sign_ins
+      ORDER BY at DESC, rowid DESC` as {
+      id: string
+      deviceId: string
+      name: string
+      at: number
+      read: number
+    }[]
+    return rows.map((row) => ({
+      id: row.id,
+      device: { id: row.deviceId, name: row.name },
+      at: row.at,
+      read: row.read === 1,
+    }))
+  }
+
+  /** Marks sign-ins read, by id or by their device; resolves how many changed. */
+  readSignIns(by: { readonly ids?: readonly string[]; readonly device?: string }): number {
+    let changed = 0
+    for (const id of by.ids ?? [])
+      changed += Number(
+        this.queries.run`UPDATE device_sign_ins SET read = 1 WHERE id = ${id} AND read = 0`.changes,
+      )
+    if (by.device !== undefined)
+      changed += Number(
+        this.queries.run`
+          UPDATE device_sign_ins SET read = 1 WHERE device_id = ${by.device} AND read = 0`.changes,
+      )
+    return changed
   }
 
   /** The pages the devices not revoked are bound to, each once. */

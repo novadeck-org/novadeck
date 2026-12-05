@@ -17,11 +17,7 @@ const principals = {
   device: { device: { id: "d1", name: "Phone" } },
   link: { link: { runnerId: "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a", name: "vps" } },
   invite: { invite: { id: "i1" } },
-  signIn: { signIn: { id: "s1" } },
 } satisfies Record<string, Principal>
-
-// Trading a sign-in code is the code's alone.
-const signingIn = { "devices.pair": { forbidden: "Only a sign-in code is traded for a device." } }
 
 // The procedures scoped to links, each answered `answer`.
 const links = (answer: Permission): Record<string, Permission> =>
@@ -34,12 +30,11 @@ const rules: Record<
   { readonly served: Permission; readonly except: Record<string, Permission> }
 > = {
   // No one but a linked runner, or an invite, calls what links do.
-  owner: { served: true, except: { ...signingIn, ...links(false) } },
+  owner: { served: true, except: links(false) },
   device: {
     served: true,
     except: {
       "devices.mint": { forbidden: mintForbidden },
-      ...signingIn,
       ...links(false),
     },
   },
@@ -53,8 +48,6 @@ const rules: Record<
     },
   },
   invite: { served: false, except: { "link.pair": true } },
-  // A page holding a sign-in code trades it, and nothing else.
-  signIn: { served: false, except: { "devices.pair": true } },
 }
 
 const asked = (principal: Principal, path: string): Permission =>

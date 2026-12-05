@@ -23,6 +23,11 @@ export const device = z.strictObject({
   lastSeenAt: z.number().nullable(),
   // Whether a session of it is open now.
   connected: z.boolean(),
+  // The web page it is bound to (`pageOrigin`), null for one that isn't a page, as a desktop
+  // app; and the linked runner that asked for it here (`link.device`), null for one signed in
+  // or minted here. Absent before revision 39, as null.
+  origin: z.string().max(256).nullable().optional(),
+  from: z.uuid().nullable().optional(),
 })
 
 /** A device just minted, with the credential it reaches the runner by: shown once, kept nowhere. */
@@ -48,7 +53,7 @@ const codeLetters = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 /**
  * A sign-in code as a runner makes it: 16 of Crockford's base32 letters (80 random bits) in
- * four groups, as `K7QM-2D9X-PR4T-HV8N`. It is a page's handshake token for `devices.pair`.
+ * four groups, as `K7QM-2D9X-PR4T-HV8N`. A page trades it at the runner's `POST /sign-in`.
  */
 export const signInCode = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$/)
 
@@ -82,6 +87,22 @@ export const deviceInvite = z.strictObject({
 })
 
 /**
+ * A phone or browser signed in on this runner, as the person is told once (revision 39): the
+ * device, when, and whether one of their frontends marked it read (`devices.readSignIns`), as
+ * it is once that device is signed out.
+ */
+export const deviceSignIn = z.strictObject({
+  id: z.string().min(1).max(64),
+  device: z.strictObject({ id: deviceId, name: deviceName }),
+  // In epoch ms.
+  at: z.number(),
+  read: z.boolean(),
+})
+
+/** How many sign-ins a runner keeps to tell (`devices.signIns`): the newest. */
+export const maxDeviceSignIns = 16
+
+/**
  * One of the person's frontends as a linked runner names it to this one (`link.device`): a
  * device of that runner, by its id and name there, or that runner's own desktop app, by the id
  * that runner keeps for it. This runner keeps it beside the asking runner's id, so each has one
@@ -94,5 +115,6 @@ export const linkedDevice = z.union([
 
 export type Device = z.infer<typeof device>
 export type DeviceInvite = z.infer<typeof deviceInvite>
+export type DeviceSignIn = z.infer<typeof deviceSignIn>
 export type LinkedDevice = z.infer<typeof linkedDevice>
 export type MintedDevice = z.infer<typeof mintedDevice>

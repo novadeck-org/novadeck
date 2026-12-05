@@ -270,6 +270,9 @@ export {
   signInFragment,
   type Device,
   type DeviceInvite,
+  deviceSignIn,
+  maxDeviceSignIns,
+  type DeviceSignIn,
   type LinkedDevice,
   type MintedDevice,
 } from "./devices.js"
@@ -296,6 +299,8 @@ export {
 export {
   inviteCode,
   credentialRefusals,
+  door,
+  doorReasons,
   linkedCredential,
   machine,
   machineCredential,
@@ -310,6 +315,8 @@ export {
   runnerRef,
   type Machine,
   type CredentialRefusal,
+  type Door,
+  type DoorReason,
   type LinkedCredential,
   type MachineCredential,
   type MachineInvite,

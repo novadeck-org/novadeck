@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { agentName, agentNameRead } from "./agents.js"
 import { id, name } from "./fields.js"
+import { door } from "./machines.js"
 import { linkThreadId, messageId } from "./messages.js"
 import { openEnum, openUnion } from "./open.js"
 import { handle } from "./terminals.js"
@@ -100,7 +101,9 @@ const rosterProject = z.strictObject({
 
 /**
  * What `link.roster` tells the runner that follows it: every agent and project, `synced`, then
- * each change, an agent's at most once a second; a reconnect starts over.
+ * each change, an agent's at most once a second; a reconnect starts over. From revision 39 its
+ * `door` too (where a phone or browser comes in through it), first and on each change; a
+ * runner before 39 drops it.
  */
 export const rosterChange = openUnion(
   "type",
@@ -110,6 +113,7 @@ export const rosterChange = openUnion(
     rosterProject,
     z.strictObject({ type: z.literal("forgot"), projectId: id }),
     z.strictObject({ type: z.literal("synced") }),
+    z.strictObject({ type: z.literal("door"), door }),
   ],
   { since: linkMessagingSince, unknown: "drop" },
 )
@@ -235,6 +239,7 @@ export const followChange = openUnion(
       stopped: z.boolean(),
     }),
     z.strictObject({ type: z.literal("synced") }),
+    z.strictObject({ type: z.literal("door"), door }),
   ],
   { since: linkMessagingSince, unknown: "drop" },
 )

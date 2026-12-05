@@ -129,7 +129,7 @@ const projectOf = ({ pinned, ...project }: ProjectRow): Project => ({
 // 29: a machine removed here is kept until it is told to forget the link too
 // (`links.removed_at`), so the two can link again.
 // 30: a device a web page signed in as keeps that page's origin (`devices.origin`), the only
-// one it is admitted from.
+// one it is admitted from; and the sign-ins to tell the person of (`device_sign_ins`).
 const schemaVersion = 30
 const schema = `
   CREATE TABLE projects (
@@ -500,12 +500,22 @@ const schema = `
     -- frontend it named, its own device or its desktop app, which has one row here at most.
     via_runner TEXT CHECK (via_runner IS NULL OR length(via_runner) = 36),
     via_device TEXT CHECK (via_device IS NULL OR length(via_device) = 22),
-    -- The web page a device signed in from (devices.pair), or a linked runner's page named
+    -- The web page a device signed in from (POST /sign-in), or a linked runner's page named
     -- (link.device), as a browser's Origin names it: the only origin it is admitted from. Null
     -- for a device bound to no page, as one the owner minted or a desktop app.
     origin TEXT CHECK (origin IS NULL OR length(origin) BETWEEN 1 AND 256)
   ) STRICT;
   CREATE UNIQUE INDEX devices_via ON devices(via_runner, via_device);
+  -- The phones and browsers signed in here, to tell the person of once (devices.signIns):
+  -- the newest only, as many as maxDeviceSignIns; read once a frontend marks it so or its device
+  -- is signed out.
+  CREATE TABLE device_sign_ins (
+    id TEXT PRIMARY KEY CHECK(length(id) BETWEEN 1 AND 64),
+    device_id TEXT NOT NULL CHECK(length(device_id) = 22),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 64),
+    at REAL NOT NULL,
+    read INTEGER NOT NULL DEFAULT 0 CHECK (read IN (0, 1))
+  ) STRICT;
   CREATE TABLE links (
     -- The other runner's identity id: what the link is to, whatever it calls itself.
     runner_id TEXT PRIMARY KEY CHECK(length(runner_id) = 36),
@@ -1551,7 +1561,18 @@ const migrations: Readonly<Record<number, Step>> = {
   28: `ALTER TABLE links ADD COLUMN removed_at REAL;`,
   // Every device kept from before is bound to no page, as it was.
   29: `ALTER TABLE devices ADD COLUMN origin TEXT
-    CHECK (origin IS NULL OR length(origin) BETWEEN 1 AND 256);`,
+    CHECK (origin IS NULL OR length(origin) BETWEEN 1 AND 256);
+  -- The phones and browsers signed in here, to tell the person of once (devices.signIns):
+  -- the newest only, as many as maxDeviceSignIns; read once a frontend marks it so or its device
+  -- is signed out.
+  CREATE TABLE device_sign_ins (
+    id TEXT PRIMARY KEY CHECK(length(id) BETWEEN 1 AND 64),
+    device_id TEXT NOT NULL CHECK(length(device_id) = 22),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 64),
+    at REAL NOT NULL,
+    read INTEGER NOT NULL DEFAULT 0 CHECK (read IN (0, 1))
+  ) STRICT;
+`,
 }
 // SQLite's primary result codes that say a step doesn't fit the database it met, or that
 // it is damaged, as against a full disk, an I/O error or a lock, after which a later start

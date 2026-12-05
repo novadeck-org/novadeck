@@ -14,12 +14,21 @@ export type WebSocketOptions = SocketServerOptions & {
   readonly token?: string
   /**
    * Checks the handshake's token in place of `token`, for other authentication, as a server
-   * whose devices have credentials of their own (`Verdict`), with the browser origin the socket
-   * came from, where it sent one, as for a credential good only from one page.
+   * whose devices have credentials of their own (`Verdict`), with what the socket's upgrade
+   * said (`Upgrade`): the browser origin it came from, as for a credential good only from one
+   * page, and its cookies, as for a page signed in by one.
    */
-  readonly verify?: (token: string | undefined, origin: string | undefined) => Verdict
+  readonly verify?: (token: string | undefined, upgrade: Upgrade) => Verdict
   /** Calls one session may have in flight. An untrusted peer may not queue unbounded work. */
   readonly maxCalls?: number
+}
+
+/** What a socket's upgrade request said of where it came from, where it said it. */
+export type Upgrade = {
+  /** The browser origin (`Origin`). */
+  readonly origin: string | undefined
+  /** The `Cookie` header, as sent. */
+  readonly cookie: string | undefined
 }
 
 const digest = (value: string): Buffer => createHash("sha256").update(value).digest()
@@ -73,6 +82,8 @@ export type Accepted = {
   readonly ending: (ended: () => void) => void
   /** The browser origin its upgrade came from, where it sent one. */
   readonly origin: string | undefined
+  /** Its upgrade's `Cookie` header, where it sent one. */
+  readonly cookie: string | undefined
 }
 
 /**
@@ -107,6 +118,7 @@ export const socketServer = (options: SocketServerOptions, accept: (socket: Acce
         ended = then
       },
       origin: request.headers.origin,
+      cookie: request.headers.cookie,
     })
   })
 
@@ -144,9 +156,9 @@ export const serveWebSocket = (sessions: Sessions, options: WebSocketOptions) =>
     throw new Error("A WebSocket server takes a token or verify, not both")
   const verify = options.verify ?? tokenCheck(options.token)
   const maxCalls = positive("maxCalls", options.maxCalls ?? 32)
-  return socketServer(options, ({ channel, authenticated, ending, origin }) => {
+  return socketServer(options, ({ channel, authenticated, ending, origin, cookie }) => {
     const session = serveChannel(sessions, channel, {
-      verify: (token) => verify(token, origin),
+      verify: (token) => verify(token, { origin, cookie }),
       origin,
       maxCalls,
       authenticated,

@@ -12,7 +12,13 @@ import { TourError } from "@novadeck/tour-runner/errors"
 import { TourRecords } from "@novadeck/tour-runner/records"
 import type { TourAssets } from "@novadeck/tour-runner/seed"
 import { Tour } from "@novadeck/tour-runner/tour"
-import { createSessions, type Session, type Sessions, type Verdict } from "@novadeck/wire/server"
+import {
+  createSessions,
+  type Session,
+  type Sessions,
+  type Upgrade,
+  type Verdict,
+} from "@novadeck/wire/server"
 import { ORPCError } from "@orpc/server"
 
 import { git } from "./checkouts/git.js"
@@ -84,6 +90,11 @@ export type RunnerOptions = {
   publicUrl?: string
   /** How linked runners are dialled, for tests: the sockets' own host lookup. */
   linkSocket?: LinksOptions["socket"]
+  /**
+   * The listener phones and browsers reach this runner on, as the standalone server's, and
+   * whether it has a page to serve there (`devices.door`); none for the desktop app's runner.
+   */
+  listener?: { readonly pageBuilt: () => boolean }
   /**
    * The 32-byte key saved transcripts are encrypted with, or null where none can be kept
    * safe, as the desktop app's main process unwraps it from the system's keychain and a
@@ -182,7 +193,6 @@ const principalData = (session: Session) => {
     device: session.device?.id ?? null,
     ...(principal !== undefined && "link" in principal && { link: principal.link.runnerId }),
     ...(principal !== undefined && "invite" in principal && { invite: principal.invite.id }),
-    ...(principal !== undefined && "signIn" in principal && { signIn: principal.signIn.id }),
   }
 }
 
@@ -194,11 +204,17 @@ export type Runner = {
    */
   readonly sessions: Sessions
   /**
-   * What a handshake's token proves of one of the runner's devices (`Devices.verify`), from the
-   * browser `origin` the connection came from, or `undefined` for a token that isn't a device's
-   * credential or a sign-in code, for a transport to check beside the owner's token.
+   * What a handshake proves of one of the runner's devices (`Devices.verify`): by its token (a
+   * credential or a ticket) or a page's cookie, from the browser origin its upgrade came from,
+   * or `undefined` for nothing that is a device's, for a transport to check beside the owner's
+   * token.
    */
-  device(token: string | undefined, origin?: string): Verdict | undefined
+  device(token: string | undefined, upgrade?: Partial<Upgrade>): Verdict | undefined
+  /**
+   * Signing a page in and out on the listener (`POST /sign-in`, `/sign-out`), by the cookie it
+   * is then proved by: `Devices`' part of it.
+   */
+  readonly account: Pick<Devices, "signIn" | "signOut" | "cookie" | "clearCookie" | "signsIn">
   /**
    * Whether a browser page at `origin` may connect: the runner's own page, or one of its
    * devices' (`Devices.allows`), for a transport to let in beside the origins it is told of.
@@ -834,6 +850,13 @@ const refusingRunner = (): Runner => ({
   links: { verify: () => false, arrived: () => {} },
   device: () => undefined,
   allows: () => false,
+  account: {
+    signIn: () => ({ refused: "off" }),
+    signOut: () => false,
+    cookie: () => "",
+    clearCookie: () => "",
+    signsIn: () => false,
+  },
   snapshotBytes: 0,
   persist: () => {},
   close: () => Promise.resolve(),
@@ -946,11 +969,14 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     )
   // Signing in a phone or browser waits for the person's Experimental Machines switch, a
   // preference every frontend of theirs carries here (the UI's `machines`), read at each call.
+  const identity = runnerIdentity(store.settings.runnerId(), options.name)
   const devices = new Devices(store.devices, {
     publicUrl: options.publicUrl,
     machines: () => store.settings.preferences().values.machines === "true",
+    // Runners on one host share its cookies: each has its own.
+    cookie: `novadeck-device-${identity.id}`,
+    ...(options.listener !== undefined && { listener: options.listener }),
   })
-  const identity = runnerIdentity(store.settings.runnerId(), options.name)
   const links = new Links({
     records: store.links,
     self: identity,
@@ -965,6 +991,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     roster: (now) => terminals.peers.roster(now),
     projects: () => store.projects().map(({ id, name }) => ({ id, name })),
     self: identity.id,
+    door: () => devices.door(),
   })
   // The person's frontends as devices of linked runners, and the revokes that follow them.
   const linkDevices = new LinkDevices({
@@ -1062,7 +1089,8 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
   links.serve(sessions)
   return {
     sessions,
-    device: (token, origin) => devices.verify(token, origin),
+    device: (token, upgrade) => devices.verify(token, upgrade),
+    account: devices,
     allows: (origin) => devices.allows(origin),
     links,
     snapshotBytes: options.terminals?.snapshotBytes ?? 32 * 1024 * 1024,

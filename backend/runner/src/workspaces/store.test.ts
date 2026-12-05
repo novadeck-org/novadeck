@@ -562,6 +562,7 @@ describe("workspace metadata", () => {
           "closed_terminals",
           "companion_items",
           "companion_windows",
+          "device_sign_ins",
           "devices",
           "inbox_entries",
           "links",
@@ -1967,7 +1968,7 @@ describe("workspace metadata", () => {
       // is added for it. Then record the new digest here.
       expect({ version, digest }).toEqual({
         version: 30,
-        digest: "9f0bb2c4051f28dc735f69b982ead21b8f46afde1c481fed25b6881eb2d16a52",
+        digest: "b1ab5b4f45d2c5e3d7c12498eec3e046b246c26f05721b23ed09c5f72613654a",
       })
     } finally {
       database.close()
@@ -2274,7 +2275,14 @@ main...feature', 'changes', '/p',
       createdAt: 1,
     })
     expect(migrated.devices.active()).toEqual([
-      { id: "a".repeat(22), name: "Phone", createdAt: 1, lastSeenAt: null },
+      {
+        id: "a".repeat(22),
+        name: "Phone",
+        createdAt: 1,
+        lastSeenAt: null,
+        origin: null,
+        from: null,
+      },
     ])
     migrated.close()
     const fresh = join(directory(), "fresh.sqlite")
@@ -2365,7 +2373,14 @@ main...feature', 'changes', '/p',
     const migrated = new WorkspaceStore(path)
     expect(migrated.projects().map(({ id }) => id)).toEqual(["p"])
     expect(migrated.devices.active()).toEqual([
-      { id: "a".repeat(22), name: "Phone", createdAt: 1, lastSeenAt: null },
+      {
+        id: "a".repeat(22),
+        name: "Phone",
+        createdAt: 1,
+        lastSeenAt: null,
+        origin: null,
+        from: null,
+      },
     ])
     expect(migrated.links.all()).toEqual([])
     const link = {
@@ -2625,6 +2640,20 @@ main...feature', 'changes', '/p',
     })
     expect(migrated.devices.find("p".repeat(22))?.origin).toBe("https://vps.example.com")
     expect(migrated.devices.origins()).toEqual(["https://vps.example.com"])
+    // Sign-ins are told from now on, the newest kept.
+    expect(migrated.devices.signIns()).toEqual([])
+    const notice = (id: string, at: number) => ({
+      id,
+      device: { id: "p".repeat(22), name: "Firefox on Android" },
+      at,
+      read: false,
+    })
+    migrated.devices.addSignIn(notice("one", 2), 2)
+    migrated.devices.addSignIn(notice("two", 3), 2)
+    migrated.devices.addSignIn(notice("three", 4), 2)
+    expect(migrated.devices.signIns().map(({ id }) => id)).toEqual(["three", "two"])
+    expect(migrated.devices.readSignIns({ device: "p".repeat(22) })).toBe(2)
+    expect(migrated.devices.signIns().every(({ read }) => read)).toBe(true)
     migrated.close()
     const fresh = join(directory(), "fresh.sqlite")
     new WorkspaceStore(fresh).close()

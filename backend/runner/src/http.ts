@@ -2,6 +2,7 @@ import { format } from "node:url"
 
 import { serve, type ServerType } from "@hono/node-server"
 
+import type { Account } from "./account.js"
 import { createApp } from "./app.js"
 
 export type HttpOptions = Readonly<{
@@ -13,6 +14,8 @@ export type HttpOptions = Readonly<{
 type HttpService = {
   attach(server: ServerType): void
   close(): Promise<void>
+  /** Signing a page in and out on the listener (`account.ts`). */
+  account?: Account
 }
 
 export type HttpServer = Readonly<{
@@ -38,7 +41,10 @@ export const startHttpServer = async (
 ): Promise<HttpServer> => {
   const hostname = options.hostname ?? "127.0.0.1"
   const port = options.port ?? 8787
-  const app = options.origins ? createApp({ origins: options.origins }) : createApp()
+  const app = createApp({
+    ...(options.origins && { origins: options.origins }),
+    ...(service?.account && { account: service.account }),
+  })
 
   try {
     return await new Promise((resolve, reject) => {

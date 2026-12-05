@@ -27,7 +27,6 @@ export {
   type Sessions,
   type SessionsOptions,
   type SessionTransport,
-  type SignInIdentity,
   type Verdict,
 } from "./sessions.js"
 export { Versioned } from "./versioned.js"
@@ -39,6 +38,7 @@ export {
   tokenCheck,
   type Accepted,
   type SocketServerOptions,
+  type Upgrade,
   type WebSocketOptions,
 } from "./websocket.js"
 export { relaySocket, type RelayOutcome, type RelaySocketOptions } from "./relay-socket.js"
