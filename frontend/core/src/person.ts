@@ -41,22 +41,40 @@ const listeners = new Set<(key: string) => void>()
 let synced:
   | {
       readonly known: Map<string, string>
+      // The keys the person forgot on another device (the runner keeps them as null): their
+      // default, which a device that held a value meanwhile takes rather than gives back.
+      readonly forgotten: Set<string>
       readonly preferences: PersonPreferences
     }
   | undefined
 
 // Takes the runner's value of `item`, or gives it this device's where it has none yet: a
-// device's settings are never reset by the runner's lacking them.
+// device's settings are never reset by the runner's lacking them. One the person forgot
+// elsewhere is forgotten here too: a device that was away as they turned a switch off doesn't
+// turn it on again.
 const reconcile = (item: PersonItem): void => {
   if (!synced) return
-  const { known, preferences } = synced
+  const { known, forgotten, preferences } = synced
   const kept = known.get(item.key)
   const here = item.read()
   if (kept === undefined) {
     if (here === undefined) return
+    if (forgotten.has(item.key)) return item.write(null)
     known.set(item.key, here)
     preferences.set(item.key, here)
   } else if (here !== kept) item.write(kept)
+}
+
+// Notes the runner's value of `key`: a value, or forgotten (null).
+const note = (key: string, text: string | null): void => {
+  if (!synced) return
+  if (text === null) {
+    synced.known.delete(key)
+    synced.forgotten.add(key)
+  } else {
+    synced.known.set(key, text)
+    synced.forgotten.delete(key)
+  }
 }
 
 /** Adds a setting that follows the person; returns what removes it. */
@@ -74,8 +92,7 @@ export const savePerson = (key: string): void => {
   if (!synced || !item) return
   const text = item.read() ?? null
   if ((synced.known.get(key) ?? null) === text) return
-  if (text === null) synced.known.delete(key)
-  else synced.known.set(key, text)
+  note(key, text)
   synced.preferences.set(key, text)
 }
 
@@ -89,8 +106,7 @@ export const watchPerson = (listener: (key: string) => void): (() => void) => {
 const take = (values: Readonly<Record<string, string | null>>): void => {
   if (!synced) return
   for (const [key, text] of Object.entries(values)) {
-    if (text === null) synced.known.delete(key)
-    else synced.known.set(key, text)
+    note(key, text)
     const item = items.get(key)
     // A key this build doesn't know is a newer one's: kept on the runner, untouched here.
     if (!item || (item.read() ?? null) === text) continue
@@ -109,9 +125,8 @@ export const syncPerson = (preferences: PersonPreferences): (() => void) => {
   const stop = preferences.subscribe((values, first) => {
     if (!started || first) {
       started = true
-      synced = { known: new Map(), preferences }
-      for (const [key, text] of Object.entries(values))
-        if (text !== null) synced.known.set(key, text)
+      synced = { known: new Map(), forgotten: new Set(), preferences }
+      for (const [key, text] of Object.entries(values)) note(key, text)
       for (const item of items.values()) {
         const before = item.read()
         reconcile(item)

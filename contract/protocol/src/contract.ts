@@ -46,7 +46,17 @@ import {
   maxWroteFolders,
   wroteFolder,
 } from "./companions.js"
-import { device, deviceId, deviceName, linkedDevice, mintedDevice } from "./devices.js"
+import {
+  device,
+  deviceId,
+  deviceInvite,
+  deviceName,
+  deviceSignIn,
+  linkedDevice,
+  maxDeviceSignIns,
+  mintedDevice,
+  pageOrigin,
+} from "./devices.js"
 import { requestAnswer } from "./dialogs.js"
 import { feedbackDraft, maxFeedbackText } from "./feedback.js"
 import { directory, id, name } from "./fields.js"
@@ -62,6 +72,7 @@ import {
   rosterChange,
 } from "./links.js"
 import {
+  door,
   linkedCredential,
   machine,
   machineCredential,
@@ -1176,11 +1187,44 @@ export const contract = {
     // The devices not revoked, oldest first.
     list: procedure.meta({ since: 6 }).input(z.void()).output(z.array(device)),
     // Revokes a device's credential: its sessions end at once, and its next handshake is
-    // UNAUTHORIZED with `{ reason: "revoked" }`. The owner may revoke any device, a device
-    // only itself (FORBIDDEN otherwise); one not listed is NOT_FOUND.
+    // UNAUTHORIZED with `{ reason: "revoked" }`. The owner or any device may revoke any device
+    // (from revision 39; before, a device only itself, FORBIDDEN otherwise): a device can
+    // already run anything here, and a lost phone must be removable from another. One not
+    // listed is NOT_FOUND.
     revoke: procedure
       .meta({ since: 6 })
       .input(z.strictObject({ id: deviceId }))
+      .output(z.void()),
+    // A sign-in link for a phone or browser (`deviceInvite`): one use, good for ten minutes,
+    // kept in memory. The owner's or a device's. FORBIDDEN unless the person's Experimental
+    // Machines switch is on here (the `machines` preference); a runner with no address it is
+    // reached at (NOVADECK_PUBLIC_URL) is a CONFLICT.
+    invite: procedure.meta({ since: 39 }).input(z.void()).output(deviceInvite),
+    // (A page trades the link's code for a device at the runner's `POST /sign-in`, which
+    // answers an HttpOnly cookie its WebSocket then signs in by: dev-docs/backend-api.md,
+    // "Devices".)
+    // Names a device anew, as the person calls it. The owner or any device may rename any
+    // device, as any may revoke one; one not listed is NOT_FOUND.
+    rename: procedure
+      .meta({ since: 39 })
+      .input(z.strictObject({ id: deviceId, name: deviceName }))
+      .output(device),
+    // The device the calling session is, or null for the owner's (a desktop app's): how a page
+    // signed in by its cookie knows which listed device is itself.
+    me: procedure.meta({ since: 39 }).input(z.void()).output(device.nullable()),
+    // Where a phone or browser comes in through this runner (its page's URL), or why it can't.
+    door: procedure.meta({ since: 39 }).input(z.void()).output(door),
+    // The phones and browsers signed in here, newest first (`maxDeviceSignIns` at most), then
+    // again on each change, for the person to be told of each once: one is read once a frontend
+    // marks it so (`readSignIns`), or its device is signed out. Ends with the connection.
+    signIns: procedure
+      .meta({ since: 39 })
+      .input(z.void())
+      .output(eventIterator(z.array(deviceSignIn).max(maxDeviceSignIns))),
+    // Marks sign-ins read, for every frontend; ids it doesn't keep are skipped.
+    readSignIns: procedure
+      .meta({ since: 39 })
+      .input(z.strictObject({ ids: z.array(z.string().min(1).max(64)).max(maxDeviceSignIns) }))
       .output(z.void()),
   },
   // Other runners this one is linked to (dev-docs/backend-api.md, "Machines"). The owner's
@@ -1230,7 +1274,10 @@ export const contract = {
     // there. None, with why (`refused`), where that machine signed the caller out, which it
     // mints over only with `asked` (the person signing in again), where its link isn't up, or
     // where it is too old to mint. One not linked is NOT_FOUND; that machine's own refusal (it
-    // has as many devices as it keeps) a CONFLICT in its words.
+    // has as many devices as it keeps) a CONFLICT in its words. A web page's (a session with an
+    // origin, revision 39) is a ticket (`expiresAt`): good for one handshake there within two
+    // minutes, from that page only, kept nowhere. A ticket spent or expired is UNAUTHORIZED
+    // with `{ reason: "ticket" }`, and the page asks for another.
     credential: procedure
       .meta({ since: 37 })
       .input(z.strictObject({ id: runnerId, asked: z.boolean().optional() }))
@@ -1287,7 +1334,9 @@ export const contract = {
     // (`linkedDevice`), replacing the one this runner gave it before (its sessions end); or
     // revokes it with `revoke`, as when the person signed that device out on the caller, which
     // is nothing to do for one it never gave. One revoked here, by the person on this runner, is
-    // minted over only with `asked`: until then the answer is null. Revision 37.
+    // minted over only with `asked`: until then the answer is null. Revision 37. From 39 a
+    // frontend that is a web page names its `origin`, which the credential minted is bound to
+    // (`pageOrigin`); a runner before it drops it, so the caller asks it for none then.
     device: procedure
       .meta({ since: 37, scope: "link" })
       .input(
@@ -1295,6 +1344,7 @@ export const contract = {
           device: linkedDevice,
           revoke: z.boolean(),
           asked: z.boolean().optional(),
+          origin: pageOrigin.optional(),
         }),
       )
       .output(linkedCredential),

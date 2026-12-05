@@ -36,6 +36,9 @@ import {
   type Machine,
   type MachineInvite,
   type MintedDevice,
+  type DeviceInvite,
+  type DeviceSignIn,
+  type Door,
   type MurmurSettings,
   type MurmurState,
   type OriginFailing,
@@ -974,8 +977,29 @@ export type Runner = {
     mint(name: string): Promise<MintedDevice>
     /** The devices not revoked, oldest first. */
     list(): Promise<Device[]>
-    /** Revokes a device's credential and ends its sessions: any, as the owner, or this device. */
+    /**
+     * Revokes a device's credential and ends its sessions: any, as the owner or, from revision
+     * 39, as a device (before, a device only itself).
+     */
     revoke(id: string): Promise<void>
+    /**
+     * A sign-in link for a phone or browser, one use, good for ten minutes (revision 39; ask
+     * `supports("devices.invite")` first): FORBIDDEN unless the person's Machines switch is on.
+     */
+    invite(): Promise<DeviceInvite>
+    /** Names a device anew; the owner or any device may rename any (revision 39). */
+    rename(id: string, name: string): Promise<Device>
+    /** The device this connection is, or null for the owner's (revision 39). */
+    me(): Promise<Device | null>
+    /** Where a phone or browser comes in through this runner, or why it can't (revision 39). */
+    door(): Promise<Door>
+    /**
+     * The phones and browsers signed in here, newest first, then again on each change, opened
+     * again after each reconnection (revision 39): each to tell the person of once.
+     */
+    signIns(): AsyncIterableIterator<DeviceSignIn[], undefined>
+    /** Marks sign-ins read, for every frontend (revision 39). */
+    readSignIns(ids: readonly string[]): Promise<void>
   }
   /**
    * Other runners this one is linked to (`machines.*`, revision 35; ask
@@ -1419,6 +1443,15 @@ export const connectRunner = async (
       mint: (name) => call((client) => client.devices.mint({ name })),
       list: () => call((client) => client.devices.list()),
       revoke: (id) => call((client) => client.devices.revoke({ id })),
+      invite: () => call((client) => client.devices.invite()),
+      rename: (id, name) => call((client) => client.devices.rename({ id, name })),
+      me: () => call((client) => client.devices.me()),
+      door: () => call((client) => client.devices.door()),
+      signIns: () =>
+        followSession(connection, (client, signal) =>
+          client.devices.signIns(undefined, { signal }),
+        ),
+      readSignIns: (ids) => call((client) => client.devices.readSignIns({ ids: [...ids] })),
     },
     machines: {
       list: () => call((client) => client.machines.list()),

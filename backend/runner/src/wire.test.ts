@@ -40,6 +40,7 @@ const fixture = async (resources: Resources, options: ServerOptions = {}) => {
   })
   resources.defer(() => server.close())
   const url = `${server.origin.replace(/^http/, "ws")}/api/rpc`
+  const origin = server.origin
 
   const connect = async (authenticate = true) => {
     const socket = new NodeWebSocket(url)
@@ -79,7 +80,7 @@ const fixture = async (resources: Resources, options: ServerOptions = {}) => {
     return { project, session }
   }
 
-  return { server, url, directory, connect, setup }
+  return { server, url, origin, directory, connect, setup }
 }
 
 /** Input for an 80x24 terminal with a fresh id. */
@@ -360,6 +361,106 @@ describe("devices with credentials of their own", () => {
     await expect(owner.client.devices.list()).resolves.toEqual([
       expect.objectContaining({ id: tablet.device.id, connected: true }),
     ])
+  })
+})
+
+describe("a phone or browser signing in by a link", () => {
+  it("trades a link's code once, from the runner's page, for a device of that page alone", async ({
+    resources,
+  }) => {
+    const page = "https://vps.example.com"
+    const app = await fixture(resources, { publicUrl: "wss://vps.example.com" })
+    const owner = await app.connect()
+    // A socket from a browser page at `origin`, proving itself by a cookie or a token.
+    const from = async (
+      origin: string | undefined,
+      proof: { readonly token?: string; readonly cookie?: string } = {},
+    ) => {
+      const socket = new NodeWebSocket(app.url, {
+        ...(origin !== undefined && { origin }),
+        ...(proof.cookie !== undefined && { headers: { cookie: proof.cookie } }),
+      })
+      socket.binaryType = "arraybuffer"
+      resources.defer(() => void socket.terminate())
+      await once(socket, "open", { signal: AbortSignal.timeout(5_000) })
+      const client = createWireClient<typeof contract>(socketChannel(socket))
+      const proved = await client.wire.handshake({
+        protocolVersion: compatibility.revision,
+        ...(proof.token !== undefined && { token: proof.token }),
+      })
+      return { client, socket, proved }
+    }
+    const refused = async (origin: string) => {
+      const socket = new NodeWebSocket(app.url, { origin })
+      resources.defer(() => void socket.terminate())
+      const [error] = (await once(socket, "error")) as [Error]
+      return error.message
+    }
+    // The page posting its code to the listener, as from its own origin.
+    const signIn = async (code: string, name: string) => {
+      const response = await fetch(`${app.origin}/sign-in`, {
+        method: "POST",
+        headers: { origin: page, "content-type": "application/json" },
+        body: JSON.stringify({ code, name }),
+      })
+      return {
+        status: response.status,
+        cookie: response.headers.get("set-cookie")?.split(";")[0],
+        body: (await response.json()) as { device?: { id: string }; error?: string },
+      }
+    }
+
+    // Experimental: off until the person turns Machines on, which their frontends carry here.
+    await expect(owner.client.devices.invite()).rejects.toMatchObject({ code: "FORBIDDEN" })
+    await owner.client.preferences.set({ key: "machines", value: "true", writer: "app" })
+    const { url, code } = await owner.client.devices.invite()
+    expect(url).toBe(`${page}/#sign-in=${code}`)
+
+    // Only the runner's own page, and its devices' pages, may open a socket at all; one that
+    // proves nothing is refused as ever.
+    expect(await refused("https://evil.example.com")).toContain("403")
+    await expect(from(page)).rejects.toMatchObject({ code: "UNAUTHORIZED" })
+    // A code is no handshake token any more: it is traded over HTTP, once.
+    await expect(from(page, { token: code })).rejects.toMatchObject({ code: "UNAUTHORIZED" })
+    const signed = await signIn(code, "Firefox on Android")
+    expect(signed).toMatchObject({ status: 200, body: { device: { name: "Firefox on Android" } } })
+    expect(await signIn(code, "Again")).toMatchObject({ status: 401, body: { error: "code" } })
+    const device = signed.body.device!
+
+    // The device is the page's: by its cookie, from it, it is in, and may run anything a
+    // device may.
+    const phone = await from(page, { cookie: signed.cookie! })
+    expect(phone.proved).toMatchObject({ device: { id: device.id, name: "Firefox on Android" } })
+    await expect(phone.client.projects.list()).resolves.toEqual([])
+    await expect(phone.client.devices.me()).resolves.toMatchObject({ id: device.id })
+    // From no page, its cookie proves nothing.
+    await expect(from(undefined, { cookie: signed.cookie! })).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    })
+    // And a device may make a link, rename and sign out any device.
+    await expect(phone.client.devices.invite()).resolves.toMatchObject({ url: expect.any(String) })
+    const laptop = await owner.client.devices.mint({ name: "Laptop" })
+    await expect(
+      phone.client.devices.rename({ id: laptop.device.id, name: "Old laptop" }),
+    ).resolves.toMatchObject({ id: laptop.device.id, name: "Old laptop" })
+    await expect(phone.client.devices.revoke({ id: laptop.device.id })).resolves.toBeUndefined()
+    await expect(owner.client.devices.list()).resolves.toEqual([
+      expect.objectContaining({ id: device.id, name: "Firefox on Android", connected: true }),
+    ])
+    await expect(owner.client.devices.me()).resolves.toBeNull()
+
+    // Turned off, no code is made or traded; the device signed in keeps working.
+    const next = await owner.client.devices.invite()
+    await owner.client.preferences.set({ key: "machines", value: null, writer: "app" })
+    expect(await signIn(next.code, "Tablet")).toMatchObject({ status: 403, body: { error: "off" } })
+    await expect(owner.client.devices.invite()).rejects.toMatchObject({ code: "FORBIDDEN" })
+    await expect(phone.client.projects.list()).resolves.toEqual([])
+    // A device signed out: its cookie is told so.
+    await owner.client.devices.revoke({ id: device.id })
+    await expect(from(page, { cookie: signed.cookie! })).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+      data: { reason: "revoked" },
+    })
   })
 })
 

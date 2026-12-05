@@ -38,6 +38,7 @@ export {
   tokenCheck,
   type Accepted,
   type SocketServerOptions,
+  type Upgrade,
   type WebSocketOptions,
 } from "./websocket.js"
 export { relaySocket, type RelayOutcome, type RelaySocketOptions } from "./relay-socket.js"

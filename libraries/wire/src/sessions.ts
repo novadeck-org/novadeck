@@ -56,6 +56,11 @@ export type Session = {
   readonly principal: Principal | undefined
   /** The device it proved itself as, when its principal is one; none for the owner. */
   readonly device: DeviceIdentity | undefined
+  /**
+   * The browser origin its connection came from, as its WebSocket upgrade's `Origin` said;
+   * none for a client that sent none, as Node's, or a transport that has none, as a port.
+   */
+  readonly origin: string | undefined
   /** Set once the connection ended or a newer one of its client took over. */
   readonly closed: boolean
 }
@@ -82,6 +87,8 @@ export type SessionTransport = {
   readonly authenticated: () => void
   /** Calls the session may have in flight; beyond it, calls fail with `RESOURCE_LIMIT`. */
   readonly maxCalls: number
+  /** The browser origin the connection came from (`Session.origin`), where it says one. */
+  readonly origin?: string | undefined
 }
 
 class SessionRecord implements Session {
@@ -97,6 +104,10 @@ class SessionRecord implements Session {
   readonly ending = new AbortController()
 
   constructor(readonly transport: SessionTransport) {}
+
+  get origin(): string | undefined {
+    return this.transport.origin
+  }
 
   get device(): DeviceIdentity | undefined {
     return this.principal !== undefined && "device" in this.principal

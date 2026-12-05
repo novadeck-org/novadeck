@@ -306,7 +306,30 @@ The token is the owner's. The owner can give each device a credential of its own
 revoked alone (`devices.revoke`), ending that device's sessions at once, without rotating the
 token. The runner keeps only a SHA-256 hash of each device's 256-bit secret, and compares it
 in constant time after looking the device up by its public id. Only the owner's connections
-(the token's, or the desktop app's port) may add a device; a device may revoke only itself.
+(the token's, or the desktop app's port) may mint a device directly; the owner or any device
+may revoke or rename any device, since a device can already do anything the owner can.
+
+A phone or browser signs in by a link instead (`devices.invite`, then `POST /sign-in` on the
+runner's listener): a one-use code of 80 random bits, good for ten minutes, kept in memory only
+as its SHA-256, and carried in the link's fragment so it reaches no server log. It is traded
+only from the runner's own page or a `CORS_ORIGINS` one, and only while the person's
+Experimental Machines switch is on. The device it mints is bound to the page's origin, and its
+credential is answered as a cookie, never to page script: `HttpOnly`, `SameSite=Strict`,
+`Path=/`, named per runner. An XSS in the page can drive its open session, but can't carry the
+credential away. The cookie is `Secure` on an `https:` page and on loopback; a page served over
+plain `http:` on a network address gets it without `Secure`, since a browser would never send a
+Secure cookie back there: serve a page over the network over `https:`. At the WebSocket upgrade
+the cookie (or a token) proves the device only from its own page (the upgrade's `Origin`): from
+any other page, or from no page, it is refused, and a runner's listener lets in only its
+configured origins, its own page and its devices' pages. `POST /sign-out` revokes the device and
+clears the cookie. On a linked machine a page holds no credential, only tickets its runner gets
+for it: each good for one handshake there within two minutes, from that page only, kept there
+in memory as a SHA-256. A cookie is the host's, not its port's: every HTTP service on the
+runner's hostname is sent it, and one there that isn't yours can read the credential and use it
+(it can send any `Origin`). Give a runner's page a hostname no untrusted service shares. An
+`Origin` binds browsers, not other clients, which can send any
+`Origin`: the binding keeps a credential to the page that holds it, it is no proof against
+someone who stole it.
 A revoked credential's next handshake is told it was revoked, and only a handshake that
 proves that credential: a wrong secret learns nothing more than a wrong token does. Logs
 name a device by its id, never by its credential. Any connection may list the devices

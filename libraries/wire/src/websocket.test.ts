@@ -160,6 +160,54 @@ describe("serveWebSocket", () => {
     await raw(url, { origin: "https://trusted.test" })
   })
 
+  it("asks a function of the origins at each upgrade, for origins that come and go", async () => {
+    const allowed = new Set(["https://page.test"])
+    const { url } = await serve({ origins: (origin) => allowed.has(origin) })
+    await raw(url, { origin: "https://page.test" })
+    expect(await refusal(url, { origin: "https://later.test" })).toContain("403")
+    allowed.add("https://later.test")
+    await raw(url, { origin: "https://later.test" })
+    // A client that sends none, as Node's, is let in as ever.
+    await raw(url)
+  })
+
+  it("tells `verify` the origin and cookies the socket came with, and the session its origin", async () => {
+    const seen: { origin: string | undefined; cookie: string | undefined }[] = []
+    const origins: (string | undefined)[] = []
+    const { url } = await serve(
+      {
+        origins: () => true,
+        verify: (given, upgrade) => {
+          seen.push(upgrade)
+          // A page signed in by a cookie gives no token.
+          if (given === undefined) return upgrade.cookie === "session=good"
+          return given === "pass" && upgrade.origin !== "https://evil.test"
+        },
+      },
+      { admit: (session) => void origins.push(session.origin) },
+    )
+    const page = await raw(url, { origin: "https://page.test" })
+    await page.client.wire.handshake({ protocolVersion, token: "pass" })
+    const evil = await raw(url, { origin: "https://evil.test" })
+    await expect(
+      evil.client.wire.handshake({ protocolVersion, token: "pass" }),
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" })
+    const node = await raw(url)
+    await node.client.wire.handshake({ protocolVersion, token: "pass" })
+    const cookie = await raw(url, {
+      origin: "https://page.test",
+      headers: { cookie: "session=good" },
+    })
+    await cookie.client.wire.handshake({ protocolVersion })
+    expect(seen).toEqual([
+      { origin: "https://page.test", cookie: undefined },
+      { origin: "https://evil.test", cookie: undefined },
+      { origin: undefined, cookie: undefined },
+      { origin: "https://page.test", cookie: "session=good" },
+    ])
+    expect(origins).toEqual(["https://page.test", undefined, "https://page.test"])
+  })
+
   it("counts unauthenticated sockets against its connections", async () => {
     const { url } = await serve({ maxConnections: 1 })
     await raw(url)

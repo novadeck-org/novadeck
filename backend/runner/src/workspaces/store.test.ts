@@ -259,7 +259,7 @@ describe("workspace metadata", () => {
     expect(first.id).toMatch(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(29)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(30)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       expect(() =>
         database
@@ -496,13 +496,13 @@ describe("workspace metadata", () => {
     const path = join(directory(), "workspace.sqlite")
     const future = new DatabaseSync(path)
     future.exec(
-      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 30",
+      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 31",
     )
     future.close()
     expect(() => new WorkspaceStore(path)).toThrow(/newer/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(30)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(31)
       expect(database.prepare("SELECT value FROM future_data").get()?.value).toBe("saved")
     } finally {
       database.close()
@@ -554,7 +554,7 @@ describe("workspace metadata", () => {
     new WorkspaceStore(path).close()
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(29)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(30)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       // Every old table is gone, and so are the old names.
       expect(Object.keys(rowsOf(database)).toSorted()).toEqual(
@@ -562,6 +562,7 @@ describe("workspace metadata", () => {
           "closed_terminals",
           "companion_items",
           "companion_windows",
+          "device_sign_ins",
           "devices",
           "inbox_entries",
           "links",
@@ -1966,8 +1967,8 @@ describe("workspace metadata", () => {
       // and adds a step in store.ts's migrations, from schemas/<version before>.sql, which
       // is added for it. Then record the new digest here.
       expect({ version, digest }).toEqual({
-        version: 29,
-        digest: "d0cf6c49cd5698ba4297d99c09e2c7833d2cd642b7e1792c7175e1691eb5482d",
+        version: 30,
+        digest: "b1ab5b4f45d2c5e3d7c12498eec3e046b246c26f05721b23ed09c5f72613654a",
       })
     } finally {
       database.close()
@@ -2274,7 +2275,14 @@ main...feature', 'changes', '/p',
       createdAt: 1,
     })
     expect(migrated.devices.active()).toEqual([
-      { id: "a".repeat(22), name: "Phone", createdAt: 1, lastSeenAt: null },
+      {
+        id: "a".repeat(22),
+        name: "Phone",
+        createdAt: 1,
+        lastSeenAt: null,
+        origin: null,
+        from: null,
+      },
     ])
     migrated.close()
     const fresh = join(directory(), "fresh.sqlite")
@@ -2365,7 +2373,14 @@ main...feature', 'changes', '/p',
     const migrated = new WorkspaceStore(path)
     expect(migrated.projects().map(({ id }) => id)).toEqual(["p"])
     expect(migrated.devices.active()).toEqual([
-      { id: "a".repeat(22), name: "Phone", createdAt: 1, lastSeenAt: null },
+      {
+        id: "a".repeat(22),
+        name: "Phone",
+        createdAt: 1,
+        lastSeenAt: null,
+        origin: null,
+        from: null,
+      },
     ])
     expect(migrated.links.all()).toEqual([])
     const link = {
@@ -2591,6 +2606,54 @@ main...feature', 'changes', '/p',
     expect(migrated.links.words().has("vps")).toBe(false)
     expect(migrated.links.relink(runner, "vps")).toBe(true)
     expect(migrated.links.find(runner)?.removedAt).toBeUndefined()
+    migrated.close()
+    const fresh = join(directory(), "fresh.sqlite")
+    new WorkspaceStore(fresh).close()
+    const [carried, created] = [path, fresh].map((file) => {
+      const database = new DatabaseSync(file)
+      try {
+        return normalisedSchemaOf(database)
+      } finally {
+        database.close()
+      }
+    })
+    expect(carried).toEqual(created)
+  })
+
+  it("carries a version 29 database forward, its devices bound to no page", ({ directory }) => {
+    const path = join(directory(), "workspace.sqlite")
+    const old = new DatabaseSync(path)
+    old.exec(`${readFileSync(new URL("schemas/29.sql", import.meta.url), "utf8")}
+      PRAGMA user_version = 29;
+      INSERT INTO devices (id, name, secret_hash, created_at)
+        VALUES ('${"d".repeat(22)}', 'Phone', zeroblob(32), 1);`)
+    old.close()
+    const migrated = new WorkspaceStore(path)
+    expect(migrated.devices.find("d".repeat(22))).toMatchObject({ name: "Phone", origin: null })
+    expect(migrated.devices.origins()).toEqual([])
+    migrated.devices.add({
+      id: "p".repeat(22),
+      name: "Firefox on Android",
+      secretHash: new Uint8Array(32),
+      createdAt: 2,
+      origin: "https://vps.example.com",
+    })
+    expect(migrated.devices.find("p".repeat(22))?.origin).toBe("https://vps.example.com")
+    expect(migrated.devices.origins()).toEqual(["https://vps.example.com"])
+    // Sign-ins are told from now on, the newest kept.
+    expect(migrated.devices.signIns()).toEqual([])
+    const notice = (id: string, at: number) => ({
+      id,
+      device: { id: "p".repeat(22), name: "Firefox on Android" },
+      at,
+      read: false,
+    })
+    migrated.devices.addSignIn(notice("one", 2), 2)
+    migrated.devices.addSignIn(notice("two", 3), 2)
+    migrated.devices.addSignIn(notice("three", 4), 2)
+    expect(migrated.devices.signIns().map(({ id }) => id)).toEqual(["three", "two"])
+    expect(migrated.devices.readSignIns({ device: "p".repeat(22) })).toBe(2)
+    expect(migrated.devices.signIns().every(({ read }) => read)).toBe(true)
     migrated.close()
     const fresh = join(directory(), "fresh.sqlite")
     new WorkspaceStore(fresh).close()

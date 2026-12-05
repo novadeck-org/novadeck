@@ -1,5 +1,5 @@
 {
-  "revision": 38,
+  "revision": 39,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -9456,7 +9456,9 @@
               },
               "createdAt": {"type":"number"},
               "lastSeenAt": {"type":["number","null"]},
-              "connected": {"type":"boolean"}
+              "connected": {"type":"boolean"},
+              "origin": {"anyOf":[{"type":"string","maxLength":256},{"type":"null"}]},
+              "from": {"anyOf":[{"type":"string","format":"uuid"},{"type":"null"}]}
             },
             "required": ["id","name","createdAt","lastSeenAt","connected"],
             "additionalProperties": false
@@ -9484,7 +9486,9 @@
             },
             "createdAt": {"type":"number"},
             "lastSeenAt": {"type":["number","null"]},
-            "connected": {"type":"boolean"}
+            "connected": {"type":"boolean"},
+            "origin": {"anyOf":[{"type":"string","maxLength":256},{"type":"null"}]},
+            "from": {"anyOf":[{"type":"string","format":"uuid"},{"type":"null"}]}
           },
           "required": ["id","name","createdAt","lastSeenAt","connected"],
           "additionalProperties": false
@@ -9497,6 +9501,148 @@
         "type": "object",
         "properties": {"id":{"type":"string","pattern":"^[A-Za-z0-9_-]{22}$"}},
         "required": ["id"],
+        "additionalProperties": false
+      },
+      "output": {"x-optional":true}
+    },
+    "devices.invite": {
+      "since": 39,
+      "input": {"x-optional":true},
+      "output": {
+        "type": "object",
+        "properties": {
+          "url": {"type":"string","minLength":1,"maxLength":2048},
+          "code": {"type":"string","pattern":"^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$"},
+          "expiresAt": {"type":"number"}
+        },
+        "required": ["url","code","expiresAt"],
+        "additionalProperties": false
+      }
+    },
+    "devices.rename": {
+      "since": 39,
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string","pattern":"^[A-Za-z0-9_-]{22}$"},
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[^\\t\\n\\x00-\\x08\\x0b-\\x1f\\x7f-\\x9f\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069\\u180e\\u200b\\u2028\\u2029\\u2060\\ufeff]*$"
+          }
+        },
+        "required": ["id","name"],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string","pattern":"^[A-Za-z0-9_-]{22}$"},
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[^\\t\\n\\x00-\\x08\\x0b-\\x1f\\x7f-\\x9f\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069\\u180e\\u200b\\u2028\\u2029\\u2060\\ufeff]*$"
+          },
+          "createdAt": {"type":"number"},
+          "lastSeenAt": {"type":["number","null"]},
+          "connected": {"type":"boolean"},
+          "origin": {"anyOf":[{"type":"string","maxLength":256},{"type":"null"}]},
+          "from": {"anyOf":[{"type":"string","format":"uuid"},{"type":"null"}]}
+        },
+        "required": ["id","name","createdAt","lastSeenAt","connected"],
+        "additionalProperties": false
+      }
+    },
+    "devices.me": {
+      "since": 39,
+      "input": {"x-optional":true},
+      "output": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {"type":"string","pattern":"^[A-Za-z0-9_-]{22}$"},
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[^\\t\\n\\x00-\\x08\\x0b-\\x1f\\x7f-\\x9f\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069\\u180e\\u200b\\u2028\\u2029\\u2060\\ufeff]*$"
+              },
+              "createdAt": {"type":"number"},
+              "lastSeenAt": {"type":["number","null"]},
+              "connected": {"type":"boolean"},
+              "origin": {"anyOf":[{"type":"string","maxLength":256},{"type":"null"}]},
+              "from": {"anyOf":[{"type":"string","format":"uuid"},{"type":"null"}]}
+            },
+            "required": ["id","name","createdAt","lastSeenAt","connected"],
+            "additionalProperties": false
+          },
+          {"type":"null"}
+        ]
+      }
+    },
+    "devices.door": {
+      "since": 39,
+      "input": {"x-optional":true},
+      "output": {
+        "type": "object",
+        "properties": {
+          "url": {"type":"string","maxLength":2048,"pattern":"^https?:\\/\\/[^\\s]+$"},
+          "reason": {
+            "type": "string",
+            "enum": ["no-address","no-page","off","desktop","unreachable"],
+            "x-open": {"since":39,"unknown":{"fallback":"unreachable"}}
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "devices.signIns": {
+      "since": 39,
+      "input": {"x-optional":true},
+      "yields": {
+        "maxItems": 16,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {"type":"string","minLength":1,"maxLength":64},
+            "device": {
+              "type": "object",
+              "properties": {
+                "id": {"type":"string","pattern":"^[A-Za-z0-9_-]{22}$"},
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[^\\t\\n\\x00-\\x08\\x0b-\\x1f\\x7f-\\x9f\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069\\u180e\\u200b\\u2028\\u2029\\u2060\\ufeff]*$"
+                }
+              },
+              "required": ["id","name"],
+              "additionalProperties": false
+            },
+            "at": {"type":"number"},
+            "read": {"type":"boolean"}
+          },
+          "required": ["id","device","at","read"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "devices.readSignIns": {
+      "since": 39,
+      "input": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "maxItems": 16,
+            "type": "array",
+            "items": {"type":"string","minLength":1,"maxLength":64}
+          }
+        },
+        "required": ["ids"],
         "additionalProperties": false
       },
       "output": {"x-optional":true}
@@ -9540,7 +9686,19 @@
                 "additionalProperties": false
               }
             },
-            "waiting": {"type":"integer","minimum":0,"maximum":9007199254740991}
+            "waiting": {"type":"integer","minimum":0,"maximum":9007199254740991},
+            "door": {
+              "type": "object",
+              "properties": {
+                "url": {"type":"string","maxLength":2048,"pattern":"^https?:\\/\\/[^\\s]+$"},
+                "reason": {
+                  "type": "string",
+                  "enum": ["no-address","no-page","off","desktop","unreachable"],
+                  "x-open": {"since":39,"unknown":{"fallback":"unreachable"}}
+                }
+              },
+              "additionalProperties": false
+            }
           },
           "required": ["id","name","word","url","state","since"],
           "additionalProperties": false
@@ -9586,7 +9744,19 @@
                 "additionalProperties": false
               }
             },
-            "waiting": {"type":"integer","minimum":0,"maximum":9007199254740991}
+            "waiting": {"type":"integer","minimum":0,"maximum":9007199254740991},
+            "door": {
+              "type": "object",
+              "properties": {
+                "url": {"type":"string","maxLength":2048,"pattern":"^https?:\\/\\/[^\\s]+$"},
+                "reason": {
+                  "type": "string",
+                  "enum": ["no-address","no-page","off","desktop","unreachable"],
+                  "x-open": {"since":39,"unknown":{"fallback":"unreachable"}}
+                }
+              },
+              "additionalProperties": false
+            }
           },
           "required": ["id","name","word","url","state","since"],
           "additionalProperties": false
@@ -9660,7 +9830,19 @@
               "additionalProperties": false
             }
           },
-          "waiting": {"type":"integer","minimum":0,"maximum":9007199254740991}
+          "waiting": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "door": {
+            "type": "object",
+            "properties": {
+              "url": {"type":"string","maxLength":2048,"pattern":"^https?:\\/\\/[^\\s]+$"},
+              "reason": {
+                "type": "string",
+                "enum": ["no-address","no-page","off","desktop","unreachable"],
+                "x-open": {"since":39,"unknown":{"fallback":"unreachable"}}
+              }
+            },
+            "additionalProperties": false
+          }
         },
         "required": ["id","name","word","url","state","since"],
         "additionalProperties": false
@@ -9720,7 +9902,19 @@
               "additionalProperties": false
             }
           },
-          "waiting": {"type":"integer","minimum":0,"maximum":9007199254740991}
+          "waiting": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "door": {
+            "type": "object",
+            "properties": {
+              "url": {"type":"string","maxLength":2048,"pattern":"^https?:\\/\\/[^\\s]+$"},
+              "reason": {
+                "type": "string",
+                "enum": ["no-address","no-page","off","desktop","unreachable"],
+                "x-open": {"since":39,"unknown":{"fallback":"unreachable"}}
+              }
+            },
+            "additionalProperties": false
+          }
         },
         "required": ["id","name","word","url","state","since"],
         "additionalProperties": false
@@ -9738,6 +9932,7 @@
         "type": "object",
         "properties": {
           "credential": {"anyOf":[{"type":"string","minLength":1,"maxLength":512},{"type":"null"}]},
+          "expiresAt": {"type":"number"},
           "refused": {
             "type": "string",
             "enum": ["signed-out","unreachable","outdated"],
@@ -9978,6 +10173,26 @@
             "type": "object",
             "properties": {"type":{"type":"string","const":"synced"}},
             "required": ["type"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {"type":"string","const":"door"},
+              "door": {
+                "type": "object",
+                "properties": {
+                  "url": {"type":"string","maxLength":2048,"pattern":"^https?:\\/\\/[^\\s]+$"},
+                  "reason": {
+                    "type": "string",
+                    "enum": ["no-address","no-page","off","desktop","unreachable"],
+                    "x-open": {"since":39,"unknown":{"fallback":"unreachable"}}
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": ["type","door"],
             "additionalProperties": false
           }
         ],
@@ -10244,7 +10459,8 @@
             ]
           },
           "revoke": {"type":"boolean"},
-          "asked": {"type":"boolean"}
+          "asked": {"type":"boolean"},
+          "origin": {"type":"string","maxLength":256,"pattern":"^https?:\\/\\/[^\\s/?#]+$"}
         },
         "required": ["device","revoke"],
         "additionalProperties": false
@@ -10252,7 +10468,8 @@
       "output": {
         "type": "object",
         "properties": {
-          "credential": {"anyOf":[{"type":"string","minLength":1,"maxLength":512},{"type":"null"}]}
+          "credential": {"anyOf":[{"type":"string","minLength":1,"maxLength":512},{"type":"null"}]},
+          "expiresAt": {"type":"number"}
         },
         "required": ["credential"],
         "additionalProperties": false

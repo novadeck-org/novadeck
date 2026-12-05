@@ -3,6 +3,8 @@
 // (`machines.credential`), which asks that machine to mint one over the link (`link.device`);
 // a device the person signs out here is signed out on every linked machine, and a machine that
 // can't be reached then is told once it is back (`links.revokes`).
+import { createHash } from "node:crypto"
+
 import type { Log } from "@novadeck/log"
 import {
   contract,
@@ -21,15 +23,24 @@ import { logs } from "../log.js"
 import type { Links, LinkSession } from "./links.js"
 import type { LinkRecords } from "./records.js"
 
+// The id an owner's page at `origin` goes by on linked runners: its own, as the app's is.
+const pageOf = (app: string, origin: string): string =>
+  createHash("sha256").update(`${app}\0${origin}`).digest("base64url").slice(0, 22)
+
 // How long a linked runner has to answer a mint or a revoke.
 const askMs = 15_000
 // How many revokes wait for one linked runner at most: the oldest go past it.
 const maxPendingRevokes = 256
+// The revision from which `link.device` binds a credential to the page that asked (`origin`).
+const pageOriginSince = 39
 
 export type LinkDevicesOptions = {
   readonly links: Pick<Links, "runner" | "runners" | "untold" | "session" | "subscribe" | "onDrop">
   readonly records: Pick<LinkRecords, "revokes" | "keepRevokes">
-  readonly devices: Pick<Devices, "mintFor" | "revokeFor" | "onRevoked" | "forgetUnlinked">
+  readonly devices: Pick<
+    Devices,
+    "mintFor" | "ticketFor" | "revokeFor" | "onRevoked" | "forgetUnlinked"
+  >
   readonly deviceRecords: Pick<DeviceRecords, "find">
   /** The id this runner names its owner's frontend by: its desktop app's. */
   readonly appId: () => string
@@ -64,8 +75,9 @@ export class LinkDevices {
 
   /**
    * A credential on the linked runner `id` for the frontend `session` is: the owner's is this
-   * runner's desktop app, a device is itself. Null where that runner signed it out, and the
-   * person didn't ask to sign in again.
+   * runner's desktop app, a device is itself. A web page's (a session with an origin) is a
+   * ticket, good for one handshake there within two minutes (`expiresAt`). Null where that
+   * runner signed it out, and the person didn't ask to sign in again.
    */
   async credential(id: string, asked: boolean, session: Session): Promise<MachineCredential> {
     const device = this.named(session)
@@ -74,17 +86,24 @@ export class LinkDevices {
       throw new DomainError("NOT_FOUND", "This runner isn't linked to that machine.")
     const link = this.options.links.session(id)
     if (link === undefined) return { credential: null, refused: "unreachable" }
-    if (!serves(contract, ["link", "device"], link.revision))
+    // A web page's credential there is a ticket bound to the page, which a runner before 39
+    // can't give: it would mint a credential good from anywhere, so a page asks it for none.
+    const origin = session.origin
+    if (
+      !serves(contract, ["link", "device"], link.revision) ||
+      (origin !== undefined && link.revision < pageOriginSince)
+    )
       return { credential: null, refused: "outdated" }
     try {
-      const { credential } = await link.client.link.device(
-        { device, revoke: false, ...(asked && { asked }) },
+      const { credential, expiresAt } = await link.client.link.device(
+        { device, revoke: false, ...(asked && { asked }), ...(origin !== undefined && { origin }) },
         { signal: AbortSignal.timeout(askMs) },
       )
       this.log.info("link.device-minted", "A linked runner gave a frontend a credential.", {
         data: { runner: id, app: "app" in device, signedOut: credential === null },
       })
-      return credential === null ? { credential, refused: "signed-out" } : { credential }
+      if (credential === null) return { credential, refused: "signed-out" }
+      return expiresAt === undefined ? { credential } : { credential, expiresAt }
     } catch (error) {
       const refused = normalize(error)
       const code = refused instanceof WireError ? refused.code : undefined
@@ -102,7 +121,12 @@ export class LinkDevices {
   // The frontend a session is, as linked runners name it.
   private named(session: Session): LinkedDevice {
     const principal = session.principal
-    if (principal === undefined || "owner" in principal) return { app: this.options.appId() }
+    if (principal === undefined || "owner" in principal) {
+      const app = this.options.appId()
+      // A page holding the owner's token (as `pnpm dev:web`'s) is a frontend of its own there:
+      // named as the desktop app, each would replace the other's row in turn.
+      return session.origin === undefined ? { app } : { app: pageOf(app, session.origin) }
+    }
     if ("device" in principal) {
       // A frontend minted here at a linked runner's asking follows machines from that runner:
       // asked here, its credentials would outlive the person signing it out there.
@@ -121,6 +145,7 @@ export class LinkDevices {
       readonly device: LinkedDevice
       readonly revoke: boolean
       readonly asked?: boolean | undefined
+      readonly origin?: string | undefined
     },
     session: Session,
   ): LinkedCredential {
@@ -140,6 +165,13 @@ export class LinkDevices {
     // The desktop app goes by its runner's name here, a device by its own.
     const name =
       "app" in input.device ? `${runner.name.slice(0, 60).trim()} app` : input.device.name
+    // A web page is given a ticket, never a credential it would keep.
+    if (input.origin !== undefined) {
+      const ticket = this.options.devices.ticketFor(via, name, input.asked === true, input.origin)
+      return ticket === null
+        ? { credential: null }
+        : { credential: ticket.ticket, expiresAt: ticket.expiresAt }
+    }
     return { credential: this.options.devices.mintFor(via, name, input.asked === true) }
   }
 

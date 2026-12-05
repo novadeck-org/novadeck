@@ -76,8 +76,11 @@ export type LinkSession = ReturnType<Wire["session"]>
 export type LinkAttachment = {
   /** A link was removed: what waits on that runner goes. */
   readonly removed: (runnerId: string) => void
-  /** What a machine adds for its runner: the projects it has, and the messages waiting for it. */
-  readonly machine: (runnerId: string) => Pick<Machine, "projects" | "waiting">
+  /**
+   * What a machine adds for its runner: the projects it has, the messages waiting for it, and
+   * its door, as it last told.
+   */
+  readonly machine: (runnerId: string) => Pick<Machine, "projects" | "waiting" | "door">
 }
 
 type Invite = {

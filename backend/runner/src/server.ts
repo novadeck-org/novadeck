@@ -65,6 +65,8 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
     ...(options.name !== undefined && { name: options.name }),
     ...(options.publicUrl !== undefined && { publicUrl: options.publicUrl }),
     ...(options.linkSocket !== undefined && { linkSocket: options.linkSocket }),
+    // Phones and browsers come in on this listener; its page comes with 3b.1.
+    listener: { pageBuilt: () => false },
     ...(options.shell !== undefined && { shell: options.shell }),
     ...(options.uploads !== undefined && { uploads: options.uploads }),
     ...(options.dialogs !== undefined && { dialogs: options.dialogs }),
@@ -105,13 +107,16 @@ export const listenRunner = async (
   let sockets: ReturnType<typeof serveWebSocket>
   let linkSockets: ReturnType<typeof serveLinks>
   try {
-    // The owner's token, then a device's own credential (`devices` in the contract). The
-    // owner's is checked first and always, in constant time, as before devices.
+    // The owner's token, then a device's own credential (`devices` in the contract), a ticket,
+    // or a page's cookie. The owner's is checked first and always, in constant time, as before
+    // devices. A device a page signed in as is admitted only from that page (its `Origin`).
     const owner = tokenCheck(options.token)
+    const origins = options.origins ?? ["http://127.0.0.1:5173"]
     sockets = serveWebSocket(runner.sessions, {
       path: "/api/rpc",
-      verify: (token) => owner(token) || (runner.device(token) ?? false),
-      origins: options.origins ?? ["http://127.0.0.1:5173"],
+      verify: (token, upgrade) => owner(token) || (runner.device(token, upgrade) ?? false),
+      // The origins set (CORS_ORIGINS), the runner's own page, and its devices' pages.
+      origins: (origin) => origins.includes(origin) || runner.allows(origin),
       maxPayloadBytes: maxWebSocketMessageBytes,
       // Room for a terminal's largest initial snapshot, and the traffic beside it.
       sendBudgetBytes: runner.snapshotBytes + 8 * 1024 * 1024,
@@ -133,6 +138,7 @@ export const listenRunner = async (
     throw error
   }
   return startHttpServer(options, {
+    account: runner.account,
     attach: (listener) =>
       listener.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) =>
         (pathOf(request) === linkPath ? linkSockets : sockets).upgrade(request, socket, head),

@@ -415,6 +415,12 @@ export const scriptedRunner = ({
       mint: api.devices.mint.handler(unplayed("devices.mint")),
       list: api.devices.list.handler(() => []),
       revoke: api.devices.revoke.handler(unplayed("devices.revoke")),
+      invite: api.devices.invite.handler(unplayed("devices.invite")),
+      rename: api.devices.rename.handler(unplayed("devices.rename")),
+      me: api.devices.me.handler(unplayed("devices.me")),
+      door: api.devices.door.handler(unplayed("devices.door")),
+      signIns: api.devices.signIns.handler(unplayed("devices.signIns")),
+      readSignIns: api.devices.readSignIns.handler(unplayed("devices.readSignIns")),
     },
     machines: {
       list: api.machines.list.handler(() => [...(machines ?? [])]),

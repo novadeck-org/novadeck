@@ -212,7 +212,11 @@ const noLinkDevices: Pick<LinkDevices, "credential" | "device"> = {
 }
 
 // What a router without devices answers: none, and none can be added.
-const noDevices: Pick<Devices, "mint" | "list" | "revoke"> = {
+type RoutedDevices = Pick<
+  Devices,
+  "mint" | "list" | "revoke" | "invite" | "rename" | "me" | "door" | "watchSignIns" | "readSignIns"
+>
+const noDevices: RoutedDevices = {
   mint: () => {
     throw new DomainError("CONFLICT", "This runner keeps no devices.")
   },
@@ -220,6 +224,18 @@ const noDevices: Pick<Devices, "mint" | "list" | "revoke"> = {
   revoke: () => {
     throw new DomainError("NOT_FOUND", "The runner has no such device.")
   },
+  invite: () => {
+    throw new DomainError("CONFLICT", "This runner keeps no devices.")
+  },
+  rename: () => {
+    throw new DomainError("NOT_FOUND", "The runner has no such device.")
+  },
+  me: () => null,
+  door: () => ({ reason: "desktop" }),
+  watchSignIns: async function* () {
+    yield []
+  },
+  readSignIns: () => {},
 }
 
 /**
@@ -286,7 +302,7 @@ export const createRouter = (options: {
   const mainSync = options.mainSync ?? noSync
   const forges = options.forges ?? noForges
   const tour: Pick<Tour, "prepare" | "brief" | "nudge" | "artist" | "keep"> = options.tour ?? noTour
-  const devices: Pick<Devices, "mint" | "list" | "revoke"> = options.devices ?? noDevices
+  const devices: RoutedDevices = options.devices ?? noDevices
   const links = options.links ?? noLinks
   const linkMessages = options.linkMessages ?? noLinkMessages
   const linkDevices = options.linkDevices ?? noLinkDevices
@@ -740,6 +756,18 @@ export const createRouter = (options: {
       revoke: api.devices.revoke.handler(({ input, context }) =>
         devices.revoke(input.id, context.session),
       ),
+      // Signing in a phone or browser by a link (revision 39): devices/sign-in.ts, and the
+      // listener's POST /sign-in (account.ts).
+      invite: api.devices.invite.handler(({ context }) => devices.invite(context.session)),
+      rename: api.devices.rename.handler(({ input, context }) =>
+        devices.rename(input.id, input.name, context.session),
+      ),
+      me: api.devices.me.handler(({ context }) => devices.me(context.session)),
+      door: api.devices.door.handler(() => devices.door()),
+      signIns: api.devices.signIns.handler(({ signal }) =>
+        devices.watchSignIns(signal ?? new AbortController().signal),
+      ),
+      readSignIns: api.devices.readSignIns.handler(({ input }) => devices.readSignIns(input.ids)),
     },
     machines: {
       list: api.machines.list.handler(() => links.list()),

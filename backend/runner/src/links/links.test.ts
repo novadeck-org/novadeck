@@ -2,6 +2,7 @@
 // public address and makes invites, the other joins and dials it.
 import { randomUUID } from "node:crypto"
 import { lookup as systemLookup } from "node:dns"
+import { once } from "node:events"
 import { mkdtemp, rm } from "node:fs/promises"
 import { createServer, type LookupFunction } from "node:net"
 import { tmpdir } from "node:os"
@@ -9,7 +10,8 @@ import { join } from "node:path"
 
 import { compatibility, contract, type Machine } from "@novadeck/protocol"
 import { connectRunner, type Runner } from "@novadeck/runner-client"
-import { connect, websocket } from "@novadeck/wire/client"
+import { socketChannel } from "@novadeck/wire"
+import { connect, createWireClient, websocket } from "@novadeck/wire/client"
 import { dial } from "@novadeck/wire/server"
 import { vi } from "vitest"
 import { WebSocket } from "ws"
@@ -563,6 +565,217 @@ describe("the person's frontends on linked machines", () => {
   })
 })
 
+// A web page at `origin` on the runner listening on `port`, proving itself by a token or the
+// cookie it holds: its wire client, or how its socket (an HTTP status) or its handshake (a code,
+// or the reason the runner gave) was refused.
+const pageOn = async (
+  resources: Resources,
+  port: number,
+  origin: string,
+  proof: { readonly token?: string; readonly cookie?: string },
+) => {
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/api/rpc`, {
+    origin,
+    ...(proof.cookie !== undefined && { headers: { cookie: proof.cookie } }),
+  })
+  resources.defer(() => void socket.terminate())
+  const opened = await Promise.race([
+    once(socket, "open").then(() => true),
+    once(socket, "unexpected-response").then(
+      ([, response]) => (response as { statusCode: number }).statusCode,
+    ),
+  ])
+  if (opened !== true) return { refused: opened }
+  const client = createWireClient<typeof contract>(socketChannel(socket))
+  return client.wire
+    .handshake({
+      protocolVersion: compatibility.revision,
+      ...(proof.token !== undefined && { token: proof.token }),
+    })
+    .then(
+      () => ({ client }),
+      (error: { code?: string; data?: { reason?: string } }) => ({
+        refused: error.data?.reason ?? error.code ?? "failed",
+      }),
+    )
+}
+
+const pageClient = async (...args: Parameters<typeof pageOn>) => {
+  const page = await pageOn(...args)
+  if (!("client" in page)) throw new Error(`The page was refused: ${page.refused}`)
+  return page.client
+}
+
+// A page at `origin` posting to the runner's `path` (`/sign-in`, `/sign-out`), with `cookie`:
+// the status, the cookie it was answered as `name=value` (or what clears it), and the body.
+const pagePost = async (
+  port: number,
+  path: string,
+  origin: string,
+  body?: unknown,
+  cookie?: string,
+) => {
+  const response = await fetch(`http://127.0.0.1:${port}${path}`, {
+    method: "POST",
+    headers: {
+      origin,
+      "content-type": "application/json",
+      ...(cookie !== undefined && { cookie }),
+    },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
+  })
+  const setCookie = response.headers.get("set-cookie") ?? undefined
+  const text = await response.text()
+  return {
+    status: response.status,
+    setCookie,
+    cookie: setCookie?.split(";")[0],
+    body: text === "" ? undefined : (JSON.parse(text) as unknown),
+  }
+}
+
+describe("a page signed in on one machine, following another", () => {
+  it("signs in by a cookie, and gets one-use tickets for the other machine", async ({
+    resources,
+  }) => {
+    const { a, b, invite } = await linked(resources)
+    // The page a phone loaded from the listener, signed in there by a link.
+    const page = `http://127.0.0.1:${a.port}`
+    await a.client.preferences.set("machines", "true", "app")
+    const { code } = await a.client.devices.invite()
+    const signedIn = await pagePost(a.port, "/sign-in", page, {
+      code,
+      name: "Firefox on Android",
+    })
+    expect(signedIn).toMatchObject({
+      status: 200,
+      body: { device: { name: "Firefox on Android", origin: page, from: null } },
+    })
+    // Loopback counts as secure to a browser, so the cookie keeps Secure here.
+    expect(signedIn.setCookie).toMatch(
+      /^novadeck-device-[0-9a-f-]{36}=ndd_[\w-]+; Path=\/; HttpOnly; SameSite=Strict; Secure; Max-Age=\d+$/,
+    )
+    // The page's socket gives no token: its cookie proves it, and it knows which device it is.
+    const phone = await pageClient(resources, a.port, page, { cookie: signedIn.cookie! })
+    await expect(phone.devices.me()).resolves.toMatchObject({ name: "Firefox on Android" })
+    // Its sign-in is told once.
+    const [told] = await a.client.devices
+      .signIns()
+      .next()
+      .then(({ value }) => value!)
+    expect(told).toMatchObject({ device: { name: "Firefox on Android" }, read: false })
+    // It asks its own runner for a ticket on vps, which vps binds to the page that asked.
+    const [vps] = await phone.machines.list()
+    const there = await phone.machines.credential({ id: vps!.id })
+    expect(there.credential).toMatch(/^ndt_/)
+    expect(there.expiresAt).toBeGreaterThan(Date.now())
+    const [row] = await b.client.devices.list()
+    expect(row).toMatchObject({ name: "Firefox on Android", origin: page, from: invite.runner.id })
+    // vps lets that page in once by it; spent, the page asks for another.
+    const followed = await pageClient(resources, b.port, page, { token: there.credential! })
+    await expect(followed.projects.list()).resolves.toEqual([])
+    expect(await pageOn(resources, b.port, page, { token: there.credential! })).toEqual({
+      refused: "ticket",
+    })
+    const next = await phone.machines.credential({ id: vps!.id })
+    expect(await handshake(b.port, next.credential!)).toBe("UNAUTHORIZED")
+    // Another page is refused at the door: no device of vps is bound to it.
+    const other = await phone.machines.credential({ id: vps!.id })
+    expect(
+      await pageOn(resources, b.port, "https://evil.example.com", { token: other.credential! }),
+    ).toEqual({ refused: 403 })
+    // Signing out ends it here, and on vps, which this runner tells.
+    expect(await pagePost(a.port, "/sign-out", page, undefined, signedIn.cookie)).toMatchObject({
+      status: 204,
+      cookie: expect.stringMatching(/^novadeck-device-[0-9a-f-]{36}=$/),
+    })
+    expect(await pageOn(resources, a.port, page, { cookie: signedIn.cookie! })).toEqual({
+      refused: "revoked",
+    })
+    await vi.waitFor(async () => expect(await deviceNames(b.client)).toEqual([]), {
+      timeout: 10_000,
+      interval: 50,
+    })
+    await expect(
+      a.client.devices
+        .signIns()
+        .next()
+        .then(({ value }) => value![0]!.read),
+    ).resolves.toBe(true)
+  })
+
+  it("tells each machine's door over the link", async ({ resources }) => {
+    const { a, b } = await linked(resources)
+    // No page yet (3b.1 serves one): the laptop's listener says so, and vps hears it.
+    await expect(a.client.devices.door()).resolves.toEqual({ reason: "no-page" })
+    await expect(b.client.devices.door()).resolves.toEqual({ reason: "no-address" })
+    const doors = async (client: Runner) => (await client.machines.list()).map(({ door }) => door)
+    // vps's own (a runner before 39 tells none, which reads as no-page).
+    await vi.waitFor(
+      async () => expect(await doors(a.client)).toEqual([{ reason: "no-address" }]),
+      {
+        timeout: 10_000,
+        interval: 50,
+      },
+    )
+    await vi.waitFor(async () => expect(await doors(b.client)).toEqual([{ reason: "no-page" }]), {
+      timeout: 10_000,
+      interval: 50,
+    })
+    // Its link down, it can't be reached.
+    await b.stop()
+    await vi.waitFor(
+      async () => expect(await doors(a.client)).toEqual([{ reason: "unreachable" }]),
+      { timeout: 10_000, interval: 50 },
+    )
+  })
+
+  it("trades a code only from the runner's own page or a trusted one, and says why not", async ({
+    resources,
+  }) => {
+    const a = await listener(resources, "laptop")
+    const page = `http://127.0.0.1:${a.port}`
+    // Machines off.
+    const offCode = await a.client.devices
+      .invite()
+      .then(({ code }) => code)
+      .catch(() => "0000-0000-0000-0000")
+    expect(
+      await pagePost(a.port, "/sign-in", page, { code: offCode, name: "Phone" }),
+    ).toMatchObject({ status: 403, body: { error: "off" } })
+    await a.client.preferences.set("machines", "true", "app")
+    const { code } = await a.client.devices.invite()
+    expect(
+      await pagePost(a.port, "/sign-in", "https://evil.example.com", { code, name: "Phone" }),
+    ).toMatchObject({ status: 403, body: { error: "origin" } })
+    expect(await pagePost(a.port, "/sign-in", page, { code })).toMatchObject({
+      status: 400,
+      body: { error: "input" },
+    })
+    expect(
+      await pagePost(a.port, "/sign-in", page, { code: "0000-0000-0000-0000", name: "Phone" }),
+    ).toMatchObject({ status: 401, body: { error: "code" } })
+    expect(await pagePost(a.port, "/sign-out", page)).toMatchObject({
+      status: 401,
+      body: { error: "signed-out" },
+    })
+    // A trusted page elsewhere (dev:web's) signs in with its cookies, by credentialed CORS.
+    const trusted = "http://127.0.0.1:5173"
+    const preflight = await fetch(`http://127.0.0.1:${a.port}/sign-in`, {
+      method: "OPTIONS",
+      headers: {
+        origin: trusted,
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "content-type",
+      },
+    })
+    expect(preflight.headers.get("access-control-allow-origin")).toBe(trusted)
+    expect(preflight.headers.get("access-control-allow-credentials")).toBe("true")
+    const signed = await pagePost(a.port, "/sign-in", trusted, { code, name: "Dev" })
+    expect(signed).toMatchObject({ status: 200, body: { device: { origin: trusted } } })
+  })
+})
+
 describe("the runner's link commands", () => {
   it("prints an invite code on one runner and links the other with it", async ({ resources }) => {
     const a = await listener(resources, "laptop")
@@ -584,6 +797,28 @@ describe("the runner's link commands", () => {
       async () => expect(await states(a.client)).toEqual([{ name: "vps", state: "connected" }]),
       { timeout: 10_000, interval: 50 },
     )
+  })
+
+  it("prints a sign-in link for a phone or browser, turning Machines on", async ({ resources }) => {
+    const a = await listener(resources, "laptop")
+    const said: string[] = []
+    const ask = () =>
+      runLinkCommand(["sign-in"], { token, port: a.port }, (line) => said.push(line))
+    const link = new RegExp(
+      `^http://127\\.0\\.0\\.1:${a.port}/#sign-in=[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$`,
+    )
+    // Off, as on a server no desktop follows: asking for a link is opting in.
+    expect(await ask()).toBe(0)
+    expect(said[0]).toMatch(/^Machines is on now/)
+    expect(said.at(-1)).toMatch(link)
+    const kept = await a.client.preferences.get()
+    expect(kept.values.machines).toBe("true")
+    expect(kept.at?.machines).toBeGreaterThan(0)
+    // On already: only the link.
+    said.length = 0
+    expect(await ask()).toBe(0)
+    expect(said.some((line) => line.startsWith("Machines is on"))).toBe(false)
+    expect(said.at(-1)).toMatch(link)
   })
 
   it("says what is wrong rather than linking", async ({ resources }) => {
