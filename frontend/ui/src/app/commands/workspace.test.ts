@@ -937,6 +937,26 @@ describe("workspace commands", () => {
       expect(app.allocated.at(-1)).not.toHaveProperty("machine")
     })
 
+    it("never opens one picked here on the machine its project lives on, which has its folder", () => {
+      const { workspace, machines } = onVps()
+      const placing = {
+        projectOf: () => vps,
+        place: () => Promise.resolve(),
+        agents: () => undefined,
+      }
+      const app = openCommands({ workspace, machines: { ...machines, placing } })
+      const opened = app.allocated.length
+      expect(() => app.commands.add({ machine: null })).toThrow(
+        `${workspace.projects[0]!.name} has no folder on this computer`,
+      )
+      // Nor named by this computer's own id.
+      expect(() => app.commands.add({ machine: laptop })).toThrow("has no folder on this computer")
+      expect(app.allocated).toHaveLength(opened)
+      // Left out, it opens in its project's runner, on that machine, as before.
+      app.commands.add()
+      expect(app.allocated).toHaveLength(opened + 1)
+    })
+
     it("opens one to run a command here, as an installer's is for this computer", () => {
       const app = openCommands(onVps())
       app.commands.add({ title: "Install Claude Code", command: "npm i -g claude" })

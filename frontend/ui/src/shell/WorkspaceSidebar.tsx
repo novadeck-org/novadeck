@@ -75,22 +75,27 @@ type Props = Omit<ComponentProps<typeof TerminalTabs>, "ids"> & {
   // The machines a new terminal can open on, this one among them, by their runners' ids, where the
   // backend lists others: "+ Terminal" then gets a menu of them (machines.ts). `here` is this
   // one's id; `on` is where it opens unless the person picks: undefined or this machine's id for here.
+  // `elsewhere` is the project's name where it lives on another machine: it has no folder here
+  // for a terminal to open in.
   machines?:
     | {
         here: string
         list: readonly Machine[]
         on: string | undefined
+        elsewhere?: string | undefined
         onCreateOn: (machine: string | null) => void
       }
     | undefined
 }
 
 // The machines "+ Terminal"'s menu offers: here, then the others, each by its word, one no
-// terminal can open on shown but not chosen, with why. The shortcut sits on the one it opens on.
-const machineItems = ({
+// terminal can open on shown but not chosen, with why: here too, for a project that lives on
+// another machine. The shortcut sits on the one it opens on.
+export const machineItems = ({
   here,
   list,
   on,
+  elsewhere,
   onCreateOn,
 }: NonNullable<Props["machines"]>): ContextMenuAction[] => {
   const keys = <kbd className="hint">{shortcutBindings().newTerminal.display.join(" ")}</kbd>
@@ -101,12 +106,16 @@ const machineItems = ({
       value: " here",
       label: own?.word ?? "this computer",
       icon: <Laptop size={14} strokeWidth={1.5} />,
-      detail: (
-        <>
-          this computer
-          {(on === undefined || on === here) && keys}
-        </>
-      ),
+      ...(elsewhere === undefined
+        ? {
+            detail: (
+              <>
+                this computer
+                {(on === undefined || on === here) && keys}
+              </>
+            ),
+          }
+        : { disabled: true, detail: `${elsewhere} has no folder on this computer` }),
       onSelect: () => onCreateOn(null),
     },
     ...otherMachines(list, here).map((machine): ContextMenuAction => ({
