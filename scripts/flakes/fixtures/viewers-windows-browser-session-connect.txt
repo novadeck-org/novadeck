@@ -1,0 +1,34 @@
+2026-12-04T22:42:18.9486430Z @novadeck/viewers:test: cache miss, executing 28108c8140b8821b
+2026-12-04T22:42:30.6902819Z @novadeck/viewers:test: [1m[30m[46m RUN [49m[39m[22m [36mv5.1.0 [39m[90mD:/a/novadeck/novadeck/libraries/viewers[39m
+2026-12-04T22:42:30.7406232Z @novadeck/viewers:test: 
+2026-12-04T22:42:33.4352649Z @novadeck/viewers:test:  [32m✓[39m [30m[43m node [49m[39m src/browser/host.test.ts [2m([22m[2m72 tests[22m[2m)[22m[32m 247[2mms[22m[39m
+2026-12-04T22:43:50.6411435Z @novadeck/viewers:test: [31m⎯⎯⎯⎯⎯⎯[39m[1m[41m Unhandled Errors [49m[22m[31m⎯⎯⎯⎯⎯⎯[39m
+2026-12-04T22:43:50.7052603Z @novadeck/viewers:test: [31m[1m
+2026-12-04T22:43:50.7676602Z @novadeck/viewers:test: Vitest caught 1 unhandled error during the test run.
+2026-12-04T22:43:50.8605725Z @novadeck/viewers:test: This might cause false positive tests. Resolve unhandled errors to make sure your tests are not affected.[22m[39m
+2026-12-04T22:43:50.9119905Z @novadeck/viewers:test: 
+2026-12-04T22:43:50.9731030Z @novadeck/viewers:test: [31m⎯⎯⎯⎯⎯⎯[39m[1m[41m Unhandled Error [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+2026-12-04T22:43:51.0098529Z @novadeck/viewers:test: [31m[1mError[22m: Failed to connect to the browser session "873bd009-8b0f-4732-a445-033c826403ce" [browser (chromium)] within the timeout.[39m
+2026-12-04T22:43:51.0780434Z @novadeck/viewers:test: [90m [2m❯[22m Timeout._onTimeout ../../node_modules/.pnpm/vitest@5.1.0_@types+node@26_32a151970740ac4fb9204187461203e2/node_modules/vitest/dist/chunks/cli-api.COfZo8lK.js:[2m5543:33[22m[39m
+2026-12-04T22:43:51.1743997Z @novadeck/viewers:test: [90m [2m❯[22m listOnTimeout node:internal/timers:[2m685:17[22m[39m
+2026-12-04T22:43:51.2285630Z @novadeck/viewers:test: [90m [2m❯[22m processTimers node:internal/timers:[2m618:7[22m[39m
+2026-12-04T22:43:51.2727209Z @novadeck/viewers:test: 
+2026-12-04T22:43:51.3838288Z @novadeck/viewers:test: [31m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[39m
+2026-12-04T22:43:51.4462989Z @novadeck/viewers:test: 
+2026-12-04T22:43:51.4816087Z @novadeck/viewers:test: 
+2026-12-04T22:43:51.5541555Z @novadeck/viewers:test: [2m Test Files [22m [1m[32m2 passed[39m[22m[90m (36)[39m
+2026-12-04T22:43:51.6017525Z @novadeck/viewers:test: [2m      Tests [22m [1m[32m97 passed[39m[22m[90m (97)[39m
+2026-12-04T22:43:51.6345892Z @novadeck/viewers:test: [2m     Errors [22m [1m[31m1 error[39m[22m
+2026-12-04T22:43:51.6904891Z @novadeck/viewers:test: [2m   Start at [22m 22:42:30
+2026-12-04T22:43:51.7724969Z @novadeck/viewers:test: [2m   Duration [22m 80.08s[2m (tests 87%, transform 12%)[22m
+2026-12-04T22:43:51.8417294Z @novadeck/viewers:test: 
+2026-12-04T22:44:02.6848021Z @novadeck/viewers:test: [ELIFECYCLE] Test failed. See above for more details.
+2026-12-04T22:44:03.4827006Z ##[error]command (D:\a\novadeck\novadeck\libraries\viewers) C:\Users\runneradmin\setup-pnpm\pnpm.exe run test exited (1)
+2026-12-04T22:44:03.4837500Z 
+2026-12-04T22:44:03.4838355Z @novadeck/viewers#test:  ERROR  command (D:\a\novadeck\novadeck\libraries\viewers) C:\Users\runneradmin\setup-pnpm\pnpm.exe run test exited (1)
+2026-12-04T22:44:03.4839454Z  Tasks:    21 successful, 28 total
+2026-12-04T22:44:03.4839862Z Cached:    0 cached, 28 total
+2026-12-04T22:44:03.4840219Z   Time:    2m0.758s 
+2026-12-04T22:44:03.4856015Z Failed:    @novadeck/viewers#test
+2026-12-04T22:44:03.4856313Z 
+2026-12-04T22:44:03.4856543Z  ERROR  run failed: command  exited (1)

@@ -1370,6 +1370,14 @@
       "seen": [
         "#1459 run 47426615810 (retry record retried-e2e-Pi-Windows-1-1, pi > leaves nothing of a tool that is running after a quit), passed on retry"
       ]
+    },
+    {
+      "id": "viewers-windows-browser-session-connect",
+      "jobs": ["^Test \\(Windows(?:, [1-3][/-]3)?\\)$"],
+      "signature": "Error: Failed to connect to the browser session \"[0-9a-f-]+\" \\[browser \\(chromium\\)\\] within the timeout\\.",
+      "status": "known",
+      "cause": "Not a test: an error outside any test, so judged by its own lines. The viewers' browser project never connected its one session within Vitest's 60 s (browser.connectTimeout), so none of its 34 files ran; the two Node files passed. Locally the session connects in 0.5 s, 1 s on one core, and Vite's scan found every dependency up front (no reload), so it stalled rather than ran slow; where is unknown: Chromium's launch, freshly restored to RUNNER_TEMP on a loaded Windows runner, or the page's load, which Vitest opens with no timeout of its own. Windows Test jobs now log the Playwright provider's steps (DEBUG=vitest:browser:playwright), so a return shows the last step reached. It fails in about 80 s, well inside the step's limit. Seen once in the 171 failed or cancelled runs since 2026-12-03.",
+      "seen": ["#1464 run 47440064378 job 145415429162 (Windows, 1/3)"]
     }
   ]
 }

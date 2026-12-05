@@ -424,6 +424,43 @@ describe("saving terminals", () => {
     expect(fake.forgets).toEqual([sealedShape])
   })
 
+  it("waits for a key still coming as the system shuts down, within the pass's time", async () => {
+    let arrive!: (key: boolean) => void
+    const sealer: TranscriptSealer = {
+      ...plainSealer(),
+      ready: new Promise<boolean>((resolve) => (arrive = resolve)),
+    }
+    const fake = make({ sealer })
+    // A runner stopped in its first moments, its key file still being made.
+    fake.saves.persist()
+    await vi.advanceTimersByTimeAsync(200)
+    expect(transcripts(fake)).toEqual([])
+    arrive(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fake.sealed.map((value) => unsealed(value, "a"))).toEqual(["screen"])
+    expect(fake.records[0]!.screenChanged).toBe(false)
+  })
+
+  it("keeps a screen unsaved when the key does not come within the shutdown pass", async () => {
+    let arrive!: (key: boolean) => void
+    const sealer: TranscriptSealer = {
+      ...plainSealer(),
+      ready: new Promise<boolean>((resolve) => (arrive = resolve)),
+    }
+    const fake = make({ sealer })
+    const done = fake.saves.shutdown()
+    await vi.advanceTimersByTimeAsync(500)
+    await done
+    expect(fake.closes).toBe(1)
+    expect(transcripts(fake)).toEqual([])
+    // Marked changed again, for a later pass to take.
+    expect(fake.records[0]!.screenChanged).toBe(true)
+    fake.state.stopped = true
+    arrive(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(transcripts(fake)).toEqual([])
+  })
+
   it("saves no transcript and clears none when there is no key, and forgets the unsealed ones", async () => {
     const fake = make({ sealer: { ...plainSealer(), ready: Promise.resolve(false) } })
     await vi.advanceTimersByTimeAsync(0)

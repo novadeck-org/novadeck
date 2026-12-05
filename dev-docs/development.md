@@ -1953,7 +1953,9 @@ disabled for PR runs.
 
 Tests that sometimes fail for reasons outside the change under test are registered in
 `scripts/flakes/register.json`: each by the jobs it fails, its test, a signature its
-failure's log matches, what is known of its cause and where it was seen. When a Quality
+failure's log matches, what is known of its cause and where it was seen. One with no test
+matches an error Vitest caught outside any test by that error's own lines, or, where nothing
+failed that names a test, the job's whole log. When a Quality
 (a pull request's packaging included), E2E or Package run fails, the Known Flakes workflow reads its failed jobs'
 logs with main's register. If every failure is a known flake, it reruns the failed jobs
 once, unless the run was rerun meanwhile or its pull request has moved on, and records why
