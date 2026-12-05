@@ -13,6 +13,7 @@ import {
   permissionFacts,
   questionFacts,
   readOn,
+  redrawn,
   rowsOf,
   screens,
 } from "./dialogs.test-support.js"
@@ -80,6 +81,36 @@ describe("opencode's dialogs", () => {
     const file = JSON.parse(JSON.stringify(saved)) as DialogRecord
     expect(readRecord(dialogs, file)).toMatchObject({
       read: { dialog: { type: "choices", detail: "echo approved" } },
+    })
+  })
+
+  it("replay a saved dialog with the home folder it drew `~` for", () => {
+    const rows = redrawn(
+      "permExternal",
+      ["directory /etc", "directory ~"],
+      ["- /etc/*", "- /home/user/*"],
+    )
+    const saved = dialogRecord({
+      harness: "opencode",
+      version: "1.19.6",
+      now: new Date("2026-12-05T12:00:00Z"),
+      reason: "unrecognized",
+      refusals: [],
+      request: {
+        ...permissionFacts("external_directory", {
+          patterns: ["/home/user/*"],
+          metadata: { parentDir: "/home/user" },
+        }),
+        home: "/home/user",
+      },
+      rows: [...rows],
+      lit: screens.permExternal!.lit,
+      columns: 120,
+    })
+    const file = JSON.parse(JSON.stringify(saved)) as DialogRecord
+    expect(file.request.home).toBe("/home/user")
+    expect(readRecord(dialogs, file)).toMatchObject({
+      read: { dialog: { title: "Access external directory ~" } },
     })
   })
 

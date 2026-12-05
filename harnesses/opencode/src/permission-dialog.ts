@@ -110,11 +110,31 @@ const shownOn = (rows: readonly string[], screen?: ScreenText): Shown | undefine
   return { subject, body, fullscreen, ...(selected !== undefined && { selected }) }
 }
 
-// A path as it is drawn against the one the request names: relative to where opencode runs,
-// with `/` where Windows names it with `\`.
+// How opencode draws a path (its TUI's path format, 1.19.6, as `Edit`, `Read` and `Access external
+// directory` show one): relative to the session's folder where it is in it, else `~` for its home
+// folder (`os.homedir()`) and `~/notes.txt` (`~\notes.txt` on Windows) for a path under it, else
+// whole. Compared with `/` where Windows names a path with `\`.
 const slashed = (path: string): string => path.replaceAll("\\", "/")
-const names = (shown: string, full: unknown): boolean => {
+const trimmed = (path: string): string => slashed(path).replace(/(?<=.)\/+$/, "")
+// A Windows path (a drive's, or a share's), which Windows compares in any case.
+const windows = (path: string): boolean => /^(?:[A-Za-z]:[\\/]|\\\\)/.test(path)
+
+// Whether a path drawn under the home folder, `~` or `~/…`, is the very one the request names,
+// with the home folder the request's facts know; false for any other, or where they know none.
+const atHome = (shown: string, full: string, home: string | undefined): boolean => {
+  const tilde = /^~(?:[\\/](.+))?$/.exec(shown)
+  if (!tilde || !home) return false
+  const path = tilde[1] === undefined ? home : `${trimmed(home).replace(/\/$/, "")}/${tilde[1]}`
+  // On Windows opencode finds a path under the home folder whatever the case of either.
+  const fold = windows(home) ? (each: string) => each.toLowerCase() : (each: string) => each
+  return fold(trimmed(path)) === fold(trimmed(full))
+}
+
+// A path as it is drawn against the one the request names: whole, under the home folder, or
+// relative to where opencode runs.
+const names = (shown: string, full: unknown, home: string | undefined): boolean => {
   if (typeof full !== "string" || shown === "") return false
+  if (atHome(shown, full, home)) return true
   const whole = slashed(full)
   const part = slashed(shown)
   return whole === part || whole.endsWith(`/${part}`)
@@ -154,9 +174,10 @@ const diffLines = (diff: unknown): string[] =>
 // `1 + text`. Its inline view shows the first rows only, with no mark, and its fullscreen view
 // scrolls (a `█` bar at the right of its rows) where the diff is taller than the screen: only
 // a view that reached the diff's own last line shows all of it.
-const edit = (shown: Shown, facts: Facts): Agreed | undefined => {
+const edit = (shown: Shown, facts: Facts, home?: string): Agreed | undefined => {
   const subject = /^[→←] Edit (\S.*)$/.exec(shown.subject)
-  if (!subject || !names(subject[1]!, facts.metadata.filepath)) return refuse("permission.edit.1")
+  if (!subject || !names(subject[1]!, facts.metadata.filepath, home))
+    return refuse("permission.edit.1")
   if (shown.body.length === 0) return refuse("permission.edit.2")
   const last = diffLines(facts.metadata.diff).at(-1)
   const reached = last === undefined || squash(shown.body.join("\n")).endsWith(last)
@@ -175,12 +196,12 @@ const webfetch = (shown: Shown, facts: Facts): Agreed | undefined => {
 }
 
 // `→ Read notes.txt` over `Path: notes.txt`.
-const readFile = (shown: Shown, facts: Facts): Agreed | undefined => {
+const readFile = (shown: Shown, facts: Facts, home?: string): Agreed | undefined => {
   const subject = /^→ Read (\S.*)$/.exec(shown.subject)
   const path = subject?.[1]
   if (!path || shown.body.length !== 1 || shown.body[0]!.trim() !== `Path: ${path}`)
     return refuse("permission.readFile.1")
-  return facts.patterns.some((pattern) => names(path, pattern))
+  return facts.patterns.some((pattern) => names(path, pattern, home))
     ? { detail: path, cut: false }
     : refuse("permission.readFile.2")
 }
@@ -197,10 +218,12 @@ const search =
       : refuse("permission.search.3")
   }
 
-// `← Access external directory /etc` over `Patterns` and `- /etc/*` rows.
-const external = (shown: Shown, facts: Facts): Agreed | undefined => {
+// `← Access external directory /etc` over `Patterns` and `- /etc/*` rows; a folder under the home
+// folder draws as `~/sub`, and the home folder itself as `~`, while its patterns stay whole.
+const external = (shown: Shown, facts: Facts, home?: string): Agreed | undefined => {
   const dir = facts.metadata.parentDir
-  if (typeof dir !== "string" || shown.subject !== `← Access external directory ${dir}`)
+  const drawn = /^← Access external directory (\S.*)$/.exec(shown.subject)?.[1]
+  if (typeof dir !== "string" || !drawn || (drawn !== dir && !atHome(drawn, dir, home)))
     return refuse("permission.external.1")
   const listed = shown.body
     .filter((row) => row.trim().startsWith("- "))
@@ -234,17 +257,17 @@ const agreed = (shown: Shown, request: RequestFacts, facts: Facts): Agreed | und
     case "bash":
       return command(shown, facts)
     case "edit":
-      return edit(shown, facts)
+      return edit(shown, facts, request.home)
     case "webfetch":
       return webfetch(shown, facts)
     case "read":
-      return readFile(shown, facts)
+      return readFile(shown, facts, request.home)
     case "glob":
       return search("Glob")(shown, facts)
     case "grep":
       return search("Grep")(shown, facts)
     case "external_directory":
-      return external(shown, facts)
+      return external(shown, facts, request.home)
     case "task":
       return task(shown, facts)
     default:

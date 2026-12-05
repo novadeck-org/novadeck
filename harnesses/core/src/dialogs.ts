@@ -27,6 +27,11 @@ export type RequestFacts = {
    */
   readonly cwd: string | null
   /**
+   * The home folder of the environment the terminal's programs start from, where known, so an
+   * adapter can resolve a path its harness draws under it with `~` (opencode's `~/notes.txt`).
+   */
+  readonly home?: string
+  /**
    * The parts of a request asked in parts that are answered already, by index, as Codex's
    * async questions are one by one: what remains is what its dialog still asks.
    */
@@ -107,7 +112,7 @@ export type DialogRead = {
 }
 
 /** A request the screen alone tells, as a prompt that fires no hook. */
-export type ScreenRequest = Omit<RequestFacts, "cwd"> & {
+export type ScreenRequest = Omit<RequestFacts, "cwd" | "home"> & {
   /** What it asks about, shortly, as the request's `subject`. */
   readonly subject: string | null
 }
