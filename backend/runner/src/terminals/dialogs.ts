@@ -109,6 +109,14 @@ export type DialogsOptions = {
 }
 
 /**
+ * The screen's rows as one text, with what the harness keeps animating while a dialog waits
+ * blanked (`DialogAdapter.steady`), so a spinner that only turns leaves the screen still: for
+ * telling a still screen, never for reading one.
+ */
+export const steadyText = (adapter: DialogAdapter | undefined, rows: readonly string[]): string =>
+  (adapter?.steady?.(rows) ?? rows).join("\n")
+
+/**
  * The dialog as the protocol shows it: with its `id`, a fingerprint of the read, detail
  * included. An answer names it, and is refused where the screen no longer reads the same.
  */
@@ -551,7 +559,8 @@ export class Dialogs {
     if (!screen || this.states.get(terminalId) !== state) return
     const { rows } = screen
     const now = this.now()
-    const text = rows.join("\n")
+    // Still as the person sees it: a spinner that only turns (opencode's) moves nothing.
+    const text = steadyText(found, rows)
     if (text !== state.text) {
       state.text = text
       state.since = now

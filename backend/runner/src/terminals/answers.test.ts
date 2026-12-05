@@ -112,8 +112,8 @@ const terminal = (
       adapter: DialogAdapter
       rows: readonly string[]
       press?: (keys: string) => readonly string[] | undefined
-      /** The cells the screen lights by background alone (`ScreenText.lit`). */
-      lit?: readonly string[]
+      /** The cells the screen lights by background alone (`ScreenText.lit`) for its rows. */
+      lit?: (rows: readonly string[]) => readonly string[] | undefined
       /** The rows each look at the screen gives, as a TUI that keeps redrawing draws them. */
       draw?: (rows: readonly string[]) => readonly string[]
     }
@@ -322,15 +322,13 @@ const terminal = (
             }
           : undefined,
     ringing: () => undefined,
-    screen: () =>
-      Promise.resolve(
-        options.real
-          ? screen({
-              rows: [...(options.real.draw?.(realRows) ?? realRows)],
-              ...(options.real.lit && { lit: options.real.lit }),
-            })
-          : tui.screen(),
-      ),
+    screen: () => {
+      if (!options.real) return Promise.resolve(tui.screen())
+      const lit = options.real.lit?.(realRows)
+      return Promise.resolve(
+        screen({ rows: [...(options.real.draw?.(realRows) ?? realRows)], ...(lit && { lit }) }),
+      )
+    },
     press: (_terminal, data) => {
       tui.write(data)
       realRows = options.real?.press?.(data) ?? realRows
@@ -1599,7 +1597,7 @@ describe("answering opencode's permission while its tool's row spins", () => {
       real: {
         adapter,
         rows: external.rows,
-        ...(external.lit && { lit: external.lit }),
+        lit: () => external.lit,
         draw: (rows) => {
           frame += 1
           return rows.map((row) => row.replace(/^( *)[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] /u, `$1${frames[frame % 10]} `))
@@ -1637,5 +1635,51 @@ describe("answering opencode's permission while its tool's row spins", () => {
       ),
     ).toBe("CONFLICT")
     expect(tui.written).toEqual([])
+  })
+
+  // A turning spinner, frame by frame, wherever opencode draws one at a row's start.
+  const turning = () => {
+    let frame = 0
+    return (rows: readonly string[]) => {
+      frame += 1
+      return rows.map((row) => row.replace(/^( *)[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] /u, `$1${frames[frame % 10]} `))
+    }
+  }
+
+  it("closes the session list over the permission while its row spins, then answers it", async () => {
+    // The session list's own row for the session at work turns too.
+    const sessions = screens.permSessions!
+    const bash = screens.permBash!
+    expect(sessions.rows.some((row) => /^ +⠼ New session/.test(row))).toBe(true)
+    const command: RequestFacts = {
+      kind: "permission",
+      tool: "bash",
+      cwd: "/home/user/project",
+      input: {
+        patterns: ["echo approved"],
+        metadata: { command: "echo approved" },
+        always: ["echo *"],
+      },
+    }
+    const { answers, tui, calls } = terminal({
+      facts: command,
+      real: {
+        adapter: harnesses.opencode.dialogs!,
+        rows: sessions.rows,
+        lit: (rows) =>
+          rows === bash.rows ? bash.lit : rows === sessions.rows ? sessions.lit : undefined,
+        draw: turning(),
+        press: (keys) =>
+          keys === "\x1b" ? bash.rows : keys === "\r" ? bash.rows.slice(0, 8) : undefined,
+      },
+    })
+    const read = harnesses.opencode.dialogs!.read(bash.rows, command, bash)
+    await answers.answer("t", "r1", {
+      dialog: identifiedRead(read!)!.id,
+      type: "choice",
+      option: "once",
+    })
+    expect(tui.written).toEqual(["\x1b", "\r"])
+    expect(calls).toContain("done")
   })
 })

@@ -16,7 +16,7 @@ import {
 } from "@novadeck/tui-input"
 
 import { DomainError } from "../errors.js"
-import { identified, identifiedRead, twin } from "./dialogs.js"
+import { identified, identifiedRead, steadyText, twin } from "./dialogs.js"
 
 /** Another request waiting: its ref, who asks and what it asks. */
 type Other = {
@@ -181,13 +181,6 @@ const wordsOf = (answer: RequestAnswer | Aside): string[] => {
 }
 
 const oneLine = (text: string): string => text.replace(/\s*[\r\n]+\s*/g, " ").replaceAll("\t", " ")
-
-/**
- * The screen's rows as one text, with what the harness keeps animating while a dialog waits
- * blanked (`DialogAdapter.steady`), so a spinner that only turns leaves the screen still.
- */
-const steadyText = (adapter: DialogAdapter | undefined, rows: readonly string[]): string =>
-  (adapter?.steady?.(rows) ?? rows).join("\n")
 
 /** Text as a TUI takes it in a paste: its line breaks are bare returns. */
 const pasted = (text: string): string => text.replace(/\r\n?|\n/g, "\r")
