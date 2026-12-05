@@ -411,6 +411,52 @@ describe("the known-flake register", () => {
       })
     })
 
+    // The run's error list, with another error put after the viewers' own.
+    const withError = (head: string, error: string, said = "1 unhandled error") => {
+      const lines = log.replace("caught 1 unhandled error", `caught ${said}`).split("\n")
+      const own = lines.findIndex((line) => line.includes(" Unhandled Error "))
+      const end = lines.findIndex((line, index) => index > own && /⎯{10,}/.test(line))
+      return [
+        ...lines.slice(0, end),
+        `2026-12-04T22:43:51.3000000Z @novadeck/viewers:test: ⎯⎯⎯⎯⎯⎯ ${head} ⎯⎯⎯⎯⎯⎯⎯`,
+        `2026-12-04T22:43:51.3100000Z @novadeck/viewers:test: ${error}`,
+        ...lines.slice(end),
+      ].join("\n")
+    }
+
+    it.each(["Uncaught Exception", "Browser Error"])(
+      "leaves the job to be triaged where an error of another kind came with it: %s",
+      (head) => {
+        expect(
+          judgeJob(register, job, withError(head, "TypeError: x is null", "2 unhandled errors")),
+        ).toEqual({
+          job,
+          flakes: ["viewers-windows-browser-session-connect"],
+          unknown: ["an error outside any test: TypeError: x is null"],
+        })
+      },
+    )
+
+    it("leaves the job to be triaged where Vitest caught more errors than it lists", () => {
+      const more = log.replace("caught 1 unhandled error", "caught 2 unhandled errors")
+      expect(judgeJob(register, job, more).unknown).toEqual([
+        "an error outside any test: ⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯",
+        "an error outside any test: Vitest caught 2 unhandled errors during the test run.",
+      ])
+    })
+
+    it("leaves the job to be triaged where another task failed with nothing read, as Rust's tests", () => {
+      const both = log.replace(
+        "Failed:    @novadeck/viewers#test",
+        "Failed:    @novadeck/relay#test, @novadeck/viewers#test",
+      )
+      expect(judgeJob(register, job, both)).toEqual({
+        job,
+        flakes: ["viewers-windows-browser-session-connect"],
+        unknown: ["a failed task with no failure this can read: @novadeck/relay:test"],
+      })
+    })
+
     it("knows it beside a test flake of the same job", () => {
       const both = `${fixture("ui-process-windows-layout-settled")}\n${log}`
       expect(judgeJob(register, job, both)).toEqual({
