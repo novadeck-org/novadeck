@@ -133,7 +133,7 @@ describe("Browsers", () => {
       [vps.id]: { url: "https://vps.example/" },
     })
     show([laptop, vps], browsers)
-    expect(document.body.querySelector('[aria-label="Through"], [role="combobox"]')).not.toBeNull()
+    expect(document.body.querySelector('[role="combobox"]')).not.toBeNull()
   })
 
   context("with no door open", () => {
@@ -182,9 +182,9 @@ describe("Browsers", () => {
     await eventually(() => expect(calls).toEqual([`rename ${phone.id} Phone`]))
   })
 
-  it("says so where it can't list them, or there are none", () => {
+  it("says so while it's still asking which browsers are signed in, or there are none", () => {
     show([], fakeBrowsers(null, throughVps).browsers)
-    expect(text()).toContain("Can't list the browsers now.")
+    expect(text()).toContain("Asking which browsers are signed in.")
     mounted.splice(0).forEach((page) => page.unmount())
     show([], fakeBrowsers([], throughVps).browsers)
     expect(text()).toContain("No browser is signed in yet.")
@@ -207,9 +207,13 @@ describe("This browser", () => {
 
   it("says so where the runner didn't answer, and stays signed in", async () => {
     showThis(async () => {
-      throw new Error("vps didn't answer. This browser is still signed in.")
+      throw new Error("Novadeck can't reach the runner.")
     })
     act(() => button("Sign out Chrome on Linux")!.click())
-    await eventually(() => expect(text()).toContain("This browser is still signed in."))
+    await eventually(() =>
+      expect(text()).toContain(
+        "Couldn't sign out: vps didn't answer, so this browser is still signed in. Novadeck can't reach the runner. Try again.",
+      ),
+    )
   })
 })

@@ -63,22 +63,24 @@
   content: "";
   position: absolute;
   inset-block: 0;
-  left: 24%;
+  left: 0;
   width: 38%;
   border-radius: inherit;
   background-color: var(--sign-in-wait-bg, var(--color-strong));
+  transform: translateX(80%);
 }
 @media (prefers-reduced-motion: no-preference) {
   .sign-in-wait::after {
     animation: sign-in-wait 1.4s var(--ease-interface, ease-in-out) infinite alternate;
   }
 }
+/* From just past the left edge to the right one: the line is 38% of the track. */
 @keyframes sign-in-wait {
   from {
-    left: -10%;
+    transform: translateX(-30%);
   }
   to {
-    left: 72%;
+    transform: translateX(190%);
   }
 }
 

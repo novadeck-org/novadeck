@@ -4,7 +4,7 @@ import type { Door, SignedInBrowser } from "@novadeck/core/page"
 // read beside its case.
 
 const time = (ms: number): string =>
-  new Date(ms).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+  new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
 
 const dayStart = (ms: number): number => {
   const day = new Date(ms)
@@ -12,12 +12,15 @@ const dayStart = (ms: number): number => {
   return day.getTime()
 }
 
-// When it was last seen, as a person says it: today, yesterday, or the date.
+// When it was last seen, as a person says it: today, yesterday, or the date (with its year, from
+// another year).
 const when = (ms: number, now: number): string => {
   const days = Math.round((dayStart(now) - dayStart(ms)) / 86_400_000)
   if (days <= 0) return `today, ${time(ms)}`
   if (days === 1) return `yesterday, ${time(ms)}`
-  return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" })
+  const year =
+    new Date(ms).getFullYear() === new Date(now).getFullYear() ? {} : { year: "numeric" as const }
+  return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", ...year })
 }
 
 // Whether a browser is here now, or when it last was.

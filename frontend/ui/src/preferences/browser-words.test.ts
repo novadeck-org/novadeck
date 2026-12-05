@@ -23,6 +23,12 @@ describe("seenText", () => {
     )
   })
 
+  it("gives the year of a browser last seen in another one", () => {
+    const old = new Date(2025, 2, 9, 12).getTime()
+    expect(seenText({ connected: false, lastSeenAt: old }, now)).toContain("2025")
+    expect(seenText({ connected: false, lastSeenAt: at(1, 12) }, now)).not.toContain("2026")
+  })
+
   it("says one never seen hasn't been", () => {
     expect(seenText({ connected: false, lastSeenAt: null }, now)).toBe("Not seen yet")
   })

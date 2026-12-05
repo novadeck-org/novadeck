@@ -3,8 +3,8 @@ import { createStore } from "@novadeck/core/store"
 
 // The demo's stand-in for a browser's page a runner serves (core's page.ts): signed in, so the
 // demo shows, until the debug panel's Sign-in page group puts it in another state. Its actions
-// answer at once: a code with "wrong" in it (dashes aside) is refused, any other signs in after a moment, Retry
-// reaches the runner, and signing out asks for a sign-in.
+// answer at once: a code with "wrong" in it (dashes aside) is refused, any other signs in after a
+// moment, Retry reaches the runner, and signing out asks for a sign-in.
 export type DemoPage = Page & {
   readonly session: ReturnType<typeof createStore<number>>
   readonly set: (state: PageState, closed?: SignInClosed) => void

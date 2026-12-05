@@ -3,6 +3,8 @@ import type { Machine, Machines } from "@novadeck/core/machines"
 import type { Browsers, Door, SignedInBrowser } from "@novadeck/core/page"
 import { createStore, type MutableStore } from "@novadeck/core/store"
 
+import { demoPage } from "./page"
+
 // The demo's machines (machines.ts in core), by their runners' ids: none, as on every runner yet,
 // until the debug panel's Machines group lists some. This computer is "laptop"; vps is the
 // runner Preferences > Machines links, by the same id.
@@ -13,6 +15,10 @@ export type DemoMachines = Machines & {
   readonly setBrowsers: (browsers: readonly DemoBrowser[] | null) => void
   // Sets each machine's door, by id.
   readonly setDoors: (doors: Readonly<Record<string, Door>>) => void
+  // Makes the browsers' actions (rename, sign out, a new link) fail as an unreachable runner's do.
+  readonly setFailing: (failing: boolean) => void
+  // Makes the next sign-in links run out at once.
+  readonly setSpent: (spent: boolean) => void
 }
 
 // A signed-in browser as the debug panel sets it: the seam's row without its actions.
@@ -44,11 +50,16 @@ export const demoDoors: Readonly<Record<string, Door>> = {
   "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a": { url: "https://vps.example/" },
 }
 
-// The browsers' side: a made-up link, and browsers that sign out and rename at once.
-const demoMachineBrowsers = (): Browsers & {
-  readonly setBrowsers: DemoMachines["setBrowsers"]
-  readonly setDoors: DemoMachines["setDoors"]
-} => {
+// What an action says where the runner doesn't answer, as the real page's does.
+const unreachable = (): Promise<never> =>
+  Promise.reject(new Error("Novadeck can't reach the runner."))
+
+// The browsers' side: a made-up link, and browsers that sign out and rename at once; this one
+// signs out through the page, as the seam says.
+const demoMachineBrowsers = (): Browsers &
+  Pick<DemoMachines, "setBrowsers" | "setDoors" | "setFailing" | "setSpent"> => {
+  let failing = false
+  let spent = false
   const list: MutableStore<readonly SignedInBrowser[] | null> = createStore<
     readonly SignedInBrowser[] | null
   >(null)
@@ -57,6 +68,7 @@ const demoMachineBrowsers = (): Browsers & {
     browsers?.map((browser) => ({
       ...browser,
       rename: async (name: string) => {
+        if (failing) return unreachable()
         list.update((now) =>
           rows(
             now?.map((each) => (each.id === browser.id ? { ...each, name: name.trim() } : each)) ??
@@ -65,6 +77,8 @@ const demoMachineBrowsers = (): Browsers & {
         )
       },
       signOut: async () => {
+        if (failing) return unreachable()
+        if (browser.thisOne) return demoPage.signOut()
         list.update((now) => now?.filter((each) => each.id !== browser.id) ?? null)
       },
     })) ?? null
@@ -73,16 +87,23 @@ const demoMachineBrowsers = (): Browsers & {
     list,
     doors,
     signInLink: async (machine) => {
+      if (failing) return unreachable()
       const door = doors.getSnapshot()[machine]
       const url = door && "url" in door ? door.url : "https://vps.example/"
       return {
         url: `${url}#sign-in=K7QM-2D9X-PR4T-HV8N`,
         code: "K7QM-2D9X-PR4T-HV8N",
-        expiresAt: Date.now() + 10 * 60_000,
+        expiresAt: spent ? Date.now() - 60_000 : Date.now() + 10 * 60_000,
       }
     },
     setBrowsers: (browsers) => list.update(() => rows(browsers)),
     setDoors: (next) => doors.update(() => next),
+    setFailing: (next) => {
+      failing = next
+    },
+    setSpent: (next) => {
+      spent = next
+    },
   }
 }
 
@@ -118,6 +139,8 @@ export const createDemoMachines = (): DemoMachines => {
     browsers: { list: browsers.list, doors: browsers.doors, signInLink: browsers.signInLink },
     setBrowsers: browsers.setBrowsers,
     setDoors: browsers.setDoors,
+    setFailing: browsers.setFailing,
+    setSpent: browsers.setSpent,
     signIn: async (id) => {
       list.update((machines) =>
         machines.map((each) =>

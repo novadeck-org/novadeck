@@ -120,9 +120,18 @@ describe("the page's gate", () => {
 
   it("says why a runner takes no sign-in now, and tries the code again when asked", () => {
     const { page } = show("sign-in-closed")
-    expect(text()).toContain("as many browsers signed in as it takes")
+    expect(text()).toContain("as many devices signed in as it takes")
     act(() => button("Try again")!.click())
     expect(page.retry).toHaveBeenCalled()
+  })
+
+  it("keeps the code through a closed sign-in, and focuses it once refused", () => {
+    const { state } = show("needs-sign-in")
+    type(field()!, "k7qm2d9xpr4thv8n")
+    act(() => state.update(() => "sign-in-closed"))
+    act(() => state.update(() => "code-refused"))
+    expect(field()!.value).toBe("K7QM-2D9X-PR4T-HV8N")
+    expect(document.activeElement).toBe(field())
   })
 
   it("says where to turn Machines on where it's off there", () => {

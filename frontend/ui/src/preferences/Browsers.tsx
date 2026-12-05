@@ -19,8 +19,12 @@ import { settingsCardClasses, settingsStackClasses } from "./settings"
 const quietClasses = "button ghost min-h-8 shrink-0 px-2.5 text-control"
 const descriptionClasses = "settings-description text-control leading-5"
 
-const failureOf = (error: unknown): string =>
-  error instanceof Error && error.message ? error.message : "Something went wrong."
+// Why an action failed, as a sentence of its own, where the error gives one.
+const reasonOf = (error: unknown): string => {
+  const message = error instanceof Error ? error.message.trim() : ""
+  if (!message) return ""
+  return /[.!?]$/.test(message) ? `${message} ` : `${message}. `
+}
 
 // For a backend with no browsers' side: stores that never change, so the hooks keep their order.
 const emptyDoors: Readonly<Record<string, Door>> = {}
@@ -41,15 +45,16 @@ const useBrowsers = (machines: Machines) => {
   return { list, doors, wordOf }
 }
 
-// Runs a browser's action, keeping what failed to say it.
+// Runs a browser's action, keeping what failed to say it: `failed` leads, the error's reason
+// follows, then what to try.
 const useAction = () => {
   const [failure, setFailure] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const run = (work: () => Promise<unknown>, after?: () => void): void => {
+  const run = (work: () => Promise<unknown>, failed: string, after?: () => void): void => {
     setBusy(true)
     setFailure(null)
     work()
-      .then(after, (error: unknown) => setFailure(failureOf(error)))
+      .then(after, (error: unknown) => setFailure(`${failed} ${reasonOf(error)}Try again.`))
       .finally(() => setBusy(false))
   }
   return { failure, busy, run }
@@ -105,8 +110,9 @@ const RenameForm = ({
   )
 }
 
-// Rename and Sign out, with the rename form and what failed under the row.
-const useRowActions = (browser: SignedInBrowser) => {
+// Rename and Sign out, with the rename form and what failed under the row. This browser's Sign out
+// fails only where its server didn't answer, which leaves it signed in.
+const useRowActions = (browser: SignedInBrowser, word: string) => {
   const [renaming, setRenaming] = useState(false)
   const { failure, busy, run } = useAction()
   const buttons = (
@@ -126,7 +132,14 @@ const useRowActions = (browser: SignedInBrowser) => {
         className={quietClasses}
         aria-label={`Sign out ${browser.name}`}
         disabled={busy}
-        onClick={() => run(() => browser.signOut())}
+        onClick={() =>
+          run(
+            () => browser.signOut(),
+            browser.thisOne
+              ? `Couldn't sign out: ${word} didn't answer, so this browser is still signed in.`
+              : `Couldn't sign ${browser.name} out.`,
+          )
+        }
       >
         Sign out
       </button>
@@ -141,6 +154,7 @@ const useRowActions = (browser: SignedInBrowser) => {
           onSave={(name) =>
             run(
               () => browser.rename(name),
+              `Couldn't rename ${browser.name}.`,
               () => setRenaming(false),
             )
           }
@@ -161,7 +175,7 @@ const BrowserRow = ({
   readonly word: string
   readonly now: number
 }): React.JSX.Element => {
-  const { buttons, under } = useRowActions(browser)
+  const { buttons, under } = useRowActions(browser, word)
   return (
     <>
       <div
@@ -199,7 +213,7 @@ export const ThisBrowser = ({
   readonly browser: SignedInBrowser
   readonly word: string
 }): React.JSX.Element => {
-  const { buttons, under } = useRowActions(browser)
+  const { buttons, under } = useRowActions(browser, word)
   return (
     <div className={compactCardClasses}>
       <div className={compactRowClasses} data-on>
@@ -327,7 +341,10 @@ const SignInRow = ({
   const { failure, busy, run } = useAction()
   const make = (): void => {
     if (through === undefined) return
-    run(async () => setMade(await browsers.signInLink(through)))
+    run(
+      async () => setMade(await browsers.signInLink(through)),
+      `Couldn't make a code on ${wordOf(through)}.`,
+    )
   }
   return (
     <div className={settingsCardClasses}>
@@ -347,6 +364,7 @@ const SignInRow = ({
                 through
               </span>
               <Select
+                disabled={busy}
                 label="Sign in through"
                 labelClassName="sr-only"
                 items={open.map((id) => ({ label: wordOf(id), value: id }))}
@@ -408,7 +426,8 @@ export const BrowsersList = ({
         wordOf={wordOf}
       />
       {list === null ? (
-        <p className={`${descriptionClasses} m-0 px-0.5`}>Can't list the browsers now.</p>
+        // Null until the first machine answers.
+        <p className={`${descriptionClasses} m-0 px-0.5`}>Asking which browsers are signed in.</p>
       ) : list.length === 0 ? (
         <p className={`${descriptionClasses} m-0 px-0.5`}>No browser is signed in yet.</p>
       ) : (

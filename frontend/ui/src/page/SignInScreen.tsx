@@ -1,7 +1,7 @@
 import type { Page, PageState, SignInClosed } from "@novadeck/core/page"
 import { brandName, NovaMark, NovaPattern, Wordmark } from "@novadeck/toolkit/NovaLogo"
 import { ArrowRight, Laptop, Server, SquareTerminal } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { formatCode, isComplete } from "./sign-in-code"
 
@@ -64,7 +64,7 @@ const Go = ({
 }): React.JSX.Element => (
   <button
     type={onClick ? "button" : "submit"}
-    className="button primary welcome-start relative min-h-11 w-full justify-between gap-3 px-4 text-body font-medium"
+    className="button primary welcome-start relative min-h-11 w-full justify-between gap-3 overflow-hidden px-4 text-body font-medium"
     disabled={disabled}
     onClick={onClick}
   >
@@ -74,16 +74,25 @@ const Go = ({
 )
 
 // The code and Sign in: while it asks for a code, while one is checked, and after one is refused.
+// The code is the screen's, so it outlives the form between states; a refused one takes the focus
+// back to the field, as Sign in went while it was checked.
 const CodeForm = ({
   page,
   state,
+  code,
+  setCode,
 }: {
   readonly page: Page
   readonly state: "needs-sign-in" | "signing-in" | "code-refused"
+  readonly code: string
+  readonly setCode: (code: string) => void
 }): React.JSX.Element => {
-  const [code, setCode] = useState("")
   const checking = state === "signing-in"
   const refused = state === "code-refused"
+  const field = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (refused) field.current?.select()
+  }, [refused])
   return (
     <form
       className="flex flex-col gap-3.5"
@@ -94,6 +103,7 @@ const CodeForm = ({
     >
       <label className={`field sign-in-code flex min-h-11.5 items-center px-3.5`}>
         <input
+          ref={field}
           className="field-input min-w-0 flex-1"
           aria-label="Sign-in code"
           aria-invalid={refused || undefined}
@@ -131,11 +141,15 @@ const Side = ({
   state,
   closed,
   address,
+  code,
+  setCode,
 }: {
   readonly page: Page
   readonly state: Shown
   readonly closed: SignInClosed
   readonly address: string
+  readonly code: string
+  readonly setCode: (code: string) => void
 }): React.JSX.Element => {
   switch (state) {
     case "needs-sign-in":
@@ -151,7 +165,7 @@ const Side = ({
               ? "Checking with the server."
               : "Type the code you made, or open the link that came with it."}
           </p>
-          <CodeForm page={page} state={state} />
+          <CodeForm page={page} state={state} code={code} setCode={setCode} />
           {state !== "signing-in" && <Ways />}
         </>
       )
@@ -193,7 +207,7 @@ const Side = ({
           </h1>
           <p className="modal-description m-0 -mt-1.5 mb-1 text-body" role="status">
             {closed === "full" ? (
-              "This server has as many browsers signed in as it takes. Sign out an old one in Preferences > Machines, then try again."
+              "This server has as many devices signed in as it takes. Sign out a browser you no longer use in Preferences > Machines, or remove a machine there, then try again."
             ) : (
               <>
                 Machines is off on this server. Turn it on in Preferences &gt; Experimental where
@@ -226,44 +240,54 @@ export const SignInScreen = ({
   readonly closed: SignInClosed | null
   // The server's address; the one the browser shows by default.
   readonly address?: string
-}): React.JSX.Element => (
-  <main className="sign-in relative isolate flex min-h-dvh items-center justify-center overflow-hidden p-4">
-    <NovaPattern
-      ground
-      className="sign-in-ground pointer-events-none absolute inset-0 -z-10 size-full"
-    />
-    <div className="modal sign-in-card grid w-full max-w-205 overflow-hidden min-[820px]:grid-cols-[370px_minmax(0,1fr)]">
-      <div className="welcome-intro relative isolate flex min-w-0 flex-col overflow-hidden px-8 pt-8 pb-7">
-        <NovaPattern className="welcome-pattern pointer-events-none absolute top-0 right-0 -z-10 h-[230px] w-[72%]" />
-        <div className="flex items-center gap-2.5 text-[20px]" role="img" aria-label={brandName}>
-          <NovaMark size={30} />
-          <Wordmark className="translate-y-[0.07em]" />
-        </div>
-        <p
-          className="welcome-headline m-0 mt-9 text-[40px] leading-[1.06] font-medium max-[420px]:text-[34px]"
-          aria-hidden="true"
-        >
-          Same deck.
-          <br />
-          Other screen.
-        </p>
-        <p className="modal-description m-0 mt-4 max-w-[290px] text-lead leading-[1.7]">
-          This server brings your Novadeck to this browser: your projects and terminals, on every
-          machine linked to it.
-        </p>
-        <div className="mt-auto flex items-center gap-2.5 pt-7">
-          <span
-            className="choice-card-tile flex size-8.5 flex-none items-center justify-center"
+}): React.JSX.Element => {
+  const [code, setCode] = useState("")
+  return (
+    <main className="sign-in relative isolate flex min-h-dvh items-center justify-center overflow-hidden p-4">
+      <NovaPattern
+        ground
+        className="sign-in-ground pointer-events-none absolute inset-0 -z-10 size-full"
+      />
+      <div className="modal sign-in-card grid w-full max-w-205 overflow-hidden min-[820px]:grid-cols-[370px_minmax(0,1fr)]">
+        <div className="welcome-intro relative isolate flex min-w-0 flex-col overflow-hidden px-8 pt-8 pb-7">
+          <NovaPattern className="welcome-pattern pointer-events-none absolute top-0 right-0 -z-10 h-[230px] w-[72%]" />
+          <div className="flex items-center gap-2.5 text-[20px]" role="img" aria-label={brandName}>
+            <NovaMark size={30} />
+            <Wordmark className="translate-y-[0.07em]" />
+          </div>
+          <p
+            className="welcome-headline m-0 mt-9 text-[40px] leading-[1.06] font-medium max-[420px]:text-[34px]"
             aria-hidden="true"
           >
-            <Server size={16} strokeWidth={1.5} />
-          </span>
-          <span className="sign-in-address min-w-0 text-control break-all">{address}</span>
+            Same deck.
+            <br />
+            Other screen.
+          </p>
+          <p className="modal-description m-0 mt-4 max-w-[290px] text-lead leading-[1.7]">
+            This server brings your Novadeck to this browser: your projects and terminals, on every
+            machine linked to it.
+          </p>
+          <div className="mt-auto flex items-center gap-2.5 pt-7">
+            <span
+              className="choice-card-tile flex size-8.5 flex-none items-center justify-center"
+              aria-hidden="true"
+            >
+              <Server size={16} strokeWidth={1.5} />
+            </span>
+            <span className="sign-in-address min-w-0 text-control break-all">{address}</span>
+          </div>
+        </div>
+        <div className="sign-in-side flex min-w-0 flex-col gap-3.5 px-8 pt-8 pb-7">
+          <Side
+            page={page}
+            state={state}
+            closed={closed ?? "off"}
+            address={address}
+            code={code}
+            setCode={setCode}
+          />
         </div>
       </div>
-      <div className="sign-in-side flex min-w-0 flex-col gap-3.5 px-8 pt-8 pb-7">
-        <Side page={page} state={state} closed={closed ?? "off"} address={address} />
-      </div>
-    </div>
-  </main>
-)
+    </main>
+  )
+}

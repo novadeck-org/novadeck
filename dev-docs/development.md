@@ -1059,11 +1059,14 @@ App:
 - **Linked machines > Browsers:** Preferences > Machines' Browsers
   (`architecture/multi-runner-3b-ui.md`) lists every browser signed in, one list across machines,
   each tile lit while connected: "Browsers: two, one this one" (a phone connected now, marked
-  "This browser", with its own "This browser" card above, and a browser last seen, both through
-  vps), "none" ("No browser is signed in yet.") and "can't list" ("Can't list the browsers now.").
-  Sign out and Rename act at once. Sign in a browser makes a made-up link and code through a
-  machine's door: "Doors: through vps" (this computer is a desktop app), "Doors: two" (a "through"
-  picker of vps or gpu-box), and "Doors: none open" (greyed, with why).
+  "This browser", with its own "This browser" card above, whose Sign out signs the page out, and
+  a browser last seen, both through vps), "one never seen" (adds "Not seen yet"), "still asking"
+  ("Asking which browsers are signed in.") and "none" ("No browser is signed in yet."). Sign out
+  and Rename act at once; "Browsers: actions fail" makes them, and Sign in a browser, fail as an
+  unreachable runner's do, until pressed again. Sign in a browser makes a made-up link and code
+  through a machine's door: "Doors: through vps" (this computer is a desktop app), "Doors: two"
+  (a "through" picker of vps or gpu-box), "Doors: still asking" and "Doors: none open" (greyed,
+  with why); "Sign-in codes: run out at once" makes the next code say it ran out.
 - **Sign-in page:** what a runner's page shows a browser before the app (`frontend/ui/src/page`),
   by its states: Needs sign-in, Signing in, Code refused, Signed out here, Can't reach, and
   Sign-in closed (Machines off there, or full), which offers Try again. In the
