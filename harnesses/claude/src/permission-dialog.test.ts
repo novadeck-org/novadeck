@@ -2003,6 +2003,8 @@ describe("Claude Code's permission dialogs with the report hint (2.1.337)", () =
     [112, ` Esc to cancel · reported, thanks · Tab to amend${agents}`],
     [72, cut(` Esc to cancel · reported, thanks · Tab to amend${agents}`, 72)],
     [60, cut(` Esc to cancel · reported, thanks · Tab to amend${agents}`, 60)],
+    // As little as one character of the background agents' hint, as before.
+    [35, ` Esc to cancel · Tab to amend · c…`],
   ])("reads it at %i columns with the footer %j", (columns, footer) => {
     expect(need(read(footer, columns)).dialog).toMatchObject({
       type: "choices",
@@ -2022,6 +2024,12 @@ describe("Claude Code's permission dialogs with the report hint (2.1.337)", () =
     " Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompts",
     " Esc to cancel · Tab to amend · reported, thanks",
     ` Esc to cancel · Tab to amend${agents}${agents}`,
+    // Out of 2.1.337's order, or on a row cut short.
+    ` Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt${agents}`,
+    ` Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt · ctrl+x ctr…`,
+    // Keys Claude Code never draws for it.
+    " Esc to cancel · Tab to amend · Foo+BAR 1 2 to report unwanted prompt",
+    " Esc to cancel · Tab to amend · ↑+↓ to report unwanted prompt",
   ])("refuses the footer %j", (footer) => {
     expect(read(footer)).toBeUndefined()
   })
@@ -2046,6 +2054,7 @@ describe("Claude Code's permission dialogs with the report hint (2.1.337)", () =
     expect(read(footer, 112, aside(" Edit file", hint))).toBeUndefined()
     expect(read(footer, 112, aside(" Read file", `${hint} now`))).toBeUndefined()
     expect(read(footer, 112, aside(" Read file", "ctrl+x r to file a report"))).toBeUndefined()
+    expect(read(footer, 112, aside(" Read file", "a+b to report"))).toBeUndefined()
   })
 
   it("reads a fetch with the hint on its header row", () => {

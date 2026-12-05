@@ -51,11 +51,14 @@ const footerIs = (row: string): boolean => {
   const last = hints.at(-1)!
   const cut = last.endsWith("…") ? last.slice(0, -1) : undefined
   const whole = cut === undefined ? hints : hints.slice(0, -1)
-  const agents = whole.filter((each) => each === agentsHint).length
-  const reports = whole.filter((each) => reportHint.test(each)).length
-  if (agents + reports !== whole.length || agents > 1 || reports > 1) return false
-  if (reports > 0 && head.includes(reportThanks)) return false
-  return cut === undefined || (agents === 0 && cut.length >= 2 && agentsHint.startsWith(cut))
+  // The background agents' hint, then the report's, each at most once; the report's never on a
+  // row cut short, nor beside its thanks.
+  const order = whole.map((each) =>
+    each === agentsHint ? "agents" : reportHint.test(each) ? "report" : "other",
+  )
+  if (!["", "agents", "report", "agents,report"].includes(order.join(","))) return false
+  if (order.includes("report") && (cut !== undefined || head.includes(reportThanks))) return false
+  return cut === undefined || (whole.length === 0 && cut !== "" && agentsHint.startsWith(cut))
 }
 // From 2.1.328 a dialog taller than the screen says under its options how many of its rows
 // scrolled away above them (` ↑ 145 more lines`, fixtures/tall.probe.json); what shows of it is

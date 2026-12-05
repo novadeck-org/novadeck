@@ -57,7 +57,8 @@ export const dashed = /^╌+$/
 // `Exit plan mode?` or a background subagent's request, sets it at the end of its header row,
 // after at least one space, as `<chord> to report unwanted prompt`, `<chord> to report` or
 // `reported, thanks`, whichever fits.
-const chord = String.raw`[^\s·…+]+\+[^\s·…]+(?: [^\s·…]+){0,3}`
+// A chord's keys: single letters, the first after at least one modifier's name.
+const chord = String.raw`(?:[a-z]{3,}\+)+[a-z](?: (?:[a-z]{3,}\+)*[a-z]){0,3}`
 export const reportHint = new RegExp(String.raw`^${chord} to report unwanted prompt$`)
 export const reportThanks = "reported, thanks"
 const reportAside = new RegExp(
