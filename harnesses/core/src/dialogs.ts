@@ -155,6 +155,13 @@ export type DialogAdapter = {
    * request.
    */
   readonly revealToggles?: readonly string[]
+  /**
+   * `rows` with what the harness keeps animating while a dialog waits blanked, for telling a
+   * screen that holds still: a spinner that turns on the tool's row above the dialog
+   * (opencode's), which would otherwise never let it read as still. Absent where nothing
+   * turns while a dialog waits.
+   */
+  readonly steady?: (rows: readonly string[]) => readonly string[]
 }
 
 /**

@@ -45,6 +45,22 @@ describe("opencode's dialogs", () => {
     }
   })
 
+  it("hold still for a spinner on the tool's row, and for nothing else", () => {
+    const rows = rowsOf("permExternal")
+    const at = rows.findIndex((row) => /^ +⠋ Read \/etc\/hostname/.test(row))
+    expect(at).toBeGreaterThanOrEqual(0)
+    const turned = rows.map((row, index) => (index === at ? row.replace("⠋", "⠼") : row))
+    expect(dialogs.steady!(turned)).toEqual(dialogs.steady!(rows))
+    // Only the spinner goes: the rest of its row, and every other row, stay as drawn.
+    expect(dialogs.steady!(rows)[at]).toBe(rows[at]!.replace("⠋", " "))
+    expect(dialogs.steady!(rows).filter((_, index) => index !== at)).toEqual(
+      rows.filter((_, index) => index !== at),
+    )
+    // A braille character inside a row, as a path's or a message's, is no spinner.
+    const quoted = "  ┃  - /tmp/⠋notes/*"
+    expect(dialogs.steady!([quoted])).toEqual([quoted])
+  })
+
   it("keep every read's rejection to a static code", () => {
     expect(refusalProblems(import.meta.dirname)).toEqual([])
   })

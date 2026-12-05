@@ -18,6 +18,11 @@ const heldRows = /^ *┃ +(?:Allow once {2,}Allow always|↑↓ select|⇆ tab)/
 // left  Next right`. A permission a child session asked is up in the parent's view only.
 const childBar = /^ *┃  .+ \(\d+ of \d+\) {2,}Parent up\b/
 
+// The spinner a running tool's row starts with, `     ⠏ Read ~/notes.txt`, which keeps turning
+// while that tool's permission waits under it (probed 2026-12-05, 1.19.6; one braille
+// character a frame).
+const spinner = /^( *)[⠁-⣿] /u
+
 export const dialogs: DialogAdapter = {
   read: (rows, request, screen) => {
     switch (request.kind) {
@@ -44,4 +49,5 @@ export const dialogs: DialogAdapter = {
       ? "\x1b"
       : undefined
   },
+  steady: (rows) => rows.map((row) => row.replace(spinner, "$1  ")),
 }
