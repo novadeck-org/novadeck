@@ -1,4 +1,5 @@
 import type { RequestFacts } from "@novadeck/harness-core/dialogs"
+import { loadProbe } from "@novadeck/harness-core/testing/probes"
 import type { RequestAnswer } from "@novadeck/protocol"
 import { describe, expect, it } from "vitest"
 
@@ -21,6 +22,35 @@ import {
 } from "./dialogs.test-support.js"
 import { claude } from "./index.js"
 import { hook } from "./report.test-support.js"
+
+// The same forms as 2.1.337 draws them (probed 2026-12-05): the star after the label, the
+// values in a column, `Yes`/`No` for a boolean, no status mark.
+const newer = loadProbe(import.meta.dirname, "forms-2-1-337.probe.json") as {
+  scenarios: {
+    [name: string]: {
+      events: { event: string; payload: Record<string, unknown> }[]
+      screens: { [size: string]: { rows: readonly string[] } }
+      steps: { [name: string]: { rows: readonly string[] } }
+    }
+  }
+}
+const newerScreen = (name: string, size: string): string[] => [
+  ...newer.scenarios[name]!.screens[size]!.rows,
+]
+const newerStep = (name: string, key: string): string[] => [
+  ...newer.scenarios[name]!.steps[key]!.rows,
+]
+const newerFacts = (name: string): RequestFacts => {
+  const asked = newer.scenarios[name]!.events.find(({ event }) => event === "Elicitation")!.payload
+  return {
+    kind: "question",
+    tool: `mcp__${String(asked.mcp_server_name)}__elicitation`,
+    input: asked,
+    cwd: null,
+  }
+}
+const newerRead = (name: string, size = "120x40") =>
+  dialogs.read(newerScreen(name, size), newerFacts(name))
 
 const fill = (values: object, action: "accept" | "decline" = "accept"): RequestAnswer =>
   ({ type: "form", dialog: "d", action, values }) as RequestAnswer
@@ -270,6 +300,104 @@ describe("Claude Code's MCP elicitation forms", () => {
     for (const [name, mutated] of Object.entries(mutations)) {
       expect(dialogs.read(mutated, facts), name).toBeUndefined()
     }
+  })
+})
+
+describe("Claude Code 2.1.337's MCP elicitation forms", () => {
+  it("reads each kind of field, and refuses a form cut short, as 2.1.336 and older did", () => {
+    expect(need(newerRead("form-text")).dialog).toEqual({
+      type: "form",
+      message: "What is your name?",
+      fields: [
+        { id: "name", label: "Name", description: null, kind: "text", choices: [], required: true },
+      ],
+    })
+    expect(need(newerRead("form-described")).dialog).toMatchObject({
+      fields: [
+        { id: "name", description: "Your full name", required: true },
+        { id: "nick", description: "What friends call you", required: false },
+      ],
+    })
+    expect(need(newerRead("form-mixed")).dialog).toMatchObject({
+      fields: [
+        { id: "name", kind: "text", required: true },
+        { id: "age", kind: "number", required: false },
+        { id: "ok", kind: "boolean", required: false },
+        { id: "colour", kind: "choice", choices: ["red", "green"], required: false },
+      ],
+    })
+    for (const name of ["form-number", "form-boolean", "form-enum", "form-layout-a"]) {
+      expect(newerRead(name), name).toBeDefined()
+    }
+    // A footer wrapped onto a second row by the screen's width is still the footer.
+    expect(newerRead("form-boolean", "60x20")).toBeDefined()
+    expect(newerRead("form-layout-a", "60x20")).toBeUndefined()
+    expect(newerRead("form-layout-long")).toBeUndefined()
+    expect(newerRead("form-layout-long", "60x20")).toBeUndefined()
+  })
+
+  it("types, moves and accepts, each key's wait reading the new rows", () => {
+    const dialog = need(newerRead("form-keys-two"))
+    const keys = dialog.keys(fill({ name: "Ada", nick: "Ace" }))
+    expect(pressed(keys)).toEqual([Down, Down, "\r"])
+    expect(typed(keys)).toEqual(["Ada", "Ace"])
+    const [name, second, nick, accept] = waits(keys)
+    expect(eventually(name, newerStep("form-keys-two", "typed-name"))).toBe(true)
+    expect(never(name, newerScreen("form-two", "120x40"))).toBe(false)
+    expect(eventually(second, newerStep("form-keys-two", "down-1"))).toBe(true)
+    expect(eventually(nick, newerStep("form-keys-two", "typed-nick"))).toBe(true)
+    expect(eventually(accept, newerStep("form-keys-two", "down-2"))).toBe(true)
+    expect(never(accept, newerStep("form-keys-two", "typed-nick"))).toBe(false)
+    // A field the answer leaves alone was filled, or the description went missing.
+    expect(never(accept, newerStep("form-described", "down-2"))).toBe(false)
+    const described = need(newerRead("form-described")).keys(fill({ name: "Ada", nick: "Ace" }))
+    expect(eventually(waits(described).at(-1), newerStep("form-described", "down-2"))).toBe(true)
+  })
+
+  it("ticks a boolean shown as Yes, clears it to No, picks an enum value, and types a number", () => {
+    const dialog = need(newerRead("form-mixed"))
+    const keys = dialog.keys(fill({ name: "Ada", age: 30, ok: true, colour: "green" }))
+    expect(pressed(keys)).toEqual([Down, Down, " ", Down, Right, Down, " ", Down, "\r"])
+    // Accept highlighted with everything set is where Enter waits.
+    expect(eventually(waits(keys).at(-1), newerStep("form-accept-all", "filled"))).toBe(false)
+    const flipped = need(newerRead("form-required-bool")).keys(fill({ sub: false }))
+    const [ticked, cleared] = waits(flipped)
+    expect(eventually(ticked, newerStep("form-required-bool", "space-1"))).toBe(true)
+    expect(eventually(cleared, newerStep("form-required-bool", "space-2"))).toBe(true)
+    expect(never(cleared, newerStep("form-required-bool", "space-1"))).toBe(false)
+    // The Space that went to the next field is not the first one's.
+    expect(never(cleared, newerStep("form-required-bool", "optional-space-1"))).toBe(false)
+    const picked = need(newerRead("form-keys-bool-enum")).keys(fill({ ok: false, colour: "green" }))
+    const [expanded, down, set] = waits(picked).slice(3, 6)
+    expect(eventually(expanded, newerStep("form-keys-bool-enum", "expanded"))).toBe(true)
+    expect(eventually(down, newerStep("form-keys-bool-enum", "expanded-down"))).toBe(true)
+    expect(set).toBeDefined()
+    const pasted = need(newerRead("form-paste")).keys(fill({ name: "Ada Lovelace", n: 42 }))
+    expect(eventually(waits(pasted)[2], newerStep("form-paste", "pasted-number"))).toBe(true)
+  })
+
+  it("declines, and is answered once the prompt is back", () => {
+    const dialog = need(newerRead("form-text"))
+    const keys = dialog.keys(fill({}, "decline"))
+    expect(pressed(keys)).toEqual([Down, Right, "\r"])
+    const [onAccept] = waits(keys)
+    expect(eventually(onAccept, newerStep("form-decline", "on-accept"))).toBe(true)
+    expect(never(onAccept, newerScreen("form-text", "120x40"))).toBe(false)
+    expect(dialog.answered(newerStep("form-decline", "declined"))).toBe(true)
+    expect(dialog.answered(newerScreen("form-text", "120x40"))).toBe(false)
+  })
+
+  it("refuses a form that has been touched, or whose required star is not the request's", () => {
+    const facts = newerFacts("form-two")
+    expect(dialogs.read(newerScreen("form-two", "120x40"), facts)).toBeDefined()
+    expect(dialogs.read(newerStep("form-keys-two", "typed-name"), facts)).toBeUndefined()
+    expect(dialogs.read(newerStep("form-keys-two", "down-1"), facts)).toBeUndefined()
+    expect(
+      dialogs.read(swap(newerScreen("form-two", "120x40"), "Name*:", "Name :"), facts),
+    ).toBeUndefined()
+    // A message under the field (2.1.337's `Must be a number`) is not the form as asked.
+    const rows = newerStep("form-keys-bool-enum", "typed-x")
+    expect(dialogs.read(rows, newerFacts("form-keys-bool-enum"))).toBeUndefined()
   })
 })
 

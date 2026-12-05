@@ -1,0 +1,2658 @@
+{
+  "harness": "claude",
+  "version": "2.1.337",
+  "source": "captured",
+  "how": "2026-12-05: backend/runner/src/e2e/probes/claude-elicit-forms.e2e.ts against Claude Code 2.1.337 (NOVADECK_E2E_PROBES=1, NOVADECK_E2E_HARNESS=latest, scratch HOME); screens are the runner's headless render, events the Elicitation hooks. Same scenario names as ask.probe.json's form-* ones.",
+  "scenarios": {
+    "form-accept-all": {
+      "events": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "tool_name": "mcp__probe__form",
+            "tool_input": {
+              "message": "Everything at once",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "title": "Name"
+                  },
+                  "age": {
+                    "type": "number",
+                    "title": "Age"
+                  },
+                  "ok": {
+                    "type": "boolean",
+                    "title": "Agree"
+                  },
+                  "colour": {
+                    "type": "string",
+                    "title": "Colour",
+                    "enum": ["red", "green"]
+                  }
+                },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        {
+          "event": "Elicitation",
+          "payload": {
+            "mcp_server_name": "probe",
+            "message": "Everything at once",
+            "mode": "form",
+            "requested_schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "title": "Name"
+                },
+                "age": {
+                  "type": "number",
+                  "title": "Age"
+                },
+                "ok": {
+                  "type": "boolean",
+                  "title": "Agree"
+                },
+                "colour": {
+                  "type": "string",
+                  "title": "Colour",
+                  "enum": ["red", "green"]
+                }
+              },
+              "required": ["name"]
+            }
+          }
+        }
+      ],
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "28": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "29": "  MCP server “probe” requests your input",
+            "30": "  Everything at once",
+            "32": "  ❯ Name*:   Type something…",
+            "33": "    Age:     not set",
+            "34": "    Agree:   not set",
+            "35": "    Colour:  not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "0": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "1": " ▝▝   ▝▝   <sandbox>/project",
+            "4": "❯ Ask now",
+            "6": "  Calling probe…",
+            "8": "────────────────────────────────────────────────────────────",
+            "9": "  MCP server “probe” requests your input",
+            "10": "  Everything at once",
+            "12": "  ❯ Name*:   Type something…",
+            "13": "    Age:     not set",
+            "14": "    Agree:   not set",
+            "15": "    ↓ 1 more",
+            "17": "    Accept    Decline",
+            "19": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      },
+      "steps": {
+        "filled-expanded": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "● Calling probe · 5s…",
+            "28": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "29": "  MCP server “probe” requests your input",
+            "30": "  Everything at once",
+            "32": "    Name*:   Ada",
+            "33": "    Age:     30",
+            "34": "    Agree:   Yes",
+            "35": "  ❯ Colour:  ▸ green",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · → to expand"
+          }
+        },
+        "filled": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 6s…",
+            "28": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "29": "  MCP server “probe” requests your input",
+            "30": "  Everything at once",
+            "32": "    Name*:   Ada",
+            "33": "    Age:     30",
+            "34": "    Agree:   Yes",
+            "35": "  ❯ Colour:  ▸ green",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · → to expand"
+          }
+        },
+        "submitted": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Called probe",
+            "10": "● Done.",
+            "12": "✻ Cooked for 0s · done 11:27 AM",
+            "35": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "36": "❯",
+            "37": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "39": "  ⏸ manual mode on"
+          }
+        },
+        "after": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Called probe",
+            "10": "● Done.",
+            "12": "✻ Cooked for 0s · done 11:27 AM",
+            "35": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "36": "❯",
+            "37": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "39": "  ⏸ manual mode on"
+          }
+        }
+      },
+      "toolResult": "elicitation result: {\"action\":\"accept\",\"content\":{\"name\":\"Ada\",\"age\":30,\"ok\":true,\"colour\":\"green\"}}"
+    },
+    "form-accept-missing": {
+      "events": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "tool_name": "mcp__probe__form",
+            "tool_input": {
+              "message": "What is your name?",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "title": "Name"
+                  }
+                },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        {
+          "event": "Elicitation",
+          "payload": {
+            "mcp_server_name": "probe",
+            "message": "What is your name?",
+            "mode": "form",
+            "requested_schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "title": "Name"
+                }
+              },
+              "required": ["name"]
+            }
+          }
+        }
+      ],
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "31": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "32": "  MCP server “probe” requests your input",
+            "33": "  What is your name?",
+            "35": "  ❯ Name*:  Type something…",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "● Calling probe…",
+            "11": "────────────────────────────────────────────────────────────",
+            "12": "  MCP server “probe” requests your input",
+            "13": "  What is your name?",
+            "15": "  ❯ Name*:  Type something…",
+            "17": "    Accept    Decline",
+            "19": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      },
+      "steps": {
+        "enter-on-accept": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 3s…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  What is your name?",
+            "34": "  ❯ Name*:  Type something…",
+            "35": "            This field is required",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "after": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 5s…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  What is your name?",
+            "34": "  ❯ Name*:  Type something…",
+            "35": "            This field is required",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      }
+    },
+    "form-accept-mixed-small": {
+      "events": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "tool_name": "mcp__probe__form",
+            "tool_input": {
+              "message": "Pick",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ok": {
+                    "type": "boolean",
+                    "title": "Agree"
+                  },
+                  "colour": {
+                    "type": "string",
+                    "title": "Colour",
+                    "enum": ["red", "green"]
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        {
+          "event": "Elicitation",
+          "payload": {
+            "mcp_server_name": "probe",
+            "message": "Pick",
+            "mode": "form",
+            "requested_schema": {
+              "type": "object",
+              "properties": {
+                "ok": {
+                  "type": "boolean",
+                  "title": "Agree"
+                },
+                "colour": {
+                  "type": "string",
+                  "title": "Colour",
+                  "enum": ["red", "green"]
+                }
+              },
+              "required": []
+            }
+          }
+        }
+      ],
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Pick",
+            "34": "  ❯ Agree:   not set",
+            "35": "    Colour:  not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · Space to toggle"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "0": " ▐▛███▛█   Claude Code v2.1.337",
+            "1": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "2": " ▝▝   ▝▝   <sandbox>/project",
+            "5": "❯ Ask now",
+            "7": "  Calling probe…",
+            "9": "────────────────────────────────────────────────────────────",
+            "10": "  MCP server “probe” requests your input",
+            "11": "  Pick",
+            "13": "  ❯ Agree:   not set",
+            "14": "    Colour:  not set",
+            "16": "    Accept    Decline",
+            "18": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset ·",
+            "19": "  Space to toggle"
+          }
+        }
+      },
+      "steps": {
+        "submitted": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Called probe",
+            "10": "● Done.",
+            "12": "✻ Sautéed for 0s · done 11:28 AM",
+            "35": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "36": "❯",
+            "37": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "39": "  ⏸ manual mode on"
+          }
+        },
+        "after": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Called probe",
+            "10": "● Done.",
+            "12": "✻ Sautéed for 0s · done 11:28 AM",
+            "35": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "36": "❯",
+            "37": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "39": "  ⏸ manual mode on"
+          }
+        }
+      },
+      "toolResult": "elicitation result: {\"action\":\"accept\",\"content\":{\"ok\":true,\"colour\":\"green\"}}"
+    },
+    "form-accept-text": {
+      "events": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "tool_name": "mcp__probe__form",
+            "tool_input": {
+              "message": "What is your name?",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "title": "Name"
+                  }
+                },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        {
+          "event": "Elicitation",
+          "payload": {
+            "mcp_server_name": "probe",
+            "message": "What is your name?",
+            "mode": "form",
+            "requested_schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "title": "Name"
+                }
+              },
+              "required": ["name"]
+            }
+          }
+        }
+      ],
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "31": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "32": "  MCP server “probe” requests your input",
+            "33": "  What is your name?",
+            "35": "  ❯ Name*:  Type something…",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "11": "────────────────────────────────────────────────────────────",
+            "12": "  MCP server “probe” requests your input",
+            "13": "  What is your name?",
+            "15": "  ❯ Name*:  Type something…",
+            "17": "    Accept    Decline",
+            "19": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      },
+      "steps": {
+        "submitted": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Called probe",
+            "10": "● Done.",
+            "12": "✻ Baked for 0s · done 11:28 AM",
+            "35": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "36": "❯",
+            "37": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "39": "  ⏸ manual mode on"
+          }
+        },
+        "after": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Called probe",
+            "10": "● Done.",
+            "12": "✻ Baked for 0s · done 11:28 AM",
+            "35": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "36": "❯",
+            "37": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "39": "  ⏸ manual mode on"
+          }
+        }
+      },
+      "toolResult": "elicitation result: {\"action\":\"accept\",\"content\":{\"name\":\"Ada\"}}"
+    },
+    "form-boolean": {
+      "events": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "tool_name": "mcp__probe__form",
+            "tool_input": {
+              "message": "Subscribe?",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sub": {
+                    "type": "boolean",
+                    "title": "Subscribe"
+                  }
+                },
+                "required": ["sub"]
+              }
+            }
+          }
+        },
+        {
+          "event": "Elicitation",
+          "payload": {
+            "mcp_server_name": "probe",
+            "message": "Subscribe?",
+            "mode": "form",
+            "requested_schema": {
+              "type": "object",
+              "properties": {
+                "sub": {
+                  "type": "boolean",
+                  "title": "Subscribe"
+                }
+              },
+              "required": ["sub"]
+            }
+          }
+        }
+      ],
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "31": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "32": "  MCP server “probe” requests your input",
+            "33": "  Subscribe?",
+            "35": "  ❯ Subscribe*:  not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · Space to toggle"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "10": "────────────────────────────────────────────────────────────",
+            "11": "  MCP server “probe” requests your input",
+            "12": "  Subscribe?",
+            "14": "  ❯ Subscribe*:  not set",
+            "16": "    Accept    Decline",
+            "18": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset ·",
+            "19": "  Space to toggle"
+          }
+        }
+      },
+      "steps": {
+        "after": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 3s…",
+            "31": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "32": "  MCP server “probe” requests your input",
+            "33": "  Subscribe?",
+            "35": "  ❯ Subscribe*:  not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · Space to toggle"
+          }
+        }
+      }
+    },
+    "form-decline": {
+      "events": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "tool_name": "mcp__probe__form",
+            "tool_input": {
+              "message": "What is your name?",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "title": "Name"
+                  }
+                },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        {
+          "event": "Elicitation",
+          "payload": {
+            "mcp_server_name": "probe",
+            "message": "What is your name?",
+            "mode": "form",
+            "requested_schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "title": "Name"
+                }
+              },
+              "required": ["name"]
+            }
+          }
+        }
+      ],
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "31": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "32": "  MCP server “probe” requests your input",
+            "33": "  What is your name?",
+            "35": "  ❯ Name*:  Type something…",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "11": "────────────────────────────────────────────────────────────",
+            "12": "  MCP server “probe” requests your input",
+            "13": "  What is your name?",
+            "15": "  ❯ Name*:  Type something…",
+            "17": "    Accept    Decline",
+            "19": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      },
+      "steps": {
+        "on-accept": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "● Calling probe · 3s…",
+            "31": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "32": "  MCP server “probe” requests your input",
+            "33": "  What is your name?",
+            "35": "    Name*:  not set",
+            "37": "  ❯ Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate"
+          }
+        },
+        "declined": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Called probe",
+            "10": "● Done.",
+            "12": "✻ Sautéed for 0s · done 11:27 AM",
+            "35": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "36": "❯",
+            "37": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "39": "  ⏸ manual mode on"
+          }
+        },
+        "after": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Called probe",
+            "10": "● Done.",
+            "12": "✻ Sautéed for 0s · done 11:27 AM",
+            "35": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "36": "❯",
+            "37": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "39": "  ⏸ manual mode on"
+          }
+        }
+      },
+      "toolResult": "elicitation result: {\"action\":\"decline\"}"
+    },
+    "form-described": {
+      "events": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "tool_name": "mcp__probe__form",
+            "tool_input": {
+              "message": "Two described fields",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "title": "Name",
+                    "description": "Your full name"
+                  },
+                  "nick": {
+                    "type": "string",
+                    "title": "Nickname",
+                    "description": "What friends call you"
+                  }
+                },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        {
+          "event": "Elicitation",
+          "payload": {
+            "mcp_server_name": "probe",
+            "message": "Two described fields",
+            "mode": "form",
+            "requested_schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "title": "Name",
+                  "description": "Your full name"
+                },
+                "nick": {
+                  "type": "string",
+                  "title": "Nickname",
+                  "description": "What friends call you"
+                }
+              },
+              "required": ["name"]
+            }
+          }
+        }
+      ],
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "28": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "29": "  MCP server “probe” requests your input",
+            "30": "  Two described fields",
+            "32": "  ❯ Name*:     Type something…",
+            "33": "               Your full name",
+            "34": "    Nickname:  not set",
+            "35": "               What friends call you",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "0": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "1": " ▝▝   ▝▝   <sandbox>/project",
+            "4": "❯ Ask now",
+            "6": "  Calling probe…",
+            "8": "────────────────────────────────────────────────────────────",
+            "9": "  MCP server “probe” requests your input",
+            "10": "  Two described fields",
+            "12": "  ❯ Name*:     Type something…",
+            "13": "               Your full name",
+            "14": "    Nickname:  not set",
+            "15": "               What friends call you",
+            "17": "    Accept    Decline",
+            "19": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      },
+      "steps": {
+        "typed-name": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "● Calling probe · 3s…",
+            "28": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "29": "  MCP server “probe” requests your input",
+            "30": "  Two described fields",
+            "32": "  ❯ Name*:     Ada",
+            "33": "               Your full name",
+            "34": "    Nickname:  not set",
+            "35": "               What friends call you",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "down-1": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 3s…",
+            "28": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "29": "  MCP server “probe” requests your input",
+            "30": "  Two described fields",
+            "32": "    Name*:     Ada",
+            "33": "               Your full name",
+            "34": "  ❯ Nickname:  Type something…",
+            "35": "               What friends call you",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "typed-nick": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 4s…",
+            "28": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "29": "  MCP server “probe” requests your input",
+            "30": "  Two described fields",
+            "32": "    Name*:     Ada",
+            "33": "               Your full name",
+            "34": "  ❯ Nickname:  Ace",
+            "35": "               What friends call you",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "down-2": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "● Calling probe · 5s…",
+            "28": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "29": "  MCP server “probe” requests your input",
+            "30": "  Two described fields",
+            "32": "    Name*:     Ada",
+            "33": "               Your full name",
+            "34": "    Nickname:  Ace",
+            "35": "               What friends call you",
+            "37": "  ❯ Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate"
+          }
+        },
+        "after": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "● Calling probe · 7s…",
+            "28": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "29": "  MCP server “probe” requests your input",
+            "30": "  Two described fields",
+            "32": "    Name*:     Ada",
+            "33": "               Your full name",
+            "34": "    Nickname:  Ace",
+            "35": "               What friends call you",
+            "37": "  ❯ Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate"
+          }
+        }
+      }
+    },
+    "form-enum": {
+      "events": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "tool_name": "mcp__probe__form",
+            "tool_input": {
+              "message": "Pick a colour",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "colour": {
+                    "type": "string",
+                    "title": "Colour",
+                    "enum": ["red", "green", "blue"]
+                  }
+                },
+                "required": ["colour"]
+              }
+            }
+          }
+        },
+        {
+          "event": "Elicitation",
+          "payload": {
+            "mcp_server_name": "probe",
+            "message": "Pick a colour",
+            "mode": "form",
+            "requested_schema": {
+              "type": "object",
+              "properties": {
+                "colour": {
+                  "type": "string",
+                  "title": "Colour",
+                  "enum": ["red", "green", "blue"]
+                }
+              },
+              "required": ["colour"]
+            }
+          }
+        }
+      ],
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "31": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "32": "  MCP server “probe” requests your input",
+            "33": "  Pick a colour",
+            "35": "  ❯ Colour*:  ▸ not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · → to expand"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "● Calling probe…",
+            "10": "────────────────────────────────────────────────────────────",
+            "11": "  MCP server “probe” requests your input",
+            "12": "  Pick a colour",
+            "14": "  ❯ Colour*:  ▸ not set",
+            "16": "    Accept    Decline",
+            "18": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · →",
+            "19": "  to expand"
+          }
+        }
+      },
+      "steps": {
+        "after": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "● Calling probe · 3s…",
+            "31": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "32": "  MCP server “probe” requests your input",
+            "33": "  Pick a colour",
+            "35": "  ❯ Colour*:  ▸ not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · → to expand"
+          }
+        }
+      }
+    },
+    "form-keys-bool-enum": {
+      "events": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "tool_name": "mcp__probe__form",
+            "tool_input": {
+              "message": "Everything at once",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ok": {
+                    "type": "boolean",
+                    "title": "Agree"
+                  },
+                  "colour": {
+                    "type": "string",
+                    "title": "Colour",
+                    "enum": ["red", "green"]
+                  },
+                  "n": {
+                    "type": "number",
+                    "title": "Count"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        {
+          "event": "Elicitation",
+          "payload": {
+            "mcp_server_name": "probe",
+            "message": "Everything at once",
+            "mode": "form",
+            "requested_schema": {
+              "type": "object",
+              "properties": {
+                "ok": {
+                  "type": "boolean",
+                  "title": "Agree"
+                },
+                "colour": {
+                  "type": "string",
+                  "title": "Colour",
+                  "enum": ["red", "green"]
+                },
+                "n": {
+                  "type": "number",
+                  "title": "Count"
+                }
+              },
+              "required": []
+            }
+          }
+        }
+      ],
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "29": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "30": "  MCP server “probe” requests your input",
+            "31": "  Everything at once",
+            "33": "  ❯ Agree:   not set",
+            "34": "    Colour:  not set",
+            "35": "    Count:   not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · Space to toggle"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "0": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "1": " ▝▝   ▝▝   <sandbox>/project",
+            "4": "❯ Ask now",
+            "6": "  Calling probe…",
+            "8": "────────────────────────────────────────────────────────────",
+            "9": "  MCP server “probe” requests your input",
+            "10": "  Everything at once",
+            "12": "  ❯ Agree:   not set",
+            "13": "    Colour:  not set",
+            "14": "    Count:   not set",
+            "16": "    Accept    Decline",
+            "18": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset ·",
+            "19": "  Space to toggle"
+          }
+        }
+      },
+      "steps": {
+        "space-1": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 3s…",
+            "29": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "30": "  MCP server “probe” requests your input",
+            "31": "  Everything at once",
+            "33": "  ❯ Agree:   Yes",
+            "34": "    Colour:  not set",
+            "35": "    Count:   not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · Space to toggle"
+          }
+        },
+        "space-2": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 3s…",
+            "29": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "30": "  MCP server “probe” requests your input",
+            "31": "  Everything at once",
+            "33": "  ❯ Agree:   No",
+            "34": "    Colour:  not set",
+            "35": "    Count:   not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · Space to toggle"
+          }
+        },
+        "on-enum": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "● Calling probe · 4s…",
+            "29": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "30": "  MCP server “probe” requests your input",
+            "31": "  Everything at once",
+            "33": "    Agree:   No",
+            "34": "  ❯ Colour:  ▸ not set",
+            "35": "    Count:   not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · → to expand"
+          }
+        },
+        "expanded": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 5s…",
+            "27": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "28": "  MCP server “probe” requests your input",
+            "29": "  Everything at once",
+            "31": "    Agree:   No",
+            "32": "  ❯ Colour:  ▾",
+            "33": "             ❯ ◯ red",
+            "34": "               ◯ green",
+            "35": "    Count:   not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · Space to select"
+          }
+        },
+        "expanded-down": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 6s…",
+            "27": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "28": "  MCP server “probe” requests your input",
+            "29": "  Everything at once",
+            "31": "    Agree:   No",
+            "32": "  ❯ Colour:  ▾",
+            "33": "               ◯ red",
+            "34": "             ❯ ◯ green",
+            "35": "    Count:   not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · Space to select"
+          }
+        },
+        "collapsed": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "● Calling probe · 7s…",
+            "29": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "30": "  MCP server “probe” requests your input",
+            "31": "  Everything at once",
+            "33": "    Agree:   No",
+            "34": "  ❯ Colour:  ▸ not set",
+            "35": "    Count:   not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · → to expand"
+          }
+        },
+        "on-number": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 7s…",
+            "29": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "30": "  MCP server “probe” requests your input",
+            "31": "  Everything at once",
+            "33": "    Agree:   No",
+            "34": "    Colour:  not set",
+            "35": "  ❯ Count:   Type something…",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "typed-number": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 8s…",
+            "29": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "30": "  MCP server “probe” requests your input",
+            "31": "  Everything at once",
+            "33": "    Agree:   No",
+            "34": "    Colour:  not set",
+            "35": "  ❯ Count:   42",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "typed-x": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "● Calling probe · 9s…",
+            "28": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "29": "  MCP server “probe” requests your input",
+            "30": "  Everything at once",
+            "32": "    Agree:   No",
+            "33": "    Colour:  not set",
+            "34": "  ❯ Count:   42x",
+            "35": "             Must be a number",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "after": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 10s…",
+            "28": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "29": "  MCP server “probe” requests your input",
+            "30": "  Everything at once",
+            "32": "    Agree:   No",
+            "33": "    Colour:  not set",
+            "34": "  ❯ Count:   42x",
+            "35": "             Must be a number",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      }
+    },
+    "form-keys-two": {
+      "events": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "tool_name": "mcp__probe__form",
+            "tool_input": {
+              "message": "Tell us about yourself",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "title": "Name"
+                  },
+                  "nick": {
+                    "type": "string",
+                    "title": "Nickname"
+                  }
+                },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        {
+          "event": "Elicitation",
+          "payload": {
+            "mcp_server_name": "probe",
+            "message": "Tell us about yourself",
+            "mode": "form",
+            "requested_schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "title": "Name"
+                },
+                "nick": {
+                  "type": "string",
+                  "title": "Nickname"
+                }
+              },
+              "required": ["name"]
+            }
+          }
+        }
+      ],
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Tell us about yourself",
+            "34": "  ❯ Name*:     Type something…",
+            "35": "    Nickname:  not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "10": "────────────────────────────────────────────────────────────",
+            "11": "  MCP server “probe” requests your input",
+            "12": "  Tell us about yourself",
+            "14": "  ❯ Name*:     Type something…",
+            "15": "    Nickname:  not set",
+            "17": "    Accept    Decline",
+            "19": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      },
+      "steps": {
+        "typed-name": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 3s…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Tell us about yourself",
+            "34": "  ❯ Name*:     Ada",
+            "35": "    Nickname:  not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "down-1": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 3s…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Tell us about yourself",
+            "34": "    Name*:     Ada",
+            "35": "  ❯ Nickname:  Type something…",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "typed-nick": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "● Calling probe · 4s…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Tell us about yourself",
+            "34": "    Name*:     Ada",
+            "35": "  ❯ Nickname:  Ace",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "down-2": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 5s…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Tell us about yourself",
+            "34": "    Name*:     Ada",
+            "35": "    Nickname:  Ace",
+            "37": "  ❯ Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate"
+          }
+        },
+        "right-on-buttons": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 6s…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Tell us about yourself",
+            "34": "    Name*:     Ada",
+            "35": "    Nickname:  Ace",
+            "37": "    Accept  ❯ Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate"
+          }
+        },
+        "left-on-buttons": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "● Calling probe · 6s…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Tell us about yourself",
+            "34": "    Name*:     Ada",
+            "35": "    Nickname:  Ace",
+            "37": "  ❯ Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate"
+          }
+        },
+        "up-from-buttons": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 7s…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Tell us about yourself",
+            "34": "    Name*:     Ada",
+            "35": "  ❯ Nickname:  Ace",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "after": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "● Calling probe · 9s…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Tell us about yourself",
+            "34": "    Name*:     Ada",
+            "35": "  ❯ Nickname:  Ace",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      }
+    },
+    "form-layout-a": {
+      "events": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "tool_name": "mcp__probe__form",
+            "tool_input": {
+              "message": "Several fields",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "title": "Name"
+                  },
+                  "n": {
+                    "type": "number",
+                    "title": "Count"
+                  },
+                  "e": {
+                    "type": "string",
+                    "title": "Colour",
+                    "enum": ["red", "green"]
+                  },
+                  "b": {
+                    "type": "boolean",
+                    "title": "Agree"
+                  },
+                  "ob": {
+                    "type": "boolean",
+                    "title": "Maybe"
+                  }
+                },
+                "required": ["name", "n", "e", "b"]
+              }
+            }
+          }
+        },
+        {
+          "event": "Elicitation",
+          "payload": {
+            "mcp_server_name": "probe",
+            "message": "Several fields",
+            "mode": "form",
+            "requested_schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "title": "Name"
+                },
+                "n": {
+                  "type": "number",
+                  "title": "Count"
+                },
+                "e": {
+                  "type": "string",
+                  "title": "Colour",
+                  "enum": ["red", "green"]
+                },
+                "b": {
+                  "type": "boolean",
+                  "title": "Agree"
+                },
+                "ob": {
+                  "type": "boolean",
+                  "title": "Maybe"
+                }
+              },
+              "required": ["name", "n", "e", "b"]
+            }
+          }
+        }
+      ],
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "● Calling probe…",
+            "27": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "28": "  MCP server “probe” requests your input",
+            "29": "  Several fields",
+            "31": "  ❯ Name*:    Type something…",
+            "32": "    Count*:   not set",
+            "33": "    Colour*:  not set",
+            "34": "    Agree*:   not set",
+            "35": "    Maybe:    not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "0": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "1": " ▝▝   ▝▝   <sandbox>/project",
+            "4": "❯ Ask now",
+            "6": "  Calling probe…",
+            "8": "────────────────────────────────────────────────────────────",
+            "9": "  MCP server “probe” requests your input",
+            "10": "  Several fields",
+            "12": "  ❯ Name*:    Type something…",
+            "13": "    Count*:   not set",
+            "14": "    Colour*:  not set",
+            "15": "    ↓ 2 more",
+            "17": "    Accept    Decline",
+            "19": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      },
+      "steps": {
+        "after": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 3s…",
+            "27": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "28": "  MCP server “probe” requests your input",
+            "29": "  Several fields",
+            "31": "  ❯ Name*:    Type something…",
+            "32": "    Count*:   not set",
+            "33": "    Colour*:  not set",
+            "34": "    Agree*:   not set",
+            "35": "    Maybe:    not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      }
+    },
+    "form-layout-b": {
+      "events": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "tool_name": "mcp__probe__form",
+            "tool_input": {
+              "message": "Optional boolean first",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ob": {
+                    "type": "boolean",
+                    "title": "Maybe"
+                  },
+                  "name": {
+                    "type": "string",
+                    "title": "Name"
+                  }
+                },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        {
+          "event": "Elicitation",
+          "payload": {
+            "mcp_server_name": "probe",
+            "message": "Optional boolean first",
+            "mode": "form",
+            "requested_schema": {
+              "type": "object",
+              "properties": {
+                "ob": {
+                  "type": "boolean",
+                  "title": "Maybe"
+                },
+                "name": {
+                  "type": "string",
+                  "title": "Name"
+                }
+              },
+              "required": ["name"]
+            }
+          }
+        }
+      ],
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Optional boolean first",
+            "34": "  ❯ Maybe:  not set",
+            "35": "    Name*:  not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · Space to toggle"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "0": " ▐▛███▛█   Claude Code v2.1.337",
+            "1": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "2": " ▝▝   ▝▝   <sandbox>/project",
+            "5": "❯ Ask now",
+            "7": "  Calling probe…",
+            "9": "────────────────────────────────────────────────────────────",
+            "10": "  MCP server “probe” requests your input",
+            "11": "  Optional boolean first",
+            "13": "  ❯ Maybe:  not set",
+            "14": "    Name*:  not set",
+            "16": "    Accept    Decline",
+            "18": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset ·",
+            "19": "  Space to toggle"
+          }
+        }
+      },
+      "steps": {
+        "after": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 3s…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Optional boolean first",
+            "34": "  ❯ Maybe:  not set",
+            "35": "    Name*:  not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · Space to toggle"
+          }
+        }
+      }
+    },
+    "form-layout-long": {
+      "events": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "tool_name": "mcp__probe__form",
+            "tool_input": {
+              "message": "A long message that has to wrap onto a second line because it keeps going and going for a while, longer than sixty columns",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "title": "A long title for the field that wraps maybe",
+                    "description": "A long description that goes past sixty columns for sure, to see how it wraps"
+                  }
+                },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        {
+          "event": "Elicitation",
+          "payload": {
+            "mcp_server_name": "probe",
+            "message": "A long message that has to wrap onto a second line because it keeps going and going for a while, longer than sixty columns",
+            "mode": "form",
+            "requested_schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "title": "A long title for the field that wraps maybe",
+                  "description": "A long description that goes past sixty columns for sure, to see how it wraps"
+                }
+              },
+              "required": ["name"]
+            }
+          }
+        }
+      ],
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "29": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "30": "  MCP server “probe” requests your input",
+            "31": "  A long message that has to wrap onto a second line because it keeps going and going for a while, longer than sixty",
+            "32": "  columns",
+            "34": "  ❯ A long title for the field that wraps maybe*: Type something…",
+            "35": "                             A long description that goes past sixty columns for sure, to see how it wraps",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "0": " ▝▝   ▝▝   <sandbox>/project",
+            "3": "❯ Ask now",
+            "5": "  Calling probe…",
+            "7": "────────────────────────────────────────────────────────────",
+            "8": "  MCP server “probe” requests your input",
+            "9": "  A long message that has to wrap onto a second line",
+            "10": "  because it keeps going and going for a while, longer",
+            "11": "  than sixty columns",
+            "13": "  ❯ A long title for the field that wraps maybe*:",
+            "14": "                         Type something…",
+            "15": "                         A long description that goes p…",
+            "17": "    Accept    Decline",
+            "19": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      },
+      "steps": {
+        "after": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 3s…",
+            "29": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "30": "  MCP server “probe” requests your input",
+            "31": "  A long message that has to wrap onto a second line because it keeps going and going for a while, longer than sixty",
+            "32": "  columns",
+            "34": "  ❯ A long title for the field that wraps maybe*: Type something…",
+            "35": "                             A long description that goes past sixty columns for sure, to see how it wraps",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      }
+    },
+    "form-mixed": {
+      "events": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "tool_name": "mcp__probe__form",
+            "tool_input": {
+              "message": "Everything at once",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "title": "Name"
+                  },
+                  "age": {
+                    "type": "number",
+                    "title": "Age"
+                  },
+                  "ok": {
+                    "type": "boolean",
+                    "title": "Agree"
+                  },
+                  "colour": {
+                    "type": "string",
+                    "title": "Colour",
+                    "enum": ["red", "green"]
+                  }
+                },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        {
+          "event": "Elicitation",
+          "payload": {
+            "mcp_server_name": "probe",
+            "message": "Everything at once",
+            "mode": "form",
+            "requested_schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "title": "Name"
+                },
+                "age": {
+                  "type": "number",
+                  "title": "Age"
+                },
+                "ok": {
+                  "type": "boolean",
+                  "title": "Agree"
+                },
+                "colour": {
+                  "type": "string",
+                  "title": "Colour",
+                  "enum": ["red", "green"]
+                }
+              },
+              "required": ["name"]
+            }
+          }
+        }
+      ],
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "28": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "29": "  MCP server “probe” requests your input",
+            "30": "  Everything at once",
+            "32": "  ❯ Name*:   Type something…",
+            "33": "    Age:     not set",
+            "34": "    Agree:   not set",
+            "35": "    Colour:  not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "0": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "1": " ▝▝   ▝▝   <sandbox>/project",
+            "4": "❯ Ask now",
+            "6": "  Calling probe…",
+            "8": "────────────────────────────────────────────────────────────",
+            "9": "  MCP server “probe” requests your input",
+            "10": "  Everything at once",
+            "12": "  ❯ Name*:   Type something…",
+            "13": "    Age:     not set",
+            "14": "    Agree:   not set",
+            "15": "    ↓ 1 more",
+            "17": "    Accept    Decline",
+            "19": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      },
+      "steps": {
+        "after": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 3s…",
+            "28": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "29": "  MCP server “probe” requests your input",
+            "30": "  Everything at once",
+            "32": "  ❯ Name*:   Type something…",
+            "33": "    Age:     not set",
+            "34": "    Agree:   not set",
+            "35": "    Colour:  not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      }
+    },
+    "form-number": {
+      "events": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "tool_name": "mcp__probe__form",
+            "tool_input": {
+              "message": "How many?",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "number",
+                    "title": "Count"
+                  }
+                },
+                "required": ["count"]
+              }
+            }
+          }
+        },
+        {
+          "event": "Elicitation",
+          "payload": {
+            "mcp_server_name": "probe",
+            "message": "How many?",
+            "mode": "form",
+            "requested_schema": {
+              "type": "object",
+              "properties": {
+                "count": {
+                  "type": "number",
+                  "title": "Count"
+                }
+              },
+              "required": ["count"]
+            }
+          }
+        }
+      ],
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "31": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "32": "  MCP server “probe” requests your input",
+            "33": "  How many?",
+            "35": "  ❯ Count*:  Type something…",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "11": "────────────────────────────────────────────────────────────",
+            "12": "  MCP server “probe” requests your input",
+            "13": "  How many?",
+            "15": "  ❯ Count*:  Type something…",
+            "17": "    Accept    Decline",
+            "19": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      },
+      "steps": {
+        "after": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 3s…",
+            "31": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "32": "  MCP server “probe” requests your input",
+            "33": "  How many?",
+            "35": "  ❯ Count*:  Type something…",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      }
+    },
+    "form-paste": {
+      "events": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "tool_name": "mcp__probe__form",
+            "tool_input": {
+              "message": "Tell us about yourself",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "title": "Name"
+                  },
+                  "n": {
+                    "type": "number",
+                    "title": "Count"
+                  }
+                },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        {
+          "event": "Elicitation",
+          "payload": {
+            "mcp_server_name": "probe",
+            "message": "Tell us about yourself",
+            "mode": "form",
+            "requested_schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "title": "Name"
+                },
+                "n": {
+                  "type": "number",
+                  "title": "Count"
+                }
+              },
+              "required": ["name"]
+            }
+          }
+        }
+      ],
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Tell us about yourself",
+            "34": "  ❯ Name*:  Type something…",
+            "35": "    Count:  not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "10": "────────────────────────────────────────────────────────────",
+            "11": "  MCP server “probe” requests your input",
+            "12": "  Tell us about yourself",
+            "14": "  ❯ Name*:  Type something…",
+            "15": "    Count:  not set",
+            "17": "    Accept    Decline",
+            "19": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      },
+      "steps": {
+        "pasted-name": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "● Calling probe · 3s…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Tell us about yourself",
+            "34": "  ❯ Name*:  Ada Lovelace",
+            "35": "    Count:  not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "pasted-number": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "● Calling probe · 4s…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Tell us about yourself",
+            "34": "    Name*:  Ada Lovelace",
+            "35": "  ❯ Count:  42",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "after": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 6s…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Tell us about yourself",
+            "34": "    Name*:  Ada Lovelace",
+            "35": "  ❯ Count:  42",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      }
+    },
+    "form-required-bool": {
+      "events": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "tool_name": "mcp__probe__form",
+            "tool_input": {
+              "message": "Subscribe?",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sub": {
+                    "type": "boolean",
+                    "title": "Subscribe"
+                  },
+                  "opt": {
+                    "type": "boolean",
+                    "title": "Optional"
+                  }
+                },
+                "required": ["sub"]
+              }
+            }
+          }
+        },
+        {
+          "event": "Elicitation",
+          "payload": {
+            "mcp_server_name": "probe",
+            "message": "Subscribe?",
+            "mode": "form",
+            "requested_schema": {
+              "type": "object",
+              "properties": {
+                "sub": {
+                  "type": "boolean",
+                  "title": "Subscribe"
+                },
+                "opt": {
+                  "type": "boolean",
+                  "title": "Optional"
+                }
+              },
+              "required": ["sub"]
+            }
+          }
+        }
+      ],
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Subscribe?",
+            "34": "  ❯ Subscribe*:  not set",
+            "35": "    Optional:    not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · Space to toggle"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "0": " ▐▛███▛█   Claude Code v2.1.337",
+            "1": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "2": " ▝▝   ▝▝   <sandbox>/project",
+            "5": "❯ Ask now",
+            "7": "  Calling probe…",
+            "9": "────────────────────────────────────────────────────────────",
+            "10": "  MCP server “probe” requests your input",
+            "11": "  Subscribe?",
+            "13": "  ❯ Subscribe*:  not set",
+            "14": "    Optional:    not set",
+            "16": "    Accept    Decline",
+            "18": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset ·",
+            "19": "  Space to toggle"
+          }
+        }
+      },
+      "steps": {
+        "space-1": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 2s…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Subscribe?",
+            "34": "  ❯ Subscribe*:  Yes",
+            "35": "    Optional:    not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · Space to toggle"
+          }
+        },
+        "space-2": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 3s…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Subscribe?",
+            "34": "  ❯ Subscribe*:  No",
+            "35": "    Optional:    not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · Space to toggle"
+          }
+        },
+        "optional-space-1": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "● Calling probe · 4s…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Subscribe?",
+            "34": "    Subscribe*:  No",
+            "35": "  ❯ Optional:    Yes",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · Space to toggle"
+          }
+        },
+        "optional-backspace": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 5s…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Subscribe?",
+            "34": "    Subscribe*:  No",
+            "35": "  ❯ Optional:    not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · Space to toggle"
+          }
+        },
+        "after": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 6s…",
+            "30": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "31": "  MCP server “probe” requests your input",
+            "32": "  Subscribe?",
+            "34": "    Subscribe*:  No",
+            "35": "  ❯ Optional:    not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset · Space to toggle"
+          }
+        }
+      }
+    },
+    "form-text": {
+      "events": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "tool_name": "mcp__probe__form",
+            "tool_input": {
+              "message": "What is your name?",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "title": "Name"
+                  }
+                },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        {
+          "event": "Elicitation",
+          "payload": {
+            "mcp_server_name": "probe",
+            "message": "What is your name?",
+            "mode": "form",
+            "requested_schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "title": "Name"
+                }
+              },
+              "required": ["name"]
+            }
+          }
+        }
+      ],
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "31": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "32": "  MCP server “probe” requests your input",
+            "33": "  What is your name?",
+            "35": "  ❯ Name*:  Type something…",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "11": "────────────────────────────────────────────────────────────",
+            "12": "  MCP server “probe” requests your input",
+            "13": "  What is your name?",
+            "15": "  ❯ Name*:  Type something…",
+            "17": "    Accept    Decline",
+            "19": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      },
+      "steps": {
+        "after": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 3s…",
+            "31": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "32": "  MCP server “probe” requests your input",
+            "33": "  What is your name?",
+            "35": "  ❯ Name*:  Type something…",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      }
+    },
+    "form-two": {
+      "events": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "tool_name": "mcp__probe__form",
+            "tool_input": {
+              "message": "Tell us about yourself",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "title": "Name",
+                    "description": "Your full name"
+                  },
+                  "nick": {
+                    "type": "string",
+                    "title": "Nickname"
+                  }
+                },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        {
+          "event": "Elicitation",
+          "payload": {
+            "mcp_server_name": "probe",
+            "message": "Tell us about yourself",
+            "mode": "form",
+            "requested_schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "title": "Name",
+                  "description": "Your full name"
+                },
+                "nick": {
+                  "type": "string",
+                  "title": "Nickname"
+                }
+              },
+              "required": ["name"]
+            }
+          }
+        }
+      ],
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe…",
+            "29": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "30": "  MCP server “probe” requests your input",
+            "31": "  Tell us about yourself",
+            "33": "  ❯ Name*:     Type something…",
+            "34": "               Your full name",
+            "35": "    Nickname:  not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "0": " ▐▛███▛█   Claude Code v2.1.337",
+            "1": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "2": " ▝▝   ▝▝   <sandbox>/project",
+            "5": "❯ Ask now",
+            "7": "  Calling probe…",
+            "9": "────────────────────────────────────────────────────────────",
+            "10": "  MCP server “probe” requests your input",
+            "11": "  Tell us about yourself",
+            "13": "  ❯ Name*:     Type something…",
+            "14": "               Your full name",
+            "15": "    Nickname:  not set",
+            "17": "    Accept    Decline",
+            "19": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      },
+      "steps": {
+        "after": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.337",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   <sandbox>/project",
+            "6": "❯ Ask now",
+            "8": "  Calling probe · 3s…",
+            "29": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "30": "  MCP server “probe” requests your input",
+            "31": "  Tell us about yourself",
+            "33": "  ❯ Name*:     Type something…",
+            "34": "               Your full name",
+            "35": "    Nickname:  not set",
+            "37": "    Accept    Decline",
+            "39": "  Esc to cancel · ↑/↓ to navigate · Backspace to unset"
+          }
+        }
+      }
+    }
+  }
+}

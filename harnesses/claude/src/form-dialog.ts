@@ -30,6 +30,12 @@ import {
  * `form-accept-text`). A wait that only saw the highlight arrive would pass either way, so
  * each step's wait also checks every other field and takes a moment of the screen holding
  * still (`settled`).
+ *
+ * 2.1.337 drew the fields again (probed 2026-12-05): the label first and the required star
+ * after it (`❯ Name*:  value`), the values in a column all fields share, no status mark
+ * (`✔`/`⚠`) at all, a boolean as `Yes`/`No` (`not set` while unset, highlighted or not) and
+ * a validation message (`Must be a number`, `This field is required`) under the value.
+ * Both drawings read: the status of the newer one is worked out from what it shows.
  */
 
 type FormField = {
@@ -121,28 +127,71 @@ type FormScreen = {
 
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 const formButtons = /^ {2}(?:❯ | {2})Accept(?: {4}| {2}❯ )Decline$/
-const formOptionRow = /^ {8}(❯ | {2})◯ (.+)$/
+const formOptionRow = (column: number) => new RegExp(`^ {${column}}(❯ | {2})◯ (.+)$`)
 const formFooter = "  Esc to cancel · ↑/↓ to navigate"
+// What 2.1.337's footer adds after the navigation, by the field highlighted.
+const formHints = new Set([
+  "Backspace to unset",
+  "Space to toggle",
+  "→ to expand",
+  "Space to select",
+])
 const formHeading = (server: string): string => `  MCP server “${server}” requests your input`
 // A form's waits take the screen holding still on top of the keys landing.
 const formTimeoutMs = 5000
 
-/** The row where a field opens: its marker, status and label, then what it holds. */
-const fieldRow = (field: FormField) =>
-  new RegExp(`^ {2}(❯| ) ([*✔⚠ ]) ${escaped(field.label)}: (.*)$`)
+// What a field holds while nothing is entered, in either drawing.
+const unset = new Set(["Type something…", "not set", "▸ not set", "☐"])
+
+type FieldRow = {
+  readonly highlighted: boolean
+  /** The mark the row shows, or for 2.1.337's, null: its status is read from what is under it. */
+  readonly status: string | null
+  readonly star: boolean
+  readonly value: string
+  /** The column the rows under it (a description, an enum's options) start at. */
+  readonly column: number
+}
+
+/**
+ * The row where a field opens, up to 2.1.336 as its marker, status and label, then what it
+ * holds; from 2.1.337 as its marker, label and star, then what it holds in a column.
+ */
+const fieldRow = (field: FormField, row: string): FieldRow | null => {
+  const label = escaped(field.label)
+  const older = new RegExp(`^ {2}(❯| ) ([*✔⚠ ]) ${label}: (.*)$`).exec(row)
+  if (older) {
+    return {
+      highlighted: older[1] === "❯",
+      status: older[2]!,
+      star: older[2] === "*",
+      value: older[3]!,
+      column: 8,
+    }
+  }
+  const newer = new RegExp(`^ {2}(❯| ) ${label}(\\*?): +(.*)$`).exec(row)
+  if (!newer) return null
+  return {
+    highlighted: newer[1] === "❯",
+    status: null,
+    star: newer[2] === "*",
+    value: newer[3]!,
+    column: row.length - newer[3]!.length,
+  }
+}
 
 /** The form on screen, row by row, in the order of its fields; undefined unless all of it reads. */
 const formScreen = (rows: readonly string[], form: Form): FormScreen | undefined => {
   const heading = rows.findLastIndex((each) => each === formHeading(form.server))
   if (heading < 0) return refuse("form.formScreen.1")
   const after = rows.slice(heading + 1)
-  const first = after.findIndex((each) => fieldRow(form.fields[0]!).test(each))
+  const first = after.findIndex((each) => fieldRow(form.fields[0]!, each) !== null)
   if (first < 0 || !wraps(quoted(after.slice(0, first)), form.message))
     return refuse("form.formScreen.2")
   const states: FieldState[] = []
   let at = first
   for (const [index, field] of form.fields.entries()) {
-    const match = fieldRow(field).exec(after[at] ?? "")
+    const match = fieldRow(field, after[at] ?? "")
     if (!match) return refuse("form.formScreen.3")
     const lines: string[] = []
     const options: { highlighted: boolean; label: string }[] = []
@@ -151,24 +200,38 @@ const formScreen = (rows: readonly string[], form: Form): FormScreen | undefined
     for (; at < after.length; at++) {
       const row = after[at]!
       if (row === "") continue
-      if (formButtons.test(row) || (next && fieldRow(next).test(row))) break
-      const choice = formOptionRow.exec(row)
+      if (formButtons.test(row) || (next && fieldRow(next, row))) break
+      const choice = formOptionRow(match.column).exec(row)
       if (choice) options.push({ highlighted: choice[1] === "❯ ", label: choice[2]! })
-      else if (/^ {8}\S/.test(row)) lines.push(row.trim())
+      else if (new RegExp(`^ {${match.column}}\\S`).test(row)) lines.push(row.trim())
       else return refuse("form.formScreen.4")
     }
-    states.push({
-      highlighted: match[1] === "❯",
-      status: match[2]!,
-      value: match[3]!,
-      lines,
-      options,
-    })
+    // 2.1.337 shows no status: a star while a required field is unset, a tick for a value
+    // with nothing under it but the field's description, a warning for one with a message.
+    const status =
+      match.status ??
+      (unset.has(match.value)
+        ? match.star
+          ? "*"
+          : " "
+        : flat(lines.join("")) === (field.description === null ? "" : flat(field.description))
+          ? "✔"
+          : "⚠")
+    if (match.status === null && match.star !== field.required) return refuse("form.formScreen.7")
+    states.push({ highlighted: match.highlighted, status, value: match.value, lines, options })
   }
   const row = after[at] ?? ""
   if (!formButtons.test(row)) return refuse("form.formScreen.5")
+  // The footer, which a narrow screen wraps onto a second row; 2.1.337 adds hints to it.
   const footer = after.slice(at + 1).filter((each) => each !== "")
-  if (footer.length !== 1 || !footer[0]!.startsWith(formFooter)) return refuse("form.formScreen.6")
+  if (footer.length < 1 || footer.length > 2 || !footer[0]!.startsWith(formFooter))
+    return refuse("form.formScreen.6")
+  const hints = footer
+    .map((each) => each.trim())
+    .join(" ")
+    .split(" · ")
+    .slice(2)
+  if (!hints.every((hint) => formHints.has(hint))) return refuse("form.formScreen.8")
   return {
     fields: states,
     buttons: row.includes("❯ Accept") ? "accept" : row.includes("❯ Decline") ? "decline" : null,
@@ -176,13 +239,16 @@ const formScreen = (rows: readonly string[], form: Form): FormScreen | undefined
 }
 
 // What a highlighted field holds before anything is entered, by its kind, as the probes
-// drew them; any other reads "not set".
-const blank: Readonly<Record<FormField["kind"], string>> = {
-  text: "Type something…",
-  number: "Type something…",
-  boolean: "☐",
-  choice: "▸ not set",
+// drew them (a boolean `☐` up to 2.1.336, `not set` from 2.1.337); any other reads "not set".
+const blank: Readonly<Record<FormField["kind"], readonly string[]>> = {
+  text: ["Type something…"],
+  number: ["Type something…"],
+  boolean: ["☐", "not set"],
+  choice: ["▸ not set"],
 }
+
+// A boolean's value once set: `☒`/`☐` up to 2.1.336, `Yes`/`No` from 2.1.337.
+const ticked = (on: boolean): readonly string[] => (on ? ["☒", "Yes"] : ["☐", "No"])
 
 // Whether the rows under a field's own are its description, and nothing else.
 const described = (field: FormField, state: FieldState): boolean =>
@@ -194,7 +260,7 @@ const untouched = (field: FormField, state: FieldState, highlighted: boolean): b
   return (
     state.highlighted === highlighted &&
     state.status === (field.required ? "*" : " ") &&
-    state.value === (highlighted ? blank[field.kind] : "not set") &&
+    (highlighted ? blank[field.kind].includes(state.value) : state.value === "not set") &&
     state.options.length === 0 &&
     described(field, state)
   )
@@ -218,7 +284,7 @@ const formKeys = (form: Form, answer: RequestAnswer): readonly KeyStep[] | undef
       case "number":
         return state.value === String(value)
       case "boolean":
-        return state.value === (value ? "☒" : "☐")
+        return ticked(value as boolean).includes(state.value)
       default:
         // Highlighted, a chosen enum reads `▸ green`; not, plain `green`.
         return state.value === String(value) || state.value === `▸ ${String(value)}`
@@ -295,7 +361,7 @@ const formKeys = (form: Form, answer: RequestAnswer): readonly KeyStep[] | undef
         steps.push({ press: " " })
         steps.push(
           wait(
-            (screen) => row(screen).status === "✔" && row(screen).value === "☒",
+            (screen) => row(screen).status === "✔" && ticked(true).includes(row(screen).value),
             `field ${index + 1} ticked`,
             index,
           ),
@@ -304,7 +370,7 @@ const formKeys = (form: Form, answer: RequestAnswer): readonly KeyStep[] | undef
           steps.push({ press: " " })
           steps.push(
             wait(
-              (screen) => row(screen).status === "✔" && row(screen).value === "☐",
+              (screen) => row(screen).status === "✔" && ticked(false).includes(row(screen).value),
               `field ${index + 1} cleared`,
               index,
             ),
