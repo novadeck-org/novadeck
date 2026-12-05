@@ -331,6 +331,9 @@ describe("Claude Code 2.1.337's MCP elicitation forms", () => {
     }
     // A footer wrapped onto a second row by the screen's width is still the footer.
     expect(newerRead("form-boolean", "60x20")).toBeDefined()
+    // Up to 2.1.336 the footer stays one row, as it was read before: wrapped, it isn't.
+    expect(readOf("form-boolean", "60x20")).toBeUndefined()
+    expect(readOf("form-enum", "60x20")).toBeUndefined()
     expect(newerRead("form-layout-a", "60x20")).toBeUndefined()
     expect(newerRead("form-layout-long")).toBeUndefined()
     expect(newerRead("form-layout-long", "60x20")).toBeUndefined()
@@ -393,11 +396,28 @@ describe("Claude Code 2.1.337's MCP elicitation forms", () => {
     expect(dialogs.read(newerStep("form-keys-two", "typed-name"), facts)).toBeUndefined()
     expect(dialogs.read(newerStep("form-keys-two", "down-1"), facts)).toBeUndefined()
     expect(
-      dialogs.read(swap(newerScreen("form-two", "120x40"), "Name*:", "Name :"), facts),
+      dialogs.read(swap(newerScreen("form-two", "120x40"), "Name*:", "Name: "), facts),
     ).toBeUndefined()
     // A message under the field (2.1.337's `Must be a number`) is not the form as asked.
     const rows = newerStep("form-keys-bool-enum", "typed-x")
     expect(dialogs.read(rows, newerFacts("form-keys-bool-enum"))).toBeUndefined()
+  })
+
+  it("waits on a typed value only where its star is the request's and nothing is under it", () => {
+    const [name] = waits(need(newerRead("form-keys-two")).keys(fill({ name: "Ada" })))
+    const typedName = newerStep("form-keys-two", "typed-name")
+    expect(eventually(name, typedName)).toBe(true)
+    // The required field drawn without its star (the column kept) is another form.
+    expect(never(name, swap(typedName, "Name*:     Ada", "Name:      Ada"))).toBe(false)
+    // A message under the value, in its column, says it isn't valid (as `Must be a number`).
+    const at = typedName.findIndex((row) => row.endsWith("Name*:     Ada"))
+    const column = typedName[at]!.indexOf("Ada")
+    const warned = [
+      ...typedName.slice(0, at + 1),
+      `${" ".repeat(column)}This field is required`,
+      ...typedName.slice(at + 1),
+    ]
+    expect(never(name, warned)).toBe(false)
   })
 })
 

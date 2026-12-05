@@ -180,6 +180,16 @@ const fieldRow = (field: FormField, row: string): FieldRow | null => {
   }
 }
 
+// The fields' states and which button the buttons' row highlights.
+const formScreenOf = (fields: FieldState[], buttons: string): FormScreen => ({
+  fields,
+  buttons: buttons.includes("❯ Accept")
+    ? "accept"
+    : buttons.includes("❯ Decline")
+      ? "decline"
+      : null,
+})
+
 /** The form on screen, row by row, in the order of its fields; undefined unless all of it reads. */
 const formScreen = (rows: readonly string[], form: Form): FormScreen | undefined => {
   const heading = rows.findLastIndex((each) => each === formHeading(form.server))
@@ -189,6 +199,8 @@ const formScreen = (rows: readonly string[], form: Form): FormScreen | undefined
   if (first < 0 || !wraps(quoted(after.slice(0, first)), form.message))
     return refuse("form.formScreen.2")
   const states: FieldState[] = []
+  // Whether it is drawn as up to 2.1.336, its fields with a status mark of their own.
+  let older = false
   let at = first
   for (const [index, field] of form.fields.entries()) {
     const match = fieldRow(field, after[at] ?? "")
@@ -218,24 +230,24 @@ const formScreen = (rows: readonly string[], form: Form): FormScreen | undefined
           ? "✔"
           : "⚠")
     if (match.status === null && match.star !== field.required) return refuse("form.formScreen.7")
+    older ||= match.status !== null
     states.push({ highlighted: match.highlighted, status, value: match.value, lines, options })
   }
   const row = after[at] ?? ""
   if (!formButtons.test(row)) return refuse("form.formScreen.5")
-  // The footer, which a narrow screen wraps onto a second row; 2.1.337 adds hints to it.
+  // The footer: up to 2.1.336 one row, as before; 2.1.337 adds hints to it, which a narrow
+  // screen wraps onto a second row, each one it knows.
   const footer = after.slice(at + 1).filter((each) => each !== "")
-  if (footer.length < 1 || footer.length > 2 || !footer[0]!.startsWith(formFooter))
+  if (footer.length < 1 || footer.length > (older ? 1 : 2) || !footer[0]!.startsWith(formFooter))
     return refuse("form.formScreen.6")
+  if (older) return formScreenOf(states, row)
   const hints = footer
     .map((each) => each.trim())
     .join(" ")
     .split(" · ")
     .slice(2)
   if (!hints.every((hint) => formHints.has(hint))) return refuse("form.formScreen.8")
-  return {
-    fields: states,
-    buttons: row.includes("❯ Accept") ? "accept" : row.includes("❯ Decline") ? "decline" : null,
-  }
+  return formScreenOf(states, row)
 }
 
 // What a highlighted field holds before anything is entered, by its kind, as the probes
