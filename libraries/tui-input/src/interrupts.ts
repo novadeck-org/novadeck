@@ -337,8 +337,10 @@ export class Interrupts {
     }
     const shown = profile.takeQueued!.shown?.(screen)
     host.write(terminalId, keys)
+    // The last look starts once that time is up, as the clear's does (see `cleared`).
     const until = Date.now() + this.restoreMs
-    while (Date.now() < until) {
+    for (let looked = Date.now(); looked < until;) {
+      looked = Date.now()
       // eslint-disable-next-line no-await-in-loop -- The screen is looked at in turn.
       await sleep(pollMs)
       // eslint-disable-next-line no-await-in-loop -- As above.
@@ -479,7 +481,8 @@ export class Interrupts {
   private async secondEscape(terminalId: string, profile: BoxProfile): Promise<boolean> {
     const { host } = this
     const until = Date.now() + this.armedMs
-    while (host.alive(terminalId) && Date.now() < until) {
+    // The last look starts once `armedMs` is up, as the clear's does (see `cleared`).
+    for (let looked = Date.now(); host.alive(terminalId);) {
       // eslint-disable-next-line no-await-in-loop -- The screen is looked at in turn.
       const now = await host.screen(terminalId)
       if (now && profile.armed!(now)) {
@@ -488,6 +491,8 @@ export class Interrupts {
         return true
       }
       if (now && profile.working?.(now) === false) return false
+      if (looked >= until) break
+      looked = Date.now()
       // eslint-disable-next-line no-await-in-loop -- As above.
       await sleep(pollMs)
     }
@@ -581,9 +586,13 @@ export class Interrupts {
         // Windows machine, is not given a second pair over its first (the Escapes of the
         // second would open its rewind picker, seen in CI after 0.5 s of no change). What the
         // program counts up by itself is no change.
+        // The last look starts once that time is up, not before it: a look begun just before
+        // a stall (a loaded runner's) reads the screen ahead of what the program drew in it,
+        // and would have the keys written over a pair already taken.
         const before = rowsOf(profile, seen)
         const wrote = Date.now()
-        while (Date.now() < wrote + this.restoreMs) {
+        for (let looked = wrote; looked < wrote + this.restoreMs;) {
+          looked = Date.now()
           // eslint-disable-next-line no-await-in-loop -- The screen is looked at in turn.
           await sleep(pollMs)
           // eslint-disable-next-line no-await-in-loop -- As above.
