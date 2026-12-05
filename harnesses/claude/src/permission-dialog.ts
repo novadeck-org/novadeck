@@ -187,19 +187,22 @@ const shows = (
       // A screen cannot show that every occurrence changed, only that one did.
       if (input.replace_all === true) return refuse("permission.shows.12")
       const open = rows.slice(0, close).findLastIndex((each) => dashed.test(each))
+      // From 2.1.337 a blank row stands between the subtitle and the diff's top (seen
+      // 2026-12-05, fixtures/dialogs-2-1-337.probe.json); one, never more.
+      const subtitle = rows[open - 1]?.trim() === "" ? open - 2 : open - 1
       // The block's top, its header and its subtitle (the file, as Claude Code writes it
       // relative to its folder), must be on screen: a tall diff scrolls them away, and the
       // question names only the file's own name.
-      if (open < 2) return refuse("permission.shows.13")
+      if (subtitle < 1) return refuse("permission.shows.13")
       const asked = /^Do you want to (create|overwrite|make this edit to) (.+)\?$/.exec(
         rows[title]!.trim(),
       )
       if (!asked) return refuse("permission.shows.14")
-      const named = rows[open - 1]!.trim().replaceAll("\\", "/")
+      const named = rows[subtitle]!.trim().replaceAll("\\", "/")
       const over = asked[1] === "overwrite"
       // The header and the question's verb agree with the tool, the question names the
       // subtitle's file, and the subtitle resolves to the request's.
-      const label = labelOf(rows[open - 2]?.trim() ?? "")
+      const label = labelOf(rows[subtitle - 1]?.trim() ?? "")
       const expected = facts.tool === "Edit" ? "Edit file" : over ? "Overwrite file" : "Create file"
       if (label !== expected || (facts.tool === "Edit") !== (asked[1] === "make this edit to")) {
         return refuse("permission.shows.15")

@@ -1,3 +1,4 @@
+import { loadProbe } from "@novadeck/harness-core/testing/probes"
 import { describe, expect, it } from "vitest"
 
 import { signature } from "./narration.test-support.js"
@@ -92,6 +93,22 @@ describe("Claude Code's shapes", () => {
     expect(keys({ type: "queue-operation", operation: "absorb" })).toEqual([
       "record:queue-operation/absorb unknown",
     ])
+  })
+
+  it("skip how a session reaches the model, and where it came from, as captured", () => {
+    const probe = loadProbe(import.meta.dirname, "route.probe.json") as {
+      lines: { route: string[]; [kind: string]: string | string[] }
+    }
+    const { route, ...others } = probe.lines
+    const lines = [...route, ...Object.values(others).flat()]
+    // Claude Code 2.1.337 writes the route at a session's start, after each request and at
+    // its exit, so every session has it: one unknown failed every E2E job of that release.
+    expect(route.length).toBeGreaterThan(1)
+    for (const line of lines) {
+      const type = (JSON.parse(line) as { type: string }).type
+      expect(keys(JSON.parse(line) as object), line).toEqual([`record:${type} skipped`])
+      expect(transcripts.items(line), line).toEqual([])
+    }
   })
 
   it("count a prompt of the person's a turn took in some new way as the conversation's (#482)", () => {
