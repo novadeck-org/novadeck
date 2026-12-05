@@ -1,6 +1,6 @@
 import type { Request } from "../harnesses/activity.js"
 import { describe, expect, it } from "../test.js"
-import { requestFacts } from "./typing.js"
+import { homeIn, requestFacts } from "./typing.js"
 
 describe("a request's facts for its dialog adapter", () => {
   const request: Request = {
@@ -23,6 +23,17 @@ describe("a request's facts for its dialog adapter", () => {
     })
     expect(requestFacts({ ...request, cwd: "/hook" }, "/term", "idle").cwd).toBe("/hook")
     expect(requestFacts({ ...request, answered: [0] }, null, "working").answered).toEqual([0])
+  })
+
+  it("names the terminals' home folder where their environment does, for a path drawn with `~`", () => {
+    expect(requestFacts(request, "/term", "working", "/home/me").home).toBe("/home/me")
+    expect(requestFacts(request, "/term", "working")).not.toHaveProperty("home")
+    expect(homeIn({ HOME: "/home/me", USERPROFILE: "C:\\x" }, "linux")).toBe("/home/me")
+    expect(homeIn({ HOME: "/c/Users/me", USERPROFILE: "C:\\Users\\me" }, "win32")).toBe(
+      "C:\\Users\\me",
+    )
+    expect(homeIn({ HOME: "" }, "darwin")).toBeUndefined()
+    expect(homeIn(undefined, "linux")).toBeUndefined()
   })
 
   it("says the turn has ended for a request asked without waiting, once no turn runs", () => {

@@ -1438,3 +1438,37 @@ describe.skipIf(!supported || !opencodeSetup)("opencode's spinner over a permiss
     await unrequested(t1)
   })
 })
+
+// opencode draws a path under the home folder with `~` (1.19.6): a read of a file in the home
+// folder asks `← Access external directory ~`, and one in a folder under it `~/<folder>`, while
+// the dialog's patterns stay whole. The runner tells the adapter the terminals' home folder.
+describe.skipIf(!supported || !opencodeSetup)("opencode's paths under the home folder", () => {
+  const it = e2e(opencodeSetup!)
+
+  for (const [name, folder, drawn] of [
+    ["in the home folder", [], "~"],
+    ["in a folder under the home folder", ["outer"], "~/outer"],
+  ] as const) {
+    it(`answers the permission for a file ${name}, drawn as ${drawn}`, async ({ e2e: run }) => {
+      const dir = join(run.sandbox.home, ...folder)
+      mkdirSync(dir, { recursive: true })
+      const outside = join(dir, "outside.txt")
+      writeFileSync(outside, "outside-line\n")
+      run.model.use(
+        answers("Read the file at home", () => ({
+          calls: [{ name: "read", input: { filePath: outside } }],
+        })),
+        noted,
+      )
+      const t1 = await start(run, opencodeSetup!)
+      await t1.prompt("Read the file at home")
+
+      const request = await dialogOf(t1, "choices")
+      expect(choices(request).title).toBe(`Access external directory ${drawn}`)
+      const yes = option(choices(request), /^Allow once$/, false)
+      await t1.answer(request.ref, { dialog: idOf(request), type: "choice", option: yes.id })
+      await t1.until("Noted.")
+      await unrequested(t1)
+    })
+  }
+})

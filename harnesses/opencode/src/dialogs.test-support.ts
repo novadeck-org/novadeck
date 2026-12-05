@@ -20,6 +20,20 @@ export const rowsOf = (name: string): readonly string[] => {
   owners.set(found.rows, found)
   return found.rows
 }
+// A probed screen with texts on it drawn otherwise, as opencode would draw another request's,
+// each `[from, to]` in turn, its lit cells kept (the rows keep their places).
+export const redrawn = (
+  name: string,
+  ...swaps: readonly (readonly [string, string])[]
+): readonly string[] => {
+  const found = screens[name]
+  if (!found) throw new Error(`no screen ${name}`)
+  const rows = found.rows.map((row) =>
+    swaps.reduce((drawn, [from, to]) => drawn.replace(from, to), row),
+  )
+  owners.set(rows, { ...found, rows })
+  return rows
+}
 export const readOn = (rows: readonly string[], request: RequestFacts): DialogRead | undefined =>
   dialogs.read(rows, request, owners.get(rows))
 

@@ -81,14 +81,26 @@ export const requestFacts = (
   request: Activity["pending"][number],
   cwd: string | null,
   state: Activity["state"] | undefined,
+  home?: string,
 ): RequestFacts => ({
   kind: request.kind,
   tool: request.toolName,
   input: request.input,
   cwd: request.cwd ?? cwd,
+  ...(home && { home }),
   ...(request.answered && { answered: request.answered }),
   ...(request.detached && state !== "working" && { turnEnded: true as const }),
 })
+
+/**
+ * The home folder of the environment terminals start from, as the programs in them see it (libuv's
+ * `os.homedir()`, which Node and Bun use: `USERPROFILE` on Windows, else `HOME`); undefined where
+ * it names none.
+ */
+export const homeIn = (
+  env: NodeJS.ProcessEnv | undefined,
+  platform: NodeJS.Platform,
+): string | undefined => (platform === "win32" ? env?.USERPROFILE : env?.HOME) || undefined
 
 /** The prompts' refusals that have the person clear the box, whose note must be there for it. */
 const lookAtBox: ReadonlySet<string> = new Set(["draft", "shell", "command"])
@@ -253,12 +265,15 @@ export class Typing {
   private readonly tools: McpTools
   /** The environment shells start from (`TypingOptions.env`). */
   private readonly env: NodeJS.ProcessEnv | undefined
+  /** The home folder it names (`homeIn`), which dialogs may draw paths under as `~`. */
+  private readonly home: string | undefined
 
   constructor(
     options: TypingOptions,
     readonly host: TypingHost,
   ) {
     this.env = options.env
+    this.home = homeIn(options.env, options.platform)
     const messaging = host.messaging()
     this.inputs = new InputQueue({
       hold: (terminalId, budget) => this.holdInput(terminalId, budget),
@@ -966,7 +981,7 @@ export class Typing {
 
   /** What the dialog adapters need of a pending request: what it asks, and where. */
   private factsOf(record: Record, request: Activity["pending"][number]): RequestFacts {
-    return requestFacts(request, record.summary.cwd, record.bound?.activity.state)
+    return requestFacts(request, record.summary.cwd, record.bound?.activity.state, this.home)
   }
 
   /** The request of a terminal's bound agent that a ref names, with its facts. */
