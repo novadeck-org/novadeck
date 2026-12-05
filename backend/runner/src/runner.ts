@@ -221,6 +221,11 @@ export type Runner = {
    */
   allows(origin: string): boolean
   /**
+   * Whether the person's Experimental Machines switch is on here, read now: the runner's own
+   * page is served, and a phone or browser signs in, only while it is.
+   */
+  machines(): boolean
+  /**
    * The runners this one is linked to: what a token on the link path proves (`verify`), and
    * whom a dialler that proved itself there is (`arrived`), for the listener to hand over.
    */
@@ -850,6 +855,7 @@ const refusingRunner = (): Runner => ({
   links: { verify: () => false, arrived: () => {} },
   device: () => undefined,
   allows: () => false,
+  machines: () => false,
   account: {
     signIn: () => ({ refused: "off" }),
     signOut: () => false,
@@ -967,12 +973,14 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
         err: error,
       }),
     )
-  // Signing in a phone or browser waits for the person's Experimental Machines switch, a
-  // preference every frontend of theirs carries here (the UI's `machines`), read at each call.
+  // Signing in a phone or browser, and the runner's own page, wait for the person's
+  // Experimental Machines switch, a preference every frontend of theirs carries here (the UI's
+  // `machines`), read at each call.
+  const machinesOn = (): boolean => store.settings.preferences().values.machines === "true"
   const identity = runnerIdentity(store.settings.runnerId(), options.name)
   const devices = new Devices(store.devices, {
     publicUrl: options.publicUrl,
-    machines: () => store.settings.preferences().values.machines === "true",
+    machines: machinesOn,
     // Runners on one host share its cookies: each has its own.
     cookie: `novadeck-device-${identity.id}`,
     ...(options.listener !== undefined && { listener: options.listener }),
@@ -1092,6 +1100,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     device: (token, upgrade) => devices.verify(token, upgrade),
     account: devices,
     allows: (origin) => devices.allows(origin),
+    machines: machinesOn,
     links,
     snapshotBytes: options.terminals?.snapshotBytes ?? 32 * 1024 * 1024,
     persist: () => {

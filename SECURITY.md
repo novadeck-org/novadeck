@@ -330,6 +330,11 @@ runner's hostname is sent it, and one there that isn't yours can read the creden
 `Origin` binds browsers, not other clients, which can send any
 `Origin`: the binding keeps a credential to the page that holds it, it is no proof against
 someone who stole it.
+The runner serves its own sign-in page at `/`, from its web build, only while the switch is on: read
+only (GET and HEAD), never a file outside the build's folder or a hidden one, and each HTML file
+with its own policy as its `Content-Security-Policy` header (`connect-src 'self' wss:`, so the
+page reaches its own runner and other machines over TLS only); a page that says no policy isn't
+served.
 A revoked credential's next handshake is told it was revoked, and only a handshake that
 proves that credential: a wrong secret learns nothing more than a wrong token does. Logs
 name a device by its id, never by its credential. Any connection may list the devices

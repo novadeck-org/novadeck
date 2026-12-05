@@ -4,16 +4,24 @@ import { serve, type ServerType } from "@hono/node-server"
 
 import type { Account } from "./account.js"
 import { createApp } from "./app.js"
+import type { PageOptions } from "./page.js"
 
 export type HttpOptions = Readonly<{
   hostname?: string
   port?: number
   origins?: readonly string[]
+  /**
+   * The folder holding the runner's own page, the web build (`NOVADECK_WEB`, else the runner's
+   * `dist/web`); served at `/` only while the person's Machines switch is on (`servePage`).
+   */
+  web?: string
 }>
 
 type HttpService = {
   attach(server: ServerType): void
   close(): Promise<void>
+  /** Whether the page is served now, read at each request; never, without a service. */
+  pageOn?: PageOptions["enabled"]
   /** Signing a page in and out on the listener (`account.ts`). */
   account?: Account
 }
@@ -41,8 +49,10 @@ export const startHttpServer = async (
 ): Promise<HttpServer> => {
   const hostname = options.hostname ?? "127.0.0.1"
   const port = options.port ?? 8787
+  const pageOn = service?.pageOn
   const app = createApp({
     ...(options.origins && { origins: options.origins }),
+    ...(pageOn !== undefined && { page: { folder: options.web, enabled: pageOn } }),
     ...(service?.account && { account: service.account }),
   })
 

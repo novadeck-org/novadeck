@@ -4,6 +4,7 @@ import type { Duplex } from "node:stream"
 import { maxMachines, maxWebSocketMessageBytes } from "@novadeck/protocol"
 
 import { startHttpServer, type HttpOptions, type HttpServer } from "./http.js"
+import { pageIn } from "./page.js"
 import type { Runner, RunnerOptions } from "./runner.js"
 import type { TerminalOptions } from "./terminals/index.js"
 
@@ -65,8 +66,10 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
     ...(options.name !== undefined && { name: options.name }),
     ...(options.publicUrl !== undefined && { publicUrl: options.publicUrl }),
     ...(options.linkSocket !== undefined && { linkSocket: options.linkSocket }),
-    // Phones and browsers come in on this listener; its page comes with 3b.1.
-    listener: { pageBuilt: () => false },
+    // Phones and browsers come in on this listener, at its page, while there is a build of it.
+    listener: {
+      pageBuilt: () => pageIn(options.web),
+    },
     ...(options.shell !== undefined && { shell: options.shell }),
     ...(options.uploads !== undefined && { uploads: options.uploads }),
     ...(options.dialogs !== undefined && { dialogs: options.dialogs }),
@@ -138,6 +141,8 @@ export const listenRunner = async (
     throw error
   }
   return startHttpServer(options, {
+    // The runner's own page, while the person's Machines switch is on here.
+    pageOn: () => runner.machines(),
     account: runner.account,
     attach: (listener) =>
       listener.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) =>

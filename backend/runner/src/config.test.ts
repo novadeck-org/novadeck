@@ -6,7 +6,7 @@ import {
 } from "@novadeck/murmur"
 import { engineDirectory, engineManifest } from "@novadeck/whisper"
 
-import { readConfig } from "./config.js"
+import { defaultWeb, readConfig } from "./config.js"
 import { describe, expect, it } from "./test.js"
 
 describe("server configuration", () => {
@@ -127,6 +127,7 @@ describe("server configuration", () => {
       hostname: "0.0.0.0",
       port: 4321,
       origins: ["https://novadeck.example", "https://mzpkdev.github.io"],
+      web: defaultWeb,
     })
   })
 
@@ -148,7 +149,14 @@ describe("server configuration", () => {
       hostname: "127.0.0.1",
       port: 8787,
       origins: ["http://127.0.0.1:5173"],
+      web: defaultWeb,
     })
+  })
+
+  it("serves the page from NOVADECK_WEB, else from the runner's dist/web", () => {
+    expect(defaultWeb).toBe(resolve(import.meta.dirname, "..", "dist", "web"))
+    expect(readConfig({ NOVADECK_WEB: " site " }).web).toBe(resolve("site"))
+    expect(readConfig({ NOVADECK_WEB: "" }).web).toBe(defaultWeb)
   })
 
   it("rejects invalid port values", () => {

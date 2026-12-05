@@ -27,14 +27,24 @@ const webSocketOrigin = (setting: ConfiguredUrl | undefined): string | undefined
 }
 
 /**
+ * What a page a runner serves at its own address reaches: that runner (`'self'`, its
+ * WebSocket included) and the other machines it follows, over `wss:` alone, since which they
+ * are isn't known when it is built. Nothing on loopback, which on a phone is the phone.
+ */
+export const servedSources: readonly string[] = ["'self'", "wss:"]
+
+/**
  * The connect-src sources of an app that talks to services on loopback, and, where
  * configured, to a WebSocket runner elsewhere. While served, the development server's
- * WebSocket on loopback too.
+ * WebSocket on loopback too. A page built for a runner to serve (`served`) reaches only
+ * `servedSources`.
  */
 export const connectSources = (options: {
   readonly runner?: ConfiguredUrl
   readonly development: boolean
+  readonly served?: boolean
 }): readonly string[] => {
+  if (options.served === true) return servedSources
   const sources = new Set(["'self'", "http://127.0.0.1:*"])
   if (options.development) sources.add("ws://127.0.0.1:*")
   const runner = webSocketOrigin(options.runner)
@@ -44,7 +54,9 @@ export const connectSources = (options: {
 
 /**
  * What a build reaches as it is configured: the runner `VITE_NOVADECK_RUNNER_URL` names, the
- * one a browser build connects to, and while served, the development server.
+ * one a browser build connects to, and while served, the development server; or, built for a
+ * runner to serve (`VITE_NOVADECK_SERVED=true`, as `pnpm build:server` builds it), only
+ * `servedSources`.
  */
 export const configuredSources = (build: {
   readonly command: string
@@ -53,4 +65,5 @@ export const configuredSources = (build: {
   connectSources({
     runner: { url: build.env.VITE_NOVADECK_RUNNER_URL, name: "VITE_NOVADECK_RUNNER_URL" },
     development: build.command === "serve",
+    served: build.env.VITE_NOVADECK_SERVED === "true",
   })
