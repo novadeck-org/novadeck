@@ -731,7 +731,9 @@ App:
   Back to it) and Messages history. A box for your own words says when it is over 4,096
   characters, and won't send until it isn't. Pausing messages between agents leaves
   your replies going through. "Usage limit, reset passed" adds the limit Novadeck can't resume, with its
-  window reset, offering Continue now. "Command hiding lines" adds a permission whose command
+  window reset, offering Continue now. "Browser signed in" adds the note a runner
+  tells of a browser that signed in through it (Experimental Machines): an update of no terminal,
+  so no handle and no Show terminal, read once opened. "Command hiding lines" adds a permission whose command
   buries a line under blank lines and spaces; its box counts the lines and marks what draws
   as nothing. "Long command" adds a permission for a 12-line script, every line in a box that
   scrolls. "Pick several, with your own words" adds Claude's question that takes several picks
@@ -1054,6 +1056,10 @@ App:
   kept projects, api and web, greyed under the switcher's projects ("on vps · can't be reached");
   "vps back" connects it and takes them away. Specs list machines with `listMachines`, and a
   machine's kept projects with `awayProjects`, from `support/backend.ts`.
+- **Sign-in page:** what a runner's page shows a browser before the app (`frontend/ui/src/page`),
+  by its states: Needs sign-in, Signing in, Code refused, Signed out here, Can't reach, and
+  Sign-in closed (Machines off there, or full), which offers Try again. In the
+  previews the page's gate shows it in place of the demo and its panel: reload to come back.
 - **Guides:** "Toggle icon guides" draws a dashed box over every icon (`svg.lucide`) and a
   dashed line through its middle, 20 px past each side, both 1 px and half see-through
   (`--icon-guide-color` changes them), for checking how icons line up with their text;

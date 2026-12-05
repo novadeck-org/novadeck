@@ -1,11 +1,11 @@
 import { maxWebSocketMessageBytes } from "@novadeck/protocol"
+import { deviceUrl } from "@novadeck/runner-client"
 import { portChannel, type Channel } from "@novadeck/wire"
 import { mainPort } from "@novadeck/wire/electron"
 import { relaySocket, type RelayOutcome } from "@novadeck/wire/server"
 import type { IpcMainEvent, MessageChannelMain } from "electron"
 
 import { machinePortChannel } from "../../bridge.js"
-import { deviceUrl } from "./device-url.js"
 import type { MachineLinks } from "./links.js"
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

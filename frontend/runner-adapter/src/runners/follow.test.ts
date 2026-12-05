@@ -319,6 +319,39 @@ describe("following other machines", () => {
     })
   })
 
+  context("where the frontend dials by tickets, as a page does", () => {
+    it("dials each machine at its link address and tells of each refusal", async () => {
+      const there = machineRunner(vps, "vps")
+      const refused = vi.fn<(machine: string, reason: string | undefined) => void>()
+      const urls: string[] = []
+      let calls = 0
+      const app = following(
+        () => {
+          calls += 1
+          return calls === 1
+            ? Promise.resolve(there.runner)
+            : Promise.reject(new WireError("UNAUTHORIZED", "Refused."))
+        },
+        {
+          transport: (id, url) => {
+            urls.push(url)
+            return { id, token: `ndd_${calls}` } as unknown as Transport
+          },
+          refused,
+        },
+      )
+      app.follower.follow(true)
+      app.machines([linked(vps, "vps")])
+      await app.follower.settled(1_000)
+      expect(urls[0]).toBe("wss://vps.example.com/api/link")
+      there.statuses.push({
+        state: "closed",
+        error: new WireError("UNAUTHORIZED", "Refused.", { data: { reason: "revoked" } }),
+      })
+      await vi.waitFor(() => expect(refused).toHaveBeenCalledWith(vps, "revoked"))
+    })
+  })
+
   context("with machines this app can't follow", () => {
     it("says which side needs an update", async () => {
       const app = following((id) =>

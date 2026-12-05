@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./conversations": "./src/agents/conversations.ts",
+    "./page": "./src/page.ts",
     "./scripted-server": "./src/testing/scripted-server.ts"
   },
   "scripts": {

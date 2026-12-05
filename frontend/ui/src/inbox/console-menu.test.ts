@@ -1,5 +1,5 @@
 import type { ChatAnswer, ChatDialogOption, ChatRequest } from "@novadeck/core/conversation"
-import type { InboxEntry, Trouble } from "@novadeck/core/inbox"
+import { noteSource, type InboxEntry, type Trouble } from "@novadeck/core/inbox"
 
 import { context, describe, expect, it } from "../test"
 import { menuOf, requestReceipt, type MenuRow, type OwnEntry } from "./console-menu"
@@ -58,6 +58,23 @@ const words = (row: MenuRow | undefined): Extract<MenuRow, { type: "words" }> =>
   if (row?.type !== "words") throw new Error("not a words row")
   return row
 }
+
+describe("A note of no terminal", () => {
+  it("offers no way to a terminal", () => {
+    const note: OwnEntry = {
+      ...base,
+      kind: "update",
+      update: {
+        type: "signed-in",
+        subject: "Firefox on Linux signed in through vps",
+        body: "",
+        machine: "m",
+      },
+      source: noteSource("vps", "Firefox on Linux"),
+    }
+    expect(menuOf(note, 0).rows.some((row) => row.type === "reveal")).toBe(false)
+  })
+})
 
 describe("A request's receipt", () => {
   // Each harness's own options, as its adapter reads them (chat-contract's wordings goldens).

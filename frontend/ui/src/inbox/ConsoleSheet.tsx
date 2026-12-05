@@ -9,6 +9,7 @@ import {
   type InboxAnswer,
   type InboxEntry,
   type Trouble,
+  terminalless,
 } from "@novadeck/core/inbox"
 import { askAnswerOf, askDialog } from "@novadeck/core/inbox/questions"
 import { unsaidWaits, waitsText } from "@novadeck/core/messages"
@@ -226,7 +227,7 @@ const titleOf = (entry: OwnEntry): string => {
       if (entry.trouble.type === "stuck") return "Seems stuck"
       return "Can't get your message"
     case "update":
-      return "Has an update"
+      return entry.update.type === "signed-in" ? "Signed in" : "Has an update"
     case "permit":
       return "Allowed"
   }
@@ -564,7 +565,7 @@ const OwnCard = ({
         onClick: (event: React.MouseEvent<HTMLElement>) =>
           clickToDialog(event, typeof handle === "object" && handle ? handle.current : null),
       })}
-      label={`${title}: @${entry.source.handle}`}
+      label={terminalless(entry) ? title : `${title}: @${entry.source.handle}`}
       title={title}
       busy={props.answering}
     >
@@ -687,7 +688,7 @@ export const ConsoleSheet = (props: SheetContentProps): React.JSX.Element => {
         event.stopPropagation()
       }}
     >
-      {!entry.settled && <Context entry={entry} moved={moved} />}
+      {!entry.settled && !terminalless(entry) && <Context entry={entry} moved={moved} />}
       {entry.kind === "request" ? (
         settled ? (
           <ResolvedRequest entry={entry} request={entry.request} note={settled} />

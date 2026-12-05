@@ -1,0 +1,97 @@
+import type { Store } from "./store"
+
+// The seam a browser's or a phone's page signs in through (architecture/multi-runner-3b-ui.md,
+// "The seam"): the views read these stores and call these actions, and nothing else, so a new
+// design replaces only the views. The page is served by a runner (its own runner), which signs it
+// in with a cookie its script never reads; every other machine it follows is reached by a ticket
+// its own runner asks that machine for, kept only for the one connection.
+
+// How the page stands before the app shows:
+// - `needs-sign-in`: this browser isn't signed in to its own runner.
+// - `signing-in`: a code is being traded, or the runner asked whether this browser is signed in.
+// - `code-refused`: the code was wrong, spent, or older than ten minutes.
+// - `signed-out-here`: this browser was signed out (its device revoked).
+// - `unreachable`: the runner doesn't answer; the page tries again by itself.
+// - `sign-in-closed`: the runner takes no sign-in now, for the reason in `closed`; the code stays
+//   good, and `retry` trades it again once the person fixed that. The page doesn't try by itself.
+// - `signed-in`: the app shows.
+export type PageState =
+  | "needs-sign-in"
+  | "signing-in"
+  | "code-refused"
+  | "signed-out-here"
+  | "unreachable"
+  | "sign-in-closed"
+  | "signed-in"
+
+// Why a runner takes no sign-in now: Machines is off there (`off`), or it has as many devices as
+// it takes (`full`, 64), so one has to be signed out first.
+export type SignInClosed = "off" | "full"
+
+export type Page = {
+  readonly state: Store<PageState>
+  // Why sign-in is closed, while `state` is `sign-in-closed`; null otherwise.
+  readonly closed: Store<SignInClosed | null>
+  // Trades a sign-in code (or a whole sign-in link) for this browser's sign-in on its own runner,
+  // shared by all its tabs. The page also signs in by itself from a link's `#sign-in=<code>`,
+  // then strips it.
+  readonly signIn: (code: string) => void
+  // From `signed-out-here`: back to `needs-sign-in`, which takes a new link.
+  readonly signInAgain: () => void
+  // From `unreachable`: tries again now (the page also tries again by itself). From
+  // `sign-in-closed`: trades the code again.
+  readonly retry: () => void
+  // Signs this browser out at its own runner, which ends it on every machine, in every tab.
+  // Rejects where it couldn't (the runner didn't answer): then nothing changed, and the app runs on.
+  readonly signOut: () => Promise<void>
+}
+
+// A sign-in link a machine made: one use, good for ten minutes. `url` is the machine's own
+// address with `#sign-in=<code>`; the code can also be typed by hand.
+export type SignInLink = {
+  readonly url: string
+  readonly code: string
+  readonly expiresAt: number
+}
+
+// Where a browser can come in through a machine: its page's address, or why it can't (no public
+// address, no page built there, Machines off there, a desktop app with no listener, or this
+// frontend doesn't reach it).
+export type Door =
+  | { readonly url: string }
+  | {
+      readonly reason: "no-address" | "no-page" | "off" | "desktop" | "unreachable"
+    }
+
+// A browser signed in, listed once by the row on the machine it signed in through: signing it
+// out there ends it on every machine, as its passes to the others come from there. Desktop apps
+// aren't browsers.
+export type SignedInBrowser = {
+  readonly id: string
+  readonly name: string
+  // The machine it signed in through, by its runner's id.
+  readonly through: string
+  // When a session of it last proved itself or ended there, in epoch ms; null where none has.
+  readonly lastSeenAt: number | null
+  // Whether a session of it is open there now.
+  readonly connected: boolean
+  // Whether it is this browser.
+  readonly thisOne: boolean
+  readonly rename: (name: string) => Promise<void>
+  // Signs it out on the machine it came through, which ends it everywhere. On `thisOne` it is the
+  // page's own sign-out (`Page.signOut`): the cookie is cleared too, and every tab asks for a link.
+  readonly signOut: () => Promise<void>
+}
+
+// The browsers' side of the machines followed (architecture/multi-runner-3b-ui.md, "The seam"):
+// `Machines.browsers`.
+export type Browsers = {
+  // Every browser signed in through any machine this frontend reaches, oldest first, kept current
+  // while anything subscribes; null until the first machine answers.
+  readonly list: Store<readonly SignedInBrowser[] | null>
+  // Each machine's door (`machine.door`), by its runner's id, this frontend's own machine among
+  // them even while it follows no other; kept current while anything subscribes.
+  readonly doors: Store<Readonly<Record<string, Door>>>
+  // A new sign-in link on `machine`, only where its door has a url.
+  readonly signInLink: (machine: string) => Promise<SignInLink>
+}

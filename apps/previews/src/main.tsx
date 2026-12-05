@@ -2,8 +2,10 @@
 import "@novadeck/ui/styles.css"
 import type { Backend, BackendSelection } from "@novadeck/core/port"
 import { createBootRehearsals } from "@novadeck/demo-debug/boot-rehearsal"
+import { demoPage } from "@novadeck/demo-debug/page"
 import { App, type WorkspacePanel } from "@novadeck/ui/app/App"
 import { start } from "@novadeck/ui/entries/start"
+import { PageGate } from "@novadeck/ui/page/PageGate"
 import { pageTheme } from "@novadeck/ui/theme/source"
 
 import { sharedLoad } from "./load"
@@ -30,4 +32,12 @@ const demo: BackendSelection = {
   reboots: rehearsals.reboots,
 }
 
-start(<App selection={demo} panel={(backend) => panelOf?.(backend)} />)
+// Behind the sign-in screen a runner's page shows a browser, which the debug panel's Sign-in page
+// group brings up.
+start(
+  <PageGate
+    page={demoPage}
+    session={demoPage.session}
+    app={() => <App selection={demo} panel={(backend) => panelOf?.(backend)} />}
+  />,
+)

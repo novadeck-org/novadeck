@@ -1,0 +1,8 @@
+/* The sign-in page's recipes: what a browser shows before the app (step 3b.3's plain stand-in;
+   the views come with 3b.4).
+
+   Tokens, each optional (its fallback in brackets):
+   --sign-in-hint-fg (muted): the line on where to get a sign-in link. */
+.sign-in-hint {
+  color: var(--sign-in-hint-fg, var(--color-muted));
+}

@@ -24,6 +24,7 @@
     "./machines": "./src/machines.ts",
     "./messages": "./src/messages.ts",
     "./nova": "./src/nova.ts",
+    "./page": "./src/page.ts",
     "./samples": "./src/samples.ts",
     "./showcase/agents": "./src/showcase/agents.ts",
     "./showcase/artifacts": "./src/showcase/artifacts.ts",

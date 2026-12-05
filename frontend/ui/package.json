@@ -19,6 +19,7 @@
     "./layouts/canvas/Canvas": "./src/layouts/canvas/Canvas.tsx",
     "./layouts/grid/Grid": "./src/layouts/grid/Grid.tsx",
     "./package.json": "./package.json",
+    "./page/PageGate": "./src/page/PageGate.tsx",
     "./preferences/Preferences": "./src/preferences/Preferences.tsx",
     "./preferences/preferences-storage": "./src/preferences/preferences-storage.ts",
     "./search/TerminalSearch": "./src/search/TerminalSearch.tsx",
