@@ -40,6 +40,26 @@ describe("the transcript Novadeck's plugin writes (probed 2026-11-22, 1.19.6)", 
     expect(calls[3]!.run).toEqual(expect.objectContaining({ kind: "agent", subagent: true }))
   })
 
+  it("reads the notices printed after a delivery in the same part as notices of their own", () => {
+    const delivery = "<novadeck-messages>AT-PROMPT</novadeck-messages>"
+    const notice = "Novadeck · Worktrees\n@newtz gave you its worktree on fix/x."
+    const line = JSON.stringify({
+      type: "prompt",
+      info: { id: "msg_1", role: "user", time: { created: 1_000 } },
+      parts: [
+        { type: "text", text: "PING please", id: "prt_1" },
+        { type: "text", text: `${delivery}\n\n${notice}`, synthetic: true, id: "prt_2" },
+      ],
+    })
+    expect(transcripts.items(line).map(({ role, note, text }) => [role, note?.type, text])).toEqual(
+      [
+        ["user", undefined, "PING please"],
+        ["user", undefined, `${delivery}\n\n${notice}`],
+        ["note", "notice", notice],
+      ],
+    )
+  })
+
   it("notes which agent each prompt went to, so its plan agent shows", () => {
     const modes = items.filter((item) => item.role === "note")
     expect(modes.map((item) => item.note)).toEqual(
