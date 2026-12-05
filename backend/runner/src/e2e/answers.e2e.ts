@@ -1,4 +1,4 @@
-import { copyFileSync, readFileSync, writeFileSync } from "node:fs"
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 
@@ -1404,6 +1404,37 @@ describe.skipIf(!supported || !codexSetup)("Codex's /side conversation over an a
     const yes = option(choices(request), /^Yes, proceed/, false)
     await t1.answer(request.ref, { dialog: idOf(request), type: "choice", option: yes.id })
     await run.model.waitFor((call) => result(call) !== undefined, { after: calls })
+    await unrequested(t1)
+  })
+})
+
+// opencode's read of a file outside the project asks `external_directory`, and the read's own
+// row above the dialog turns a braille spinner for as long as the dialog waits (probed 1.19.6,
+// 2026-12-05): the screen never holds still, yet the dialog answers.
+const opencodeSetup = setups.find(({ agent }) => agent === "opencode")
+describe.skipIf(!supported || !opencodeSetup)("opencode's spinner over a permission", () => {
+  const it = e2e(opencodeSetup!)
+
+  it("answers the permission from the chat while the tool's row spins", async ({ e2e: run }) => {
+    // Outside the home too, where opencode would write the folder as `~`.
+    const elsewhere = join(run.sandbox.root, "elsewhere")
+    mkdirSync(elsewhere)
+    const outside = join(elsewhere, "outside.txt")
+    writeFileSync(outside, "outside-line\n")
+    run.model.use(
+      answers("Read the outside file", () => ({
+        calls: [{ name: "read", input: { filePath: outside } }],
+      })),
+      noted,
+    )
+    const t1 = await start(run, opencodeSetup!)
+    await t1.prompt("Read the outside file")
+
+    const request = await dialogOf(t1, "choices")
+    expect(choices(request).title).toMatch(/^Access external directory /)
+    const yes = option(choices(request), /^Allow once$/, false)
+    await t1.answer(request.ref, { dialog: idOf(request), type: "choice", option: yes.id })
+    await t1.until("Noted.")
     await unrequested(t1)
   })
 })
