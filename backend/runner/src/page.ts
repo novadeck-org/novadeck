@@ -94,14 +94,14 @@ export const pageIn = (folder: string | undefined): boolean => {
 // The file under `folder` a request's path names, or none for one that leaves it, names a
 // hidden file or folder (the build's `.vite/` manifest), or can't be read as a path.
 const fileOf = (folder: string, path: string): string | undefined => {
-  let decoded: string
+  let text: string
   try {
-    decoded = decodeURIComponent(path)
+    text = decodeURIComponent(path)
   } catch {
     return undefined
   }
-  if (decoded.includes("\0") || decoded.includes("\\")) return undefined
-  const parts = decoded.split("/").filter(Boolean)
+  if (text.includes("\0") || text.includes("\\")) return undefined
+  const parts = text.split("/").filter(Boolean)
   if (parts.some((part) => part.startsWith("."))) return undefined
   const file = resolve(folder, ...(parts.length === 0 ? ["index.html"] : parts))
   return outside(folder, file) ? undefined : file
