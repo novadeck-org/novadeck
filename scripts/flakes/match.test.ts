@@ -46,6 +46,7 @@ const fixtures: Record<string, string> = {
   "secrets-macos-hex-group-timeout": "Test (macOS)",
   "viewers-macos-diff-update-budget": "Test (macOS)",
   "relay-status-line-windows-no-output": "Test (Windows, 1/3)",
+  "viewers-windows-browser-session-connect": "Test (Windows, 1/3)",
 }
 
 describe("the known-flake register", () => {
@@ -371,6 +372,52 @@ describe("the known-flake register", () => {
       const verdict = judgeJob(register, "Test (macOS)", `${known}\n${line}\n`)
       expect(verdict.flakes).toEqual(["ui-agents-pinned-drag-top"])
       expect(verdict.unknown).toEqual([expect.stringContaining(named)])
+    })
+  })
+
+  context("when the viewers' browser session never connects on Windows", () => {
+    const job = "Test (Windows, 1/3)"
+    const log = fixture("viewers-windows-browser-session-connect")
+
+    it("takes the same error on Linux or macOS for no flake", () => {
+      for (const other of ["Test (Linux, 1/3)", "Test (macOS)"])
+        expect(judgeJob(register, other, log).flakes).toEqual([])
+    })
+
+    it("takes another project's session for no flake, as only the viewers' was seen", () => {
+      const other = log.replace("[browser (chromium)]", "[behaviour (chromium)]")
+      expect(judgeJob(register, job, other)).toEqual({
+        job,
+        flakes: [],
+        unknown: [expect.stringContaining("an error outside any test: Error: Failed to connect")],
+      })
+    })
+
+    it("leaves the job to be triaged where another error outside any test came with it", () => {
+      const lines = log.split("\n")
+      // The error's closing line, the run's separator, after the Unhandled Error's head.
+      const head = lines.findIndex((line) => line.includes(" Unhandled Error "))
+      const second = lines.findIndex((line, index) => index > head && /⎯{10,}/.test(line))
+      const other = [
+        ...lines.slice(0, second),
+        "2026-12-04T22:43:51.3000000Z @novadeck/viewers:test: ⎯⎯⎯⎯⎯⎯ Unhandled Rejection ⎯⎯⎯⎯⎯⎯⎯",
+        "2026-12-04T22:43:51.3100000Z @novadeck/viewers:test: TypeError: Cannot read properties of null",
+        ...lines.slice(second),
+      ].join("\n")
+      expect(judgeJob(register, job, other)).toEqual({
+        job,
+        flakes: ["viewers-windows-browser-session-connect"],
+        unknown: ["an error outside any test: TypeError: Cannot read properties of null"],
+      })
+    })
+
+    it("knows it beside a test flake of the same job", () => {
+      const both = `${fixture("ui-process-windows-layout-settled")}\n${log}`
+      expect(judgeJob(register, job, both)).toEqual({
+        job,
+        flakes: ["viewers-windows-browser-session-connect", "ui-process-windows-layout-settled"],
+        unknown: [],
+      })
     })
   })
 

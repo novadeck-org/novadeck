@@ -73,6 +73,19 @@ describe("a failed night's writeup", () => {
     ).not.toContain("ran out of")
   })
 
+  it("tells the model an error outside any test with its own lines", () => {
+    const log = [
+      "⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯",
+      "Vitest caught 1 unhandled error during the test run.",
+      "⎯⎯⎯⎯⎯⎯ Unhandled Error ⎯⎯⎯⎯⎯⎯⎯",
+      'Error: Failed to connect to the browser session "1" [browser (chromium)] within the timeout.',
+      "⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯",
+    ].join("\n")
+    expect(userMessage("Nightly Quality", [{ job: "Test (Windows, 1/3)", log }])).toContain(
+      'No failed test in its log. An error outside any test: Error: Failed to connect to the browser session "1"',
+    )
+  })
+
   it("keeps the message bounded, each job a share, so the first can't crowd out the last", () => {
     // Six failed tests a job, each with a long error.
     const log = Array.from(

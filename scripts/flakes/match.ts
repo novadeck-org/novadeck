@@ -91,6 +91,8 @@ const failedLine =
 const failedMark = /^FAIL\s/
 // Errors Vitest catches outside any test: they fail the run, and name no test.
 const unhandled = /\bUnhandled (?:Errors?|Rejection)\b|\bVitest caught \d+ unhandled/
+// The head of one of them, its lines below it: "⎯⎯⎯ Unhandled Error ⎯⎯⎯".
+const unhandledHead = /^⎯+ Unhandled (?:Error|Rejection) ⎯+$/
 // Where a failure's lines end: the next failure, Vitest's separator, or its summary.
 const blockEnd = /^(?:FAIL\s|⎯{3,}|Test Files\s)/
 // How many lines after a failed test's line still tell of it, at most.
@@ -101,20 +103,35 @@ export const cleanLog = (log: string): string[] =>
     .split(/\r?\n/)
     .map((line) => line.replace(colour, "").replace(timestamp, "").replace(task, ""))
 
-// A job's log read for failures: each failed test once, with every report of it, and what
-// says something failed that names no test this can read. A test is a known flake only if
-// each of its reports fails as the flake does.
-export type LogReading = { readonly failures: Failure[]; readonly unreadable: string[] }
+// A job's log read for failures: each failed test once, with every report of it, each error
+// outside any test with its lines, and what says something failed that names no test this
+// can read. A test is a known flake only if each of its reports fails as the flake does.
+export type LogReading = {
+  readonly failures: Failure[]
+  readonly outside: string[]
+  readonly unreadable: string[]
+}
 
 export const readLog = (log: string): LogReading => {
   const lines = cleanLog(log).map((line) => line.trim())
   const found = new Map<string, string[]>()
+  const outside: string[] = []
   const unreadable: string[] = []
+  // What says an error came outside any test, kept only where none of them could be read.
+  const told: string[] = []
   // Vitest prints tests that failed with the same error as their FAIL lines in a row, then
   // the error once: each of them has that report.
   let group: string[] = []
   lines.forEach((line, index) => {
-    if (unhandled.test(line)) unreadable.push(`an error outside any test: ${line}`)
+    if (unhandledHead.test(line)) {
+      const rest = lines.slice(index + 1, index + blockLines)
+      const end = rest.findIndex((next) => blockEnd.test(next))
+      const own = (end < 0 ? rest : rest.slice(0, end)).filter((each) => each !== "")
+      if (own.length) outside.push(own.join("\n"))
+      else told.push(line)
+      return
+    }
+    if (unhandled.test(line)) told.push(line)
     if (!failedMark.test(line)) return
     const match = failedLine.exec(line)
     if (!match) {
@@ -132,8 +149,11 @@ export const readLog = (log: string): LogReading => {
       for (const test of group) found.get(test)!.push([line, ...own].join("\n"))
     group = []
   })
+  if (!outside.length)
+    unreadable.unshift(...told.map((line) => `an error outside any test: ${line}`))
   return {
     failures: [...found].map(([test, reports]) => ({ test, reports })),
+    outside,
     unreadable: [...new Set(unreadable)],
   }
 }
@@ -163,11 +183,12 @@ export const outOfTimeIn = (text: string): string | undefined => {
 const named = (job: string, flake: Flake): boolean =>
   flake.jobs.some((pattern) => new RegExp(pattern).test(job))
 
-// How a failed job failed: each failed test against the test flakes, or, with no failure
-// in its log at all, the whole log against the job flakes.
+// How a failed job failed: each failed test against the test flakes, each error outside any
+// test against the job flakes, or, with no failure in its log at all, the whole log against
+// the job flakes.
 export const judgeJob = (register: Register, job: string, log: string): JobVerdict => {
-  const { failures, unreadable } = readLog(log)
-  if (!failures.length && !unreadable.length) {
+  const { failures, outside, unreadable } = readLog(log)
+  if (!failures.length && !outside.length && !unreadable.length) {
     const text = cleanLog(log).join("\n")
     const flake = register.flakes.find(
       (each) =>
@@ -182,6 +203,14 @@ export const judgeJob = (register: Register, job: string, log: string): JobVerdi
   const flakes: string[] = []
   // What failed that this can't read is never a known flake.
   const unknown: string[] = [...unreadable]
+  for (const error of outside) {
+    const flake = register.flakes.find(
+      (each) =>
+        each.test === undefined && named(job, each) && new RegExp(each.signature).test(error),
+    )
+    if (flake) flakes.push(flake.id)
+    else unknown.push(`an error outside any test: ${error.split("\n")[0]}`)
+  }
   for (const failure of failures) {
     const flake = register.flakes.find(
       (each) =>
