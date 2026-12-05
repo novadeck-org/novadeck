@@ -65,8 +65,9 @@ import { createShellCommands, shellEdits, type ShellCommands } from "./shell"
 // another machine the backend lists, or here (null), which a project living on another machine
 // refuses: it has no folder here. Left out, a plain shell, as "+ Terminal" and
 // its shortcut open, goes beside the selected terminal, on its machine while that can be reached
-// (machines.ts); one opened to run a command or in a folder goes here, as an installer's, a
-// sign-in's or the Files card's are for this computer.
+// (machines.ts); one opened to run a command or in a folder opens in its project's runner: here
+// for a project on this computer, as an installer's or a sign-in's is, and on the project's machine,
+// where its folder is, for the Files card's in a project on another.
 type AddTerminalOptions = {
   fromKeyboard?: boolean
   title?: string
@@ -725,7 +726,9 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
       // Here, picked, is never the project's machine in its stead: a terminal that names none
       // opens in its project's runner, which for a project on another machine is that machine's.
       // Such a project has no folder here, so none opens.
-      if (machine === null && machines?.placing?.projectOf(project.id) !== undefined)
+      // This computer's own id, named, is here too.
+      const here = machine === null || (machine !== undefined && machine === machines?.here)
+      if (here && machines?.placing?.projectOf(project.id) !== undefined)
         throw new Error(`${project.name} has no folder on this computer`)
       // Where the person sees no machines, a terminal opens here unless one is named.
       const on =
@@ -734,7 +737,9 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
               machines.list.getSnapshot(),
               roster.terminals.find((each) => each.id === selected)?.machine,
             )
-          : (machine ?? undefined)
+          : here
+            ? undefined
+            : machine
       const terminal = newTerminal({
         target,
         directory: directory ?? project.directory,

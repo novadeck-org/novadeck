@@ -949,6 +949,8 @@ describe("workspace commands", () => {
       expect(() => app.commands.add({ machine: null })).toThrow(
         `${workspace.projects[0]!.name} has no folder on this computer`,
       )
+      // Nor named by this computer's own id.
+      expect(() => app.commands.add({ machine: laptop })).toThrow("has no folder on this computer")
       expect(app.allocated).toHaveLength(opened)
       // Left out, it opens in its project's runner, on that machine, as before.
       app.commands.add()
