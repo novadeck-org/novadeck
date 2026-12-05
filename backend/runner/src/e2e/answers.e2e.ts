@@ -1464,7 +1464,8 @@ describe.skipIf(!supported || !opencodeSetup)("opencode's paths under the home f
       await t1.prompt("Read the file at home")
 
       const request = await dialogOf(t1, "choices")
-      expect(choices(request).title).toBe(`Access external directory ${drawn}`)
+      // Drawn with the platform's separator: `~\outer` on Windows.
+      expect(choices(request).title).toBe(`Access external directory ${join("~", ...folder)}`)
       const yes = option(choices(request), /^Allow once$/, false)
       await t1.answer(request.ref, { dialog: idOf(request), type: "choice", option: yes.id })
       await t1.until("Noted.")
