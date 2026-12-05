@@ -1,5 +1,6 @@
 import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 
 import {
   engineDirectory as murmurDirectory,
@@ -10,6 +11,12 @@ import { engineDirectory, engineManifest } from "@novadeck/whisper"
 import type { ServerOptions } from "./server.js"
 
 const defaultCorsOrigins = ["http://127.0.0.1:5173"]
+
+/**
+ * Where the runner's own page is when `NOVADECK_WEB` names none: the web build
+ * `pnpm build:server` puts in the runner's `dist/web`, wherever it runs from (`src/` or `dist/`).
+ */
+export const defaultWeb = resolve(dirname(fileURLToPath(import.meta.url)), "..", "dist", "web")
 
 const readPort = (value: string | undefined): number => {
   const port = Number(value ?? "8787")
@@ -91,10 +98,13 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
   const source = environment.NOVADECK_VOICE_SOURCE?.trim()
   const murmurEngine = environment.NOVADECK_MURMUR_ENGINE?.trim()
   const murmurSource = environment.NOVADECK_MURMUR_SOURCE?.trim()
+  // The runner's own page: the web build in this folder, served while Machines is on.
+  const web = environment.NOVADECK_WEB?.trim()
   return {
     hostname: readHost(environment),
     port: readPort(environment.PORT),
     origins: readOrigins(environment.CORS_ORIGINS),
+    web: web ? resolve(web) : defaultWeb,
     // The shell integration and pasted files live beside the metadata.
     ...(token !== undefined && {
       token,

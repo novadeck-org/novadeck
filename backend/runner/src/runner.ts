@@ -205,6 +205,11 @@ export type Runner = {
    */
   allows(origin: string): boolean
   /**
+   * Whether the person's Experimental Machines switch is on here, read now: the runner's own
+   * page is served, and a phone or browser signs in, only while it is.
+   */
+  machines(): boolean
+  /**
    * The runners this one is linked to: what a token on the link path proves (`verify`), and
    * whom a dialler that proved itself there is (`arrived`), for the listener to hand over.
    */
@@ -834,6 +839,7 @@ const refusingRunner = (): Runner => ({
   links: { verify: () => false, arrived: () => {} },
   device: () => undefined,
   allows: () => false,
+  machines: () => false,
   snapshotBytes: 0,
   persist: () => {},
   close: () => Promise.resolve(),
@@ -944,11 +950,13 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
         err: error,
       }),
     )
-  // Signing in a phone or browser waits for the person's Experimental Machines switch, a
-  // preference every frontend of theirs carries here (the UI's `machines`), read at each call.
+  // Signing in a phone or browser, and the runner's own page, wait for the person's
+  // Experimental Machines switch, a preference every frontend of theirs carries here (the UI's
+  // `machines`), read at each call.
+  const machinesOn = (): boolean => store.settings.preferences().values.machines === "true"
   const devices = new Devices(store.devices, {
     publicUrl: options.publicUrl,
-    machines: () => store.settings.preferences().values.machines === "true",
+    machines: machinesOn,
   })
   const identity = runnerIdentity(store.settings.runnerId(), options.name)
   const links = new Links({
@@ -1064,6 +1072,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     sessions,
     device: (token, origin) => devices.verify(token, origin),
     allows: (origin) => devices.allows(origin),
+    machines: machinesOn,
     links,
     snapshotBytes: options.terminals?.snapshotBytes ?? 32 * 1024 * 1024,
     persist: () => {

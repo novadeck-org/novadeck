@@ -114,6 +114,17 @@ only where the transcript key comes from and the desktop's watch on its main pro
   `NOVADECK_TRANSCRIPT_KEY_FILE=%d/transcript.key`) or a Docker secret
   (`/run/secrets/transcript.key`). A lost key loses the saved transcripts, nothing else.
   The desktop app keeps its key behind the system's keychain instead.
+- **Its own page.** `pnpm build:server` builds the runner and the web page it serves at `/`
+  (Experimental, 3b.1), into the runner's `dist/web`; `NOVADECK_WEB` names another folder. The
+  page is served only while the person's Experimental Machines switch is on there (the
+  `machines` person preference, read at each request; the runner's `sign-in` command turns it
+  on), and is 404 otherwise, as it is with no build. The page is the web app built with
+  `VITE_NOVADECK_SERVED=true`, whose policy reaches only `connect-src 'self' wss:` (build-kit's
+  `servedSources`): its own runner, and other machines over TLS. Each HTML file is sent with its
+  own meta policy as its `Content-Security-Policy` header, so the two can't drift; one that
+  says none isn't served. `index.html` and the files beside it are `no-store`, `assets/` (named
+  by their contents) cached for good; hidden files (`.vite/`) and paths that leave the folder
+  are 404. The server isn't packaged or installed anywhere yet: it runs from a checkout.
 - **Stopping.** SIGTERM, SIGINT and SIGHUP (on Windows Ctrl+C, Ctrl+Break and the console
   closing; Windows has no SIGTERM, and a forced end can't be caught) save every terminal's
   restore state at once, then end the shells and exit, as quitting the desktop app does.
@@ -611,7 +622,7 @@ const dispose = servePort(runner.sessions, port)
 
 The CLI (`pnpm --filter @novadeck/runner start`) and `startServer` from
 `@novadeck/runner/server` compose the WebSocket form with the HTTP status
-endpoint. They check the owner's token and the runner's devices' own credentials
+endpoint and the runner's own page (`servePage`, `src/page.ts`). They check the owner's token and the runner's devices' own credentials
 (`verify: (token) => tokenCheck(owner)(token) || (runner.device(token) ?? false)`), as
 [Devices](#devices) says.
 

@@ -3,16 +3,24 @@ import { format } from "node:url"
 import { serve, type ServerType } from "@hono/node-server"
 
 import { createApp } from "./app.js"
+import type { PageOptions } from "./page.js"
 
 export type HttpOptions = Readonly<{
   hostname?: string
   port?: number
   origins?: readonly string[]
+  /**
+   * The folder holding the runner's own page, the web build (`NOVADECK_WEB`, else the runner's
+   * `dist/web`); served at `/` only while the person's Machines switch is on (`servePage`).
+   */
+  web?: string
 }>
 
 type HttpService = {
   attach(server: ServerType): void
   close(): Promise<void>
+  /** Whether the page is served now, read at each request; never, without a service. */
+  pageOn?: PageOptions["enabled"]
 }
 
 export type HttpServer = Readonly<{
@@ -38,7 +46,11 @@ export const startHttpServer = async (
 ): Promise<HttpServer> => {
   const hostname = options.hostname ?? "127.0.0.1"
   const port = options.port ?? 8787
-  const app = options.origins ? createApp({ origins: options.origins }) : createApp()
+  const pageOn = service?.pageOn
+  const app = createApp({
+    ...(options.origins && { origins: options.origins }),
+    ...(pageOn !== undefined && { page: { folder: options.web, enabled: pageOn } }),
+  })
 
   try {
     return await new Promise((resolve, reject) => {

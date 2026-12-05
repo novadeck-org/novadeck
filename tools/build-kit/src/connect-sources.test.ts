@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { configuredSources, connectSources } from "./connect-sources.ts"
+import { configuredSources, connectSources, servedSources } from "./connect-sources.ts"
 
 const runner = (url: string | undefined) => ({ url, name: "RUNNER_URL" })
 
@@ -57,6 +57,22 @@ describe("connectSources", () => {
     expect(origin("ws://[::1]:8080/rpc")).toBe("ws://[::1]:8080")
     expect(origin("wss://bücher.example")).toBe("wss://xn--bcher-kva.example")
     expect(origin("wss://Runner.Example.com")).toBe("wss://runner.example.com")
+  })
+})
+
+describe("a page a runner serves", () => {
+  it("reaches only its own runner and other machines over wss:", () => {
+    expect(servedSources).toEqual(["'self'", "wss:"])
+    expect(connectSources({ development: false, served: true })).toEqual(servedSources)
+    expect(
+      configuredSources({
+        command: "build",
+        env: { VITE_NOVADECK_SERVED: "true", VITE_NOVADECK_RUNNER_URL: "wss://vps.example" },
+      }),
+    ).toEqual(["'self'", "wss:"])
+    expect(configuredSources({ command: "build", env: { VITE_NOVADECK_SERVED: "1" } })).toContain(
+      "http://127.0.0.1:*",
+    )
   })
 })
 

@@ -136,6 +136,8 @@ export const listenRunner = async (
     throw error
   }
   return startHttpServer(options, {
+    // The runner's own page, while the person's Machines switch is on here.
+    pageOn: () => runner.machines(),
     attach: (listener) =>
       listener.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) =>
         (pathOf(request) === linkPath ? linkSockets : sockets).upgrade(request, socket, head),
