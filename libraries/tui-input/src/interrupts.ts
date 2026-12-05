@@ -581,9 +581,13 @@ export class Interrupts {
         // Windows machine, is not given a second pair over its first (the Escapes of the
         // second would open its rewind picker, seen in CI after 0.5 s of no change). What the
         // program counts up by itself is no change.
+        // The last look starts once that time is up, not before it: a look begun just before
+        // a stall (a loaded runner's) reads the screen ahead of what the program drew in it,
+        // and would have the keys written over a pair already taken.
         const before = rowsOf(profile, seen)
         const wrote = Date.now()
-        while (Date.now() < wrote + this.restoreMs) {
+        for (let looked = wrote; looked < wrote + this.restoreMs;) {
+          looked = Date.now()
           // eslint-disable-next-line no-await-in-loop -- The screen is looked at in turn.
           await sleep(pollMs)
           // eslint-disable-next-line no-await-in-loop -- As above.

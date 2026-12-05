@@ -70,6 +70,11 @@ const terminal = (
     after?: (escapes: number) => string | undefined
     /** A row far from the box that counts up by itself, which the profile's calm reads without. */
     ticking?: boolean
+    /**
+     * How long the event loop stalls, once, on the first read 200 ms after the first clear
+     * keys, as a loaded runner's does: past the time the keys are given, before their hint.
+     */
+    stallMs?: number
     /** What the person types once the box has read the same text twice, as the clear is decided. */
     typesOnSteady?: string
     /** How many reads running of the same text come before they show (2 if absent). */
@@ -170,6 +175,8 @@ const terminal = (
   let typesAfter: { looks: number; text: string } | undefined
   let steady = 0
   let last: string | undefined
+  let clearedAt: number | undefined
+  let stalled = false
   // The input holds an entry took, and whether one is in force.
   const holds: { held: boolean; settled: boolean }[] = []
   // The person's keys a hold kept back, which go out as it lets go and show a moment later.
@@ -185,6 +192,17 @@ const terminal = (
     profile: () => profile,
     prompt: () => options.prompt,
     screen: () => {
+      if (
+        options.stallMs !== undefined &&
+        !stalled &&
+        clearedAt !== undefined &&
+        Date.now() - clearedAt >= 200
+      ) {
+        stalled = true
+        const until = Date.now() + options.stallMs
+        // A synchronous stall, as a loaded runner's, which holds the timers back with it.
+        while (Date.now() < until) continue
+      }
       if (typesAfter && (typesAfter.looks -= 1) < 0) {
         box = typesAfter.text
         typesAfter = undefined
@@ -218,6 +236,7 @@ const terminal = (
     ...(options.hostQueued !== undefined && { queuedUnseen: () => options.hostQueued! }),
     write: (_id, data) => {
       written.push(data)
+      if (data === CLEAR) clearedAt ??= Date.now()
       heldAtWrites.push(holds.some((hold) => hold.held))
       if (data === UP) {
         ups += 1
@@ -1233,6 +1252,20 @@ describe("interrupts", () => {
       slow: true,
       hintAfterMs: 300,
       ticking: true,
+      prompt: "Say hi",
+      after: () => "Say hi",
+    })
+    expect(await t.interrupt()).toEqual({ returned: undefined })
+    expect(t.written).toEqual([CLEAR, ONE])
+  })
+
+  it("looks once more after a stall that outlasts the time the clear keys are given", async () => {
+    // The loop stalls past that time before the TUI's hint is drawn, as on a loaded macOS
+    // runner: the read that straddled the stall shows nothing of the keys, the one after it does.
+    const t = terminal({
+      slow: true,
+      hintAfterMs: 300,
+      stallMs: 600,
       prompt: "Say hi",
       after: () => "Say hi",
     })
