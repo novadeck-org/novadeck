@@ -812,7 +812,9 @@ for (const setup of setups) {
         }
         const calls = run.model.mark()
         await t1.prompt(words, image, undefined, [request.ref])
-        const heard = await run.model.waitFor((call) => text(call).includes(words), {
+        // The turn's own call: Claude Code's side call that titles the session quotes the
+        // words too, and may come for a later prompt as well (2.1.337's did, before the turn's).
+        const heard = await run.model.waitFor((call) => !call.side && text(call).includes(words), {
           after: calls,
         })
         const turn = heard.turns.findLast(

@@ -1950,3 +1950,136 @@ describe("Claude Code's permission dialogs for a subagent in a narrow pane", () 
     expect(dialogs.read(rows, facts)?.dialog).toEqual(dialogs.read(root, facts)?.dialog)
   })
 })
+
+// 2.1.337 offers to report a request's dialog as unwanted. The footer of the 2026-12-05 parity
+// run's saved Read dialog (112 columns) ended ` · ctrl+x r to report unwanted prompt` and read
+// as raw; the other shapes are its bundle's: the chord the person binds, `reported, thanks`
+// after `Esc to cancel` once used, the hint after the background agents' where both show and
+// only where the whole row fits, and on a header row, set at its end, where a dialog has no
+// footer (a fetch, a background subagent's request).
+describe("Claude Code's permission dialogs with the report hint (2.1.337)", () => {
+  const cwd = "/home/person/project"
+  const facts: RequestFacts = {
+    kind: "permission",
+    tool: "Read",
+    input: { file_path: "/home/person/notes/note.txt" },
+    cwd,
+  }
+  const dialog = (columns: number, label = " Read file"): string[] => [
+    "─".repeat(columns),
+    label,
+    "╌".repeat(columns),
+    " Read(/home/person/notes/note.txt)",
+    "╌".repeat(columns),
+    " Do you want to proceed?",
+    " ❯ 1. Yes",
+    "   2. Yes, allow reading from /home/person/notes during this session",
+    "   3. No",
+    "",
+  ]
+  const read = (footer: string, columns = 112, label?: string) =>
+    dialogs.read([...dialog(columns, label), footer], facts)
+  // The row as a narrow pane cuts it: one column short of the width, then `…`.
+  const cut = (footer: string, columns: number) =>
+    footer.length < columns ? footer : `${footer.slice(0, columns - 2)}…`
+  const agents = " · ctrl+x ctrl+k twice to stop background agents"
+  // A header row with the hint at its end, one column in from the right.
+  const aside = (label: string, hint: string, columns = 112) =>
+    `${label}${" ".repeat(columns - 1 - label.length - hint.length)}${hint}`
+
+  it.each([
+    [112, " Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt"],
+    [72, " Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt"],
+    // Where the row is too narrow for the hint, it isn't drawn.
+    [60, " Esc to cancel · Tab to amend"],
+    // Bound to other keys.
+    [112, " Esc to cancel · Tab to amend · alt+u to report unwanted prompt"],
+    [112, " Esc to cancel · Tab to amend · ctrl+g ctrl+r to report unwanted prompt"],
+    // Once used.
+    [112, " Esc to cancel · reported, thanks · Tab to amend"],
+    [60, " Esc to cancel · reported, thanks · Tab to amend"],
+    // With the background agents' hint, in 2.1.337's order, or cut short after it.
+    [120, ` Esc to cancel · Tab to amend${agents} · ctrl+x r to report unwanted prompt`],
+    [112, ` Esc to cancel · reported, thanks · Tab to amend${agents}`],
+    [72, cut(` Esc to cancel · reported, thanks · Tab to amend${agents}`, 72)],
+    [60, cut(` Esc to cancel · reported, thanks · Tab to amend${agents}`, 60)],
+    // As little as one character of the background agents' hint, as before.
+    [35, ` Esc to cancel · Tab to amend · c…`],
+  ])("reads it at %i columns with the footer %j", (columns, footer) => {
+    expect(need(read(footer, columns)).dialog).toMatchObject({
+      type: "choices",
+      title: "Do you want to proceed?",
+      detail: "Read(/home/person/notes/note.txt)",
+    })
+  })
+
+  it.each([
+    // A chord that names no modifier key, which Claude Code never draws.
+    " Esc to cancel · Tab to amend · r to report unwanted prompt",
+    // The hint cut short, which Claude Code drops instead.
+    " Esc to cancel · Tab to amend · ctrl+x r to report unwa…",
+    // Twice, beside its thanks, or with other words.
+    " Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt · ctrl+x r to report unwanted prompt",
+    " Esc to cancel · reported, thanks · Tab to amend · ctrl+x r to report unwanted prompt",
+    " Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompts",
+    " Esc to cancel · Tab to amend · reported, thanks",
+    ` Esc to cancel · Tab to amend${agents}${agents}`,
+    // Out of 2.1.337's order, or on a row cut short.
+    ` Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt${agents}`,
+    ` Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt · ctrl+x ctr…`,
+    // Keys Claude Code never draws for it.
+    " Esc to cancel · Tab to amend · Foo+BAR 1 2 to report unwanted prompt",
+    " Esc to cancel · Tab to amend · ↑+↓ to report unwanted prompt",
+  ])("refuses the footer %j", (footer) => {
+    expect(read(footer)).toBeUndefined()
+  })
+
+  it.each([
+    "ctrl+x r to report unwanted prompt",
+    "ctrl+x r to report",
+    "reported, thanks",
+    "alt+u to report unwanted prompt",
+  ])("reads a subagent's request with %j on its header row", (hint) => {
+    const footer = ` Esc to cancel · Tab to amend${agents}`
+    const label = aside(" Read file · from the general-purpose agent", hint)
+    expect(need(read(footer, 112, label)).dialog).toMatchObject({ type: "choices" })
+    // One space apart, where the row is just wide enough.
+    const tight = ` Read file · from the general-purpose agent ${hint}`
+    expect(need(read(footer, 112, tight)).dialog).toMatchObject({ type: "choices" })
+  })
+
+  it("still refuses another label, or other words, on a header row with the hint", () => {
+    const footer = " Esc to cancel · Tab to amend"
+    const hint = "ctrl+x r to report unwanted prompt"
+    expect(read(footer, 112, aside(" Edit file", hint))).toBeUndefined()
+    expect(read(footer, 112, aside(" Read file", `${hint} now`))).toBeUndefined()
+    expect(read(footer, 112, aside(" Read file", "ctrl+x r to file a report"))).toBeUndefined()
+    expect(read(footer, 112, aside(" Read file", "a+b to report"))).toBeUndefined()
+  })
+
+  it("reads a fetch with the hint on its header row", () => {
+    const rows = [
+      "─".repeat(112),
+      aside(" Fetch", "ctrl+x r to report unwanted prompt"),
+      " Claude wants to fetch content from example.com",
+      "╌".repeat(112),
+      " url: https://example.com/",
+      " prompt: What is the title of this page?",
+      "╌".repeat(112),
+      " Do you want to allow Claude to fetch this content?",
+      " ❯ 1. Yes",
+      "   2. Yes, and don't ask again for example.com",
+      "   3. No, and tell Claude what to do differently (esc)",
+    ]
+    const fetch: RequestFacts = {
+      kind: "permission",
+      tool: "WebFetch",
+      input: { url: "https://example.com/", prompt: "What is the title of this page?" },
+      cwd,
+    }
+    expect(need(dialogs.read(rows, fetch)).dialog).toMatchObject({
+      type: "choices",
+      detail: "url: https://example.com/\nprompt: What is the title of this page?",
+    })
+  })
+})

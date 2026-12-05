@@ -1,5 +1,6 @@
 import type { ChatItem } from "@novadeck/core/conversation"
 import { shellCommand } from "@novadeck/core/conversation/prompt-refusal"
+import { deliveryItem } from "@novadeck/core/conversation/turns"
 import { isCodexAnswer } from "@novadeck/core/harnesses"
 
 import type { SentBubble } from "./bubbles"
@@ -29,10 +30,10 @@ type Entry = { readonly text: string; readonly at: number | null }
 // those sent and not recorded yet (`bubbles`) and the shell commands sent from the chat
 // (`shells`) each placed before the first record made after them, or last where that isn't
 // known. A shell command the record has too (as `!cmd`) is there once. Left out are what the
-// person didn't write (a doorbell line, an interruption's note, another agent's message,
-// Codex's answer to a question), a cut-short record, and the words `opens` says call up a
-// harness menu when put in the box, which would start that menu in the terminal. A prompt
-// that repeats the one before is there once.
+// person didn't write (a doorbell line, an interruption's note, another agent's message, a
+// delivery of them, Codex's answer to a question), a cut-short record, and the words `opens`
+// says call up a harness menu when put in the box, which would start that menu in the
+// terminal. A prompt that repeats the one before is there once.
 export const promptsOf = (
   items: readonly ChatItem[],
   bubbles: readonly SentBubble[],
@@ -47,6 +48,7 @@ export const promptsOf = (
         item.kind === "text" &&
         !item.interrupted &&
         item.ring === null &&
+        !deliveryItem(item) &&
         !item.truncated &&
         !(agent === "codex" && isCodexAnswer(item.text)),
     )

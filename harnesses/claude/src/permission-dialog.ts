@@ -12,8 +12,11 @@ import {
   nonBlank,
   numbered,
   quoted,
+  reportHint,
+  reportThanks,
   rule,
   ruled,
+  withoutReport,
   wraps,
   wrapsEnd,
 } from "./dialog-screen.js"
@@ -30,17 +33,32 @@ import { diffIs } from "./diffs.js"
 const permissionTitle = /^ (Do you want to .+\?)$/
 const permissionOption = /^ (❯| ) (\d+)\. (.+)$/
 const permissionContinuation = /^ {6,}\S/
-// The footer, and what it adds while background agents run (a subagent's own request is one):
-// how to stop them (2.1.329, 2026-11-22 tour run), cut off with `…` where the row is too
-// narrow for all of it (72 and 60 columns, 2026-11-23 probes). Enough of the hint has to show
-// to tell it is this one.
-const footerBase = " Esc to cancel · Tab to amend"
-const footerHint = " · ctrl+x ctrl+k twice to stop background agents"
+// The footer, and the hints it adds. While background agents run (a subagent's own request is
+// one): how to stop them (2.1.329, 2026-11-22 tour run), cut off with `…` where the row is too
+// narrow for all of it (72 and 60 columns, 2026-11-23 probes); enough of it has to show to
+// tell it is this one. From 2.1.337, how to report the request as unwanted, after the others,
+// only where the whole row fits (so never cut short: gone at 60 columns), and once used,
+// `reported, thanks` after `Esc to cancel` instead (see `reportHint`). Each hint at most once.
+const footerHead = new RegExp(String.raw`^ Esc to cancel(?: · ${reportThanks})? · Tab to amend`)
+const agentsHint = "ctrl+x ctrl+k twice to stop background agents"
 const footerIs = (row: string): boolean => {
-  if (!row.startsWith(footerBase)) return false
-  const more = row.slice(footerBase.length)
-  if (more === "" || more === footerHint) return true
-  return more.length >= 5 && more.endsWith("…") && footerHint.startsWith(more.slice(0, -1))
+  const head = footerHead.exec(row)?.[0]
+  if (head === undefined) return false
+  const more = row.slice(head.length)
+  if (more === "") return true
+  if (!more.startsWith(" · ")) return false
+  const hints = more.slice(3).split(" · ")
+  const last = hints.at(-1)!
+  const cut = last.endsWith("…") ? last.slice(0, -1) : undefined
+  const whole = cut === undefined ? hints : hints.slice(0, -1)
+  // The background agents' hint, then the report's, each at most once; the report's never on a
+  // row cut short, nor beside its thanks.
+  const order = whole.map((each) =>
+    each === agentsHint ? "agents" : reportHint.test(each) ? "report" : "other",
+  )
+  if (!["", "agents", "report", "agents,report"].includes(order.join(","))) return false
+  if (order.includes("report") && (cut !== undefined || head.includes(reportThanks))) return false
+  return cut === undefined || (whole.length === 0 && cut !== "" && agentsHint.startsWith(cut))
 }
 // From 2.1.328 a dialog taller than the screen says under its options how many of its rows
 // scrolled away above them (` ↑ 145 more lines`, fixtures/tall.probe.json); what shows of it is
@@ -78,9 +96,10 @@ const samePath = (path: string, shown: string, cwd: string | null): boolean => {
 // A subagent's request says whose it is after its header's label (`Bash command · from the
 // general-purpose agent`, and the same on `Create file`, `Read file` and `Fetch`: 2.1.329,
 // 2026-11-23 probes; `Tool use` by the same rule, not yet seen). A header is compared by its
-// label alone: what the dialog asks is read from its body, whoever asks.
+// label alone: what the dialog asks is read from its body, whoever asks. From 2.1.337 a
+// background subagent's request and a fetch end the header row with the report hint.
 const whose = / · from the \S.* agent$/
-const labelOf = (row: string): string => row.replace(whose, "")
+const labelOf = (row: string): string => withoutReport(row).replace(whose, "")
 // How far above a block its dialog's top rule is looked for.
 const headerReach = 8
 
@@ -168,19 +187,22 @@ const shows = (
       // A screen cannot show that every occurrence changed, only that one did.
       if (input.replace_all === true) return refuse("permission.shows.12")
       const open = rows.slice(0, close).findLastIndex((each) => dashed.test(each))
+      // From 2.1.337 a blank row stands between the subtitle and the diff's top (seen
+      // 2026-12-05, fixtures/dialogs-2-1-337.probe.json); one, never more.
+      const subtitle = rows[open - 1]?.trim() === "" ? open - 2 : open - 1
       // The block's top, its header and its subtitle (the file, as Claude Code writes it
       // relative to its folder), must be on screen: a tall diff scrolls them away, and the
       // question names only the file's own name.
-      if (open < 2) return refuse("permission.shows.13")
+      if (subtitle < 1) return refuse("permission.shows.13")
       const asked = /^Do you want to (create|overwrite|make this edit to) (.+)\?$/.exec(
         rows[title]!.trim(),
       )
       if (!asked) return refuse("permission.shows.14")
-      const named = rows[open - 1]!.trim().replaceAll("\\", "/")
+      const named = rows[subtitle]!.trim().replaceAll("\\", "/")
       const over = asked[1] === "overwrite"
       // The header and the question's verb agree with the tool, the question names the
       // subtitle's file, and the subtitle resolves to the request's.
-      const label = labelOf(rows[open - 2]?.trim() ?? "")
+      const label = labelOf(rows[subtitle - 1]?.trim() ?? "")
       const expected = facts.tool === "Edit" ? "Edit file" : over ? "Overwrite file" : "Create file"
       if (label !== expected || (facts.tool === "Edit") !== (asked[1] === "make this edit to")) {
         return refuse("permission.shows.15")

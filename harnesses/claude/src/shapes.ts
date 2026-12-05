@@ -111,6 +111,17 @@ export const lists: ShapeLists = {
     "record:continued-in",
     "record:worktree-state",
     "record:relocated",
+    // How the session reaches the model, written at its start, after each request and at its
+    // exit: the provider (`anthropic`, `customEndpoint`) and the kind of credential (`login`,
+    // `key`, `token`, `cloud`, `gateway`, `none`, `other`; both `unrecorded` where it can't
+    // tell). It names no model and no turn, and Novadeck shows neither (2.1.337, probed
+    // 2026-12-05, fixtures/route.probe.json).
+    "record:api-request-route",
+    // The sessions one came from, as a compaction's (`via: "compact"`), and what plugins'
+    // hooks added (by event id): lineage and bookkeeping, none of the conversation (seen from
+    // 2.1.326 and 2.1.329, in sessions the E2E doesn't make; fixtures/route.probe.json).
+    "record:derived-from",
+    "record:data-flow-records",
     // Attachments of context, hooks and bookkeeping: none holds the person's words (a
     // prompt a turn took in is `queued_command`, read above). Seen in transcripts, or named
     // in the 2.1.316 binary as an attachment's type.

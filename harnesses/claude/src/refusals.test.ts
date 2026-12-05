@@ -1,4 +1,4 @@
-import { explain } from "@novadeck/harness-core/dialogs"
+import { explain, type RequestFacts } from "@novadeck/harness-core/dialogs"
 import {
   dialogRecord,
   readRecord,
@@ -48,6 +48,58 @@ describe("Claude Code's dialog refusals", () => {
     })
     expect(readRecord(dialogs, file)).toMatchObject({
       read: { dialog: { type: "choices" } },
+      refusals: [],
+    })
+  })
+
+  // The 2026-12-05 parity run's saved Read dialog (2.1.337, 112 columns), its paths moved to a
+  // home of no one's: the footer's report hint left it raw (`permission.permission.4`).
+  it("replay 2.1.337's saved Read dialog with the report hint in its footer", () => {
+    const folder =
+      "/home/person/.cache/novadeck/parity/data/uploads/7e367889-0d2e-4bd9-9b31-1853c9b1622b"
+    const facts: RequestFacts = {
+      kind: "permission",
+      tool: "Read",
+      input: { file_path: `${folder}/claude-note.txt` },
+      cwd: "/home/person/parity",
+    }
+    const rows = [
+      "● Reading 1 file…",
+      `  ⎿  ${folder}/claude-note.txt`,
+      "",
+      "─".repeat(112),
+      " Read file",
+      "╌".repeat(112),
+      ` Read(${folder}/claude-note.txt)`,
+      "╌".repeat(112),
+      " Do you want to proceed?",
+      " ❯ 1. Yes",
+      "   2. Yes, allow reading from",
+      `      ${folder} during`,
+      "      this session",
+      "   3. No",
+      "",
+      " Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt",
+    ]
+    const saved = dialogRecord({
+      harness: "claude",
+      version: "2.1.337",
+      now: new Date("2026-12-05T10:01:50Z"),
+      reason: "unrecognized",
+      refusals: ["permission.permission.4"],
+      request: facts,
+      rows,
+      columns: 112,
+    })
+    const file = JSON.parse(JSON.stringify(saved)) as DialogRecord
+    expect(readRecord(dialogs, file)).toMatchObject({
+      read: {
+        dialog: {
+          type: "choices",
+          title: "Do you want to proceed?",
+          detail: `Read(${folder}/claude-note.txt)`,
+        },
+      },
       refusals: [],
     })
   })
