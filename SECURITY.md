@@ -324,7 +324,10 @@ any other page, or from no page, it is refused, and a runner's listener lets in 
 configured origins, its own page and its devices' pages. `POST /sign-out` revokes the device and
 clears the cookie. On a linked machine a page holds no credential, only tickets its runner gets
 for it: each good for one handshake there within two minutes, from that page only, kept there
-in memory as a SHA-256. An `Origin` binds browsers, not other clients, which can send any
+in memory as a SHA-256. A cookie is the host's, not its port's: every HTTP service on the
+runner's hostname is sent it, and one there that isn't yours can read the credential and use it
+(it can send any `Origin`). Give a runner's page a hostname no untrusted service shares. An
+`Origin` binds browsers, not other clients, which can send any
 `Origin`: the binding keeps a credential to the page that holds it, it is no proof against
 someone who stole it.
 The runner serves that page itself at `/`, from its web build, only while the switch is on: read

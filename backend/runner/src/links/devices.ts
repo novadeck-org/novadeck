@@ -3,6 +3,8 @@
 // (`machines.credential`), which asks that machine to mint one over the link (`link.device`);
 // a device the person signs out here is signed out on every linked machine, and a machine that
 // can't be reached then is told once it is back (`links.revokes`).
+import { createHash } from "node:crypto"
+
 import type { Log } from "@novadeck/log"
 import {
   contract,
@@ -20,6 +22,10 @@ import { DomainError } from "../errors.js"
 import { logs } from "../log.js"
 import type { Links, LinkSession } from "./links.js"
 import type { LinkRecords } from "./records.js"
+
+// The id an owner's page at `origin` goes by on linked runners: its own, as the app's is.
+const pageOf = (app: string, origin: string): string =>
+  createHash("sha256").update(`${app}\0${origin}`).digest("base64url").slice(0, 22)
 
 // How long a linked runner has to answer a mint or a revoke.
 const askMs = 15_000
@@ -115,7 +121,12 @@ export class LinkDevices {
   // The frontend a session is, as linked runners name it.
   private named(session: Session): LinkedDevice {
     const principal = session.principal
-    if (principal === undefined || "owner" in principal) return { app: this.options.appId() }
+    if (principal === undefined || "owner" in principal) {
+      const app = this.options.appId()
+      // A page holding the owner's token (as `pnpm dev:web`'s) is a frontend of its own there:
+      // named as the desktop app, each would replace the other's row in turn.
+      return session.origin === undefined ? { app } : { app: pageOf(app, session.origin) }
+    }
     if ("device" in principal) {
       // A frontend minted here at a linked runner's asking follows machines from that runner:
       // asked here, its credentials would outlive the person signing it out there.

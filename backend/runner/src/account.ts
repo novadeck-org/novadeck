@@ -10,6 +10,7 @@
 
 import { deviceName } from "@novadeck/protocol"
 import type { Context, Hono } from "hono"
+import { bodyLimit } from "hono/body-limit"
 import { cors } from "hono/cors"
 
 import type { Devices, SignedIn } from "./devices/devices.js"
@@ -68,6 +69,14 @@ export const serveAccount = (app: Hono, options: AccountOptions): void => {
   })
   app.use("/sign-in", credentialed)
   app.use("/sign-out", credentialed)
+  // Read no further than a sign-in's body can be, whether or not it says its length: anyone
+  // may post here.
+  const limited = bodyLimit({
+    maxSize: maxBody,
+    onError: (context) => refuse(context, "input", 400),
+  })
+  app.use("/sign-in", limited)
+  app.use("/sign-out", limited)
 
   app.post("/sign-in", async (context) => {
     const origin = context.req.header("origin")
@@ -85,7 +94,7 @@ export const serveAccount = (app: Hono, options: AccountOptions): void => {
   app.post("/sign-out", (context) => {
     const origin = context.req.header("origin")
     if (!account.signsIn(origin, origins)) return refuse(context, "origin", 403)
-    const signedOut = account.signOut(context.req.header("cookie"))
+    const signedOut = account.signOut(context.req.header("cookie"), origin)
     // Cleared either way: a cookie that proves nothing is no use kept.
     context.header("Set-Cookie", account.clearCookie(origin))
     context.header("Cache-Control", "no-store")

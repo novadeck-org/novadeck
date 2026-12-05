@@ -120,7 +120,12 @@ export class Devices {
       if (record === undefined || record.revokedAt !== null) return { refused: "revoked" }
       return this.admit(record)
     }
-    const credential = readCredential(token ?? this.cookieOf(upgrade.cookie))
+    // With no token, the cookie's credential that proves, else its first, refused as it is.
+    const credential =
+      token !== undefined
+        ? readCredential(token)
+        : (this.cookieRecord(upgrade.cookie)?.credential ??
+          readCredential(this.cookiesOf(upgrade.cookie)[0]))
     if (credential === undefined) return undefined
     const record = this.records.find(credential.id)
     if (!proves(credential, record?.secretHash) || record === undefined) {
@@ -169,12 +174,28 @@ export class Devices {
     return { device: { id: record.id, name: record.name } }
   }
 
-  // The credential this runner's cookie holds in a `Cookie` header, if it holds one.
-  private cookieOf(header: string | undefined): string | undefined {
-    if (header === undefined || header.length > 8192) return undefined
+  // The credentials this runner's cookie holds in a `Cookie` header: every one of its name, as
+  // another page on the host may have set one beside the page's own (on a narrower path, sent
+  // first), which mustn't shut the page out. A few at most.
+  private cookiesOf(header: string | undefined): string[] {
+    if (header === undefined || header.length > 65_536) return []
+    const values: string[] = []
     for (const part of header.split(";")) {
       const at = part.indexOf("=")
-      if (at > 0 && part.slice(0, at).trim() === this.cookieName) return part.slice(at + 1).trim()
+      if (at > 0 && part.slice(0, at).trim() === this.cookieName)
+        values.push(part.slice(at + 1).trim())
+      if (values.length === 4) break
+    }
+    return values
+  }
+
+  // The device record the first of a cookie's credentials proves, with its credential.
+  private cookieRecord(header: string | undefined) {
+    for (const value of this.cookiesOf(header)) {
+      const credential = readCredential(value)
+      const record = credential && this.records.find(credential.id)
+      if (credential !== undefined && record !== undefined && proves(credential, record.secretHash))
+        return { credential, record }
     }
     return undefined
   }
@@ -286,14 +307,11 @@ export class Devices {
 
   /**
    * Signs out the device a page's cookie holds (`header`, the request's `Cookie`), as one
-   * signing itself out; resolves whether there was one to sign out.
+   * signing itself out from its own page (`origin`); resolves whether there was one to sign out.
    */
-  signOut(header: string | undefined): boolean {
-    const credential = readCredential(this.cookieOf(header))
-    const record = credential && this.records.find(credential.id)
-    if (credential === undefined || record === undefined || !proves(credential, record.secretHash))
-      return false
-    if (record.revokedAt !== null) return false
+  signOut(header: string | undefined, origin: string | undefined): boolean {
+    const record = this.cookieRecord(header)?.record
+    if (record === undefined || record.revokedAt !== null || record.origin !== origin) return false
     this.revoked(record.id, record.id)
     return true
   }

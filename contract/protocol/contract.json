@@ -9589,7 +9589,7 @@
       "output": {
         "type": "object",
         "properties": {
-          "url": {"type":"string","minLength":1,"maxLength":2048},
+          "url": {"type":"string","maxLength":2048,"pattern":"^https?:\\/\\/[^\\s]+$"},
           "reason": {
             "type": "string",
             "enum": ["no-address","no-page","off","desktop","unreachable"],
@@ -9690,7 +9690,7 @@
             "door": {
               "type": "object",
               "properties": {
-                "url": {"type":"string","minLength":1,"maxLength":2048},
+                "url": {"type":"string","maxLength":2048,"pattern":"^https?:\\/\\/[^\\s]+$"},
                 "reason": {
                   "type": "string",
                   "enum": ["no-address","no-page","off","desktop","unreachable"],
@@ -9748,7 +9748,7 @@
             "door": {
               "type": "object",
               "properties": {
-                "url": {"type":"string","minLength":1,"maxLength":2048},
+                "url": {"type":"string","maxLength":2048,"pattern":"^https?:\\/\\/[^\\s]+$"},
                 "reason": {
                   "type": "string",
                   "enum": ["no-address","no-page","off","desktop","unreachable"],
@@ -9834,7 +9834,7 @@
           "door": {
             "type": "object",
             "properties": {
-              "url": {"type":"string","minLength":1,"maxLength":2048},
+              "url": {"type":"string","maxLength":2048,"pattern":"^https?:\\/\\/[^\\s]+$"},
               "reason": {
                 "type": "string",
                 "enum": ["no-address","no-page","off","desktop","unreachable"],
@@ -9906,7 +9906,7 @@
           "door": {
             "type": "object",
             "properties": {
-              "url": {"type":"string","minLength":1,"maxLength":2048},
+              "url": {"type":"string","maxLength":2048,"pattern":"^https?:\\/\\/[^\\s]+$"},
               "reason": {
                 "type": "string",
                 "enum": ["no-address","no-page","off","desktop","unreachable"],
@@ -10182,7 +10182,7 @@
               "door": {
                 "type": "object",
                 "properties": {
-                  "url": {"type":"string","minLength":1,"maxLength":2048},
+                  "url": {"type":"string","maxLength":2048,"pattern":"^https?:\\/\\/[^\\s]+$"},
                   "reason": {
                     "type": "string",
                     "enum": ["no-address","no-page","off","desktop","unreachable"],
@@ -10400,26 +10400,6 @@
             "type": "object",
             "properties": {"type":{"type":"string","const":"synced"}},
             "required": ["type"],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {"type":"string","const":"door"},
-              "door": {
-                "type": "object",
-                "properties": {
-                  "url": {"type":"string","minLength":1,"maxLength":2048},
-                  "reason": {
-                    "type": "string",
-                    "enum": ["no-address","no-page","off","desktop","unreachable"],
-                    "x-open": {"since":39,"unknown":{"fallback":"unreachable"}}
-                  }
-                },
-                "additionalProperties": false
-              }
-            },
-            "required": ["type","door"],
             "additionalProperties": false
           }
         ],

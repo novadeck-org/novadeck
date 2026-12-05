@@ -128,6 +128,20 @@ describe("a frontend asking for a credential on a linked machine", () => {
     ])
   })
 
+  it("names an owner's page apart from the desktop app, so neither replaces the other there", async () => {
+    const { devices, asked } = setUp({ revision: 39 })
+    await devices.credential(vps.id, false, owner)
+    await devices.credential(vps.id, false, {
+      ...owner,
+      origin: "http://127.0.0.1:5173",
+    } as Session)
+    const [app, page] = asked.map(({ device }) => device as { app: string })
+    expect(app).toEqual({ app: "a".repeat(22) })
+    expect(page!.app).toMatch(/^[A-Za-z0-9_-]{22}$/)
+    expect(page!.app).not.toBe(app!.app)
+    expect(asked[1]!.origin).toBe("http://127.0.0.1:5173")
+  })
+
   it("names the page a device signed in from, and passes on the ticket that machine gives it", async () => {
     const { devices, asked } = setUp({
       revision: 39,
