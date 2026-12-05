@@ -92,9 +92,12 @@ export const pressKeys = async (
     }
     if (!host.write(part)) return undefined
   }
+  // The last look starts once `keysMs` is up: one begun before a stall (a loaded runner's)
+  // reads the screen ahead of what the program drew in it.
   const until = Date.now() + timing.keysMs
   let seen = false
-  while (Date.now() < until && host.holding()) {
+  for (let looked = Date.now(); looked < until && host.holding();) {
+    looked = Date.now()
     // eslint-disable-next-line no-await-in-loop -- The screen is looked at in turn.
     await sleep(timing.pollMs)
     // eslint-disable-next-line no-await-in-loop -- As above.

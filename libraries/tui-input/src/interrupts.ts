@@ -337,8 +337,10 @@ export class Interrupts {
     }
     const shown = profile.takeQueued!.shown?.(screen)
     host.write(terminalId, keys)
+    // The last look starts once that time is up, as the clear's does (see `cleared`).
     const until = Date.now() + this.restoreMs
-    while (Date.now() < until) {
+    for (let looked = Date.now(); looked < until;) {
+      looked = Date.now()
       // eslint-disable-next-line no-await-in-loop -- The screen is looked at in turn.
       await sleep(pollMs)
       // eslint-disable-next-line no-await-in-loop -- As above.
@@ -479,7 +481,8 @@ export class Interrupts {
   private async secondEscape(terminalId: string, profile: BoxProfile): Promise<boolean> {
     const { host } = this
     const until = Date.now() + this.armedMs
-    while (host.alive(terminalId) && Date.now() < until) {
+    // The last look starts once `armedMs` is up, as the clear's does (see `cleared`).
+    for (let looked = Date.now(); host.alive(terminalId);) {
       // eslint-disable-next-line no-await-in-loop -- The screen is looked at in turn.
       const now = await host.screen(terminalId)
       if (now && profile.armed!(now)) {
@@ -488,6 +491,8 @@ export class Interrupts {
         return true
       }
       if (now && profile.working?.(now) === false) return false
+      if (looked >= until) break
+      looked = Date.now()
       // eslint-disable-next-line no-await-in-loop -- As above.
       await sleep(pollMs)
     }

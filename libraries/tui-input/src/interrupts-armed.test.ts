@@ -6,11 +6,14 @@ import { Interrupts, type InterruptHost } from "./interrupts.js"
 import { screen as screenOf } from "./testing/screens.js"
 
 // A program whose first Escape only arms the interrupt (opencode: `esc again to interrupt`). `row`
-// is what its status row says as each Escape comes: after the first, `armed` or what `then` says.
-const terminal = (then: "arms" | "nothing" | "ends") => {
+// is what its status row says as each Escape comes: after the first, `armed` or what `then` says
+// (`late`: armed 100 ms after it). `stallMs` stalls the event loop once, on the first read after
+// the first Escape, as a loaded runner's does.
+const terminal = (then: "arms" | "nothing" | "ends" | "late", stallMs?: number) => {
   const written: string[] = []
   const typed: string[] = []
   let row = "esc interrupt"
+  let stall = stallMs
   const profile: BoxProfile = {
     read: () => undefined,
     stands: () => false,
@@ -30,7 +33,15 @@ const terminal = (then: "arms" | "nothing" | "ends") => {
     alive: () => true,
     profile: () => profile,
     prompt: () => "do it",
-    screen: async (): Promise<ScreenText> => screenOf({ rows: [row] }),
+    screen: async (): Promise<ScreenText> => {
+      if (stall !== undefined && written.length > 0) {
+        const until = Date.now() + stall
+        stall = undefined
+        // A synchronous stall, which holds the timers back with it.
+        while (Date.now() < until) continue
+      }
+      return screenOf({ rows: [row] })
+    },
     // The runner counts a stop for what is typed, never for what is only written.
     type: (_id, data) => {
       typed.push(data)
@@ -39,7 +50,8 @@ const terminal = (then: "arms" | "nothing" | "ends") => {
     },
     write: (_id, data) => {
       written.push(data)
-      row = then === "arms" ? "esc again to interrupt" : then === "ends" ? "" : "esc interrupt"
+      if (then === "late") setTimeout(() => (row = "esc again to interrupt"), 100).unref()
+      else row = then === "arms" ? "esc again to interrupt" : then === "ends" ? "" : "esc interrupt"
       return true
     },
   } as InterruptHost
@@ -68,5 +80,14 @@ describe("an interrupt of a program whose first Escape arms it", () => {
     await new Interrupts(stuck.host, { settleMs: 0, armedMs: 150 }).interrupt("t")
     expect(stuck.written).toEqual(["\x1b"])
     expect(stuck.typed).toEqual([])
+  })
+
+  it("looks once more after a stall that outlasts armedMs, typing the stop it armed meanwhile", async () => {
+    // The program arms 100 ms after the first Escape; the read that straddles the stall can't
+    // show it, the look after the stall does.
+    const late = terminal("late", 400)
+    await new Interrupts(late.host, { settleMs: 0, armedMs: 300 }).interrupt("t")
+    expect(late.written).toEqual(["\x1b"])
+    expect(late.typed).toEqual(["\x1b"])
   })
 })

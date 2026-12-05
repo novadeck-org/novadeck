@@ -71,10 +71,12 @@ const terminal = (
     /** A row far from the box that counts up by itself, which the profile's calm reads without. */
     ticking?: boolean
     /**
-     * How long the event loop stalls, once, on the first read 200 ms after the first clear
-     * keys, as a loaded runner's does: past the time the keys are given, before their hint.
+     * How long the event loop stalls, once, on the first read 200 ms after the first key
+     * written, as a loaded runner's does: past the time the keys are given, before their sign.
      */
     stallMs?: number
+    /** How long after Up what it takes shows in the box (at once if absent). */
+    takeAfterMs?: number
     /** What the person types once the box has read the same text twice, as the clear is decided. */
     typesOnSteady?: string
     /** How many reads running of the same text come before they show (2 if absent). */
@@ -175,7 +177,7 @@ const terminal = (
   let typesAfter: { looks: number; text: string } | undefined
   let steady = 0
   let last: string | undefined
-  let clearedAt: number | undefined
+  let wroteAt: number | undefined
   let stalled = false
   // The input holds an entry took, and whether one is in force.
   const holds: { held: boolean; settled: boolean }[] = []
@@ -195,8 +197,8 @@ const terminal = (
       if (
         options.stallMs !== undefined &&
         !stalled &&
-        clearedAt !== undefined &&
-        Date.now() - clearedAt >= 200
+        wroteAt !== undefined &&
+        Date.now() - wroteAt >= 200
       ) {
         stalled = true
         const until = Date.now() + options.stallMs
@@ -236,15 +238,19 @@ const terminal = (
     ...(options.hostQueued !== undefined && { queuedUnseen: () => options.hostQueued! }),
     write: (_id, data) => {
       written.push(data)
-      if (data === CLEAR) clearedAt ??= Date.now()
+      wroteAt ??= Date.now()
       heldAtWrites.push(holds.some((hold) => hold.held))
       if (data === UP) {
         ups += 1
         const took = options.takes?.(ups)
-        if (took === "recall") {
-          recalled = true
-          box = options.prompt ?? "An earlier prompt"
-        } else if (took !== undefined) box = took
+        const take = () => {
+          if (took === "recall") {
+            recalled = true
+            box = options.prompt ?? "An earlier prompt"
+          } else if (took !== undefined) box = took
+        }
+        if (options.takeAfterMs === undefined) take()
+        else setTimeout(take, options.takeAfterMs).unref()
         return true
       }
       if (data === DOWN) {
@@ -554,6 +560,15 @@ describe("interrupts", () => {
 
     it("takes it into the box before any Escape, stops the turn and gives it back", async () => {
       const t = taken()
+      expect(await t.interruptIn()).toEqual({ returned: "Queued beta\nQueued gamma" })
+      expect(t.written).toEqual([UP, ERASE])
+      expect(t.typed).toEqual([ESC])
+    })
+
+    it("looks once more after a stall that outlasts the time the take is given", async () => {
+      // The queue shows in the box 300 ms after Up, as the loop stalls past the 600 ms it waits:
+      // the read that straddled the stall shows the box empty, the one after it doesn't.
+      const t = taken({ takeAfterMs: 300, stallMs: 600 })
       expect(await t.interruptIn()).toEqual({ returned: "Queued beta\nQueued gamma" })
       expect(t.written).toEqual([UP, ERASE])
       expect(t.typed).toEqual([ESC])
