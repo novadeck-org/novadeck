@@ -6,7 +6,8 @@
 // (build-kit's `contentSecurityPolicy`; a build for a runner to serve reaches `'self' wss:`), and
 // the runner sends that policy as the response's header too, so the two can't drift and no
 // policy is written twice. A page that says none isn't served.
-import { readFile, stat } from "node:fs/promises"
+import { readFileSync, statSync } from "node:fs"
+import { readFile, realpath, stat } from "node:fs/promises"
 import { extname, isAbsolute, relative, resolve, sep } from "node:path"
 
 import type { Context, Hono } from "hono"
@@ -44,24 +45,50 @@ const types: Readonly<Record<string, string>> = {
   ".txt": "text/plain; charset=utf-8",
 }
 
-// A meta tag that sets a policy, its attributes in either order.
+// A meta tag that sets a policy, its attributes in either order; an attribute's name stands
+// after a space, so `data-content` is no `content`.
 const metaTag = /<meta\b[^>]*>/gi
 const attribute = (tag: string, name: string): string | undefined =>
-  new RegExp(`\\b${name}\\s*=\\s*("([^"]*)"|'([^']*)')`, "i").exec(tag)?.slice(2).find(Boolean)
+  new RegExp(`\\s${name}\\s*=\\s*("([^"]*)"|'([^']*)')`, "i").exec(tag)?.slice(2).find(Boolean)
 
-/** The Content Security Policy an HTML page sets in its own meta tag, as it says it. */
+// An attribute's text as the browser reads it: its character references decoded.
+const decoded = (text: string): string =>
+  text
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) =>
+      String.fromCodePoint(Number.parseInt(hex, 16)),
+    )
+    .replace(/&#(\d+);/g, (_, decimal: string) => String.fromCodePoint(Number(decimal)))
+    .replace(/&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+
+/**
+ * The Content Security Policy an HTML page sets in its own meta tag, as it says it: in its head,
+ * outside comments, where the browser reads one.
+ */
 export const pagePolicy = (html: string): string | undefined => {
-  for (const tag of html.match(metaTag) ?? []) {
-    if (attribute(tag, "http-equiv")?.toLowerCase() !== "content-security-policy") continue
+  const uncommented = html.replace(/<!--[\s\S]*?(?:-->|$)/g, "")
+  const head = uncommented.split(/<\/head\s*>|<body\b/i)[0]!
+  for (const tag of head.match(metaTag) ?? []) {
+    const equiv = attribute(tag, "http-equiv")
+    if (equiv === undefined || decoded(equiv).toLowerCase() !== "content-security-policy") continue
     const content = attribute(tag, "content")
-      ?.replace(/&#39;|&apos;/g, "'")
-      .replace(/&quot;/g, '"')
-      .replace(/&amp;/g, "&")
-      .replace(/\s+/g, " ")
-      .trim()
-    if (content) return content
+    if (content === undefined) continue
+    const policy = decoded(content).replace(/\s+/g, " ").trim()
+    if (policy) return policy
   }
   return undefined
+}
+
+/** Whether `folder` holds a page to serve: an index.html that says its own policy. */
+export const pageIn = (folder: string | undefined): boolean => {
+  if (folder === undefined) return false
+  const index = resolve(folder, "index.html")
+  try {
+    return statSync(index).isFile() && pagePolicy(readFileSync(index, "utf8")) !== undefined
+  } catch {
+    return false
+  }
 }
 
 // The file under `folder` a request's path names, or none for one that leaves it, names a
@@ -77,10 +104,13 @@ const fileOf = (folder: string, path: string): string | undefined => {
   const parts = decoded.split("/").filter(Boolean)
   if (parts.some((part) => part.startsWith("."))) return undefined
   const file = resolve(folder, ...(parts.length === 0 ? ["index.html"] : parts))
+  return outside(folder, file) ? undefined : file
+}
+
+// Whether `file` is anywhere but under `folder`.
+const outside = (folder: string, file: string): boolean => {
   const inside = relative(folder, file)
-  if (inside === "" || inside.startsWith(`..${sep}`) || inside === ".." || isAbsolute(inside))
-    return undefined
-  return file
+  return inside === "" || inside.startsWith(`..${sep}`) || inside === ".." || isAbsolute(inside)
 }
 
 /** Serves the page at `/` on `app`, after its API routes, as `options` say. */
@@ -93,7 +123,10 @@ export const servePage = (app: Hono, options: PageOptions): void => {
     let body: Buffer
     try {
       if (!(await stat(file)).isFile()) return context.notFound()
-      body = await readFile(file)
+      // A link in the folder leads nowhere outside it.
+      const [real, root] = await Promise.all([realpath(file), realpath(folder)])
+      if (outside(root, real)) return context.notFound()
+      body = await readFile(real)
     } catch {
       return context.notFound()
     }
@@ -105,7 +138,7 @@ export const servePage = (app: Hono, options: PageOptions): void => {
       "Referrer-Policy": "no-referrer",
       // A page is the newest build at each load; its assets are named by their contents.
       "Cache-Control":
-        html || !file.includes(`${sep}assets${sep}`)
+        html || relative(folder, file).split(sep)[0] !== "assets"
           ? "no-store"
           : "public, max-age=31536000, immutable",
     }

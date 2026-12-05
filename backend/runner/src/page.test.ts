@@ -1,14 +1,15 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { connectRunner } from "@novadeck/runner-client"
 import { websocket } from "@novadeck/wire/client"
+import { Hono } from "hono"
 import { WebSocket } from "ws"
 
 import { createApp } from "./app.js"
-import { pagePolicy } from "./page.js"
+import { pageIn, pagePolicy, servePage } from "./page.js"
 import { startServer } from "./server.js"
 import { describe, expect, it } from "./test.js"
 import type { Resources } from "./testing/resources.js"
@@ -117,6 +118,32 @@ describe("the runner's own page", () => {
     expect(statuses).toEqual(paths.map(() => 404))
   })
 
+  it("follows no link out of its folder", async ({ resources }) => {
+    const { folder, get } = await built(resources)
+    await symlink(join(folder, "..", "secret.txt"), join(folder, "link.txt"))
+    await symlink(join(folder, "theme-boot.js"), join(folder, "boot-link.js"))
+    expect((await get("/link.txt")).status).toBe(404)
+    expect((await get("/boot-link.js")).status).toBe(200)
+  })
+
+  it("caches only its own assets folder for good, wherever the folder is", async ({
+    resources,
+  }) => {
+    // A build kept under a folder named `assets` of its own.
+    const root = await mkdtemp(join(tmpdir(), "novadeck-page-"))
+    resources.defer(() => rm(root, { recursive: true, force: true }))
+    const nested = join(root, "assets", "web")
+    await mkdir(join(nested, "assets"), { recursive: true })
+    await writeFile(join(nested, "theme-boot.js"), "void 0")
+    await writeFile(join(nested, "assets", "index-Ab12.js"), "void 0")
+    const app = new Hono()
+    servePage(app, { folder: nested, enabled: () => true })
+    expect((await app.request("/theme-boot.js")).headers.get("cache-control")).toBe("no-store")
+    expect((await app.request("/assets/index-Ab12.js")).headers.get("cache-control")).toContain(
+      "immutable",
+    )
+  })
+
   it("serves no page that says no policy of its own", async ({ resources }) => {
     const { get } = await built(resources)
     expect((await get("/bare.html")).status).toBe(404)
@@ -216,5 +243,31 @@ describe("a page's own policy", () => {
     ).toBe("connect-src 'self' wss:")
     expect(pagePolicy(`<meta name="viewport" content="width=device-width">`)).toBeUndefined()
     expect(pagePolicy("<p>none</p>")).toBeUndefined()
+  })
+
+  it("is the one the browser reads: in the head, outside comments, by its own attributes", () => {
+    const meta = `<meta http-equiv="Content-Security-Policy" content="default-src 'self'">`
+    expect(pagePolicy(`<!-- ${meta} -->`)).toBeUndefined()
+    expect(pagePolicy(`<head></head><body>${meta}</body>`)).toBeUndefined()
+    expect(
+      pagePolicy(
+        `<meta data-content="x" http-equiv="Content-Security-Policy" content="default-src 'self'">`,
+      ),
+    ).toBe("default-src 'self'")
+    expect(
+      pagePolicy(
+        `<meta http-equiv="Content-Security-Policy" content="connect-src &#x27;self&#x27; wss:">`,
+      ),
+    ).toBe("connect-src 'self' wss:")
+  })
+
+  it("makes a folder a page only with an index.html that says one", async ({ resources }) => {
+    const { folder } = await built(resources)
+    expect(pageIn(folder)).toBe(true)
+    expect(pageIn(undefined)).toBe(false)
+    expect(pageIn(join(folder, "missing"))).toBe(false)
+    expect(pageIn(join(folder, "assets"))).toBe(false)
+    await writeFile(join(folder, "index.html"), "<!doctype html><p>No policy</p>")
+    expect(pageIn(folder)).toBe(false)
   })
 })

@@ -1,11 +1,10 @@
-import { existsSync } from "node:fs"
 import type { IncomingMessage } from "node:http"
-import { join } from "node:path"
 import type { Duplex } from "node:stream"
 
 import { maxMachines, maxWebSocketMessageBytes } from "@novadeck/protocol"
 
 import { startHttpServer, type HttpOptions, type HttpServer } from "./http.js"
+import { pageIn } from "./page.js"
 import type { Runner, RunnerOptions } from "./runner.js"
 import type { TerminalOptions } from "./terminals/index.js"
 
@@ -69,7 +68,7 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
     ...(options.linkSocket !== undefined && { linkSocket: options.linkSocket }),
     // Phones and browsers come in on this listener, at its page, while there is a build of it.
     listener: {
-      pageBuilt: () => options.web !== undefined && existsSync(join(options.web, "index.html")),
+      pageBuilt: () => pageIn(options.web),
     },
     ...(options.shell !== undefined && { shell: options.shell }),
     ...(options.uploads !== undefined && { uploads: options.uploads }),
