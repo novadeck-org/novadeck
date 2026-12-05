@@ -312,6 +312,28 @@ describe("signing in a phone or browser by a link", () => {
     expect(devices.verify(credential)).toBe(false)
   })
 
+  it("trades a code only from a web page, leaving it good for one", () => {
+    const { devices, proved } = signingIn()
+    const { code } = devices.invite(ownerSession)
+    // A client that names no page, as a script, or no page's origin, gets no device.
+    for (const origin of [undefined, "null", "app://novadeck", "https://vps.example.com/path"])
+      expect(() => devices.pair("Script", proved(code, origin))).toThrow("only from a web page")
+    expect(devices.list()).toEqual([])
+    expect(devices.pair("Phone", proved(code, page)).device.name).toBe("Phone")
+  })
+
+  it("keeps a code good when the device can't be kept", () => {
+    const { store, devices, proved } = signingIn()
+    const session = proved(devices.invite(ownerSession).code, page)
+    const add = store.devices.add.bind(store.devices)
+    store.devices.add = () => {
+      throw new Error("database or disk is full")
+    }
+    expect(() => devices.pair("Phone", session)).toThrow("disk is full")
+    store.devices.add = add
+    expect(devices.pair("Phone", session).device.name).toBe("Phone")
+  })
+
   it("lets in the runner's own page and its devices' pages, and no other", () => {
     const { devices, proved } = signingIn()
     expect(devices.allows(page)).toBe(true)

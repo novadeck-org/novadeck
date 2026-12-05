@@ -95,6 +95,13 @@ export class SignIns {
     return kept !== undefined && kept.expiresAt > this.now() ? { signIn: { id: kept.id } } : false
   }
 
+  /** Whether the code with `id` is still good: made, not spent, not expired. */
+  good(id: string): boolean {
+    const hash = this.ids.get(id)
+    const kept = hash === undefined ? undefined : this.codes.get(hash)
+    return kept !== undefined && kept.expiresAt > this.now()
+  }
+
   /** Spends the code with `id`: whether it was still good, as only once it is. */
   spend(id: string): boolean {
     const hash = this.ids.get(id)

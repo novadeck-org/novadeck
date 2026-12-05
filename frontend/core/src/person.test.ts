@@ -26,7 +26,7 @@ const held = (key: string, text: string | undefined) => {
 }
 
 // A runner holding `values`, which records what is set and lets the test tell of others' changes.
-const runner = (values: Record<string, string>) => {
+const runner = (values: Record<string, string | null>) => {
   const sent: [string, string | null][] = []
   let listener: Parameters<PersonPreferences["subscribe"]>[0] | undefined
   const preferences: PersonPreferences = {
@@ -53,6 +53,22 @@ describe("the person's settings", () => {
       expect(sent).toEqual([["enabled-views", '["grid"]']])
       expect(views.value()).toBe('["grid"]')
       expect(unsaved.value()).toBeUndefined()
+    })
+
+    it("takes a setting the person forgot on another device as forgotten, and never gives it back", () => {
+      // Machines was on here; the person turned it off elsewhere while this device was away.
+      const machines = held("machines", "true")
+      const { sent, other } = runner({ machines: null })
+      expect(machines.value()).toBeUndefined()
+      expect(sent).toEqual([])
+      // So does one that turns up after it.
+      other({ murmur: null })
+      const late = held("murmur", "true")
+      expect(late.value()).toBeUndefined()
+      expect(sent).toEqual([])
+      // Turned on again here, it goes as any change.
+      machines.change("true")
+      expect(sent).toEqual([["machines", "true"]])
     })
 
     it("does the same for a setting that turns up after it", () => {

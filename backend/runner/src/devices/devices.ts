@@ -1,5 +1,11 @@
 import type { Log } from "@novadeck/log"
-import { maxDevices, type Device, type DeviceInvite, type MintedDevice } from "@novadeck/protocol"
+import {
+  maxDevices,
+  pageOrigin,
+  type Device,
+  type DeviceInvite,
+  type MintedDevice,
+} from "@novadeck/protocol"
 import type { Session, Sessions, Verdict } from "@novadeck/wire/server"
 
 import { DomainError } from "../errors.js"
@@ -12,8 +18,10 @@ import { pageOf, SignIns } from "./sign-in.js"
 export const mintForbidden = "Only the owner's connection can add a device."
 
 /** What `devices.invite` and `devices.pair` are told while the Machines switch is off here. */
+// A server nobody has signed in to learns of the switch from a desktop that follows it, so the
+// CLI's `sign-in` there says where to turn it on.
 export const machinesOff =
-  "Signing in a phone or browser is Experimental: turn on Machines in Preferences > Experimental."
+  "Signing in a phone or browser is Experimental: turn on Machines in Preferences > Experimental, on a desktop that follows this machine."
 
 export type DevicesOptions = {
   readonly now?: () => number
@@ -164,7 +172,8 @@ export class Devices {
   /**
    * Trades the sign-in code `by` proved itself with for a device named `name`, bound to the
    * page its connection came from: once only. FORBIDDEN while the Machines switch is off, for a
-   * session that holds no code, or a code spent meanwhile; a CONFLICT at `maxDevices`.
+   * session that holds no code, one from no web page, or a code spent meanwhile; a CONFLICT at
+   * `maxDevices`.
    */
   pair(name: string, by: Session): MintedDevice {
     const principal = by.principal
@@ -172,13 +181,17 @@ export class Devices {
     if (code === undefined)
       throw new DomainError("FORBIDDEN", "Only a sign-in code is traded for a device.")
     if (!this.machines()) throw new DomainError("FORBIDDEN", machinesOff)
+    // A code is a page's to trade: a client that names no page would get a credential bound to
+    // none, good from anywhere.
+    const origin = by.origin
+    if (origin === undefined || !pageOrigin.safeParse(origin).success)
+      throw new DomainError("FORBIDDEN", "A sign-in code is traded only from a web page.")
     if (this.records.count() >= maxDevices)
       throw new DomainError("CONFLICT", `The runner has ${maxDevices} devices; revoke one first.`)
-    if (!this.signIns.spend(code))
+    if (!this.signIns.good(code))
       throw new DomainError("FORBIDDEN", "That sign-in code is spent or has expired.")
     const credential = mintCredential()
     const createdAt = this.now()
-    const origin = by.origin ?? null
     this.records.add({
       id: credential.id,
       name,
@@ -186,6 +199,8 @@ export class Devices {
       createdAt,
       origin,
     })
+    // Spent once the device is kept, so a store that can't write it leaves the code good.
+    this.signIns.spend(code)
     this.log.info("device.minted", "A device signed in with a sign-in code.", {
       data: { device: credential.id, name, code, origin },
     })

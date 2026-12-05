@@ -684,8 +684,9 @@ architecture/multi-runner-frontend.md, "Step 3b"; `devices/sign-in.ts`):
   never made is `UNAUTHORIZED`. Its session's only call is `devices.pair({ name })` (no other
   session may call it; `permits`), which spends the code and answers `{ device, credential }`, a
   device named as the page names itself ("Firefox on Android") and bound to the page's origin,
-  the WebSocket upgrade's `Origin`. A code spent meanwhile (a second tab) is `FORBIDDEN`, 64
-  devices a `CONFLICT` that leaves the code good.
+  the WebSocket upgrade's `Origin`. A code traded from no web page (a script sends no `Origin`)
+  or one spent meanwhile (a second tab) is `FORBIDDEN`; 64 devices are a `CONFLICT`, and a device
+  the store can't keep an error, both leaving the code good.
 - **A device bound to a page** (`devices.origin`, schema 30) is admitted only from that page: its
   credential from another `Origin`, or none, is refused as a wrong one is, and logged. A device
   bound to no page, as one the owner minted or a desktop app's, goes anywhere the listener lets in.
@@ -693,8 +694,11 @@ architecture/multi-runner-frontend.md, "Step 3b"; `devices/sign-in.ts`):
   revoked is bound to, asked at each upgrade.
 - **Behind Experimental.** Both are `FORBIDDEN` unless the person's Experimental Machines switch
   is on here: the UI's `machines` person preference, which every frontend carries to the runners
-  it follows, read as `"true"`. Turned off, devices signed in keep working: the switch hides the
-  feature, it revokes nothing.
+  it follows, read as `"true"`, so a server nobody has signed in to learns it from a desktop that
+  follows it. Turned off, devices signed in keep working: the switch hides the feature, it revokes
+  nothing. Turned off on one device, it stays off: a device that was away and held it on takes the
+  forgotten value rather than giving its own back (`frontend/core`'s `syncPerson`, for every person
+  preference).
 - **On linked machines** a page's credential is bound to the same page: `machines.credential`
   from a device whose session has an origin names it to the machine (`link.device`'s `origin`),
   which binds the device it mints to it and so lets that page in. A machine before 39 would mint

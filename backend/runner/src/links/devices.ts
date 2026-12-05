@@ -77,7 +77,7 @@ export class LinkDevices {
     const link = this.options.links.session(id)
     if (link === undefined) return { credential: null, refused: "unreachable" }
     // A web page's credential there is bound to the page, which a runner before 39 can't do: it
-    // would mint one good anywhere, and its listener would refuse the page anyway.
+    // would mint one good from anywhere, so a page asks it for none.
     const origin = session.origin
     if (
       !serves(contract, ["link", "device"], link.revision) ||
