@@ -178,7 +178,7 @@ describe("an image Novadeck pasted as its path", () => {
   })
 
   it("is read whatever its extension's case", () => {
-    const files = ["a.PNG", "b.Jpg", "c.JPEG", "d.GIF", "e.WebP"].map(
+    const files = ["a.PNG", "b.Jpg", "c.JPEG", "d.GIF", "e.WebP", "photo.jfif"].map(
       (name) => `/home/person/.local/share/novadeck/uploads/${uuid}/${name}`,
     )
     expect(transcripts.images(prompt(files.join(" "))).map(({ mime }) => mime)).toEqual([
@@ -187,9 +187,10 @@ describe("an image Novadeck pasted as its path", () => {
       "image/jpeg",
       "image/gif",
       "image/webp",
+      "image/jpeg",
     ])
     expect(transcripts.items(prompt(files.join(" ")))[0]!.text).toBe(
-      "[Image #1] [Image #2] [Image #3] [Image #4] [Image #5]",
+      "[Image #1] [Image #2] [Image #3] [Image #4] [Image #5] [Image #6]",
     )
   })
 

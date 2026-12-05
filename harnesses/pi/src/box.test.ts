@@ -321,7 +321,7 @@ describe("pi's input box", () => {
 
     it("shows an image path whatever its extension's case", () => {
       const id = "0f8e2b8e-6d1a-4b8a-9d6e-3b2a1c0d9e8f"
-      for (const name of ["a.PNG", "b.Jpg", "c.JPEG", "d.gif", "e.WEBP"]) {
+      for (const name of ["a.PNG", "b.Jpg", "c.JPEG", "d.gif", "e.WEBP", "photo.jfif", "f.PJPEG"]) {
         const pasted = `/home/a/.local/share/novadeck/uploads/${id}/${name}`
         expect(box.read(withBox("ready", [`${pasted} what`]))?.text, name).toBe("[Image #1] what")
       }
