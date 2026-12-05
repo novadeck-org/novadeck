@@ -296,6 +296,11 @@ export const SidebarSection = memo((): React.JSX.Element => {
     return state.roster.terminals.find((each) => each.id === state.selected)?.machine
   })
   const here = backend.machines?.here
+  // The machine the project lives on, where it isn't this one: a terminal opens there unless the
+  // person picks, and can't open here, where the project has no folder.
+  const projectName = useWorkspaceState((workspace) => activeProject(workspace)!.name)
+  const placing = backend.machines?.placing
+  const home = placing?.projectOf(projectId)
   const machines = useMemo(
     () =>
       here === undefined || machineList.length === 0
@@ -303,10 +308,11 @@ export const SidebarSection = memo((): React.JSX.Element => {
         : {
             here,
             list: machineList,
-            on: defaultMachine(machineList, selectedMachine),
+            on: defaultMachine(machineList, selectedMachine, home),
+            ...(home !== undefined && { elsewhere: projectName }),
             onCreateOn: (machine: string | null) => add({ machine }),
           },
-    [here, machineList, selectedMachine, add],
+    [here, machineList, selectedMachine, home, projectName, add],
   )
   return (
     <WorkspaceSidebar
