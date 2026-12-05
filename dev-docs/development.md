@@ -1057,7 +1057,8 @@ App:
   "vps back" connects it and takes them away. Specs list machines with `listMachines`, and a
   machine's kept projects with `awayProjects`, from `support/backend.ts`.
 - **Sign-in page:** what a runner's page shows a browser before the app (`frontend/ui/src/page`),
-  by its states: Needs sign-in, Signing in, Code refused, Signed out here and Can't reach. In the
+  by its states: Needs sign-in, Signing in, Code refused, Signed out here, Can't reach, and
+  Sign-in closed (Machines off there, or full), which offers Try again. In the
   previews the page's gate shows it in place of the demo and its panel: reload to come back.
 - **Guides:** "Toggle icon guides" draws a dashed box over every icon (`svg.lucide`) and a
   dashed line through its middle, 20 px past each side, both 1 px and half see-through

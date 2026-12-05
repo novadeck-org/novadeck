@@ -1,4 +1,4 @@
-import type { Page, PageState } from "@novadeck/core/page"
+import type { Page, PageState, SignInClosed } from "@novadeck/core/page"
 import { createStore } from "@novadeck/core/store"
 import { render, type Rendered } from "@novadeck/test-kit/render"
 import { act, createElement } from "react"
@@ -14,9 +14,11 @@ afterEach(() => mounted.splice(0).forEach((page) => page.unmount()))
 
 const fakePage = (initial: PageState) => {
   const state = createStore<PageState>(initial)
+  const closed = createStore<SignInClosed | null>(initial === "sign-in-closed" ? "full" : null)
   const session = createStore(0)
   const page: Page = {
     state,
+    closed,
     signIn: vi.fn<(code: string) => void>(),
     signInAgain: vi.fn<() => void>(),
     retry: vi.fn<() => void>(),
@@ -66,5 +68,15 @@ describe("the page's gate", () => {
   it("says the runner can't be reached, and that it keeps trying", () => {
     show("unreachable")
     expect(text()).toContain("Can't reach the runner. Novadeck keeps trying on its own.")
+  })
+
+  it("says why a runner takes no sign-in now, and tries the link again when asked", () => {
+    const { page } = show("sign-in-closed")
+    expect(text()).toContain("as many browsers signed in as it takes")
+    const again = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Try again",
+    )
+    act(() => again?.click())
+    expect(page.retry).toHaveBeenCalled()
   })
 })

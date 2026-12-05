@@ -4,7 +4,7 @@ import type { Transport, WireStatus } from "@novadeck/wire/client"
 import { vi } from "vitest"
 
 import { context, describe, expect, it } from "../test"
-import { CodeRefused } from "./http"
+import { CodeRefused, SignInClosed } from "./http"
 import { pageSession, type PageOptions } from "./page"
 import type { PageTabs, TabNews } from "./tabs"
 
@@ -306,6 +306,24 @@ describe("the page", () => {
       session.signIn("hello")
       expect(session.state.getSnapshot()).toBe("code-refused")
       expect(signIn).not.toHaveBeenCalled()
+    })
+
+    it("says why the runner takes no sign-in, waits, and trades the same code on Retry", async () => {
+      const { session, signIn, connect } = page({ retryMs: () => 5 })
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("needs-sign-in"))
+      signIn.mockRejectedValueOnce(new SignInClosed("full"))
+      session.signIn("K7QM-2D9X-PR4T-HV8N")
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("sign-in-closed"))
+      expect(session.closed.getSnapshot()).toBe("full")
+      const asked = connect.mock.calls.length
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      // It doesn't try by itself.
+      expect(signIn).toHaveBeenCalledTimes(1)
+      expect(connect).toHaveBeenCalledTimes(asked)
+      session.retry()
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+      expect(signIn).toHaveBeenLastCalledWith("K7QM-2D9X-PR4T-HV8N", "Firefox on Linux")
+      expect(session.closed.getSnapshot()).toBeNull()
     })
 
     it("tries again by itself where the runner didn't answer", async () => {

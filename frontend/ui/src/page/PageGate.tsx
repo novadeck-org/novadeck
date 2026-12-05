@@ -17,10 +17,11 @@ export const PageGate = ({
   readonly app: () => ReactNode
 }): React.JSX.Element => {
   const state = useSyncExternalStore(page.state.subscribe, page.state.getSnapshot)
+  const closed = useSyncExternalStore(page.closed.subscribe, page.closed.getSnapshot)
   const started = useSyncExternalStore(session.subscribe, session.getSnapshot)
   return state === "signed-in" ? (
     <Fragment key={started}>{app()}</Fragment>
   ) : (
-    <SignInScreen state={state} />
+    <SignInScreen state={state} closed={closed} retry={page.retry} />
   )
 }

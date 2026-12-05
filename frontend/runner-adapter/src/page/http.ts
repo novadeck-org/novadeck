@@ -10,6 +10,15 @@ export class CodeRefused extends Error {
   override readonly name = "CodeRefused"
 }
 
+/** The runner takes no sign-in now (`off`: Machines is off there; `full`: no room for another
+ * device). The code stays good, to trade again once that changes. */
+export class SignInClosed extends Error {
+  override readonly name = "SignInClosed"
+  constructor(readonly reason: "off" | "full") {
+    super(`The runner takes no sign-in now (${reason}).`)
+  }
+}
+
 const unreachable = (): WireError =>
   new WireError("DISCONNECTED", "Novadeck can't reach the runner.")
 
@@ -30,6 +39,16 @@ const post = async (fetcher: typeof fetch, url: URL, body: unknown): Promise<Res
   }
 }
 
+// What a runner's refusal says, as `{error}`.
+const errorOf = async (response: Response): Promise<string | undefined> => {
+  try {
+    const body = (await response.json()) as { error?: unknown } | null
+    return typeof body?.error === "string" ? body.error : undefined
+  } catch {
+    return undefined
+  }
+}
+
 // The device a sign-in made, as the runner answers it: its id, where the answer names one.
 const deviceIdOf = async (response: Response): Promise<string | undefined> => {
   try {
@@ -43,9 +62,9 @@ const deviceIdOf = async (response: Response): Promise<string | undefined> => {
 /**
  * Trades a sign-in code at `POST /sign-in` beside the page (`page` is its address), naming this
  * browser `name`; resolves the id of the device it made. Rejects with `CodeRefused` where the
- * runner refused the code itself (401, 400), and as unreachable otherwise: no answer in time, a
- * 5xx, or a refusal that leaves the code good (Machines off there, or no room for another device),
- * so it is traded again as the page retries.
+ * runner refused the code itself (401, 400); with `SignInClosed` where it takes no sign-in now
+ * (Machines off there, or no room for another device), the code still good; and as unreachable
+ * otherwise: no answer in time, a 5xx, or any other refusal.
  */
 export const httpSignIn =
   (page: string, fetcher: typeof fetch = fetch) =>
@@ -54,6 +73,8 @@ export const httpSignIn =
     if (response.ok) return deviceIdOf(response)
     if (response.status === 401 || response.status === 400)
       throw new CodeRefused(`The runner refused the code (${response.status}).`)
+    const error = await errorOf(response)
+    if (error === "off" || error === "full") throw new SignInClosed(error)
     throw unreachable()
   }
 

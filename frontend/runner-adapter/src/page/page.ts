@@ -1,11 +1,11 @@
-import type { Page, PageState } from "@novadeck/core/page"
+import type { Page, PageState, SignInClosed as Closed } from "@novadeck/core/page"
 import { createStore, type Store } from "@novadeck/core/store"
 import { readSignInCode, signInFragment } from "@novadeck/protocol"
 import { connectRunner, hasCode, type Runner } from "@novadeck/runner-client"
 import { refusalOf, WireError } from "@novadeck/wire"
 import type { Transport } from "@novadeck/wire/client"
 
-import { CodeRefused } from "./http"
+import { CodeRefused, SignInClosed } from "./http"
 import type { PageTabs, TabNews } from "./tabs"
 import { cookieSocket } from "./transport"
 
@@ -59,7 +59,10 @@ const unauthorized = (error: unknown): error is WireError =>
   error instanceof WireError && hasCode(error, "UNAUTHORIZED")
 
 const asked = (state: PageState): boolean =>
-  state === "needs-sign-in" || state === "code-refused" || state === "signed-out-here"
+  state === "needs-sign-in" ||
+  state === "code-refused" ||
+  state === "signed-out-here" ||
+  state === "sign-in-closed"
 
 export const pageSession = (options: PageOptions): PageSession => {
   const { url, name, tabs } = options
@@ -67,6 +70,7 @@ export const pageSession = (options: PageOptions): PageSession => {
   const retryMs = options.retryMs ?? backoff
   // Until the runner answers, the page is signing in by the cookie it may hold.
   const state = createStore<PageState>("signing-in")
+  const closedWhy = createStore<Closed | null>(null)
   const session = createStore(0)
   let closed = false
   // The own runner reached while the app wasn't running, for the app to start from; the one the
@@ -83,8 +87,9 @@ export const pageSession = (options: PageOptions): PageSession => {
   let timer: ReturnType<typeof setTimeout> | undefined
   const reaching = new AbortController()
 
-  const set = (next: PageState): void => {
+  const set = (next: PageState, why: Closed | null = null): void => {
     if (closed) return
+    closedWhy.update(() => (next === "sign-in-closed" ? why : null))
     state.update(() => next)
   }
   // A sign-in became current: the app starts again on it.
@@ -175,10 +180,12 @@ export const pageSession = (options: PageOptions): PageSession => {
     }
   }
 
-  // Reaches the own runner while it couldn't be: trades the pending code, or connects.
+  // Reaches the own runner while it couldn't be, or trades again a code a closed sign-in kept:
+  // trades the pending code, or connects.
   const reach = async (): Promise<void> => {
     clearTimeout(timer)
-    if (closed || state.getSnapshot() !== "unreachable") return
+    const now = state.getSnapshot()
+    if (closed || (now !== "unreachable" && now !== "sign-in-closed")) return
     if (pending !== undefined) await trade(pending)
     else {
       set("signing-in")
@@ -193,6 +200,11 @@ export const pageSession = (options: PageOptions): PageSession => {
       device = await options.signIn(code, name)
     } catch (error) {
       if (closed) return
+      if (error instanceof SignInClosed) {
+        // The code stays good: the person retries once they fixed what closed it.
+        set("sign-in-closed", error.reason)
+        return
+      }
       if (error instanceof CodeRefused) {
         // A link already used, opened again in a browser it signed in: the cookie still holds.
         pending = undefined
@@ -257,6 +269,7 @@ export const pageSession = (options: PageOptions): PageSession => {
 
   return {
     state,
+    closed: closedWhy,
     session,
     signIn: (text) => {
       if (state.getSnapshot() === "signing-in") return
@@ -268,7 +281,8 @@ export const pageSession = (options: PageOptions): PageSession => {
       if (state.getSnapshot() === "signed-out-here") set("needs-sign-in")
     },
     retry: () => {
-      if (state.getSnapshot() !== "unreachable") return
+      const now = state.getSnapshot()
+      if (now !== "unreachable" && now !== "sign-in-closed") return
       attempt = 0
       void reach()
     },

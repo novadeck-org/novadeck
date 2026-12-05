@@ -12,6 +12,8 @@ import type { Store } from "./store"
 // - `code-refused`: the code was wrong, spent, or older than ten minutes.
 // - `signed-out-here`: this browser was signed out (its device revoked).
 // - `unreachable`: the runner doesn't answer; the page tries again by itself.
+// - `sign-in-closed`: the runner takes no sign-in now, for the reason in `closed`; the code stays
+//   good, and `retry` trades it again once the person fixed that. The page doesn't try by itself.
 // - `signed-in`: the app shows.
 export type PageState =
   | "needs-sign-in"
@@ -19,17 +21,25 @@ export type PageState =
   | "code-refused"
   | "signed-out-here"
   | "unreachable"
+  | "sign-in-closed"
   | "signed-in"
+
+// Why a runner takes no sign-in now: Machines is off there (`off`), or it has as many devices as
+// it takes (`full`, 64), so one has to be signed out first.
+export type SignInClosed = "off" | "full"
 
 export type Page = {
   readonly state: Store<PageState>
+  // Why sign-in is closed, while `state` is `sign-in-closed`; null otherwise.
+  readonly closed: Store<SignInClosed | null>
   // Trades a sign-in code (or a whole sign-in link) for this browser's sign-in on its own runner,
   // shared by all its tabs. The page also signs in by itself from a link's `#sign-in=<code>`,
   // then strips it.
   readonly signIn: (code: string) => void
   // From `signed-out-here`: back to `needs-sign-in`, which takes a new link.
   readonly signInAgain: () => void
-  // From `unreachable`: tries again now. The page also tries again by itself.
+  // From `unreachable`: tries again now (the page also tries again by itself). From
+  // `sign-in-closed`: trades the code again.
   readonly retry: () => void
   // Signs this browser out at its own runner, which ends it on every machine, in every tab.
   // Rejects where it couldn't (the runner didn't answer): then nothing changed, and the app runs on.

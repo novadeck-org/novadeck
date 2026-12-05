@@ -2,7 +2,7 @@ import { WireError } from "@novadeck/wire"
 import { vi } from "vitest"
 
 import { describe, expect, it } from "../test"
-import { CodeRefused, httpSignIn, httpSignOut } from "./http"
+import { CodeRefused, httpSignIn, httpSignOut, SignInClosed } from "./http"
 
 // Signing the page in and out of its own runner over HTTP, for the cookie.
 
@@ -43,18 +43,26 @@ describe("signing the page in", () => {
     )
   })
 
-  it("keeps a code the runner left good (Machines off there, no room) to trade again", async () => {
+  it("says why a runner takes no sign-in now (Machines off there, no room), the code still good", async () => {
     const refusals = [
       [403, "off"],
       [409, "full"],
     ] as const
-    await Promise.all(
+    const answers = await Promise.all(
       refusals.map(([status, error]) =>
-        expect(httpSignIn(page, answering(status, { error }))("K7QM", "Phone")).rejects.toThrow(
-          WireError,
+        httpSignIn(page, answering(status, { error }))("K7QM", "Phone").catch(
+          (thrown: unknown) => thrown,
         ),
       ),
     )
+    expect(answers.map((each) => each instanceof SignInClosed && each.reason)).toEqual([
+      "off",
+      "full",
+    ])
+    // A page from an origin it doesn't take: not a closed sign-in.
+    await expect(
+      httpSignIn(page, answering(403, { error: "origin" }))("K7QM", "Phone"),
+    ).rejects.toBeInstanceOf(WireError)
   })
 
   it("gives up waiting on a runner that never answers", async () => {

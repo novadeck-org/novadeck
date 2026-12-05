@@ -1,4 +1,4 @@
-import type { PageState } from "@novadeck/core/page"
+import type { PageState, SignInClosed } from "@novadeck/core/page"
 import type { ConnectFailure } from "@novadeck/core/port"
 import { demoPage } from "@novadeck/demo/page"
 
@@ -37,6 +37,7 @@ const copyOf = (failure: ConnectFailure): { label: string; hint: string } =>
 // its states: in the previews, the page's gate shows it in place of the demo.
 const signInStates: readonly {
   readonly state: Exclude<PageState, "signed-in">
+  readonly closed?: SignInClosed
   readonly label: string
   readonly hint: string
 }[] = [
@@ -60,6 +61,18 @@ const signInStates: readonly {
     state: "unreachable",
     label: "Can't reach",
     hint: "Says the runner can't be reached",
+  },
+  {
+    state: "sign-in-closed",
+    closed: "off",
+    label: "Sign-in closed: Machines off",
+    hint: "Says Machines is off on that runner, with Try again",
+  },
+  {
+    state: "sign-in-closed",
+    closed: "full",
+    label: "Sign-in closed: full",
+    hint: "Says the runner has as many browsers as it takes, with Try again",
   },
 ]
 
@@ -125,10 +138,10 @@ export const shellGroups = ({
     {
       section: "App",
       title: "Sign-in page",
-      actions: signInStates.map(({ state, label, hint }) => ({
+      actions: signInStates.map(({ state, closed, label, hint }) => ({
         label,
         hint: `${hint}. The debug panel goes with the app: reload to come back`,
-        run: () => demoPage.set(state),
+        run: () => demoPage.set(state, closed),
       })),
     },
     {

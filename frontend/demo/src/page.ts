@@ -1,4 +1,4 @@
-import type { Page, PageState } from "@novadeck/core/page"
+import type { Page, PageState, SignInClosed } from "@novadeck/core/page"
 import { createStore } from "@novadeck/core/store"
 
 // The demo's stand-in for a browser's page a runner serves (core's page.ts): signed in, so the
@@ -7,15 +7,17 @@ import { createStore } from "@novadeck/core/store"
 // reaches the runner, and signing out asks for a sign-in.
 export type DemoPage = Page & {
   readonly session: ReturnType<typeof createStore<number>>
-  readonly set: (state: PageState) => void
+  readonly set: (state: PageState, closed?: SignInClosed) => void
 }
 
 const signingMs = 600
 
 const createDemoPage = (): DemoPage => {
   const state = createStore<PageState>("signed-in")
+  const closed = createStore<SignInClosed | null>(null)
   const session = createStore(0)
-  const set = (next: PageState): void => {
+  const set = (next: PageState, why?: SignInClosed): void => {
+    closed.update(() => (next === "sign-in-closed" ? (why ?? "off") : null))
     state.update(() => next)
   }
   const begin = (): void => {
@@ -24,6 +26,7 @@ const createDemoPage = (): DemoPage => {
   }
   return {
     state,
+    closed,
     session,
     set,
     signIn: (code) => {
