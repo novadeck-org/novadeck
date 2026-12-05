@@ -14,6 +14,7 @@ import {
   marked,
   nonBlank,
   numbered,
+  rule,
   timeoutMs,
   typeable,
 } from "./dialog-screen.js"
@@ -26,6 +27,9 @@ import {
 
 const planTitle = /^ {3}Exit plan mode\?$/
 const planAsk = "Claude has written up a plan and is ready to execute. Would you like to proceed?"
+// From 2.1.337 the question is its last sentence alone, right under the dialog's rule (seen
+// 2026-12-05, fixtures/dialogs-2-1-337.probe.json); "Ready to code?" still heads the dialog.
+const planAskAlone = "Would you like to proceed?"
 // The question's last row; a narrow pane wraps it anywhere, so its last word is all this tells.
 const planQuestion = /proceed\?$/
 const planOption = /^ {3}(❯| ) (\d+)\. (.+)$/
@@ -33,6 +37,8 @@ const shortOption = /^ {4}(❯| ) (\d+)\. (.+)$/
 const planContinuation = /^ {9,}\S/
 const planHint = /^ {8}shift\+tab to approve with this feedback$/
 const feedback = "Tell Claude what to change"
+// How much of a plan file's name a footer cut from the left must still show.
+const cutNameShown = 12
 
 const planGone = (later: readonly string[]): boolean =>
   !later.some((each) => planTitle.test(each) || planQuestion.test(each)) && idle(later)
@@ -45,8 +51,8 @@ const readyToCode = (
 ): DialogRead | undefined => {
   const name = file?.split("/").pop()
   if (!name) return refuse("plan.readyToCode.1")
-  // The question, as wide as the pane lets it stand or over up to four rows (a Grid tile).
-  const want = flat(planAsk)
+  // The question, as wide as the pane lets it stand or over up to four rows (a Grid tile):
+  // the whole of it, or from 2.1.337 its last sentence with the dialog's rule right above.
   const said = (from: number): string =>
     flat(
       rows
@@ -54,22 +60,30 @@ const readyToCode = (
         .map((each) => each.trim())
         .join(" "),
     )
-  const spread = [0, 1, 2, 3].some(
-    (more) =>
-      at - more >= 0 &&
-      rows.slice(at - more, at + 1).every((each) => each !== "") &&
-      said(at - more) === want,
-  )
+  const spread = [0, 1, 2, 3].some((more) => {
+    const from = at - more
+    if (from < 0 || !rows.slice(from, at + 1).every((each) => each !== "")) return false
+    const question = said(from)
+    return (
+      question === flat(planAsk) ||
+      (question === flat(planAskAlone) && from > 0 && rule.test(rows[from - 1]!.trim()))
+    )
+  })
   if (!spread) return refuse("plan.readyToCode.2")
   const read = numbered(rows, at + 1, planOption, planContinuation, planHint)
   if (!read || read.options.length !== 3 || read.options[2]!.label !== feedback)
     return refuse("plan.readyToCode.3")
   // With the highlight on the field a digit would be typed into it.
   if (read.options[2]!.marker) return refuse("plan.readyToCode.4")
-  // The footer wraps with the width; the file is its last word.
+  // The footer wraps with the width; the file is its last word. From 2.1.337 a row too narrow
+  // for the path cuts it from the left instead (`· …an-the-button-fizzy-steele.md` at 60
+  // columns, seen 2026-12-05): enough of the name must show to tell it is this one.
   const footer = flat(read.rest.join(""))
-  if (!editorHintFlat.test(footer) || !footer.endsWith(flat(name)))
-    return refuse("plan.readyToCode.5")
+  const cut = /·…(.+)$/.exec(footer)?.[1]
+  const named =
+    footer.endsWith(flat(name)) ||
+    (cut !== undefined && cut.length >= cutNameShown && flat(name).endsWith(cut))
+  if (!editorHintFlat.test(footer) || !named) return refuse("plan.readyToCode.5")
   return choices({
     title: "Ready to code?",
     detail: null,
