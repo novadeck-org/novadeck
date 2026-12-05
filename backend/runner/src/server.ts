@@ -105,13 +105,16 @@ export const listenRunner = async (
   let sockets: ReturnType<typeof serveWebSocket>
   let linkSockets: ReturnType<typeof serveLinks>
   try {
-    // The owner's token, then a device's own credential (`devices` in the contract). The
-    // owner's is checked first and always, in constant time, as before devices.
+    // The owner's token, then a device's own credential (`devices` in the contract) or a
+    // sign-in code. The owner's is checked first and always, in constant time, as before
+    // devices. A device a page signed in as is admitted only from that page (`origin`).
     const owner = tokenCheck(options.token)
+    const origins = options.origins ?? ["http://127.0.0.1:5173"]
     sockets = serveWebSocket(runner.sessions, {
       path: "/api/rpc",
-      verify: (token) => owner(token) || (runner.device(token) ?? false),
-      origins: options.origins ?? ["http://127.0.0.1:5173"],
+      verify: (token, origin) => owner(token) || (runner.device(token, origin) ?? false),
+      // The origins set (CORS_ORIGINS), the runner's own page, and its devices' pages.
+      origins: (origin) => origins.includes(origin) || runner.allows(origin),
       maxPayloadBytes: maxWebSocketMessageBytes,
       // Room for a terminal's largest initial snapshot, and the traffic beside it.
       sendBudgetBytes: runner.snapshotBytes + 8 * 1024 * 1024,

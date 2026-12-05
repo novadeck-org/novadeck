@@ -25,6 +25,8 @@ import type { LinkRecords } from "./records.js"
 const askMs = 15_000
 // How many revokes wait for one linked runner at most: the oldest go past it.
 const maxPendingRevokes = 256
+// The revision from which `link.device` binds a credential to the page that asked (`origin`).
+const pageOriginSince = 39
 
 export type LinkDevicesOptions = {
   readonly links: Pick<Links, "runner" | "runners" | "untold" | "session" | "subscribe" | "onDrop">
@@ -74,11 +76,17 @@ export class LinkDevices {
       throw new DomainError("NOT_FOUND", "This runner isn't linked to that machine.")
     const link = this.options.links.session(id)
     if (link === undefined) return { credential: null, refused: "unreachable" }
-    if (!serves(contract, ["link", "device"], link.revision))
+    // A web page's credential there is bound to the page, which a runner before 39 can't do: it
+    // would mint one good anywhere, and its listener would refuse the page anyway.
+    const origin = session.origin
+    if (
+      !serves(contract, ["link", "device"], link.revision) ||
+      (origin !== undefined && link.revision < pageOriginSince)
+    )
       return { credential: null, refused: "outdated" }
     try {
       const { credential } = await link.client.link.device(
-        { device, revoke: false, ...(asked && { asked }) },
+        { device, revoke: false, ...(asked && { asked }), ...(origin !== undefined && { origin }) },
         { signal: AbortSignal.timeout(askMs) },
       )
       this.log.info("link.device-minted", "A linked runner gave a frontend a credential.", {
@@ -121,6 +129,7 @@ export class LinkDevices {
       readonly device: LinkedDevice
       readonly revoke: boolean
       readonly asked?: boolean | undefined
+      readonly origin?: string | undefined
     },
     session: Session,
   ): LinkedCredential {
@@ -140,7 +149,9 @@ export class LinkDevices {
     // The desktop app goes by its runner's name here, a device by its own.
     const name =
       "app" in input.device ? `${runner.name.slice(0, 60).trim()} app` : input.device.name
-    return { credential: this.options.devices.mintFor(via, name, input.asked === true) }
+    return {
+      credential: this.options.devices.mintFor(via, name, input.asked === true, input.origin),
+    }
   }
 
   // ---- The revoke cascade -------------------------------------------------------------------

@@ -128,7 +128,9 @@ const projectOf = ({ pinned, ...project }: ProjectRow): Project => ({
 // runners.
 // 29: a machine removed here is kept until it is told to forget the link too
 // (`links.removed_at`), so the two can link again.
-const schemaVersion = 29
+// 30: a device a web page signed in as keeps that page's origin (`devices.origin`), the only
+// one it is admitted from.
+const schemaVersion = 30
 const schema = `
   CREATE TABLE projects (
     position INTEGER PRIMARY KEY,
@@ -497,7 +499,11 @@ const schema = `
     -- A device minted at a linked runner's asking (link.device): that runner, and the
     -- frontend it named, its own device or its desktop app, which has one row here at most.
     via_runner TEXT CHECK (via_runner IS NULL OR length(via_runner) = 36),
-    via_device TEXT CHECK (via_device IS NULL OR length(via_device) = 22)
+    via_device TEXT CHECK (via_device IS NULL OR length(via_device) = 22),
+    -- The web page a device signed in from (devices.pair), or a linked runner's page named
+    -- (link.device), as a browser's Origin names it: the only origin it is admitted from. Null
+    -- for a device bound to no page, as one the owner minted or a desktop app.
+    origin TEXT CHECK (origin IS NULL OR length(origin) BETWEEN 1 AND 256)
   ) STRICT;
   CREATE UNIQUE INDEX devices_via ON devices(via_runner, via_device);
   CREATE TABLE links (
@@ -1543,6 +1549,9 @@ const migrations: Readonly<Record<number, Step>> = {
     DELETE FROM settings WHERE key LIKE 'person:%';
   `,
   28: `ALTER TABLE links ADD COLUMN removed_at REAL;`,
+  // Every device kept from before is bound to no page, as it was.
+  29: `ALTER TABLE devices ADD COLUMN origin TEXT
+    CHECK (origin IS NULL OR length(origin) BETWEEN 1 AND 256);`,
 }
 // SQLite's primary result codes that say a step doesn't fit the database it met, or that
 // it is damaged, as against a full disk, an I/O error or a lock, after which a later start

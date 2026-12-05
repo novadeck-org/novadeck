@@ -29,12 +29,14 @@ export const fontFamilyOf = (saved: unknown): string => {
 
 // The preferences that follow the person from device to device (core's person.ts), by their
 // names on the runner. The rest are this device's: its text, its scale, its sounds and
-// notifications, its screen reader, its windows.
+// notifications, its screen reader, its windows. Machines is one switch for the person, on
+// every machine they follow: a runner reads it to let a phone or browser sign in.
 export const personPreferences = {
   appearance: "appearance",
   enabledViews: "enabled-views",
   chatView: "chat-view",
   agentAvatars: "agent-avatars",
+  machines: "machines",
 } as const satisfies Partial<Record<keyof PreferencesValue, string>>
 
 // What a page saved before Keep awake left Experimental: its row (`keepAwakeOffered`) and its

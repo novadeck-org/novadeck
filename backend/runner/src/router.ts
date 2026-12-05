@@ -212,12 +212,22 @@ const noLinkDevices: Pick<LinkDevices, "credential" | "device"> = {
 }
 
 // What a router without devices answers: none, and none can be added.
-const noDevices: Pick<Devices, "mint" | "list" | "revoke"> = {
+type RoutedDevices = Pick<Devices, "mint" | "list" | "revoke" | "invite" | "pair" | "rename">
+const noDevices: RoutedDevices = {
   mint: () => {
     throw new DomainError("CONFLICT", "This runner keeps no devices.")
   },
   list: () => [],
   revoke: () => {
+    throw new DomainError("NOT_FOUND", "The runner has no such device.")
+  },
+  invite: () => {
+    throw new DomainError("CONFLICT", "This runner keeps no devices.")
+  },
+  pair: () => {
+    throw new DomainError("CONFLICT", "This runner keeps no devices.")
+  },
+  rename: () => {
     throw new DomainError("NOT_FOUND", "The runner has no such device.")
   },
 }
@@ -286,7 +296,7 @@ export const createRouter = (options: {
   const mainSync = options.mainSync ?? noSync
   const forges = options.forges ?? noForges
   const tour: Pick<Tour, "prepare" | "brief" | "nudge" | "artist" | "keep"> = options.tour ?? noTour
-  const devices: Pick<Devices, "mint" | "list" | "revoke"> = options.devices ?? noDevices
+  const devices: RoutedDevices = options.devices ?? noDevices
   const links = options.links ?? noLinks
   const linkMessages = options.linkMessages ?? noLinkMessages
   const linkDevices = options.linkDevices ?? noLinkDevices
@@ -740,6 +750,12 @@ export const createRouter = (options: {
       revoke: api.devices.revoke.handler(({ input, context }) =>
         devices.revoke(input.id, context.session),
       ),
+      // Signing in a phone or browser by a link (revision 39): devices/sign-in.ts.
+      invite: api.devices.invite.handler(({ context }) => devices.invite(context.session)),
+      pair: api.devices.pair.handler(({ input, context }) =>
+        devices.pair(input.name, context.session),
+      ),
+      rename: api.devices.rename.handler(({ input }) => devices.rename(input.id, input.name)),
     },
     machines: {
       list: api.machines.list.handler(() => links.list()),

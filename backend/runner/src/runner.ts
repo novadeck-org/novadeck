@@ -182,6 +182,7 @@ const principalData = (session: Session) => {
     device: session.device?.id ?? null,
     ...(principal !== undefined && "link" in principal && { link: principal.link.runnerId }),
     ...(principal !== undefined && "invite" in principal && { invite: principal.invite.id }),
+    ...(principal !== undefined && "signIn" in principal && { signIn: principal.signIn.id }),
   }
 }
 
@@ -193,11 +194,16 @@ export type Runner = {
    */
   readonly sessions: Sessions
   /**
-   * What a handshake's token proves of one of the runner's devices (`Devices.verify`), or
-   * `undefined` for a token that isn't a device's credential, for a transport to check
-   * beside the owner's token.
+   * What a handshake's token proves of one of the runner's devices (`Devices.verify`), from the
+   * browser `origin` the connection came from, or `undefined` for a token that isn't a device's
+   * credential or a sign-in code, for a transport to check beside the owner's token.
    */
-  device(token: string | undefined): Verdict | undefined
+  device(token: string | undefined, origin?: string): Verdict | undefined
+  /**
+   * Whether a browser page at `origin` may connect: the runner's own page, or one of its
+   * devices' (`Devices.allows`), for a transport to let in beside the origins it is told of.
+   */
+  allows(origin: string): boolean
   /**
    * The runners this one is linked to: what a token on the link path proves (`verify`), and
    * whom a dialler that proved itself there is (`arrived`), for the listener to hand over.
@@ -827,6 +833,7 @@ const refusingRunner = (): Runner => ({
   // Its devices are in the workspace it can't open: only the owner is told why.
   links: { verify: () => false, arrived: () => {} },
   device: () => undefined,
+  allows: () => false,
   snapshotBytes: 0,
   persist: () => {},
   close: () => Promise.resolve(),
@@ -937,7 +944,12 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
         err: error,
       }),
     )
-  const devices = new Devices(store.devices)
+  // Signing in a phone or browser waits for the person's Experimental Machines switch, a
+  // preference every frontend of theirs carries here (the UI's `machines`), read at each call.
+  const devices = new Devices(store.devices, {
+    publicUrl: options.publicUrl,
+    machines: () => store.settings.preferences().values.machines === "true",
+  })
   const identity = runnerIdentity(store.settings.runnerId(), options.name)
   const links = new Links({
     records: store.links,
@@ -1050,7 +1062,8 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
   links.serve(sessions)
   return {
     sessions,
-    device: (token) => devices.verify(token),
+    device: (token, origin) => devices.verify(token, origin),
+    allows: (origin) => devices.allows(origin),
     links,
     snapshotBytes: options.terminals?.snapshotBytes ?? 32 * 1024 * 1024,
     persist: () => {

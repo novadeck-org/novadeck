@@ -1,6 +1,7 @@
 // The runner's link commands, for a runner no UI reaches, as one on a server: `invite` prints
-// an invite code for another runner to join with, and `join <code>` links to the runner that
-// made one. Each asks the runner already running here, over its own API, as the owner.
+// an invite code for another runner to join with, `join <code>` links to the runner that made
+// one, and `sign-in` prints a sign-in link for a phone or browser. Each asks the runner already
+// running here, over its own API, as the owner.
 import {
   answerReaders,
   compatibility,
@@ -13,10 +14,10 @@ import { connect, websocket } from "@novadeck/wire/client"
 import type { ServerOptions } from "./server.js"
 
 /** The commands `cli.ts` hands here, by their first argument. */
-export const linkCommands = ["invite", "join"] as const
+export const linkCommands = ["invite", "join", "sign-in"] as const
 
 const usage =
-  "Usage: the runner's command with invite, or with join <invite code>, as pnpm --filter @novadeck/runner start invite"
+  "Usage: the runner's command with invite, sign-in, or join <invite code>, as pnpm --filter @novadeck/runner start invite"
 
 /**
  * Runs `args` (`invite`, or `join <code>`) against the runner listening as `config` says,
@@ -33,7 +34,7 @@ export const runLinkCommand = async (
     return 1
   }
   const joining = command === "join" ? readInviteCode(code ?? "") : undefined
-  if (command !== "invite" && joining === undefined) {
+  if (command !== "invite" && command !== "sign-in" && joining === undefined) {
     out(
       command === "join"
         ? "That isn't an invite code: copy it whole from the other runner."
@@ -65,6 +66,16 @@ export const runLinkCommand = async (
     if (joining !== undefined) {
       const machine = await client.machines.join(joining)
       out(`Linked to ${machine.name}, as "${machine.word}".`)
+      return 0
+    }
+    if (command === "sign-in") {
+      const link = await client.devices.invite()
+      out(
+        `A sign-in link for a phone or browser, good once until ${new Date(link.expiresAt).toLocaleTimeString()}.`,
+      )
+      out(`Open it there, or type the code ${link.code} on the page.`)
+      out("")
+      out(link.url)
       return 0
     }
     const invite = await client.machines.invite()

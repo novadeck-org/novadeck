@@ -26,6 +26,8 @@ export const linkScoped: ReadonlySet<string> = new Set(
 // The only call an invite may make, and the first a link must make on each connection.
 const pairing = "link.pair"
 const greeting = "link.hello"
+// The only call a sign-in code may make, and only it.
+const signingIn = "devices.pair"
 
 // The procedures only the owner may call, by dotted path, with what anyone else is told.
 const ownersOnly: ReadonlyMap<string, string> = new Map([["devices.mint", mintForbidden]])
@@ -35,10 +37,10 @@ const ownersOnly: ReadonlyMap<string, string> = new Map([["devices.mint", mintFo
  * call (`SessionsOptions.permits`); a refused call is `FORBIDDEN` and the connection goes on.
  * The procedures scoped to links (`linkScoped`) are a linked runner's alone, and it may call
  * nothing else: `link.hello` first on each connection (`greeted` says whether it passed), then
- * the rest, but never `link.pair`, which is an invite's, its only call. The owner may call
- * everything else. A device may call everything else but what only the owner may
- * (`ownersOnly`): it adds no device. Which devices it may revoke turns on the id it gives, so
- * that rule stays `Devices.revoke`'s own. A principal no rule names is refused.
+ * the rest, but never `link.pair`, which is an invite's, its only call. `devices.pair` is a
+ * sign-in code's, its only call. The owner may call everything else. A device may call
+ * everything else but what only the owner may (`ownersOnly`): it mints no device itself. A
+ * principal no rule names is refused.
  */
 export const permits = (
   session: ProvenSession,
@@ -49,11 +51,13 @@ export const permits = (
   const dotted = path.join(".")
   const linked = linkScoped.has(dotted)
   if ("invite" in principal) return dotted === pairing
+  if ("signIn" in principal) return dotted === signingIn
   if ("link" in principal) {
     if (!linked || dotted === pairing) return false
     return dotted === greeting || greeted(session) || { forbidden: "Say link.hello first." }
   }
   if (linked) return false
+  if (dotted === signingIn) return { forbidden: "Only a sign-in code is traded for a device." }
   if ("owner" in principal) return true
   if ("device" in principal) {
     const forbidden = ownersOnly.get(dotted)

@@ -1,14 +1,31 @@
 import type { Log } from "@novadeck/log"
-import { maxDevices, type Device, type MintedDevice } from "@novadeck/protocol"
+import { maxDevices, type Device, type DeviceInvite, type MintedDevice } from "@novadeck/protocol"
 import type { Session, Sessions, Verdict } from "@novadeck/wire/server"
 
 import { DomainError } from "../errors.js"
 import { logs } from "../log.js"
 import { mintCredential, proves, readCredential, secretHash } from "./credential.js"
 import type { DeviceRecords, Via } from "./records.js"
+import { pageOf, SignIns } from "./sign-in.js"
 
 /** What a device that calls `devices.mint` is told: only the owner may add a device. */
 export const mintForbidden = "Only the owner's connection can add a device."
+
+/** What `devices.invite` and `devices.pair` are told while the Machines switch is off here. */
+export const machinesOff =
+  "Signing in a phone or browser is Experimental: turn on Machines in Preferences > Experimental."
+
+export type DevicesOptions = {
+  readonly now?: () => number
+  readonly log?: Log
+  /** Where others reach this runner (NOVADECK_PUBLIC_URL): its page is there. None makes no link. */
+  readonly publicUrl?: string | undefined
+  /**
+   * Whether the person's Experimental Machines switch is on here, read at each call: off, no
+   * sign-in link is made or traded. Off by default.
+   */
+  readonly machines?: () => boolean
+}
 
 /**
  * The runner's devices: each has a credential of its own beside the owner's token, which
@@ -20,13 +37,19 @@ export class Devices {
   private readonly log: Log
   private readonly now: () => number
   private readonly revokes = new Set<(device: { id: string; name: string }) => void>()
+  private readonly signIns: SignIns
+  private readonly page: { readonly url: string; readonly origin: string } | undefined
+  private readonly machines: () => boolean
 
   constructor(
     private readonly records: DeviceRecords,
-    options: { readonly now?: () => number; readonly log?: Log } = {},
+    options: DevicesOptions = {},
   ) {
     this.now = options.now ?? Date.now
     this.log = options.log ?? logs.for("devices")
+    this.signIns = new SignIns(() => this.now())
+    this.page = options.publicUrl === undefined ? undefined : pageOf(options.publicUrl)
+    this.machines = options.machines ?? (() => false)
   }
 
   /** The sessions whose devices these are: revoking one ends them, and listing asks them. */
@@ -36,10 +59,14 @@ export class Devices {
 
   /**
    * What a handshake's token proves of a device: the device, a refusal with why (`revoked`,
-   * `expired`) to one that proves its credential still, `false` to one that doesn't, or
-   * `undefined` for a token that isn't a device's credential at all.
+   * `expired`) to one that proves its credential still, `false` to one that doesn't or comes
+   * from another page than the one it is bound to (`origin`, the connection's), or `undefined`
+   * for a token that isn't a device's credential at all. A sign-in code proves itself too, as
+   * good for `pair` alone.
    */
-  verify(token: string | undefined): Verdict | undefined {
+  verify(token: string | undefined, origin?: string): Verdict | undefined {
+    const code = this.signIns.verify(token)
+    if (code !== undefined) return code
     const credential = readCredential(token)
     if (credential === undefined) return undefined
     const record = this.records.find(credential.id)
@@ -63,6 +90,15 @@ export class Devices {
         data: { device: record.id, reason },
       })
       return { refused: reason }
+    }
+    // A device a page signed in as is that page's alone: another page holding its credential is
+    // refused as a wrong one is. One bound to no page, as one the owner minted, goes anywhere
+    // the listener lets in.
+    if (record.origin !== null && record.origin !== origin) {
+      this.log.warn("device.refused", "A device's credential came from another page.", {
+        data: { device: record.id, origin: origin ?? null },
+      })
+      return false
     }
     try {
       this.records.seen(record.id, now)
@@ -99,6 +135,75 @@ export class Devices {
     }
   }
 
+  /**
+   * Whether a browser page at `origin` may connect: this runner's own page (at its public
+   * address), or one a device not revoked is bound to.
+   */
+  allows(origin: string): boolean {
+    return origin === this.page?.origin || this.records.origins().includes(origin)
+  }
+
+  /**
+   * A sign-in link for a phone or browser: one use, good for ten minutes. FORBIDDEN while the
+   * Machines switch is off here; a CONFLICT for a runner with no public address.
+   */
+  invite(by: Session): DeviceInvite {
+    if (!this.machines()) throw new DomainError("FORBIDDEN", machinesOff)
+    if (this.page === undefined)
+      throw new DomainError(
+        "CONFLICT",
+        "This runner has no address a phone or browser reaches it at: set NOVADECK_PUBLIC_URL.",
+      )
+    const { id, ...invite } = this.signIns.make(this.page.url)
+    this.log.info("device.invited", "A sign-in link was made.", {
+      data: { code: id, by: by.device?.id ?? null },
+    })
+    return invite
+  }
+
+  /**
+   * Trades the sign-in code `by` proved itself with for a device named `name`, bound to the
+   * page its connection came from: once only. FORBIDDEN while the Machines switch is off, for a
+   * session that holds no code, or a code spent meanwhile; a CONFLICT at `maxDevices`.
+   */
+  pair(name: string, by: Session): MintedDevice {
+    const principal = by.principal
+    const code = principal !== undefined && "signIn" in principal ? principal.signIn.id : undefined
+    if (code === undefined)
+      throw new DomainError("FORBIDDEN", "Only a sign-in code is traded for a device.")
+    if (!this.machines()) throw new DomainError("FORBIDDEN", machinesOff)
+    if (this.records.count() >= maxDevices)
+      throw new DomainError("CONFLICT", `The runner has ${maxDevices} devices; revoke one first.`)
+    if (!this.signIns.spend(code))
+      throw new DomainError("FORBIDDEN", "That sign-in code is spent or has expired.")
+    const credential = mintCredential()
+    const createdAt = this.now()
+    const origin = by.origin ?? null
+    this.records.add({
+      id: credential.id,
+      name,
+      secretHash: secretHash(credential),
+      createdAt,
+      origin,
+    })
+    this.log.info("device.minted", "A device signed in with a sign-in code.", {
+      data: { device: credential.id, name, code, origin },
+    })
+    return {
+      device: { id: credential.id, name, createdAt, lastSeenAt: null, connected: false },
+      credential: credential.token,
+    }
+  }
+
+  /** Names a device anew: the owner or any device may. One not listed is NOT_FOUND. */
+  rename(id: string, name: string): Device {
+    if (!this.records.rename(id, name))
+      throw new DomainError("NOT_FOUND", "The runner has no such device.")
+    const device = this.list().find((listed) => listed.id === id)
+    if (device === undefined) throw new DomainError("NOT_FOUND", "The runner has no such device.")
+    return device
+  }
+
   /** The devices not revoked, oldest first, and whether each is connected now. */
   list(): Device[] {
     return this.records
@@ -107,15 +212,12 @@ export class Devices {
   }
 
   /**
-   * Revokes a device's credential and ends its sessions. The owner may revoke any device, a
-   * device only itself. One of this runner's own is then revoked on every linked runner too
+   * Revokes a device's credential and ends its sessions. The owner or any device may revoke
+   * any device: a device can already run anything here, and a lost phone must be removable
+   * from another device. One of this runner's own is then revoked on every linked runner too
    * (`onRevoked`).
    */
   revoke(id: string, by: Session): void {
-    const principal = by.principal
-    const owner = principal === undefined || "owner" in principal
-    if (!owner && by.device?.id !== id)
-      throw new DomainError("FORBIDDEN", "A device can revoke only itself.")
     if (!this.records.revoke(id, this.now()))
       throw new DomainError("NOT_FOUND", "The runner has no such device.")
     this.log.info("device.revoked", "A device's credential was revoked.", {
@@ -136,9 +238,10 @@ export class Devices {
   /**
    * Mints a credential for a frontend a linked runner named (`via`), as `name`, replacing the
    * one it held here: that row goes, and its sessions end. One revoked here (the person signed
-   * it out on this runner) is minted over only where the person `asked`, else `null`.
+   * it out on this runner) is minted over only where the person `asked`, else `null`. A
+   * frontend that is a web page names its `origin`, the only one the credential is good from.
    */
-  mintFor(via: Via, name: string, asked: boolean): string | null {
+  mintFor(via: Via, name: string, asked: boolean, origin?: string): string | null {
     const held = this.records.findVia(via)
     if (held !== undefined && held.revokedAt !== null && !asked) {
       this.log.info("device.unminted", "A linked runner asked for a device signed out here.", {
@@ -160,9 +263,16 @@ export class Devices {
       secretHash: secretHash(credential),
       createdAt: this.now(),
       via,
+      ...(origin !== undefined && { origin }),
     })
     this.log.info("device.minted", "A device was given a credential at a linked runner's asking.", {
-      data: { device: credential.id, name, runner: via.runner, replaced: held?.id ?? null },
+      data: {
+        device: credential.id,
+        name,
+        runner: via.runner,
+        replaced: held?.id ?? null,
+        origin: origin ?? null,
+      },
     })
     return credential.token
   }

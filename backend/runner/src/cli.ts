@@ -11,7 +11,7 @@ try {
   if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error
 }
 
-// `invite` and `join` ask the runner already running here, and exit.
+// `invite`, `join` and `sign-in` ask the runner already running here, and exit.
 const [command] = process.argv.slice(2)
 if ((linkCommands as readonly (string | undefined)[]).includes(command))
   process.exit(

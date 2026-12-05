@@ -14,13 +14,21 @@ export type DeviceRecord = {
    * frontend it named (its own device's id, or its desktop app's); null for this runner's own.
    */
   readonly via: Via | null
+  /**
+   * The web page it signed in from, or a linked runner's page named, as a browser's `Origin`
+   * names it: the only origin it is admitted from. Null for one bound to no page.
+   */
+  readonly origin: string | null
 }
 
 /** A frontend as a linked runner named it: that runner's id, and the frontend's id there. */
 export type Via = { readonly runner: string; readonly device: string }
 
 /** A device as listed: all but its hash. */
-export type ListedDevice = Omit<DeviceRecord, "secretHash" | "expiresAt" | "revokedAt" | "via">
+export type ListedDevice = Omit<
+  DeviceRecord,
+  "secretHash" | "expiresAt" | "revokedAt" | "via" | "origin"
+>
 
 type DeviceRow = Omit<DeviceRecord, "via"> & {
   readonly viaRunner: string | null
@@ -42,12 +50,14 @@ export class DeviceRecords {
    */
   add(
     device: Pick<DeviceRecord, "id" | "name" | "secretHash" | "createdAt"> &
-      Partial<Pick<DeviceRecord, "expiresAt" | "via">>,
+      Partial<Pick<DeviceRecord, "expiresAt" | "via" | "origin">>,
   ): void {
     void this.queries.run`
-      INSERT INTO devices (id, name, secret_hash, created_at, expires_at, via_runner, via_device)
+      INSERT INTO devices (id, name, secret_hash, created_at, expires_at, via_runner, via_device,
+        origin)
       VALUES (${device.id}, ${device.name}, ${device.secretHash}, ${device.createdAt},
-        ${device.expiresAt ?? null}, ${device.via?.runner ?? null}, ${device.via?.device ?? null})`
+        ${device.expiresAt ?? null}, ${device.via?.runner ?? null}, ${device.via?.device ?? null},
+        ${device.origin ?? null})`
   }
 
   /** The device with `id`, revoked or not. */
@@ -55,7 +65,7 @@ export class DeviceRecords {
     const row = this.queries.get`
       SELECT id, name, secret_hash AS secretHash, created_at AS createdAt,
         last_seen_at AS lastSeenAt, expires_at AS expiresAt, revoked_at AS revokedAt,
-        via_runner AS viaRunner, via_device AS viaDevice
+        via_runner AS viaRunner, via_device AS viaDevice, origin
       FROM devices WHERE id = ${id}` as DeviceRow | undefined
     return row && recordOf(row)
   }
@@ -65,7 +75,7 @@ export class DeviceRecords {
     const row = this.queries.get`
       SELECT id, name, secret_hash AS secretHash, created_at AS createdAt,
         last_seen_at AS lastSeenAt, expires_at AS expiresAt, revoked_at AS revokedAt,
-        via_runner AS viaRunner, via_device AS viaDevice
+        via_runner AS viaRunner, via_device AS viaDevice, origin
       FROM devices WHERE via_runner = ${via.runner} AND via_device = ${via.device}` as
       | DeviceRow
       | undefined
@@ -100,6 +110,22 @@ export class DeviceRecords {
     return this.queries.all`
       SELECT id, name, created_at AS createdAt, last_seen_at AS lastSeenAt
       FROM devices WHERE revoked_at IS NULL ORDER BY created_at, rowid` as ListedDevice[]
+  }
+
+  /** The pages the devices not revoked are bound to, each once. */
+  origins(): string[] {
+    const rows = this.queries.all`
+      SELECT DISTINCT origin FROM devices WHERE revoked_at IS NULL AND origin IS NOT NULL` as {
+      origin: string
+    }[]
+    return rows.map((row) => row.origin)
+  }
+
+  /** Names a device not revoked anew; resolves whether there was one. */
+  rename(id: string, name: string): boolean {
+    const { changes } = this.queries.run`
+      UPDATE devices SET name = ${name} WHERE id = ${id} AND revoked_at IS NULL`
+    return Number(changes) > 0
   }
 
   /** How many devices are not revoked. */
