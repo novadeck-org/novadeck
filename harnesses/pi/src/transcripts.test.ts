@@ -91,6 +91,18 @@ describe("Novadeck's messages in a pi session", () => {
     ])
   })
 
+  it("reads the notices printed after a delivery as notices of their own", () => {
+    const notice = "Novadeck · Worktrees\n@newtz gave you its worktree on fix/x."
+    const record = JSON.parse(delivery) as { content: string }
+    const both = JSON.stringify({ ...record, content: `${record.content}\n\n${notice}` })
+    expect(transcripts.items(both).map(({ role, note, text }) => [role, note?.type, text])).toEqual(
+      [
+        ["user", undefined, `${record.content}\n\n${notice}`],
+        ["note", "notice", notice],
+      ],
+    )
+  })
+
   it("leaves another extension's messages out", () => {
     const theirs = JSON.parse(delivery) as Record<string, unknown>
     expect(transcripts.items(JSON.stringify({ ...theirs, customType: "reminder" }))).toEqual([])

@@ -181,11 +181,14 @@ const scriptedItems = (message: Fields, time: number | null): readonly Transcrip
 }
 
 // The items of a message of Novadeck's, its extension's: a delivery of agents' messages, which
-// the chat reads apart, or Novadeck's standing notices.
+// the chat reads apart, and Novadeck's notices, alone or printed after the delivery in the same
+// text, each an item of its own as other harnesses' are.
 const ownItems = (content: unknown, time: number | null): readonly TranscriptEntry[] => {
   const text = wordsOf(content)
   if (!text.trim()) return []
-  return isDelivery(text) ? [entry("user", "text", text, { at: time })] : noticeEntries(text, time)
+  return isDelivery(text)
+    ? [entry("user", "text", text, { at: time }), ...noticeEntries(text, time)]
+    : noticeEntries(text, time)
 }
 
 const messageItems = (record: Fields): readonly TranscriptEntry[] => {

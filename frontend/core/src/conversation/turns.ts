@@ -6,7 +6,7 @@ import type {
   ToolOutcome,
   ToolRun,
 } from "../conversation"
-import { harnesses } from "../harnesses"
+import { harnesses, isDelivery } from "../harnesses"
 import type { AgentMessage, DeliveredNotice } from "../messages"
 import { agentNamed } from "../terminals/agent-look"
 import type { AgentStatus } from "../types"
@@ -179,6 +179,20 @@ const outcomeOf = (
   }
 }
 
+/**
+ * Whether an item is a delivery of agents' messages its harness recorded as the person's words,
+ * by the rule the adapters and the Inbox read too (`isDelivery`): opencode's plugin adds one to
+ * a prompt, or starts a Stop's continuation with one, as a synthetic part of a user message, and
+ * pi's extension keeps one as a message of its own. A person's prompt that quotes one mid-text is
+ * theirs.
+ */
+export const deliveryItem = (item: ChatItem): boolean =>
+  item.role === "user" &&
+  item.kind === "text" &&
+  item.ring === null &&
+  !item.interrupted &&
+  isDelivery(item.text)
+
 // The items without those of the prompts a Stop handed back: the record wrote them, but they
 // never went, and their words are the person's again.
 export const wentItems = (
@@ -293,10 +307,14 @@ const codexSubagent = (author: string | null): string | null => {
 }
 
 export const groupItems = (
-  items: readonly ChatItem[],
+  recorded: readonly ChatItem[],
   delivered: readonly AgentMessage[] = [],
   notices: readonly DeliveredNotice[] = [],
 ): readonly ChatBlock[] => {
+  // Without the deliveries of agents' messages their records hold as the person's words
+  // (`deliveryItem`), as Claude Code's and Codex's records hold none: a ring's messages come
+  // with its doorbell, and no delivery is a prompt that ends a ring's window or starts a turn.
+  const items = recorded.filter((item) => !deliveryItem(item))
   const calls = new Set<string>()
   const results = new Map<string, ChatItem>()
   for (const item of items) {
