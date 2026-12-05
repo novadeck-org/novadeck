@@ -116,7 +116,8 @@ type Job = {
  * unopened because the key came too late keeps it for the run. A result that arrives after its
  * terminal was closed, the transcripts were turned off or the runner stopped is dropped. As
  * the runner or the system shuts down, `finish` gives the unsaved screens one pass of
- * `shutdownMs`, which may write until it is over.
+ * `shutdownMs`, which may write until it is over, and which waits within it for a key still
+ * coming.
  */
 export class Saves {
   private kept: boolean
@@ -571,7 +572,8 @@ export class Saves {
   }
 
   private async last(): Promise<void> {
-    if (!this.kept || !this.key || !this.options.records || !this.options.redactor) return
+    // A key still settling (undefined) is waited for below; one known missing (false) saves none.
+    if (!this.kept || this.key === false || !this.options.records || !this.options.redactor) return
     const flight = this.flight
     // The redaction in flight goes on, and is written like the rest of the pass.
     if (flight) flight.job.last = true
@@ -588,6 +590,17 @@ export class Saves {
       over.signal.addEventListener("abort", () => resolve(undefined), { once: true }),
     )
     try {
+      // A runner stopped in its first moments may still be settling its key (made and written
+      // to disk where it is missing): the screens, taken at once, wait for it within the pass's
+      // time. Without the wait, a runner stopped half a second after starting kept no transcript.
+      if (this.key === undefined) {
+        const key = await Promise.race([
+          this.options.sealer?.ready ?? Promise.resolve(false),
+          ended,
+        ])
+        if (key !== undefined) this.key = key
+        if (!this.key) return
+      }
       for (const job of [...(flight ? [flight.job] : []), ...jobs]) {
         if (over.signal.aborted) break
         over.signal.addEventListener("abort", () => job.abort.abort(), { once: true })
