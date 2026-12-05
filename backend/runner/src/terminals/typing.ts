@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import { userInfo } from "node:os"
 import { setTimeout as sleep } from "node:timers/promises"
 
 import type { ScreenText } from "@novadeck/emulator/headless"
@@ -94,13 +95,24 @@ export const requestFacts = (
 
 /**
  * The home folder of the environment terminals start from, as the programs in them see it (libuv's
- * `os.homedir()`, which Node and Bun use: `USERPROFILE` on Windows, else `HOME`); undefined where
- * it names none.
+ * `os.homedir()`, which Node and Bun use: `USERPROFILE` on Windows, else `HOME`, and where that is
+ * unset, the account's own, as `os.userInfo()` gives it); undefined where none is known.
  */
 export const homeIn = (
   env: NodeJS.ProcessEnv | undefined,
   platform: NodeJS.Platform,
-): string | undefined => (platform === "win32" ? env?.USERPROFILE : env?.HOME) || undefined
+  account: () => string | undefined = accountHome,
+): string | undefined => (platform === "win32" ? env?.USERPROFILE : env?.HOME) || account()
+
+// The account's home folder, from its entry (`getpwuid`; the profile folder on Windows).
+const accountHome = (): string | undefined => {
+  try {
+    return userInfo().homedir || undefined
+  } catch {
+    // An account with no entry, as a container's arbitrary uid has.
+    return undefined
+  }
+}
 
 /** The prompts' refusals that have the person clear the box, whose note must be there for it. */
 const lookAtBox: ReadonlySet<string> = new Set(["draft", "shell", "command"])

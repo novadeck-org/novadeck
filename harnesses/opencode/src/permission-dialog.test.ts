@@ -308,6 +308,22 @@ describe("opencode's permission dialogs for its other tools", () => {
     expect(read(drawn("~\\sub", "C:\\Users\\me\\sub\\*"), windows).dialog).toMatchObject({
       title: "Access external directory ~\\sub",
     })
+    // Windows finds it under the home folder whatever the case, as opencode does.
+    const lower = {
+      ...permissionFacts("external_directory", {
+        patterns: ["C:\\Users\\me\\sub\\*"],
+        metadata: { parentDir: "c:\\users\\me\\sub" },
+      }),
+      cwd: windows.cwd,
+      home: windows.home,
+    }
+    expect(read(drawn("~\\sub", "C:\\Users\\me\\sub\\*"), lower).dialog).toMatchObject({
+      title: "Access external directory ~\\sub",
+    })
+    // A home at the root, as a container's `HOME=/`.
+    expect(read(drawn("~/srv", "/srv/*"), { ...outside("/srv"), home: "/" }).dialog).toMatchObject({
+      title: "Access external directory ~/srv",
+    })
   })
 
   it("does not read a `~` it can't resolve to the request's own folder", () => {
@@ -321,6 +337,7 @@ describe("opencode's permission dialogs for its other tools", () => {
       [drawn("~/sub", "/home/user/sub/*"), outside("/home/user")],
       [drawn("~", "/home/user/sub/*"), outside("/home/user/sub")],
       [drawn("~sub", "/home/user/sub/*"), outside("/home/user/sub")],
+      [drawn("~/Sub", "/home/user/sub/*"), outside("/home/user/sub")],
     ] as const) {
       const { result, refusals } = refused(rows, facts)
       expect(result).toBeUndefined()

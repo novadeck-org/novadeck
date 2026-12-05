@@ -116,14 +116,18 @@ const shownOn = (rows: readonly string[], screen?: ScreenText): Shown | undefine
 // whole. Compared with `/` where Windows names a path with `\`.
 const slashed = (path: string): string => path.replaceAll("\\", "/")
 const trimmed = (path: string): string => slashed(path).replace(/(?<=.)\/+$/, "")
+// A Windows path (a drive's, or a share's), which Windows compares in any case.
+const windows = (path: string): boolean => /^(?:[A-Za-z]:[\\/]|\\\\)/.test(path)
 
 // Whether a path drawn under the home folder, `~` or `~/…`, is the very one the request names,
 // with the home folder the request's facts know; false for any other, or where they know none.
 const atHome = (shown: string, full: string, home: string | undefined): boolean => {
   const tilde = /^~(?:[\\/](.+))?$/.exec(shown)
   if (!tilde || !home) return false
-  const path = tilde[1] === undefined ? home : `${trimmed(home)}/${tilde[1]}`
-  return trimmed(path) === trimmed(full)
+  const path = tilde[1] === undefined ? home : `${trimmed(home).replace(/\/$/, "")}/${tilde[1]}`
+  // On Windows opencode finds a path under the home folder whatever the case of either.
+  const fold = windows(home) ? (each: string) => each.toLowerCase() : (each: string) => each
+  return fold(trimmed(path)) === fold(trimmed(full))
 }
 
 // A path as it is drawn against the one the request names: whole, under the home folder, or

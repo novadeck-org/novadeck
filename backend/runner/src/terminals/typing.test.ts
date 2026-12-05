@@ -32,8 +32,9 @@ describe("a request's facts for its dialog adapter", () => {
     expect(homeIn({ HOME: "/c/Users/me", USERPROFILE: "C:\\Users\\me" }, "win32")).toBe(
       "C:\\Users\\me",
     )
-    expect(homeIn({ HOME: "" }, "darwin")).toBeUndefined()
-    expect(homeIn(undefined, "linux")).toBeUndefined()
+    // Unset, it is the account's, as libuv falls back to.
+    expect(homeIn({ HOME: "" }, "darwin", () => "/Users/me")).toBe("/Users/me")
+    expect(homeIn(undefined, "linux", () => undefined)).toBeUndefined()
   })
 
   it("says the turn has ended for a request asked without waiting, once no turn runs", () => {

@@ -28,6 +28,8 @@ export const redrawn = (
 ): readonly string[] => {
   const found = screens[name]
   if (!found) throw new Error(`no screen ${name}`)
+  for (const [from] of swaps)
+    if (!found.rows.some((row) => row.includes(from))) throw new Error(`no ${from} on ${name}`)
   const rows = found.rows.map((row) =>
     swaps.reduce((drawn, [from, to]) => drawn.replace(from, to), row),
   )
