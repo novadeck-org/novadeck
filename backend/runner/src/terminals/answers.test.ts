@@ -112,6 +112,10 @@ const terminal = (
       adapter: DialogAdapter
       rows: readonly string[]
       press?: (keys: string) => readonly string[] | undefined
+      /** The cells the screen lights by background alone (`ScreenText.lit`). */
+      lit?: readonly string[]
+      /** The rows each look at the screen gives, as a TUI that keeps redrawing draws them. */
+      draw?: (rows: readonly string[]) => readonly string[]
     }
     /** The request's facts, where a real adapter reads its dialog; `ls`'s by default. */
     facts?: RequestFacts
@@ -318,7 +322,15 @@ const terminal = (
             }
           : undefined,
     ringing: () => undefined,
-    screen: () => Promise.resolve(options.real ? screen({ rows: [...realRows] }) : tui.screen()),
+    screen: () =>
+      Promise.resolve(
+        options.real
+          ? screen({
+              rows: [...(options.real.draw?.(realRows) ?? realRows)],
+              ...(options.real.lit && { lit: options.real.lit }),
+            })
+          : tui.screen(),
+      ),
     press: (_terminal, data) => {
       tui.write(data)
       realRows = options.real?.press?.(data) ?? realRows
@@ -1558,5 +1570,72 @@ describe("answering over Codex's /diff pager, which hides the dialog under it", 
     )
     expect(tui.written).toEqual([])
     expect(locks).toEqual([])
+  })
+})
+
+describe("answering opencode's permission while its tool's row spins", () => {
+  // The read's own row turns a braille spinner for as long as its permission waits (probed
+  // 2026-12-05, 1.19.6): no two looks at the screen are the same.
+  const { screens } = loadProbe<{ screens: Record<string, ScreenText> }>(
+    join(import.meta.dirname, "../../../../harnesses/opencode/src"),
+    "dialogs.probe.json",
+  )
+  const external = screens.permExternal!
+  const access: RequestFacts = {
+    kind: "permission",
+    tool: "external_directory",
+    input: {
+      patterns: ["/etc/*"],
+      metadata: { filepath: "/etc/hostname", parentDir: "/etc" },
+      always: ["/etc/*"],
+    },
+    cwd: null,
+  }
+  const frames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+  const spinning = (adapter: DialogAdapter) => {
+    let frame = 0
+    return terminal({
+      facts: access,
+      real: {
+        adapter,
+        rows: external.rows,
+        ...(external.lit && { lit: external.lit }),
+        draw: (rows) => {
+          frame += 1
+          return rows.map((row) => row.replace(/^( *)[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] /u, `$1${frames[frame % 10]} `))
+        },
+        // Enter takes Allow once, and the dialog goes.
+        press: (keys) => (keys === "\r" ? external.rows.slice(0, 6) : undefined),
+      },
+    })
+  }
+
+  it("reads the spinning screen as still, and Enter takes Allow once", async () => {
+    expect(external.rows.some((row) => /^ +⠋ Read \/etc\/hostname/.test(row))).toBe(true)
+    const { answers, tui, calls } = spinning(harnesses.opencode.dialogs!)
+    const read = harnesses.opencode.dialogs!.read(external.rows, access, external)
+    await answers.answer("t", "r1", {
+      dialog: identifiedRead(read!)!.id,
+      type: "choice",
+      option: "once",
+    })
+    expect(tui.written).toEqual(["\r"])
+    expect(calls).toContain("done")
+  })
+
+  it("never reads it as still without the adapter's steady rows, pressing nothing", async () => {
+    const { steady: _, ...adapter } = harnesses.opencode.dialogs!
+    const { answers, tui } = spinning(adapter)
+    const read = adapter.read(external.rows, access, external)
+    expect(
+      await fails(
+        answers.answer("t", "r1", {
+          dialog: identifiedRead(read!)!.id,
+          type: "choice",
+          option: "once",
+        }),
+      ),
+    ).toBe("CONFLICT")
+    expect(tui.written).toEqual([])
   })
 })
