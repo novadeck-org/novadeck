@@ -1,9 +1,15 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+import { connectRunner } from "@novadeck/runner-client"
+import { websocket } from "@novadeck/wire/client"
+import { WebSocket } from "ws"
+
 import { createApp } from "./app.js"
 import { pagePolicy } from "./page.js"
+import { startServer } from "./server.js"
 import { describe, expect, it } from "./test.js"
 import type { Resources } from "./testing/resources.js"
 
@@ -114,6 +120,87 @@ describe("the runner's own page", () => {
   it("serves no page that says no policy of its own", async ({ resources }) => {
     const { get } = await built(resources)
     expect((await get("/bare.html")).status).toBe(404)
+  })
+})
+
+const freePort = () =>
+  new Promise<number>((resolve, reject) => {
+    const server = createServer()
+    server.once("error", reject)
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address() as { port: number }
+      server.close(() => resolve(port))
+    })
+  })
+
+describe("a runner serving its page", () => {
+  it("signs the page in on the same listener, and says where a browser comes in", async ({
+    resources,
+  }) => {
+    const { folder } = await built(resources)
+    const database = await mkdtemp(join(tmpdir(), "novadeck-page-runner-"))
+    resources.defer(() => rm(database, { recursive: true, force: true }))
+    const token = "novadeck-page-tests-only-not-a-production-credential"
+    const port = await freePort()
+    const page = `http://127.0.0.1:${port}`
+    const server = await startServer({
+      port,
+      token,
+      database: join(database, "workspace.sqlite"),
+      publicUrl: page,
+      web: folder,
+    })
+    resources.defer(() => server.close())
+    const owner = await connectRunner(websocket(`ws://127.0.0.1:${port}/api/rpc`, { token }))
+    resources.defer(() => owner.close())
+    // Off: the page is there to serve, but Machines isn't on.
+    await expect(owner.devices.door()).resolves.toEqual({ reason: "off" })
+    expect((await fetch(`${page}/`)).status).toBe(404)
+    await owner.preferences.set("machines", "true", "app")
+    await expect(owner.devices.door()).resolves.toEqual({ url: `${page}/` })
+    expect((await fetch(`${page}/`)).status).toBe(200)
+    // The page signs in where it was served from, and its cookie opens its socket there.
+    const { code } = await owner.devices.invite()
+    const signedIn = await fetch(`${page}/sign-in`, {
+      method: "POST",
+      headers: { origin: page, "content-type": "application/json" },
+      body: JSON.stringify({ code, name: "Firefox on Android" }),
+    })
+    expect(signedIn.status).toBe(200)
+    const cookie = signedIn.headers.get("set-cookie")!.split(";")[0]!
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/api/rpc`, {
+      origin: page,
+      headers: { cookie },
+    })
+    resources.defer(() => void socket.terminate())
+    await new Promise((resolve, reject) => {
+      socket.once("open", resolve)
+      socket.once("error", reject)
+    })
+    const signedOut = await fetch(`${page}/sign-out`, {
+      method: "POST",
+      headers: { origin: page, cookie },
+    })
+    expect(signedOut.status).toBe(204)
+    await expect(owner.devices.list()).resolves.toEqual([])
+  })
+
+  it("has no door without a page build", async ({ resources }) => {
+    const database = await mkdtemp(join(tmpdir(), "novadeck-page-runner-"))
+    resources.defer(() => rm(database, { recursive: true, force: true }))
+    const token = "novadeck-page-tests-only-not-a-production-credential"
+    const server = await startServer({
+      port: 0,
+      token,
+      database: join(database, "workspace.sqlite"),
+      publicUrl: "https://vps.example.com",
+      web: join(database, "no-build"),
+    })
+    resources.defer(() => server.close())
+    const port = Number(new URL(server.origin).port)
+    const owner = await connectRunner(websocket(`ws://127.0.0.1:${port}/api/rpc`, { token }))
+    resources.defer(() => owner.close())
+    await expect(owner.devices.door()).resolves.toEqual({ reason: "no-page" })
   })
 })
 

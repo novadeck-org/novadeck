@@ -32,6 +32,23 @@ export const machineState = openEnum(
   { since: 35, unknown: { fallback: "unreachable" } },
 )
 
+/**
+ * Why a phone or browser can't come in through a machine (`door.reason`): it has no public
+ * address (NOVADECK_PUBLIC_URL), no page build, the person's Machines switch is off there, it is
+ * a desktop app (no listener), or it can't be reached.
+ */
+export const doorReasons = ["no-address", "no-page", "off", "desktop", "unreachable"] as const
+
+/**
+ * Where a phone or browser comes in through a machine (revision 39): `{ url }`, its page's URL,
+ * or `{ reason }`, why it can't; one of the two. A runner says its own (`devices.door`), and
+ * tells it to the runners linked to it.
+ */
+export const door = z.strictObject({
+  url: z.string().min(1).max(2048).optional(),
+  reason: openEnum(doorReasons, { since: 39, unknown: { fallback: "unreachable" } }).optional(),
+})
+
 /** A linked runner, as `machines.list` lists it. */
 export const machine = z.strictObject({
   // The other runner's id: the real key; its name, as it last said; and its word here.
@@ -48,6 +65,9 @@ export const machine = z.strictObject({
   // yet (since 36).
   projects: z.array(z.strictObject({ id, name })).max(maxMachineProjects).optional(),
   waiting: z.number().int().nonnegative().optional(),
+  // Where a phone or browser comes in through it, as it last told this runner, or why not
+  // (since 39); `unreachable` while its link is down.
+  door: door.optional(),
 })
 
 /** An invite another runner joins with: one use, ten minutes, shown to the person. */
@@ -83,6 +103,9 @@ export const credentialRefusals = [
  */
 export const machineCredential = z.strictObject({
   credential: z.string().min(1).max(512).nullable(),
+  // Set where the credential is a ticket, as a web page is given (revision 39): good for one
+  // handshake there until then, in epoch ms, and kept nowhere.
+  expiresAt: z.number().optional(),
   refused: openEnum(credentialRefusals, {
     since: 37,
     unknown: { fallback: "unreachable" },
@@ -95,9 +118,13 @@ export const machineCredential = z.strictObject({
  */
 export const linkedCredential = z.strictObject({
   credential: z.string().min(1).max(512).nullable(),
+  // Set where it is a ticket, for a web page (`machineCredential.expiresAt`).
+  expiresAt: z.number().optional(),
 })
 
 export type Machine = z.infer<typeof machine>
+export type Door = z.infer<typeof door>
+export type DoorReason = (typeof doorReasons)[number]
 export type MachineCredential = z.infer<typeof machineCredential>
 export type LinkedCredential = z.infer<typeof linkedCredential>
 export type CredentialRefusal = (typeof credentialRefusals)[number]

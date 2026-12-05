@@ -2,6 +2,7 @@ import { format } from "node:url"
 
 import { serve, type ServerType } from "@hono/node-server"
 
+import type { Account } from "./account.js"
 import { createApp } from "./app.js"
 import type { PageOptions } from "./page.js"
 
@@ -21,6 +22,8 @@ type HttpService = {
   close(): Promise<void>
   /** Whether the page is served now, read at each request; never, without a service. */
   pageOn?: PageOptions["enabled"]
+  /** Signing a page in and out on the listener (`account.ts`). */
+  account?: Account
 }
 
 export type HttpServer = Readonly<{
@@ -50,6 +53,7 @@ export const startHttpServer = async (
   const app = createApp({
     ...(options.origins && { origins: options.origins }),
     ...(pageOn !== undefined && { page: { folder: options.web, enabled: pageOn } }),
+    ...(service?.account && { account: service.account }),
   })
 
   try {

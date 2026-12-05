@@ -51,7 +51,9 @@ import {
   deviceId,
   deviceInvite,
   deviceName,
+  deviceSignIn,
   linkedDevice,
+  maxDeviceSignIns,
   mintedDevice,
   pageOrigin,
 } from "./devices.js"
@@ -70,6 +72,7 @@ import {
   rosterChange,
 } from "./links.js"
 import {
+  door,
   linkedCredential,
   machine,
   machineCredential,
@@ -1197,22 +1200,32 @@ export const contract = {
     // Machines switch is on here (the `machines` preference); a runner with no address it is
     // reached at (NOVADECK_PUBLIC_URL) is a CONFLICT.
     invite: procedure.meta({ since: 39 }).input(z.void()).output(deviceInvite),
-    // Trades a sign-in code, given as the handshake's token, for a device of its own, named
-    // `name` and bound to the page the connection came from (its `Origin`): its credential is
-    // good only from that page, here and on the machines the page follows. The only call a
-    // sign-in code may make, and only it may make it. A code spent, expired or mistyped is
-    // UNAUTHORIZED at the handshake; the Machines switch off here is FORBIDDEN; `maxDevices`
-    // not revoked at once, a CONFLICT.
-    pair: procedure
-      .meta({ since: 39 })
-      .input(z.strictObject({ name: deviceName }))
-      .output(mintedDevice),
+    // (A page trades the link's code for a device at the runner's `POST /sign-in`, which
+    // answers an HttpOnly cookie its WebSocket then signs in by: dev-docs/backend-api.md,
+    // "Devices".)
     // Names a device anew, as the person calls it. The owner or any device may rename any
     // device, as any may revoke one; one not listed is NOT_FOUND.
     rename: procedure
       .meta({ since: 39 })
       .input(z.strictObject({ id: deviceId, name: deviceName }))
       .output(device),
+    // The device the calling session is, or null for the owner's (a desktop app's): how a page
+    // signed in by its cookie knows which listed device is itself.
+    me: procedure.meta({ since: 39 }).input(z.void()).output(device.nullable()),
+    // Where a phone or browser comes in through this runner (its page's URL), or why it can't.
+    door: procedure.meta({ since: 39 }).input(z.void()).output(door),
+    // The phones and browsers signed in here, newest first (`maxDeviceSignIns` at most), then
+    // again on each change, for the person to be told of each once: one is read once a frontend
+    // marks it so (`readSignIns`), or its device is signed out. Ends with the connection.
+    signIns: procedure
+      .meta({ since: 39 })
+      .input(z.void())
+      .output(eventIterator(z.array(deviceSignIn).max(maxDeviceSignIns))),
+    // Marks sign-ins read, for every frontend; ids it doesn't keep are skipped.
+    readSignIns: procedure
+      .meta({ since: 39 })
+      .input(z.strictObject({ ids: z.array(z.string().min(1).max(64)).max(maxDeviceSignIns) }))
+      .output(z.void()),
   },
   // Other runners this one is linked to (dev-docs/backend-api.md, "Machines"). The owner's
   // and a device's: a device may already run any command here.
@@ -1261,7 +1274,10 @@ export const contract = {
     // there. None, with why (`refused`), where that machine signed the caller out, which it
     // mints over only with `asked` (the person signing in again), where its link isn't up, or
     // where it is too old to mint. One not linked is NOT_FOUND; that machine's own refusal (it
-    // has as many devices as it keeps) a CONFLICT in its words.
+    // has as many devices as it keeps) a CONFLICT in its words. A web page's (a session with an
+    // origin, revision 39) is a ticket (`expiresAt`): good for one handshake there within two
+    // minutes, from that page only, kept nowhere. A ticket spent or expired is UNAUTHORIZED
+    // with `{ reason: "ticket" }`, and the page asks for another.
     credential: procedure
       .meta({ since: 37 })
       .input(z.strictObject({ id: runnerId, asked: z.boolean().optional() }))

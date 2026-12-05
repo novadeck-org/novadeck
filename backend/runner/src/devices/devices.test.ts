@@ -113,6 +113,9 @@ describe("the runner's devices", () => {
       createdAt: 1_000,
       lastSeenAt: null,
       connected: false,
+      // Bound to no page, and minted here.
+      origin: null,
+      from: null,
     })
     const kept = store.devices.find(device.id)
     expect(Buffer.from(kept!.secretHash).toString("hex")).not.toContain(
@@ -243,34 +246,43 @@ describe("the runner's devices", () => {
 
 describe("signing in a phone or browser by a link", () => {
   const page = "https://vps.example.com"
-  const signInSession = (id: string, origin?: string) =>
-    ({ principal: { signIn: { id } }, device: undefined, origin }) as Session
+  const cookieName = "novadeck-device-test"
+  const cookieOf = (credential: string) => `other=1; ${cookieName}=${credential}`
 
   const signingIn = (
-    options: { readonly machines?: boolean; readonly publicUrl?: string | undefined } = {},
+    options: {
+      readonly machines?: boolean
+      readonly publicUrl?: string | undefined
+      readonly pageBuilt?: boolean | undefined
+    } = {},
   ) => {
     const store = new WorkspaceStore()
     let at = 1_000
     let machines = options.machines ?? true
     const { lines, log } = keptLog()
+    const ended: string[] = []
     const devices = new Devices(store.devices, {
       now: () => at,
       log,
       publicUrl: "publicUrl" in options ? options.publicUrl : "wss://vps.example.com",
       machines: () => machines,
+      cookie: cookieName,
+      ...(options.pageBuilt !== undefined && {
+        listener: { pageBuilt: () => options.pageBuilt === true },
+      }),
     })
-    devices.serve({ revoke: () => {}, connected: () => false })
-    // What a page's handshake with the code proves, as the wire keeps it on its session.
-    const proved = (code: string, origin?: string): Session => {
-      const verdict = devices.verify(code, origin)
-      if (typeof verdict !== "object" || !("signIn" in verdict)) throw new Error("no code")
-      return signInSession(verdict.signIn.id, origin)
-    }
+    devices.serve({ revoke: (id) => void ended.push(id), connected: () => false })
     return {
       store,
       devices,
       lines,
-      proved,
+      ended,
+      // A page at `origin` trading a fresh code.
+      signedIn: (name = "Phone", origin = page) => {
+        const signed = devices.signIn(devices.invite(ownerSession).code, name, origin)
+        if ("refused" in signed) throw new Error(`refused: ${signed.refused}`)
+        return signed
+      },
       later: (ms: number) => {
         at += ms
       },
@@ -292,99 +304,150 @@ describe("signing in a phone or browser by a link", () => {
     expect(devices.invite(sessionOf(device.id)).url).toMatch(/^https:\/\/vps\.example\.com\/#/)
   })
 
-  it("trades a code once for a device bound to the page it came from", () => {
-    const { devices, proved } = signingIn()
+  it("trades a code once for a device bound to the page, which its cookie then proves", () => {
+    const { devices } = signingIn()
     const { code } = devices.invite(ownerSession)
-    const session = proved(code, page)
-    const { device, credential } = devices.pair("Firefox on Android", session)
-    expect(device).toMatchObject({ name: "Firefox on Android", lastSeenAt: null, connected: false })
-    expect(devices.list().map(({ id }) => id)).toEqual([device.id])
-    // Spent: neither its handshake nor a second trade goes.
-    expect(devices.verify(code, page)).toBe(false)
-    expect(() => devices.pair("Again", session)).toThrow(
-      expect.objectContaining({ code: "FORBIDDEN" }),
+    // As the person typed it.
+    const signed = devices.signIn(
+      code.toLowerCase().replaceAll("-", " "),
+      "Firefox on Android",
+      page,
     )
-    // The device is that page's: from it, it is in; from another page, or none, refused.
-    expect(devices.verify(credential, page)).toEqual({
-      device: { id: device.id, name: "Firefox on Android" },
+    if ("refused" in signed) throw new Error("refused")
+    const { device, credential } = signed
+    expect(device).toMatchObject({
+      name: "Firefox on Android",
+      lastSeenAt: null,
+      connected: false,
+      origin: page,
+      from: null,
     })
-    expect(devices.verify(credential, "https://evil.example.com")).toBe(false)
-    expect(devices.verify(credential)).toBe(false)
+    expect(devices.list()).toEqual([expect.objectContaining({ id: device.id, origin: page })])
+    // Spent.
+    expect(devices.signIn(code, "Again", page)).toEqual({ refused: "code" })
+    // The cookie proves it from its page, and only there; a token does too.
+    const admitted = { device: { id: device.id, name: "Firefox on Android" } }
+    expect(devices.verify(undefined, { origin: page, cookie: cookieOf(credential) })).toEqual(
+      admitted,
+    )
+    expect(devices.verify(credential, { origin: page })).toEqual(admitted)
+    expect(
+      devices.verify(undefined, {
+        origin: "https://evil.example.com",
+        cookie: cookieOf(credential),
+      }),
+    ).toBe(false)
+    expect(devices.verify(undefined, { cookie: cookieOf(credential) })).toBe(false)
+    // Another runner's cookie on the same host is nothing of this one's.
+    expect(devices.verify(undefined, { origin: page, cookie: `x=${credential}` })).toBeUndefined()
+    // A token given is what counts, not the cookie beside it.
+    expect(
+      devices.verify("nonsense", { origin: page, cookie: cookieOf(credential) }),
+    ).toBeUndefined()
+  })
+
+  it("answers an HttpOnly, SameSite=Strict cookie, Secure wherever a browser keeps one", () => {
+    const { devices } = signingIn()
+    expect(devices.cookie("ndd_x", page)).toBe(
+      `${cookieName}=ndd_x; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=34560000`,
+    )
+    for (const origin of ["http://127.0.0.1:8787", "http://localhost:5173", "http://[::1]:8787"])
+      expect(devices.cookie("ndd_x", origin)).toContain("; Secure")
+    // Plain http elsewhere would never get a Secure cookie back.
+    expect(devices.cookie("ndd_x", "http://192.168.1.5:8787")).not.toContain("Secure")
+    expect(devices.clearCookie(page)).toBe(
+      `${cookieName}=; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=0`,
+    )
   })
 
   it("trades a code only from a web page, leaving it good for one", () => {
-    const { devices, proved } = signingIn()
+    const { devices } = signingIn()
     const { code } = devices.invite(ownerSession)
     // A client that names no page, as a script, or no page's origin, gets no device.
     for (const origin of [undefined, "null", "app://novadeck", "https://vps.example.com/path"])
-      expect(() => devices.pair("Script", proved(code, origin))).toThrow("only from a web page")
+      expect(devices.signIn(code, "Script", origin)).toEqual({ refused: "origin" })
     expect(devices.list()).toEqual([])
-    expect(devices.pair("Phone", proved(code, page)).device.name).toBe("Phone")
+    expect(devices.signIn(code, "Phone", page)).toMatchObject({ device: { name: "Phone" } })
   })
 
   it("keeps a code good when the device can't be kept", () => {
-    const { store, devices, proved } = signingIn()
-    const session = proved(devices.invite(ownerSession).code, page)
+    const { store, devices } = signingIn()
+    const { code } = devices.invite(ownerSession)
     const add = store.devices.add.bind(store.devices)
     store.devices.add = () => {
       throw new Error("database or disk is full")
     }
-    expect(() => devices.pair("Phone", session)).toThrow("disk is full")
+    expect(() => devices.signIn(code, "Phone", page)).toThrow("disk is full")
     store.devices.add = add
-    expect(devices.pair("Phone", session).device.name).toBe("Phone")
+    expect(devices.signIn(code, "Phone", page)).toMatchObject({ device: { name: "Phone" } })
+  })
+
+  it("signs a page out by its cookie, once, ending its sessions", () => {
+    const { devices, signedIn, ended } = signingIn()
+    const { device, credential } = signedIn()
+    expect(devices.signOut(undefined)).toBe(false)
+    expect(devices.signOut(cookieOf(`ndd_${device.id}_${mintCredential().secret}`))).toBe(false)
+    expect(devices.signOut(cookieOf(credential))).toBe(true)
+    expect(ended).toEqual([device.id])
+    expect(devices.list()).toEqual([])
+    expect(devices.signOut(cookieOf(credential))).toBe(false)
+    expect(devices.verify(undefined, { origin: page, cookie: cookieOf(credential) })).toEqual({
+      refused: "revoked",
+    })
   })
 
   it("lets in the runner's own page and its devices' pages, and no other", () => {
-    const { devices, proved } = signingIn()
+    const { devices, signedIn } = signingIn()
     expect(devices.allows(page)).toBe(true)
     expect(devices.allows("https://other.example.com")).toBe(false)
     // A page a device of a linked runner is bound to, once that runner asked for one here.
-    devices.mintFor(
+    devices.ticketFor(
       { runner: "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a", device: "a".repeat(22) },
       "Phone",
       false,
       "https://other.example.com",
     )
     expect(devices.allows("https://other.example.com")).toBe(true)
-    const { device } = devices.pair("Phone", proved(devices.invite(ownerSession).code, page))
+    const { device } = signedIn()
     devices.revoke(device.id, ownerSession)
     expect(devices.allows(page)).toBe(true)
+    // Signs in only from its own page, or one it trusts.
+    expect(devices.signsIn(page, [])).toBe(true)
+    expect(devices.signsIn("http://127.0.0.1:5173", ["http://127.0.0.1:5173"])).toBe(true)
+    expect(devices.signsIn("https://other.example.com", [])).toBe(false)
+    expect(devices.signsIn(undefined, [])).toBe(false)
   })
 
-  it("refuses a code expired, never made, or mistyped, and reads no other token as one", () => {
+  it("refuses a code expired, never made, or mistyped", () => {
     const { devices, later } = signingIn()
     const { code } = devices.invite(ownerSession)
-    expect(devices.verify("0000-0000-0000-0000", page)).toBe(false)
-    // Only the code as the runner wrote it: the page reads what the person typed first.
-    expect(devices.verify(code.toLowerCase(), page)).toBeUndefined()
-    expect(devices.verify(code.replaceAll("-", ""), page)).toBeUndefined()
+    expect(devices.signIn("0000-0000-0000-0000", "Phone", page)).toEqual({ refused: "code" })
+    expect(devices.signIn("not a code", "Phone", page)).toEqual({ refused: "code" })
     later(10 * 60_000)
-    expect(devices.verify(code, page)).toBe(false)
+    expect(devices.signIn(code, "Phone", page)).toEqual({ refused: "code" })
   })
 
   it("keeps sixteen codes at once, a new one dropping the oldest", () => {
     const { devices } = signingIn()
     const codes = Array.from({ length: 17 }, () => devices.invite(ownerSession).code)
-    expect(devices.verify(codes[0], page)).toBe(false)
-    for (const code of codes.slice(1)) expect(devices.verify(code, page)).not.toBe(false)
+    expect(devices.signIn(codes[0]!, "Phone", page)).toEqual({ refused: "code" })
+    expect(devices.signIn(codes[16]!, "Phone", page)).toMatchObject({ device: { name: "Phone" } })
   })
 
   it("makes and trades no code while the Machines switch is off, and keeps the devices it has", () => {
-    const { devices, proved, switched } = signingIn()
+    const { devices, signedIn, switched } = signingIn()
     const { code } = devices.invite(ownerSession)
-    const session = proved(code, page)
-    const { device, credential } = devices.pair(
-      "Phone",
-      proved(devices.invite(ownerSession).code, page),
-    )
+    const { device, credential } = signedIn()
     switched(false)
     expect(() => devices.invite(ownerSession)).toThrow(machinesOff)
-    expect(() => devices.pair("Tablet", session)).toThrow(machinesOff)
+    expect(devices.signIn(code, "Tablet", page)).toEqual({ refused: "off" })
     // The switch hides the feature: a device signed in keeps working.
-    expect(devices.verify(credential, page)).toEqual({ device: { id: device.id, name: "Phone" } })
+    expect(devices.verify(undefined, { origin: page, cookie: cookieOf(credential) })).toEqual({
+      device: { id: device.id, name: "Phone" },
+    })
     // Its code wasn't spent: turned on again within its time, it still trades.
     switched(true)
-    expect(devices.pair("Tablet", session).device.name).toBe("Tablet")
+    expect(devices.signIn(code, "Tablet", page)).toMatchObject({ device: { name: "Tablet" } })
     expect(() => signingIn({ machines: false }).devices.invite(ownerSession)).toThrow(
       expect.objectContaining({ code: "FORBIDDEN" }),
     )
@@ -397,21 +460,14 @@ describe("signing in a phone or browser by a link", () => {
     )
   })
 
-  it("trades only a sign-in code, up to the device limit", () => {
-    const { devices, proved } = signingIn()
-    expect(() => devices.pair("Phone", ownerSession)).toThrow(
-      expect.objectContaining({ code: "FORBIDDEN" }),
-    )
+  it("trades a code up to the device limit, which leaves it good", () => {
+    const { devices } = signingIn()
     for (let count = 0; count < maxDevices; count += 1)
       devices.mint(`Device ${count}`, ownerSession)
     const { code } = devices.invite(ownerSession)
-    const session = proved(code, page)
-    expect(() => devices.pair("One more", session)).toThrow(
-      expect.objectContaining({ code: "CONFLICT" }),
-    )
-    // Not spent by the refusal: one revoked, it goes.
+    expect(devices.signIn(code, "One more", page)).toEqual({ refused: "full" })
     devices.revoke(devices.list()[0]!.id, ownerSession)
-    expect(devices.pair("One more", session).device.name).toBe("One more")
+    expect(devices.signIn(code, "One more", page)).toMatchObject({ device: { name: "One more" } })
   })
 
   it("renames any device for the owner or any device; one not listed is NOT_FOUND", () => {
@@ -429,17 +485,136 @@ describe("signing in a phone or browser by a link", () => {
     )
   })
 
-  it("logs a code by its id, never the code", () => {
-    const { devices, lines, proved } = signingIn()
+  it("tells a session which device it is, and none for the owner", () => {
+    const { devices, signedIn } = signingIn()
+    const { device } = signedIn()
+    expect(devices.me(sessionOf(device.id))).toMatchObject({ id: device.id, name: "Phone" })
+    expect(devices.me(ownerSession)).toBeNull()
+    devices.revoke(device.id, ownerSession)
+    expect(devices.me(sessionOf(device.id))).toBeNull()
+  })
+
+  it("says where a phone or browser comes in, or why it can't", () => {
+    expect(signingIn().devices.door()).toEqual({ reason: "desktop" })
+    expect(signingIn({ pageBuilt: true, publicUrl: undefined }).devices.door()).toEqual({
+      reason: "no-address",
+    })
+    expect(signingIn({ pageBuilt: false }).devices.door()).toEqual({ reason: "no-page" })
+    expect(signingIn({ pageBuilt: true, machines: false }).devices.door()).toEqual({
+      reason: "off",
+    })
+    expect(signingIn({ pageBuilt: true }).devices.door()).toEqual({ url: `${page}/` })
+  })
+
+  it("tells each sign-in once, newest first, read for everyone, or once its device is out", async () => {
+    const { devices, signedIn, later } = signingIn()
+    const stop = new AbortController()
+    const told: string[][] = []
+    const watching = (async () => {
+      for await (const signIns of devices.watchSignIns(stop.signal))
+        told.push(signIns.map(({ device, read }) => `${device.name}${read ? " (read)" : ""}`))
+    })()
+    // Each change read before the next, as a frontend does; changes between reads come as one.
+    const settled = () => new Promise((resolve) => setImmediate(resolve))
+    await settled()
+    const phone = signedIn("Phone")
+    await settled()
+    later(1)
+    const tablet = signedIn("Tablet")
+    await settled()
+    const [newest, oldest] = devices.signInNotices()
+    expect(newest).toMatchObject({ device: { id: tablet.device.id, name: "Tablet" }, read: false })
+    expect(oldest).toMatchObject({ device: { id: phone.device.id }, at: 1_000 })
+    devices.readSignIns([newest!.id, "unknown"])
+    await settled()
+    devices.revoke(phone.device.id, ownerSession)
+    await settled()
+    stop.abort()
+    await watching
+    expect(told).toEqual([
+      [],
+      ["Phone"],
+      ["Tablet", "Phone"],
+      ["Tablet (read)", "Phone"],
+      ["Tablet (read)", "Phone (read)"],
+    ])
+    // The newest sixteen only.
+    for (let count = 0; count < 20; count += 1) {
+      later(1)
+      devices.signIn(devices.invite(ownerSession).code, `Device ${count}`, page)
+    }
+    expect(devices.signInNotices()).toHaveLength(16)
+    expect(devices.signInNotices()[0]!.device.name).toBe("Device 19")
+  })
+
+  it("logs a code by its id, never the code or a credential", () => {
+    const { devices, lines } = signingIn()
     const { code } = devices.invite(ownerSession)
-    const { credential } = devices.pair("Phone", proved(code, page))
-    devices.verify(credential, "https://evil.example.com")
-    expect(lines.filter((line) => line.includes(code) || line.includes(credential))).toEqual([])
+    const signed = devices.signIn(code, "Phone", page)
+    if ("refused" in signed) throw new Error("refused")
+    devices.verify(undefined, {
+      origin: "https://evil.example.com",
+      cookie: cookieOf(signed.credential),
+    })
+    expect(lines.filter((line) => line.includes(code) || line.includes(signed.credential))).toEqual(
+      [],
+    )
     expect(lines.map((line) => /"(device\.[a-z]+)"/.exec(line)?.[1])).toEqual([
       "device.invited",
       "device.minted",
       "device.refused",
     ])
+  })
+})
+
+describe("tickets for a web page a linked runner names", () => {
+  const page = "https://laptop.example.com"
+  const via = { runner: "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a", device: "p".repeat(22) }
+
+  it("is good once, within two minutes, from its page, as the row kept for that page", () => {
+    const { devices, later } = setUp()
+    const first = devices.ticketFor(via, "Phone", false, page)!
+    expect(first.ticket).toMatch(/^ndt_[\w-]{43}$/)
+    expect(first.expiresAt).toBe(1_000 + 2 * 60_000)
+    const [row] = devices.list()
+    expect(row).toMatchObject({ name: "Phone", origin: page, from: via.runner })
+    expect(devices.verify(first.ticket, { origin: page })).toEqual({
+      device: { id: row!.id, name: "Phone" },
+    })
+    // Spent: the page asks for another, which is the same row's.
+    expect(devices.verify(first.ticket, { origin: page })).toEqual({ refused: "ticket" })
+    const second = devices.ticketFor(via, "Phone", false, page)!
+    expect(devices.list().map(({ id }) => id)).toEqual([row!.id])
+    later(2 * 60_000)
+    expect(devices.verify(second.ticket, { origin: page })).toEqual({ refused: "ticket" })
+    // From another page, refused, and spent all the same.
+    const third = devices.ticketFor(via, "Phone", false, page)!
+    expect(devices.verify(third.ticket, { origin: "https://evil.example.com" })).toBe(false)
+    expect(devices.verify(third.ticket, { origin: page })).toEqual({ refused: "ticket" })
+    // A ticket never made is as one spent.
+    expect(devices.verify(`ndt_${"x".repeat(43)}`, { origin: page })).toEqual({ refused: "ticket" })
+  })
+
+  it("makes none over a row signed out here unless the person asked, and ends tickets with it", () => {
+    const { devices } = setUp()
+    const ticket = devices.ticketFor(via, "Phone", false, page)!
+    const [row] = devices.list()
+    devices.revoke(row!.id, ownerSession)
+    expect(devices.verify(ticket.ticket, { origin: page })).toEqual({ refused: "ticket" })
+    expect(devices.ticketFor(via, "Phone", false, page)).toBeNull()
+    const asked = devices.ticketFor(via, "Phone", true, page)!
+    const [again] = devices.list()
+    expect(again!.id).not.toBe(row!.id)
+    expect(devices.verify(asked.ticket, { origin: page })).toEqual({
+      device: { id: again!.id, name: "Phone" },
+    })
+  })
+
+  it("keeps the page's name as it is named now", () => {
+    const { devices } = setUp()
+    devices.ticketFor(via, "Phone", false, page)
+    devices.ticketFor(via, "Lost phone", false, page)
+    expect(devices.list().map(({ name }) => name)).toEqual(["Lost phone"])
   })
 })
 

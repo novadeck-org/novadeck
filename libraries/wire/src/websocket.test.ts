@@ -171,15 +171,17 @@ describe("serveWebSocket", () => {
     await raw(url)
   })
 
-  it("tells `verify` and the session the origin the socket came from", async () => {
-    const seen: (string | undefined)[] = []
+  it("tells `verify` the origin and cookies the socket came with, and the session its origin", async () => {
+    const seen: { origin: string | undefined; cookie: string | undefined }[] = []
     const origins: (string | undefined)[] = []
     const { url } = await serve(
       {
         origins: () => true,
-        verify: (given, origin) => {
-          seen.push(origin)
-          return given === "pass" && origin !== "https://evil.test"
+        verify: (given, upgrade) => {
+          seen.push(upgrade)
+          // A page signed in by a cookie gives no token.
+          if (given === undefined) return upgrade.cookie === "session=good"
+          return given === "pass" && upgrade.origin !== "https://evil.test"
         },
       },
       { admit: (session) => void origins.push(session.origin) },
@@ -192,8 +194,18 @@ describe("serveWebSocket", () => {
     ).rejects.toMatchObject({ code: "UNAUTHORIZED" })
     const node = await raw(url)
     await node.client.wire.handshake({ protocolVersion, token: "pass" })
-    expect(seen).toEqual(["https://page.test", "https://evil.test", undefined])
-    expect(origins).toEqual(["https://page.test", undefined])
+    const cookie = await raw(url, {
+      origin: "https://page.test",
+      headers: { cookie: "session=good" },
+    })
+    await cookie.client.wire.handshake({ protocolVersion })
+    expect(seen).toEqual([
+      { origin: "https://page.test", cookie: undefined },
+      { origin: "https://evil.test", cookie: undefined },
+      { origin: undefined, cookie: undefined },
+      { origin: "https://page.test", cookie: "session=good" },
+    ])
+    expect(origins).toEqual(["https://page.test", undefined, "https://page.test"])
   })
 
   it("counts unauthenticated sockets against its connections", async () => {

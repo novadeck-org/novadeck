@@ -1,12 +1,13 @@
 // Sign-in codes: how a phone or browser becomes one of the runner's devices
 // (architecture/multi-runner-frontend.md, "Step 3b"). A device asks for a link
 // (`devices.invite`), the person opens it on the phone, and the page the runner serves trades
-// its code for a device credential of its own (`devices.pair`), the code its handshake's token.
+// its code at `POST /sign-in` for a device of its own, which an HttpOnly cookie then proves.
+// And tickets: what a page is given for a machine it follows, in place of a credential.
 //
 // A code is 16 of Crockford's base32 letters, 80 random bits, short enough to type by hand.
 // It is good once, for ten minutes, and kept in memory only, as its SHA-256: 80 bits can't be
-// guessed in ten minutes through handshakes, however many sockets try, so a plain hash keyed by
-// itself is enough, and nothing written to disk ever held one.
+// guessed in ten minutes, however many requests try, so a plain hash keyed by itself is enough,
+// and nothing written to disk ever held one.
 import { createHash, randomBytes, randomInt } from "node:crypto"
 
 import { readSignInCode, signInFragment, type DeviceInvite } from "@novadeck/protocol"
@@ -52,7 +53,7 @@ const hashOf = (code: string): string => createHash("sha256").update(code).diges
 export class SignIns {
   // By the code's hash.
   private readonly codes = new Map<string, Code>()
-  // The code's hash, by its id, to spend it by the id its session proved.
+  // The code's hash, by its id, to spend it by.
   private readonly ids = new Map<string, string>()
 
   constructor(private readonly now: () => number = Date.now) {}
@@ -80,19 +81,12 @@ export class SignIns {
     return { id, url: url.toString(), code, expiresAt }
   }
 
-  /**
-   * What a handshake's token proves of a code: its id while it is good, `false` for a code
-   * spent, expired or never made, `undefined` for a token that isn't shaped as one.
-   */
-  verify(
-    token: string | undefined,
-  ): { readonly signIn: { readonly id: string } } | false | undefined {
-    // Only a code as the runner wrote it: the page reads what the person typed first.
-    if (token === undefined || token.length > 64 || readSignInCode(token) !== token)
-      return undefined
-    const code = token
-    const kept = this.codes.get(hashOf(code))
-    return kept !== undefined && kept.expiresAt > this.now() ? { signIn: { id: kept.id } } : false
+  /** The id of the code `text` names (as the person typed it) while it is good. */
+  find(text: string): string | undefined {
+    if (text.length > 2048) return undefined
+    const code = readSignInCode(text)
+    const kept = code === undefined ? undefined : this.codes.get(hashOf(code))
+    return kept !== undefined && kept.expiresAt > this.now() ? kept.id : undefined
   }
 
   /** Whether the code with `id` is still good: made, not spent, not expired. */
@@ -118,5 +112,63 @@ export class SignIns {
     const code = this.codes.get(hash)
     this.codes.delete(hash)
     if (code !== undefined) this.ids.delete(code.id)
+  }
+}
+
+/** How long a ticket is good for: one handshake within it. */
+export const ticketMs = 2 * 60_000
+// How many tickets are good at once; a new one past them drops the oldest.
+const maxTickets = 256
+// What a ticket starts with, as a device's credential starts with `ndd_`.
+const ticketPrefix = "ndt_"
+
+type Ticket = { readonly device: string; readonly origin: string; readonly expiresAt: number }
+
+/**
+ * Tickets: what a web page following this machine is given in place of a credential
+ * (`link.device` with an origin). Each is good for one handshake within `ticketMs`, from its
+ * page's origin, as the device row it was made for; kept in memory only, as its SHA-256.
+ */
+export class Tickets {
+  private readonly tickets = new Map<string, Ticket>()
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  /** A new ticket for the device `device`, good from `origin`. */
+  make(device: string, origin: string): { readonly ticket: string; readonly expiresAt: number } {
+    const now = this.now()
+    for (const [hash, ticket] of this.tickets)
+      if (ticket.expiresAt <= now) this.tickets.delete(hash)
+    while (this.tickets.size >= maxTickets) this.tickets.delete(this.tickets.keys().next().value!)
+    const ticket = `${ticketPrefix}${randomBytes(32).toString("base64url")}`
+    const expiresAt = now + ticketMs
+    this.tickets.set(hashOf(ticket), { device, origin, expiresAt })
+    return { ticket, expiresAt }
+  }
+
+  /**
+   * Spends the ticket `token` from `origin`: the device it is good for; `stale` for one spent,
+   * expired or never made, which the page asks its own runner for again; `false` for one from
+   * another page; `undefined` for a token that isn't a ticket.
+   */
+  spend(
+    token: string | undefined,
+    origin: string | undefined,
+  ): { readonly device: string } | "stale" | false | undefined {
+    if (token === undefined || !token.startsWith(ticketPrefix) || token.length > 128)
+      return undefined
+    const hash = hashOf(token)
+    const ticket = this.tickets.get(hash)
+    // Once: tried from another page, it is spent all the same.
+    this.tickets.delete(hash)
+    if (ticket === undefined || ticket.expiresAt <= this.now()) return "stale"
+    if (ticket.origin !== origin) return false
+    return { device: ticket.device }
+  }
+
+  /** Forgets the tickets made for `device`, as it is signed out. */
+  drop(device: string): void {
+    for (const [hash, ticket] of this.tickets)
+      if (ticket.device === device) this.tickets.delete(hash)
   }
 }
