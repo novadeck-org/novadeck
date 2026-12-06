@@ -114,6 +114,12 @@ export type BoxProfile = {
    */
   readonly pastesAsKeys?: (platform?: NodeJS.Platform) => boolean
   /**
+   * Where the program reads a paste as keys (`pastesAsKeys`), how long after them it may still
+   * take an Enter as a line break in the paste, which then stays in its box unsent: an Enter
+   * waits until the paste has shown this long (see `enterHold`). None where omitted.
+   */
+  readonly pasteWindowMs?: number
+  /**
    * Whether the screen shows a prompt just sent as taken: its first line echoed in the history,
    * and what the program draws once it has (opencode's assistant row, or its queued badge). A
    * program that drops what is typed for a moment after its Enter, while it takes the prompt, is
@@ -407,6 +413,17 @@ export const pastesWhole = (profile: BoxProfile, text: string): boolean => {
   const lines = text.split(/\r\n?|\n/)
   return lines.length === 1 || (lines[0]?.length ?? 0) >= pasteFirstLine
 }
+
+/**
+ * How long a paste must have shown in the box before the Enter that sends it, on `platform`
+ * (this one where left out): the program's `pasteWindowMs` where it reads a paste as keys, else
+ * none. The window runs from the paste's last key, which came before the paste showed, so an
+ * Enter this long after the first sight of it comes past the window.
+ */
+export const enterHold = (
+  profile: BoxProfile | undefined,
+  platform: NodeJS.Platform = process.platform,
+): number => (profile?.pastesAsKeys?.(platform) === true ? (profile.pasteWindowMs ?? 0) : 0)
 
 /** Whether the box holds nothing. */
 export const isEmpty = (box: InputBox): boolean =>

@@ -3,6 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises"
 import type { ScreenText } from "@novadeck/emulator/headless"
 
 import {
+  enterHold,
   eraseRows,
   fillsViewport,
   isEmpty,
@@ -728,6 +729,7 @@ export class Prompts {
   /**
    * Whether the box shows `count` images, steady on two reads running within `pasteMs`, in its
    * prompt mode with no view of the program over it: an image's path pasted alone becomes one.
+   * Where an Enter may follow, they have shown for the program's `enterHold` too.
    */
   private async imageShown(
     terminalId: string,
@@ -736,7 +738,8 @@ export class Prompts {
     holding: () => boolean,
   ): Promise<boolean> {
     const until = Date.now() + this.pasteMs
-    let seen = false
+    const hold = enterHold(profile)
+    let seen: number | undefined
     while (Date.now() < until && holding()) {
       // eslint-disable-next-line no-await-in-loop -- The screen is looked at in turn.
       await sleep(this.pollMs)
@@ -749,8 +752,8 @@ export class Prompts {
         box.mode === "prompt" &&
         !profile.overlay(after) &&
         (profile.images?.attached(after) ?? 0) === count
-      if (shown && seen) return holding()
-      seen = shown
+      if (shown && seen !== undefined && Date.now() - seen >= hold) return holding()
+      seen = shown ? (seen ?? Date.now()) : undefined
     }
     return false
   }
@@ -1193,7 +1196,9 @@ export class Prompts {
   }
 
   /**
-   * Whether the pasted text showed in time, steady on two reads running: the box, in the
+   * Whether the pasted text showed in time, steady on two reads running and for the program's
+   * `enterHold`, as its Enter follows (Codex on Windows took one that came sooner as a line
+   * break in the paste, the prompt left unsent, 2026-12-05): the box, in the
    * mode asked, holds exactly the text, or only its tail where the box is as tall as its
    * viewport (see `showsTail`), or only the placeholder its TUI shows for a
    * long paste (for a command, only where its shell runs the text the placeholder stands
@@ -1211,7 +1216,9 @@ export class Prompts {
     images = false,
   ): Promise<boolean | "unexpanded"> {
     const until = Date.now() + this.pasteMs
+    const hold = enterHold(profile)
     let last: string | undefined
+    let since = 0
     let unexpanded = false
     while (Date.now() < until && holding()) {
       // eslint-disable-next-line no-await-in-loop -- The screen is looked at in turn.
@@ -1243,7 +1250,8 @@ export class Prompts {
       unexpanded = placeholder && mode === "shell" && !profile.shell.expands
       const fits = holds || (placeholder && (mode === "prompt" || profile.shell.expands))
       const key = fits ? `${box.first}:${box.last}:${box.text}` : undefined
-      if (key !== undefined && key === last) return holding()
+      if (key !== undefined && key === last && Date.now() - since >= hold) return holding()
+      if (key !== last) since = Date.now()
       last = key
     }
     return unexpanded ? "unexpanded" : false

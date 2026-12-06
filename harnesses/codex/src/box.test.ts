@@ -1,6 +1,6 @@
 import type { ScreenText } from "@novadeck/emulator/headless"
 import { loadProbe } from "@novadeck/harness-core/testing/probes"
-import { fillsViewport, isEmpty } from "@novadeck/tui-input/box"
+import { enterHold, fillsViewport, isEmpty } from "@novadeck/tui-input/box"
 import { describe, expect, it } from "vitest"
 
 import { box } from "./box.js"
@@ -306,5 +306,13 @@ describe("Codex's images", () => {
     expect(box.images!.attached(empty)).toBe(0)
     const shown = { ...screenOf("› [Image #1]"), cursor: { row: 0, column: 12 } }
     expect(box.images!.discard(shown)).toBe("\x15")
+  })
+})
+
+describe("Codex's Enter after a paste", () => {
+  it("waits past the 120 ms in which Codex takes it as a line break where a paste is keys, on Windows only", () => {
+    expect(enterHold(box, "win32")).toBeGreaterThan(120)
+    expect(enterHold(box, "linux")).toBe(0)
+    expect(enterHold(box, "darwin")).toBe(0)
   })
 })

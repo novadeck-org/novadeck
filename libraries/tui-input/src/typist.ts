@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises"
 
 import type { ScreenText } from "@novadeck/emulator/headless"
 
-import { boxRules, isEmpty, tailOf, type BoxProfile } from "./box/box.js"
+import { boxRules, enterHold, isEmpty, tailOf, type BoxProfile } from "./box/box.js"
 import { changedRows, checkPaste, findLine } from "./box/paste.js"
 import { sameText } from "./box/text.js"
 import type { InputEntry } from "./queue.js"
@@ -412,7 +412,10 @@ export const createTypist = (
       if (before && target.type(bracketedPaste(text))) {
         reason = "not-landed"
         const until = now() + pasteMs
+        // Where the program may take an Enter soon after a paste of keys as a line break in it.
+        const pasteWindow = enterHold(options.profile?.())
         let landed: string | undefined
+        let landedAt = 0
         while (delivery.still(nonce)) {
           // eslint-disable-next-line no-await-in-loop -- The screen is looked at in turn.
           await sleep(pollMs)
@@ -443,14 +446,17 @@ export const createTypist = (
               `ring ${nonce}: paste not accepted: ${arrived ? "not alone in the box" : checked.reason}; ${facts}`,
             )
           }
-          // Accepted twice running on the same screen, so it isn't caught mid-draw.
-          if (accepted && landed === shown) {
+          // Accepted twice running on the same screen, so it isn't caught mid-draw, and for
+          // the program's `enterHold`.
+          if (accepted && landed === shown && now() - landedAt >= pasteWindow) {
             trace(`ring ${nonce}: paste accepted, Enter`)
             pressed = hold.holding() && delivery.still(nonce) && target.type("\r")
             reason = "not-pressed"
             break
           }
-          landed = accepted ? shown : undefined
+          const next = accepted ? shown : undefined
+          if (next !== landed) landedAt = now()
+          landed = next
           if (now() >= until) break
         }
       }

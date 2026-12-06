@@ -42,6 +42,11 @@ const terminal = (
     landsAsText?: number
     /** What it pastes between two images, where a path is the image itself, as pi's is. */
     after?: string
+    /**
+     * How long after a paste an Enter is a line break in it, the box kept unsent, as Codex
+     * 0.174.0's is where it reads a paste as keys; given to the profile as its window too.
+     */
+    windowMs?: number
   } = {},
 ) => {
   let words = options.draft ?? ""
@@ -49,6 +54,9 @@ const terminal = (
   let images = options.attached ?? 0
   const written: string[] = []
   const sent: { words: string; images: number }[] = []
+  let pastedAt = 0
+  /** Enters taken as a line break in a paste. */
+  let breaks = 0
   const chips = () => Array.from({ length: images }, (_, at) => `[Image #${at + 1}]`).join(" ")
   const boxText = () => (style === "chips" && images > 0 ? `${chips()} ${words}` : words)
   const screenRows = (): string[] => [
@@ -72,6 +80,7 @@ const terminal = (
     queued: () => false,
     overlay: () => false,
     ...(options.asKeys && { pastesAsKeys: () => true }),
+    ...(options.windowMs !== undefined && { pasteWindowMs: options.windowMs }),
     collapses: (text) => text.length > (options.collapsesAt ?? Infinity),
     room: (rows) => rows - 3,
     ...(!options.bare && {
@@ -118,6 +127,14 @@ const terminal = (
         if (data === "\x15") words = ""
         return true
       }
+      if (
+        data === "\r" &&
+        options.windowMs !== undefined &&
+        Date.now() - pastedAt < options.windowMs
+      ) {
+        breaks += 1
+        return true
+      }
       if (data === "\r") {
         sent.push({ words, images })
         words = ""
@@ -131,6 +148,7 @@ const terminal = (
       }
       const pasted = paste(data)
       if (pasted === undefined) return true
+      pastedAt = Date.now()
       if (pasted.endsWith(".png") && asText > 0) {
         asText -= 1
         words += pasted
@@ -159,6 +177,7 @@ const terminal = (
     }),
     written,
     sent,
+    breaks: () => breaks,
   }
 }
 
@@ -220,6 +239,22 @@ describe("a prompt with images", () => {
     expect(written).toEqual(["\x1b[200~/up/a/one.png\x1b[201~", "\r"])
     expect(sent).toEqual([{ words: "", images: 1 }])
   })
+
+  it.each([
+    ["words", "Look at this", []],
+    ["an image alone", "", ["/up/a/one.png"]],
+    ["words after an image", "Look at this", ["/up/a/one.png"]],
+  ])(
+    "sends %s with an Enter past the window in which a program that reads a paste as keys takes it as a line break",
+    async (_, text, images) => {
+      const { prompts, sent, breaks } = terminal("chips", { asKeys: true, windowMs: 80 })
+      await prompts.prompt("t", text, "alone", undefined, images)
+      expect(breaks()).toBe(0)
+      expect(sent).toEqual([
+        { words: images.length > 0 && text ? ` ${text}` : text, images: images.length },
+      ])
+    },
+  )
 
   it("refuses images alone, writing nothing, where Enter would send nothing", async () => {
     const { prompts, written } = terminal("media")

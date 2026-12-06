@@ -1351,10 +1351,21 @@
       "jobs": ["^Codex \\(Windows(?:, [1-9][/-][1-9])?\\)$", "^Codex \\(Windows quirks\\)$"],
       "test": "src/e2e/images.e2e.ts > Codex > sends images with no words",
       "signature": "Timed out after \\d+ ms waiting for \\w+ to show Seen\\.\\. Its agent: no agent\\.",
-      "status": "known",
-      "cause": "Unknown. The queue pasted the image's path, saw `[Image #1]` steady on two reads 50 ms apart, and pressed Enter 293 ms after the paste; Codex kept the image in its box, made no model call and started no session, and the trace shows nothing after the Enter until teardown. Codex's Windows paste burst (codex-rs/tui/src/bottom_pane/paste_burst.rs, 0.174.0) takes an Enter within 120 ms of a burst's last key as a line break, and shows the burst 60 ms after that key, but the queue's second read comes 50 ms after the first sight, so such an Enter would have to reach Codex within about 10 ms of it: possible, unlikely on a loaded runner, not shown. What would tell: the screen right after the Enter (a blank row under the image would be the line break), or Codex's own key log.",
+      "status": "fixed",
+      "cause": "Codex 0.174.0 on Windows reads a paste as keys, and takes an Enter within 120 ms of a burst's last key as a line break in it, not a submit (PASTE_ENTER_SUPPRESS_WINDOW, paste_burst.rs); from 0.174.0 drawing the paste no longer ends that window. The queue pressed Enter once the paste showed steady on two reads 50 ms apart, so when Codex read the keys late on a loaded runner the Enter came inside the window: the box kept the paste with a blank row under it (which the failure's screen excerpt drops), unsent, and nothing followed. Reproduced with 0.174.0 on Linux, where raw keys go the same way: the text drawn, an Enter 60 or 100 ms after the keys left it in the box over a blank row, one 150 ms after sent it (2026-12-06). Fixed by fix/codex-windows-enter-in-paste-window: where a program reads a paste as keys, the prompt queue and the doorbell press Enter only once the paste has shown for its window (Codex's pasteWindowMs, 250 ms), as its question dialog already did.",
       "seen": [
         "#1459 run 47426615810 (retry record retried-e2e-Codex-Windows-1-1), passed on retry"
+      ]
+    },
+    {
+      "id": "e2e-codex-windows-text-left-unsent",
+      "jobs": ["^Codex \\(Windows(?:, [1-9][/-][1-9])?\\)$", "^Codex \\(Windows quirks\\)$"],
+      "test": "src/e2e/chat.e2e.ts > Codex > gives its agent \"@README.md what is this\" as the person's message",
+      "signature": "No matching model call in \\d+ ms",
+      "status": "fixed",
+      "cause": "The same cause and fix as e2e-codex-windows-image-alone-left-unsent. The queue's Enter, 150 ms after the paste went in, came inside the 120 ms after Codex 0.174.0 read the paste's keys, and it took the Enter as a line break: the box kept `@README.md what is this`, unsent, and no model call came. Codex had shown its box 300 ms before; neither its @ file popup (closed by the space after the path) nor its start (Ready again before the paste) is needed to explain it.",
+      "seen": [
+        "#1474 run 47553933856 (retry record retried-e2e-Codex-Windows-1-1), passed on retry"
       ]
     },
     {

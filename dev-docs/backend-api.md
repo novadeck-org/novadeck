@@ -2007,7 +2007,11 @@ one from an earlier runner.
   and presses Enter once the box holds exactly the text (whitespace aside: the TUI wraps and
   indents it) or, for text a TUI may collapse (several lines, or over 200 characters), only
   the placeholder it shows for it, on two reads running; the words already on the screen
-  elsewhere, or a spinner redrawing it, are no matter. A message whose box went into its
+  elsewhere, or a spinner redrawing it, are no matter. Where a paste is keys
+  (`pastesAsKeys`), the box must have held it for the adapter's `pasteWindowMs` too: Codex
+  takes an Enter within 120 ms of a paste's last key as a line break in it, and from 0.174.0
+  that holds after the paste shows, so a sooner Enter left the prompt in the box, unsent
+  (250 ms; the doorbell's ring waits the same). A message whose box went into its
   shell mode as it landed gets no Enter (`PROMPT_FAILED`). It checks again that no request
   waits on the person right after the box read empty, and once more once the paste landed:
   with a request waiting then, no Enter is pressed (`PROMPT_FAILED`, the paste a draft), as
