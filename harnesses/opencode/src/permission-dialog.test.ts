@@ -157,11 +157,11 @@ describe("opencode's permission dialog for a file", () => {
   const file = "/home/user/project/notes.txt"
   const changed = diffOf(" line one", "-line two", "+line 2 changed", " line three")
 
-  it("reads an edit by its path, with the diff it draws", () => {
+  it("reads an edit by its path, with its diff as the facts give it", () => {
     const found = read(rowsOf("permEdit"), edit(file, changed))
     expect(found.dialog).toMatchObject({
       title: "Edit notes.txt",
-      detail: "1   line one\n2 - line two\n2 + line 2 changed\n3   line three",
+      detail: "@@ -1 +1 @@\n line one\n-line two\n+line 2 changed\n line three",
     })
     expect(found.reveal).toBeUndefined()
     expect(read(rowsOf("permEdit60"), edit(file, changed)).dialog).toMatchObject({
@@ -174,7 +174,10 @@ describe("opencode's permission dialog for a file", () => {
       rowsOf("permWrite"),
       edit("/home/user/project/new.txt", diffOf("+hello", "+world")),
     )
-    expect(found.dialog).toMatchObject({ title: "Edit new.txt", detail: "1 + hello\n2 + world" })
+    expect(found.dialog).toMatchObject({
+      title: "Edit new.txt",
+      detail: "@@ -1 +1 @@\n+hello\n+world",
+    })
   })
 
   it("does not read it for another file", () => {
@@ -192,6 +195,27 @@ describe("opencode's permission dialog for a file", () => {
       diffOf(...Array.from({ length: 60 }, (_, at) => `+row ${at} of the file`)),
     )
     expect(read(rowsOf("permWriteCut"), big).reveal).toBe("\x06")
+  })
+
+  it("gives an edit its inline view cuts the same dialog as its fullscreen view", () => {
+    const lines = [
+      ...Array.from({ length: 8 }, (_, at) => `-line ${at}`),
+      ...Array.from({ length: 8 }, (_, at) => `+row ${at}`),
+    ]
+    const tall = edit("/home/user/project/tall.txt", diffOf(...lines))
+    const inline = read(rowsOf("permEditCut"), tall)
+    expect(inline.reveal).toBe("\x06")
+    const full = read(rowsOf("permEditCutFull"), tall)
+    expect(full.reveal).toBeUndefined()
+    // The dialog the runner holds, then finds in view after Ctrl-F: one and the same.
+    expect(full.dialog).toEqual(inline.dialog)
+    expect(full.dialog).toMatchObject({
+      title: "Edit tall.txt",
+      detail: ["@@ -1 +1 @@", ...lines].join("\n"),
+    })
+    // At 60x20 the fullscreen view scrolls too: nothing vouches for the rows it hides.
+    expect(read(rowsOf("permEditCut60"), tall).reveal).toBe("\x06")
+    expect(readOn(rowsOf("permEditCutFull60"), tall)).toBeUndefined()
   })
 
   it("does not vouch for a diff taller than its fullscreen view, which scrolls", () => {

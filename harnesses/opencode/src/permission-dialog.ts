@@ -227,10 +227,16 @@ const diffLines = (diff: unknown): string[] =>
         .filter((line) => line !== "")
     : []
 
+// A unified diff's hunks, without its four header lines (`Index:`, `===`, `---`, `+++`).
+const hunksOf = (diff: unknown): string | undefined =>
+  typeof diff === "string" ? diff.split("\n").slice(4).join("\n").trimEnd() || undefined : undefined
+
 // What `edit` (a write, a patch too) shows: `→ Edit notes.txt` and the diff, as rows of
 // `1 + text`. Its inline view shows the first rows only, with no mark, and its fullscreen view
 // scrolls (a `█` bar at the right of its rows) where the diff is taller than the screen: only
-// a view that reached the diff's own last line shows all of it.
+// a view that reached the diff's own last line shows all of it. Its detail is the diff as the
+// facts give it, the same in either view, as the read after Ctrl-F must be the very dialog the
+// inline view gave (probed 2026-12-06, 1.19.6: the drawn rows differed, DIALOG_CHANGED).
 const edit = (shown: Reading, facts: Facts, home?: string): Agreed | undefined => {
   const subject = /^[→←] Edit (\S.*)$/.exec(shown.subject)
   if (!subject || !names(subject[1]!, facts.metadata.filepath, home))
@@ -239,7 +245,7 @@ const edit = (shown: Reading, facts: Facts, home?: string): Agreed | undefined =
   const last = diffLines(facts.metadata.diff).at(-1)
   const reached = last === undefined || squash(shown.body.join("\n")).endsWith(last)
   if (!reached && shown.fullscreen) return refuse("permission.edit.3")
-  return { detail: shown.body.join("\n"), cut: !reached }
+  return { detail: hunksOf(facts.metadata.diff) ?? shown.body.join("\n"), cut: !reached }
 }
 
 // `% WebFetch <url>` over `URL: <url>`.
