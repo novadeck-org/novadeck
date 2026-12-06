@@ -1,6 +1,6 @@
 import { loadEnvFile } from "node:process"
 
-import { readConfig } from "./config.js"
+import { forgetSettings, readConfig } from "./config.js"
 import { endOnSignals, superviseRunner } from "./lifecycle.js"
 import { linkCommands, runLinkCommand } from "./link-command.js"
 import { startServer } from "./server.js"
@@ -12,7 +12,10 @@ try {
 }
 
 const serve = async (): Promise<void> => {
-  const server = await startServer(readConfig())
+  const config = readConfig()
+  // Read once, then kept from the shells and agents the runner starts.
+  forgetSettings(process.env)
+  const server = await startServer(config)
 
   console.log(`Novadeck runner listening at ${server.origin}`)
   if (!process.env.NOVADECK_TOKEN) {

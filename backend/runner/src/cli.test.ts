@@ -68,6 +68,9 @@ describe("built runner CLI", () => {
       [
         'import { strict as assert } from "node:assert"',
         "assert.equal(process.env.NOVADECK_TOKEN, undefined)",
+        // The runner's own settings stay with it: a dev server here takes no PORT of its.
+        "assert.equal(process.env.PORT, undefined)",
+        "assert.equal(process.env.NOVADECK_DATABASE, undefined)",
         "assert.equal(process.stdin.isTTY, true)",
         "assert.equal(process.stdout.isTTY, true)",
         `assert.equal(process.cwd(), ${JSON.stringify(directory)})`,
