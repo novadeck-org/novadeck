@@ -1,8 +1,110 @@
-/* The sign-in page's recipes: what a browser shows before the app (step 3b.3's plain stand-in;
-   the views come with 3b.4).
+/* The sign-in recipe: the screen a browser's page shows before the app, in the welcome dialog's
+   look (welcome.css lends it `.welcome-intro`, `.welcome-pattern`, `.welcome-headline`,
+   `.welcome-heading` and `.welcome-start`).
+
+   Parts:
+   `.sign-in`: the page's ground, the deepest one, with `.sign-in-ground`, the Nova pattern
+   across it, fading toward the middle so the card reads clean.
+   `.sign-in-card`: the card (a `.modal`), the intro beside `.sign-in-side`, the form's side.
+   `.sign-in-address`: the server's address under the intro, in the mono face.
+   `.sign-in-code`: the code's field (a `.field`), its letters mono and spaced;
+   aria-invalid on its input once a code was refused. `.sign-in-error`: why it was.
+   `.sign-in-wait`: the line that runs while a code is checked.
+   `.sign-in-ways`: the ways to get a code, a list with no markers.
+   `.sign-in-or`: "No code yet?", between two hairlines. `.sign-in-command`: the runner's command.
 
    Tokens, each optional (its fallback in brackets):
-   --sign-in-hint-fg (muted): the line on where to get a sign-in link. */
-.sign-in-hint {
-  color: var(--sign-in-hint-fg, var(--color-muted));
+   --sign-in-bg (canvas): the page's ground.
+   --sign-in-pattern-fg (line-strong), --sign-in-pattern-opacity (0.22): the pattern across it.
+   --sign-in-side-bg (paper): the form's side.
+   --sign-in-wait-bg (strong): the running line. */
+
+.sign-in {
+  background-color: var(--sign-in-bg, var(--color-canvas));
+  color: var(--color-ink);
+}
+.sign-in-ground {
+  color: var(--sign-in-pattern-fg, var(--color-line-strong));
+  opacity: var(--sign-in-pattern-opacity, 0.22);
+  /* A mask reads only alpha: any opaque token draws it. */
+  mask-image: radial-gradient(ellipse at 50% 50%, transparent 25%, var(--color-ink) 80%);
+}
+.sign-in-side {
+  background-color: var(--sign-in-side-bg, var(--color-paper));
+}
+.sign-in-address {
+  font-family: var(--font-mono);
+  color: var(--color-muted);
+}
+
+.sign-in-code input {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  letter-spacing: 0.14em;
+}
+.sign-in-code input::placeholder {
+  color: var(--color-muted);
+  opacity: 0.55;
+}
+.sign-in-code:has(input[aria-invalid="true"]) {
+  --field-border-color: var(--color-danger-fg);
+}
+.sign-in-error {
+  color: var(--color-danger-fg);
+  line-height: 1.5;
+}
+
+.sign-in-wait {
+  position: relative;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background-color: var(--color-soft);
+}
+.sign-in-wait::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 38%;
+  border-radius: inherit;
+  background-color: var(--sign-in-wait-bg, var(--color-strong));
+  transform: translateX(80%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sign-in-wait::after {
+    animation: sign-in-wait 1.4s var(--ease-interface, ease-in-out) infinite alternate;
+  }
+}
+/* From just past the left edge to the right one: the line is 38% of the track. */
+@keyframes sign-in-wait {
+  from {
+    transform: translateX(-30%);
+  }
+  to {
+    transform: translateX(190%);
+  }
+}
+
+.sign-in-ways {
+  list-style: none;
+}
+.sign-in-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  color: var(--color-muted);
+}
+.sign-in-or::before,
+.sign-in-or::after {
+  content: "";
+  flex: 1;
+  height: var(--border-width);
+  background-color: var(--color-line);
+}
+.sign-in-command {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-ink);
 }

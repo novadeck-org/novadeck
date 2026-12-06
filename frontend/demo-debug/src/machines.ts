@@ -1,6 +1,8 @@
 import type { Machine } from "@novadeck/core/machines"
 import type { Backend } from "@novadeck/core/port"
 import {
+  demoBrowsers,
+  demoDoors,
   demoGpuBox,
   demoLaptop,
   demoVps,
@@ -30,6 +32,9 @@ const linkedMachinesGroups = (
   const links = isDemoMachineLinks(backend.machineLinks) ? backend.machineLinks : undefined
   const machines = isDemoMachines(backend.machines) ? backend.machines : undefined
   if (!links) return []
+  // Whether the browsers' actions fail, and new codes run out at once: each action flips its own.
+  let failing = false
+  let spent = false
   return [
     {
       section: "App",
@@ -59,6 +64,86 @@ const linkedMachinesGroups = (
                   links.set([demoVps])
                   machines.set([demoLaptop, { ...demoVpsMachine, state: "signed-out" }])
                 },
+              },
+              {
+                label: "Browsers: two, one this one",
+                hint: 'Preferences > Machines shows "This browser" (Firefox on Android, its own Rename and Sign out) over Browsers, which lists it lit as "· This browser" and "Chrome on Windows", last seen, both through vps',
+                run: () =>
+                  machines.setBrowsers([{ ...demoBrowsers[0]!, thisOne: true }, demoBrowsers[1]!]),
+              },
+              {
+                label: "Browsers: one never seen",
+                hint: 'Browsers lists "Safari on iPhone", "Not seen yet", unlit, beside the two',
+                run: () =>
+                  machines.setBrowsers([
+                    ...demoBrowsers,
+                    {
+                      id: "s".repeat(22),
+                      name: "Safari on iPhone",
+                      through: demoVpsMachine.id,
+                      lastSeenAt: null,
+                      connected: false,
+                      thisOne: false,
+                    },
+                  ]),
+              },
+              {
+                label: "Browsers: still asking",
+                hint: 'Browsers says "Asking which browsers are signed in." until a machine answers',
+                run: () => machines.setBrowsers(null),
+              },
+              {
+                label: "Browsers: actions fail",
+                hint: "Rename, Sign out and Sign in a browser fail as an unreachable runner's do, each saying so under its row (This browser stays signed in); press again to make them work",
+                run: (context: DemoActionContext) => {
+                  failing = !failing
+                  machines.setFailing(failing)
+                  context.note(
+                    failing ? "Browsers' actions fail now." : "Browsers' actions work again.",
+                  )
+                },
+              },
+              {
+                label: "Sign-in codes: run out at once",
+                hint: 'The next code Sign in a browser makes says "This code ran out at …"; press again for codes that last',
+                run: (context: DemoActionContext) => {
+                  spent = !spent
+                  machines.setSpent(spent)
+                  context.note(spent ? "New codes run out at once." : "New codes last ten minutes.")
+                },
+              },
+              {
+                label: "Browsers: none",
+                hint: 'Browsers says "No browser is signed in yet." under Sign in a browser',
+                run: () => machines.setBrowsers([]),
+              },
+              {
+                label: "Doors: through vps",
+                hint: "Sign in a browser makes its link through vps, the one machine a browser can open (this computer is a desktop app)",
+                run: () => machines.setDoors(demoDoors),
+              },
+              {
+                label: "Doors: two",
+                hint: 'Sign in a browser offers vps or gpu-box in a "through" picker',
+                run: () =>
+                  machines.setDoors({
+                    ...demoDoors,
+                    [demoGpuBox.id]: { url: "https://gpu-box.example/" },
+                  }),
+              },
+              {
+                label: "Doors: still asking",
+                hint: 'Sign in a browser is greyed, saying "Checking which servers can let a browser in."',
+                run: () => machines.setDoors({}),
+              },
+              {
+                label: "Doors: none open",
+                hint: 'Sign in a browser is greyed, saying "vps has no public address. Set NOVADECK_PUBLIC_URL there."',
+                run: () =>
+                  machines.setDoors({
+                    [demoLaptop.id]: { reason: "desktop" },
+                    [demoVpsMachine.id]: { reason: "no-address" },
+                  }),
               },
             ]
           : []),

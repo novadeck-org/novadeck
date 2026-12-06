@@ -22,6 +22,6 @@ export const PageGate = ({
   return state === "signed-in" ? (
     <Fragment key={started}>{app()}</Fragment>
   ) : (
-    <SignInScreen state={state} closed={closed} retry={page.retry} />
+    <SignInScreen page={page} state={state} closed={closed} />
   )
 }

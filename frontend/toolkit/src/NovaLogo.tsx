@@ -79,10 +79,14 @@ const patternMask =
 // A quiet repeat of the Nova mark for branded backgrounds: thin chevrons around a small
 // cursor, half-dropped so the marks tile into a diamond lattice, the whole field turned a
 // little. It fades in from the right so foreground content keeps a clean reading surface.
+// With `ground`, it covers its whole box with the marks at their own size and leaves the fade to
+// its class, as a page's ground.
 export const NovaPattern = ({
   className,
+  ground = false,
 }: {
   readonly className?: string | undefined
+  readonly ground?: boolean
 }): React.JSX.Element => {
   const id = useId().replaceAll(":", "")
   const mark = `nova-pattern-mark-${id}`
@@ -91,16 +95,18 @@ export const NovaPattern = ({
     <svg
       aria-hidden="true"
       className={className}
-      viewBox="0 0 640 240"
-      preserveAspectRatio="xMidYMid slice"
-      style={{
-        // Fades toward the left and away from the top-right corner, where the two
-        // gradients overlap, so the pattern has no hard edge beside the copy.
-        maskImage: patternMask,
-        WebkitMaskImage: patternMask,
-        maskComposite: "intersect",
-        WebkitMaskComposite: "source-in",
-      }}
+      {...(!ground && {
+        viewBox: "0 0 640 240",
+        preserveAspectRatio: "xMidYMid slice",
+        style: {
+          // Fades toward the left and away from the top-right corner, where the two
+          // gradients overlap, so the pattern has no hard edge beside the copy.
+          maskImage: patternMask,
+          WebkitMaskImage: patternMask,
+          maskComposite: "intersect",
+          WebkitMaskComposite: "source-in",
+        },
+      })}
     >
       <defs>
         {/* The mark at half size, its strokes thinned so the field stays a texture. */}
@@ -127,7 +133,11 @@ export const NovaPattern = ({
           <use href={`#${mark}`} x="56" y="56" />
         </pattern>
       </defs>
-      <rect width="640" height="240" fill={`url(#${pattern})`} />
+      <rect
+        width={ground ? "100%" : "640"}
+        height={ground ? "100%" : "240"}
+        fill={`url(#${pattern})`}
+      />
     </svg>
   )
 }
