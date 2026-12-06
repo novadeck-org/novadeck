@@ -75,7 +75,7 @@ describe("the packaged app's resources", () => {
   // of its own beside the window's, which the app's build makes and the runner finds as `web`.
   it("ships the served page the app's build makes, as the runner's web folder", () => {
     const config = readFileSync(join(app, "electron-builder.yml"), "utf8")
-    expect(config).toMatch(/- from: dist-served\n\s+to: web\n/)
+    expect(config).toMatch(/- from: dist-served\r?\n\s+to: web\r?\n/)
     expect(manifest(app) as { scripts?: Record<string, string> }).toMatchObject({
       scripts: { build: expect.stringContaining("build-server/web.ts dist-served") },
     })

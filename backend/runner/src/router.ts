@@ -307,7 +307,7 @@ export const createRouter = (options: {
    * A desktop app's listener for other devices, which its app sets; without it, as a server's,
    * the listener is set where the runner runs and told as off.
    */
-  listening?: Pick<Listening, "state" | "set">
+  listening?: Listening
 }) => {
   const { store, terminals, feedback, projects, items, agents, uploads, voice, murmur } = options
   const history = options.history ?? noHistory
