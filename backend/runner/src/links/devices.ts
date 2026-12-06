@@ -2,7 +2,9 @@
 // "Credentials"): a frontend asks its own runner for a credential on a machine it follows
 // (`machines.credential`), which asks that machine to mint one over the link (`link.device`);
 // a device the person signs out here is signed out on every linked machine, and a machine that
-// can't be reached then is told once it is back (`links.revokes`).
+// can't be reached then is told once it is back (`links.revokes`). A device renamed here is
+// renamed there too (`link.names`): at once where the link is up, and on every machine each time
+// its link comes up, with every device's name, so one away hears it once it is back.
 import { createHash } from "node:crypto"
 
 import type { Log } from "@novadeck/log"
@@ -39,7 +41,14 @@ export type LinkDevicesOptions = {
   readonly records: Pick<LinkRecords, "revokes" | "keepRevokes">
   readonly devices: Pick<
     Devices,
-    "mintFor" | "ticketFor" | "revokeFor" | "onRevoked" | "forgetUnlinked"
+    | "mintFor"
+    | "ticketFor"
+    | "revokeFor"
+    | "onRevoked"
+    | "forgetUnlinked"
+    | "onRenamed"
+    | "names"
+    | "renameFor"
   >
   readonly deviceRecords: Pick<DeviceRecords, "find">
   /** The id this runner names its owner's frontend by: its desktop app's. */
@@ -52,6 +61,8 @@ export class LinkDevices {
   private readonly log: Log
   // The linked runners whose pending revokes are being sent now.
   private readonly sending = new Set<string>()
+  // The link connections told every device's name, as each must be once it is up.
+  private readonly toldNames = new WeakSet<LinkSession>()
   private readonly undo: (() => void)[] = []
   private closed = false
 
@@ -59,12 +70,16 @@ export class LinkDevices {
     this.log = options.log ?? logs.for("links")
     this.undo.push(
       options.devices.onRevoked((device) => this.revoked(device.id)),
-      // A link that comes up takes what waits for it; one removed takes the devices minted
-      // at its asking.
+      options.devices.onRenamed((device) => this.renamed(device)),
+      // A link that comes up takes what waits for it, and every device's name; one removed takes
+      // the devices minted at its asking.
       options.links.subscribe(() => {
         const linked = options.links.runners()
         options.devices.forgetUnlinked(linked)
-        for (const runnerId of linked) void this.flush(runnerId)
+        for (const runnerId of linked) {
+          void this.flush(runnerId)
+          void this.tellNames(runnerId)
+        }
       }),
       // A machine removed here takes the revokes that wait for it before it forgets the link.
       options.links.onDrop((runnerId, link) => this.flush(runnerId, link)),
@@ -132,7 +147,11 @@ export class LinkDevices {
       // asked here, its credentials would outlive the person signing it out there.
       if (this.options.deviceRecords.find(principal.device.id)?.via)
         throw new DomainError("FORBIDDEN", "A machine's frontend follows machines from its own.")
-      return { id: principal.device.id, name: principal.device.name }
+      // By the name it goes by now: the session's is the one it had when it connected, and a
+      // ticket's name renames the row there.
+      const name =
+        this.options.deviceRecords.find(principal.device.id)?.name ?? principal.device.name
+      return { id: principal.device.id, name }
     }
     throw new DomainError("FORBIDDEN", "Only the person's frontends follow machines.")
   }
@@ -173,6 +192,58 @@ export class LinkDevices {
         : { credential: ticket.ticket, expiresAt: ticket.expiresAt }
     }
     return { credential: this.options.devices.mintFor(via, name, input.asked === true) }
+  }
+
+  // ---- link.names: a linked runner's devices renamed -----------------------------------------
+
+  /** Renames the rows kept here for the linked runner's devices, as it says they are called. */
+  names(devices: readonly { id: string; name: string }[], session: Session): void {
+    const principal = session.principal
+    const runnerId = principal !== undefined && "link" in principal ? principal.link.runnerId : ""
+    if (this.options.links.runner(runnerId) === undefined)
+      throw new DomainError("FORBIDDEN", "Only a linked runner names its devices.")
+    this.options.devices.renameFor(runnerId, devices)
+  }
+
+  // One of this runner's devices was renamed: every linked runner up now renames its row too.
+  // One away hears every name once its link is up again.
+  private renamed(device: { id: string; name: string }): void {
+    for (const runnerId of this.options.links.runners()) {
+      const link = this.options.links.session(runnerId)
+      if (link !== undefined) void this.sendNames(runnerId, link, [device])
+    }
+  }
+
+  // Tells a linked runner every device's name, once per connection of its link.
+  private async tellNames(runnerId: string): Promise<void> {
+    const link = this.options.links.session(runnerId)
+    if (this.closed || link === undefined || this.toldNames.has(link)) return
+    this.toldNames.add(link)
+    const devices = this.options.devices.names()
+    if (devices.length > 0) await this.sendNames(runnerId, link, devices)
+  }
+
+  private async sendNames(
+    runnerId: string,
+    link: LinkSession,
+    devices: readonly { id: string; name: string }[],
+  ): Promise<void> {
+    // A runner before 40 keeps the name it was given.
+    if (!serves(contract, ["link", "names"], link.revision)) return
+    try {
+      await link.client.link.names(
+        { devices: [...devices] },
+        { signal: AbortSignal.timeout(askMs) },
+      )
+    } catch (error) {
+      // Told again in full once the links change, as when this one comes up again; until then a
+      // rename it didn't take waits.
+      this.toldNames.delete(link)
+      this.log.info("link.names-wait", "A linked runner didn't take the devices' names.", {
+        data: { runner: runnerId },
+        err: error,
+      })
+    }
   }
 
   // ---- The revoke cascade -------------------------------------------------------------------

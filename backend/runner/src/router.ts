@@ -204,9 +204,12 @@ const noLinkMessages: Pick<LinkMessages, "roster" | "postFrom" | "followFrom" | 
 }
 
 // What a router without links answers of the person's frontends: no machine to follow.
-const noLinkDevices: Pick<LinkDevices, "credential" | "device"> = {
+const noLinkDevices: Pick<LinkDevices, "credential" | "device" | "names"> = {
   credential: () => Promise.reject(new DomainError("NOT_FOUND", "This runner keeps no links.")),
   device: () => {
+    throw new DomainError("FORBIDDEN", "This runner keeps no links.")
+  },
+  names: () => {
     throw new DomainError("FORBIDDEN", "This runner keeps no links.")
   },
 }
@@ -293,7 +296,7 @@ export const createRouter = (options: {
   /** The messages linked runners' agents send each other; without it, none. */
   linkMessages?: Pick<LinkMessages, "roster" | "postFrom" | "followFrom" | "passedOn">
   /** The person's frontends as devices of linked runners; without it, none. */
-  linkDevices?: Pick<LinkDevices, "credential" | "device">
+  linkDevices?: Pick<LinkDevices, "credential" | "device" | "names">
 }) => {
   const { store, terminals, feedback, projects, items, agents, uploads, voice, murmur } = options
   const history = options.history ?? noHistory
@@ -815,6 +818,10 @@ export const createRouter = (options: {
       // The person's frontends as devices here (revision 37): links/devices.ts.
       device: api.link.device.handler(({ input, context }) =>
         linkDevices.device(input, context.session),
+      ),
+      // The names its own devices go by now (revision 40): links/devices.ts.
+      names: api.link.names.handler(({ input, context }) =>
+        linkDevices.names(input.devices, context.session),
       ),
     },
     tour: {

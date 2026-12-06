@@ -408,6 +408,64 @@ describe("signing in a phone or browser by a link", () => {
     })
   })
 
+  it("signs a browser in again as the device it replaces, which is signed out everywhere", () => {
+    const { devices, signedIn, ended } = signingIn()
+    const told: string[] = []
+    devices.onRevoked((device) => void told.push(device.id))
+    const first = signedIn("Firefox on Linux")
+    const other = signedIn("Chrome on Android")
+    devices.rename(first.device.id, "Work laptop", ownerSession)
+    // The same browser opens a new link while its cookie still proves the first device: it is
+    // that browser again, by the name the person gave it.
+    const again = devices.signIn(
+      devices.invite(ownerSession).code,
+      "Firefox on Linux",
+      page,
+      cookieOf(first.credential),
+    )
+    if ("refused" in again) throw new Error("refused")
+    expect(again.device.name).toBe("Work laptop")
+    expect(devices.list().map((device) => device.id)).toEqual([other.device.id, again.device.id])
+    expect(ended).toEqual([first.device.id])
+    expect(told).toEqual([first.device.id])
+    expect(devices.verify(undefined, { origin: page, cookie: cookieOf(first.credential) })).toEqual(
+      { refused: "revoked" },
+    )
+    // A cookie that proves nothing here, one signed out, or one from another page replaces
+    // nothing: that is another browser.
+    for (const cookie of [
+      undefined,
+      cookieOf(first.credential),
+      cookieOf(`ndd_${again.device.id}_${mintCredential().secret}`),
+    ])
+      expect(
+        devices.signIn(devices.invite(ownerSession).code, "Tablet", page, cookie),
+      ).toMatchObject({ device: { name: "Tablet" } })
+    expect(
+      devices.signIn(
+        devices.invite(ownerSession).code,
+        "Dev page",
+        "http://127.0.0.1:5173",
+        cookieOf(again.credential),
+      ),
+    ).toMatchObject({ device: { name: "Dev page" } })
+    expect(devices.list()).toHaveLength(6)
+    expect(ended).toEqual([first.device.id])
+  })
+
+  it("signs a browser in again at the device limit, as it frees its own row", () => {
+    const { devices, signedIn } = signingIn()
+    const first = signedIn()
+    for (let count = 1; count < maxDevices; count += 1)
+      devices.mint(`Device ${count}`, ownerSession)
+    const { code } = devices.invite(ownerSession)
+    expect(devices.signIn(code, "Another", page)).toEqual({ refused: "full" })
+    expect(devices.signIn(code, "Phone", page, cookieOf(first.credential))).toMatchObject({
+      device: { name: "Phone" },
+    })
+    expect(devices.list()).toHaveLength(maxDevices)
+  })
+
   it("lets in the runner's own page and its devices' pages, and no other", () => {
     const { devices, signedIn } = signingIn()
     expect(devices.allows(page)).toBe(true)
@@ -641,6 +699,40 @@ describe("tickets for a web page a linked runner names", () => {
 describe("devices minted at a linked runner's asking", () => {
   const runner = "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a"
   const app = { runner, device: "a".repeat(22) }
+
+  it("renames the rows kept for a runner's devices as it says, and tells of its own renamed", () => {
+    const { store, devices, lines } = setUp()
+    const told: { id: string; name: string }[] = []
+    devices.onRenamed((device) => void told.push(device))
+    const phone = { runner, device: "p".repeat(22) }
+    devices.mintFor(phone, "Phone", false)
+    devices.mintFor(app, "laptop app", false)
+    const own = devices.mint("Tablet", ownerSession).device
+    // Only this runner's own devices are named to linked runners, and told when renamed.
+    expect(devices.names()).toEqual([{ id: own.id, name: "Tablet" }])
+    devices.rename(own.id, "Old tablet", ownerSession)
+    expect(told).toEqual([{ id: own.id, name: "Old tablet" }])
+    const carried = devices.list().find(({ name }) => name === "Phone")!
+    devices.rename(carried.id, "Renamed here", ownerSession)
+    expect(told).toHaveLength(1)
+    // The runner names its own device anew; an id it named nothing for here is skipped.
+    devices.renameFor(runner, [
+      { id: phone.device, name: "Work phone" },
+      { id: "x".repeat(22), name: "Nothing" },
+    ])
+    devices.renameFor("0b5a1d3c-2f4e-4a6b-8c9d-1e2f3a4b5c6d", [{ id: app.device, name: "Other" }])
+    expect(devices.list().map(({ name }) => name)).toEqual([
+      "Work phone",
+      "laptop app",
+      "Old tablet",
+    ])
+    // One signed out here keeps its name, and nothing is said of a rename that didn't take.
+    devices.revokeFor(app)
+    const said = lines.length
+    devices.renameFor(runner, [{ id: app.device, name: "Old laptop app" }])
+    expect(lines.length).toBe(said)
+    store.close()
+  })
 
   it("mints one per frontend, and a new one replaces it, ending its sessions", () => {
     const { store, devices, revoked } = setUp()

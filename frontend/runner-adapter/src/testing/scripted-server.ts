@@ -446,6 +446,7 @@ export const scriptedRunner = ({
       stop: api.link.stop.handler(unplayed("link.stop")),
       device: api.link.device.handler(unplayed("link.device")),
       drop: api.link.drop.handler(unplayed("link.drop")),
+      names: api.link.names.handler(unplayed("link.names")),
     },
     tour: {
       prepare: api.tour.prepare.handler(unplayed("tour.prepare")),

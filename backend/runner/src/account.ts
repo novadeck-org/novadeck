@@ -83,7 +83,12 @@ export const serveAccount = (app: Hono, options: AccountOptions): void => {
     if (!account.signsIn(origin, origins)) return refuse(context, "origin", 403)
     const body = await readBody(context)
     if (body === undefined) return refuse(context, "input", 400)
-    const signedIn: SignedIn = account.signIn(body.code, body.name, origin)
+    const signedIn: SignedIn = account.signIn(
+      body.code,
+      body.name,
+      origin,
+      context.req.header("cookie"),
+    )
     if ("refused" in signedIn) return refuse(context, signedIn.refused, statuses[signedIn.refused])
     return context.json({ device: signedIn.device }, 200, {
       "Set-Cookie": account.cookie(signedIn.credential, origin!),

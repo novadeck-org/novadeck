@@ -61,8 +61,9 @@ export type ConnectOptions<C extends AnyContractRouter & WireContract> = {
    */
   readonly retryDelay?: (attempt: number, error: WireError) => number
   /**
-   * Milliseconds a connection may take to open and complete its handshake. The transport is
-   * told through its signal, and must give up when it aborts.
+   * Milliseconds a connection may take to open and complete its handshake, counted once the
+   * transport is ready (`Transport.prepare`). The transport is told through its signal, and
+   * must give up when it aborts.
    */
   readonly timeoutMs?: number
   /** Cancels the first connection. Afterwards, use `close()`. */
@@ -163,9 +164,13 @@ class Connection<C extends AnyContractRouter & WireContract> implements Wire<C> 
 
   private async handshake(): Promise<HeldSession<C>> {
     const { transport, timeoutMs = 10_000 } = this.options
-    const signal = AbortSignal.any([this.stopping.signal, AbortSignal.timeout(timeoutMs)])
+    let signal = this.stopping.signal
     let channel: Channel | undefined
     try {
+      // What the transport readies first (a ticket asked for) is on its own time, not the
+      // handshake's.
+      await transport.prepare?.(signal)
+      signal = AbortSignal.any([this.stopping.signal, AbortSignal.timeout(timeoutMs)])
       channel = await transport.connect(signal)
       const client = createWireClient<C>(channel)
       const { contract, revision, oldestServer } = this.options

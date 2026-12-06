@@ -84,11 +84,14 @@ export const startPage = (page: Window = window): PageStart => {
   // Each sign-in is another device, which no machine has signed out: what the keeper knew of the
   // one before goes.
   const stopSessions = session.session.subscribe(() => keeper.forget())
+  // A tab that reconnected as the device another tab's sign-in made: no machine signed that out.
+  const stopReassigned = session.reassigned.subscribe(() => keeper.forget())
   return {
     page: session,
     machines: (follow) => pageMachines(session, keeper, follow),
     close: () => {
       stopSessions()
+      stopReassigned()
       keeper.close()
       session.close()
       tabs.close()

@@ -704,6 +704,114 @@ describe("a page signed in on one machine, following another", () => {
     ).resolves.toBe(true)
   })
 
+  it("signs a browser in again as one device, on its own machine and the other", async ({
+    resources,
+  }) => {
+    const { a, b } = await linked(resources)
+    const page = `http://127.0.0.1:${a.port}`
+    await a.client.preferences.set("machines", "true", "app")
+    const signIn = async (cookie?: string) => {
+      const { code } = await a.client.devices.invite()
+      const signed = await pagePost(a.port, "/sign-in", page, { code, name: "Firefox" }, cookie)
+      expect(signed.status).toBe(200)
+      return signed.cookie!
+    }
+    const first = await signIn()
+    const phone = await pageClient(resources, a.port, page, { cookie: first })
+    const [vps] = await phone.machines.list()
+    await phone.machines.credential({ id: vps!.id })
+    expect(await deviceNames(b.client)).toEqual(["Firefox"])
+    // A link opened in the same browser, whose cookie still proves its device: that device goes,
+    // here and on vps, which this runner tells.
+    const again = await signIn(first)
+    const [kept] = await a.client.devices.list()
+    expect(await a.client.devices.list()).toHaveLength(1)
+    expect(await pageOn(resources, a.port, page, { cookie: first })).toEqual({ refused: "revoked" })
+    await vi.waitFor(async () => expect(await deviceNames(b.client)).toEqual([]), {
+      timeout: 10_000,
+      interval: 50,
+    })
+    // The new device follows vps as one row there.
+    const next = await pageClient(resources, a.port, page, { cookie: again })
+    await expect(next.devices.me()).resolves.toMatchObject({ id: kept!.id })
+    await next.machines.credential({ id: vps!.id })
+    expect(await deviceNames(b.client)).toEqual(["Firefox"])
+  })
+
+  it("renames a device on the other machine too, at once or once it is back", async ({
+    resources,
+  }) => {
+    const { a, b } = await linked(resources)
+    const page = `http://127.0.0.1:${a.port}`
+    await a.client.preferences.set("machines", "true", "app")
+    const { code } = await a.client.devices.invite()
+    const signed = await pagePost(a.port, "/sign-in", page, { code, name: "Firefox" })
+    const device = (signed.body as { device: { id: string } }).device
+    const phone = await pageClient(resources, a.port, page, { cookie: signed.cookie! })
+    const [vps] = await phone.machines.list()
+    await phone.machines.credential({ id: vps!.id })
+    // A device that isn't a page holds a credential there, named once.
+    const tablet = await a.client.devices.mint("Tablet")
+    const held = await deviceOf(resources, a.port, tablet.credential)
+    await held.machines.credential(vps!.id)
+    expect((await deviceNames(b.client)).toSorted()).toEqual(["Firefox", "Tablet"])
+    // Renamed here while vps is up: renamed there at once.
+    await a.client.devices.rename(device.id, "Work laptop")
+    await a.client.devices.rename(tablet.device.id, "Old tablet")
+    await vi.waitFor(
+      async () =>
+        expect((await deviceNames(b.client)).toSorted()).toEqual(["Old tablet", "Work laptop"]),
+      { timeout: 10_000, interval: 50 },
+    )
+    // The page connected before the rename asks by the name it has now.
+    await phone.machines.credential({ id: vps!.id })
+    expect((await deviceNames(b.client)).toSorted()).toEqual(["Old tablet", "Work laptop"])
+    // Renamed here while vps is away: it hears every name once it is back.
+    await b.stop()
+    await a.client.devices.rename(device.id, "Home laptop")
+    const back = await runner(resources, "vps", { database: b.database })
+    await vi.waitFor(
+      async () =>
+        expect((await deviceNames(back.client)).toSorted()).toEqual(["Home laptop", "Old tablet"]),
+      { timeout: 10_000, interval: 50 },
+    )
+  })
+
+  it("refuses another site's requests, which its browser sends without the page's cookie", async ({
+    resources,
+  }) => {
+    const a = await listener(resources, "laptop")
+    const page = `http://127.0.0.1:${a.port}`
+    await a.client.preferences.set("machines", "true", "app")
+    const { code } = await a.client.devices.invite()
+    const signed = await pagePost(a.port, "/sign-in", page, { code, name: "Firefox" })
+    // SameSite=Strict: a browser sends the cookie on no request another site starts.
+    expect(signed.setCookie).toContain("SameSite=Strict")
+    const evil = "https://evil.example.com"
+    // Signing the page out from there: refused, and the device stays. Its Origin alone shuts it
+    // out, should a browser ever send the cookie along.
+    expect(await pagePost(a.port, "/sign-out", evil)).toMatchObject({
+      status: 403,
+      body: { error: "origin" },
+    })
+    expect(await pagePost(a.port, "/sign-out", evil, undefined, signed.cookie)).toMatchObject({
+      status: 403,
+      body: { error: "origin" },
+    })
+    expect(await deviceNames(a.client)).toEqual(["Firefox"])
+    // Opening the page's socket from there: refused at the upgrade, before any handshake.
+    expect(await pageOn(resources, a.port, evil, {})).toEqual({ refused: 403 })
+    expect(await pageOn(resources, a.port, evil, { cookie: signed.cookie! })).toEqual({
+      refused: 403,
+    })
+    // The page itself still gets in by its cookie.
+    await expect(
+      pageClient(resources, a.port, page, { cookie: signed.cookie! }).then((client) =>
+        client.devices.me(),
+      ),
+    ).resolves.toMatchObject({ name: "Firefox" })
+  })
+
   it("tells each machine's door over the link", async ({ resources }) => {
     const { a, b } = await linked(resources)
     // No page yet (3b.1 serves one): the laptop's listener says so, and vps hears it.

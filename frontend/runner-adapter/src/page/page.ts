@@ -50,6 +50,9 @@ export type PageSession = Page & {
   readonly current: () => Runner | undefined
   // This browser's device id on its own runner, where it is known.
   readonly device: () => string | undefined
+  // Counts each time a reconnection found this browser another device than it knew, as when a
+  // link opened in another tab signed it in again: what was kept for the earlier one is stale.
+  readonly reassigned: Store<number>
   readonly close: () => void
 }
 
@@ -72,6 +75,7 @@ export const pageSession = (options: PageOptions): PageSession => {
   const state = createStore<PageState>("signing-in")
   const closedWhy = createStore<Closed | null>(null)
   const session = createStore(0)
+  const reassigned = createStore(0)
   let closed = false
   // The own runner reached while the app wasn't running, for the app to start from; the one the
   // app runs on; and what stops watching it.
@@ -116,11 +120,16 @@ export const pageSession = (options: PageOptions): PageSession => {
   }
 
   // Watches the runner the app runs on for a refusal once connected, as when this device is
-  // signed out of it.
+  // signed out of it. Signed out, it tries the cookie once more first: a link opened in another
+  // tab signs this browser in again as a new device, which replaces this one, and the cookie the
+  // tabs share is the new device's by then. One that proves nothing says so as ever. Each
+  // reconnection asks again which device this browser is: by then the shared cookie may be
+  // another tab's new device, which the reconnection signed in as without a word.
   const watchEnd = (runner: Runner): void => {
     stopEnd?.()
     const statuses = runner.watch()
     let stopped = false
+    let away = false
     stopEnd = () => {
       stopped = true
       void statuses.return?.()
@@ -128,8 +137,16 @@ export const pageSession = (options: PageOptions): PageSession => {
     void (async () => {
       for await (const status of statuses) {
         if (stopped) return
+        if (status.state === "connected" && away) learn(runner)
+        away = status.state !== "connected"
         if (status.state !== "closed") continue
-        if (unauthorized(status.error)) refused(refusalOf(status.error))
+        if (!unauthorized(status.error)) return
+        if (refusalOf(status.error) !== "revoked") refused(refusalOf(status.error))
+        else {
+          release()
+          set("signing-in")
+          void probe()
+        }
         return
       }
     })().catch(() => {})
@@ -144,7 +161,10 @@ export const pageSession = (options: PageOptions): PageSession => {
     void runner.devices
       .me()
       .then((answer) => {
-        if (!closed && answer && at === signIns) device = answer.id
+        if (closed || !answer || at !== signIns) return
+        const known = device
+        device = answer.id
+        if (known !== undefined && known !== answer.id) reassigned.update((count) => count + 1)
       })
       .catch(() => {})
   }
@@ -326,6 +346,7 @@ export const pageSession = (options: PageOptions): PageSession => {
     },
     current: () => current,
     device: () => device,
+    reassigned,
     close: () => {
       closed = true
       clearTimeout(timer)

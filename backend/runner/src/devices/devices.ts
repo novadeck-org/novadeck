@@ -70,6 +70,7 @@ export class Devices {
   private readonly log: Log
   private readonly now: () => number
   private readonly revokes = new Set<(device: { id: string; name: string }) => void>()
+  private readonly renames = new Set<(device: { id: string; name: string }) => void>()
   private readonly signIns: SignIns
   private readonly tickets: Tickets
   private readonly page: { readonly url: string; readonly origin: string } | undefined
@@ -200,6 +201,25 @@ export class Devices {
     return undefined
   }
 
+  // The device of the page `origin` a request's cookie proves, not signed out: the browser it
+  // came from, as this runner signed it in.
+  private pageDevice(header: string | undefined, origin: string): DeviceRecord | undefined {
+    for (const value of this.cookiesOf(header)) {
+      const credential = readCredential(value)
+      const record = credential && this.records.find(credential.id)
+      if (
+        credential !== undefined &&
+        record !== undefined &&
+        proves(credential, record.secretHash) &&
+        record.revokedAt === null &&
+        record.via === null &&
+        record.origin === origin
+      )
+        return record
+    }
+    return undefined
+  }
+
   /** Notes when a device's session ended, as when it was last seen. */
   ended(session: Session): void {
     if (session.device !== undefined) this.records.seen(session.device.id, this.now())
@@ -262,8 +282,11 @@ export class Devices {
    * the page `origin` it came from: once only. Refused while the Machines switch is off here
    * (`off`), from no web page (`origin`), for a code wrong, spent or expired (`code`), or at
    * `maxDevices` (`full`), which leaves the code good, as does a device the store can't keep.
+   * A page whose request still holds a device of this page (`cookie`, the request's `Cookie`)
+   * signs in as that browser again: the new device replaces it, by its name, and it is signed
+   * out, as on every linked machine. One holding none is another browser, as a second one is.
    */
-  signIn(text: string, name: string, origin: string | undefined): SignedIn {
+  signIn(text: string, name: string, origin: string | undefined, cookie?: string): SignedIn {
     if (!this.machines()) return { refused: "off" }
     // A code is a page's to trade: a client that names no page would get a credential bound to
     // none, good from anywhere.
@@ -275,7 +298,11 @@ export class Devices {
       })
       return { refused: "code" }
     }
-    if (this.records.count() >= maxDevices) return { refused: "full" }
+    const replaced = this.pageDevice(cookie, origin)
+    if (this.records.count() - (replaced === undefined ? 0 : 1) >= maxDevices)
+      return { refused: "full" }
+    // The same browser keeps the name the person gave it.
+    if (replaced !== undefined) name = replaced.name
     const credential = mintCredential()
     const createdAt = this.now()
     this.records.add({
@@ -288,8 +315,11 @@ export class Devices {
     // Spent once the device is kept, so a store that can't write it leaves the code good.
     this.signIns.spend(code)
     this.log.info("device.minted", "A device signed in with a sign-in code.", {
-      data: { device: credential.id, name, code, origin },
+      data: { device: credential.id, name, code, origin, replaced: replaced?.id ?? null },
     })
+    // The browser's earlier device goes, here and on every linked machine: its cookie is
+    // replaced by this answer, so nothing would ever prove it again.
+    if (replaced !== undefined) this.revoked(replaced.id, credential.id)
     this.noteSignIn({ id: credential.id, name }, createdAt)
     return {
       device: {
@@ -422,14 +452,46 @@ export class Devices {
     for (const listener of this.told) listener(signIns)
   }
 
-  /** Names a device anew: the owner or any device may. One not listed is NOT_FOUND. */
+  /**
+   * Names a device anew: the owner or any device may. One not listed is NOT_FOUND. One of this
+   * runner's own is renamed on every linked runner too (`onRenamed`).
+   */
   rename(id: string, name: string, by: Session): Device {
     person(by, "Only the person's own connections name a device.")
-    if (!this.records.rename(id, name))
-      throw new DomainError("NOT_FOUND", "The runner has no such device.")
     const device = this.list().find((listed) => listed.id === id)
-    if (device === undefined) throw new DomainError("NOT_FOUND", "The runner has no such device.")
-    return device
+    if (device === undefined || !this.records.rename(id, name))
+      throw new DomainError("NOT_FOUND", "The runner has no such device.")
+    if (device.from === null) for (const listener of this.renames) listener({ id, name })
+    return { ...device, name }
+  }
+
+  /** Calls `listener` with each of this runner's own devices renamed, until it is undone. */
+  onRenamed(listener: (device: { id: string; name: string }) => void): () => void {
+    this.renames.add(listener)
+    return () => this.renames.delete(listener)
+  }
+
+  /** This runner's own devices not revoked, by the names they go by now. */
+  names(): { id: string; name: string }[] {
+    return this.records
+      .active()
+      .filter((device) => device.from === null)
+      .map(({ id, name }) => ({ id, name }))
+  }
+
+  /**
+   * Renames the rows kept for the frontends the linked runner `runner` named, as it says they
+   * are called now (`link.names`); ids it keeps none for are skipped.
+   */
+  renameFor(runner: string, devices: readonly { id: string; name: string }[]): void {
+    for (const { id, name } of devices) {
+      const held = this.records.findVia({ runner, device: id })
+      // One revoked here keeps its name: no rename takes.
+      if (held === undefined || held.name === name || !this.records.rename(held.id, name)) continue
+      this.log.info("device.renamed", "A device was renamed at a linked runner's asking.", {
+        data: { device: held.id, runner },
+      })
+    }
   }
 
   /** The device `by` is, or null for the owner (a desktop app is): how a page knows itself. */
