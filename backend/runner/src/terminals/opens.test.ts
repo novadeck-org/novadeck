@@ -159,6 +159,10 @@ describe("letting go of budgets", () => {
   })
 })
 
+// Takes the opener of a request, as a create does.
+const takeOpener = (requests: OpenRequests, requestId: string, owner: string, sessionId: string) =>
+  requests.opener(requestId, owner, sessionId)
+
 describe("requests on their way to the client", () => {
   const request = {
     from: randomUUID(),
@@ -174,6 +178,81 @@ describe("requests on their way to the client", () => {
     ).resolves.toEqual({
       type: "nobody",
     })
+  })
+
+  it("are made by the runner itself with no client following, taking their opener", async () => {
+    const made: { request: object; owner: string; opener: unknown }[] = []
+    const opens: OpenRequests = new OpenRequests(undefined, async (each, owner) => {
+      // As the manager's create does: it takes the opener, then says what it made.
+      const opener = opens.opener(each.requestId, owner, each.sessionId)
+      made.push({ request: each, owner, opener })
+      await Promise.resolve()
+      opens.created(each.requestId, "t-new")
+    })
+    const told: string[] = []
+    const opener = { by: "id-moth", handle: "moth", title: "Server", leads: false }
+    await expect(opens.request(request, 1_000, opener, (id) => told.push(id))).resolves.toEqual({
+      type: "made",
+      terminalId: "t-new",
+    })
+    expect(told).toEqual(["t-new"])
+    expect(made).toEqual([
+      {
+        request: { requestId: expect.any(String), ...request },
+        owner: expect.stringMatching(/^open:/),
+        opener,
+      },
+    ])
+    // Only the runner's own create takes it: no client's.
+    expect(
+      opens.opener(
+        (made[0]!.request as { requestId: string }).requestId,
+        "client",
+        request.sessionId,
+      ),
+    ).toBeUndefined()
+  })
+
+  it("say why the runner couldn't make one with no client following", async () => {
+    const failing = new OpenRequests(undefined, () =>
+      Promise.reject(new Error("Session not found")),
+    )
+    await expect(
+      failing.request(request, 1_000, { by: "id-moth", handle: "moth", leads: false }),
+    ).resolves.toEqual({
+      type: "answered",
+      answer: {
+        requestId: expect.any(String),
+        reason: "The new terminal didn't start: Session not found",
+      },
+    })
+    // A create that ended making nothing.
+    const empty: OpenRequests = new OpenRequests(undefined, async (each, owner) => {
+      takeOpener(empty, each.requestId, owner, each.sessionId)
+      empty.created(each.requestId, null)
+    })
+    await expect(
+      empty.request(request, 1_000, { by: "id-moth", handle: "moth", leads: false }),
+    ).resolves.toMatchObject({
+      type: "answered",
+      answer: { reason: "The new terminal didn't start." },
+    })
+  })
+
+  it("go to a client that follows rather than being made by the runner", async () => {
+    let alone = 0
+    const opens = new OpenRequests(undefined, async () => {
+      alone += 1
+    })
+    const controller = new AbortController()
+    const stream = opens.follow("client", controller.signal)
+    const first = stream.next()
+    const asked = opens.request(request, 1_000, { by: "id-moth", handle: "moth", leads: false })
+    const { value } = await first
+    opens.answer({ requestId: value!.requestId, reason: "Not now." }, "client")
+    await expect(asked).resolves.toMatchObject({ type: "answered" })
+    expect(alone).toBe(0)
+    controller.abort()
   })
 
   it("go to the client that followed last, and wait for its answer", async () => {

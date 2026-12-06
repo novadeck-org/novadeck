@@ -12,7 +12,6 @@ import { bareHandle, mention } from "./handles.js"
 import {
   leadNotice,
   reportBack,
-  nobodyToLead,
   type Identity,
   type Leads,
   type LeadsHost,
@@ -307,15 +306,13 @@ export class Teams {
     )
   }
 
-  /** Why nobody can be asked about `target` now, as a refusal; undefined when someone can. */
+  /** Why the person can't be asked about `target` now, as a refusal; undefined when they can. */
   private unaskable(handle: string, target: Party): Failure | undefined {
-    const waiting = this.host.approvals().refusal(target.summary.id)
-    if (waiting === "waiting")
-      return refused(
-        `A question about ${mention(handle)} is still waiting for the user's answer, so nothing ` +
-          "changed. Try again once it is answered.",
-      )
-    return waiting === "nobody" ? refused(nobodyToLead) : undefined
+    if (!this.host.approvals().refusal(target.summary.id)) return undefined
+    return refused(
+      `A question about ${mention(handle)} is still waiting for the user's answer, so nothing ` +
+        "changed. Try again once it is answered.",
+    )
   }
 
   /** Why `caller` can't join `target`'s team now; undefined when it can. */

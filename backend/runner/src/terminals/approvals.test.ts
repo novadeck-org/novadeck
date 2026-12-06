@@ -127,14 +127,55 @@ describe("requests to close a terminal, on their way to the client", () => {
     await client.done
   })
 
-  it("has no request to make with no client following, nor a second for a terminal that waits", async () => {
+  it("has no second request to make for a terminal that waits", async () => {
     const approvals = new Approvals()
-    expect(approvals.refusal("target")).toBe("nobody")
     const client = collect(approvals.follow("owner"))
     expect(approvals.refusal("target")).toBeUndefined()
     approvals.request(request, () => undefined)
     expect(approvals.refusal("target")).toBe("waiting")
     expect(approvals.refusal("other")).toBeUndefined()
+    const outcomes: ApprovalOutcome[] = []
+    approvals.request(request, (outcome) => outcomes.push(outcome))
+    expect(outcomes).toEqual(["gone"])
+    approvals.finish()
+    await client.done
+  })
+
+  it("keeps a request made with no client following for the first that follows", async () => {
+    const approvals = new Approvals()
+    const outcomes: ApprovalOutcome[] = []
+    approvals.request(request, (outcome) => outcomes.push(outcome))
+    expect(approvals.refusal("target")).toBe("waiting")
+    expect(approvals.involves("caller")).toBe(true)
+    await tick()
+    expect(outcomes).toEqual([])
+    // Nobody can answer it before a client has it.
+    const first = collect(approvals.follow("owner"))
+    await tick()
+    expect(first.items).toEqual([{ type: "request", requestId: expect.any(String), ...request }])
+    // A later client doesn't get it too.
+    const second = collect(approvals.follow("other"))
+    await tick()
+    expect(second.items).toEqual([])
+    const requestId = first.items[0]!.requestId
+    expect(() => approvals.answer({ requestId, approved: true }, "other")).toThrow(
+      expect.objectContaining({ code: "NOT_FOUND" }),
+    )
+    approvals.answer({ requestId, approved: true }, "owner")
+    expect(outcomes).toEqual(["confirmed"])
+    approvals.finish()
+    await Promise.all([first.done, second.done])
+  })
+
+  it("takes back a request kept for a client when either terminal closes first", async () => {
+    const approvals = new Approvals()
+    const outcomes: ApprovalOutcome[] = []
+    approvals.request(request, (outcome) => outcomes.push(outcome))
+    approvals.withdraw("target")
+    expect(outcomes).toEqual(["withdrawn"])
+    const client = collect(approvals.follow("owner"))
+    await tick()
+    expect(client.items).toEqual([])
     approvals.finish()
     await client.done
   })
@@ -173,7 +214,7 @@ describe("requests to close a terminal, on their way to the client", () => {
     controller.abort()
     await client.done
     expect(outcomes).toEqual(["gone"])
-    expect(approvals.refusal("target")).toBe("nobody")
+    expect(approvals.refusal("target")).toBeUndefined()
   })
 
   it("keeps what waits while the client still follows on another stream", async () => {

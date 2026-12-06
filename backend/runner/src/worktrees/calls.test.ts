@@ -53,7 +53,7 @@ const fixture = (cleanup: (run: () => void) => void) => {
   ])
   const notices: { id: string; text: string }[] = []
   const asked: Asked[] = []
-  let nobody = false
+  let waiting = false
   const state = { enabled: true, mode: "herd" as AgentMode, tour: [] as string[] }
   // Terminals whose agents sleep: no record, but still owners, by handle.
   const asleep = new Map<string, string>()
@@ -83,7 +83,7 @@ const fixture = (cleanup: (run: () => void) => void) => {
         asleep.has(id) ? { summary: { id, handle: asleep.get(id) } } : undefined,
     }),
     approvals: () => ({
-      refusal: () => (nobody ? "nobody" : undefined),
+      refusal: () => (waiting ? "waiting" : undefined),
       request: (item: Asked["item"], settle: Asked["settle"]) => void asked.push({ item, settle }),
     }),
     worktrees: () => worktrees,
@@ -109,7 +109,7 @@ const fixture = (cleanup: (run: () => void) => void) => {
     state,
     live,
     asleep,
-    nobody: (value: boolean) => (nobody = value),
+    waiting: (value: boolean) => (waiting = value),
   }
 }
 
@@ -385,7 +385,9 @@ describe("worktree calls", () => {
     expect(fx.store.worktree(opened.path)?.terminalId).toBe("t1")
   })
 
-  it("take leaves it with its owner on a no, or when no one can be asked", async ({ fx }) => {
+  it("take leaves it with its owner on a no, or while a question about it waits", async ({
+    fx,
+  }) => {
     const opened = await fx.calls.open(fx.call("t1", { title: "Some work", branch: "d" }))
     if (!opened.ok) throw new Error(opened.reason)
     const { path } = opened
@@ -393,10 +395,10 @@ describe("worktree calls", () => {
     fx.asked[0]!.settle("declined")
     expect(fx.store.worktree(path)?.terminalId).toBe("t1")
     expect(fx.notices).toEqual([{ id: "t2", text: expect.stringContaining("did not let you") }])
-    fx.nobody(true)
+    fx.waiting(true)
     expect(await fx.calls.take(fx.call("t2", { path }))).toMatchObject({
       ok: false,
-      reason: expect.stringContaining("isn't open to ask"),
+      reason: expect.stringContaining("still waiting for the user's answer"),
     })
     expect(fx.asked).toHaveLength(1)
   })

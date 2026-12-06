@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto"
+
 import { transcript as transcriptOf } from "@novadeck/emulator/headless"
 import type { Install, Model } from "@novadeck/harness-core/harness"
 import { hookShellSlackMs } from "@novadeck/harness-core/hook-command"
@@ -153,8 +155,11 @@ export class Terminals {
     terminal: (id) => this.record(id).terminal,
     clients: () => this.options.clients,
   })
-  /** Agents' requests for a new terminal, on their way to the client. */
-  private readonly opens = new OpenRequests(() => this.options.clients)
+  /** Agents' requests for a new terminal, on their way to the client, or made here with none. */
+  private readonly opens = new OpenRequests(
+    () => this.options.clients,
+    (request, owner) => this.openAlone(request, owner),
+  )
   /** Agents' requests to close a terminal, on their way to the client that asks the person. */
   private readonly confirms = new Approvals(() => this.options.clients)
   /** Samples running terminals' foreground processes. */
@@ -254,12 +259,14 @@ export class Terminals {
       | "shipping"
       | "hibernation"
       | "connections"
+      | "creatingIn"
     >
   > & {
     env: NodeJS.ProcessEnv
     shellArgs: readonly string[] | undefined
     records: TerminalRecords | undefined
     clients: ClientWindows | undefined
+    creatingIn: TerminalOptions["creatingIn"]
     projectFolder: ((sessionId: string) => string | undefined) | undefined
     projectOf: ((sessionId: string) => string | undefined) | undefined
     worktrees: WorktreesWiring | undefined
@@ -330,6 +337,7 @@ export class Terminals {
       saveMs: positive(options.saveMs, 5000),
       transcriptChars: positive(options.transcriptChars, 256 * 1024),
       clients: options.clients,
+      creatingIn: options.creatingIn,
       projectFolder: options.projectFolder,
       projectOf: options.projectOf,
       worktrees: options.worktrees,
@@ -1768,6 +1776,25 @@ export class Terminals {
     if (!terminal) throw new DomainError("TERMINAL_NOT_FOUND")
     // A final ACK can arrive after natural stream completion or cancellation.
     terminal.ack(ownerId, input.sequence)
+  }
+
+  /**
+   * Makes the terminal for an agent's request while no client follows, as the client's create
+   * would, under `owner`, the runner's own name for the request, as a sleeper's wake does: the
+   * terminal takes its opener, and a client that follows later shows it.
+   */
+  private async openAlone(request: TerminalRequest, owner: string): Promise<void> {
+    const { sessionId, cwd, command, requestId } = request
+    const create = () =>
+      this.create(
+        { id: randomUUID(), sessionId, cwd, cols: 80, rows: 24, requestId, command },
+        owner,
+      )
+    try {
+      await (this.options.creatingIn?.(sessionId, create) ?? create())
+    } finally {
+      this.release(owner)
+    }
   }
 
   release(ownerId: string): void {

@@ -205,6 +205,12 @@ export type Deck = {
    * a terminal there that runs `command` at its shell's first prompt.
    */
   readonly openAt: (cwd: string, command?: string) => Promise<DeckTerminal>
+  /**
+   * The terminal with that handle in the deck's session, once there is one, as a client that
+   * connects later shows it: one the runner opened itself for an agent's request while no
+   * client followed (no window open).
+   */
+  readonly shown: (handle: string, timeoutMs?: number) => Promise<DeckTerminal>
   /** Novadeck's shell files, as its shells read them: the same across restarts. */
   readonly shell: ShellPaths
   /** Installs Novadeck's plugin into the harness through its own commands, as Connect does. */
@@ -1169,6 +1175,17 @@ export const createDeck = async (options: DeckOptions): Promise<Deck> => {
         cwd: cwd ?? at,
         ...(command !== undefined && { command }),
       })
+    },
+    shown: async (handle, timeoutMs = 30_000) => {
+      const until = Date.now() + timeoutMs
+      for (;;) {
+        const summary = runner.terminals.list(session.id).find((each) => each.handle === handle)
+        if (summary) return terminal(runner, summary)
+        if (Date.now() > until)
+          throw new Error(`No terminal @${handle} opened within ${timeoutMs} ms.`)
+        // eslint-disable-next-line no-await-in-loop -- Looks again until it is there.
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
     },
     openAt: async (cwd, command) => {
       const made = await runner.store.createProject({ id: randomUUID(), name: "Tour", cwd })

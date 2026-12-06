@@ -609,6 +609,9 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
     messages: store,
     inbox: store,
     projectOf: (sessionId) => store.session(sessionId).projectId,
+    // A terminal the runner makes for an agent with no client, guarded as a client's create is.
+    creatingIn: (sessionId, work) =>
+      projects.creatingIn(store.session(sessionId).projectId, sessionId, work),
     clients,
     items,
     // Without an engine nothing is described, so terminals have nothing to wait for.
