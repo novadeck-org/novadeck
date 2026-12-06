@@ -20,7 +20,7 @@ type Shown = Exclude<PageState, "signed-in">
 const Ways = (): React.JSX.Element => (
   <div className="flex flex-col gap-3">
     <p className="sign-in-or m-0 text-caption">No code yet?</p>
-    <ul className="m-0 flex list-none flex-col gap-3 p-0">
+    <ul className="sign-in-ways m-0 flex flex-col gap-3 p-0">
       <li className="flex items-center gap-3">
         <span
           className="choice-card-tile flex size-8 flex-none items-center justify-center"

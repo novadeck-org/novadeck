@@ -262,7 +262,7 @@ const MadeLink = ({
     return () => clearTimeout(timer)
   }, [link.expiresAt])
   const shown = link.url.replace(/^https?:\/\//, "")
-  const labelClasses = "w-23 flex-none text-control text-(--color-muted)"
+  const labelClasses = "settings-description w-23 flex-none text-control"
   return (
     <>
       <div className={`${addonRowClasses} flex-wrap`}>
@@ -293,7 +293,7 @@ const MadeLink = ({
         <span className={labelClasses}>Code</span>
         <label className="field flex min-h-8 w-58 max-w-full items-center px-2.5">
           <input
-            className="field-input min-w-0 flex-1 font-mono text-body tracking-[0.08em]"
+            className="field-input settings-code min-w-0 flex-1 text-body"
             aria-label="Sign-in code"
             readOnly
             value={link.code}
@@ -360,7 +360,7 @@ const SignInRow = ({
         <span className="flex shrink-0 items-center gap-2">
           {open.length > 1 && through !== undefined && (
             <>
-              <span className="text-control text-(--color-muted)" aria-hidden="true">
+              <span className="settings-description text-control" aria-hidden="true">
                 through
               </span>
               <Select

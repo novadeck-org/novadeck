@@ -10,6 +10,7 @@
    `.sign-in-code`: the code's field (a `.field`), its letters mono and spaced;
    aria-invalid on its input once a code was refused. `.sign-in-error`: why it was.
    `.sign-in-wait`: the line that runs while a code is checked.
+   `.sign-in-ways`: the ways to get a code, a list with no markers.
    `.sign-in-or`: "No code yet?", between two hairlines. `.sign-in-command`: the runner's command.
 
    Tokens, each optional (its fallback in brackets):
@@ -25,7 +26,8 @@
 .sign-in-ground {
   color: var(--sign-in-pattern-fg, var(--color-line-strong));
   opacity: var(--sign-in-pattern-opacity, 0.22);
-  mask-image: radial-gradient(ellipse at 50% 50%, transparent 25%, black 80%);
+  /* A mask reads only alpha: any opaque token draws it. */
+  mask-image: radial-gradient(ellipse at 50% 50%, transparent 25%, var(--color-ink) 80%);
 }
 .sign-in-side {
   background-color: var(--sign-in-side-bg, var(--color-paper));
@@ -84,6 +86,9 @@
   }
 }
 
+.sign-in-ways {
+  list-style: none;
+}
 .sign-in-or {
   display: flex;
   align-items: center;
