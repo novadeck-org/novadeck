@@ -43,17 +43,24 @@ Running the installer again updates in place: the settings and the data stay.
 
 ## What goes where
 
-| Path                                             | What                                                                                                                                                                                                                             |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `~/.local/share/novadeck-server/<version>/`      | A release, unpacked; the one before stays for going back.                                                                                                                                                                        |
-| `~/.local/share/novadeck-server/current`         | A link to the release that runs. The service and the command name the server through it.                                                                                                                                         |
-| `~/.local/share/novadeck-server/data/`           | The runner's data: `workspace.sqlite`, `transcript.key`, `shell/`, `uploads/` (see [backend-api.md](backend-api.md), "Running a standalone runner"). Apart from a desktop app's `~/.local/share/novadeck/` on the same computer. |
-| `~/.local/share/novadeck-server/channel`         | `stable` or `prerelease`.                                                                                                                                                                                                        |
-| `~/.config/novadeck-server/env`                  | The settings, mode 600.                                                                                                                                                                                                          |
-| `~/.config/systemd/user/novadeck-server.service` | The service, which runs `current/bin/novadeck-server start` with `KillMode=mixed`.                                                                                                                                               |
-| `~/.local/bin/novadeck-server`                   | The command.                                                                                                                                                                                                                     |
+| Path                                             | What                                                                                                                                                 |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `~/.local/share/novadeck-server/<version>/`      | A release, unpacked; the one before stays for going back.                                                                                            |
+| `~/.local/share/novadeck-server/current`         | A link to the release that runs. The service and the command name the server through it.                                                             |
+| `~/.local/share/novadeck-server/data/`           | The runner's data: `workspace.sqlite`, `transcript.key`, `shell/`, `uploads/` (see [backend-api.md](backend-api.md), "Running a standalone runner"). |
+| `~/.local/share/novadeck-server/channel`         | `stable` or `prerelease`.                                                                                                                            |
+| `~/.config/novadeck-server/env`                  | The settings, mode 600.                                                                                                                              |
+| `~/.config/systemd/user/novadeck-server.service` | The service, which runs `current/bin/novadeck-server start` with `KillMode=mixed`.                                                                   |
+| `~/.local/bin/novadeck-server`                   | The command.                                                                                                                                         |
 
 `XDG_DATA_HOME` and `XDG_CONFIG_HOME` move the first and second groups, as usual.
+
+The server's data is separate from a desktop app's on the same computer, so the two never
+share a database: the desktop app keeps its own in Electron's user data folder,
+`~/.config/novadeck/workspace.sqlite` (`~/.local/share/novadeck/` holds only its AppImage).
+Keep it so. The runner takes no lock on its database; what keeps one runner to a folder is
+the desktop app's single-instance lock, so a `NOVADECK_DATABASE` naming the desktop's would
+have two runners writing one database.
 
 ## Settings
 
