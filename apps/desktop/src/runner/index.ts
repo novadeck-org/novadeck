@@ -92,9 +92,9 @@ const murmurEngine = argument(murmurEngineArgumentPrefix)
 const murmurSource = argument(murmurSourceArgumentPrefix)
 const softwareGraphics = argument(graphicsArgumentPrefix) === "software"
 
-// The key saved transcripts are encrypted with arrives from the main process over the parent port
-// once it has it, which may wait on the person; null where none can be kept safe. The
-// runner starts at once and saves and shows no transcript until it settles.
+// The key saved transcripts are encrypted with arrives from the main process over its own
+// connection (`host.transcriptKey`) once it has it, which may wait on the person; null where none
+// can be kept safe. The runner starts at once and saves and shows no transcript until it settles.
 let giveTranscriptKey: (key: Uint8Array | null) => void = () => {}
 const transcriptKey = new Promise<Uint8Array | null>((resolve) => {
   giveTranscriptKey = resolve
@@ -126,17 +126,13 @@ const runner = createRunner({
   // Told only when the app saw no graphics hardware; otherwise the installs' checks decide.
   ...(softwareGraphics && { softwareGraphics }),
   transcriptKey,
-  // The main process keeps the computer awake while an agent works, where the person wants it.
-  working: (working) =>
-    // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron's parent port, not a window.
-    process.parentPort.postMessage({ type: "working", working } satisfies RunnerReport),
-  // The launch's update check says whether agents are installed here and whether one ever ran.
-  agentsFound: (found) =>
-    // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron's parent port, not a window.
-    process.parentPort.postMessage({ type: "agentsFound", found } satisfies RunnerReport),
-  agentRan: () =>
-    // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron's parent port, not a window.
-    process.parentPort.postMessage({ type: "agentRan" } satisfies RunnerReport),
+  // The main process hands it the key and ends it over its own connection (`host.*`), where it
+  // also follows whether agents work, for keeping the computer awake, and the launch facts its
+  // update check says.
+  host: {
+    transcriptKey: (key) => giveTranscriptKey(key),
+    close: () => void lifecycle.end("host"),
+  },
 })
 
 // How it ends is a standalone runner's too: the main process's close, or a signal of the
@@ -160,9 +156,6 @@ process.parentPort.on(
   "message",
   ({ data, ports }: { data: RunnerCommand; ports: MessagePortMain[] }) => {
     if (data.type === "connect" && ports[0]) servePort(runner.sessions, ports[0])
-    // Only the first settles it; the main process sends one per start.
-    if (data.type === "transcriptKey")
-      giveTranscriptKey(data.key === null ? null : Buffer.from(data.key, "base64"))
     if (data.type === "persist") lifecycle.persist()
     if (data.type === "beat") mainWatch?.beat()
     if (data.type === "close") void lifecycle.end("host")

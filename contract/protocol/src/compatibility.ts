@@ -122,7 +122,10 @@ export const compatibility: Compatibility = {
   // 40: a runner tells a linked runner the names its own devices go by now (`link.names`), as one
   // is renamed and each time the link comes up, so the rows kept there for them are renamed too.
   // A runner before it keeps the name it was given.
-  revision: 40,
+  // 41: the app that started a runner hands it the transcript key, ends it and follows whether
+  // its agents work and what its launch check says over its own connection (`host.*`, the
+  // owner's only), rather than over a desktop utility process's parent port alone.
+  revision: 41,
   oldestClient: 11,
   oldestRunner: 12,
 }

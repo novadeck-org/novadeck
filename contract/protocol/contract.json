@@ -1,5 +1,5 @@
 {
-  "revision": 40,
+  "revision": 41,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -10571,6 +10571,42 @@
       },
       "output": {"x-optional":true}
     },
-    "tour.keep": {"input":{"x-optional":true},"output":{"x-optional":true}}
+    "tour.keep": {"input":{"x-optional":true},"output":{"x-optional":true}},
+    "host.transcriptKey": {
+      "since": 41,
+      "scope": "owner",
+      "input": {
+        "type": "object",
+        "properties": {
+          "key": {"anyOf":[{"type":"string","pattern":"^[A-Za-z0-9+/]{43}=$"},{"type":"null"}]}
+        },
+        "required": ["key"],
+        "additionalProperties": false
+      },
+      "output": {"x-optional":true}
+    },
+    "host.close": {
+      "since": 41,
+      "scope": "owner",
+      "input": {"x-optional":true},
+      "output": {"x-optional":true}
+    },
+    "host.working": {
+      "since": 41,
+      "scope": "owner",
+      "input": {"x-optional":true},
+      "yields": {"type":"boolean"}
+    },
+    "host.launch": {
+      "since": 41,
+      "scope": "owner",
+      "input": {"x-optional":true},
+      "yields": {
+        "type": "object",
+        "properties": {"agentsFound":{"type":["boolean","null"]},"agentRan":{"type":"boolean"}},
+        "required": ["agentsFound","agentRan"],
+        "additionalProperties": false
+      }
+    }
   }
 }

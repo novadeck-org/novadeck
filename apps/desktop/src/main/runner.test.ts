@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events"
 import { PassThrough } from "node:stream"
 
+import type { HostLaunch } from "@novadeck/protocol"
 import type { ForkOptions, MessagePortMain, UtilityProcess } from "electron"
 import { afterEach, beforeEach, vi } from "vitest"
 
@@ -8,6 +9,65 @@ import { mainBeatMs, type RunnerCommand } from "../bridge.js"
 import { context, describe, expect, it } from "../test"
 import { appLog } from "./logs/logs.test-support"
 import { logRunnerEvents, startRunner, type RunnerEnd, type RunnerEvents } from "./runner"
+import type { HostRunner } from "./runner-host"
+
+/** A stream a test pushes to, as a runner's `host.working` or `host.launch` answers. */
+const pushed = <T>() => {
+  const items: T[] = []
+  let wake: (() => void) | undefined
+  let ended = false
+  const iterate = async function* (): AsyncGenerator<T, undefined> {
+    for (;;) {
+      if (items.length > 0) yield items.shift() as T
+      else if (ended) return undefined
+      // eslint-disable-next-line no-await-in-loop -- Waits for the next push.
+      else await new Promise<void>((resolve) => (wake = resolve))
+    }
+  }
+  return {
+    iterator: iterate(),
+    push(item: T) {
+      items.push(item)
+      wake?.()
+    },
+    end() {
+      ended = true
+      wake?.()
+    },
+  }
+}
+
+/** The runner as the main process's own connection to one start sees it, driven by the test. */
+class FakeHost {
+  readonly working = pushed<boolean>()
+  readonly launch = pushed<HostLaunch>()
+  readonly keys: (string | null)[] = []
+  closes = 0
+  closed = 0
+  refuseClose = false
+  readonly runner: HostRunner = {
+    host: {
+      transcriptKey: (key) => {
+        this.keys.push(key)
+        return Promise.resolve()
+      },
+      close: () => {
+        this.closes += 1
+        return this.refuseClose
+          ? Promise.reject(Object.assign(new Error("No."), { code: "CONFLICT" }))
+          : Promise.resolve()
+      },
+      working: () => this.working.iterator,
+      launch: () => this.launch.iterator,
+    },
+    close: () => {
+      this.closed += 1
+      this.working.end()
+      this.launch.end()
+      return Promise.resolve()
+    },
+  }
+}
 
 /** A utility process as the runner's host sees one: what it was sent, and whether it was killed. */
 class FakeWorker extends EventEmitter {
@@ -42,9 +102,13 @@ class FakeWorker extends EventEmitter {
 
 const port = {} as MessagePortMain
 
-/** Starts the runner on fake processes, with every event it reports recorded in order. */
-const start = (options: { transcriptKey?: Promise<string | null> } = {}) => {
+/**
+ * Starts the runner on fake processes, with every event it reports recorded in order. Each
+ * start's own connection connects at once, unless `connects` is false.
+ */
+const start = (options: { transcriptKey?: Promise<string | null>; connects?: boolean } = {}) => {
   const workers: FakeWorker[] = []
+  const hosts: FakeHost[] = []
   const heard: unknown[][] = []
   const record =
     (name: keyof RunnerEvents) =>
@@ -77,8 +141,21 @@ const start = (options: { transcriptKey?: Promise<string | null> } = {}) => {
       workers.push(worker)
       return worker as unknown as UtilityProcess
     },
+    channel: () => ({ port1: port, port2: port }),
+    connect: () => {
+      const host = new FakeHost()
+      hosts.push(host)
+      return options.connects === false ? new Promise(() => {}) : Promise.resolve(host.runner)
+    },
   })
-  return { runner, workers, heard, current: () => workers.at(-1)! }
+  return {
+    runner,
+    workers,
+    hosts,
+    heard,
+    current: () => workers.at(-1)!,
+    host: () => hosts.at(-1)!,
+  }
 }
 
 beforeEach(() => vi.useFakeTimers())
@@ -105,37 +182,50 @@ describe("the runner's process", () => {
       expect(heard).toEqual([["spawned", 1]])
     })
 
-    it("hands each port to the running runner", () => {
-      const { runner, workers, current } = start()
+    it("hands it its own port first, then each port to the running runner", () => {
+      const { runner, workers, hosts, current } = start()
       expect(runner.deliver(port)).toBe(true)
       expect(runner.deliver(port)).toBe(true)
       expect(workers).toHaveLength(1)
+      expect(hosts).toHaveLength(1)
       expect(current().sent.filter(({ command }) => command.type === "connect")).toEqual([
+        { command: { type: "connect" }, ports: 1 },
         { command: { type: "connect" }, ports: 1 },
         { command: { type: "connect" }, ports: 1 },
       ])
     })
 
-    it("says whether its agents work, and nothing for a report that isn't one", () => {
-      const { current, heard } = start()
-      current().emit("message", { type: "working", working: true })
-      current().emit("message", { type: "working", working: "yes" })
-      current().emit("message", { type: "working", working: false })
+    it("says whether its agents work, as its own connection hears", async () => {
+      const { host, heard } = start()
+      await vi.advanceTimersByTimeAsync(0)
+      host().working.push(false)
+      host().working.push(true)
+      host().working.push(false)
+      await vi.advanceTimersByTimeAsync(0)
       expect(heard.filter(([event]) => event === "working")).toEqual([
+        ["working", false],
         ["working", true],
         ["working", false],
       ])
     })
 
-    it("says whether agents are installed and that one ran, and nothing for a report that isn't one", () => {
-      const { current, heard } = start()
-      current().emit("message", { type: "agentsFound", found: true })
-      current().emit("message", { type: "agentsFound", found: "no" })
-      current().emit("message", { type: "agentRan" })
+    it("says whether agents are installed and that one ran, once each per start", async () => {
+      const { host, heard } = start()
+      await vi.advanceTimersByTimeAsync(0)
+      host().launch.push({ agentsFound: null, agentRan: false })
+      host().launch.push({ agentsFound: true, agentRan: false })
+      host().launch.push({ agentsFound: true, agentRan: true })
+      host().launch.push({ agentsFound: false, agentRan: true })
+      await vi.advanceTimersByTimeAsync(0)
       expect(heard.filter(([event]) => event === "agentsFound" || event === "agentRan")).toEqual([
         ["agentsFound", true],
         ["agentRan"],
       ])
+    })
+
+    it("sends nothing it once sent over the parent port", () => {
+      const { current } = start()
+      expect(current().commands()).not.toContain("transcriptKey")
     })
 
     it("says when it is ready, and how long it took", () => {
@@ -157,10 +247,14 @@ describe("the runner's process", () => {
   })
 
   context("when it exits on its own", () => {
-    it("says it was unexpected, and the next port starts it again with its own log", () => {
-      const { runner, workers, heard } = start()
-      workers[0]?.emit("message", { type: "working", working: true })
+    it("says it was unexpected, and the next port starts it again with its own log", async () => {
+      const { runner, workers, hosts, heard } = start()
+      await vi.advanceTimersByTimeAsync(0)
+      hosts[0]?.working.push(true)
+      await vi.advanceTimersByTimeAsync(0)
       workers[0]?.exit(1)
+      // Its connection is dropped with it.
+      expect(hosts[0]?.closed).toBe(1)
       // A runner that crashed mid-turn told no end of it: its agents count as stopped.
       expect(heard.slice(-2)).toEqual([
         ["working", false],
@@ -170,7 +264,18 @@ describe("the runner's process", () => {
       expect(workers).toHaveLength(2)
       expect(workers[1]?.args.at(-1)).toBe("--novadeck-log=log-2")
       expect(workers[1]?.commands()).toContain("connect")
+      expect(hosts).toHaveLength(2)
       expect(heard.at(-1)).toEqual(["spawned", 2])
+    })
+
+    it("hears nothing more of a start that is gone", async () => {
+      const { runner, workers, hosts, heard } = start({ connects: true })
+      await vi.advanceTimersByTimeAsync(0)
+      workers[0]?.exit(1)
+      runner.deliver(port)
+      hosts[0]?.working.push(true)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(heard.filter(([event]) => event === "working")).toEqual([])
     })
 
     it("beats to none while none runs", () => {
@@ -183,37 +288,32 @@ describe("the runner's process", () => {
   })
 
   context("given the transcript key", () => {
-    it("sends it to the runner once the key is known", async () => {
+    it("hands it to the runner over its own connection once the key is known", async () => {
       let give: (key: string | null) => void = () => {}
-      const { current } = start({ transcriptKey: new Promise((resolve) => (give = resolve)) })
+      const { host } = start({ transcriptKey: new Promise((resolve) => (give = resolve)) })
       await vi.advanceTimersByTimeAsync(0)
-      expect(current().commands()).not.toContain("transcriptKey")
+      expect(host().keys).toEqual([])
       give("a2V5")
       await vi.advanceTimersByTimeAsync(0)
-      expect(current().sent).toContainEqual({
-        command: { type: "transcriptKey", key: "a2V5" },
-        ports: 0,
-      })
+      expect(host().keys).toEqual(["a2V5"])
     })
 
-    it("sends it to a runner started again, and never to one that is gone", async () => {
+    it("hands it to a runner started again, and never to one that is gone", async () => {
       let give: (key: string | null) => void = () => {}
-      const { runner, workers } = start({
+      const { runner, workers, hosts } = start({
         transcriptKey: new Promise((resolve) => (give = resolve)),
       })
+      await vi.advanceTimersByTimeAsync(0)
       workers[0]?.exit(1)
       runner.deliver(port)
       give(null)
       await vi.advanceTimersByTimeAsync(0)
-      expect(workers[0]?.commands()).not.toContain("transcriptKey")
-      expect(workers[1]?.sent).toContainEqual({
-        command: { type: "transcriptKey", key: null },
-        ports: 0,
-      })
+      expect(hosts[0]?.keys).toEqual([])
+      expect(hosts[1]?.keys).toEqual([null])
       workers[1]?.exit(1)
       runner.deliver(port)
       await vi.advanceTimersByTimeAsync(0)
-      expect(workers[2]?.commands()).toContain("transcriptKey")
+      expect(hosts[2]?.keys).toEqual([null])
     })
   })
 
@@ -233,11 +333,13 @@ describe("the runner's process", () => {
   })
 
   context("as the app closes it", () => {
-    it("asks it to close, and settles once it exits by itself, as expected", async () => {
-      const { runner, current, heard } = start()
+    it("asks it to close over its own connection, and settles once it exits by itself, as expected", async () => {
+      const { runner, current, host, heard } = start()
+      await vi.advanceTimersByTimeAsync(0)
       const closed = vi.fn<(end: RunnerEnd) => void>()
       void runner.close().then(closed)
-      expect(current().commands().at(-1)).toBe("close")
+      expect(host().closes).toBe(1)
+      expect(current().commands()).not.toContain("close")
       await vi.advanceTimersByTimeAsync(0)
       expect(closed).not.toHaveBeenCalled()
       current().exit(0)
@@ -245,6 +347,22 @@ describe("the runner's process", () => {
       expect(closed).toHaveBeenCalledWith("closed")
       expect(current().kills).toBe(0)
       expect(heard.at(-1)).toEqual(["exited", 1, 0, true])
+    })
+
+    it("asks over the parent port where its own connection isn't up", () => {
+      const { runner, current } = start({ connects: false })
+      void runner.close()
+      expect(current().commands().at(-1)).toBe("close")
+    })
+
+    it("asks over the parent port where its own connection's close fails", async () => {
+      const { runner, current, host } = start()
+      await vi.advanceTimersByTimeAsync(0)
+      host().refuseClose = true
+      void runner.close()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(host().closes).toBe(1)
+      expect(current().commands().at(-1)).toBe("close")
     })
 
     it("is final: no port is delivered, no runner started, no beat or save sent", async () => {

@@ -16,19 +16,29 @@ const scopes = (node: unknown, path: readonly string[] = []): [string, unknown][
   return Object.entries(node).flatMap(([key, child]) => scopes(child, [...path, key]))
 }
 
+// The procedures of a scope, by dotted path.
+const scoped = (wanted: string): ReadonlySet<string> =>
+  new Set(
+    scopes(contract)
+      .filter(([, scope]) => scope === wanted)
+      .map(([path]) => path),
+  )
+
 /** The procedures only a linked runner may call, by dotted path: those scoped to links. */
-export const linkScoped: ReadonlySet<string> = new Set(
-  scopes(contract)
-    .filter(([, scope]) => scope === "link")
-    .map(([path]) => path),
-)
+export const linkScoped: ReadonlySet<string> = scoped("link")
+
+/** What a device that calls a procedure scoped to the owner (`host.*`) is told. */
+export const hostForbidden = "Only the app that started this runner, or its owner, can do this."
 
 // The only call an invite may make, and the first a link must make on each connection.
 const pairing = "link.pair"
 const greeting = "link.hello"
 
 // The procedures only the owner may call, by dotted path, with what anyone else is told.
-const ownersOnly: ReadonlyMap<string, string> = new Map([["devices.mint", mintForbidden]])
+const ownersOnly: ReadonlyMap<string, string> = new Map([
+  ["devices.mint", mintForbidden],
+  ...[...scoped("owner")].map((path): [string, string] => [path, hostForbidden]),
+])
 
 /**
  * What a session may call of the runner's contract, which the wire's gate asks before each
@@ -37,7 +47,8 @@ const ownersOnly: ReadonlyMap<string, string> = new Map([["devices.mint", mintFo
  * nothing else: `link.hello` first on each connection (`greeted` says whether it passed), then
  * the rest, but never `link.pair`, which is an invite's, its only call. The owner may call
  * everything else. A device may call everything else but what only the owner may
- * (`ownersOnly`): it adds no device. Which devices it may revoke turns on the id it gives, so
+ * (`ownersOnly`): it adds no device, and calls none of the procedures scoped to the owner
+ * (`host.*`). Which devices it may revoke turns on the id it gives, so
  * that rule stays `Devices.revoke`'s own. A principal no rule names is refused.
  */
 export const permits = (

@@ -31,6 +31,7 @@ import { repositoriesOf } from "./forges/repositories.js"
 import { Forges } from "./forges/service.js"
 import { Nova } from "./harnesses/nova.js"
 import { createHarnesses, type HarnessesOptions } from "./harnesses/service.js"
+import { Host, type HostOptions } from "./host.js"
 import { runnerIdentity } from "./identity.js"
 import { LinkDevices } from "./links/devices.js"
 import { Links, type LinksOptions } from "./links/links.js"
@@ -183,6 +184,11 @@ export type RunnerOptions = {
    * The desktop app keeps it, for its launch's update check.
    */
   agentRan?: () => void
+  /**
+   * What the app that started the runner hands it over the wire (`host.*`): the transcript key
+   * and the runner's end. Without them a runner keeps its own key and its end is its system's.
+   */
+  host?: HostOptions
 }
 
 // Whom a session is, for its log lines: the device's id, the linked runner's, or neither for
@@ -948,31 +954,55 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     seen,
   } = parts
   let closing: Promise<void> | undefined
-  if (options.working)
-    watchWorking(terminals.watch(workingWatcher), options.working, (id) =>
-      terminals.scheduledUntil(id),
-    ).catch((error: unknown) =>
-      log.error("working.failed", "Novadeck stopped following whether agents work", {
-        err: error,
-      }),
-    )
-  if (options.agentsFound) {
-    const told = options.agentsFound
-    agents.anyInstalled().then(told, (error: unknown) =>
-      log.error("harnesses.found-failed", "Novadeck could not tell whether agents are installed", {
-        err: error,
-      }),
-    )
-  }
-  if (options.agentRan)
-    watchAgentRan(terminals.watch(agentRanWatcher), options.agentRan, {
-      skipped: (folder) => tour.inToursPlace(folder),
-      closedAgentFolders: () => store.closedAgentFolders(),
-    }).catch((error: unknown) =>
-      log.error("agent-ran.failed", "Novadeck stopped following whether an agent ran", {
-        err: error,
-      }),
-    )
+  // What its host follows (`host.*`, and the callbacks below): whether agents work, whether
+  // any is installed and whether one ran, followed from the first to ask.
+  const host: Host = new Host({
+    ...options.host,
+    follow: () => {
+      watchWorking(
+        terminals.watch(workingWatcher),
+        (working) => {
+          host.workingChanged(working)
+          options.working?.(working)
+        },
+        (id) => terminals.scheduledUntil(id),
+      ).catch((error: unknown) =>
+        log.error("working.failed", "Novadeck stopped following whether agents work", {
+          err: error,
+        }),
+      )
+      agents.anyInstalled().then(
+        (found) => {
+          host.found(found)
+          options.agentsFound?.(found)
+        },
+        (error: unknown) =>
+          log.error(
+            "harnesses.found-failed",
+            "Novadeck could not tell whether agents are installed",
+            { err: error },
+          ),
+      )
+      watchAgentRan(
+        terminals.watch(agentRanWatcher),
+        () => {
+          host.ran()
+          options.agentRan?.()
+        },
+        {
+          skipped: (folder) => tour.inToursPlace(folder),
+          closedAgentFolders: () => store.closedAgentFolders(),
+        },
+      ).catch((error: unknown) =>
+        log.error("agent-ran.failed", "Novadeck stopped following whether an agent ran", {
+          err: error,
+        }),
+      )
+    },
+  })
+  // A runner an app started (`host`), or told by callback, follows from its start, so an agent
+  // that runs before the app's connection asks is counted; any other from the first to ask.
+  if (options.host || options.working || options.agentsFound || options.agentRan) host.follow()
   // Signing in a phone or browser, and the runner's own page, wait for the person's
   // Experimental Machines switch, a preference every frontend of theirs carries here (the UI's
   // `machines`), read at each call.
@@ -1014,6 +1044,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     oldestClient: compatibility.oldestClient,
     server: identity,
     router: createRouter({
+      host,
       store,
       terminals,
       feedback: terminals.feedback,
