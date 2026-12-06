@@ -439,6 +439,7 @@ export const connectRunnerBackend = async (
                 return device === undefined ? undefined : { machine: ownId, device }
               },
             }),
+            browsers: browsers.list,
           })
           notesMade.push(notes)
           const follow = following.machines.follow

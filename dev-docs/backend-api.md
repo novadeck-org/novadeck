@@ -707,10 +707,16 @@ architecture/multi-runner-frontend.md, "Step 3b"; `devices/sign-in.ts`):
   one, `code` (401) for a code spent, expired, never made or mistyped, `off` (403) with Machines
   off, `full` (409) at 64 devices. `off`, `full` and a device the store can't keep leave the code
   good. A body over 4 KB is `input` before it is read further, whether or not it says its
-  length. `POST /sign-out` signs the cookie's device out (as `devices.revoke`) from its own page
+  length. A page whose request still carries a cookie proving a device of that page, not signed
+  out (a link opened in a browser signed in already), signs in as that browser again: the new
+  device replaces it, which is signed out (as `devices.revoke`, so on every linked machine too)
+  and its row no longer listed; a request carrying none is another browser, as a second one is.
+  `POST /sign-out` signs the cookie's device out (as `devices.revoke`) from its own page
   and clears the cookie: 204, or 401 `{ error: "signed-out" }` for a cookie that proves nothing
   there, cleared too. Every cookie of the runner's name is tried, so one another page on the
-  host set beside it shuts no one out.
+  host set beside it shuts no one out. Another site's page can call neither with the cookie: a
+  browser sends a SameSite=Strict cookie on no request another site starts, and its `Origin` is
+  refused (403) as it is at the WebSocket upgrade.
 - **A device bound to a page** (`devices.origin`, schema 30) proves itself at the WebSocket
   upgrade by its cookie (a handshake with no `token`), and is admitted only from that page: from
   another `Origin`, or none, it is refused as a wrong credential is, and logged. A token given
@@ -731,7 +737,8 @@ architecture/multi-runner-frontend.md, "Step 3b"; `devices/sign-in.ts`):
   newest 16, newest first: `{ id, device: { id, name }, at, read }`, kept in the store,
   `device_sign_ins`), told once for the person, not once per frontend: `devices.readSignIns({
   ids })` marks them read for every frontend, and a device signed out has its notices read too.
-  The UI turns them into Inbox notes ("Firefox on Android signed in through vps").
+  The UI turns them into Inbox notes ("Firefox on Android signed in through vps"), naming the
+  device as `devices.list` calls it now, and as the notice does once it is signed out.
 - **Its door.** `devices.door()` says where a phone or browser comes in through this runner:
   `{ url }`, its page, or `{ reason }`: `desktop` (a desktop app's runner, no listener),
   `no-address` (no `NOVADECK_PUBLIC_URL`), `no-page` (no page build to serve), `off` (Machines
@@ -847,6 +854,12 @@ A frontend follows every machine its own runner is linked to, as a device of eac
   call says the person asked (`asked`, their "Sign in again"): until then `link.device` answers
   `{ credential: null }`, and `machines.credential` `refused: "signed-out"`. Its handshake there is
   refused `revoked` meanwhile, as any revoked device's.
+- **Renamed here.** Renaming one of this runner's own devices renames the rows linked machines
+  keep for it (`link.names({ devices: [{ id, name }] })`, revision 40): at once over every link
+  up, and, each time a link comes up, every device's name, so a machine away hears it once it is
+  back; nothing waits in the store. A machine renames only rows it keeps for the caller's devices,
+  and skips other ids; one before 40 keeps the name it was given. `machines.credential` names a
+  device as it is called now, not as it was when its session began.
 - **Signed out here.** Revoking one of this runner's own devices revokes it on every linked
   machine (`link.device({ device, revoke: true })`; one the machine never minted is nothing to
   do). A machine that can't be reached then is told once its link is up: the revokes wait in

@@ -14,8 +14,19 @@ type Asked = { device: unknown; revoke: boolean; asked?: boolean; origin?: strin
 
 // The person's frontends over fake links: `up` says whether vps's link is up, at what revision,
 // and what its `link.device` answers.
-const setUp = (link: { revision: number; answer?: (input: Asked) => Promise<unknown> } | null) => {
+type Link = {
+  revision: number
+  answer?: (input: Asked) => Promise<unknown>
+  names?: (input: unknown) => Promise<void>
+}
+
+const setUp = (link: Link | null) => {
   const asked: Asked[] = []
+  const told: unknown[] = []
+  const renamed: ((device: { id: string; name: string }) => void)[] = []
+  const renamedFor: unknown[][] = []
+  // One session per connection of the link, as the links give.
+  const sessions = new WeakMap<Link, unknown>()
   const pending = new Map<string, string[]>()
   const listeners = new Set<() => void>()
   let up = link
@@ -30,20 +41,27 @@ const setUp = (link: { revision: number; answer?: (input: Asked) => Promise<unkn
       runners: () => [vps.id],
       // A machine removed here, yet to be told.
       untold: () => [gone],
-      session: () =>
-        up === null
-          ? undefined
-          : ({
-              revision: up.revision,
-              client: {
-                link: {
-                  device: (input: Asked) => {
-                    asked.push(input)
-                    return up?.answer?.(input) ?? Promise.resolve({ credential: "ndd_x" })
-                  },
+      session: () => {
+        if (up === null) return undefined
+        const current = up
+        if (!sessions.has(current))
+          sessions.set(current, {
+            revision: current.revision,
+            client: {
+              link: {
+                device: (input: Asked) => {
+                  asked.push(input)
+                  return current.answer?.(input) ?? Promise.resolve({ credential: "ndd_x" })
+                },
+                names: (input: unknown) => {
+                  told.push(input)
+                  return current.names?.(input) ?? Promise.resolve()
                 },
               },
-            } as never),
+            },
+          })
+        return sessions.get(current) as never
+      },
       subscribe: (listener) => {
         listeners.add(listener)
         return () => listeners.delete(listener)
@@ -72,6 +90,12 @@ const setUp = (link: { revision: number; answer?: (input: Asked) => Promise<unkn
         revoked.push(listener)
         return () => {}
       },
+      onRenamed: (listener) => {
+        renamed.push(listener)
+        return () => {}
+      },
+      names: () => [{ id: "p".repeat(22), name: "Phone" }],
+      renameFor: (...args) => void renamedFor.push(args),
     },
     deviceRecords: {
       find: (id) =>
@@ -91,6 +115,9 @@ const setUp = (link: { revision: number; answer?: (input: Asked) => Promise<unkn
     minted,
     ticketed,
     revoke: (id: string) => revoked.forEach((listener) => listener({ id, name: "Phone" })),
+    rename: (id: string, name: string) => renamed.forEach((listener) => listener({ id, name })),
+    told,
+    renamedFor,
     // vps was removed here: what waits for it goes over `session` before it is told.
     drop: (session: unknown) =>
       Promise.all(dropHooks.map((hook) => hook(vps.id, session as never))),
@@ -223,6 +250,69 @@ describe("a linked runner asking for one of its frontends", () => {
       [{ runner: vps.id, device: "p".repeat(22) }, "Phone", false, "https://vps.example.com"],
     ])
     expect(minted).toEqual([[{ runner: vps.id, device: "a".repeat(22) }, "vps app", false]])
+  })
+})
+
+describe("a device renamed", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 10))
+
+  it("is renamed on a linked machine at once, and every name goes once per connection", async () => {
+    const { rename, bring, told } = setUp(null)
+    // Away: nothing to send it over, and nothing kept.
+    rename("p".repeat(22), "Work phone")
+    expect(told).toEqual([])
+    // Up: every device's name, once for that connection, however often the links change.
+    const first = { revision: 40 }
+    bring(first)
+    bring(first)
+    await settle()
+    expect(told).toEqual([{ devices: [{ id: "p".repeat(22), name: "Phone" }] }])
+    rename("p".repeat(22), "Work phone")
+    await settle()
+    expect(told.at(-1)).toEqual({ devices: [{ id: "p".repeat(22), name: "Work phone" }] })
+    // A new connection hears them all again.
+    bring({ revision: 40 })
+    await settle()
+    expect(told).toHaveLength(3)
+  })
+
+  it("tells them all again where a connection didn't take them, and none to a runner before 40", async () => {
+    let refuse = true
+    const link = {
+      revision: 40,
+      names: () => (refuse ? Promise.reject(new Error("lost")) : Promise.resolve()),
+    }
+    const { bring, told } = setUp(null)
+    bring(link)
+    await settle()
+    refuse = false
+    bring(link)
+    await settle()
+    expect(told).toHaveLength(2)
+    const older = setUp(null)
+    older.bring({ revision: 39 })
+    older.rename("p".repeat(22), "Work phone")
+    await settle()
+    expect(older.told).toEqual([])
+  })
+
+  it("renames the rows kept for a linked runner's devices, as only a linked runner may", () => {
+    const { devices, renamedFor } = setUp(null)
+    const named = [{ id: "p".repeat(22), name: "Work phone" }]
+    devices.names(named, { principal: { link: { runnerId: vps.id, name: "vps" } } } as Session)
+    expect(renamedFor).toEqual([[vps.id, named]])
+    expect(() => devices.names(named, phone)).toThrow(
+      expect.objectContaining({ code: "FORBIDDEN" }),
+    )
+  })
+
+  it("asks for a credential by the name the device goes by now, not when it connected", async () => {
+    const { devices, asked } = setUp({ revision: 40 })
+    const renamedPhone = {
+      principal: { device: { id: "p".repeat(22), name: "Old phone" } },
+    } as Session
+    await devices.credential(vps.id, false, renamedPhone)
+    expect(asked).toEqual([{ device: { id: "p".repeat(22), name: "Phone" }, revoke: false }])
   })
 })
 

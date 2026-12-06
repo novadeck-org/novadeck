@@ -262,6 +262,7 @@ export {
   deviceInvite,
   deviceName,
   linkedDevice,
+  linkedNames,
   maxDevices,
   mintedDevice,
   pageOrigin,
@@ -274,6 +275,7 @@ export {
   maxDeviceSignIns,
   type DeviceSignIn,
   type LinkedDevice,
+  type LinkedNames,
   type MintedDevice,
 } from "./devices.js"
 export {

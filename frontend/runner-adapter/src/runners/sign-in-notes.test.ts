@@ -1,5 +1,6 @@
 import type { Inbox, InboxEntry, InboxState } from "@novadeck/core/inbox"
-import { createStore } from "@novadeck/core/store"
+import type { SignedInBrowser } from "@novadeck/core/page"
+import { createStore, type Store } from "@novadeck/core/store"
 import type { DeviceSignIn } from "@novadeck/protocol"
 import { vi } from "vitest"
 
@@ -105,6 +106,57 @@ describe("sign-in notes", () => {
     here.push([signIn("a", "Firefox on Linux", 2000, true)])
     await settle()
     expect(notes.entries.getSnapshot()).toMatchObject([{ seen: true, settled: { how: "read" } }])
+    notes.close()
+  })
+
+  it("names the device as it is called now, as it was once it is gone", async () => {
+    const here = feedRunner()
+    const listed = createStore<readonly SignedInBrowser[] | null>(null)
+    let watching = 0
+    const browsers: Store<readonly SignedInBrowser[] | null> = {
+      getSnapshot: listed.getSnapshot,
+      subscribe: (listener) => {
+        watching += 1
+        const stop = listed.subscribe(listener)
+        return () => {
+          watching -= 1
+          stop()
+        }
+      },
+    }
+    const notes = signInNotes({
+      machines: () => [own],
+      runnerOf: () => here.runner,
+      wordOf: (machine) => words[machine]!,
+      browsers,
+    })
+    notes.follow(true)
+    // Nothing to name: the list, which asks every machine, isn't read.
+    here.push([])
+    await settle()
+    expect(watching).toBe(0)
+    const item = signIn("a", "Firefox on Linux", 2000)
+    here.push([item])
+    await settle()
+    expect(watching).toBe(1)
+    const subjects = () =>
+      notes.entries.getSnapshot().map((each) => (each.kind === "update" ? each.update.subject : ""))
+    expect(subjects()).toEqual(["Firefox on Linux signed in through laptop"])
+    const browser = (id: string, through: string, name: string) =>
+      ({ id, name, through, thisOne: false }) as SignedInBrowser
+    listed.update(() => [
+      browser(item.device.id, vps, "Elsewhere"),
+      browser(item.device.id, own, "Work laptop"),
+    ])
+    expect(subjects()).toEqual(["Work laptop signed in through laptop"])
+    expect(notes.entries.getSnapshot()[0]!.source.title).toBe("Work laptop")
+    // Signed out, it is no longer listed.
+    listed.update(() => [])
+    expect(subjects()).toEqual(["Firefox on Linux signed in through laptop"])
+    // Read and gone, the list is left alone.
+    here.push([{ ...item, read: true }])
+    await settle()
+    expect(watching).toBe(0)
     notes.close()
   })
 

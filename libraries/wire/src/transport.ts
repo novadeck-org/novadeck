@@ -18,6 +18,13 @@ export type Transport = {
    * transport may settle it as each channel opens.
    */
   readonly token?: string | undefined
+  /**
+   * Readies what the next channel needs before it is opened, such as a one-use token asked for
+   * elsewhere: the connection's time to open and complete its handshake starts only once this
+   * settles, so it bounds its own wait, and gives up when `signal` aborts (the connection
+   * closing). A rejection fails that attempt, as `connect`'s does.
+   */
+  prepare?(signal: AbortSignal): Promise<void>
   /** Opens one channel. Rejects with `CLOSED` when the transport can never connect again. */
   connect(signal: AbortSignal): Promise<Channel>
   /**

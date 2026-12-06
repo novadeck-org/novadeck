@@ -1,5 +1,5 @@
 {
-  "revision": 39,
+  "revision": 40,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -10479,6 +10479,36 @@
       "since": 38,
       "scope": "link",
       "input": {"x-optional":true},
+      "output": {"x-optional":true}
+    },
+    "link.names": {
+      "since": 40,
+      "scope": "link",
+      "input": {
+        "type": "object",
+        "properties": {
+          "devices": {
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type":"string","pattern":"^[A-Za-z0-9_-]{22}$"},
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[^\\t\\n\\x00-\\x08\\x0b-\\x1f\\x7f-\\x9f\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069\\u180e\\u200b\\u2028\\u2029\\u2060\\ufeff]*$"
+                }
+              },
+              "required": ["id","name"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["devices"],
+        "additionalProperties": false
+      },
       "output": {"x-optional":true}
     },
     "tour.prepare": {

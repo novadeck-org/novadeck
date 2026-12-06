@@ -119,7 +119,10 @@ export const compatibility: Compatibility = {
   // device says its `origin` and `from`, a machine its `door` (`devices.door` here, the roster's
   // `door` there), and sign-ins are told once (`devices.signIns`). A UI offers sign-in only of a
   // runner at 39.
-  revision: 39,
+  // 40: a runner tells a linked runner the names its own devices go by now (`link.names`), as one
+  // is renamed and each time the link comes up, so the rows kept there for them are renamed too.
+  // A runner before it keeps the name it was given.
+  revision: 40,
   oldestClient: 11,
   oldestRunner: 12,
 }

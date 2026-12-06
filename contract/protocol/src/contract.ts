@@ -53,6 +53,7 @@ import {
   deviceName,
   deviceSignIn,
   linkedDevice,
+  linkedNames,
   maxDeviceSignIns,
   mintedDevice,
   pageOrigin,
@@ -1351,6 +1352,11 @@ export const contract = {
     // The caller removed this runner (`machines.remove`): this one forgets the link too, as its
     // own remove does, once the answer is sent. Revision 38.
     drop: procedure.meta({ since: 38, scope: "link" }).input(z.void()).output(z.void()),
+    // The names the caller's own devices go by now (revision 40): this runner renames the rows
+    // it keeps for them (`link.device` named them), and skips ids it keeps none for. The caller
+    // sends a device's new name as the person renames it, and every name each time the link
+    // comes up, so a rename made while this runner couldn't be reached gets here once it can.
+    names: procedure.meta({ since: 40, scope: "link" }).input(linkedNames).output(z.void()),
   },
   // Novadeck's tour, a live run of Novadeck's own agent in a folder of Novadeck's.
   tour: {

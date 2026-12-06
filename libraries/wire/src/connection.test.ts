@@ -325,6 +325,40 @@ describe("connect", () => {
     expect(server.closed).toBe(1)
   })
 
+  it("starts the handshake's time once the transport is ready, sending what it readied", async () => {
+    const server = serve()
+    let token: string | undefined
+    const prepare = vi.fn<() => Promise<void>>(async () => {
+      // Longer than the handshake may take: a ticket asked of a slow runner.
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      token = `ticket ${prepare.mock.calls.length}`
+    })
+    const transport = {
+      get token() {
+        return token
+      },
+      prepare,
+      connect: server.transport.connect,
+    }
+    const wire = await open(server, { transport, timeoutMs: 30 })
+    expect(server.seen[0]).toMatchObject({ token: "ticket 1" })
+    // Each connection readies its own.
+    drop(server)
+    await until(wire, "reconnecting")
+    await until(wire, "connected")
+    expect(server.seen[1]).toMatchObject({ token: "ticket 2" })
+  })
+
+  it("fails an attempt the transport couldn't ready, opening no channel", async () => {
+    const server = serve()
+    const transport = {
+      prepare: () => Promise.reject(new WireError("DISCONNECTED", "No ticket came in time.")),
+      connect: server.transport.connect,
+    }
+    await expect(open(server, { transport })).rejects.toMatchObject({ code: "DISCONNECTED" })
+    expect(server.ports).toHaveLength(0)
+  })
+
   it("stops the first connection when its signal aborts", async () => {
     const server = serve()
     server.silent = true

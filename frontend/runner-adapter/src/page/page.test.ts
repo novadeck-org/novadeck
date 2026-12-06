@@ -81,12 +81,14 @@ const noCookie = () => new WireError("UNAUTHORIZED", "Not signed in.")
 // `first` fails the first connection, made as the page opens.
 const page = (options: Partial<PageOptions> & { cookie?: boolean; first?: WireError } = {}) => {
   const reached = ownRunner()
-  let cookie = options.cookie ?? false
+  // Whether the browser holds a cookie, and whether its device was signed out.
+  let cookie: boolean | "revoked" = options.cookie ?? false
   let first = options.first
   const connect = vi.fn<(transport: Transport) => Promise<Runner>>(async () => {
     const failing = first
     first = undefined
     if (failing) throw failing
+    if (cookie === "revoked") throw revoked()
     if (!cookie) throw noCookie()
     return reached.runner
   })
@@ -115,7 +117,7 @@ const page = (options: Partial<PageOptions> & { cookie?: boolean; first?: WireEr
     signOut,
     reached,
     tabs: other,
-    setCookie: (held: boolean) => {
+    setCookie: (held: boolean | "revoked") => {
       cookie = held
     },
   }
@@ -339,13 +341,26 @@ describe("the page", () => {
 
   context("signed in", () => {
     it("says this browser was signed out when its device is revoked", async () => {
-      const { session, reached } = page({ cookie: true })
+      const { session, reached, setCookie } = page({ cookie: true })
       await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
       await session.connect(new AbortController().signal)
+      setCookie("revoked")
       reached.end(revoked())
       await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-out-here"))
       session.signInAgain()
       expect(session.state.getSnapshot()).toBe("needs-sign-in")
+    })
+
+    it("runs on as the new device where another tab signed this browser in again", async () => {
+      const { session, reached, connect } = page({ cookie: true })
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+      await session.connect(new AbortController().signal)
+      const started = session.session.getSnapshot()
+      // The old device is signed out, and the cookie the tabs share is the new one's.
+      reached.end(revoked())
+      await vi.waitFor(() => expect(session.session.getSnapshot()).toBe(started + 1))
+      expect(session.state.getSnapshot()).toBe("signed-in")
+      expect(connect).toHaveBeenCalledTimes(2)
     })
 
     it("signs out at its runner, and tells the other tabs", async () => {
@@ -360,7 +375,7 @@ describe("the page", () => {
     })
 
     it("says it couldn't sign out where its runner didn't answer, and runs on", async () => {
-      const { session, signOut, reached, tabs: other } = page({ cookie: true })
+      const { session, signOut, reached, tabs: other, setCookie } = page({ cookie: true })
       await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
       await session.connect(new AbortController().signal)
       signOut.mockRejectedValueOnce(new WireError("DISCONNECTED", "Gone."))
@@ -369,6 +384,7 @@ describe("the page", () => {
       expect(reached.runner.close).not.toHaveBeenCalled()
       expect(other.told).toEqual([])
       // It still hears of being signed out from elsewhere.
+      setCookie("revoked")
       reached.end(revoked())
       await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-out-here"))
     })

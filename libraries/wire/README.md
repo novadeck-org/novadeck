@@ -51,7 +51,8 @@ beside the wire's own handshake.
     doesn't spin, and starts afresh after one that lasted), until `close()` or a fatal
     code: `UNAUTHORIZED`, `INCOMPATIBLE_PROTOCOL`, `CLOSED` and whatever `fatal(code)` adds.
     A connection or handshake taking longer than `timeoutMs` (10 s) fails; the transport
-    hears of it through its signal, and must give up when that aborts.
+    hears of it through its signal, and must give up when that aborts. The time starts once
+    the transport is ready (`prepare`, below).
     The `Wire` it gives has:
     - `status`, the `WireStatus` as a `Watching` value: `connected` in an epoch,
       `reconnecting` with the error that dropped it, or `closed`, with why if it wasn't
@@ -97,7 +98,9 @@ beside the wire's own handshake.
     and `watch()`, which yields the latest value after each change, coalescing quick ones,
     until a final one.
   - `Transport`, how a client opens a channel (`connect(signal)`) and the token it sends in
-    its handshake, if any. Its `opened(channel, answer)`, if it has one, is told of each
+    its handshake, if any. Its `prepare(signal)`, if it has one, readies what the next channel
+    needs (a one-use token asked for elsewhere) before the connection's `timeoutMs` starts: it
+    bounds its own wait, and its rejection fails that attempt. Its `opened(channel, answer)`, if it has one, is told of each
     handshake the server answered (`Answer`: its epoch, revision and identity) before the
     session is used, and may refuse the session by throwing a `WireError`. `websocket(url, { token })` reaches a server deployed on its own,
     the token kept out of the URL; `messagePort(port)` reaches one bundled with the app, which

@@ -113,8 +113,17 @@ export const linkedDevice = z.union([
   z.strictObject({ app: deviceId }),
 ])
 
+/**
+ * The names a runner's own devices go by now, as it tells a linked runner (`link.names`,
+ * revision 40), which keeps rows for them: one per device, `maxDevices` at most.
+ */
+export const linkedNames = z.strictObject({
+  devices: z.array(z.strictObject({ id: deviceId, name: deviceName })).max(maxDevices),
+})
+
 export type Device = z.infer<typeof device>
 export type DeviceInvite = z.infer<typeof deviceInvite>
 export type DeviceSignIn = z.infer<typeof deviceSignIn>
 export type LinkedDevice = z.infer<typeof linkedDevice>
+export type LinkedNames = z.infer<typeof linkedNames>
 export type MintedDevice = z.infer<typeof mintedDevice>

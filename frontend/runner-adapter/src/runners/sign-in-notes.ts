@@ -5,6 +5,7 @@ import {
   type InboxEntry,
   type InboxState,
 } from "@novadeck/core/inbox"
+import type { SignedInBrowser } from "@novadeck/core/page"
 import type { Store } from "@novadeck/core/store"
 import type { DeviceSignIn } from "@novadeck/protocol"
 import type { Runner } from "@novadeck/runner-client"
@@ -16,7 +17,8 @@ import type { Runner } from "@novadeck/runner-client"
 // every frontend (`devices.readSignIns`). One read here stays as history while this frontend runs;
 // one read before, or elsewhere, isn't shown, so the runner's last sixteen don't crowd the agents'
 // history out. A page isn't told of its own sign-in. Only while following is on (the Experimental
-// `machines` switch).
+// `machines` switch). A note names the device as it is called now, from the browsers listed
+// (read only while a note shows), and as it was at sign-in once it is gone.
 
 type FeedRunner = Pick<Runner, "devices" | "supports">
 
@@ -29,6 +31,8 @@ export type SignInNotesOptions = {
   readonly wordOf: (machine: string) => string
   // This browser's own device, where this frontend is a page: its sign-in is no news to it.
   readonly self?: () => { readonly machine: string; readonly device: string } | undefined
+  // The browsers signed in through the machines followed, by the name each has now.
+  readonly browsers?: Store<readonly SignedInBrowser[] | null>
   // How often it looks again for machines reached or left.
   readonly everyMs?: number
 }
@@ -74,7 +78,7 @@ export const signInNote = (machine: string, word: string, item: DeviceSignIn): I
 })
 
 export const signInNotes = (options: SignInNotesOptions): SignInNotes => {
-  const { machines, runnerOf, wordOf, self = () => undefined, everyMs = 5000 } = options
+  const { machines, runnerOf, wordOf, self = () => undefined, browsers, everyMs = 5000 } = options
   const feeds = new Map<string, Feed>()
   // Read here, until the machine's feed says so; and every one read here while this runs, kept as
   // history.
@@ -85,6 +89,18 @@ export const signInNotes = (options: SignInNotesOptions): SignInNotes => {
   let on = false
   let closed = false
   let timer: ReturnType<typeof setInterval> | undefined
+  // The browsers list, followed while a note shows: reading it asks every machine again and again.
+  let unnamed: (() => void) | undefined
+
+  // The device as it is called now, else as it was when it signed in.
+  const named = (machine: string, item: DeviceSignIn): DeviceSignIn => {
+    const name = browsers
+      ?.getSnapshot()
+      ?.find((browser) => browser.through === machine && browser.id === item.device.id)?.name
+    return name === undefined || name === item.device.name
+      ? item
+      : { ...item, device: { ...item.device, name } }
+  }
 
   const publish = (): void => {
     const me = self()
@@ -96,10 +112,15 @@ export const signInNotes = (options: SignInNotesOptions): SignInNotes => {
           signInNote(
             machine,
             wordOf(machine),
-            readHere.has(noteId(machine, item.id)) ? { ...item, read: true } : item,
+            named(machine, readHere.has(noteId(machine, item.id)) ? { ...item, read: true } : item),
           ),
         ),
     )
+    if (entries.length > 0 && !closed) unnamed ??= browsers?.subscribe(publish)
+    else if (entries.length === 0) {
+      unnamed?.()
+      unnamed = undefined
+    }
     for (const listener of listeners) listener()
   }
 
@@ -203,6 +224,8 @@ export const signInNotes = (options: SignInNotesOptions): SignInNotes => {
     close: () => {
       closed = true
       stop()
+      unnamed?.()
+      unnamed = undefined
       listeners.clear()
     },
   }
