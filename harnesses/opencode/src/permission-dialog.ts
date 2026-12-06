@@ -70,6 +70,8 @@ type Shown = {
   readonly subjectRows: readonly string[]
   /** What it asks about, one line per row, its blank rows at either end gone. */
   readonly body: readonly string[]
+  /** The column its rows reach no further than, its scroll bar's, where the body is taller than the view. */
+  readonly reach?: number
   /** Which of the three choices is selected, by their order, from the cells lit on their row; undefined where the screen says none or several. */
   readonly selected?: number
   /** Whether it is the fullscreen view (`ctrl+f minimize`), which shows the body whole. */
@@ -158,15 +160,25 @@ const shownOn = (
   const fullscreen = /ctrl\+f minimize\b/.test(hints)
   if (!/ctrl\+f (?:fullscreen|minimize)\b/.test(hints) || !hints.endsWith("enter confirm"))
     return refuse("permission.shownOn.3")
-  // The rows between: blank ones around the body aside, each kept as drawn.
-  // A scroll bar, drawn at a row's far end where the body is taller than the view, is no part of it.
-  const body = block.lines
-    .slice(end, choice)
-    .map((line) => line.replace(/ {2,}[█▐▌▀▄]+$/, "").trimEnd())
+  // The rows between: blank ones around the body aside, each kept as drawn. A scroll bar, drawn
+  // down the rows' far end where the body is taller than the view, is no part of it, even where a
+  // row's words run up to it.
+  const body = block.lines.slice(end, choice).map((line) => line.trimEnd())
+  const bar = body.find((line) => / {2}[█▐▌▀▄]$/.test(line))?.length
+  if (bar !== undefined)
+    body.forEach((line, row) => {
+      if (line.length === bar && /[█▐▌▀▄]$/.test(line)) body[row] = line.slice(0, -1).trimEnd()
+    })
   while (body.length > 0 && body[0]!.trim() === "") body.shift()
   while (body.length > 0 && body.at(-1)!.trim() === "") body.pop()
   const selected = selection(screen, block.first + choice, sidebar)
-  return { subjectRows, body, fullscreen, ...(selected !== undefined && { selected }) }
+  return {
+    subjectRows,
+    body,
+    fullscreen,
+    ...(bar !== undefined && { reach: bar - 1 }),
+    ...(selected !== undefined && { selected }),
+  }
 }
 
 /** The dialog as one reading of its subject: the text its rows join into. */
@@ -228,36 +240,228 @@ const command = (shown: Reading, facts: Facts): Agreed | undefined => {
     : refuse("permission.command.2")
 }
 
-// The changed and context lines of a unified diff, without their `+`, `-` or space.
-const diffLines = (diff: unknown): string[] =>
-  typeof diff === "string"
-    ? diff
-        .split("\n")
-        .slice(4)
-        .filter((line) => /^[ +-]/.test(line) && !/^(?:---|\+\+\+)/.test(line))
-        .map((line) => squash(line.slice(1)))
-        .filter((line) => line !== "")
-    : []
-
 // A unified diff's hunks, without its four header lines (`Index:`, `===`, `---`, `+++`).
 const hunksOf = (diff: unknown): string | undefined =>
   typeof diff === "string" ? diff.split("\n").slice(4).join("\n").trimEnd() || undefined : undefined
 
-// What `edit` (a write, a patch too) shows: `→ Edit notes.txt` and the diff, as rows of
-// `1 + text`. Its inline view shows the first rows only, with no mark, and its fullscreen view
-// scrolls (a `█` bar at the right of its rows) where the diff is taller than the screen: only
-// a view that reached the diff's own last line shows all of it. Its detail is the diff as the
-// facts give it, the same in either view, as the read after Ctrl-F must be the very dialog the
-// inline view gave (probed 2026-12-06, 1.19.6: the drawn rows differed, DIALOG_CHANGED).
+// A line of the request's diff: its sign, its words, and its numbers in the file before and after.
+type DiffLine = {
+  readonly sign: string
+  readonly before: number
+  readonly after: number
+  readonly text: string
+}
+
+// The lines of a unified diff's hunks, numbered from each hunk's `@@ -12,3 +12,4 @@`. A
+// `\ No newline at end of file` is no line, and opencode draws none.
+const diffLinesOf = (diff: unknown): DiffLine[] => {
+  const lines: DiffLine[] = []
+  if (typeof diff !== "string") return lines
+  let before = 0
+  let after = 0
+  for (const line of diff.split("\n").slice(4)) {
+    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line)
+    if (hunk) {
+      before = Number(hunk[1])
+      after = Number(hunk[2])
+    } else if (/^[ +-]/.test(line)) {
+      lines.push({ sign: line[0]!, before, after, text: line.slice(1) })
+      if (line[0] !== "+") before += 1
+      if (line[0] !== "-") after += 1
+    }
+  }
+  return lines
+}
+
+// A line as `edit` draws it, its number, sign and words, in a row of one such cell or of two side
+// by side (none where a side is blank). Up to 120 columns, a row for each line, `12 - text`: a
+// removed line numbered as in the file before, any other as after. Wider, side by side: the file
+// before on the left, after on the right, a removed line beside the one added in its place, a
+// context line on both sides. Its number is right-aligned up to its sign; a long line goes on in
+// rows below its words, unnumbered; nothing is drawn between two hunks (probed 2026-12-06, 1.19.6).
+type Cell = { readonly number: number; readonly sign: string; readonly text: string }
+type Row = readonly (Cell | undefined)[]
+
+const unifiedRows = (lines: readonly DiffLine[]): Row[] =>
+  lines.map((line) => [
+    { number: line.sign === "-" ? line.before : line.after, sign: line.sign, text: line.text },
+  ])
+
+const splitRows = (lines: readonly DiffLine[]): Row[] => {
+  const rows: Row[] = []
+  for (let at = 0; at < lines.length;) {
+    let end = at + 1
+    if (lines[at]!.sign !== " ") while (end < lines.length && lines[end]!.sign !== " ") end += 1
+    const run = lines.slice(at, end)
+    const gone = run.filter((line) => line.sign !== "+")
+    const come = run.filter((line) => line.sign !== "-")
+    for (let pair = 0; pair < Math.max(gone.length, come.length); pair += 1) {
+      const was = gone[pair]
+      const now = come[pair]
+      rows.push([
+        was && { number: was.before, sign: was.sign, text: was.text },
+        now && { number: now.after, sign: now.sign, text: now.text },
+      ])
+    }
+    at = end
+  }
+  return rows
+}
+
+// A cell drawn with its sign in column `sign`: a line's first row, the rest of a long one (no
+// number or sign), or none. `start` is the column it begins in, `end` the one after its words.
+type Drawn = {
+  readonly start: number
+  readonly end: number
+  readonly number?: number
+  readonly sign?: string
+  readonly text: string
+}
+const cellAt = (row: string, sign: number): Drawn | false => {
+  // Its number ends the column before the space before its sign, the row's words or not.
+  const digits = /(?:^|\s)(\d+)$/.exec(row.padEnd(sign + 2).slice(0, sign - 1))?.[1]
+  const mark = row[sign] ?? " "
+  const text = row.slice(sign + 2).trim()
+  const end = row.trimEnd().length
+  if (digits && (row[sign - 1] ?? " ") === " " && "+- ".includes(mark))
+    if ((row[sign + 1] ?? " ") === " ")
+      return { start: sign - 1 - digits.length, end, number: Number(digits), sign: mark, text }
+  return row.slice(sign - 1, sign + 2).trim() === "" ? { start: sign - 1, end, text } : false
+}
+
+// A row's cells, one for each sign column, left to right, and nothing else drawn.
+const drawnRow = (row: string, signs: readonly number[]): (Drawn | undefined)[] | false => {
+  const cells: (Drawn | undefined)[] = []
+  let rest = row
+  for (const sign of signs.toReversed()) {
+    const cell = cellAt(rest, sign)
+    if (!cell) return false
+    cells.unshift(cell.number === undefined && cell.text === "" ? undefined : cell)
+    rest = rest.slice(0, cell.start)
+  }
+  return rest.trim() === "" && cells
+}
+
+type Line = {
+  readonly number: number
+  readonly sign: string
+  readonly text: string
+  readonly end: number
+}
+
+// The drawn rows as the diff's, each line's words gathered from its rows without whitespace.
+const linesOf = (
+  body: readonly string[],
+  signs: readonly number[],
+): (Line | undefined)[][] | false => {
+  const rows: (Line | undefined)[][] = []
+  for (const row of body) {
+    const cells = drawnRow(row, signs)
+    if (!cells || cells.every((cell) => cell === undefined)) return false
+    const last = rows.at(-1)
+    if (cells.some((cell) => cell?.number !== undefined)) {
+      if (cells.some((cell) => cell !== undefined && cell.number === undefined)) return false
+      rows.push(
+        cells.map(
+          (cell) =>
+            cell && {
+              number: cell.number!,
+              sign: cell.sign!,
+              text: squash(cell.text),
+              end: cell.end,
+            },
+        ),
+      )
+    } else if (!last) return false
+    else
+      for (const [side, cell] of cells.entries()) {
+        const line = last[side]
+        if (!cell) continue
+        if (!line) return false
+        last[side] = { ...line, text: line.text + squash(cell.text), end: cell.end }
+      }
+  }
+  return rows
+}
+
+// Whether a line drawn up to column `end` could run on below, as opencode wraps it: where its next
+// word would not fit before `reach`, within a few columns, as its words stop short of it.
+const runsOn = (words: string, shown: number, end: number, reach: number | undefined): boolean => {
+  if (reach === undefined) return false
+  let at = 0
+  for (let seen = 0; at < words.length && seen < shown; at += 1)
+    if (/\S/.test(words[at]!)) seen += 1
+  const next = /^\s*(\S+)/.exec(words.slice(at))?.[1] ?? ""
+  return next !== "" && end + 1 + next.length > reach - 6
+}
+
+// Whether drawn rows, their sign columns these, show the request's diff: "whole" all of it, "cut"
+// its start (the last line drawn partway only where it runs on below), "other" for anything else.
+const diffShown = (
+  shown: Shown,
+  wanted: readonly Row[],
+  signs: readonly number[],
+): "whole" | "cut" | "other" => {
+  const drawn = linesOf(shown.body, signs)
+  if (!drawn || drawn.length === 0 || drawn.length > wanted.length) return "other"
+  let cut = drawn.length < wanted.length
+  for (const [at, row] of drawn.entries()) {
+    const want = wanted[at]!
+    if (row.length !== want.length) return "other"
+    for (const [side, line] of row.entries()) {
+      const cell = want[side]
+      if (!line || !cell) {
+        if (line || cell) return "other"
+        continue
+      }
+      const words = squash(cell.text)
+      if (line.number !== cell.number || line.sign !== cell.sign || !words.startsWith(line.text))
+        return "other"
+      if (words === line.text) continue
+      // A side's words end where the next side's cells begin, the last's at the view's reach.
+      const reach = side < row.length - 1 ? signs[side + 1]! - 2 : shown.reach
+      if (at < drawn.length - 1 || !runsOn(cell.text, line.text.length, line.end, reach))
+        return "other"
+      cut = true
+    }
+  }
+  return cut ? "cut" : "whole"
+}
+
+// The columns a diff's rows may have their signs in: one (the leftmost a row has), or two side by
+// side, the leftmost and any other, or one at the right, the left side blank throughout.
+const signColumns = (body: readonly string[]): number[][] => {
+  const found = new Set<number>()
+  for (const row of body)
+    for (const sign of row.matchAll(/(?<=(?:^|\s)\d+) [ +-](?= |$)/g)) found.add(sign.index + 1)
+  const [first, ...others] = [...found].toSorted((a, b) => a - b)
+  return first === undefined ? [] : [[first], ...others.map((other) => [first, other]), [1, first]]
+}
+
+// What `edit` (a write, a patch too) shows: `→ Edit notes.txt` and the diff, its rows as
+// above. Its inline view shows the first rows only, with no mark, and its fullscreen view
+// scrolls (a `█` bar at the right of its rows) where the diff is taller than the screen, showing
+// its first rows, which no key scrolls (probed 2026-12-06, 1.19.6). The rows are read against
+// the request's diff, line by line, numbers, signs and words: one cut short only where they are
+// the diff's start, as a script taller than the screen is (see `command`), inline so that Ctrl-F
+// leads to a fullscreen view that reads, and in that view, which can show no more. Its detail is
+// the diff as the facts give it, the same in either view, as the read after Ctrl-F must be the
+// very dialog the inline view gave (the drawn rows differed, DIALOG_CHANGED).
 const edit = (shown: Reading, facts: Facts, home?: string): Agreed | undefined => {
   const subject = /^[→←] Edit (\S.*)$/.exec(shown.subject)
   if (!subject || !names(subject[1]!, facts.metadata.filepath, home))
     return refuse("permission.edit.1")
   if (shown.body.length === 0) return refuse("permission.edit.2")
-  const last = diffLines(facts.metadata.diff).at(-1)
-  const reached = last === undefined || squash(shown.body.join("\n")).endsWith(last)
-  if (!reached && shown.fullscreen) return refuse("permission.edit.3")
-  return { detail: hunksOf(facts.metadata.diff) ?? shown.body.join("\n"), cut: !reached }
+  const detail = hunksOf(facts.metadata.diff) ?? shown.body.join("\n")
+  const lines = diffLinesOf(facts.metadata.diff)
+  if (lines.length === 0) return { detail, cut: false }
+  const drawn = signColumns(shown.body)
+    .map((signs) =>
+      diffShown(shown, signs.length === 1 ? unifiedRows(lines) : splitRows(lines), signs),
+    )
+    .find((each) => each !== "other")
+  if (!drawn) return refuse("permission.edit.3")
+  return { detail, cut: drawn === "cut" && !shown.fullscreen }
 }
 
 // `% WebFetch <url>` over `URL: <url>`.
@@ -279,8 +483,10 @@ const readFile = (shown: Reading, facts: Facts, home?: string): Agreed | undefin
   if (drawn === "other") return refuse("permission.readFile.2")
   if (!facts.patterns.some((pattern) => names(path, pattern, home)))
     return refuse("permission.readFile.3")
-  if (drawn === "cut" && shown.fullscreen) return refuse("permission.readFile.4")
-  return { detail: path, cut: drawn === "cut" }
+  // A fullscreen view that cuts it too can show no more: read by the start it shows.
+  if (drawn === "cut" && shown.fullscreen && shownRows(shown.body).length === 0)
+    return refuse("permission.readFile.4")
+  return { detail: path, cut: drawn === "cut" && !shown.fullscreen }
 }
 
 // `✱ Glob "*.txt"` and `✱ Grep "line"`, over `Pattern: *.txt`.
@@ -315,11 +521,13 @@ const external = (shown: Reading, facts: Facts, home?: string): Agreed | undefin
             facts.patterns.map((pattern) => `- ${pattern}`),
           )
   if (patterns === "other") return refuse("permission.external.2")
-  if (patterns === "cut" && shown.fullscreen) return refuse("permission.external.3")
+  // A fullscreen view that cuts them too can show no more: read by the start it shows.
+  if (patterns === "cut" && shown.fullscreen && listed.length === 0)
+    return refuse("permission.external.3")
   // The patterns whole, as the request has them: the same in either view, where the runner
   // checks that the dialog a cut view's ctrl+f brings up is the one it read.
   const detail = ["Patterns", "", ...facts.patterns.map((pattern) => `- ${pattern}`)].join("\n")
-  return { detail, cut: patterns === "cut" }
+  return { detail, cut: patterns === "cut" && !shown.fullscreen }
 }
 
 // `# General Task` over `◉ Look around`: the subagent's type and its description.

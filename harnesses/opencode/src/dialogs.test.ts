@@ -205,6 +205,13 @@ describe("opencode's dialogs beside its sidebar", () => {
     expect(sidebarAt(rowsOf("qColor160"))).toBe(120)
     for (const name of ["permBashNoSidebar160", "permBashFull160"])
       expect(sidebarAt(rowsOf(name)), name).toBe(false)
+    // Nor does a fullscreen diff drawn side by side, whose right side starts past two blank
+    // columns on every row, as the sidebar's words do, but runs on to the screen's edge.
+    const sideBySide = Object.keys(screens).filter((name) =>
+      /^perm(Edit|Write)\w*Full160$/.test(name),
+    )
+    expect(sideBySide.length).toBeGreaterThan(6)
+    expect(sideBySide.filter((name) => sidebarAt(rowsOf(name)) !== false)).toEqual([])
     // No screen 120 columns wide or narrower shows it.
     const narrow = Object.entries(screens).filter(([, screen]) => screen.columns <= 120)
     expect(narrow.length).toBeGreaterThan(50)

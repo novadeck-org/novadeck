@@ -27,6 +27,7 @@
   on permWebfetch: its screen
   on permWrite: its screen
   on permWriteCut: its screen
+  on permWriteCutFull: its screen
   Allow once → yes
   Allow always → standing
   Reject [prompt] → words

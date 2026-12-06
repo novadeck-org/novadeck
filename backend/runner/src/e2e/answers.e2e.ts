@@ -1648,51 +1648,61 @@ describe.skipIf(!supported || !agySetup)("Antigravity's long paths", () => {
 })
 
 // An edit whose diff is taller than opencode's inline view, which shows its first rows only, where
-// ctrl+f brings up the fullscreen view that shows more of it (1.19.6). The sandbox asks only for
-// commands; this one asks for edits too.
+// ctrl+f brings up the fullscreen view that shows more of it, or, taller still, its first rows
+// under a scroll bar (1.19.6). The sandbox asks only for commands; this one asks for edits too.
 describe.skipIf(!supported || !opencodeSetup)("opencode's tall edit", () => {
   const it = e2e(opencodeSetup!)
 
-  it("answers in the fullscreen view an edit whose diff the inline view cuts", async ({
-    e2e: run,
-  }) => {
-    const config = join(
-      run.sandbox.env.XDG_CONFIG_HOME ?? join(run.sandbox.home, ".config"),
-      "opencode",
-      "opencode.json",
-    )
-    const json = JSON.parse(readFileSync(config, "utf8")) as { permission: object }
-    writeFileSync(
-      config,
-      JSON.stringify({ ...json, permission: { ...json.permission, edit: "ask" } }),
-    )
-    const file = join(run.sandbox.project, "tall.txt")
-    const before = Array.from({ length: 8 }, (_, n) => `line ${n}\n`).join("")
-    const after = before.replaceAll("line", "row")
-    writeFileSync(file, before)
-    let edited = false
-    run.model.use(
-      answers("Edit the tall file", () => ({
-        calls: [{ name: "read", input: { filePath: file } }],
-      })),
-      own((call) => {
-        if (edited || !result(call)?.includes("line 7")) return undefined
-        edited = true
-        return {
-          calls: [{ name: "edit", input: { filePath: file, oldString: before, newString: after } }],
-        }
-      }),
-      noted,
-    )
-    const t1 = await start(run, opencodeSetup!)
-    await t1.prompt("Edit the tall file")
+  for (const [name, length, columns] of [
+    ["answers in the fullscreen view an edit whose diff the inline view cuts", 8, 120],
+    ["answers in the fullscreen view an edit whose diff is taller than that view too", 80, 120],
+    // Beside the sidebar, inline, and side by side in the fullscreen view: its right side starts
+    // past two blank columns on every row where its line numbers have one digit, as the sidebar's
+    // words do.
+    ["answers an edit's diff drawn side by side at 160 columns", 8, 160],
+    ["answers a tall edit's diff drawn side by side at 160 columns", 80, 160],
+  ] as const)
+    it(name, async ({ e2e: run }) => {
+      const config = join(
+        run.sandbox.env.XDG_CONFIG_HOME ?? join(run.sandbox.home, ".config"),
+        "opencode",
+        "opencode.json",
+      )
+      const json = JSON.parse(readFileSync(config, "utf8")) as { permission: object }
+      writeFileSync(
+        config,
+        JSON.stringify({ ...json, permission: { ...json.permission, edit: "ask" } }),
+      )
+      const file = join(run.sandbox.project, "tall.txt")
+      const before = Array.from({ length }, (_, n) => `line ${n}\n`).join("")
+      const after = before.replaceAll("line", "row")
+      writeFileSync(file, before)
+      let edited = false
+      run.model.use(
+        answers("Edit the tall file", () => ({
+          calls: [{ name: "read", input: { filePath: file } }],
+        })),
+        own((call) => {
+          if (edited || !result(call)?.includes(`line ${length - 1}`)) return undefined
+          edited = true
+          return {
+            calls: [
+              { name: "edit", input: { filePath: file, oldString: before, newString: after } },
+            ],
+          }
+        }),
+        noted,
+      )
+      const t1 = await start(run, opencodeSetup!)
+      if (columns !== 120) t1.resize(columns, 40)
+      await t1.prompt("Edit the tall file")
 
-    const request = await dialogOf(t1, "choices")
-    expect(choices(request).title).toBe("Edit tall.txt")
-    const yes = option(choices(request), /^Allow once$/, false)
-    await t1.answer(request.ref, { dialog: idOf(request), type: "choice", option: yes.id })
-    await t1.until("Noted.")
-    await unrequested(t1)
-    expect(readFileSync(file, "utf8")).toBe(after)
-  })
+      const request = await dialogOf(t1, "choices")
+      expect(choices(request).title).toBe("Edit tall.txt")
+      const yes = option(choices(request), /^Allow once$/, false)
+      await t1.answer(request.ref, { dialog: idOf(request), type: "choice", option: yes.id })
+      await t1.until("Noted.")
+      await unrequested(t1)
+      expect(readFileSync(file, "utf8")).toBe(after)
+    })
 })
