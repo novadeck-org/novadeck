@@ -29,7 +29,7 @@ curl -fsSL …/install-server.sh | sh -s -- --public-url https://box.tailnet.ts.
 | Option                         | What it does                                                                                                |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------- |
 | `--public-url URL`             | The address phones and browsers open, and other machines link to; changes it on later runs too.             |
-| `--port N`                     | The port it listens on, 8787 unless given (first install only).                                             |
+| `--port N`                     | The port it listens on, 8787 unless given; changes it on later runs too.                                    |
 | `--from FILE`                  | Installs this tarball instead of downloading one, checked against a `SHA256SUMS` beside it if there is one. |
 | `--channel stable\|prerelease` | What `update` follows. The first install takes the channel of the release it installs.                      |
 | `--no-start`                   | Installs without the service or a sign-in.                                                                  |
@@ -71,7 +71,8 @@ The rest are the runner's own (`backend/runner/src/config.ts`): `HOST` (127.0.0.
 else needs `NOVADECK_ALLOW_REMOTE_HOST=1`), `NOVADECK_RUNNER_NAME`, `NOVADECK_DATABASE`,
 `NOVADECK_TRANSCRIPT_KEY_FILE` and `CORS_ORIGINS`. `NOVADECK_WEB`, `NOVADECK_RELAY` and
 `NOVADECK_TOUR` default to the release's own page, relay and tour files. After a change:
-`systemctl --user restart novadeck-server`.
+`systemctl --user restart novadeck-server`. The runner reads them once and keeps them from the
+shells and agents it starts, so a dev server in one of its terminals sees no `PORT=8787`.
 
 ## https
 
@@ -92,14 +93,14 @@ address as the public URL:
 
 ## The command
 
-| Command                                  |                                                                                                                                                                                                     |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `novadeck-server [start]`                | Runs the server in the foreground, as the service does.                                                                                                                                             |
-| `novadeck-server sign-in`                | Prints a sign-in link and code for a phone or browser, good once for 10 minutes; turns Machines on.                                                                                                 |
-| `novadeck-server status`                 | The version, paths, channel, address, the service's state, and whether the runner answers.                                                                                                          |
-| `novadeck-server update`                 | Installs the newest release on its channel when it is newer: the newest stable release, or on `prerelease` the newest of all. It restarts the service, so terminals come back as after any restart. |
-| `novadeck-server uninstall`              | Removes the releases, the service and the command; the data and settings stay, and it says where.                                                                                                   |
-| `novadeck-server invite` / `join <code>` | The runner's own: link this server to another runner.                                                                                                                                               |
+| Command                                  |                                                                                                                                                                                                                                                                                                                                                                                               |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `novadeck-server [start]`                | Runs the server in the foreground, as the service does.                                                                                                                                                                                                                                                                                                                                       |
+| `novadeck-server sign-in`                | Prints a sign-in link and code for a phone or browser, good once for 10 minutes; turns Machines on.                                                                                                                                                                                                                                                                                           |
+| `novadeck-server status`                 | The version, paths, channel, address, the service's state, and whether the runner answers.                                                                                                                                                                                                                                                                                                    |
+| `novadeck-server update`                 | Installs the newest release on its channel when it is newer: the newest stable release, or on `prerelease` the newest of all. It restarts the service, so terminals come back as after any restart. Run in one of them, it restarts last, and that terminal comes back with the rest. A release that shipped without the server is skipped on `prerelease`; on `stable` it says so and stays. |
+| `novadeck-server uninstall`              | Removes the releases, the service and the command; the data and settings stay, and it says where. The server stops last, so it can run in one of its own terminals.                                                                                                                                                                                                                           |
+| `novadeck-server invite` / `join <code>` | The runner's own: link this server to another runner.                                                                                                                                                                                                                                                                                                                                         |
 
 ## Left out
 
@@ -123,8 +124,12 @@ the official Node pinned with its checksums in `node.json`, the launcher
 `novadeck-server-<version>-linux-<x64|arm64>.tar.gz` into `dist/server`. The relay is native,
 so each architecture is built on a computer of its own.
 
-The Package workflow's **Server** job builds it on `ubuntu-24.04` and `ubuntu-24.04-arm`, for
-pull requests its Scope packages and for every release, and runs the smoke test: the page is
-404 until `sign-in`, then served with its policy; the link's code signs a browser in for an
-HttpOnly cookie; and a shell answers through the runner. The release attaches both tarballs
-and `install-server.sh`, covered by `SHA256SUMS`, its signature and the attestation.
+The [Server workflow](../.github/workflows/server.yml), which Release and Quality call beside
+Package, builds it on `ubuntu-24.04` and `ubuntu-24.04-arm`, for pull requests its Scope
+packages and for every release, and runs the smoke test: the page is 404 until `sign-in`, then
+served with its policy; the link's code signs a browser in for an HttpOnly cookie; and a shell
+answers through the runner. The release attaches both tarballs and `install-server.sh`, covered
+by `SHA256SUMS`, its signature and the attestation. It never holds a release back: Publish waits
+for it but doesn't need it to pass, and a release whose server failed ships without the server
+and `install-server.sh`, with a warning. `update` then stays on what it has, and the one-line
+install fails until a release that has them is the newest stable one.

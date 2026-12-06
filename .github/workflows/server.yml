@@ -1,0 +1,148 @@
+name: Server
+
+# The headless Linux server packaged and smoke-tested, x64 and arm64 (scripts/package/server).
+# Release calls it for main beside Package, with the version and the commit, and publishes
+# whether or not it passed: a release whose server failed ships without it (release.yml,
+# "Render Installers"), so the server never holds back the desktop app. Quality calls it for a
+# pull request once its checks pass, as it calls Package, and its Scope job skips the build
+# when the change can't affect what is packaged.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version to package as; a pull request's is 0.0.0.
+        type: string
+        default: ""
+      source_sha:
+        description: The commit to package, when not a pull request's head.
+        type: string
+        default: ""
+
+permissions:
+  actions: read
+  contents: read
+
+# A called run is its caller's to cancel, so it takes a group of its own.
+concurrency:
+  group: server-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  # Whether a pull request's change can affect the packaged app (scripts/package/plan): yes
+  # unless it changes tests, docs or what the app isn't built from alone. Skipped for main,
+  # whose release depends on nothing but its packaging.
+  scope:
+    name: Scope
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      package: ${{ steps.plan.outputs.package }}
+    steps:
+      # The whole history: git diffs the pull request's base against its head.
+      - name: Check Out Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set Up Toolchain
+        id: toolchain
+        continue-on-error: true
+        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        with:
+          runtime: node@26
+          cache: true
+          require-lockfile: true
+
+      # An immediate retry hit the same registry outage in the flake audit.
+      - name: Wait Before Retrying Toolchain
+        if: steps.toolchain.outcome == 'failure'
+        shell: bash
+        run: sleep 180
+
+      - name: Set Up Toolchain Again
+        if: steps.toolchain.outcome == 'failure'
+        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        with:
+          runtime: node@26
+          cache: true
+          require-lockfile: true
+
+      - name: Plan Packaging
+        id: plan
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/package/plan/main.ts
+
+  # The headless Linux server (scripts/package/server): a tarball per architecture with a
+  # pinned Node of its own, which install-server.sh installs. Built on a runner of each
+  # architecture, as its relay is native, and run from a scratch HOME before it's uploaded.
+  # Linux runners only, and no required check.
+  server:
+    if: "!cancelled() && needs.scope.outputs.package != 'false'"
+    needs: scope
+    name: Server (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            os: ubuntu-24.04
+          - arch: arm64
+            os: ubuntu-24.04-arm
+    steps:
+      - name: Check Out Source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || inputs.source_sha }}
+
+      - name: Set Up Toolchain
+        id: toolchain
+        continue-on-error: true
+        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        with:
+          runtime: node@26
+          cache: true
+          require-lockfile: true
+
+      # An immediate retry hit the same registry outage in the flake audit.
+      - name: Wait Before Retrying Toolchain
+        if: steps.toolchain.outcome == 'failure'
+        shell: bash
+        run: sleep 180
+
+      - name: Set Up Toolchain Again
+        if: steps.toolchain.outcome == 'failure'
+        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        with:
+          runtime: node@26
+          cache: true
+          require-lockfile: true
+
+      # The runner's packages, the relay (with the Rust its rust-toolchain.toml names, linked
+      # statically against musl) and the page the runner serves.
+      - name: Build Server
+        run: pnpm build:server
+
+      - name: Package Server
+        env:
+          VERSION: ${{ inputs.version || '0.0.0' }}
+          REPOSITORY: ${{ github.repository }}
+        run: node scripts/package/server/main.ts --version "$VERSION" --repository "$REPOSITORY" --out release
+
+      - name: Smoke Test Server
+        timeout-minutes: 5
+        run: node scripts/package/server/smoke.ts release/novadeck-server-*-linux-${{ matrix.arch }}.tar.gz
+
+      - name: Upload Server
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: novadeck-server-${{ matrix.arch }}
+          path: release/novadeck-server-*-linux-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1

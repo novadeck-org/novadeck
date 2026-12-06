@@ -52,14 +52,17 @@ const makeRig = () => {
   const releases = join(root, "releases")
   const api = join(root, "api")
   const log = join(root, "systemctl.log")
+  const polled = join(root, "polled.log")
   for (const folder of [home, shims, releases, api]) mkdirSync(folder, { recursive: true })
 
-  // systemd's user manager, which records what it's asked; FAKE_SYSTEMD=none has none.
+  // systemd's user manager, which records what it's asked; FAKE_SYSTEMD=none has none, and
+  // the service runs when FAKE_ACTIVE=yes.
   shim(
     shims,
     "systemctl",
     `[ "\${FAKE_SYSTEMD:-}" = none ] && exit 1
 printf '%s\\n' "$*" >> "${log}"
+case "$*" in *is-active*) [ "\${FAKE_ACTIVE:-no}" = yes ]; exit ;; esac
 exit 0`,
   )
   shim(shims, "loginctl", `printf '%s\\n' "\${FAKE_LINGER:-yes}"`)
@@ -74,11 +77,12 @@ exit 0`,
     `[ "\${FAKE_GLIBC:-2.39}" = none ] && exit 1
 echo "glibc \${FAKE_GLIBC:-2.39}"`,
   )
-  // The server answers on this computer at once; everything else goes to the real curl.
+  // The server answers at once wherever it's asked, which is recorded; everything else goes to
+  // the real curl.
   shim(
     shims,
     "curl",
-    `for arg; do case "$arg" in http://127.0.0.1:*) exit 0 ;; esac; done
+    `for arg; do case "$arg" in http://*/api/status) printf '%s\\n' "$arg" >> "${polled}"; exit 0 ;; esac; done
 exec /usr/bin/curl "$@"`,
   )
   shim(shims, "sleep", "exit 0")
@@ -97,6 +101,7 @@ exec /usr/bin/curl "$@"`,
     releases,
     api,
     log,
+    polled,
     data: join(home, ".local/share/novadeck-server"),
     settings: join(home, ".config/novadeck-server/env"),
     unit: join(home, ".config/systemd/user/novadeck-server.service"),
@@ -223,6 +228,13 @@ describe.runIf(linux)("install-server.sh", () => {
       expect(readFileSync(rig.unit, "utf8")).toContain(
         `ExecStart="${join(rig.data, "current/bin/novadeck-server")}" start`,
       )
+      // The settings and data it was installed with, whatever the user manager's XDG folders.
+      expect(readFileSync(rig.unit, "utf8")).toContain(
+        `Environment="NOVADECK_SERVER_ENV=${rig.settings}"`,
+      )
+      expect(readFileSync(rig.settings, "utf8")).toContain(
+        `NOVADECK_DATABASE=${join(rig.data, "data/workspace.sqlite")}\n`,
+      )
       expect(readFileSync(rig.log, "utf8").split("\n")).toEqual(
         expect.arrayContaining([
           "--user daemon-reload",
@@ -281,6 +293,16 @@ describe.runIf(linux)("install-server.sh", () => {
       expect(existsSync(rig.unit)).toBe(false)
       expect(out).toContain("novadeck-server start")
       expect(out).not.toContain("#sign-in=")
+    })
+
+    it("says a server started by hand runs the release before until it is restarted", () => {
+      const rig = makeRig()
+      const extra = { FAKE_SYSTEMD: "none" }
+      run(rig, ["--from", tarball(rig, "1.2.3"), "--public-url", "https://a.example"], { extra })
+
+      const { out } = run(rig, ["--from", tarball(rig, "1.2.4")], { extra })
+
+      expect(out).toContain("runs 1.2.3 until then")
     })
 
     it("installs only, with --no-start", () => {
@@ -397,6 +419,55 @@ describe.runIf(linux)("install-server.sh", () => {
       expect(releasesIn(rig)).toEqual(["1.2.3"])
     })
 
+    it("keeps the release before when the one it runs is reinstalled", () => {
+      const rig = makeRig()
+      run(rig, ["--from", tarball(rig, "1.2.3"), "--public-url", "https://a.example"])
+      const from = tarball(rig, "1.2.4")
+      run(rig, ["--from", from])
+
+      run(rig, ["--from", from])
+
+      expect(releasesIn(rig)).toEqual(["1.2.3", "1.2.4"])
+    })
+
+    it("takes a new port when one is given", () => {
+      const rig = makeRig()
+      run(rig, ["--from", tarball(rig, "1.2.3"), "--public-url", "https://a.example"])
+
+      run(rig, ["--from", tarball(rig, "1.2.3"), "--port", "9100"])
+
+      expect(readFileSync(rig.settings, "utf8")).toMatch(/^PORT=9100$/m)
+      expect(readFileSync(rig.polled, "utf8")).toContain("http://127.0.0.1:9100/api/status")
+    })
+
+    it("waits for the server where its settings say it listens, read as the server reads them", () => {
+      const rig = makeRig()
+      run(rig, ["--from", tarball(rig, "1.2.3"), "--public-url", "https://a.example"])
+      writeFileSync(rig.settings, 'HOST=100.64.0.1\nPORT="9200"\n')
+
+      const { status } = run(rig, ["--from", tarball(rig, "1.2.4")])
+
+      expect(status).toBe(0)
+      expect(readFileSync(rig.polled, "utf8")).toContain("http://100.64.0.1:9200/api/status")
+    })
+
+    it("restarts a running server last when run in a Novadeck terminal, which may be one of its own", () => {
+      const rig = makeRig()
+      run(rig, ["--from", tarball(rig, "1.2.3"), "--public-url", "https://a.example"])
+      rmSync(rig.log)
+
+      const { status, out } = run(rig, ["--from", tarball(rig, "1.2.4")], {
+        extra: { NOVADECK_TERMINAL_ID: "t-1", FAKE_ACTIVE: "yes" },
+      })
+
+      expect(status).toBe(0)
+      expect(readlinkSync(join(rig.data, "current"))).toBe("1.2.4")
+      const calls = readFileSync(rig.log, "utf8").trim().split("\n")
+      expect(calls.at(-1)).toBe("--user restart --no-block novadeck-server.service")
+      expect(calls).not.toContain("--user restart novadeck-server.service")
+      expect(out).toContain("server's on 1.2.4")
+    })
+
     it("changes only the public URL when one is given", () => {
       const rig = makeRig()
       run(rig, ["--from", tarball(rig, "1.2.3"), "--public-url", "https://old.example"])
@@ -438,6 +509,19 @@ describe.runIf(linux)("install-server.sh", () => {
       expect(status).toBe(1)
       expect(err).toContain("does not match its checksum")
       expect(existsSync(rig.data)).toBe(false)
+    })
+
+    it("refuses a tarball whose version isn't one", () => {
+      const rig = makeRig()
+      const { status, err } = run(rig, [
+        "--from",
+        tarball(rig, ".."),
+        "--public-url",
+        "https://a.example",
+      ])
+
+      expect(status).toBe(1)
+      expect(err).toContain("names no version")
     })
 
     it("needs --from when the copy names no release", () => {
@@ -547,6 +631,32 @@ describe.runIf(linux)("install-server.sh", () => {
       expect(readFileSync(join(rig.data, "channel"), "utf8")).toBe("prerelease\n")
     })
 
+    it("skips prereleases that shipped without the server", () => {
+      const rig = makeRig()
+      installed(rig, "1.2.3", "prerelease")
+      release(rig, "1.2.4", { latest: false })
+      writeFileSync(
+        join(rig.api, "releases"),
+        '[{"tag_name": "v1.2.5", "prerelease": true}, {"tag_name": "v1.2.4", "prerelease": true}]',
+      )
+
+      const { status } = run(rig, ["--update"])
+
+      expect(status).toBe(0)
+      expect(readlinkSync(join(rig.data, "current"))).toBe("1.2.4")
+    })
+
+    it("stays, and says why, when the newest stable release shipped without the server", () => {
+      const rig = makeRig()
+      installed(rig, "1.2.3")
+
+      const { status, err } = run(rig, ["--update"])
+
+      expect(status).toBe(1)
+      expect(err).toContain("shipped without the server")
+      expect(readlinkSync(join(rig.data, "current"))).toBe("1.2.3")
+    })
+
     it("says to install first when nothing is installed", () => {
       const rig = makeRig()
       const { status, err } = run(rig, ["--update"])
@@ -570,9 +680,10 @@ describe.runIf(linux)("install-server.sh", () => {
       expect(existsSync(rig.unit)).toBe(false)
       expect(existsSync(rig.command)).toBe(false)
       expect(existsSync(rig.settings)).toBe(true)
-      expect(readFileSync(rig.log, "utf8")).toContain(
-        "--user disable --now novadeck-server.service",
-      )
+      // Stopped last, as the stop ends this run when it runs in one of the server's terminals.
+      const calls = readFileSync(rig.log, "utf8").trim().split("\n")
+      expect(calls).toContain("--user disable novadeck-server.service")
+      expect(calls.at(-1)).toBe("--user stop --no-block novadeck-server.service")
       expect(out).toContain("kept your data")
     })
 

@@ -182,7 +182,7 @@ attest() {
   fi
 }
 
-# Whether version $1 is newer than $2, by their numbers; a prerelease suffix sorts first.
+# Whether version $1 is newer than $2, by their numbers (sort -V); releases are plain X.Y.Z.
 newer() {
   [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ]
 }
@@ -218,27 +218,42 @@ ask_url() {
   fi
 }
 
-# The value of a setting in the settings file, or nothing.
+# The value of a setting in the settings file, or nothing, read as novadeck-server reads it:
+# the last line that sets it, with quotes around the whole value taken off.
 setting() {
-  sed -n "s/^$1=//p" "$settings" 2> /dev/null | tail -n 1
+  value="$(sed -n "s/^$1=//p" "$settings" 2> /dev/null | tail -n 1)"
+  case "$value" in
+    \"*\") value="${value#\"}" value="${value%\"}" ;;
+    \'*\') value="${value#\'}" value="${value%\'}" ;;
+  esac
+  printf '%s\n' "$value"
+}
+
+# Sets a setting in the settings file, in place of the lines that set it before, or at its end.
+set_setting() {
+  awk -v name="$1" -v value="$2" '
+    index($0, name "=") == 1 { if (!done) print name "=" value; done = 1; next }
+    { print }
+    END { if (!done) print name "=" value }
+  ' "$settings" > "$settings.new"
+  chmod 600 "$settings.new"
+  mv -f "$settings.new" "$settings"
 }
 
 # The settings file: written once with a new token, and on later runs left as it is but for
-# the public URL when one is given.
+# the public URL and the port, when given.
 write_settings() {
   section "settings"
   mkdir -p "${settings%/*}"
   if [ -f "$settings" ]; then
     updated=true
     if [ -n "$public_url" ]; then
-      if grep -q '^NOVADECK_PUBLIC_URL=' "$settings"; then
-        sed "s|^NOVADECK_PUBLIC_URL=.*|NOVADECK_PUBLIC_URL=$public_url|" "$settings" > "$settings.new"
-      else
-        { cat "$settings"; printf 'NOVADECK_PUBLIC_URL=%s\n' "$public_url"; } > "$settings.new"
-      fi
-      chmod 600 "$settings.new"
-      mv -f "$settings.new" "$settings"
+      set_setting NOVADECK_PUBLIC_URL "$public_url"
       ok "public URL $(quiet "$public_url")"
+    fi
+    if [ -n "$port_given" ]; then
+      set_setting PORT "$port"
+      ok "port $(quiet "$port")"
     fi
     ok "kept $(quiet "$(tidy "$settings")")"
     port="$(setting PORT)"
@@ -259,6 +274,9 @@ NOVADECK_TOKEN=$token
 
 # Where phones and browsers reach this server, and other machines link to it.
 NOVADECK_PUBLIC_URL=$public_url
+
+# The runner's data, kept across updates and an uninstall.
+NOVADECK_DATABASE=$home/data/workspace.sqlite
 
 # The port the server listens on, on this computer only (HOST=127.0.0.1): put https in front
 # of it with Tailscale or a reverse proxy. HOST=0.0.0.0 also needs NOVADECK_ALLOW_REMOTE_HOST=1.
@@ -288,7 +306,11 @@ place() {
   [ "$#" -eq 1 ] && [ -f "$1/VERSION" ] && [ -x "$1/bin/novadeck-server" ] || fail "${tarball##*/} is not a Novadeck server."
   installed="$(cat "$1/VERSION")"
   case "$installed" in
-    '' | *[!0-9A-Za-z.+-]*) fail "${tarball##*/} names no version." ;;
+    [0-9]*) ;;
+    *) fail "${tarball##*/} names no version." ;;
+  esac
+  case "$installed" in
+    *[!0-9A-Za-z.+-]*) fail "${tarball##*/} names no version." ;;
   esac
   # A download is this release's; a tarball given with --from may be any.
   [ -n "$from" ] || [ "$installed" = "$version" ] || fail "${tarball##*/} holds $installed, not $version."
@@ -311,19 +333,22 @@ place() {
   mv -fT "$home/current.new" "$home/current"
   ok "release $(quiet "$installed → $(tidy "$home/$installed")")"
 
-  # The release before stays, to go back to; older ones go.
-  for folder in "$home"/*; do
-    name="${folder##*/}"
-    case "$name" in
-      [0-9]*) ;;
-      *) continue ;;
-    esac
-    [ -d "$folder" ] && [ ! -L "$folder" ] || continue
-    if [ "$name" != "$installed" ] && [ "$name" != "$previous" ]; then
-      rm -rf "$folder"
-      gone "release $(quiet "$name")"
-    fi
-  done
+  # The release before stays, to go back to; older ones go. A reinstall of the same release
+  # can't tell which one was before it, so it removes none.
+  if [ "$previous" != "$installed" ]; then
+    for folder in "$home"/*; do
+      name="${folder##*/}"
+      case "$name" in
+        [0-9]*) ;;
+        *) continue ;;
+      esac
+      [ -d "$folder" ] && [ ! -L "$folder" ] || continue
+      if [ "$name" != "$installed" ] && [ "$name" != "$previous" ]; then
+        rm -rf "$folder"
+        gone "release $(quiet "$name")"
+      fi
+    done
+  fi
 
   mkdir -p "$bin" "$home/data"
   ln -sfn "$home/current/bin/novadeck-server" "$bin/novadeck-server"
@@ -362,6 +387,9 @@ Description=Novadeck server
 After=network-online.target
 
 [Service]
+# The settings this install wrote, wherever they are: the user manager's environment may name
+# other XDG folders than the shell that installed it.
+Environment="NOVADECK_SERVER_ENV=$settings"
 ExecStart="$home/current/bin/novadeck-server" start
 Restart=on-failure
 RestartSec=5
@@ -383,30 +411,49 @@ start_service() {
     command_line "novadeck-server start"
     say "$(quiet "in tmux or screen, or under your own supervisor, then sign in with")"
     command_line "novadeck-server sign-in"
+    if [ -n "$previous" ] && [ "$previous" != "$installed" ]; then
+      warn "restart $(quiet "a server still running from before: it runs $previous until then")"
+    fi
     return 1
+  fi
+  running=false
+  if systemctl --user is-active --quiet novadeck-server.service 2> /dev/null; then
+    running=true
   fi
   mkdir -p "$units"
   service_unit > "$units/novadeck-server.service"
   systemctl --user daemon-reload
   systemctl --user enable novadeck-server.service > /dev/null 2>&1 || fail "systemd could not enable novadeck-server.service."
-  # A restart starts it when it isn't running, and runs the new release when it is.
-  systemctl --user restart novadeck-server.service || fail "novadeck-server.service did not start; see journalctl --user -u novadeck-server."
-  ok "novadeck-server.service $(quiet "started, and starts with your user manager")"
   linger="$(loginctl show-user "$(id -un)" --property=Linger --value 2> /dev/null || true)"
   if [ "$linger" != yes ]; then
     warn "linger $(quiet "is off: the server stops when you log out. To keep it running:")"
     command_line "loginctl enable-linger $(id -un)"
   fi
+  # Run in one of Novadeck's terminals, maybe one of this server's own, the restart may end
+  # this run with its terminal: everything is in place first, and the restart is left to
+  # systemd once it is said.
+  if [ "$running" = true ] && [ -n "${NOVADECK_TERMINAL_ID:-}" ]; then
+    restart_last=true
+    return 0
+  fi
+  # A restart starts it when it isn't running, and runs the new release when it is.
+  systemctl --user restart novadeck-server.service || fail "novadeck-server.service did not start; see journalctl --user -u novadeck-server."
+  ok "novadeck-server.service $(quiet "started, and starts with your user manager")"
   return 0
 }
 
-# Waits for the server to answer on its port, up to 30 seconds.
+# Waits for the server to answer where it listens, up to 30 seconds.
 wait_ready() {
+  host="$(setting HOST)"
+  case "$host" in
+    '' | 0.0.0.0 | ::) host=127.0.0.1 ;;
+    *:*) host="[$host]" ;;
+  esac
   tries=0
-  until curl -fsS -o /dev/null --max-time 2 "http://127.0.0.1:$port/api/status" 2> /dev/null; do
+  until curl -fsS -o /dev/null --max-time 2 "http://$host:$port/api/status" 2> /dev/null; do
     tries=$((tries + 1))
     if [ "$tries" -ge 60 ]; then
-      fail "the server did not answer on port $port; see journalctl --user -u novadeck-server."
+      fail "the server did not answer at $host:$port; see journalctl --user -u novadeck-server."
     fi
     sleep 0.5 2> /dev/null || sleep 1
   done
@@ -420,16 +467,26 @@ update() {
   channel="${channel:-$(cat "$home/channel" 2> /dev/null || printf 'stable')}"
   section "update"
   say "installed $(quiet "$installed, $channel channel")"
+  # A release whose server failed to build ships without install-server.sh: the prerelease
+  # channel takes the newest of the last five that has one, stable says so and stays.
   if [ "$channel" = prerelease ]; then
     listing="$(curl -fsSL "$api/releases" 2> /dev/null)" || fail "could not list the releases at $api/releases."
     # Newest first, as GitHub lists them; one field to a line, however the JSON is spaced.
-    tag="$(printf '%s\n' "$listing" | tr ',' '\n' | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)"
-    [ -n "$tag" ] || fail "$api/releases lists no release."
-    url="$releases/download/$tag/install-server.sh"
+    tags="$(printf '%s\n' "$listing" | tr ',' '\n' | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 5)"
+    [ -n "$tags" ] || fail "$api/releases lists no release."
+    url=""
+    for tag in $tags; do
+      if curl -fsSL --retry 3 -o install-server.sh "$releases/download/$tag/install-server.sh" 2> /dev/null; then
+        url="$releases/download/$tag/install-server.sh"
+        break
+      fi
+    done
+    [ -n "$url" ] || fail "none of the newest prereleases has the server, or GitHub can't be reached; staying on $installed."
   else
     url="$releases/latest/download/install-server.sh"
+    curl -fsSL --retry 3 -o install-server.sh "$url" 2> /dev/null ||
+      fail "the newest stable release has no install-server.sh (it shipped without the server), or GitHub can't be reached; staying on $installed."
   fi
-  download "$url" install-server.sh
   latest="$(sed -n "s/^  version='\(.*\)'$/\1/p" install-server.sh | head -n 1)"
   [ -n "$latest" ] || fail "$url names no version."
   if ! newer "$latest" "$installed"; then
@@ -445,15 +502,18 @@ update() {
   exec sh -c "$script" install-server.sh --channel "$channel"
 }
 
+# Everything but the data and settings goes first, and the server stops last, left to systemd:
+# run in one of its own terminals, this run ends with it.
 uninstall() {
   section "uninstalling"
   units="$(config_home)/systemd/user"
+  service=false
   if [ -f "$units/novadeck-server.service" ]; then
+    service=true
     if has_systemd; then
-      systemctl --user disable --now novadeck-server.service > /dev/null 2>&1 || true
+      systemctl --user disable novadeck-server.service > /dev/null 2>&1 || true
     fi
     rm -f "$units/novadeck-server.service"
-    has_systemd && systemctl --user daemon-reload || true
     gone "novadeck-server.service"
   fi
   # Only the command this install made: one that points elsewhere is someone else's.
@@ -468,6 +528,7 @@ uninstall() {
         [0-9]*) rm -rf "$folder" && gone "release $(quiet "$name")" ;;
       esac
     done
+    rm -rf "$home"/.unpack.* "$home"/.previous.*
     rm -f "$home/current" "$home/channel"
     rmdir "$home/data" "$home" 2> /dev/null || true
   fi
@@ -478,6 +539,10 @@ uninstall() {
     closing "flatlined the server, kept your data." "Kept: $kept." "Remove them by hand to start over."
   else
     closing "flatlined the server." "Nothing of it is left."
+  fi
+  if [ "$service" = true ] && has_systemd; then
+    systemctl --user daemon-reload || true
+    systemctl --user stop --no-block novadeck-server.service > /dev/null 2>&1 || true
   fi
 }
 
@@ -497,11 +562,11 @@ main() {
   case "$repository" in
     @*@) repository=novadeck-org/novadeck ;;
   esac
-  mode=install public_url="" port=8787 from="" channel="" start=true updated=false
+  mode=install public_url="" port=8787 from="" channel="" start=true updated=false port_given="" restart_last=false previous=""
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --public-url) [ "$#" -ge 2 ] || usage; public_url="$2"; shift ;;
-      --port) [ "$#" -ge 2 ] || usage; port="$2"; shift ;;
+      --port) [ "$#" -ge 2 ] || usage; port="$2"; port_given=1; shift ;;
       --from) [ "$#" -ge 2 ] || usage; from="$2"; shift ;;
       --channel) [ "$#" -ge 2 ] || usage; channel="$2"; shift ;;
       --no-start) start=false ;;
@@ -600,6 +665,12 @@ main() {
   fi
   if ! start_service; then
     closing "installed $installed." "Start it as above, then sign in."
+    return 0
+  fi
+  if [ "$restart_last" = true ]; then
+    warn "restarting $(quiet "now: a terminal of this server, as this one may be, ends and comes back once it's up")"
+    closing "preem, choom. the server's on $installed." "Browsers signed in stay signed in; \`novadeck-server status\` says when it's up."
+    systemctl --user restart --no-block novadeck-server.service
     return 0
   fi
   wait_ready

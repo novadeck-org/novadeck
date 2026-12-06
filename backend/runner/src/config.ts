@@ -143,3 +143,32 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
     ...(publicUrl !== undefined && { publicUrl }),
   }
 }
+
+/**
+ * The settings `readConfig` reads, but the token, which every runner keeps from its shells
+ * (`inherited`). A standalone runner reads them once and forgets them, so they don't reach the
+ * shells and agents it starts: a server's `PORT=8787` would send every dev server that honours
+ * `PORT` to the runner's own port.
+ */
+export const serverSettings = [
+  "HOST",
+  "PORT",
+  "CORS_ORIGINS",
+  "NOVADECK_ALLOW_REMOTE_HOST",
+  "NOVADECK_DATABASE",
+  "NOVADECK_RELAY",
+  "NOVADECK_RUNNER_NAME",
+  "NOVADECK_PUBLIC_URL",
+  "NOVADECK_TRANSCRIPT_KEY_FILE",
+  "NOVADECK_VOICE_ENGINE",
+  "NOVADECK_VOICE_SOURCE",
+  "NOVADECK_MURMUR_ENGINE",
+  "NOVADECK_MURMUR_SOURCE",
+  "NOVADECK_WEB",
+  "NOVADECK_TOUR",
+] as const
+
+/** Removes `serverSettings` from `environment` itself. */
+export const forgetSettings = (environment: NodeJS.ProcessEnv): void => {
+  for (const name of serverSettings) delete environment[name]
+}

@@ -363,6 +363,17 @@ jobs:
       contents: read
     uses: ./.github/workflows/package.yml
 
+  # The headless Linux server packaged and smoke-tested the same way, beside the app. Not part
+  # of the required checks either.
+  server:
+    name: Server
+    needs: test
+    if: ${{ !cancelled() && needs.test.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/server.yml
+
   # The one check main requires of the tests. It passes once every job the plan chose passed:
   # a system's tests the plan left out are skipped, and pass it; one it chose must have passed,
   # so a job skipped because Linux failed, or cancelled, fails it. Without a plan (it failed,

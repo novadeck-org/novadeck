@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 
 import {
@@ -6,7 +7,7 @@ import {
 } from "@novadeck/murmur"
 import { engineDirectory, engineManifest } from "@novadeck/whisper"
 
-import { defaultWeb, readConfig } from "./config.js"
+import { defaultWeb, forgetSettings, readConfig, serverSettings } from "./config.js"
 import { describe, expect, it } from "./test.js"
 
 describe("server configuration", () => {
@@ -166,6 +167,17 @@ describe("server configuration", () => {
     expect(defaultWeb).toBe(resolve(import.meta.dirname, "..", "dist", "web"))
     expect(readConfig({ NOVADECK_WEB: " site " }).web).toBe(resolve("site"))
     expect(readConfig({ NOVADECK_WEB: "" }).web).toBe(defaultWeb)
+  })
+
+  it("forgets every setting it reads but the token, which shells never inherit", () => {
+    const source = readFileSync(join(import.meta.dirname, "config.ts"), "utf8")
+    const read = new Set(source.match(/(?<=environment\.)[A-Z_]+/g))
+    read.delete("NOVADECK_TOKEN")
+    expect(new Set(serverSettings)).toEqual(read)
+
+    const environment = { PORT: "8787", NOVADECK_WEB: "web", NOVADECK_TOKEN: "kept", PATH: "/bin" }
+    forgetSettings(environment)
+    expect(environment).toEqual({ NOVADECK_TOKEN: "kept", PATH: "/bin" })
   })
 
   it("rejects invalid port values", () => {
