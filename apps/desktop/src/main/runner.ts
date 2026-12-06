@@ -1,5 +1,9 @@
 import type { Logger } from "@novadeck/log"
+import { connectRunner } from "@novadeck/runner-client"
+import { messagePort, type Transport } from "@novadeck/wire/client"
+import { mainPort } from "@novadeck/wire/electron"
 import {
+  MessageChannelMain,
   utilityProcess,
   type ForkOptions,
   type MessagePortMain,
@@ -21,6 +25,7 @@ import {
   type RunnerReport,
 } from "../bridge.js"
 import { eachLine, logRunnerOutput } from "./logs/runner-output.js"
+import { followHost, type HostConnection, type HostRunner } from "./runner-host.js"
 
 export type RunnerProcess = {
   /**
@@ -78,6 +83,8 @@ export type RunnerEvents = {
   readonly killed?: (run: number, ms: number) => void
   /** It didn't exit even `ms` after it was killed: the close settles without it. */
   readonly abandoned?: (run: number, ms: number) => void
+  /** The main process's own connection to it failed, or a call over it did. */
+  readonly hostWarning?: (run: number, message: string, error: unknown) => void
   /** A line it wrote to its stdout or stderr, as V8 and native code write a fatal error. */
   readonly output?: (run: number, stream: "stdout" | "stderr", line: string) => void
   /** Its stdout or stderr ended, as it does once the process is gone. */
@@ -121,6 +128,8 @@ export const logRunnerEvents = (logger: Logger, echo: boolean): RunnerEvents => 
       runnerLog.error("runner.exit-timeout", "The runner did not exit after it was killed.", {
         data: { run: start, ms },
       }),
+    hostWarning: (start, message, error) =>
+      runnerLog.warn("runner.host", message, { data: { run: start }, err: error }),
     outputEnded: (start, stream) => output.end(start, stream),
     output: (start, stream, line) => {
       output.line(start, stream, line)
@@ -155,12 +164,20 @@ export const startRunner = (options: {
   events?: RunnerEvents
   /** How the process is started: Electron's `utilityProcess.fork`, or a test's stand-in. */
   fork?: (entry: string, args: string[], options: ForkOptions) => UtilityProcess
+  /** The channel the main process's own connection to each start goes over; a test's stand-in. */
+  channel?: () => Pick<MessageChannelMain, "port1" | "port2">
+  /** How that connection is made: `connectRunner`, or a test's stand-in. */
+  connect?: (transport: Transport, options: { timeoutMs: number }) => Promise<HostRunner>
 }): RunnerProcess => {
   const {
     events = {},
     fork = (entry, args, forkOptions) => utilityProcess.fork(entry, args, forkOptions),
+    channel = () => new MessageChannelMain(),
+    connect = connectRunner,
   } = options
   let child: UtilityProcess | undefined
+  // The main process's own connection to the running start, as `followHost` keeps it.
+  let host: HostConnection | undefined
   let closing: Promise<RunnerEnd> | undefined
   // Whether closing had to kill the runner, which then didn't end as asked.
   let killed = false
@@ -187,11 +204,31 @@ export const startRunner = (options: {
       { serviceName: "Novadeck Runner", stdio: "pipe" },
     )
     events.spawned?.(run)
-    // A runner started again after a crash is given it too; one that never hears of it
-    // saves no transcripts.
-    void options.transcriptKey.then((key) => {
-      if (child === worker) send(worker, { type: "transcriptKey", key })
+    // Whether its agents work, as it last said.
+    let working = false
+    // The main process's own connection to this start, over a port it hands it first (`host.*`):
+    // the transcript key, given to a runner started again after a crash too (one that never
+    // hears of it saves no transcripts), whether its agents work, and its launch facts.
+    const { port1, port2 } = channel()
+    send(worker, { type: "connect" }, [port1])
+    const connection = followHost({
+      transport: messagePort(mainPort(port2)),
+      connect,
+      transcriptKey: options.transcriptKey,
+      working: (now) => {
+        if (child !== worker) return
+        working = now
+        events.working?.(now)
+      },
+      agentsFound: (found) => {
+        if (child === worker) events.agentsFound?.(found)
+      },
+      agentRan: () => {
+        if (child === worker) events.agentRan?.()
+      },
+      warn: (message, error) => events.hostWarning?.(run, message, error),
     })
+    host = connection
     for (const stream of ["stdout", "stderr"] as const)
       eachLine(
         worker[stream],
@@ -201,19 +238,12 @@ export const startRunner = (options: {
     // Electron emits it when V8 ends the process; with no listener, the emitter would throw
     // it in the main process, which shows Electron's error dialog over the app.
     worker.on("error", (type, location) => events.fatal?.(run, type, location))
-    // Whether its agents work, as it last said.
-    let working = false
     worker.on("message", (report: RunnerReport) => {
       if (report?.type === "ready") events.ready?.(run, Math.round(performance.now() - forkedAt))
-      if (report?.type === "working" && typeof report.working === "boolean") {
-        working = report.working
-        events.working?.(working)
-      }
-      if (report?.type === "agentsFound" && typeof report.found === "boolean")
-        events.agentsFound?.(report.found)
-      if (report?.type === "agentRan") events.agentRan?.()
     })
     worker.once("exit", (code) => {
+      connection.end()
+      if (host === connection) host = undefined
       if (child === worker) child = undefined
       // A runner that crashed mid-turn told no end of it.
       if (working) events.working?.(false)
@@ -263,7 +293,12 @@ export const startRunner = (options: {
           clearTimeout(abandon)
           resolve(killed ? "killed" : "closed")
         })
-        send(worker, { type: "close" })
+        // Over its own connection where that is up; over the parent port where it isn't, or
+        // where the call fails.
+        const byPort = () => {
+          if (child === worker) send(worker, { type: "close" })
+        }
+        if (!host?.close(byPort)) byPort()
       })
       return closing
     },

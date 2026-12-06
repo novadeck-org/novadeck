@@ -243,27 +243,41 @@ describe.skipIf(!supported)("a lead's team of every harness", () => {
     await Promise.all(
       team.map((member, index) => opened[index]!.until(`Moved to ${member.title}.`, 120_000)),
     )
-    // A finished turn is kept only after its grace (`finishGraceMs`), its reply redacted
-    // after that. The listings read a team whose last turns are all in: the last one Novadeck
-    // kept between the second look and the third had the third find it new (Antigravity's,
-    // on a loaded Linux runner).
+    // The listings read a team that is done: the last turn Novadeck kept between the second
+    // look and the third had the third find it new (Antigravity's, on a loaded Linux runner).
+    // A finished turn is kept only after its grace (`finishGraceMs`), and only if no other
+    // turn followed within it (dev-docs/agent-messaging.md). Antigravity backgrounds a
+    // command that outlasts its WaitMsBeforeAsync, 10 s at most: a nested run of it on a
+    // loaded runner can, and its end then wakes the agent with a turn of its own, which may
+    // come just after "Moved to" (taking the place of that turn in the Inbox) or seconds
+    // later. So each teammate rests with nothing left to wake it and its latest end kept,
+    // and stays so a while, past the moment between a job's end and the turn it wakes.
     const { inbox } = run.deck.terminals as unknown as {
-      inbox: { happenings: (terminalId: string) => readonly { kind: string; text?: unknown }[] }
+      inbox: { lastTurnAt: (terminalId: string) => number | null }
     }
+    const done = () =>
+      team.every((_, index) => {
+        const { id } = opened[index]!
+        const { activity } =
+          run.deck.terminals.list(run.deck.sessionId).find((one) => one.id === id) ?? {}
+        const last = activity?.lastTurn
+        return (
+          activity?.state === "idle" &&
+          activity.background === null &&
+          activity.waiting === null &&
+          last?.outcome === "completed" &&
+          inbox.lastTurnAt(id) === last.at
+        )
+      })
+    let since: number | undefined
     await expect
       .poll(
-        () =>
-          team.every(({ title }, index) =>
-            inbox
-              .happenings(opened[index]!.id)
-              .some(
-                (happening) =>
-                  happening.kind === "turn" &&
-                  typeof happening.text === "string" &&
-                  happening.text.includes(`Moved to ${title}.`),
-              ),
-          ),
-        { timeout: 30_000 },
+        () => {
+          if (!done()) since = undefined
+          else since ??= Date.now()
+          return since !== undefined && Date.now() - since >= 2_000
+        },
+        { timeout: 60_000 },
       )
       .toBe(true)
 

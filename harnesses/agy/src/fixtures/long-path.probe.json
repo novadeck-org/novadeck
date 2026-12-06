@@ -1,0 +1,293 @@
+{
+  "harness": "agy",
+  "version": "1.5.24",
+  "source": "captured",
+  "how": "backend/runner's e2e sandbox with the fake model, Novadeck connected, 2026-12-06: write_file and edit_file of a file outside the workspace whose path is longer than the screen is wide (folders with long names and spaces, under the sandbox's TMPDIR), at 120x40 then 60x20; Antigravity cuts the path's row at the dialog's edge, its counts with it, with no mark, and neither wraps it nor shows the rest (its 'f full diff' view, fullDiff, shows only the file's folder and name). parallelFirst and parallelSecond: one model step writing two files of that folder; the first's dialog shows while the second waits as '○ Editing 1 file (b.txt)', which the request's call may be (calls.parallelFirst, the second's; calls.parallelOther, the first's). Each screen's call is in calls; the banner above the prompt cut, paths as they were",
+  "calls": {
+    "write120": {
+      "name": "write_file",
+      "args": {
+        "Path": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-FPnfxU/a-folder-with-a-rather-long-name-that-goes-on/and another one with spaces in it/elsewhere/probe.txt"
+      }
+    },
+    "write60": {
+      "name": "write_file",
+      "args": {
+        "Path": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-FPnfxU/a-folder-with-a-rather-long-name-that-goes-on/and another one with spaces in it/elsewhere/probe.txt"
+      }
+    },
+    "edit120": {
+      "name": "edit_file",
+      "args": {
+        "Path": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-FBdwnc/a-folder-with-a-rather-long-name-that-goes-on/and another one with spaces in it/elsewhere/probe.txt"
+      }
+    },
+    "edit60": {
+      "name": "edit_file",
+      "args": {
+        "Path": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-FBdwnc/a-folder-with-a-rather-long-name-that-goes-on/and another one with spaces in it/elsewhere/probe.txt"
+      }
+    },
+    "longWrite120": {
+      "name": "write_file",
+      "args": {
+        "Path": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-Bov3F6/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z/wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww/probe.txt"
+      }
+    },
+    "longWrite60": {
+      "name": "write_file",
+      "args": {
+        "Path": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-Bov3F6/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z/wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww/probe.txt"
+      }
+    },
+    "longEdit120": {
+      "name": "edit_file",
+      "args": {
+        "Path": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-T2a3pK/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z/wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww/probe.txt"
+      }
+    },
+    "longEdit60": {
+      "name": "edit_file",
+      "args": {
+        "Path": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-T2a3pK/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z/wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww/probe.txt"
+      }
+    },
+    "parallelFirst": {
+      "name": "write_file",
+      "args": {
+        "Path": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-AxQTQO/a-folder-with-a-rather-long-name-that-goes-on/and another one with spaces in it/elsewhere/b.txt"
+      }
+    },
+    "parallelSecond": {
+      "name": "write_file",
+      "args": {
+        "Path": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-AxQTQO/a-folder-with-a-rather-long-name-that-goes-on/and another one with spaces in it/elsewhere/b.txt"
+      }
+    },
+    "parallelOther": {
+      "name": "write_file",
+      "args": {
+        "Path": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-AxQTQO/a-folder-with-a-rather-long-name-that-goes-on/and another one with spaces in it/elsewhere/a.txt"
+      }
+    },
+    "fullDiff": {
+      "name": "write_file",
+      "args": {
+        "Path": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-loTXel/a-folder-with-a-rather-long-name-that-goes-on/and another one with spaces in it/elsewhere/probe.txt"
+      }
+    }
+  },
+  "screens": {
+    "write120": {
+      "height": 33,
+      "columns": 120,
+      "rows": {
+        "0": "────────────────────────────────────────────────────────────",
+        "1": "> Do the file",
+        "3": "● Edited 1 file (probe.txt) (ctrl+o to expand)",
+        "5": "Create file",
+        "6": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+        "8": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-FPnfxU/a-folder-with-a-rather-long-name-that-goes-on/and anoth",
+        "9": "  1  +  hello",
+        "10": "Reason: outside workspace",
+        "12": "Allow creation of this file?",
+        "13": "> 1. Yes, allow creation",
+        "14": "  2. Yes, and always allow non-workspace access",
+        "15": "  3. No, deny creation",
+        "17": "  ↑/↓ Navigate · f full diff",
+        "18": "esc to cancel                                                                                       Gemini 3.1 Pro · low"
+      }
+    },
+    "write60": {
+      "height": 19,
+      "columns": 60,
+      "rows": {
+        "0": "─────────────────────────────────────────────────────────",
+        "1": "> Do the file",
+        "3": "● Edited 1 file (probe.txt) (ctrl+o to expand)",
+        "5": "Create file",
+        "6": "────────────────────────────────────────────────────────────",
+        "8": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-FP",
+        "9": "  1  +  hello",
+        "10": "Reason: outside workspace",
+        "12": "Allow creation of this file?",
+        "13": "> 1. Yes, allow creation",
+        "14": "  2. Yes, and always allow non-workspace access",
+        "15": "  3. No, deny creation",
+        "17": "  ↑/↓ Navigate · f full diff",
+        "18": "esc to cancel                           Gemini 3.1 Pro · low"
+      }
+    },
+    "edit120": {
+      "height": 33,
+      "columns": 120,
+      "rows": {
+        "0": "────────────────────────────────────────────────────────────",
+        "1": "> Do the file",
+        "3": "● Edited 1 file (probe.txt) (ctrl+o to expand)",
+        "5": "Pending edit",
+        "6": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+        "8": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-FBdwnc/a-folder-with-a-rather-long-name-that-goes-on/and anoth",
+        "9": "  1  -  hello",
+        "10": "  1  +  goodbye",
+        "12": "  shift+tab to auto-approve file edits",
+        "13": "Accept this file edit?",
+        "14": "> 1. Yes, accept this change",
+        "15": "  2. No, reject this change",
+        "17": "  ↑/↓ Navigate · f full diff",
+        "18": "esc to cancel                                                                                       Gemini 3.1 Pro · low"
+      }
+    },
+    "edit60": {
+      "height": 19,
+      "columns": 60,
+      "rows": {
+        "0": "─────────────────────────────────────────────────────────",
+        "1": "> Do the file",
+        "3": "● Edited 1 file (probe.txt) (ctrl+o to expand)",
+        "5": "Pending edit",
+        "6": "────────────────────────────────────────────────────────────",
+        "8": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-FB",
+        "9": "  1  -  hello",
+        "10": "  1  +  goodbye",
+        "12": "  shift+tab to auto-approve file edits",
+        "13": "Accept this file edit?",
+        "14": "> 1. Yes, accept this change",
+        "15": "  2. No, reject this change",
+        "17": "  ↑/↓ Navigate · f full diff",
+        "18": "esc to cancel                           Gemini 3.1 Pro · low"
+      }
+    },
+    "longWrite120": {
+      "height": 33,
+      "columns": 120,
+      "rows": {
+        "0": "────────────────────────────────────────────────────────────",
+        "1": "> Do the file",
+        "3": "● Edited 1 file (probe.txt) (ctrl+o to expand)",
+        "5": "Create file",
+        "6": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+        "8": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-Bov3F6/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "9": "  1  +  hello",
+        "10": "Reason: outside workspace",
+        "12": "Allow creation of this file?",
+        "13": "> 1. Yes, allow creation",
+        "14": "  2. Yes, and always allow non-workspace access",
+        "15": "  3. No, deny creation",
+        "17": "  ↑/↓ Navigate · f full diff",
+        "18": "esc to cancel                                                                                       Gemini 3.1 Pro · low"
+      }
+    },
+    "longWrite60": {
+      "height": 19,
+      "columns": 60,
+      "rows": {
+        "0": "─────────────────────────────────────────────────────────",
+        "1": "> Do the file",
+        "3": "● Edited 1 file (probe.txt) (ctrl+o to expand)",
+        "5": "Create file",
+        "6": "────────────────────────────────────────────────────────────",
+        "8": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-Bo",
+        "9": "  1  +  hello",
+        "10": "Reason: outside workspace",
+        "12": "Allow creation of this file?",
+        "13": "> 1. Yes, allow creation",
+        "14": "  2. Yes, and always allow non-workspace access",
+        "15": "  3. No, deny creation",
+        "17": "  ↑/↓ Navigate · f full diff",
+        "18": "esc to cancel                           Gemini 3.1 Pro · low"
+      }
+    },
+    "longEdit120": {
+      "height": 33,
+      "columns": 120,
+      "rows": {
+        "0": "────────────────────────────────────────────────────────────",
+        "1": "> Do the file",
+        "3": "● Edited 1 file (probe.txt) (ctrl+o to expand)",
+        "5": "Pending edit",
+        "6": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+        "8": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-T2a3pK/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "9": "  1  -  hello",
+        "10": "  1  +  goodbye",
+        "12": "  shift+tab to auto-approve file edits",
+        "13": "Accept this file edit?",
+        "14": "> 1. Yes, accept this change",
+        "15": "  2. No, reject this change",
+        "17": "  ↑/↓ Navigate · f full diff",
+        "18": "esc to cancel                                                                                       Gemini 3.1 Pro · low"
+      }
+    },
+    "longEdit60": {
+      "height": 19,
+      "columns": 60,
+      "rows": {
+        "0": "─────────────────────────────────────────────────────────",
+        "1": "> Do the file",
+        "3": "● Edited 1 file (probe.txt) (ctrl+o to expand)",
+        "5": "Pending edit",
+        "6": "────────────────────────────────────────────────────────────",
+        "8": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-T2",
+        "9": "  1  -  hello",
+        "10": "  1  +  goodbye",
+        "12": "  shift+tab to auto-approve file edits",
+        "13": "Accept this file edit?",
+        "14": "> 1. Yes, accept this change",
+        "15": "  2. No, reject this change",
+        "17": "  ↑/↓ Navigate · f full diff",
+        "18": "esc to cancel                           Gemini 3.1 Pro · low"
+      }
+    },
+    "parallelFirst": {
+      "height": 30,
+      "columns": 120,
+      "rows": {
+        "0": "────────────────────────────────────────────────────────────",
+        "1": "> Do the files",
+        "3": "● Edited 1 file (a.txt)",
+        "4": "○ Editing 1 file (b.txt) (ctrl+o to expand)",
+        "6": "Create file",
+        "7": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+        "9": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-AxQTQO/a-folder-with-a-rather-long-name-that-goes-on/and anoth",
+        "10": "  1  +  alpha",
+        "11": "Reason: outside workspace",
+        "13": "Allow creation of this file?",
+        "14": "> 1. Yes, allow creation",
+        "15": "  2. Yes, and always allow non-workspace access",
+        "16": "  3. No, deny creation",
+        "18": "  ↑/↓ Navigate · f full diff",
+        "19": "esc to cancel                                                                                       Gemini 3.1 Pro · low"
+      }
+    },
+    "parallelSecond": {
+      "height": 30,
+      "columns": 120,
+      "rows": {
+        "0": "────────────────────────────────────────────────────────────",
+        "1": "> Do the files",
+        "3": "● Edited 2 files (a.txt, b.txt) (ctrl+o to expand)",
+        "5": "Create file",
+        "6": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+        "8": "/tmp/claude-1000/s/535151768159/scratchpad/t/novadeck-e2e-AxQTQO/a-folder-with-a-rather-long-name-that-goes-on/and anoth",
+        "9": "  1  +  beta",
+        "10": "Reason: outside workspace",
+        "12": "Allow creation of this file?",
+        "13": "> 1. Yes, allow creation",
+        "14": "  2. Yes, and always allow non-workspace access",
+        "15": "  3. No, deny creation",
+        "17": "  ↑/↓ Navigate · f full diff",
+        "18": "esc to cancel                                                                                       Gemini 3.1 Pro · low"
+      }
+    },
+    "fullDiff": {
+      "height": 40,
+      "columns": 120,
+      "rows": {
+        "0": "elsewhere/probe.txt  +1                                                                                       change 1/1",
+        "2": "> 1  +  hello",
+        "4": "  n/N next/prev diff · / search · ←/→ cycle file · c comment · d delete comment · esc back",
+        "5": "esc to cancel                                                                                       Gemini 3.1 Pro · low"
+      }
+    }
+  }
+}
