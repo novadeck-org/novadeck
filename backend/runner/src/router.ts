@@ -25,6 +25,8 @@ import type { Forges } from "./forges/service.js"
 import type { Nova } from "./harnesses/nova.js"
 import type { Harnesses } from "./harnesses/service.js"
 import type { History } from "./history.js"
+import type { Host } from "./host.js"
+import { idleHost } from "./host.js"
 import type { LinkDevices } from "./links/devices.js"
 import type { Links } from "./links/links.js"
 import type { LinkMessages } from "./links/messages.js"
@@ -297,6 +299,11 @@ export const createRouter = (options: {
   linkMessages?: Pick<LinkMessages, "roster" | "postFrom" | "followFrom" | "passedOn">
   /** The person's frontends as devices of linked runners; without it, none. */
   linkDevices?: Pick<LinkDevices, "credential" | "device" | "names">
+  /**
+   * What the app that started the runner hands it and follows of it (`host.*`); without it,
+   * no agent ever works, nothing is found, and neither a key nor an end is taken.
+   */
+  host?: Host
 }) => {
   const { store, terminals, feedback, projects, items, agents, uploads, voice, murmur } = options
   const history = options.history ?? noHistory
@@ -308,6 +315,7 @@ export const createRouter = (options: {
   const devices: RoutedDevices = options.devices ?? noDevices
   const links = options.links ?? noLinks
   const linkMessages = options.linkMessages ?? noLinkMessages
+  const host = options.host ?? idleHost()
   const linkDevices = options.linkDevices ?? noLinkDevices
   // A plan's content says whether Novadeck's plugin is installed into its agent, which the
   // companions can't know: it is looked up as the content leaves.
@@ -833,6 +841,16 @@ export const createRouter = (options: {
       nudge: api.tour.nudge.handler(({ input }) => tour.nudge(input.terminalId)),
       artist: api.tour.artist.handler(({ input }) => tour.artist(input.terminalId)),
       keep: api.tour.keep.handler(() => tour.keep()),
+    },
+    host: {
+      transcriptKey: api.host.transcriptKey.handler(({ input }) => host.transcriptKey(input.key)),
+      close: api.host.close.handler(() => host.close()),
+      working: api.host.working.handler(({ signal }) =>
+        host.watchWorking(signal ?? new AbortController().signal),
+      ),
+      launch: api.host.launch.handler(({ signal }) =>
+        host.watchLaunch(signal ?? new AbortController().signal),
+      ),
     },
   })
 }

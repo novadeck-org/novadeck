@@ -284,14 +284,13 @@ export const uiErrorChannel = "novadeck:ui-error"
 export const rendererPoolChannel = "novadeck:renderer-pool"
 
 /**
- * Messages from the main process to the runner's utility process: a client's port,
- * a save of every terminal before the system session ends, or the final close; and the
- * key saved transcripts are encrypted with, base64 or null where none can be kept safe,
- * sent here rather than in an argument or the environment, which other processes can read.
+ * Messages from the main process to the runner's utility process: a client's port (the main
+ * process's own first, over which it hands over the transcript key, ends the runner and follows
+ * whether its agents work: `host.*`), a save of every terminal before the system session ends,
+ * or the final close where that connection isn't up.
  */
 export type RunnerCommand =
   | { readonly type: "connect" }
-  | { readonly type: "transcriptKey"; readonly key: string | null }
   | { readonly type: "persist" }
   | { readonly type: "close" }
   // The main process is alive and answering; see ./runner/main-watch.ts.
@@ -301,16 +300,10 @@ export type RunnerCommand =
 export const mainBeatMs = 1_000
 
 /**
- * Messages from the runner's utility process to the main process: it is ready to serve,
- * whether any agent is at work, each time that changes (see main/awake/keep-awake.ts), and,
- * for the launch's update check (main/updates/copy-facts.ts), whether any agent is installed
- * here, once per start, and that an agent ran in one of its terminals, once.
+ * Messages from the runner's utility process to the main process: it is ready to serve. The
+ * rest it says over the main process's own connection (`host.*`, main/runner-host.ts).
  */
-export type RunnerReport =
-  | { readonly type: "ready" }
-  | { readonly type: "working"; readonly working: boolean }
-  | { readonly type: "agentsFound"; readonly found: boolean }
-  | { readonly type: "agentRan" }
+export type RunnerReport = { readonly type: "ready" }
 
 /**
  * Main-to-renderer report of what the app's other windows show, `{ elsewhere, voice }`, sent on

@@ -2,7 +2,7 @@ import { contract } from "@novadeck/protocol"
 import type { Permission, Principal, ProvenSession } from "@novadeck/wire/server"
 
 import { mintForbidden } from "./devices/devices.js"
-import { linkScoped, permits } from "./permits.js"
+import { hostForbidden, linkScoped, permits } from "./permits.js"
 import { describe, expect, it } from "./test.js"
 
 // Every procedure of the contract, by dotted path, in the contract's order.
@@ -23,6 +23,14 @@ const principals = {
 const links = (answer: Permission): Record<string, Permission> =>
   Object.fromEntries([...linkScoped].map((path) => [path, answer]))
 
+// What the app that started the runner calls (`host.*`), each answered `answer`.
+const host = (answer: Permission): Record<string, Permission> => ({
+  "host.transcriptKey": answer,
+  "host.close": answer,
+  "host.working": answer,
+  "host.launch": answer,
+})
+
 // What each principal is answered: `served` for every procedure but those `except` names. A new
 // principal, or a rule, is one more row.
 const rules: Record<
@@ -35,6 +43,7 @@ const rules: Record<
     served: true,
     except: {
       "devices.mint": { forbidden: mintForbidden },
+      ...host({ forbidden: hostForbidden }),
       ...links(false),
     },
   },
@@ -122,5 +131,14 @@ describe("what each principal may call", () => {
     // Which device it may revoke turns on the id it gives: `Devices.revoke` judges that.
     expect(asked(principals.device, "devices.revoke")).toBe(true)
     expect(asked(principals.device, "devices.list")).toBe(true)
+  })
+
+  it("keeps what the app that started the runner calls to the owner", () => {
+    for (const path of Object.keys(host(true))) {
+      expect(asked(principals.owner, path)).toBe(true)
+      expect(asked(principals.device, path)).toEqual({ forbidden: hostForbidden })
+      expect(asked(principals.link, path)).toBe(false)
+      expect(asked(principals.invite, path)).toBe(false)
+    }
   })
 })
