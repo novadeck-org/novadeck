@@ -1057,8 +1057,11 @@ system session ends, the runner's `ready`, and the close where that connection i
   the login environment has said, and `agentRan`. A client that connects later is told them as
   they stand, so a runner that outlives a window still answers the next app.
 
-The runner follows agents and the launch facts from the first to ask, a watcher or a host's
-callback (`RunnerOptions.working`, `agentsFound`, `agentRan`).
+A runner an app started (`RunnerOptions.host`) follows agents and the launch facts from its
+start; any other from the first to ask, a watcher or a callback (`RunnerOptions.working`,
+`agentsFound`, `agentRan`). The desktop app's window reaches its runner as the owner too, so
+it may make these calls as main does; the first key settles it, and main hands it over as its
+connection comes up, before the window's.
 
 ### Wire contract
 

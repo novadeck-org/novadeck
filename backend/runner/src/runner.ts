@@ -1000,7 +1000,9 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
       )
     },
   })
-  if (options.working || options.agentsFound || options.agentRan) host.follow()
+  // A runner an app started (`host`), or told by callback, follows from its start, so an agent
+  // that runs before the app's connection asks is counted; any other from the first to ask.
+  if (options.host || options.working || options.agentsFound || options.agentRan) host.follow()
   // Signing in a phone or browser, and the runner's own page, wait for the person's
   // Experimental Machines switch, a preference every frontend of theirs carries here (the UI's
   // `machines`), read at each call.
