@@ -98,25 +98,42 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
  * A served runner's listener: the token-authenticated runner API on `/api/rpc`, and linked
  * runners on the link path, beside the HTTP status. Closing it closes the runner.
  */
-export const listenRunner = async (
+export const listenRunner = (
   runner: Runner,
   options: HttpOptions & Readonly<{ token: string }>,
+): Promise<HttpServer> => serveRunner(runner, options, () => runner.close())
+
+/**
+ * A desktop app's listener for other devices (`listener.set`), on a runner the app serves over
+ * its port: devices and linked runners only, as no owner's token comes in over the network.
+ * Closing it leaves the runner running.
+ */
+export const openRunner = (runner: Runner, options: HttpOptions): Promise<HttpServer> =>
+  serveRunner(runner, options)
+
+// The runner API and the link path on one listener; `closeRunner`, where the listener owns the
+// runner, closes it on any failure to serve it and with the listener.
+const serveRunner = async (
+  runner: Runner,
+  options: HttpOptions & Readonly<{ token?: string }>,
+  closeRunner?: () => Promise<void>,
 ): Promise<HttpServer> => {
-  // The runner is closed on any failure to serve it, as below.
+  const failed = async (error: unknown): Promise<never> => {
+    await closeRunner?.()
+    throw error
+  }
   const [{ serveWebSocket, serveLinks, tokenCheck }, { linkPath }] = await Promise.all([
     import("@novadeck/wire/server"),
     import("./links/links.js"),
-  ]).catch(async (error: unknown) => {
-    await runner.close()
-    throw error
-  })
+  ]).catch(failed)
   let sockets: ReturnType<typeof serveWebSocket>
   let linkSockets: ReturnType<typeof serveLinks>
   try {
-    // The owner's token, then a device's own credential (`devices` in the contract), a ticket,
-    // or a page's cookie. The owner's is checked first and always, in constant time, as before
-    // devices. A device a page signed in as is admitted only from that page (its `Origin`).
-    const owner = tokenCheck(options.token)
+    // The owner's token, where there is one, then a device's own credential (`devices` in the
+    // contract), a ticket, or a page's cookie. The owner's is checked first and always, in
+    // constant time, as before devices. A device a page signed in as is admitted only from that
+    // page (its `Origin`).
+    const owner = options.token === undefined ? () => false : tokenCheck(options.token)
     const origins = options.origins ?? ["http://127.0.0.1:5173"]
     sockets = serveWebSocket(runner.sessions, {
       path: "/api/rpc",
@@ -140,8 +157,7 @@ export const listenRunner = async (
       arrived: (half, session) => runner.links.arrived(half, session),
     })
   } catch (error) {
-    await runner.close()
-    throw error
+    return failed(error)
   }
   return startHttpServer(options, {
     // The runner's own page, while the person's Machines switch is on here.
@@ -152,11 +168,11 @@ export const listenRunner = async (
         (pathOf(request) === linkPath ? linkSockets : sockets).upgrade(request, socket, head),
       ),
     async close() {
-      // The runner first: its last save is made while every shell still runs, before the
-      // clients' sessions end, which can take a while.
-      const closing = runner.close()
+      // The runner first, where the listener owns it: its last save is made while every shell
+      // still runs, before the clients' sessions end, which can take a while.
+      const closing = closeRunner?.()
       // Awaited below; until then a failure must not count as unhandled.
-      closing.catch(() => {})
+      closing?.catch(() => {})
       try {
         await Promise.all([sockets.close(), linkSockets.close()])
       } finally {

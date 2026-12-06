@@ -144,6 +144,7 @@ export const demoBackend = (
     ),
   )
   let latest: Workspace | undefined
+  const machines = createDemoMachines()
   const backend: Backend = {
     seed,
     // Every backend built here is the demo's, which shows features still being designed.
@@ -207,8 +208,14 @@ export const demoBackend = (
     agentMode: { mode: agentMode, set: (mode) => agentMode.update(() => mode) },
     worktrees: { enabled: worktrees, set: (enabled) => worktrees.update(() => enabled) },
     keepMain: { enabled: keepMain, set: (enabled) => keepMain.update(() => enabled) },
-    machines: createDemoMachines(),
-    machineLinks: createDemoMachineLinks(),
+    machines,
+    // This computer's door opens while its listener is on, as a desktop app's runner's does.
+    machineLinks: createDemoMachineLinks((url) =>
+      machines.setDoors({
+        ...machines.browsers!.doors.getSnapshot(),
+        [machines.here]: url === null ? { reason: "desktop" } : { url },
+      }),
+    ),
     agents: {
       state: agents,
       set: (agent, connected) =>

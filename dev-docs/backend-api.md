@@ -1037,6 +1037,40 @@ has the runner save every terminal while the shells still run, and `session-end`
 quits. The runner writes its shell integration to a `shell` folder beside
 `workspace.sqlite`, in the app's user-data directory.
 
+#### A desktop's listener
+
+A desktop app's runner listens for other devices only once the person lets them reach this
+computer (revision 41; architecture/runner-service.md, "Step 2"; `listening/listening.ts`):
+Preferences > Machines > This computer, behind Experimental Machines. The window keeps its port;
+the listener is for phones, browsers and other machines.
+
+- **Setting it.** `listener.set({ settings })`, the owner's alone (the app's port; FORBIDDEN to
+  a device, so a phone that came in through it can't move or shut it): `{ url, port }` turns it
+  on, `null` off. It listens on `127.0.0.1` at `port`, never on another interface. `url` is the
+  address others open, and the runner's public address while it listens (the server's
+  `NOVADECK_PUBLIC_URL`): `https:` or `wss:` through Tailscale (`tailscale serve --bg <port>`)
+  or a proxy in front of the port, or `http:`/`ws:` on this computer at that same port, as an
+  ssh tunnel or a second app here reaches it. Any other address is a `CONFLICT` saying why, and
+  changes nothing. It answers how the listener then stands.
+- **How it stands.** `listener.get()` answers `{ settable, settings, state, failure? }`:
+  `settable` only to the app's own connection on a desktop's runner; `state` `on`, `off` (none
+  set, or Machines off), or `failed` with why (a port taken). The setting is kept in the
+  runner's settings (`listener`), so it listens again after a restart, and only while the
+  person's Machines switch is on: it stops when that goes off, and starts again when it comes
+  on. It stops with the runner, before the shells end.
+- **What comes in.** The server's listener's parts, on a runner it doesn't own (`openRunner`
+  in `server.ts`): `/api/rpc` for devices (a page's cookie, a ticket, a device's credential), the
+  link path for linked runners, `POST /sign-in` and `/sign-out`, and the runner's own page, the
+  web build the app ships in `resources/web` (`dist-served` in development, made by the app's
+  `build`). No owner's token comes in over the network: the runner has none. While it listens,
+  `devices.door()` is the page at `url`, `devices.invite` and `machines.invite` make links
+  there, and a second desktop links to this one as to a server. Off, or failed, the door is
+  `desktop` again, sessions that came in through it end, and devices stay signed in for when
+  it's back.
+- **A server's** listener is set where it runs (`NOVADECK_PUBLIC_URL`, `HOST`, `PORT`):
+  `listener.get` tells it as `{ settable: false, settings: null, state: "off" }`, and
+  `listener.set` is FORBIDDEN.
+
 ### Wire contract
 
 `@novadeck/protocol` contains runtime-validated Zod schemas, the oRPC contract, and

@@ -28,6 +28,7 @@ import type { History } from "./history.js"
 import type { LinkDevices } from "./links/devices.js"
 import type { Links } from "./links/links.js"
 import type { LinkMessages } from "./links/messages.js"
+import type { Listening } from "./listening/listening.js"
 import { logs } from "./log.js"
 import type { Feedback } from "./messaging/feedback.js"
 import type { Murmur } from "./murmur/service.js"
@@ -214,6 +215,11 @@ const noLinkDevices: Pick<LinkDevices, "credential" | "device" | "names"> = {
   },
 }
 
+// A runner whose listener isn't set from here, as a server's: told as off, and never set.
+const serverListener = { settable: false, settings: null, state: "off" } as const
+const serverListenerSet =
+  "This runner's listener is set where it runs: NOVADECK_PUBLIC_URL, HOST and PORT."
+
 // What a router without devices answers: none, and none can be added.
 type RoutedDevices = Pick<
   Devices,
@@ -297,6 +303,11 @@ export const createRouter = (options: {
   linkMessages?: Pick<LinkMessages, "roster" | "postFrom" | "followFrom" | "passedOn">
   /** The person's frontends as devices of linked runners; without it, none. */
   linkDevices?: Pick<LinkDevices, "credential" | "device" | "names">
+  /**
+   * A desktop app's listener for other devices, which its app sets; without it, as a server's,
+   * the listener is set where the runner runs and told as off.
+   */
+  listening?: Pick<Listening, "state" | "set">
 }) => {
   const { store, terminals, feedback, projects, items, agents, uploads, voice, murmur } = options
   const history = options.history ?? noHistory
@@ -353,6 +364,7 @@ export const createRouter = (options: {
       ),
   )
   const preferences = options.preferences ?? keptPreferences(store.settings)
+  const { listening } = options
 
   return api.router({
     projects: {
@@ -771,6 +783,23 @@ export const createRouter = (options: {
         devices.watchSignIns(signal ?? new AbortController().signal),
       ),
       readSignIns: api.devices.readSignIns.handler(({ input }) => devices.readSignIns(input.ids)),
+    },
+    // A desktop app's listener for other devices (revision 41): listening/listening.ts. Only
+    // its app (the owner) sets it: `listener.set` is the owner's alone (permits.ts).
+    listener: {
+      get: api.listener.get.handler(({ context }) =>
+        listening === undefined
+          ? serverListener
+          : listening.state(
+              context.session.principal !== undefined && "owner" in context.session.principal,
+            ),
+      ),
+      set: api.listener.set.handler(async ({ input }) => {
+        if (listening === undefined) throw new DomainError("FORBIDDEN", serverListenerSet)
+        if (options.closing()) throw new DomainError("CLOSING")
+        await listening.set(input.settings)
+        return listening.state(true)
+      }),
     },
     machines: {
       list: api.machines.list.handler(() => links.list()),

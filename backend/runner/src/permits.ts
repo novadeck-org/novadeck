@@ -28,7 +28,12 @@ const pairing = "link.pair"
 const greeting = "link.hello"
 
 // The procedures only the owner may call, by dotted path, with what anyone else is told.
-const ownersOnly: ReadonlyMap<string, string> = new Map([["devices.mint", mintForbidden]])
+const ownersOnly: ReadonlyMap<string, string> = new Map([
+  ["devices.mint", mintForbidden],
+  // Who reaches this computer is its own app's to say: a phone that came in through the
+  // listener can't move it or shut it, so it can't lock the person out or open it wider.
+  ["listener.set", "Only Novadeck on this computer can change who reaches it."],
+])
 
 /**
  * What a session may call of the runner's contract, which the wire's gate asks before each
@@ -37,7 +42,7 @@ const ownersOnly: ReadonlyMap<string, string> = new Map([["devices.mint", mintFo
  * nothing else: `link.hello` first on each connection (`greeted` says whether it passed), then
  * the rest, but never `link.pair`, which is an invite's, its only call. The owner may call
  * everything else. A device may call everything else but what only the owner may
- * (`ownersOnly`): it adds no device. Which devices it may revoke turns on the id it gives, so
+ * (`ownersOnly`): it adds no device, and doesn't set the listener. Which devices it may revoke turns on the id it gives, so
  * that rule stays `Devices.revoke`'s own. A principal no rule names is refused.
  */
 export const permits = (

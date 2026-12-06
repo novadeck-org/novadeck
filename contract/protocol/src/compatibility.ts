@@ -122,7 +122,10 @@ export const compatibility: Compatibility = {
   // 40: a runner tells a linked runner the names its own devices go by now (`link.names`), as one
   // is renamed and each time the link comes up, so the rows kept there for them are renamed too.
   // A runner before it keeps the name it was given.
-  revision: 40,
+  // 41: a desktop app's runner listens for other devices once the person turns it on
+  // (`listener.get`, `listener.set`), at an address they give; its door opens then. A UI offers
+  // the setting only of a runner at 41.
+  revision: 41,
   oldestClient: 11,
   oldestRunner: 12,
 }

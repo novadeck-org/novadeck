@@ -9647,6 +9647,90 @@
       },
       "output": {"x-optional":true}
     },
+    "listener.get": {
+      "since": 40,
+      "input": {"x-optional":true},
+      "output": {
+        "type": "object",
+        "properties": {
+          "settable": {"type":"boolean"},
+          "settings": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "url": {"type":"string","minLength":1,"maxLength":2048},
+                  "port": {"type":"integer","minimum":1,"maximum":65535}
+                },
+                "required": ["url","port"],
+                "additionalProperties": false
+              },
+              {"type":"null"}
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": ["off","on","failed"],
+            "x-open": {"since":40,"unknown":{"fallback":"off"}}
+          },
+          "failure": {"type":"string","maxLength":512}
+        },
+        "required": ["settable","settings","state"],
+        "additionalProperties": false
+      }
+    },
+    "listener.set": {
+      "since": 40,
+      "input": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "url": {"type":"string","minLength":1,"maxLength":2048},
+                  "port": {"type":"integer","minimum":1,"maximum":65535}
+                },
+                "required": ["url","port"],
+                "additionalProperties": false
+              },
+              {"type":"null"}
+            ]
+          }
+        },
+        "required": ["settings"],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "settable": {"type":"boolean"},
+          "settings": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "url": {"type":"string","minLength":1,"maxLength":2048},
+                  "port": {"type":"integer","minimum":1,"maximum":65535}
+                },
+                "required": ["url","port"],
+                "additionalProperties": false
+              },
+              {"type":"null"}
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": ["off","on","failed"],
+            "x-open": {"since":40,"unknown":{"fallback":"off"}}
+          },
+          "failure": {"type":"string","maxLength":512}
+        },
+        "required": ["settable","settings","state"],
+        "additionalProperties": false
+      }
+    },
     "machines.list": {
       "since": 35,
       "input": {"x-optional":true},

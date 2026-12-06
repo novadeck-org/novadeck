@@ -1,7 +1,7 @@
 import { MURMUR_NAME } from "@novadeck/core/addons/murmur"
 import type { ForgeName } from "@novadeck/core/forges"
 import type { AgentName } from "@novadeck/core/harnesses"
-import type { MachineLinks } from "@novadeck/core/machine-links"
+import type { MachineLinks, MachineListener } from "@novadeck/core/machine-links"
 import type { Machines } from "@novadeck/core/machines"
 import type { AgentMode } from "@novadeck/core/port"
 import type { NoticeSound } from "@novadeck/core/sounds"
@@ -87,6 +87,7 @@ import {
 import { TerminalSample } from "./SettingsSamples"
 import { SizeStepper } from "./SizeStepper"
 import { useThemeMonoFamily } from "./theme-font"
+import { ThisComputer, useListener } from "./ThisComputer"
 import { UninstallApp, type UninstallValue } from "./UninstallApp"
 import { useInstalledFonts } from "./useInstalledFonts"
 import { VoiceInput, type VoiceAddon } from "./VoiceInput"
@@ -341,6 +342,25 @@ const Section = ({
   )
 }
 
+// Preferences > Machines' first section, on a desktop app: letting other devices reach this
+// computer. Absent until read, and wherever the app can't set it (a browser, a server's page).
+const ThisComputerSection = ({
+  listener,
+}: {
+  readonly listener: MachineListener
+}): React.JSX.Element | null => {
+  const view = useListener(listener)
+  if (!view?.settable) return null
+  return (
+    <Section
+      title="This computer"
+      description="Reach your Novadeck here from a phone, a browser or another computer."
+    >
+      <ThisComputer listener={listener} view={view} />
+    </Section>
+  )
+}
+
 // Preferences > Machines' browsers: the browser it is open in, where it is one, then signing in a
 // browser and every browser signed in.
 const BrowserSections = ({ machines }: { readonly machines: Machines }): React.JSX.Element => {
@@ -354,7 +374,7 @@ const BrowserSections = ({ machines }: { readonly machines: Machines }): React.J
       )}
       <Section
         title="Browsers"
-        description="Use your Novadeck from a browser on any computer. It comes in through one of your servers and shows every machine linked to it."
+        description="Use your Novadeck from a browser on any computer. It comes in through this computer or one of your servers, and shows every machine linked to it."
       >
         <BrowsersList machines={machines} />
       </Section>
@@ -1684,6 +1704,7 @@ export const Preferences = ({
             )}
             {hasMachines && machineLinks && (
               <TabPanel value="machines" className={panelClasses}>
+                {machineLinks.listener && <ThisComputerSection listener={machineLinks.listener} />}
                 {machines?.browsers && <BrowserSections machines={machines} />}
                 <Section
                   title="Link a machine"

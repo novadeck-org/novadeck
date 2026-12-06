@@ -20,6 +20,7 @@ import {
   tourArgumentPrefix,
   voiceEngineArgumentPrefix,
   voiceSourceArgumentPrefix,
+  webArgumentPrefix,
   type RunnerCommand,
   type RunnerReport,
 } from "../bridge.js"
@@ -91,6 +92,7 @@ const source = argument(voiceSourceArgumentPrefix)
 const murmurEngine = argument(murmurEngineArgumentPrefix)
 const murmurSource = argument(murmurSourceArgumentPrefix)
 const softwareGraphics = argument(graphicsArgumentPrefix) === "software"
+const web = argument(webArgumentPrefix)
 
 // The key saved transcripts are encrypted with arrives from the main process over the parent port
 // once it has it, which may wait on the person; null where none can be kept safe. The
@@ -125,6 +127,9 @@ const runner = createRunner({
   },
   // Told only when the app saw no graphics hardware; otherwise the installs' checks decide.
   ...(softwareGraphics && { softwareGraphics }),
+  // Off until the person lets other devices reach this computer (Preferences > Machines): then
+  // it listens on 127.0.0.1 beside the window's port, and serves the app's web build to them.
+  listen: { web },
   transcriptKey,
   // The main process keeps the computer awake while an agent works, where the person wants it.
   working: (working) =>

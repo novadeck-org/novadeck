@@ -35,6 +35,8 @@ const rules: Record<
     served: true,
     except: {
       "devices.mint": { forbidden: mintForbidden },
+      // Who reaches this computer is its own app's to say.
+      "listener.set": { forbidden: "Only Novadeck on this computer can change who reaches it." },
       ...links(false),
     },
   },
