@@ -231,21 +231,54 @@ const diffLines = (diff: unknown): string[] =>
 const hunksOf = (diff: unknown): string | undefined =>
   typeof diff === "string" ? diff.split("\n").slice(4).join("\n").trimEnd() || undefined : undefined
 
+// A diff's lines, as `edit` draws them and as the facts give them, each as its sign and its words
+// with no whitespace, a context line's sign `=`: the rows a view shows are the diff's start where
+// these are. Its rows are `12 - text`, the number right-aligned, and a long line goes on in rows
+// of its own, unnumbered; a scroll bar (`█`, `▀`) ends some rows; and nothing is drawn between two
+// hunks (probed 2026-12-06, 1.19.6).
+const signed = (sign: string | undefined, words: string): string =>
+  `${sign === "+" || sign === "-" ? sign : "="}${squash(words)}`
+const diffSigned = (diff: unknown): string | undefined =>
+  typeof diff === "string"
+    ? diff
+        .split("\n")
+        .slice(4)
+        .filter((line) => /^[ +-]/.test(line) && !/^(?:---|\+\+\+)/.test(line))
+        .map((line) => signed(line[0], line.slice(1)))
+        .join("")
+    : undefined
+const drawnSigned = (body: readonly string[]): string =>
+  body
+    .map((row) => row.replace(/\s+[█▀▄]$/, "").trim())
+    .filter((row) => row !== "")
+    .map((row) => {
+      const numbered = /^\d+(?: ([ +-])(?: (.*))?)?$/.exec(row)
+      return numbered ? signed(numbered[1], numbered[2] ?? "") : squash(row)
+    })
+    .join("")
+
 // What `edit` (a write, a patch too) shows: `→ Edit notes.txt` and the diff, as rows of
 // `1 + text`. Its inline view shows the first rows only, with no mark, and its fullscreen view
-// scrolls (a `█` bar at the right of its rows) where the diff is taller than the screen: only
-// a view that reached the diff's own last line shows all of it. Its detail is the diff as the
-// facts give it, the same in either view, as the read after Ctrl-F must be the very dialog the
-// inline view gave (probed 2026-12-06, 1.19.6: the drawn rows differed, DIALOG_CHANGED).
+// scrolls (a `█` bar at the right of its rows) where the diff is taller than the screen, showing
+// its first rows, which no key scrolls (probed 2026-12-06, 1.19.6): only a view that reached the
+// diff's own last line shows all of it. One cut short is read only where its rows are the start
+// of the request's diff, as a script taller than the screen is (see `command`): inline, so that
+// Ctrl-F leads to a fullscreen view that reads, and in that view, which can show no more. Its
+// detail is the diff as the facts give it, the same in either view, as the read after Ctrl-F must
+// be the very dialog the inline view gave (the drawn rows differed, DIALOG_CHANGED).
 const edit = (shown: Reading, facts: Facts, home?: string): Agreed | undefined => {
   const subject = /^[→←] Edit (\S.*)$/.exec(shown.subject)
   if (!subject || !names(subject[1]!, facts.metadata.filepath, home))
     return refuse("permission.edit.1")
   if (shown.body.length === 0) return refuse("permission.edit.2")
+  const detail = hunksOf(facts.metadata.diff) ?? shown.body.join("\n")
   const last = diffLines(facts.metadata.diff).at(-1)
-  const reached = last === undefined || squash(shown.body.join("\n")).endsWith(last)
-  if (!reached && shown.fullscreen) return refuse("permission.edit.3")
-  return { detail: hunksOf(facts.metadata.diff) ?? shown.body.join("\n"), cut: !reached }
+  if (last === undefined || squash(shown.body.join("\n")).endsWith(last))
+    return { detail, cut: false }
+  const wanted = diffSigned(facts.metadata.diff)
+  const drawn = drawnSigned(shown.body)
+  if (!wanted || drawn === "" || !wanted.startsWith(drawn)) return refuse("permission.edit.3")
+  return { detail, cut: !shown.fullscreen }
 }
 
 // `% WebFetch <url>` over `URL: <url>`.
@@ -267,8 +300,10 @@ const readFile = (shown: Reading, facts: Facts, home?: string): Agreed | undefin
   if (drawn === "other") return refuse("permission.readFile.2")
   if (!facts.patterns.some((pattern) => names(path, pattern, home)))
     return refuse("permission.readFile.3")
-  if (drawn === "cut" && shown.fullscreen) return refuse("permission.readFile.4")
-  return { detail: path, cut: drawn === "cut" }
+  // A fullscreen view that cuts it too can show no more: read by the start it shows.
+  if (drawn === "cut" && shown.fullscreen && shownRows(shown.body).length === 0)
+    return refuse("permission.readFile.4")
+  return { detail: path, cut: drawn === "cut" && !shown.fullscreen }
 }
 
 // `✱ Glob "*.txt"` and `✱ Grep "line"`, over `Pattern: *.txt`.
@@ -303,11 +338,13 @@ const external = (shown: Reading, facts: Facts, home?: string): Agreed | undefin
             facts.patterns.map((pattern) => `- ${pattern}`),
           )
   if (patterns === "other") return refuse("permission.external.2")
-  if (patterns === "cut" && shown.fullscreen) return refuse("permission.external.3")
+  // A fullscreen view that cuts them too can show no more: read by the start it shows.
+  if (patterns === "cut" && shown.fullscreen && listed.length === 0)
+    return refuse("permission.external.3")
   // The patterns whole, as the request has them: the same in either view, where the runner
   // checks that the dialog a cut view's ctrl+f brings up is the one it read.
   const detail = ["Patterns", "", ...facts.patterns.map((pattern) => `- ${pattern}`)].join("\n")
-  return { detail, cut: patterns === "cut" }
+  return { detail, cut: patterns === "cut" && !shown.fullscreen }
 }
 
 // `# General Task` over `◉ Look around`: the subagent's type and its description.
