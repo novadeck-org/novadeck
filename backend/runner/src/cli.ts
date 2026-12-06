@@ -1,6 +1,6 @@
 import { loadEnvFile } from "node:process"
 
-import { readConfig } from "./config.js"
+import { forgetSettings, readConfig } from "./config.js"
 import { endOnSignals, superviseRunner } from "./lifecycle.js"
 import { linkCommands, runLinkCommand } from "./link-command.js"
 import { RunnerLockedError } from "./runner-lock.js"
@@ -13,9 +13,12 @@ try {
 }
 
 const serve = async (): Promise<void> => {
+  const config = readConfig()
+  // Read once, then kept from the shells and agents the runner starts.
+  forgetSettings(process.env)
   let server: Awaited<ReturnType<typeof startServer>>
   try {
-    server = await startServer(readConfig())
+    server = await startServer(config)
   } catch (error) {
     // Another runner holds the data folder: said plainly, rather than as a crash.
     if (!(error instanceof RunnerLockedError)) throw error
@@ -24,16 +27,17 @@ const serve = async (): Promise<void> => {
     return
   }
 
+  // A system stop (systemd, Docker) or Ctrl+C saves every terminal, then ends the shells, as
+  // quitting the desktop app does; a second one a moment later exits at once. Heard before the
+  // runner says it listens, as whoever reads that line may stop it at once.
+  endOnSignals(superviseRunner({ runner: server, exit: (code) => process.exit(code) }), {
+    heard: (signal) => console.log(`Novadeck runner stopping (${signal}): saving terminals.`),
+  })
+
   console.log(`Novadeck runner listening at ${server.origin}`)
   if (!process.env.NOVADECK_TOKEN) {
     console.log("Terminal API disabled. Set NOVADECK_TOKEN to enable authenticated access.")
   }
-
-  // A system stop (systemd, Docker) or Ctrl+C saves every terminal, then ends the shells, as
-  // quitting the desktop app does; a second one a moment later exits at once.
-  endOnSignals(superviseRunner({ runner: server, exit: (code) => process.exit(code) }), {
-    heard: (signal) => console.log(`Novadeck runner stopping (${signal}): saving terminals.`),
-  })
 }
 
 // `invite`, `join` and `sign-in` ask the runner already running here, and exit. By the exit code

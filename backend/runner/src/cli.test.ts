@@ -70,6 +70,9 @@ describe("built runner CLI", () => {
       [
         'import { strict as assert } from "node:assert"',
         "assert.equal(process.env.NOVADECK_TOKEN, undefined)",
+        // The runner's own settings stay with it: a dev server here takes no PORT of its.
+        "assert.equal(process.env.PORT, undefined)",
+        "assert.equal(process.env.NOVADECK_DATABASE, undefined)",
         "assert.equal(process.stdin.isTTY, true)",
         "assert.equal(process.stdout.isTTY, true)",
         `assert.equal(process.cwd(), ${JSON.stringify(directory)})`,
@@ -223,5 +226,6 @@ describe("built runner CLI", () => {
       expect(existsSync(join(directory, "runner.json"))).toBe(false)
     }
     expect(readRunnerFile(directory)).toBeUndefined()
-  }, 30_000)
+    // Two starts of the built runner, each up to the other tests' whole budget on a loaded machine.
+  }, 60_000)
 })

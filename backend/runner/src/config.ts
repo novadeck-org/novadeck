@@ -102,6 +102,9 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
   const web = environment.NOVADECK_WEB?.trim()
   // The build's version, as a packaged server names it; its runner.json says it.
   const version = environment.NOVADECK_VERSION?.trim()
+  // The tour's seed project and its library, in `seed` and `three` here, as a packaged server
+  // ships them; from the repository otherwise.
+  const tour = environment.NOVADECK_TOUR?.trim()
   return {
     hostname: readHost(environment),
     port: readPort(environment.PORT),
@@ -139,6 +142,37 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
     ...(relay ? { relay: resolve(relay) } : {}),
     ...(name ? { name } : {}),
     ...(version ? { version } : {}),
+    ...(tour ? { tour: { seed: resolve(tour, "seed"), three: resolve(tour, "three") } } : {}),
     ...(publicUrl !== undefined && { publicUrl }),
   }
+}
+
+/**
+ * The settings `readConfig` reads, but the token, which every runner keeps from its shells
+ * (`inherited`). A standalone runner reads them once and forgets them, so they don't reach the
+ * shells and agents it starts: a server's `PORT=8787` would send every dev server that honours
+ * `PORT` to the runner's own port.
+ */
+export const serverSettings = [
+  "HOST",
+  "PORT",
+  "CORS_ORIGINS",
+  "NOVADECK_ALLOW_REMOTE_HOST",
+  "NOVADECK_DATABASE",
+  "NOVADECK_RELAY",
+  "NOVADECK_RUNNER_NAME",
+  "NOVADECK_PUBLIC_URL",
+  "NOVADECK_TRANSCRIPT_KEY_FILE",
+  "NOVADECK_VOICE_ENGINE",
+  "NOVADECK_VOICE_SOURCE",
+  "NOVADECK_MURMUR_ENGINE",
+  "NOVADECK_MURMUR_SOURCE",
+  "NOVADECK_WEB",
+  "NOVADECK_TOUR",
+  "NOVADECK_VERSION",
+] as const
+
+/** Removes `serverSettings` from `environment` itself. */
+export const forgetSettings = (environment: NodeJS.ProcessEnv): void => {
+  for (const name of serverSettings) delete environment[name]
 }

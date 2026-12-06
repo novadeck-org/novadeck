@@ -143,6 +143,20 @@ jobs:
     # Signing, which the package job does only for main.
     secrets: inherit
 
+  # The headless server, which Publish waits for but never needs to pass: a release whose
+  # server failed ships without it, so it never holds back the app.
+  server:
+    name: Server
+    if: needs.prepare.outputs.package == 'true'
+    needs: prepare
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/server.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      source_sha: ${{ needs.prepare.outputs.source_sha }}
+
   release:
     name: Publish Experimental Release
     # By the results it needs, not by skips inside Package (its Scope is skipped for main).
@@ -153,7 +167,7 @@ jobs:
       !cancelled() && needs.prepare.outputs.package == 'true' &&
       needs.prepare.result == 'success' && needs.package.result == 'success' &&
       vars.PAUSE_EXPERIMENTAL_RELEASES != 'true'
-    needs: [prepare, package]
+    needs: [prepare, package, server]
     runs-on: ubuntu-latest
     timeout-minutes: 18
     permissions:
@@ -198,31 +212,57 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      # The installer for Linux and macOS, with this repository in it, so a moved repository needs no
-      # edit, and the version it installs, which its banner names. It is a release asset to be
-      # covered by the checksums, their signature and the attestation like the packages it downloads.
-      - name: Render Installer
+      # The installers, for the app on Linux and macOS and for the headless server on Linux, with
+      # this repository in them, so a moved repository needs no edit, and the version they install,
+      # which their banners name. They are release assets to be covered by the checksums, their
+      # signature and the attestation like the packages they download. The server's tarballs hold
+      # the same install-server.sh, rendered the same way when they were packaged.
+      #
+      # The server never holds a release (its job may fail, and a published release takes no
+      # assets later): one without both server tarballs ships without install-server.sh too,
+      # with a warning, and `novadeck-server update` waits for the next release that has them.
+      - name: Render Installers
+        id: installers
         env:
           REPOSITORY: ${{ github.repository }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
-          sed -e "s|@REPOSITORY@|$REPOSITORY|g" -e "s|@VERSION@|$VERSION|g" scripts/install/install.sh > release-assets/install.sh
-          if grep -Eq '@(REPOSITORY|VERSION)@' release-assets/install.sh; then
-            echo "::error::install.sh still holds a placeholder."
-            exit 1
+          names=(install.sh)
+          if [[ -f "release-assets/novadeck-server-$VERSION-linux-x64.tar.gz" && -f "release-assets/novadeck-server-$VERSION-linux-arm64.tar.gz" ]]; then
+            names+=(install-server.sh)
+            echo "server=true" >> "$GITHUB_OUTPUT"
+          else
+            rm -f release-assets/novadeck-server-*.tar.gz
+            echo "::warning::The headless server didn't build for both architectures; this release ships without it and install-server.sh."
+            echo "server=false" >> "$GITHUB_OUTPUT"
           fi
-          shellcheck -s sh release-assets/install.sh
+          for name in "${names[@]}"; do
+            sed -e "s|@REPOSITORY@|$REPOSITORY|g" -e "s|@VERSION@|$VERSION|g" "scripts/install/$name" > "release-assets/$name"
+            if grep -Eq '@(REPOSITORY|VERSION)@' "release-assets/$name"; then
+              echo "::error::$name still holds a placeholder."
+              exit 1
+            fi
+            shellcheck -s sh "release-assets/$name"
+          done
 
-      # Everything install.sh, the installers and promoting a release look up by name.
+      # Everything install.sh, the installers and promoting a release look up by name, and
+      # install-server.sh's when the server was built.
       - name: Check Release Assets
         working-directory: release-assets
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          SERVER: ${{ steps.installers.outputs.server }}
         run: |
+          server=()
+          if [[ "$SERVER" == true ]]; then
+            server=("novadeck-server-$VERSION-linux-x64.tar.gz" "novadeck-server-$VERSION-linux-arm64.tar.gz" install-server.sh)
+          fi
           for name in \
             novadeck-mac-universal.dmg novadeck-mac-universal.zip \
             novadeck-win-x64-setup.exe novadeck-win-x64.zip \
             novadeck-linux-x86_64.AppImage \
-            latest.yml latest-mac.yml latest-linux.yml install.sh; do
+            latest.yml latest-mac.yml latest-linux.yml install.sh "${server[@]}"; do
             if [[ ! -f "$name" ]]; then
               echo "::error::The release is missing $name."
               exit 1
