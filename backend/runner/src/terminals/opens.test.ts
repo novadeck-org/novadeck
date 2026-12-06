@@ -188,6 +188,8 @@ describe("requests on their way to the client", () => {
       made.push({ request: each, owner, opener })
       await Promise.resolve()
       opens.created(each.requestId, "t-new")
+      // Then lets go of its own name for the request, as the manager does.
+      opens.release(owner)
     })
     const told: string[] = []
     const opener = { by: "id-moth", handle: "moth", title: "Server", leads: false }
@@ -214,9 +216,14 @@ describe("requests on their way to the client", () => {
   })
 
   it("say why the runner couldn't make one with no client following", async () => {
-    const failing = new OpenRequests(undefined, () =>
-      Promise.reject(new Error("Session not found")),
-    )
+    // As the manager does: its own name for the request is released before the answer.
+    const failing: OpenRequests = new OpenRequests(undefined, async (_each, owner) => {
+      try {
+        throw new Error("Session not found")
+      } finally {
+        failing.release(owner)
+      }
+    })
     await expect(
       failing.request(request, 1_000, { by: "id-moth", handle: "moth", leads: false }),
     ).resolves.toEqual({
@@ -230,6 +237,7 @@ describe("requests on their way to the client", () => {
     const empty: OpenRequests = new OpenRequests(undefined, async (each, owner) => {
       takeOpener(empty, each.requestId, owner, each.sessionId)
       empty.created(each.requestId, null)
+      empty.release(owner)
     })
     await expect(
       empty.request(request, 1_000, { by: "id-moth", handle: "moth", leads: false }),

@@ -242,6 +242,9 @@ const settledKept = 64
  */
 export type OpenAlone = (request: TerminalRequest, owner: string) => Promise<void>
 
+/** How the runner's own names for the requests it makes terminals for begin. */
+const aloneOwner = "open:"
+
 /**
  * Agents' requests for a new terminal, on their way to the client that lays terminals
  * out. Each goes to the client that subscribed last, which answers it once it has
@@ -319,7 +322,7 @@ export class OpenRequests {
     if (!follower && !alone) return Promise.resolve({ type: "nobody" })
     const requestId = randomUUID()
     // The runner's own name for a request it makes the terminal for itself.
-    const owner = follower?.owner ?? `open:${requestId}`
+    const owner = follower?.owner ?? `${aloneOwner}${requestId}`
     return new Promise<Asked>((resolve) => {
       let timer = setTimeout(() => {
         const waiting = this.pending.get(requestId)
@@ -454,7 +457,9 @@ export class OpenRequests {
 
   /** Requests sent to `owner`, unless it still follows on another stream. */
   private abandon(owner: string): void {
-    if (this.followers.follows(owner)) return
+    // A request the runner makes the terminal for itself is answered by its create's end, with
+    // why none was made where it failed: releasing the runner's own name for it settles nothing.
+    if (this.followers.follows(owner) || owner.startsWith(aloneOwner)) return
     // One whose terminal the runner already made opened all the same; one it is making is
     // answered once that ends, within its deadline.
     for (const waiting of this.pending.values())

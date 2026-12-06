@@ -943,7 +943,8 @@ with every safety check again at that time:
   running lead, one that leads the caller directly or up the chain, one an approval
   already waits for. Otherwise the request goes to the
   client that subscribed last to `terminals.approvals`, or, with none following, waits for
-  the first that follows, whose Inbox then shows it, with the action
+  the first that follows (whatever project it shows), whose Inbox then shows it, and for the
+  next if that one goes away unanswered; meanwhile neither terminal is put to rest, with the action
   `{ type: "lead", brief }`, and the call answers `asked` at once; the person's
   `terminals.answerApproval` settles it. On a yes the runner checks everything again,
   then sets the terminal's `ledBy` to the caller's handle (kept, announced, told to

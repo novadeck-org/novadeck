@@ -167,6 +167,26 @@ describe("requests to close a terminal, on their way to the client", () => {
     await Promise.all([first.done, second.done])
   })
 
+  it("keeps a request made with no client for the next, where the first goes unanswered", async () => {
+    const approvals = new Approvals()
+    const outcomes: ApprovalOutcome[] = []
+    approvals.request(request, (outcome) => outcomes.push(outcome))
+    const gone = new AbortController()
+    const first = collect(approvals.follow("first", gone.signal))
+    await tick()
+    expect(first.items).toHaveLength(1)
+    gone.abort()
+    await first.done
+    expect(outcomes).toEqual([])
+    const second = collect(approvals.follow("second"))
+    await tick()
+    expect(second.items).toEqual([first.items[0]])
+    approvals.answer({ requestId: first.items[0]!.requestId, approved: false }, "second")
+    expect(outcomes).toEqual(["declined"])
+    approvals.finish()
+    await second.done
+  })
+
   it("takes back a request kept for a client when either terminal closes first", async () => {
     const approvals = new Approvals()
     const outcomes: ApprovalOutcome[] = []

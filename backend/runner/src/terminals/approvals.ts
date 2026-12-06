@@ -65,6 +65,8 @@ export class Approvals {
     {
       /** The client it went to; none while it waits for one to follow. */
       follower: Follower<Approval> | undefined
+      /** Made while no client followed: kept for the next one if its client goes unanswered. */
+      readonly kept: boolean
       readonly approval: Approval
       readonly from: string
       readonly terminalId: string
@@ -113,6 +115,7 @@ export class Approvals {
     const approval: Approval = { type: "request", requestId, ...item }
     const waiting = {
       follower,
+      kept: follower === undefined,
       approval,
       from: item.from,
       terminalId: item.terminalId,
@@ -173,7 +176,13 @@ export class Approvals {
   /** Asks sent to `owner`, unless it still follows on another stream. */
   private abandon(owner: string): void {
     if (this.followers.follows(owner)) return
+    const next = this.followers.newest()
     for (const waiting of this.pending.values())
-      if (waiting.follower?.owner === owner) waiting.settle("gone")
+      if (waiting.follower?.owner !== owner) continue
+      // One kept for a window goes to the next client, or waits again for one.
+      else if (waiting.kept) {
+        waiting.follower = next
+        next?.push(waiting.approval)
+      } else waiting.settle("gone")
   }
 }
