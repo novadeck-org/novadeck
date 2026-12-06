@@ -2,7 +2,6 @@ import { spawn } from "node:child_process"
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { fileURLToPath } from "node:url"
 
 import { vi } from "vitest"
 
@@ -17,8 +16,9 @@ import {
 import { describe, expect, it } from "./test.js"
 import type { Resources } from "./testing/resources.js"
 
-// This very module, which plain Node runs as it is (see its header).
-const lockModule = fileURLToPath(new URL("runner-lock.ts", import.meta.url))
+// This very module, which plain Node runs as it is (see its header), as a file URL: an ESM
+// import takes no Windows path (`d:` reads as a URL scheme).
+const lockModule = new URL("runner-lock.ts", import.meta.url).href
 
 const folderFor = (resources: Resources): string => {
   const folder = mkdtempSync(join(tmpdir(), "novadeck-lock-"))
