@@ -99,8 +99,20 @@ only where the transcript key comes from and the desktop's watch on its main pro
   desktop app's runner always takes the host name.
 - **Data folder.** Everything the runner keeps lives beside `NOVADECK_DATABASE`
   (`~/.local/share/novadeck/` by default): `workspace.sqlite`, `shell/`, `uploads/`,
-  `dialogs/`, `voice/`, `murmur/` and `transcript.key`. Keep the folder on a volume that
-  outlives the container or host.
+  `dialogs/`, `voice/`, `murmur/` and `transcript.key`, with `runner.lock` and `runner.json`
+  while a runner holds it. Keep the folder on a volume that outlives the container or host.
+- **One runner per data folder.** A runner over a database file, the CLI's or the desktop
+  app's, takes an exclusive lock on `runner.lock` in its folder before it opens anything there,
+  waiting up to 10 s for one that is still closing; where another still holds it, the runner
+  says so and exits with 1 (`backend/runner/src/runner-lock.ts`). The lock is SQLite's own on
+  that small database (`fcntl` on Linux and macOS, `LockFileEx` on Windows), so the system lets
+  it go when the process ends, however it ends, and the shells it started don't keep it.
+  While it holds the folder, the runner says who it is in `runner.json`, readable only by its
+  owner: its `pid`, its listener's `port` (null for the desktop app's), its build's `version`
+  (the app's, or the CLI's `NOVADECK_VERSION`; null in a build without one), the contract
+  `revision` it speaks and its `id`. A clean exit removes the file; a crash leaves it, and
+  `readRunnerFile` reads it only while its lock is held, so a stale one names no runner. A
+  runner in memory, with no database file, holds no folder.
 - **Transcript key.** Saved transcripts are sealed with a 32-byte key kept as base64 in
   `transcript.key` beside the database, or in the file `NOVADECK_TRANSCRIPT_KEY_FILE` names
   (standard or URL-safe, padded or not).

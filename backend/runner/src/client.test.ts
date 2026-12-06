@@ -48,14 +48,16 @@ const deployed = async (resources: Resources, options: ServerOptions = {}) => {
     // The list's order, not each session's shuffle, so tests know the handles given.
     terminals: { ...ptyOptions, handleOrder: () => handleWords, ...options.terminals },
   })
-  resources.defer(() => server.close())
+  let closing: Promise<void> | undefined
+  const close = () => (closing ??= server.close())
+  resources.defer(close)
   const url = `${server.origin.replace(/^http/, "ws")}/api/rpc`
   const connect = async (transport: Transport = websocket(url, { token })) => {
     const runner = await connectRunner(transport, fast)
     resources.defer(() => runner.close())
     return runner
   }
-  return { url, directory, connect }
+  return { url, directory, connect, close }
 }
 
 const bundled = async (resources: Resources) => {
@@ -1159,7 +1161,9 @@ describe("runner client messages", () => {
       code: "TERMINAL_NOT_FOUND",
     })
     await client.terminals.close(terminal.id)
-    // A runner on the same workspace keeps the pause.
+    // The next runner on the same workspace, once this one has ended, keeps the pause.
+    await client.close()
+    await app.close()
     const later = await deployed(resources, { database: join(app.directory, "workspace.sqlite") })
     const again = await later.connect()
     const restored = await again.terminals.create(shell(sessionId))

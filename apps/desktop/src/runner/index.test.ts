@@ -16,6 +16,7 @@ import {
   graphicsArgumentPrefix,
   logArgumentPrefix,
   relayArgumentPrefix,
+  versionArgumentPrefix,
 } from "../bridge"
 import type { LogSetup } from "../logging"
 import { context, describe, expect, it } from "../test"
@@ -232,6 +233,29 @@ describe("compiled desktop runner", () => {
       } finally {
         // The relay copied in for agents may be held a moment after it was written, as an
         // antivirus scans a fresh copy: retried for up to about 5.5 s, Node backing off linearly.
+        await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+      }
+    }, 20_000)
+
+    it("holds its data folder, named with the app's version, until it closes", async () => {
+      const directory = await mkdtemp(join(tmpdir(), "novadeck-runner-"))
+      try {
+        const runner = start(join(directory, "workspace.sqlite"), [`${versionArgumentPrefix}1.2.3`])
+        const client = await runner.connect()
+        const facts = JSON.parse(await readFile(join(directory, "runner.json"), "utf8")) as unknown
+        expect(facts).toEqual({
+          pid: process.pid,
+          port: null,
+          version: "1.2.3",
+          revision: expect.any(Number),
+          id: expect.any(String),
+        })
+        await client.close()
+        await runner.close()
+        await expect(stat(join(directory, "runner.json"))).rejects.toMatchObject({
+          code: "ENOENT",
+        })
+      } finally {
         await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
       }
     }, 20_000)

@@ -17,7 +17,8 @@ fetches it.
 data (database, settings, agent launchers) in `novadeck-dev`, beside and apart
 from an installed Novadeck's `novadeck` folder. Run one `pnpm dev` at a time:
 the UI dev server holds port 5173, and the single-instance lock keeps a second Electron dev
-host from sharing `novadeck-dev`. An agent's Novadeck tools always come from the Novadeck whose terminal it runs in, through the relay of the build that connected it. On Linux and macOS, once you disconnect and connect each agent after upgrading, an agent in any Novadeck's terminal starts that Novadeck's own relay (`NOVADECK_MCP`), so a build that changed or removed its relay doesn't affect the others; on Windows it starts the connecting build's relay. To run the UI and runner in a browser
+host from sharing `novadeck-dev`; its runner's own lock (`runner.lock`, see "One runner per data
+folder" in backend-api.md) keeps out any other runner there too. An agent's Novadeck tools always come from the Novadeck whose terminal it runs in, through the relay of the build that connected it. On Linux and macOS, once you disconnect and connect each agent after upgrading, an agent in any Novadeck's terminal starts that Novadeck's own relay (`NOVADECK_MCP`), so a build that changed or removed its relay doesn't affect the others; on Windows it starts the connecting build's relay. To run the UI and runner in a browser
 instead:
 
 ```sh

@@ -3,6 +3,7 @@ import { loadEnvFile } from "node:process"
 import { readConfig } from "./config.js"
 import { endOnSignals, superviseRunner } from "./lifecycle.js"
 import { linkCommands, runLinkCommand } from "./link-command.js"
+import { RunnerLockedError } from "./runner-lock.js"
 import { startServer } from "./server.js"
 
 try {
@@ -12,7 +13,16 @@ try {
 }
 
 const serve = async (): Promise<void> => {
-  const server = await startServer(readConfig())
+  let server: Awaited<ReturnType<typeof startServer>>
+  try {
+    server = await startServer(readConfig())
+  } catch (error) {
+    // Another runner holds the data folder: said plainly, rather than as a crash.
+    if (!(error instanceof RunnerLockedError)) throw error
+    console.error(error.message)
+    process.exitCode = 1
+    return
+  }
 
   console.log(`Novadeck runner listening at ${server.origin}`)
   if (!process.env.NOVADECK_TOKEN) {

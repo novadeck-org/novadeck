@@ -18,6 +18,8 @@ export type ServerOptions = HttpOptions &
     publicUrl?: string
     /** How this runner dials linked ones, for tests; see `RunnerOptions.linkSocket`. */
     linkSocket?: RunnerOptions["linkSocket"]
+    /** The build's version; see `RunnerOptions.version`. */
+    version?: string
     /** Where the shell integration goes; see `RunnerOptions.shell`. */
     shell?: string
     /** Where pasted files go; see `RunnerOptions.uploads`. */
@@ -70,6 +72,7 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
     listener: {
       pageBuilt: () => pageIn(options.web),
     },
+    ...(options.version !== undefined && { version: options.version }),
     ...(options.shell !== undefined && { shell: options.shell }),
     ...(options.uploads !== undefined && { uploads: options.uploads }),
     ...(options.dialogs !== undefined && { dialogs: options.dialogs }),
@@ -140,7 +143,7 @@ export const listenRunner = async (
     await runner.close()
     throw error
   }
-  return startHttpServer(options, {
+  const server = await startHttpServer(options, {
     // The runner's own page, while the person's Machines switch is on here.
     pageOn: () => runner.machines(),
     account: runner.account,
@@ -161,4 +164,7 @@ export const listenRunner = async (
       }
     },
   })
+  // Its `runner.json` names the port it took, as one asked for 0 is known only now.
+  runner.listening(Number(new URL(server.origin).port))
+  return server
 }

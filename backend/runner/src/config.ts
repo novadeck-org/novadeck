@@ -100,6 +100,8 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
   const murmurSource = environment.NOVADECK_MURMUR_SOURCE?.trim()
   // The runner's own page: the web build in this folder, served while Machines is on.
   const web = environment.NOVADECK_WEB?.trim()
+  // The build's version, as a packaged server names it; its runner.json says it.
+  const version = environment.NOVADECK_VERSION?.trim()
   return {
     hostname: readHost(environment),
     port: readPort(environment.PORT),
@@ -136,6 +138,7 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
     // Another build of the relay than `@novadeck/relay`'s, as a packaged one.
     ...(relay ? { relay: resolve(relay) } : {}),
     ...(name ? { name } : {}),
+    ...(version ? { version } : {}),
     ...(publicUrl !== undefined && { publicUrl }),
   }
 }
