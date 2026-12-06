@@ -162,24 +162,28 @@ describe.skipIf(process.platform === "win32")("a terminal's end that follows its
 // What a harness runs apart from the terminal, as Claude Code's background service: the agent
 // started it, and it is still its child at the close, yet the close leaves it running.
 describe.skipIf(process.platform === "win32")("a terminal's end with what runs apart", () => {
-  // An agent that ignores the hangup and answers SIGTERM, and a service in a group of its own.
-  const running = () => {
+  // An agent that ignores the hangup and answers SIGTERM, and a service in a group of its own;
+  // each once it has said it is up, as a hangup any sooner ends it before it can ignore one.
+  const running = async () => {
     const child = spawn(
       process.execPath,
-      ["-e", 'process.on("SIGHUP", () => {}); setInterval(() => {}, 1000)'],
-      { detached: true, stdio: "ignore" },
+      ["-e", 'process.on("SIGHUP", () => {}); console.log("up"); setInterval(() => {}, 1000)'],
+      { detached: true, stdio: ["ignore", "pipe", "ignore"] },
     )
     onTestFinished(() => void child.kill("SIGKILL"))
     const gone = new Promise((end) => child.once("exit", end))
-    return {
-      pid: child.pid!,
-      gone,
-      alive: () => child.exitCode === null && child.signalCode === null,
-    }
+    await new Promise((up) => child.stdout.once("data", up))
+    return { pid: child.pid!, gone }
   }
   const close = async (keep: boolean) => {
-    const agent = running()
-    const service = running()
+    const [agent, service] = await Promise.all([running(), running()])
+    // Every signal sent to the service, by its pid or its group.
+    const kill = vi.spyOn(process, "kill")
+    onTestFinished(() => void kill.mockRestore())
+    const signalled = () =>
+      kill.mock.calls
+        .filter(([pid, signal]) => Math.abs(pid) === service.pid && signal !== 0)
+        .map(([, signal]) => signal)
     const asked: string[] = []
     const apart = async (id: string): Promise<ApartProcess[]> => {
       asked.push(id)
@@ -210,19 +214,19 @@ describe.skipIf(process.platform === "win32")("a terminal's end with what runs a
     programs[0]!.exit(0)
     await closing
     await agent.gone
-    return { service, asked }
+    return { service, asked, signalled }
   }
 
   it("leaves what the harness keeps apart running, though the agent started it", async () => {
-    const { service, asked } = await close(true)
+    const { asked, signalled } = await close(true)
     expect(asked).toEqual(["a"])
-    expect(service.alive()).toBe(true)
+    expect(signalled()).toEqual([])
   })
 
   it("ends it with the agent where the harness keeps nothing, as before", async () => {
-    const { service } = await close(false)
+    const { service, signalled } = await close(false)
     await service.gone
-    expect(service.alive()).toBe(false)
+    expect(signalled()).toContain("SIGTERM")
   })
 })
 

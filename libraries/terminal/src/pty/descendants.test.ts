@@ -154,6 +154,15 @@ describe("what is still running of it", () => {
     expect(stillRunning([reused], followed)).toEqual([])
   })
 
+  it("leaves what the harness keeps apart, with all under it, though a followed one started it", () => {
+    // Claude Code's background service, under the agent that outlived its hangup.
+    const service = row(60, 30, 60)
+    const session = row(61, 60, 30)
+    const rows = [row(30, 1, 30), row(33, 30, 33), service, session]
+    expect(pids(stillRunning(rows, followed, [{ pid: 60, started: "at 60" }]))).toEqual([30, 33])
+    expect(pids(stillRunning(rows, followed))).toEqual([30, 33, 60, 61])
+  })
+
   it("ignores zombies, and nothing can reach pid 1", () => {
     expect(stillRunning([row(30, 1, 30, { zombie: true })], followed)).toEqual([])
     expect(
