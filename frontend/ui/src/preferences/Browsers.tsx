@@ -273,7 +273,7 @@ const MadeLink = ({
             <code className="settings-command">{shown}</code>
           ) : (
             <a
-              className="button link min-h-0 max-w-full justify-start gap-1.5 p-0 font-mono text-control underline decoration-(--color-line-strong) underline-offset-3"
+              className="button link settings-url min-h-0 max-w-full justify-start gap-1.5 p-0 text-control"
               href={link.url}
               target="_blank"
               rel="noopener noreferrer"

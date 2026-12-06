@@ -16,6 +16,7 @@
    after the first under a hairline. `.settings-fieldset`: a fieldset that draws no box.
    `.settings-command`: a command to run or a path to read, in the mono face, selected
    whole by one click, breaking at spaces only.
+   `.settings-url`: a link shown whole as its address, in the mono face, underlined.
    `.settings-stepper`: a number picked a step at a time, a `.field` holding − and + as
    `.settings-stepper-step`s around its `.settings-stepper-value`, which shows its focus.
    `.choice-card`: a choice drawn as a card that is checked or not, muted at rest, with
@@ -139,6 +140,12 @@
   color: var(--color-danger-fg);
 }
 
+.settings-url {
+  font-family: var(--font-mono);
+  text-decoration-line: underline;
+  text-decoration-color: var(--color-line-strong);
+  text-underline-offset: 3px;
+}
 .settings-command {
   box-sizing: border-box;
   min-width: 0;
