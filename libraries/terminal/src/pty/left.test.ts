@@ -374,8 +374,12 @@ describe.skipIf(!scoped)("what an agent left in its terminal's scope", () => {
     const what = `it to end by a bound of ${bound} ms (reads of ${readMs} ms)`
     const began = Date.now()
     await end(pid, { by: began + bound })
-    await eventually(async () => !(await running(servers.get("stubborn")!)), what, bound + 3_000)
-    expect(Date.now() - began, what).toBeLessThan(bound + 1_400)
+    // The end is timed to when it's done; seeing what it ended gone takes this test's own reads
+    // besides, as long as each of them takes (a night's Mac ended in 9,570 ms of a 9,568 ms bound,
+    // and its reads after took 3 s more), which are no part of the bound.
+    const endedIn = Date.now() - began
+    await eventually(async () => !(await running(servers.get("stubborn")!)), what, goneMs)
+    expect(endedIn, what).toBeLessThan(bound + 1_400)
   })
 })
 
