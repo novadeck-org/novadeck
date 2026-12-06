@@ -138,9 +138,12 @@ jobs:
       - name: Check Out Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The toolchain, with its retry (.github/actions/setup).
+      # The toolchain, with its retry (.github/actions/setup), on the Node the desktop app runs
+      # the runner on (backend/runner/node.json): these jobs drive a real runner.
       - name: Set Up
         uses: ./.github/actions/setup
+        with:
+          node: runner
 
       # Pinned harnesses are cached each on its own, by its pin and the installer, so the job
       # of one harness and the mixed job share them; a run against latest installs fresh. A
@@ -416,9 +419,12 @@ jobs:
       - name: Check Out Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The toolchain, with its retry (.github/actions/setup).
+      # The toolchain, with its retry (.github/actions/setup), on the Node the desktop app runs
+      # the runner on (backend/runner/node.json): these jobs drive a real runner.
       - name: Set Up
         uses: ./.github/actions/setup
+        with:
+          node: runner
 
       # The e2e jobs' caches, restored only: those jobs save them.
       - name: Restore Harness
@@ -517,9 +523,12 @@ jobs:
       - name: Check Out Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The toolchain, with its retry (.github/actions/setup).
+      # The toolchain, with its retry (.github/actions/setup), on the Node the desktop app runs
+      # the runner on (backend/runner/node.json): these jobs drive a real runner.
       - name: Set Up
         uses: ./.github/actions/setup
+        with:
+          node: runner
 
       # The e2e jobs' caches, restored only: those jobs save them.
       - name: Restore Harness

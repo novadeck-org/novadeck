@@ -4,6 +4,18 @@ Requires Node.js 26, pnpm 11.22.0 and Rust ([rustup](https://rustup.rs)), which 
 the relay in `backend/relay`; its `rust-toolchain.toml` names the version, which
 rustup installs. Run commands from the repository root.
 
+The runner ships on another Node than the tools': the desktop app runs it in Electron's
+utility process, on the Node Electron bundles (24.22.2 with Electron 45.2.2), and the
+headless server ships the official build of that Node. `backend/runner/node.json` pins it
+with the server's checksums, `apps/desktop`'s tests fail while it differs from the pinned
+Electron's own (`src/runner/node.test.ts`), and CI runs the runner's tests and E2E on it
+(`.github/actions/setup`'s `node: runner`). So an Electron bump moves the pin too: the new
+version, and the SHA-256 of its `linux-x64` and `linux-arm64` `.tar.xz` from nodejs.org's
+`SHASUMS256.txt`. Node 26 runs the runner's tests locally too; to run them as CI does, put
+that Node first on PATH. The runner's code, and what it loads, keeps to that Node: none of
+Node 26's newer APIs, and no JavaScript newer than official Node 24's V8 (13.6), which the
+server runs, though Electron's own V8 has more.
+
 ```sh
 pnpm install
 pnpm dev
@@ -1948,7 +1960,9 @@ and the runner's, run together, starved the
 smaller CI runners enough to time out. What each task waits for, and why, is in [dev-docs/build-graph.md](build-graph.md).
 Tests use Vitest: UI behaviour specs run in Vitest Browser Mode on Chromium, and
 MSW covers HTTP behavior. The PR workflows run formatting, lint, typechecking,
-builds, and PR metadata checks on Linux. Linux runs every package and repository test on
+builds, and PR metadata checks on Linux. The test jobs that run the runner's tests (Linux and
+Windows's third parts, macOS's first, the `system` rows) and the E2E jobs run on the runner's
+Node (`backend/runner/node.json`), every other job on the repository's. Linux runs every package and repository test on
 every pull request, in three parts. Windows and macOS run only when the change affects a
 package that declares `"novadeck": { "platform": "system" }`, or a file outside every package
 (`scripts/quality/plan`): Windows runs every test, and macOS, once every Linux job has passed,

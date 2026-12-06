@@ -16,11 +16,12 @@ import { build } from "esbuild"
 
 // The headless server: one tarball per architecture, which install-server.sh unpacks and
 // bin/novadeck-server runs. It holds what the desktop app's runner process holds, built the
-// same way (apps/desktop/electron.vite.config.ts), with a Node of its own in place of
-// Electron's:
+// same way (apps/desktop/electron.vite.config.ts), with the official build of the Node
+// Electron bundles in place of Electron (backend/runner/node.json, which the desktop app's
+// tests hold to Electron's own):
 //
 //   bin/novadeck-server     the command (novadeck-server.sh)
-//   node/                   the pinned official Node (node.json): bin/node and its license
+//   node/                   that Node: bin/node and its license
 //   lib/cli.js              the runner, bundled, with its two worker threads beside it
 //   lib/node_modules/       node-pty, external as in the app, with this architecture's prebuild
 //   relay/novadeck-relay    the relay agents start for Novadeck's MCP server and hooks
@@ -56,7 +57,7 @@ export type NodePin = {
 export const readNodePin = (text: string): NodePin => {
   const pin = JSON.parse(text) as Partial<NodePin>
   if (typeof pin.version !== "string" || !/^\d+\.\d+\.\d+$/.test(pin.version))
-    throw new Error("node.json names no Node version, such as 26.13.1")
+    throw new Error("node.json names no Node version, such as 24.22.2")
   for (const arch of architectures)
     if (!/^[0-9a-f]{64}$/.test(pin.sha256?.[arch] ?? ""))
       throw new Error(`node.json has no SHA-256 for linux-${arch}`)
@@ -205,7 +206,7 @@ export const buildServer = async (options: ServerBuild): Promise<string> => {
   for (const [from, to] of tourFiles)
     cpSync(join(root, from), join(stage, "tour", to), { recursive: true })
 
-  const pin = readNodePin(readFileSync(join(root, "scripts/package/server/node.json"), "utf8"))
+  const pin = readNodePin(readFileSync(join(root, "backend/runner/node.json"), "utf8"))
   const archive = await fetchNode(pin, arch, options.cache)
   const nodeFolder = `node-v${pin.version}-linux-${arch}`
   mkdirSync(join(stage, "node"))

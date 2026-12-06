@@ -128,7 +128,9 @@ node scripts/package/server/smoke.ts release/novadeck-server-1.2.3-linux-x64.tar
 page), then [scripts/package/server](../scripts/package/server/server.ts), which bundles the
 runner with esbuild as the desktop app does (one `cli.js` and its two worker threads, node-pty
 left external with this architecture's prebuild), adds the relay, the page, the tour's files,
-the official Node pinned with its checksums in `node.json`, the launcher
+the official build of the Node the desktop app runs the runner on, Electron's (pinned with
+its checksums in `backend/runner/node.json`, which the desktop app's tests hold to Electron's
+own), the launcher
 (`novadeck-server.sh`) and the rendered installer, and packs
 `novadeck-server-<version>-linux-<x64|arm64>.tar.gz` into `dist/server`. The relay is native,
 so each architecture is built on a computer of its own.
