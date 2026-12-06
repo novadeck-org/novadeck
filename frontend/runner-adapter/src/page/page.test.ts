@@ -394,6 +394,18 @@ describe("the page", () => {
       expect(connect).toHaveBeenCalledTimes(3)
     })
 
+    it("isn't told unreachable where its connection closed for good, as a page too old", async () => {
+      const { session, reached, connect } = page({ cookie: true, awayMs: 30 })
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+      await session.connect(new AbortController().signal)
+      reached.move({ state: "reconnecting" } as WireStatus)
+      reached.end(new WireError("INCOMPATIBLE_PROTOCOL", "Too old."))
+      await new Promise((resolve) => setTimeout(resolve, 90))
+      expect(session.state.getSnapshot()).toBe("signed-in")
+      expect(reached.runner.close).not.toHaveBeenCalled()
+      expect(connect).toHaveBeenCalledTimes(1)
+    })
+
     it("changes nothing where its connection comes back soon", async () => {
       const { session, reached, connect } = page({ cookie: true, awayMs: 60 })
       await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))

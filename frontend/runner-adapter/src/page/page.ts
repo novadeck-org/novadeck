@@ -39,7 +39,8 @@ export type PageOptions = {
   // How long it waits before reaching the runner again, after `attempt` failures in a row.
   readonly retryMs?: (attempt: number) => number
   // How long the app's connection may be away before the page says it can't reach its runner
-  // (5 s): a runner restarting, or a blip, comes back sooner and changes nothing.
+  // (10 s, past the wire's longest wait between tries, 5 s, after its first four): a runner
+  // restarting, or a blip, comes back sooner and changes nothing.
   readonly awayMs?: number
 }
 
@@ -74,7 +75,7 @@ export const pageSession = (options: PageOptions): PageSession => {
   const { url, name, tabs } = options
   const connect = options.connect ?? ((each, { signal }) => connectRunner(each, { signal }))
   const retryMs = options.retryMs ?? backoff
-  const awayMs = options.awayMs ?? 5_000
+  const awayMs = options.awayMs ?? 10_000
   // Until the runner answers, the page is signing in by the cookie it may hold.
   const state = createStore<PageState>("signing-in")
   const closedWhy = createStore<Closed | null>(null)
@@ -148,7 +149,9 @@ export const pageSession = (options: PageOptions): PageSession => {
         if (stopped) return
         if (status.state === "connected" && away) learn(runner)
         away = status.state !== "connected"
-        if (!away) {
+        // Connected again, or closed for good (refused, or the page too old for its runner,
+        // which no retry mends): no longer waited out.
+        if (!away || status.state === "closed") {
           clearTimeout(gone)
           gone = undefined
         } else if (status.state === "reconnecting" && gone === undefined)
