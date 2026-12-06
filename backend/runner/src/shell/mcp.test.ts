@@ -277,13 +277,13 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
       content: [{ type: "text", text: "Opened a new terminal in /work." }],
       isError: false,
     })
-    answer = { ok: false, reason: "Novadeck isn't open to show a new terminal." }
+    answer = { ok: false, reason: "Not now." }
     const [, refused] = await session(terminal(), [
       initialize,
       { id: 5, method: "tools/call", params: { name: "open_terminal", arguments: {} } },
     ])
     expect(refused?.result).toEqual({
-      content: [{ type: "text", text: "Novadeck isn't open to show a new terminal." }],
+      content: [{ type: "text", text: "Not now." }],
       isError: true,
     })
   })

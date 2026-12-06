@@ -9,7 +9,7 @@ import { leadNotice } from "./leads.js"
 import type { Opener } from "./opens.js"
 import { sessionCommandRefusal } from "./opens.js"
 import { Claims } from "./resumes.js"
-import { nobodyToRun, runNotice, waitingToRun } from "./runs.js"
+import { runNotice, waitingToRun } from "./runs.js"
 
 const token = "a".repeat(48)
 const call = { type: "models", terminalId: "t1", token, request: {} } as const
@@ -679,10 +679,23 @@ describe("the open call", () => {
       expect(run.asked.map(({ command }) => command)).toEqual(["npm run dev"])
     })
 
-    it("refuses a command in Swarm too when there is no one to ask", async () => {
+    it("asks the person in the first window that opens, in Swarm too, where none is open now", async () => {
       const run = setup()
       run.mode("swarm")
-      expect(await run.open({ command: "make" })).toEqual({ ok: false, reason: nobodyToRun })
+      expect(await run.open({ command: "make" })).toEqual({
+        ok: true,
+        asked: true,
+        cwd: work,
+        command: "make",
+      })
+      await settle()
+      expect(run.questions).toEqual([])
+      run.person()
+      await settle()
+      expect(run.questions).toMatchObject([{ action: { type: "run", command: "make" } }])
+      run.approvals.answer({ requestId: run.questions[0]!.requestId, approved: true }, "person")
+      await settle()
+      expect(run.asked.map(({ command }) => command)).toEqual(["make"])
     })
 
     it("opens nothing and says so when the person declines", async () => {
@@ -707,11 +720,12 @@ describe("the open call", () => {
       expect(run.notices).toEqual([{ to: "t1", text: runNotice.gone("make") }])
     })
 
-    it("is refused with no one to ask, or while an earlier question waits", async () => {
+    it("is refused while an earlier question waits, asked yet or not", async () => {
       const lonely = setup()
-      expect(await lonely.open({ command: "make" })).toEqual({
+      await lonely.open({ command: "make" })
+      expect(await lonely.open({ command: "make test" })).toEqual({
         ok: false,
-        reason: nobodyToRun,
+        reason: waitingToRun,
       })
       const run = setup()
       run.person()

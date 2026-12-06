@@ -918,7 +918,12 @@ with every safety check again at that time:
   `command` and the request's `requestId`, from which the runner names it as the agent
   asked, as that agent's title, never the person's, and replies with
   `terminals.answerRequest`: the new terminal, or why not.
-  Without a client, or past the deadline, the agent hears so. The runner knows the terminal
+  With no client following (no window open, as on macOS with the app left running, or no
+  browser at a server), the runner makes the terminal itself, as a sleeper's wake does
+  (`openAlone` in `terminals/manager.ts`): in the request's folder and session, with its
+  command and `requestId`, so it takes its opener, title and lead as a client's would, and
+  the call answers it opened. A client that connects later shows it, as it shows any terminal
+  it didn't make (`adopt` in `runner-adapter`). Past the deadline, the agent hears so. The runner knows the terminal
   as soon as `terminals.create` makes it for the request, before the client confirms it
   (which waits for its shell to start, slow on some Windows machines): `open_agent`'s task
   waits there from then, before the agent's start prompt asks for it, and a terminal made
@@ -936,8 +941,10 @@ with every safety check again at that time:
   once, with a sentence to act on, for the caller itself, a handle not there, a terminal
   that runs no agent (use `open_agent`), one the caller already leads, one with another
   running lead, one that leads the caller directly or up the chain, one an approval
-  already waits for, and when no client follows approvals. Otherwise the request goes to the
-  client that subscribed last to `terminals.approvals`, with the action
+  already waits for. Otherwise the request goes to the
+  client that subscribed last to `terminals.approvals`, or, with none following, waits for
+  the first that follows (whatever project it shows), whose Inbox then shows it, and for the
+  next if that one goes away unanswered; meanwhile neither terminal is put to rest, with the action
   `{ type: "lead", brief }`, and the call answers `asked` at once; the person's
   `terminals.answerApproval` settles it. On a yes the runner checks everything again,
   then sets the terminal's `ledBy` to the caller's handle (kept, announced, told to

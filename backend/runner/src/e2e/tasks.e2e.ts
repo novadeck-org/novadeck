@@ -96,6 +96,30 @@ for (const setup of setups) {
       await t1.reached("settled", { after: mark })
     })
 
+    it("starts an agent another asked for with no window open, which a window shows later", async ({
+      e2e: run,
+    }) => {
+      // No client follows the requests: the runner opens the terminal itself.
+      run.model.use(
+        opens("Start a helper", setup.agent, "Count the files in src."),
+        own((call) => (opened(call, "fox") ? { text: "Started fox." } : undefined)),
+        own((call) => (delivered(call, "moth") ? { text: "Counting now." } : undefined)),
+      )
+      const t1 = await start(run, setup)
+      const calls = run.model.mark()
+
+      await t1.submit("Start a helper")
+
+      const t2 = await run.deck.shown("fox")
+      // It is the opener's, led by it, with its task as its first turn, as with a window.
+      expect(t2.summary()).toMatchObject({ openedBy: t1.id, ledBy: t1.id })
+      const task = await run.model.waitFor((call) => delivered(call, "moth"), { after: calls })
+      expect(deliveries(task)).toEqual([{ from: "moth", text: "Count the files in src." }])
+      await t2.until("Counting now.")
+      expect(t2.summary().agent).toBe(setup.agent)
+      await t1.until("Started fox.")
+    })
+
     gated(
       it,
       process.platform === "win32"
