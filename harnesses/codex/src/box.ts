@@ -219,6 +219,17 @@ const turnUnseen = (whole: ScreenText, prompt?: string): boolean => {
 }
 
 /**
+ * How long a paste read as keys must show before its Enter. After a burst of keys Codex takes an
+ * Enter within 120 ms of the last as a line break, not a submit (`PASTE_ENTER_SUPPRESS_WINDOW`,
+ * `paste_burst.rs`), and from 0.174.0 drawing the paste no longer ends that window: the text
+ * stays in the box with a blank row under it, unsent. On Windows it reads a paste as keys; raw
+ * keys on Linux go the same way, and an Enter 60 or 100 ms after them, the text already drawn,
+ * left it so, where one 150 ms after sent it (probed 2026-12-06, 0.174.0). Its window runs from
+ * the last key, so a paste seen this long has passed it, with room for a loaded machine.
+ */
+export const pasteWindowMs = 250
+
+/**
  * Codex's input box: no frame, `› ` leading its first row, the rest indented, and the
  * cursor on its last row (probed 0.159.3, 0.160.1 and 0.163.0, fixtures/input-box.probe.json).
  * Empty, it shows "Ask Codex to do anything" or another suggestion drawn dim. Its first
@@ -256,6 +267,7 @@ export const box: BoxProfile = {
   // it takes for a burst of typing: leading a paste, it submitted the box (seen on Windows CI,
   // 0.167.0, 2026-11-06, in every chat send over a draft).
   pastesAsKeys: (platform = process.platform) => platform === "win32",
+  pasteWindowMs,
   overlay,
   // A queued message waits "to be submitted after next tool call", and an Escape sends it
   // at once as a steer, which a second Escape stops; the box stays empty (probed). One under

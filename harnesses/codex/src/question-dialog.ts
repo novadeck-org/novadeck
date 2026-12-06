@@ -2,6 +2,7 @@ import { refuse } from "@novadeck/harness-core/dialogs"
 import type { KeyStep, RequestFacts } from "@novadeck/harness-core/dialogs"
 import { fieldsOf } from "@novadeck/harness-core/fields"
 
+import { pasteWindowMs } from "./box.js"
 import {
   clean,
   firstOption,
@@ -104,12 +105,10 @@ const questionRows = (
 
 /**
  * How long words typed into a field stay shown before Enter: past the window after a burst of
- * keys in which Codex takes an Enter as a newline, not a submit (`PASTE_ENTER_SUPPRESS_WINDOW`,
- * 120 ms, `paste_burst.rs`). Where it reads a paste as keys (on Windows), the words are such a
- * burst, and from 0.174.0 drawing them no longer ends the window: an Enter 126 ms after them left
- * the question unanswered (Windows CI, 2026-12-04).
+ * keys in which Codex takes an Enter as a newline (see `pasteWindowMs`). An Enter 126 ms after
+ * them left the question unanswered (Windows CI, 2026-12-04).
  */
-const burstMs = 250
+const burstMs = pasteWindowMs
 
 /** A wait that holds until `shows` has held for `ms` on every screen since it first did. */
 const shownFor = (ms: number, shows: (rows: readonly string[]) => boolean) => {

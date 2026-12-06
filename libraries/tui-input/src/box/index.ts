@@ -1,5 +1,6 @@
 export {
   agreeing,
+  enterHold,
   eraseRows,
   fillsViewport,
   hidesText,

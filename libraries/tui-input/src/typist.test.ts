@@ -209,6 +209,47 @@ describe("a delivery", () => {
     expect(fake.state().sizes).toBe(false)
   })
 
+  it("presses Enter only once the line has shown for the window in which a program that reads a paste as keys takes it as a line break", async () => {
+    const fake = terminal()
+    const times: { data: string; at: number }[] = []
+    const type = fake.target.type
+    const target = {
+      ...fake.target,
+      type: (data: string) => {
+        times.push({ data, at: Date.now() })
+        return type(data)
+      },
+    }
+    const profile = { ...fake.inputBox(), pastesAsKeys: () => true, pasteWindowMs: 60 }
+    const typist = createTypist(target, { profile: () => profile, timing: fast })
+    const delivered = await run(
+      typist.deliver(fake.entry, line, { calmSince: 0, start: () => true, still: () => true }),
+    )
+    expect(delivered).toMatchObject({ entered: true })
+    const [paste, enter] = times
+    expect(enter?.data).toBe("\r")
+    expect(enter!.at - paste!.at).toBeGreaterThanOrEqual(60)
+  })
+
+  it("presses Enter as soon as the line landed twice where a paste is text, whatever the window", async () => {
+    const fake = terminal()
+    const times: number[] = []
+    const type = fake.target.type
+    const target = {
+      ...fake.target,
+      type: (data: string) => {
+        times.push(Date.now())
+        return type(data)
+      },
+    }
+    const profile = { ...fake.inputBox(), pasteWindowMs: 60 }
+    const typist = createTypist(target, { profile: () => profile, timing: fast })
+    await run(
+      typist.deliver(fake.entry, line, { calmSince: 0, start: () => true, still: () => true }),
+    )
+    expect(times[1]! - times[0]!).toBeLessThan(60)
+  })
+
   it("holds the person's input for the paste and its caps, and the resizes for theirs", async () => {
     const budgets: unknown[] = []
     const fake = terminal()
