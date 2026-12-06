@@ -1408,7 +1408,9 @@
       "signature": "TypeError: Cannot read properties of undefined \\(reading 'find'\\)|AssertionError: expected \\d+ to be less than 100",
       "status": "fixed",
       "cause": "The test's own. It checks that ticksNow() counts as a process's start does, through a real listing of /proc, but took that listing with its product bound (listMs, 300 ms), past which a listing is none: on a busy box it ran out, `rows` was undefined and `rows!.find` threw. The listing's time is no part of what it checks, and its other bound, now within 100 ticks of the start with now read after the listing, was runner time as well. A 400 ms stall as the listing ran gave the TypeError each time; with only the limit raised, a 1.5 s stall failed it with \"expected 159 to be less than 100\". The listing now has a minute, and the start must fall between ticksNow() before the spawn and after the listing: it passes with both stalls and 200 repeats, and fails with ticksNow() 0.1% fast or slow.",
-      "seen": ["Locally under load, reported by a Novadeck agent (wispz) on 2026-12-06 (not yet in CI)"]
+      "seen": [
+        "Locally under load, reported by a Novadeck agent (wispz) on 2026-12-06 (not yet in CI)"
+      ]
     }
   ]
 }
