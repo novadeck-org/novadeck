@@ -1717,9 +1717,10 @@ describe("the browser viewer", () => {
       return { pane, viewer, at, calls, loads, places, taken, widths, fire, ready }
     }
     // At rest as a page rests once it's pictured (as "takes a picture of the page and where it's
-    // scrolled" has it), from its state: a live page's rest goes only while it's shown, and on
-    // a fake clock its picture's refreshing never runs out until it has gone, so a test that
-    // drained the clock to rest waited as long as its page went unshown (15 s, macOS).
+    // scrolled" has it), from its state: a live page with no picture yet rests only while it's
+    // drawn (shownNow: the document not hidden and the viewer visible), and on a fake clock its
+    // picture's refreshing never runs out until it has gone, so a test that drained the clock to
+    // rest waited as long as its page went undrawn (15 s, macOS).
     const rested = () =>
       resting({
         saved: {
