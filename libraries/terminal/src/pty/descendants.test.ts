@@ -154,6 +154,15 @@ describe("what is still running of it", () => {
     expect(stillRunning([reused], followed)).toEqual([])
   })
 
+  it("leaves what the harness keeps apart, with all under it, though a followed one started it", () => {
+    // Claude Code's background service, under the agent that outlived its hangup.
+    const service = row(60, 30, 60)
+    const session = row(61, 60, 30)
+    const rows = [row(30, 1, 30), row(33, 30, 33), service, session]
+    expect(pids(stillRunning(rows, followed, [{ pid: 60, started: "at 60" }]))).toEqual([30, 33])
+    expect(pids(stillRunning(rows, followed))).toEqual([30, 33, 60, 61])
+  })
+
   it("ignores zombies, and nothing can reach pid 1", () => {
     expect(stillRunning([row(30, 1, 30, { zombie: true })], followed)).toEqual([])
     expect(
@@ -250,6 +259,27 @@ describe.skipIf(process.platform === "win32")("ending what is followed", () => {
       () => Promise.resolve([listed(pid)]),
     )
     expect(await gone).toBe("SIGTERM")
+  })
+
+  it("leaves what the harness keeps apart, though the followed one started it", async () => {
+    const [lead, service] = await Promise.all([stubborn(["SIGHUP"]), stubborn(["SIGHUP"])])
+    const kill = vi.spyOn(process, "kill")
+    onTestFinished(() => void kill.mockRestore())
+    const began = Date.now()
+    await endFollowed(
+      [{ pid: lead.pid, started: "same" }],
+      () => began,
+      () =>
+        Promise.resolve([
+          listed(lead.pid),
+          row(service.pid, lead.pid, service.pid, { started: "same" }),
+        ]),
+      (rows) => rows.filter(({ pid }) => pid === service.pid),
+    )
+    expect(await lead.gone).toBe("SIGTERM")
+    expect(kill.mock.calls.filter(([pid, signal]) => pid === service.pid && signal !== 0)).toEqual(
+      [],
+    )
   })
 
   it("signals nothing that has since become another process", async () => {

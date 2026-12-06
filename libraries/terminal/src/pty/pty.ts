@@ -654,7 +654,12 @@ export const spawnPty = (
           tree && endTreeLeft(tree, trees, budget),
           following &&
             followed &&
-            endFollowed(followed, () => budget.graceEnds(began), following.listing),
+            endFollowed(
+              followed,
+              () => budget.graceEnds(began),
+              following.listing,
+              (listed) => listedApart(listed, following.apart ?? [], platform),
+            ),
           // What an agent left outside the shell's tree has no hangup coming, nor anything to
           // wait for: ended at once, but for what the follow gives its grace.
           left &&

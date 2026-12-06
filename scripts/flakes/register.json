@@ -1391,6 +1391,17 @@
       "seen": ["#1464 run 47440064378 job 145415429162 (Windows, 1/3)"]
     },
     {
+      "id": "terminal-host-apart-service-signalled",
+      "jobs": ["^Test \\((?:Linux|macOS)(?:, [1-3][/-]3)?\\)$"],
+      "test": "src/host/host.test.ts > a terminal's end with what runs apart > leaves what the harness keeps apart running, though the agent started it",
+      "signature": "AssertionError: expected (?:false to be true|\\[ .*\\] to deeply equal \\[\\])",
+      "status": "fixed",
+      "cause": "The product's, which the test hid. A close follows the agent past its hangup without what its harness keeps apart (agentProcesses), but once the grace ran out endFollowed asked stillRunning what of the agent was left, and that grew the agent by parent again, into the kept service, which then had SIGTERM with it. The test passed only because the hangup came about 10 ms after its agent was spawned, before node had installed the agent's SIGHUP handler, so the hangup ended the agent and nothing was followed; on a loaded macOS runner the agent got its handler first, outlived the hangup, and its SIGTERM took the service too. With the agent waited for until it is up, the test failed every time locally. stillRunning now leaves what is kept apart, with all under it, as agentProcesses does, and the test checks that no signal reaches the service.",
+      "seen": [
+        "#1483 run 47666398536 (retry record retried-macOS-1-1, Test (macOS, 1/3)), passed on retry"
+      ]
+    },
+    {
       "id": "e2e-transcript-read-in-a-stall",
       "jobs": [
         "^(?:Claude Code|Codex|Antigravity|OpenCode|opencode|Pi|pi) \\((?:Windows|macOS|Linux)(?:, [1-9][/-][1-9])?\\)$",

@@ -1,10 +1,15 @@
 # permission
   on permBash: its screen
+  on permBash140: its screen
+  on permBash160: its screen
+  on permBash200: its screen
   on permBash60: its screen
   on permBashAlwaysSelected: its screen
   on permBashCut: its screen
   on permBashCutFull: its screen
   on permBashFull: its screen
+  on permBashFull160: its screen
+  on permBashNoSidebar160: its screen
   on permBashRejectSelected: its screen
   on permBashWrapped: its screen
   on permEdit: its screen
@@ -22,6 +27,7 @@
   on permWebfetch: its screen
   on permWrite: its screen
   on permWriteCut: its screen
+  on permWriteCutFull: its screen
   Allow once → yes
   Allow always → standing
   Reject [prompt] → words
