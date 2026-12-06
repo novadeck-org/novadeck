@@ -50,6 +50,9 @@ export type PageSession = Page & {
   readonly current: () => Runner | undefined
   // This browser's device id on its own runner, where it is known.
   readonly device: () => string | undefined
+  // Counts each time a reconnection found this browser another device than it knew, as when a
+  // link opened in another tab signed it in again: what was kept for the earlier one is stale.
+  readonly reassigned: Store<number>
   readonly close: () => void
 }
 
@@ -72,6 +75,7 @@ export const pageSession = (options: PageOptions): PageSession => {
   const state = createStore<PageState>("signing-in")
   const closedWhy = createStore<Closed | null>(null)
   const session = createStore(0)
+  const reassigned = createStore(0)
   let closed = false
   // The own runner reached while the app wasn't running, for the app to start from; the one the
   // app runs on; and what stops watching it.
@@ -157,7 +161,10 @@ export const pageSession = (options: PageOptions): PageSession => {
     void runner.devices
       .me()
       .then((answer) => {
-        if (!closed && answer && at === signIns) device = answer.id
+        if (closed || !answer || at !== signIns) return
+        const known = device
+        device = answer.id
+        if (known !== undefined && known !== answer.id) reassigned.update((count) => count + 1)
       })
       .catch(() => {})
   }
@@ -339,6 +346,7 @@ export const pageSession = (options: PageOptions): PageSession => {
     },
     current: () => current,
     device: () => device,
+    reassigned,
     close: () => {
       closed = true
       clearTimeout(timer)

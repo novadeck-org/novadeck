@@ -236,7 +236,8 @@ export class LinkDevices {
         { signal: AbortSignal.timeout(askMs) },
       )
     } catch (error) {
-      // Told again in full the next time the links change while this one is up, or it comes up.
+      // Told again in full once the links change, as when this one comes up again; until then a
+      // rename it didn't take waits.
       this.toldNames.delete(link)
       this.log.info("link.names-wait", "A linked runner didn't take the devices' names.", {
         data: { runner: runnerId },

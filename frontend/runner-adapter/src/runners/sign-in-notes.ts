@@ -18,7 +18,7 @@ import type { Runner } from "@novadeck/runner-client"
 // one read before, or elsewhere, isn't shown, so the runner's last sixteen don't crowd the agents'
 // history out. A page isn't told of its own sign-in. Only while following is on (the Experimental
 // `machines` switch). A note names the device as it is called now, from the browsers listed
-// (read only while a note shows), and as it was at sign-in once it is gone.
+// (read only while an unread note shows), and as it was at sign-in once it is gone.
 
 type FeedRunner = Pick<Runner, "devices" | "supports">
 
@@ -77,6 +77,10 @@ export const signInNote = (machine: string, word: string, item: DeviceSignIn): I
   ...(item.read && { settled: { how: "read", at: item.at } }),
 })
 
+// The notes by the names they show, to tell whether any changed.
+const namesOf = (entries: readonly InboxEntry[]): string =>
+  JSON.stringify(entries.map((entry) => [entry.id, entry.source.title]))
+
 export const signInNotes = (options: SignInNotesOptions): SignInNotes => {
   const { machines, runnerOf, wordOf, self = () => undefined, browsers, everyMs = 5000 } = options
   const feeds = new Map<string, Feed>()
@@ -89,7 +93,8 @@ export const signInNotes = (options: SignInNotesOptions): SignInNotes => {
   let on = false
   let closed = false
   let timer: ReturnType<typeof setInterval> | undefined
-  // The browsers list, followed while a note shows: reading it asks every machine again and again.
+  // The browsers list, followed while an unread note shows: reading it asks every machine again
+  // and again.
   let unnamed: (() => void) | undefined
 
   // The device as it is called now, else as it was when it signed in.
@@ -102,9 +107,9 @@ export const signInNotes = (options: SignInNotesOptions): SignInNotes => {
       : { ...item, device: { ...item.device, name } }
   }
 
-  const publish = (): void => {
+  const noted = (): readonly InboxEntry[] => {
     const me = self()
-    entries = [...feeds].flatMap(([machine, { items }]) =>
+    return [...feeds].flatMap(([machine, { items }]) =>
       items
         .filter((item) => !(me?.machine === machine && me.device === item.device.id))
         .filter((item) => !item.read || readSince.has(noteId(machine, item.id)))
@@ -116,12 +121,26 @@ export const signInNotes = (options: SignInNotesOptions): SignInNotes => {
           ),
         ),
     )
-    if (entries.length > 0 && !closed) unnamed ??= browsers?.subscribe(publish)
-    else if (entries.length === 0) {
+  }
+
+  // The list is followed only while an unread note may need a name from it.
+  const followNames = (): void => {
+    if (entries.some((entry) => !entry.seen) && !closed) unnamed ??= browsers?.subscribe(renamed)
+    else {
       unnamed?.()
       unnamed = undefined
     }
+  }
+
+  const publish = (): void => {
+    entries = noted()
+    followNames()
     for (const listener of listeners) listener()
+  }
+
+  // The list read again: told only where a note's name changed, as it is read every few seconds.
+  const renamed = (): void => {
+    if (namesOf(noted()) !== namesOf(entries)) publish()
   }
 
   const end = (machine: string): void => {

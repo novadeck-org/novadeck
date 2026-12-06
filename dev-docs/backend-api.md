@@ -709,8 +709,9 @@ architecture/multi-runner-frontend.md, "Step 3b"; `devices/sign-in.ts`):
   good. A body over 4 KB is `input` before it is read further, whether or not it says its
   length. A page whose request still carries a cookie proving a device of that page, not signed
   out (a link opened in a browser signed in already), signs in as that browser again: the new
-  device replaces it, which is signed out (as `devices.revoke`, so on every linked machine too)
-  and its row no longer listed; a request carrying none is another browser, as a second one is.
+  device replaces it, keeping the name it goes by, and it is signed out (as `devices.revoke`, so
+  on every linked machine too) and no longer listed; at 64 devices it frees its own row, so it is
+  not `full`. A request carrying none is another browser, as a second one is.
   `POST /sign-out` signs the cookie's device out (as `devices.revoke`) from its own page
   and clears the cookie: 204, or 401 `{ error: "signed-out" }` for a cookie that proves nothing
   there, cleared too. Every cookie of the runner's name is tried, so one another page on the

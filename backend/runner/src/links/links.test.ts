@@ -788,14 +788,22 @@ describe("a page signed in on one machine, following another", () => {
     // SameSite=Strict: a browser sends the cookie on no request another site starts.
     expect(signed.setCookie).toContain("SameSite=Strict")
     const evil = "https://evil.example.com"
-    // Signing the page out from there: refused, and the device stays.
+    // Signing the page out from there: refused, and the device stays. Its Origin alone shuts it
+    // out, should a browser ever send the cookie along.
     expect(await pagePost(a.port, "/sign-out", evil)).toMatchObject({
+      status: 403,
+      body: { error: "origin" },
+    })
+    expect(await pagePost(a.port, "/sign-out", evil, undefined, signed.cookie)).toMatchObject({
       status: 403,
       body: { error: "origin" },
     })
     expect(await deviceNames(a.client)).toEqual(["Firefox"])
     // Opening the page's socket from there: refused at the upgrade, before any handshake.
     expect(await pageOn(resources, a.port, evil, {})).toEqual({ refused: 403 })
+    expect(await pageOn(resources, a.port, evil, { cookie: signed.cookie! })).toEqual({
+      refused: 403,
+    })
     // The page itself still gets in by its cookie.
     await expect(
       pageClient(resources, a.port, page, { cookie: signed.cookie! }).then((client) =>

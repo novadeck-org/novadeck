@@ -414,7 +414,9 @@ describe("signing in a phone or browser by a link", () => {
     devices.onRevoked((device) => void told.push(device.id))
     const first = signedIn("Firefox on Linux")
     const other = signedIn("Chrome on Android")
-    // The same browser opens a new link while its cookie still proves the first device.
+    devices.rename(first.device.id, "Work laptop", ownerSession)
+    // The same browser opens a new link while its cookie still proves the first device: it is
+    // that browser again, by the name the person gave it.
     const again = devices.signIn(
       devices.invite(ownerSession).code,
       "Firefox on Linux",
@@ -422,6 +424,7 @@ describe("signing in a phone or browser by a link", () => {
       cookieOf(first.credential),
     )
     if ("refused" in again) throw new Error("refused")
+    expect(again.device.name).toBe("Work laptop")
     expect(devices.list().map((device) => device.id)).toEqual([other.device.id, again.device.id])
     expect(ended).toEqual([first.device.id])
     expect(told).toEqual([first.device.id])
@@ -698,7 +701,7 @@ describe("devices minted at a linked runner's asking", () => {
   const app = { runner, device: "a".repeat(22) }
 
   it("renames the rows kept for a runner's devices as it says, and tells of its own renamed", () => {
-    const { store, devices } = setUp()
+    const { store, devices, lines } = setUp()
     const told: { id: string; name: string }[] = []
     devices.onRenamed((device) => void told.push(device))
     const phone = { runner, device: "p".repeat(22) }
@@ -723,6 +726,11 @@ describe("devices minted at a linked runner's asking", () => {
       "laptop app",
       "Old tablet",
     ])
+    // One signed out here keeps its name, and nothing is said of a rename that didn't take.
+    devices.revokeFor(app)
+    const said = lines.length
+    devices.renameFor(runner, [{ id: app.device, name: "Old laptop app" }])
+    expect(lines.length).toBe(said)
     store.close()
   })
 

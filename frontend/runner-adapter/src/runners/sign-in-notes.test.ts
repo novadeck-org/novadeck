@@ -150,12 +150,18 @@ describe("sign-in notes", () => {
     ])
     expect(subjects()).toEqual(["Work laptop signed in through laptop"])
     expect(notes.entries.getSnapshot()[0]!.source.title).toBe("Work laptop")
+    // Read again every few seconds, the same names tell no one.
+    let told = 0
+    const stop = notes.entries.subscribe(() => (told += 1))
+    listed.update((each) => [...each!])
+    expect(told).toBe(0)
+    stop()
     // Signed out, it is no longer listed.
     listed.update(() => [])
     expect(subjects()).toEqual(["Firefox on Linux signed in through laptop"])
-    // Read and gone, the list is left alone.
-    here.push([{ ...item, read: true }])
-    await settle()
+    // Read here, it stays as history, and the list is left alone.
+    notes.read([notes.entries.getSnapshot()[0]!.id])
+    expect(notes.entries.getSnapshot()).toHaveLength(1)
     expect(watching).toBe(0)
     notes.close()
   })

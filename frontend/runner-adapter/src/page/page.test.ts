@@ -368,6 +368,15 @@ describe("the page", () => {
       reached.move({ state: "connected", epoch: "2" } as WireStatus)
       await vi.waitFor(() => expect(session.device()).toBe("n".repeat(22)))
       expect(session.state.getSnapshot()).toBe("signed-in")
+      // Another device than it knew: what was kept for the earlier one goes.
+      expect(session.reassigned.getSnapshot()).toBe(1)
+      // The same device again is no news.
+      const asked = reached.me.mock.calls.length
+      reached.move({ state: "reconnecting" } as WireStatus)
+      reached.move({ state: "connected", epoch: "3" } as WireStatus)
+      await vi.waitFor(() => expect(reached.me).toHaveBeenCalledTimes(asked + 1))
+      await Promise.resolve()
+      expect(session.reassigned.getSnapshot()).toBe(1)
     })
 
     it("runs on as the new device where another tab signed this browser in again", async () => {

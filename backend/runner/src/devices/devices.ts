@@ -283,8 +283,8 @@ export class Devices {
    * (`off`), from no web page (`origin`), for a code wrong, spent or expired (`code`), or at
    * `maxDevices` (`full`), which leaves the code good, as does a device the store can't keep.
    * A page whose request still holds a device of this page (`cookie`, the request's `Cookie`)
-   * signs in as that browser again: the new device replaces it, which is signed out, as on
-   * every linked machine. One holding none is another browser, as a second one is.
+   * signs in as that browser again: the new device replaces it, by its name, and it is signed
+   * out, as on every linked machine. One holding none is another browser, as a second one is.
    */
   signIn(text: string, name: string, origin: string | undefined, cookie?: string): SignedIn {
     if (!this.machines()) return { refused: "off" }
@@ -301,6 +301,8 @@ export class Devices {
     const replaced = this.pageDevice(cookie, origin)
     if (this.records.count() - (replaced === undefined ? 0 : 1) >= maxDevices)
       return { refused: "full" }
+    // The same browser keeps the name the person gave it.
+    if (replaced !== undefined) name = replaced.name
     const credential = mintCredential()
     const createdAt = this.now()
     this.records.add({
@@ -484,8 +486,8 @@ export class Devices {
   renameFor(runner: string, devices: readonly { id: string; name: string }[]): void {
     for (const { id, name } of devices) {
       const held = this.records.findVia({ runner, device: id })
-      if (held === undefined || held.name === name) continue
-      this.records.rename(held.id, name)
+      // One revoked here keeps its name: no rename takes.
+      if (held === undefined || held.name === name || !this.records.rename(held.id, name)) continue
       this.log.info("device.renamed", "A device was renamed at a linked runner's asking.", {
         data: { device: held.id, runner },
       })
