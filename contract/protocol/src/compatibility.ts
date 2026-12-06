@@ -125,7 +125,10 @@ export const compatibility: Compatibility = {
   // 41: the app that started a runner hands it the transcript key, ends it and follows whether
   // its agents work and what its launch check says over its own connection (`host.*`, the
   // owner's only), rather than over a desktop utility process's parent port alone.
-  revision: 41,
+  // 42: a desktop app's runner listens for other devices once the person turns it on
+  // (`listener.get`, `listener.set`), at an address they give; its door opens then. A UI offers
+  // the setting only of a runner at 42.
+  revision: 42,
   oldestClient: 11,
   oldestRunner: 12,
 }

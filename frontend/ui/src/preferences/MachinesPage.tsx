@@ -94,7 +94,7 @@ const InviteRow = ({ links }: { readonly links: MachineLinks }): React.JSX.Eleme
         scope="machines"
         id="invite"
         label="Invite another runner"
-        description="Makes a code another Novadeck runner joins with, good once for ten minutes. Only a runner others can reach makes one: it needs NOVADECK_PUBLIC_URL."
+        description="Makes a code another Novadeck runner joins with, good once for ten minutes. Only a runner others can reach makes one: this computer once you let other devices reach it, or a server with NOVADECK_PUBLIC_URL set."
       >
         <button
           type="button"

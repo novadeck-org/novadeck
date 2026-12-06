@@ -28,20 +28,21 @@ const reasonOf = (error: unknown): string => {
 
 // For a backend with no browsers' side: stores that never change, so the hooks keep their order.
 const emptyDoors: Readonly<Record<string, Door>> = {}
-const noBrowsers: Pick<Browsers, "list" | "doors"> = {
+const noBrowsers: Pick<Browsers, "list" | "doors" | "ownWord"> = {
   list: { getSnapshot: () => null, subscribe: () => () => {} },
   doors: { getSnapshot: () => emptyDoors, subscribe: () => () => {} },
 }
 
 // The browsers' stores and the machines' names, for the views below. A machine this frontend
-// doesn't follow is the server it runs on: a browser's own.
+// doesn't follow is its own: the server a browser's page comes from, or the desktop app's
+// computer.
 const useBrowsers = (machines: Machines) => {
   const stores = machines.browsers ?? noBrowsers
   const list = useSyncExternalStore(stores.list.subscribe, stores.list.getSnapshot)
   const doors = useSyncExternalStore(stores.doors.subscribe, stores.doors.getSnapshot)
   const followed = useSyncExternalStore(machines.list.subscribe, machines.list.getSnapshot)
   const wordOf = (id: string): string =>
-    followed.find((machine) => machine.id === id)?.word ?? "this server"
+    followed.find((machine) => machine.id === id)?.word ?? stores.ownWord ?? "this server"
   return { list, doors, wordOf }
 }
 

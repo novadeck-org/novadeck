@@ -62,11 +62,23 @@ describe("the packaged app's resources", () => {
   // path one level off, as a moved folder leaves it, fails here and not in the release run.
   it("copies each from a package's build output", () => {
     for (const from of built()) {
-      expect(from, `${from} is no package's dist`).toMatch(/^(?:[./a-z-]+\/)?dist(\/|$)/)
+      expect(from, `${from} is no package's dist`).toMatch(
+        /^(?:[./a-z-]+\/)?dist(?:-[a-z]+)?(\/|$)/,
+      )
       expect(existsSync(join(packageOf(from), "package.json")), `${from} is in no package`).toBe(
         true,
       )
     }
+  })
+
+  // The page the app's runner serves other devices, once the person lets them reach it: a build
+  // of its own beside the window's, which the app's build makes and the runner finds as `web`.
+  it("ships the served page the app's build makes, as the runner's web folder", () => {
+    const config = readFileSync(join(app, "electron-builder.yml"), "utf8")
+    expect(config).toMatch(/- from: dist-served\r?\n\s+to: web\r?\n/)
+    expect(manifest(app) as { scripts?: Record<string, string> }).toMatchObject({
+      scripts: { build: expect.stringContaining("build-server/web.ts dist-served") },
+    })
   })
 
   it("copies each package the app depends on from the folder that dependency resolves to", () => {

@@ -1,4 +1,10 @@
-import type { MachineLink, MachineLinks } from "@novadeck/core/machine-links"
+import type {
+  ListenerSettings,
+  ListenerView,
+  MachineLink,
+  MachineLinks,
+  MachineListener,
+} from "@novadeck/core/machine-links"
 import type { Machine, Machines } from "@novadeck/core/machines"
 import type { Browsers, Door, SignedInBrowser } from "@novadeck/core/page"
 import { createStore, type MutableStore } from "@novadeck/core/store"
@@ -159,9 +165,79 @@ export const isDemoMachines = (machines: Machines | undefined): machines is Demo
 
 // The demo's linked machines (Preferences > Machines, Experimental): none until the debug panel
 // links some. An invite is one made-up line; a join links "vps" whatever the code, and is refused
-// while vps is linked, as the runner refuses a machine linked already.
+// while vps is linked, as the runner refuses a machine linked already. This computer's listener
+// is off until turned on; the debug panel sets how it stands, and makes the next turn-on fail.
 export type DemoMachineLinks = MachineLinks & {
   readonly set: (list: readonly MachineLink[]) => void
+  readonly listener: MachineListener
+  readonly setListener: (view: ListenerView) => void
+  // Makes the next turn-on fail with `failure`, as a port taken does; null lets it listen.
+  readonly setListenFailure: (failure: string | null) => void
+}
+
+// The listener's stand-in. It takes an address as the runner does, by a short version of its
+// rules: https or wss, or http on this computer at the listener's port.
+const listenerProblem = ({ url, port }: ListenerSettings): string | null => {
+  const address = URL.parse(url.trim())
+  if (address === null)
+    return `${url.trim()} isn't an address. Give the one others open, such as https://laptop.tailnet.ts.net.`
+  if (address.protocol === "https:" || address.protocol === "wss:") return null
+  if (address.protocol !== "http:" && address.protocol !== "ws:")
+    return "The address starts with https://. Tailscale or a proxy gives you one."
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(address.hostname))
+    return "Plain http reaches this computer only. For other devices, put https in front: Tailscale or a proxy."
+  if (address.hostname === "[::1]")
+    return `Novadeck listens on 127.0.0.1. Give http://127.0.0.1:${port}.`
+  const at = Number(address.port || 80)
+  return at === port
+    ? null
+    : `That address points at port ${at}, but Novadeck listens on ${port}. Make them the same.`
+}
+
+const demoListener = (
+  // Told the page's address once it listens, and null once it stops.
+  told: (url: string | null) => void,
+): Pick<DemoMachineLinks, "listener" | "setListener" | "setListenFailure"> => {
+  const view = createStore<ListenerView | null>({ settable: true, settings: null, state: "off" })
+  let failure: string | null = null
+  const show = (next: ListenerView): ListenerView => {
+    view.update(() => next)
+    const page = next.state === "on" && next.settings ? URL.parse(next.settings.url) : null
+    told(
+      page
+        ? `${page.protocol === "wss:" ? "https:" : page.protocol === "ws:" ? "http:" : page.protocol}//${page.host}/`
+        : null,
+    )
+    return next
+  }
+  return {
+    listener: {
+      view,
+      refresh: () => {},
+      set: async (settings) => {
+        // Off keeps the address for next time, as the runner does.
+        if (settings === null)
+          return show({
+            settable: true,
+            settings: view.getSnapshot()?.settings ?? null,
+            state: "off",
+          })
+        const problem = listenerProblem(settings)
+        if (problem !== null) throw new Error(problem)
+        const given = new URL(settings.url.trim())
+        const kept = { url: `${given.protocol}//${given.host}/`, port: settings.port }
+        return show(
+          failure === null
+            ? { settable: true, settings: kept, state: "on" }
+            : { settable: true, settings: kept, state: "failed", failure },
+        )
+      },
+    },
+    setListener: (next) => void show(next),
+    setListenFailure: (next) => {
+      failure = next
+    },
+  }
 }
 
 export const demoVps: MachineLink = {
@@ -188,7 +264,10 @@ const folded = (word: string): string => {
   return cut.replace(/-+$/, "") || cut
 }
 
-export const createDemoMachineLinks = (): DemoMachineLinks => {
+export const createDemoMachineLinks = (
+  // Told this computer's page address while its listener is on, and null while it's off.
+  door: (url: string | null) => void = () => {},
+): DemoMachineLinks => {
   const list = createStore<readonly MachineLink[]>([])
   const find = (id: string) => {
     const found = list.getSnapshot().find((each) => each.id === id)
@@ -198,6 +277,7 @@ export const createDemoMachineLinks = (): DemoMachineLinks => {
   return {
     list,
     set: (next) => list.update(() => next),
+    ...demoListener(door),
     invite: async () => ({
       code: "wss://laptop.example/api/link#ndi_demo",
       runnerName: "laptop",

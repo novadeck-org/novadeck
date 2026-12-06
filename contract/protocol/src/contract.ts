@@ -73,6 +73,7 @@ import {
   maxFollowed,
   rosterChange,
 } from "./links.js"
+import { listener, listenerSettings } from "./listener.js"
 import {
   door,
   linkedCredential,
@@ -1228,6 +1229,23 @@ export const contract = {
       .meta({ since: 39 })
       .input(z.strictObject({ ids: z.array(z.string().min(1).max(64)).max(maxDeviceSignIns) }))
       .output(z.void()),
+  },
+  // This computer's listener for other devices (dev-docs/backend-api.md, "A desktop's
+  // listener"): a desktop app's runner listens for phones, browsers and other machines only
+  // once the person turns it on, at the address they give.
+  listener: {
+    // How it stands, and what the person set. `settable` only for a desktop app's runner, to
+    // its own app (the owner); a server's listener is set where it runs, and is told as off.
+    get: procedure.meta({ since: 42 }).input(z.void()).output(listener),
+    // Turns it on at `settings` (or moves it there), or off for null, which keeps the address
+    // for next time; answers how it then stands, which is `failed` where it couldn't listen.
+    // The owner's alone: FORBIDDEN to a device, and on a runner whose listener isn't set from
+    // here. An address that isn't an origin over https, wss, or http on this computer at the
+    // listener's port is a CONFLICT saying so. It listens only while Machines is on here.
+    set: procedure
+      .meta({ since: 42 })
+      .input(z.strictObject({ settings: listenerSettings.nullable() }))
+      .output(listener),
   },
   // Other runners this one is linked to (dev-docs/backend-api.md, "Machines"). The owner's
   // and a device's: a device may already run any command here.

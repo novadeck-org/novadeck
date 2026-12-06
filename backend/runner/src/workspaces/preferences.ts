@@ -10,6 +10,7 @@ import type { Settings } from "./settings.js"
  */
 export class Preferences {
   private readonly feed: PreferenceFeed
+  private readonly changes = new Set<(key: string) => void>()
 
   constructor(
     private readonly settings: Pick<Settings, "preferences" | "savePreference">,
@@ -43,9 +44,17 @@ export class Preferences {
     })
     if (saved === undefined)
       throw new DomainError("CONFLICT", "The runner keeps no more preferences.")
-    if (saved.changed)
+    if (saved.changed) {
       this.feed.changed(input.key, input.value, saved.revision, input.writer, saved.at)
+      for (const changed of this.changes) changed(input.key)
+    }
     return { revision: saved.revision, at: saved.at }
+  }
+
+  /** Calls `changed` with each key whose value changed, until it is undone. */
+  onChange(changed: (key: string) => void): () => void {
+    this.changes.add(changed)
+    return () => this.changes.delete(changed)
   }
 
   /** One client's stream: every preference, then each change, until `signal` aborts. */

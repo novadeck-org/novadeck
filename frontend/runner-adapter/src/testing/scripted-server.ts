@@ -422,6 +422,11 @@ export const scriptedRunner = ({
       signIns: api.devices.signIns.handler(unplayed("devices.signIns")),
       readSignIns: api.devices.readSignIns.handler(unplayed("devices.readSignIns")),
     },
+    listener: {
+      // As a server's: set where it runs, so no app offers to.
+      get: api.listener.get.handler(() => ({ settable: false, settings: null, state: "off" })),
+      set: api.listener.set.handler(unplayed("listener.set")),
+    },
     machines: {
       list: api.machines.list.handler(() => [...(machines ?? [])]),
       watch: api.machines.watch.handler(async function* ({ signal }) {
