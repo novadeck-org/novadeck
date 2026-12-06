@@ -118,11 +118,14 @@ export const pageSession = (options: PageOptions): PageSession => {
   // Watches the runner the app runs on for a refusal once connected, as when this device is
   // signed out of it. Signed out, it tries the cookie once more first: a link opened in another
   // tab signs this browser in again as a new device, which replaces this one, and the cookie the
-  // tabs share is the new device's by then. One that proves nothing says so as ever.
+  // tabs share is the new device's by then. One that proves nothing says so as ever. Each
+  // reconnection asks again which device this browser is: by then the shared cookie may be
+  // another tab's new device, which the reconnection signed in as without a word.
   const watchEnd = (runner: Runner): void => {
     stopEnd?.()
     const statuses = runner.watch()
     let stopped = false
+    let away = false
     stopEnd = () => {
       stopped = true
       void statuses.return?.()
@@ -130,6 +133,8 @@ export const pageSession = (options: PageOptions): PageSession => {
     void (async () => {
       for await (const status of statuses) {
         if (stopped) return
+        if (status.state === "connected" && away) learn(runner)
+        away = status.state !== "connected"
         if (status.state !== "closed") continue
         if (!unauthorized(status.error)) return
         if (refusalOf(status.error) !== "revoked") refused(refusalOf(status.error))

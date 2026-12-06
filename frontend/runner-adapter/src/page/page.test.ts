@@ -51,6 +51,12 @@ const ownRunner = () => {
       if (waiting) waiting({ value: status, done: false })
       else queued.push(status)
     },
+    // A status the connection moves to, as a reconnection.
+    move: (status: WireStatus) => {
+      const waiting = statuses.shift()
+      if (waiting) waiting({ value: status, done: false })
+      else queued.push(status)
+    },
   }
 }
 
@@ -349,6 +355,19 @@ describe("the page", () => {
       await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-out-here"))
       session.signInAgain()
       expect(session.state.getSnapshot()).toBe("needs-sign-in")
+    })
+
+    it("asks again which device it is once it reconnected, as another tab's sign-in may change it", async () => {
+      const { session, reached } = page({ cookie: true })
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+      await session.connect(new AbortController().signal)
+      await vi.waitFor(() => expect(session.device()).toBe("m".repeat(22)))
+      reached.me.mockResolvedValue({ id: "n".repeat(22) })
+      reached.move({ state: "connected", epoch: "1" } as WireStatus)
+      reached.move({ state: "reconnecting" } as WireStatus)
+      reached.move({ state: "connected", epoch: "2" } as WireStatus)
+      await vi.waitFor(() => expect(session.device()).toBe("n".repeat(22)))
+      expect(session.state.getSnapshot()).toBe("signed-in")
     })
 
     it("runs on as the new device where another tab signed this browser in again", async () => {
