@@ -6,7 +6,7 @@ import type { PeerAnswer } from "../messaging/sending.js"
 import { describe, expect, it } from "../test.js"
 import { Approvals } from "./approvals.js"
 import type { Bindings } from "./binding/facts.js"
-import { Leads, leadNotice, nobodyToLead, type LeadsHost } from "./leads.js"
+import { Leads, leadNotice, type LeadsHost } from "./leads.js"
 import type { Record } from "./record.js"
 import type { Sleepers } from "./sleepers.js"
 import { Teams, teamNotice } from "./teams.js"
@@ -370,22 +370,21 @@ describe("an agent asking to lead another terminal's agent", () => {
     expect(run.saved).toEqual([])
   })
 
-  it("refuses while an approval already waits for that terminal, and when nobody can be asked", async () => {
+  it("refuses while an approval already waits for that terminal, asked yet or not", async () => {
     const run = setup({
       moth: { agent: "claude" },
       fox: { agent: "codex" },
       owl: { agent: "claude" },
     })
-    await expect(run.lead("moth", "fox")).resolves.toEqual({
-      ok: false,
-      reason: nobodyToLead,
-    })
-    person(run.approvals)
-    await expect(run.lead("moth", "fox")).resolves.toMatchObject({ ok: true })
+    // No window is open: the person is asked in the first that opens.
+    await expect(run.lead("moth", "fox")).resolves.toMatchObject({ ok: true, asked: true })
     await expect(run.lead("owl", "fox")).resolves.toEqual({
       ok: false,
       reason: "@fox is already waiting for the user's approval.",
     })
+    const asked = person(run.approvals)
+    await settle()
+    expect(asked).toMatchObject([{ from: "id-moth", action: { type: "lead" } }])
   })
 
   it("refuses a brief over 4 KB, and a request with anything else", async () => {

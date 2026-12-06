@@ -19,6 +19,7 @@ import {
   murmurSourceArgumentPrefix,
   relayArgumentPrefix,
   tourArgumentPrefix,
+  versionArgumentPrefix,
   voiceEngineArgumentPrefix,
   voiceSourceArgumentPrefix,
   type RunnerCommand,
@@ -153,6 +154,8 @@ export const startRunner = (options: {
   murmurSource: string
   /** The app saw only software rendering, so murmur can't run and voice input installs its small model. */
   softwareGraphics?: boolean
+  /** The app's version, which the runner's `runner.json` names. */
+  version?: string
   /**
    * The key saved transcripts are encrypted with, base64, or null where none can be kept
    * safe. Sent to each runner once known; the launch doesn't wait for it, as a keyring's
@@ -197,6 +200,7 @@ export const startRunner = (options: {
         `${murmurEngineArgumentPrefix}${options.murmurEngine}`,
         `${murmurSourceArgumentPrefix}${options.murmurSource}`,
         ...(options.softwareGraphics ? [`${graphicsArgumentPrefix}software`] : []),
+        ...(options.version ? [`${versionArgumentPrefix}${options.version}`] : []),
         ...(options.log ? [`${logArgumentPrefix}${options.log(run)}`] : []),
       ],
       // Its output is piped, so what only reaches stderr, as V8's out-of-memory report,

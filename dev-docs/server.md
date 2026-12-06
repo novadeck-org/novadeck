@@ -77,7 +77,9 @@ writes:
 The rest are the runner's own (`backend/runner/src/config.ts`): `HOST` (127.0.0.1; anything
 else needs `NOVADECK_ALLOW_REMOTE_HOST=1`), `NOVADECK_RUNNER_NAME`, `NOVADECK_DATABASE`,
 `NOVADECK_TRANSCRIPT_KEY_FILE` and `CORS_ORIGINS`. `NOVADECK_WEB`, `NOVADECK_RELAY` and
-`NOVADECK_TOUR` default to the release's own page, relay and tour files. After a change:
+`NOVADECK_TOUR` default to the release's own page, relay and tour files, and `NOVADECK_VERSION`
+is the release's. One runner holds the data folder at a time (`runner.lock`), and
+`data/runner.json` names it: its pid, port and version. After a change:
 `systemctl --user restart novadeck-server`. The runner reads them once and keeps them from the
 shells and agents it starts, so a dev server in one of its terminals sees no `PORT=8787`.
 

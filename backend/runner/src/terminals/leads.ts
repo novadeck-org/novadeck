@@ -71,9 +71,6 @@ type ReleaseAnswer =
 const asleepNote = (handle: string): string =>
   `${mention(handle)}'s agent is asleep, so nothing changed. A message to it wakes it.`
 
-/** What an agent hears when no window of Novadeck is open to ask the person. */
-export const nobodyToLead = "Novadeck isn't open to ask the user, so nothing changed."
-
 // What an agent that is led does, as every notice that starts a lead says it.
 export const reportBack = "Report back to it with send when you're done or stuck."
 
@@ -407,7 +404,6 @@ export class Leads {
     const waiting = host.approvals().refusal(led.summary.id)
     if (waiting === "waiting")
       return refused(`${mention(target.handle)} is already waiting for the user's approval.`)
-    if (waiting === "nobody") return refused(nobodyToLead)
     host.approvals().request(
       {
         from: caller.summary.id,

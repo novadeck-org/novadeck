@@ -32,9 +32,6 @@ export const runNotice = {
     }),
 }
 
-/** What an agent hears when no window of Novadeck is open to ask the person. */
-export const nobodyToRun = "Novadeck isn't open to ask the user, so no terminal opened."
-
 /** What an agent hears when it asked to run a command and the person has not answered yet. */
 export const waitingToRun =
   "A question about this terminal is still waiting for the user's answer, so nothing opened. " +

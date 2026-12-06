@@ -121,9 +121,6 @@ export const selfCloseMs = 1_500
 export const waitingRefusal = (handle: string): string =>
   `${mention(handle)} is already waiting for the user's confirmation to close.`
 
-/** What an agent hears when no window of Novadeck is open to ask the person. */
-export const nobodyRefusal = "Novadeck isn't open to ask the user, so nothing closed."
-
 /** How the terminal reads in a notice: its handle, title and the agent that ran there. */
 const named = (handle: string, title: string, ran: string | undefined): string =>
   `${mention(handle)} · ${title}` + (ran ? `, which ran ${ran}` : "")

@@ -418,17 +418,22 @@ describe("opencode's permission dialog for a diff side by side", () => {
     }
   })
 
-  it("leaves the inline view, its rows shared with the sidebar, to the terminal", () => {
-    for (const [view, facts] of [
-      ["permEditCut160", eight],
-      ["permEditTall160", tall],
-      ["permEditLong160", long],
-      ["permEditGrow160", grow("@@ -22,9 +24,9 @@")],
-      ["permWrite160", edit("/home/user/project/fresh.txt", diffOf("+one", "+two", "+three"))],
+  it("reads the inline view beside the sidebar as its fullscreen view, cut where the diff is", () => {
+    for (const [view, full, facts, cut] of [
+      ["permEditCut160", "permEditCutFull160", eight, true],
+      ["permEditTall160", "permEditTallFull160", tall, true],
+      ["permEditLong160", "permEditLongFull160", long, true],
+      ["permEditGrow160", "permEditGrowFull160", grow("@@ -22,9 +24,9 @@"), true],
+      [
+        "permWrite160",
+        "permWriteFull160",
+        edit("/home/user/project/fresh.txt", diffOf("+one", "+two", "+three")),
+        false,
+      ],
     ] as const) {
-      const { result, refusals } = explain(() => readOn(rowsOf(view), facts))
-      expect(result, view).toBeUndefined()
-      expect(refusals, view).toContain("permission.shownOn.3")
+      const found = read(rowsOf(view), facts)
+      expect(found.dialog, view).toEqual(read(rowsOf(full), facts).dialog)
+      expect(found.reveal !== undefined, view).toBe(cut)
     }
   })
 

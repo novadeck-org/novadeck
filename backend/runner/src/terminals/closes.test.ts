@@ -5,7 +5,6 @@ import {
   readCloseRequest,
   runnerCloseLimit,
   closeNotice,
-  nobodyRefusal,
   waitingRefusal,
 } from "./closes.js"
 import { openLimit, runnerOpenLimit } from "./opens.js"
@@ -36,8 +35,7 @@ describe("reading a request to close a terminal", () => {
 })
 
 describe("what an agent is told about a close that waits for the person", () => {
-  it("refuses a request while none is open to ask, or one already waits", () => {
-    expect(nobodyRefusal).toBe("Novadeck isn't open to ask the user, so nothing closed.")
+  it("refuses a request while one already waits", () => {
     expect(waitingRefusal("fox")).toBe(
       "@fox is already waiting for the user's confirmation to close.",
     )

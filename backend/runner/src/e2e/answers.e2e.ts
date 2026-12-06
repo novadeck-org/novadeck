@@ -1491,6 +1491,74 @@ describe.skipIf(!supported || !opencodeSetup)("opencode's long paths", () => {
     })
 })
 
+// Wider than 120 columns opencode shows its sidebar beside the chat, its words on the dialog's rows
+// too, past a gap (probed 2026-12-06, 1.19.6, at 140, 160 and 200 columns): its dialogs answer
+// from the chat all the same.
+describe.skipIf(!supported || !opencodeSetup)("opencode beside its sidebar", () => {
+  const it = e2e(opencodeSetup!)
+
+  it("answers a command's permission from the chat at 160 columns", async ({ e2e: run }) => {
+    run.model.use(
+      answers("Run the wide command", () => ({
+        calls: [{ name: "bash", input: { command: "echo wide-approved", description: "Echo" } }],
+      })),
+      noted,
+    )
+    const t1 = await start(run, opencodeSetup!)
+    t1.resize(160, 40)
+    const calls = run.model.mark()
+    await t1.prompt("Run the wide command")
+
+    const request = await dialogOf(t1, "choices")
+    expect(choices(request)).toMatchObject({ title: "Shell command", detail: "echo wide-approved" })
+    const yes = option(choices(request), /^Allow once$/, false)
+    await t1.answer(request.ref, { dialog: idOf(request), type: "choice", option: yes.id })
+    await resulting(run.model, "wide-approved", calls)
+    await t1.until("Noted.")
+    await unrequested(t1)
+  })
+
+  it("answers a question from the chat at 160 columns", async ({ e2e: run }) => {
+    run.model.use(
+      answers("Ask me wide", () => ({
+        calls: [
+          {
+            name: "question",
+            input: {
+              questions: [
+                {
+                  question: colour.question,
+                  header: colour.header,
+                  options: colour.options,
+                  multiple: false,
+                },
+              ],
+            },
+          },
+        ],
+      })),
+      noted,
+    )
+    const t1 = await start(run, opencodeSetup!)
+    t1.resize(160, 40)
+    const calls = run.model.mark()
+    await t1.prompt("Ask me wide about the button")
+
+    const request = await dialogOf(t1, "questions")
+    const [question] = questionsOf(request).questions
+    const green = question!.options.find(({ label }) => label === "Green")!
+    await t1.answer(request.ref, {
+      dialog: idOf(request),
+      type: "questions",
+      answers: [{ question: question!.id, options: [green.id] }],
+    })
+    const told = await resulting(run.model, "Green", calls)
+    expect(result(told)).not.toContain("Blue")
+    await t1.until("Noted.")
+    await unrequested(t1)
+  })
+})
+
 // opencode draws a path under the home folder with `~` (1.19.6): a read of a file in the home
 // folder asks `← Access external directory ~`, and one in a folder under it `~/<folder>`, while
 // the dialog's patterns stay whole. The runner tells the adapter the terminals' home folder.
