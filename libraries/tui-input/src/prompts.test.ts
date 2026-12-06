@@ -734,7 +734,11 @@ describe("prompts", () => {
       host: PromptHost,
       written: string[],
       echoesMs: number | undefined,
-    ): { host: PromptHost; writesAtEcho: () => number | undefined } => {
+    ): {
+      host: PromptHost
+      writesAtEcho: () => number | undefined
+      enteredAt: () => number | undefined
+    } => {
       let enteredAt: number | undefined
       let writesAtEcho: number | undefined
       return {
@@ -757,6 +761,7 @@ describe("prompts", () => {
           }),
         },
         writesAtEcho: () => writesAtEcho,
+        enteredAt: () => enteredAt,
       }
     }
 
@@ -780,15 +785,24 @@ describe("prompts", () => {
     })
 
     it("give up on one that never echoes at its echo and bind waits together, counted from its Enter", async () => {
-      const { host: plain, written } = terminal({ bindsMs: 300 })
-      const { host } = echoingAfter(plain, written, undefined)
-      const started = Date.now()
+      const { host: plain, written } = terminal()
+      const { host: echoing, enteredAt } = echoingAfter(plain, written, undefined)
+      // Its session binds 300 ms after its Enter, and the wait is timed from the Enter too: the
+      // paste before it takes what the runner gives it (on a loaded Windows runner, the whole
+      // took 720 ms, the wait from the Enter being what it was).
+      const host: PromptHost = {
+        ...echoing,
+        bound: () => {
+          const at = enteredAt()
+          return at !== undefined && Date.now() - at >= 300
+        },
+      }
       await new Prompts(host, plain.queue, { ...fast, echoMs: 100, bindMs: 400 }).prompt(
         "t",
         "First",
       )
-      const took = Date.now() - started
-      // From the Enter, a few ms in, 500 ms; from the bind it would be 800.
+      const took = Date.now() - enteredAt()!
+      // From the Enter, 500 ms; from the bind it would be 800.
       expect(took).toBeGreaterThanOrEqual(500)
       expect(took).toBeLessThan(700)
       expect(enters(written)).toBe(1)
