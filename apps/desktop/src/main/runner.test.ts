@@ -123,6 +123,7 @@ const start = (options: { transcriptKey?: Promise<string | null>; connects?: boo
     source: "https://example.test/voice",
     murmurEngine: "/app/murmur/engine.json",
     murmurSource: "https://example.test/murmur",
+    version: "1.2.3",
     transcriptKey: options.transcriptKey ?? Promise.resolve("a2V5"),
     log: (run) => `log-${run}`,
     events: {
@@ -176,6 +177,7 @@ describe("the runner's process", () => {
         expect.stringContaining("https://example.test/voice"),
         expect.stringContaining("/app/murmur/engine.json"),
         expect.stringContaining("https://example.test/murmur"),
+        "--novadeck-version=1.2.3",
         "--novadeck-log=log-1",
       ])
       expect(worker?.options).toEqual({ serviceName: "Novadeck Runner", stdio: "pipe" })
