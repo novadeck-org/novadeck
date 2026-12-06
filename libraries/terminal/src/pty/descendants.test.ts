@@ -261,6 +261,27 @@ describe.skipIf(process.platform === "win32")("ending what is followed", () => {
     expect(await gone).toBe("SIGTERM")
   })
 
+  it("leaves what the harness keeps apart, though the followed one started it", async () => {
+    const [lead, service] = await Promise.all([stubborn(["SIGHUP"]), stubborn(["SIGHUP"])])
+    const kill = vi.spyOn(process, "kill")
+    onTestFinished(() => void kill.mockRestore())
+    const began = Date.now()
+    await endFollowed(
+      [{ pid: lead.pid, started: "same" }],
+      () => began,
+      () =>
+        Promise.resolve([
+          listed(lead.pid),
+          row(service.pid, lead.pid, service.pid, { started: "same" }),
+        ]),
+      (rows) => rows.filter(({ pid }) => pid === service.pid),
+    )
+    expect(await lead.gone).toBe("SIGTERM")
+    expect(kill.mock.calls.filter(([pid, signal]) => pid === service.pid && signal !== 0)).toEqual(
+      [],
+    )
+  })
+
   it("signals nothing that has since become another process", async () => {
     const { pid } = await stubborn(["SIGHUP"])
     const kill = vi.spyOn(process, "kill")
