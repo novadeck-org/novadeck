@@ -10,6 +10,9 @@ import { demoPage } from "./page"
 // runner Preferences > Machines links, by the same id.
 export type DemoMachines = Machines & {
   readonly set: (list: readonly Machine[]) => void
+  // Whether this window follows the machines, as one that opened with Machines on does; off, it
+  // has no `follow`, as one Machines came on in after it opened.
+  readonly setFollowing: (following: boolean) => void
   // Sets the browsers Preferences > Machines > Browsers lists: null where this app can't list
   // them.
   readonly setBrowsers: (browsers: readonly DemoBrowser[] | null) => void
@@ -129,12 +132,19 @@ export const demoGpuBox: Machine = {
 }
 
 // Signing in again to a machine that signed this app out lets it in at once.
+// Following in the demo changes nothing: its machines are whatever the debug panel sets.
+const demoFollow = (): void => {}
+
 export const createDemoMachines = (): DemoMachines => {
   const list = createStore<readonly Machine[]>([])
   const browsers = demoMachineBrowsers()
-  return {
+  let following = true
+  const demo: DemoMachines = {
     here: demoLaptop.id,
     list,
+    setFollowing: (next) => {
+      following = next
+    },
     set: (next) => list.update(() => next),
     browsers: { list: browsers.list, doors: browsers.doors, signInLink: browsers.signInLink },
     setBrowsers: browsers.setBrowsers,
@@ -152,6 +162,12 @@ export const createDemoMachines = (): DemoMachines => {
       return list.getSnapshot().some((each) => each.id === id)
     },
   }
+  // Read at each look, as Preferences reads it: absent while this window doesn't follow them.
+  Object.defineProperty(demo, "follow", {
+    enumerable: true,
+    get: () => (following ? demoFollow : undefined),
+  })
+  return demo
 }
 
 export const isDemoMachines = (machines: Machines | undefined): machines is DemoMachines =>

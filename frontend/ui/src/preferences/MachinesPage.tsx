@@ -408,3 +408,27 @@ export const LinkedMachines = ({
     </div>
   )
 }
+
+// Machines came on after this window opened. A window follows the other machines only where the
+// switch was on as it started (connectRunnerBackend), which keeps the app as it was before
+// machines while the switch is off; a reload starts it again following them. The runner, and
+// every terminal on it, keep running.
+export const ReloadToFollow = ({ reload }: { readonly reload: () => void }): React.JSX.Element => (
+  <div className={settingsCardClasses}>
+    <AddonRow
+      scope="machines"
+      id="reload"
+      label="Reload to see your machines"
+      description="Machines came on after this window opened. Reload it to see your other machines and sign in browsers here. Your terminals keep running."
+    >
+      <button
+        type="button"
+        className={buttonClasses}
+        aria-describedby="machines-reload-description"
+        onClick={reload}
+      >
+        Reload
+      </button>
+    </AddonRow>
+  </div>
+)

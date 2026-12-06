@@ -1067,6 +1067,10 @@ App:
   through a machine's door: "Doors: through vps" (this computer is a desktop app), "Doors: two"
   (a "through" picker of vps or gpu-box), "Doors: still asking" and "Doors: none open" (greyed,
   with why); "Sign-in codes: run out at once" makes the next code say it ran out.
+- **Linked machines > Machines on after this window opened:** a window follows the other
+  machines only where Machines was on as it started, so one it came on in after offers "Reload to
+  see your machines" at the top of Preferences > Machines ("This window"); the reload keeps the
+  runner and its terminals. Pressed again, the window follows them again.
 - **Sign-in page:** what a runner's page shows a browser before the app (`frontend/ui/src/page`),
   by its states: Needs sign-in, Signing in, Code refused, Signed out here, Can't reach, and
   Sign-in closed (Machines off there, or full), which offers Try again. In the

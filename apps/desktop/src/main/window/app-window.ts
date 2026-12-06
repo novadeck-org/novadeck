@@ -18,6 +18,7 @@ import {
 import { windowControlsSide, windowFocusChannel } from "../../bridge.js"
 import { developmentOrigin, uiAddress, uiFile } from "../resources.js"
 import { controlsWindowOptions } from "./controls.js"
+import { reloadsItself } from "./navigation.js"
 import { ownPage } from "./permissions.js"
 
 // The folder the main process's bundle runs from, which the preload's sits beside.
@@ -173,7 +174,9 @@ export const openAppWindow = ({
       .catch(() => {})
   })
 
-  window.webContents.on("will-navigate", (event) => event.preventDefault())
+  window.webContents.on("will-navigate", (event) => {
+    if (!reloadsItself(event.url, window.webContents.getURL())) event.preventDefault()
+  })
   // The app uses no WebRTC, and no page policy can keep a frame in it from opening a peer
   // connection, as a PDF's (libraries/viewers/src/pdf.ts) could: none of it sends UDP that
   // doesn't go through a proxy (see SECURITY.md, PDF Previews).

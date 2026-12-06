@@ -114,6 +114,23 @@ describe("the Machines row on the Experimental page", () => {
 })
 
 describe("the Machines page", () => {
+  it("offers a reload where Machines came on after this window opened, and only there", async () => {
+    const reload = vi.fn<() => void>()
+    await show({ value: on, experimental, machineLinks: fakeLinks().links, reload })
+    expect(document.body.textContent).toContain("Reload to see your machines")
+    act(() => button("Reload")!.click())
+    expect(reload).toHaveBeenCalledTimes(1)
+    mounted.splice(0).forEach((page) => page.unmount())
+    // A window that follows them already has nothing to reload.
+    const machines: Machines = {
+      here: vps.id,
+      list: createStore<readonly Machine[]>([]),
+      follow: () => {},
+    }
+    await show({ value: on, experimental, machineLinks: fakeLinks().links, machines, reload })
+    expect(document.body.textContent).not.toContain("Reload to see your machines")
+  })
+
   it("shows nothing of linked machines with its switch off, as on a build before it", async () => {
     const { links, list } = fakeLinks()
     list.update(() => [vps])
