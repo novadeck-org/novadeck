@@ -16,6 +16,8 @@ describe("where a window's page may navigate itself", () => {
     expect(reloadsItself("https://example.com/", page)).toBe(false)
     expect(reloadsItself("file:///etc/passwd", page)).toBe(false)
     expect(reloadsItself(`${page}?next=1`, page)).toBe(false)
+    // As a form sent to the page itself would load it: not a reload.
+    expect(reloadsItself(`${page}?`, page)).toBe(false)
     expect(reloadsItself("not an address", page)).toBe(false)
   })
 })
