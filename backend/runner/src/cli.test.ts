@@ -1,9 +1,11 @@
-import { mkdtemp, realpath, rm, stat, writeFile } from "node:fs/promises"
+import { existsSync } from "node:fs"
+import { mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { AttachedTerminal } from "@novadeck/runner-client"
 
+import { factsIn, readRunnerFile, RunnerLockedError, takeRunnerLock } from "./runner-lock.js"
 import { describe, expect, it } from "./test.js"
 import { launchCli } from "./testing/cli.js"
 import type { Resources } from "./testing/resources.js"
@@ -190,4 +192,40 @@ describe("built runner CLI", () => {
     },
     30_000,
   )
+
+  it("holds its data folder, names its pid and port there, and leaves a stale file only when it crashes", async ({
+    resources,
+  }) => {
+    const directory = await directoryFixture(resources)
+    const cli = await launchCli(directory, resources)
+    const running = readRunnerFile(directory)
+    expect(running).toMatchObject({
+      pid: expect.any(Number),
+      port: Number(new URL(cli.origin).port),
+      id: expect.any(String),
+    })
+    // Another runner on the folder, here this test's own, is kept out.
+    expect(() => takeRunnerLock(directory, { waitMs: 0 })).toThrow(RunnerLockedError)
+
+    // A crash (its own pid, which this test started) leaves the file behind, naming a process
+    // that is gone; nothing takes it for a running runner, and the next start holds the folder.
+    process.kill(running?.pid ?? 0, "SIGKILL")
+    await cli.stop()
+    const left = factsIn(await readFile(join(directory, "runner.json"), "utf8"))
+    expect(left?.pid).toBe(running?.pid)
+    const restarted = await launchCli(directory, resources)
+    const now = readRunnerFile(directory)
+    expect(now?.pid).not.toBe(running?.pid)
+    expect(now?.port).toBe(Number(new URL(restarted.origin).port))
+    expect(now?.id).toBe(running?.id)
+
+    // A clean stop removes it.
+    const stopped = await restarted.stop()
+    if (process.platform !== "win32") {
+      expect(stopped).toEqual({ code: 0, signal: null })
+      expect(existsSync(join(directory, "runner.json"))).toBe(false)
+    }
+    expect(readRunnerFile(directory)).toBeUndefined()
+    // Two starts of the built runner, each up to the other tests' whole budget on a loaded machine.
+  }, 60_000)
 })

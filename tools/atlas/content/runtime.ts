@@ -49,7 +49,7 @@ export const runtime: {
         "An Electron utility process that owns the shells, the SQLite workspace, the harnesses, agent messaging and the companion items, and serves the oRPC router to the UI.",
       anchor: {
         file: "apps/desktop/src/runner/index.ts",
-        text: "const runner = createRunner({",
+        text: "const runner = created({",
       },
       position: { x: 560, y: 300 },
     },

@@ -18,6 +18,8 @@ export type ServerOptions = HttpOptions &
     publicUrl?: string
     /** How this runner dials linked ones, for tests; see `RunnerOptions.linkSocket`. */
     linkSocket?: RunnerOptions["linkSocket"]
+    /** The build's version; see `RunnerOptions.version`. */
+    version?: string
     /** Where the shell integration goes; see `RunnerOptions.shell`. */
     shell?: string
     /** Where pasted files go; see `RunnerOptions.uploads`. */
@@ -54,6 +56,15 @@ const pathOf = (request: IncomingMessage): string => {
   return query < 0 ? url : url.slice(0, query)
 }
 
+// A promise and what settles it, as `Promise.withResolvers` gives where the target has it.
+const deferred = <T>() => {
+  let resolve!: (value: T | Promise<T>) => void
+  const promise = new Promise<T>((settle) => {
+    resolve = settle
+  })
+  return { promise, resolve }
+}
+
 /** Standalone runner: HTTP status plus a token-authenticated WebSocket runner API. */
 export const startServer = async (options: ServerOptions = {}): Promise<Server> => {
   if (options.token === undefined) return { ...(await startHttpServer(options)), persist: () => {} }
@@ -63,6 +74,9 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
     import("./log.js"),
   ])
   const keyFile = options.transcriptKeyFile
+  // The key file is read, or made, only once the runner holds its data folder (`runner.lock`):
+  // a runner refused the folder leaves nothing there.
+  const { promise: transcriptKey, resolve: giveKey } = deferred<Uint8Array | null>()
   const runner = createRunner({
     ...(options.database !== undefined && { database: options.database }),
     ...(options.name !== undefined && { name: options.name }),
@@ -72,6 +86,7 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
     listener: {
       pageBuilt: () => pageIn(options.web),
     },
+    ...(options.version !== undefined && { version: options.version }),
     ...(options.shell !== undefined && { shell: options.shell }),
     ...(options.uploads !== undefined && { uploads: options.uploads }),
     ...(options.dialogs !== undefined && { dialogs: options.dialogs }),
@@ -80,16 +95,18 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
     ...(options.voice !== undefined && { voice: options.voice }),
     ...(options.murmur !== undefined && { murmur: options.murmur }),
     // The runner starts at once and keeps no transcript until the key settles.
-    ...(keyFile !== undefined && {
-      transcriptKey: loadTranscriptKeyFile({
+    ...(keyFile !== undefined && { transcriptKey }),
+    // A shared, network-reachable runner keeps a cap; the desktop runner has none.
+    terminals: { maxTerminals: 32, ...options.terminals },
+  })
+  if (keyFile !== undefined)
+    giveKey(
+      loadTranscriptKeyFile({
         path: keyFile,
         platform: process.platform,
         log: logs.for("transcript-key"),
       }),
-    }),
-    // A shared, network-reachable runner keeps a cap; the desktop runner has none.
-    terminals: { maxTerminals: 32, ...options.terminals },
-  })
+    )
   const token = options.token
   return { ...(await listenRunner(runner, { ...options, token })), persist: () => runner.persist() }
 }
@@ -143,7 +160,7 @@ export const listenRunner = async (
     await runner.close()
     throw error
   }
-  return startHttpServer(options, {
+  const server = await startHttpServer(options, {
     // The runner's own page, while the person's Machines switch is on here.
     pageOn: () => runner.machines(),
     account: runner.account,
@@ -164,4 +181,7 @@ export const listenRunner = async (
       }
     },
   })
+  // Its `runner.json` names the port it took, as one asked for 0 is known only now.
+  runner.listening(Number(new URL(server.origin).port))
+  return server
 }
