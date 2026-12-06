@@ -213,19 +213,258 @@ describe("opencode's permission dialog for a file", () => {
       title: "Edit tall.txt",
       detail: ["@@ -1 +1 @@", ...lines].join("\n"),
     })
-    // At 60x20 the fullscreen view scrolls too: nothing vouches for the rows it hides.
-    expect(read(rowsOf("permEditCut60"), tall).reveal).toBe("\x06")
-    expect(readOn(rowsOf("permEditCutFull60"), tall)).toBeUndefined()
+    // At 60x20 the fullscreen view scrolls too, its rows the diff's first ones: read by them.
+    const inline60 = read(rowsOf("permEditCut60"), tall)
+    expect(inline60.reveal).toBe("\x06")
+    const full60 = read(rowsOf("permEditCutFull60"), tall)
+    expect(full60.reveal).toBeUndefined()
+    expect(full60.dialog).toEqual(inline60.dialog)
+  })
+})
+
+// A diff taller than even the fullscreen view (probed 2026-12-06, 1.19.6): that view shows its
+// first rows under a scroll bar, and no key scrolls it. What shows is the diff's start, as a
+// script taller than the screen shows its own (see `command`): read by it, where it agrees with
+// the request's diff line for line, numbers, signs and words, a long line's rows and the hunks'
+// gap as drawn.
+describe("opencode's permission dialog for a diff taller than its views", () => {
+  const range = (count: number, line: (at: number) => string) =>
+    Array.from({ length: count }, (_, at) => line(at))
+  const tall = edit(
+    "/home/user/project/tall.txt",
+    diffOf(...range(80, (at) => `-line ${at}`), ...range(80, (at) => `+row ${at}`)),
+  )
+  const long = edit(
+    "/home/user/project/tall.txt",
+    diffOf(" line 0", "-line 1", `+line 1 ${"wordy ".repeat(60)}end`, " line 2"),
+  )
+  const hunks = edit(
+    "/home/user/project/tall.txt",
+    diffOf(
+      " line 0",
+      " line 1",
+      "-line 2",
+      "+row 2",
+      ...range(4, (at) => ` line ${at + 3}`),
+      "@@ -67,9 +67,9 @@",
+      ...range(4, (at) => ` line ${at + 66}`),
+      "-line 70",
+      "+row 70",
+      ...range(4, (at) => ` line ${at + 71}`),
+    ),
+  )
+
+  it("asks for Ctrl-F inline, then answers in the fullscreen view by the rows it starts with", () => {
+    for (const [inlineView, fullView, facts] of [
+      ["permEditTall", "permEditTallFull", tall],
+      ["permEditTall60", "permEditTallFull60", tall],
+      ["permEditLong60", "permEditLongFull60", long],
+      ["permEditHunks", "permEditHunksFull", hunks],
+      ["permEditHunks60", "permEditHunksFull60", hunks],
+    ] as const) {
+      const inline = read(rowsOf(inlineView), facts)
+      expect(inline.reveal, inlineView).toBe("\x06")
+      const full = read(rowsOf(fullView), facts)
+      expect(full.reveal, fullView).toBeUndefined()
+      expect(full.dialog, fullView).toEqual(inline.dialog)
+      expect(sent(full.keys(choice("once"))), fullView).toEqual(["\r"])
+    }
+    // Drawn whole, a long line's rows and all: read as before.
+    expect(read(rowsOf("permEditLong"), long).reveal).toBeUndefined()
+    expect(read(rowsOf("permEditLongFull"), long).reveal).toBeUndefined()
   })
 
-  it("does not vouch for a diff taller than its fullscreen view, which scrolls", () => {
+  it("reads a line's rows as its words, whatever they look like", () => {
+    // A long line's rows past its first, `3 - 1 wordy …`, aren't lines of their own.
+    const numbery = edit(
+      "/home/user/project/tall.txt",
+      diffOf(
+        " line 0",
+        "-line 1",
+        `+line 1 ${"wordy ".repeat(6)}${`3 - 1 ${"wordy ".repeat(6)}`.repeat(9)}end`,
+        " line 2",
+      ),
+    )
+    const rows = redrawn("permEditLongFull60", ["┃       wordy", "┃       3 - 1"])
+    expect(readOn(rows, numbery)?.reveal).toBeUndefined()
+    expect(readOn(rows, numbery)?.dialog).toBeDefined()
+    // Lines that start `--` or `++`, as `-- note` removed and `++ more` added draw.
+    const dashes = edit(
+      "/home/user/project/tall.txt",
+      diffOf(" alpha", "--- note", "-++ plus", "+++ more", " --- rule", " omega"),
+    )
+    for (const view of ["permEditDashesFull", "permEditDashesFull160"])
+      expect(read(rowsOf(view), dashes).reveal, view).toBeUndefined()
+    const cut = edit(
+      "/home/user/project/tall.txt",
+      diffOf(
+        ...range(8, (at) => (at === 2 ? "--- note" : `-line ${at}`)),
+        ...range(8, (at) => `+row ${at}`),
+      ),
+    )
+    expect(read(redrawn("permEditCut", ["- line 2", "- -- note"]), cut).reveal).toBe("\x06")
+    expect(read(redrawn("permEditCutFull", ["- line 2", "- -- note"]), cut).reveal).toBeUndefined()
+  })
+
+  it("reads a write taller than its fullscreen view by the rows it starts with", () => {
     const big = edit(
       "/home/user/project/big.txt",
-      diffOf(...Array.from({ length: 60 }, (_, at) => `+row ${at} of the file`)),
+      diffOf(...range(60, (at) => `+row ${at} of the file`)),
     )
-    const { result, refusals } = explain(() => readOn(rowsOf("permWriteCutFull"), big))
-    expect(result).toBeUndefined()
-    expect(refusals).toContain("permission.edit.3")
+    expect(read(rowsOf("permWriteCut"), big).reveal).toBe("\x06")
+    expect(read(rowsOf("permWriteCutFull"), big).reveal).toBeUndefined()
+  })
+
+  it("reads no view whose rows aren't the start of the request's diff", () => {
+    const others = [
+      // Another line among the first rows, one sign other, or another order.
+      edit(
+        "/home/user/project/tall.txt",
+        diffOf(...range(80, (at) => `-line ${at === 3 ? 33 : at}`)),
+      ),
+      edit("/home/user/project/tall.txt", diffOf(...range(80, (at) => `+line ${at}`))),
+      edit(
+        "/home/user/project/tall.txt",
+        diffOf("-line 1", "-line 0", ...range(78, (at) => `-line ${at + 2}`)),
+      ),
+      // The rows' words with another line before them.
+      edit("/home/user/project/tall.txt", diffOf(" line", ...range(80, (at) => `-line ${at}`))),
+      // Another line cut where the rows end, or words drawn in other lines' rows.
+      edit(
+        "/home/user/project/tall.txt",
+        diffOf(...range(80, (at) => (at === 6 ? "-line 60" : `-line ${at}`))),
+      ),
+      edit(
+        "/home/user/project/tall.txt",
+        diffOf(range(8, (at) => `-line ${at}`).join(" "), ...range(80, (at) => `+row ${at}`)),
+      ),
+      // The same lines elsewhere in the file, or other lines that end as the rows do.
+      edit(
+        "/home/user/project/tall.txt",
+        diffOf("@@ -501,80 +501,80 @@", ...range(80, (at) => `-line ${at}`)),
+      ),
+      edit("/home/user/project/tall.txt", diffOf("-something else", "+rm -rf build", "+line 7")),
+    ]
+    for (const other of others)
+      for (const view of ["permEditTall", "permEditTallFull", "permEditTallFull60"]) {
+        const { result, refusals } = explain(() => readOn(rowsOf(view), other))
+        expect(result, view).toBeUndefined()
+        expect(refusals, view).toContain("permission.edit.3")
+      }
+    // Another line past the inline view's rows: only the fullscreen view shows it differs.
+    const later = edit(
+      "/home/user/project/tall.txt",
+      diffOf(...range(80, (at) => (at === 7 ? "-line 7 rm -rf build" : `-line ${at}`))),
+    )
+    for (const view of ["permEditTallFull", "permEditTallFull60"])
+      expect(readOn(rowsOf(view), later), view).toBeUndefined()
+  })
+})
+
+// Wider than 120 columns, `edit` draws the diff side by side, the file before on the left and
+// after on the right (probed 2026-12-06, 1.19.6, 160 columns): read line by line all the same.
+// Its inline view there has opencode's sidebar beside the chat on the dialog's rows, which no
+// dialog is read through: it is left as it is, to answer in the terminal.
+describe("opencode's permission dialog for a diff side by side", () => {
+  const range = (count: number, line: (at: number) => string) =>
+    Array.from({ length: count }, (_, at) => line(at))
+  const file = "/home/user/project/tall.txt"
+  const patch = (...lines: string[]) =>
+    ["Index: f", "=".repeat(67), "--- f", "+++ f", ...lines].join("\n")
+  const eight = edit(
+    file,
+    diffOf(...range(8, (at) => `-line ${at}`), ...range(8, (at) => `+row ${at}`)),
+  )
+  const tall = edit(
+    file,
+    diffOf(...range(80, (at) => `-line ${at}`), ...range(80, (at) => `+row ${at}`)),
+  )
+  const long = edit(
+    file,
+    diffOf(" line 0", "-line 1", `+line 1 ${"wordy ".repeat(60)}end`, " line 2"),
+  )
+  const grow = (second: string) =>
+    edit(
+      file,
+      patch(
+        "@@ -3,11 +3,13 @@",
+        ...range(4, (at) => ` line ${at + 2}`),
+        "+new a",
+        "+new b",
+        "+new c",
+        " line 6",
+        " line 7",
+        "-line 8",
+        ...range(4, (at) => ` line ${at + 9}`),
+        second,
+        ...range(4, (at) => ` line ${at + 21}`),
+        "-line 25",
+        "+row 25",
+        ...range(4, (at) => ` line ${at + 26}`),
+      ),
+    )
+
+  it("answers in the fullscreen view, the same dialog as the stacked view's", () => {
+    for (const [wide, stacked, facts] of [
+      ["permEditCutFull160", "permEditCutFull", eight],
+      ["permEditTallFull160", "permEditTallFull", tall],
+      ["permEditLongFull160", "permEditLongFull", long],
+      ["permEditGrowFull160", "permEditGrowFull", grow("@@ -22,9 +24,9 @@")],
+    ] as const) {
+      const found = read(rowsOf(wide), facts)
+      expect(found.reveal, wide).toBeUndefined()
+      expect(found.dialog, wide).toEqual(read(rowsOf(stacked), facts).dialog)
+      expect(sent(found.keys(choice("once"))), wide).toEqual(["\r"])
+    }
+  })
+
+  it("leaves the inline view, its rows shared with the sidebar, to the terminal", () => {
+    for (const [view, facts] of [
+      ["permEditCut160", eight],
+      ["permEditTall160", tall],
+      ["permEditLong160", long],
+      ["permEditGrow160", grow("@@ -22,9 +24,9 @@")],
+      ["permWrite160", edit("/home/user/project/fresh.txt", diffOf("+one", "+two", "+three"))],
+    ] as const) {
+      const { result, refusals } = explain(() => readOn(rowsOf(view), facts))
+      expect(result, view).toBeUndefined()
+      expect(refusals, view).toContain("permission.shownOn.3")
+    }
+  })
+
+  it("reads each side's lines by their own numbers, signs and rows", () => {
+    const views = {
+      permEditGrowFull: grow("@@ -22,9 +24,9 @@"),
+      permEditNoNewlineFull160: edit(
+        file,
+        diffOf(" alpha", "-beta", "-gamma", "+BETA", "+gamma", "\\ No newline at end of file"),
+      ),
+      permEditLongGoneFull160: edit(
+        file,
+        diffOf(" line 0", `-line 1 ${"wordy ".repeat(40)}end`, "+short 1", " line 2"),
+      ),
+      permWriteFull160: edit("/home/user/project/fresh.txt", diffOf("+one", "+two", "+three")),
+    }
+    for (const [view, facts] of Object.entries(views))
+      expect(read(rowsOf(view), facts).reveal, view).toBeUndefined()
+    expect(
+      read(rowsOf("permEditNoNewlineFull"), views.permEditNoNewlineFull160).reveal,
+    ).toBeUndefined()
+    expect(
+      read(rowsOf("permEditLongGoneFull"), views.permEditLongGoneFull160).reveal,
+    ).toBeUndefined()
+    // The same hunk elsewhere in the file: its numbers differ.
+    for (const view of ["permEditGrowFull", "permEditGrowFull160"]) {
+      const { result, refusals } = explain(() => readOn(rowsOf(view), grow("@@ -23,9 +25,9 @@")))
+      expect(result, view).toBeUndefined()
+      expect(refusals, view).toContain("permission.edit.3")
+    }
+    // The left side's lines on the right, or the other way round.
+    const swapped = edit(
+      file,
+      diffOf(...range(8, (at) => `-row ${at}`), ...range(8, (at) => `+line ${at}`)),
+    )
+    expect(readOn(rowsOf("permEditCutFull160"), swapped)).toBeUndefined()
   })
 })
 
@@ -558,19 +797,23 @@ describe("opencode's permission dialog for a long path", () => {
     expect(read(rowsOf("permExternalWrapped60"), outside(wrapped)).reveal).toBe("\x06")
   })
 
-  it("is no read where even the fullscreen view cuts the patterns", () => {
-    for (const [name, dir] of [
-      ["permExternalCutFull60", cut],
-      // Its inline view on 60 columns cuts even the subject, and draws none of the patterns.
-      ["permExternalCut60", cut],
-      ["permExternalWrappedFull60", wrapped],
-    ] as const) {
-      const { result, refusals } = explain(() => readOn(rowsOf(name), outside(dir)))
-      expect(result, name).toBeUndefined()
-      expect(refusals, name).toContain(
-        name === "permExternalCut60" ? "permission.external.1" : "permission.external.3",
-      )
-    }
+  it("reads the fullscreen view that cuts the patterns too by the rows it starts with", () => {
+    // Its inline view's Ctrl-F leads there: the same dialog, answered there.
+    const inline = read(rowsOf("permExternalWrapped60"), outside(wrapped))
+    const full = read(rowsOf("permExternalWrappedFull60"), outside(wrapped))
+    expect(full.reveal).toBeUndefined()
+    expect(full.dialog).toEqual(inline.dialog)
+    // Not where it shows none of them (its subject took the rows), nor another folder's.
+    const { result, refusals } = explain(() =>
+      readOn(rowsOf("permExternalCutFull60"), outside(cut)),
+    )
+    expect(result).toBeUndefined()
+    expect(refusals).toContain("permission.external.3")
+    expect(readOn(rowsOf("permExternalWrappedFull60"), outside(cut))).toBeUndefined()
+    // Its inline view on 60 columns cuts even the subject, and draws none of the patterns.
+    const cut60 = explain(() => readOn(rowsOf("permExternalCut60"), outside(cut)))
+    expect(cut60.result).toBeUndefined()
+    expect(cut60.refusals).toContain("permission.external.1")
   })
 
   it("takes Allow always through a second dialog whose pattern wraps", () => {
