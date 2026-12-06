@@ -182,6 +182,35 @@ export const withBelow = (rows: readonly Listed[], seed: readonly Listed[]): rea
 
 const live = (rows: readonly Listed[]) => rows.filter((row) => !row.zombie && row.pid > 1)
 
+/** The pids of `apart`, by pid and start, and of everything under them by parent. */
+const keptApart = (rows: readonly Listed[], apart: readonly Followed[]): ReadonlySet<number> =>
+  new Set(
+    withBelow(
+      rows,
+      rows.filter((row) =>
+        apart.some(({ pid, started }) => pid === row.pid && started === row.started),
+      ),
+    ).map((row) => row.pid),
+  )
+
+/** `seed` and everything under them by parent, each once, never through what `kept` holds. */
+const belowExcept = (
+  rows: readonly Listed[],
+  seed: readonly Listed[],
+  kept: ReadonlySet<number>,
+): readonly Listed[] => {
+  const found = new Map(seed.map((row) => [row.pid, row]))
+  for (let grown = true; grown;) {
+    grown = false
+    for (const row of rows)
+      if (!found.has(row.pid) && !kept.has(row.pid) && found.has(row.parent)) {
+        found.set(row.pid, row)
+        grown = true
+      }
+  }
+  return [...found.values()]
+}
+
 /**
  * What to follow past the hangup of the terminal whose shell is `shell`, while `agent` runs
  * in its foreground: that foreground group and everything under it by parent, as an agent's
@@ -207,26 +236,9 @@ export const agentProcesses = (
   // The shell itself holds it at its prompt, unless it became the agent (`exec codex`).
   if (!foreground || foreground <= 1 || (foreground === shell && agent !== shell)) return undefined
   if (lead?.group !== foreground || lead.zombie) return undefined
-  const kept = new Set(
-    withBelow(
-      rows,
-      rows.filter((row) =>
-        apart.some(({ pid, started }) => pid === row.pid && started === row.started),
-      ),
-    ).map((row) => row.pid),
-  )
+  const kept = keptApart(rows, apart)
   const members = live(rows).filter((row) => row.group === foreground && !kept.has(row.pid))
-  const found = new Map(members.map((row) => [row.pid, row]))
-  // Below the members by parent, never through what is kept.
-  for (let grown = true; grown;) {
-    grown = false
-    for (const row of rows)
-      if (!found.has(row.pid) && !kept.has(row.pid) && found.has(row.parent)) {
-        found.set(row.pid, row)
-        grown = true
-      }
-  }
-  return live([...found.values()]).map(({ pid, started }) => ({ pid, started }))
+  return live(belowExcept(rows, members, kept)).map(({ pid, started }) => ({ pid, started }))
 }
 
 /**
@@ -289,18 +301,26 @@ export const placement = (
 /**
  * Which of `followed` still run, by pid and start, so never a process that has since been
  * given a pid; with what is under each, and what shares a group with one, whose group is
- * sure to be its own as long as it runs. A group is never signalled as such.
+ * sure to be its own as long as it runs. A group is never signalled as such. What its
+ * harness runs apart from the terminal (`apart`, by pid and start) is left with all under it,
+ * as `agentProcesses` leaves it, though a followed process started it.
  */
 export const stillRunning = (
   rows: readonly Listed[],
   followed: readonly Followed[],
+  apart: readonly Followed[] = [],
 ): readonly Followed[] => {
-  const same = live(rows).filter((row) =>
-    followed.some(({ pid, started }) => pid === row.pid && started === row.started),
+  const kept = keptApart(rows, apart)
+  const same = live(rows).filter(
+    (row) =>
+      !kept.has(row.pid) &&
+      followed.some(({ pid, started }) => pid === row.pid && started === row.started),
   )
   const groups = new Set(same.map((row) => row.group))
-  const seed = live(rows).filter((row) => groups.has(row.group) || same.includes(row))
-  return live(withBelow(rows, seed)).map(({ pid, started }) => ({ pid, started }))
+  const seed = live(rows).filter(
+    (row) => !kept.has(row.pid) && (groups.has(row.group) || same.includes(row)),
+  )
+  return live(belowExcept(rows, seed, kept)).map(({ pid, started }) => ({ pid, started }))
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -341,12 +361,14 @@ const unlisted = (ones: readonly Followed[]): void => {
  * Waits for `followed` to end by itself until `until()`, which is asked anew each time, as a
  * quit may bring it forward; then ends what is left. SIGTERM, then SIGKILL `termGraceMs` on,
  * each by its pid, and only after a listing has shown that pid is still the same process:
- * where listing fails, nothing is signalled.
+ * where listing fails, nothing is signalled. What `apart` finds in each listing, what the
+ * harness runs apart from the terminal, is left with all under it.
  */
 export const endFollowed = async (
   followed: readonly Followed[],
   until: () => number,
   list: Listing,
+  apart: (rows: readonly Listed[]) => readonly Followed[] = () => [],
 ): Promise<void> => {
   const running = (ones: readonly Followed[]) => ones.some(({ pid }) => answers(pid))
   while (running(followed) && Date.now() < until())
@@ -355,7 +377,7 @@ export const endFollowed = async (
   if (!running(followed)) return
   const before = await list()
   if (!before) return unlisted(followed)
-  const left = stillRunning(before, followed)
+  const left = stillRunning(before, followed, apart(before))
   if (left.length === 0) return
   signalEach(left, "SIGTERM")
   // A stopped process acts on neither until it runs again.
@@ -367,6 +389,6 @@ export const endFollowed = async (
   if (!running(left)) return
   const after = await list()
   if (!after) return unlisted(left)
-  const stubborn = stillRunning(after, left)
+  const stubborn = stillRunning(after, left, apart(after))
   signalEach(stubborn, "SIGKILL")
 }
