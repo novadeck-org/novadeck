@@ -32,9 +32,11 @@ const linkedMachinesGroups = (
   const links = isDemoMachineLinks(backend.machineLinks) ? backend.machineLinks : undefined
   const machines = isDemoMachines(backend.machines) ? backend.machines : undefined
   if (!links) return []
-  // Whether the browsers' actions fail, and new codes run out at once: each action flips its own.
+  // Whether the browsers' actions fail, new codes run out at once, and this window follows the
+  // machines: each action flips its own.
   let failing = false
   let spent = false
+  let following = true
   return [
     {
       section: "App",
@@ -63,6 +65,19 @@ const linkedMachinesGroups = (
                 run: () => {
                   links.set([demoVps])
                   machines.set([demoLaptop, { ...demoVpsMachine, state: "signed-out" }])
+                },
+              },
+              {
+                label: "Machines on after this window opened",
+                hint: 'Reopen Preferences > Machines: "This window" offers "Reload to see your machines", as in a window that opened with Machines off; press again to follow them',
+                run: (context: DemoActionContext) => {
+                  following = !following
+                  machines.setFollowing(following)
+                  context.note(
+                    following
+                      ? "This window follows the machines again."
+                      : "This window opened before Machines came on.",
+                  )
                 },
               },
               {

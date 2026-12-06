@@ -112,6 +112,25 @@ describe("the debug panel's Machines group", () => {
     expect(links.list.getSnapshot()).toEqual([])
   })
 
+  it("has this window follow the machines or not, as one Machines came on in after it opened", () => {
+    const machines = createDemoMachines()
+    const [, group] = machinesGroups({ machines, machineLinks: createDemoMachineLinks() })
+    const notes: string[] = []
+    const run = () =>
+      group!.actions
+        .find((action) => action.label === "Machines on after this window opened")!
+        .run({ note: (text: string) => notes.push(text) } as unknown as DemoActionContext)
+    expect(machines.follow).toBeDefined()
+    void run()
+    expect(machines.follow).toBeUndefined()
+    void run()
+    expect(machines.follow).toBeDefined()
+    expect(notes).toEqual([
+      "This window opened before Machines came on.",
+      "This window follows the machines again.",
+    ])
+  })
+
   it("asks for a selected terminal first", () => {
     const { run, dispatched, notes } = setup(null)
     void run("Selected runs on vps")
