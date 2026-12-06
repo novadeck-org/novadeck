@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { promisify } from "node:util"
 
-import { describe as context, describe, expect, it, onTestFailed, onTestFinished } from "vitest"
+import { describe as context, describe, expect, it, onTestFailed, onTestFinished, vi } from "vitest"
 
 import { processListing } from "./descendants.js"
 import { spawnPty, type Pty } from "./pty.js"
@@ -360,8 +360,9 @@ describe.skipIf(!scoped)("what an agent left in its terminal's scope", () => {
     const { pid, servers } = await startAgent(["stubborn"])
     // A bound that leaves room for the reads of the scope ending takes (one before SIGTERM, one
     // before SIGKILL, beside the follow's), as long as this machine takes them now, the slowest
-    // of three: a Mac running a night's whole suite takes over 600 ms for one `ps -E` alone,
-    // and a read the bound cuts ends nothing.
+    // of three, and half as long again, as the end's own run slower than those three on a loaded
+    // box (a third slower cut the last look here): a Mac running a night's whole suite takes
+    // over 600 ms for one `ps -E` alone, and a read the bound cuts ends nothing.
     let readMs = 0
     for (let at = 0; at < 3; at += 1) {
       const read = Date.now()
@@ -369,17 +370,32 @@ describe.skipIf(!scoped)("what an agent left in its terminal's scope", () => {
       await pty.leftovers({ listing })
       readMs = Math.max(readMs, Date.now() - read)
     }
-    const bound = 600 + 4 * readMs
+    const bound = 600 + 6 * readMs
     step(`three reads of up to ${readMs} ms`)
     const what = `it to end by a bound of ${bound} ms (reads of ${readMs} ms)`
+    // What the end sends the stubborn one, and when: its SIGKILL is due by the bound, and before
+    // the end is done (a quit exits then). Seeing it gone takes this test's own reads besides, as
+    // long as each of them takes, which are no part of the bound (a night's Mac ended in 9,570 ms
+    // of a 9,568 ms bound, and its reads after took 3 s more).
+    const stubbornPid = servers.get("stubborn")!
+    const sent: { signal: string; at: number }[] = []
+    const kill = process.kill.bind(process)
     const began = Date.now()
+    const killing = vi.spyOn(process, "kill").mockImplementation((target, signal) => {
+      if (Math.abs(target) === stubbornPid)
+        sent.push({ signal: String(signal ?? "SIGTERM"), at: Date.now() - began })
+      return kill(target, signal)
+    })
+    onTestFinished(() => killing.mockRestore())
     await end(pid, { by: began + bound })
-    // The end is timed to when it's done; seeing what it ended gone takes this test's own reads
-    // besides, as long as each of them takes (a night's Mac ended in 9,570 ms of a 9,568 ms bound,
-    // and its reads after took 3 s more), which are no part of the bound.
     const endedIn = Date.now() - began
-    await eventually(async () => !(await running(servers.get("stubborn")!)), what, goneMs)
+    killing.mockRestore()
+    step(`signals ${sent.map(({ signal, at }) => `${signal} at ${at} ms`).join(", ") || "none"}`)
+    const killed = sent.find(({ signal }) => signal === "SIGKILL")
+    expect(killed, `${what}: a SIGKILL, before the end was done`).toBeDefined()
+    expect(killed!.at, what).toBeLessThanOrEqual(endedIn)
     expect(endedIn, what).toBeLessThan(bound + 1_400)
+    await eventually(async () => !(await running(stubbornPid)), what, goneMs)
   })
 })
 
