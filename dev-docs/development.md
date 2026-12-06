@@ -965,7 +965,8 @@ App:
   permission. Read it first." while an agent of the story has an Unblock row waiting in the Inbox. End tour
   sits in the footer; while another project is on screen, a small bar stands in for it. A run
   kept in session storage by a version with other steps is dropped, not followed. The specs
-  (`tour.spec.tsx`, `tour-driver.spec.tsx`, `tour-story.spec.tsx`, with `support/tour.tsx`) read
+  (`tour.spec.tsx`, `tour-driver.spec.tsx`, `tour-story*.spec.tsx`, with `support/tour.tsx` and
+  `support/tour-story.tsx`) read
   the caption from the page itself, as the approval's modal hides the rest from role queries.
 - **Boot failures:** each fails the first attempt as the runner would, so a transient one
   retries on its own and the others wait for Retry (an incompatible runner, or a workspace

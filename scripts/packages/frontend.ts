@@ -971,9 +971,8 @@ const testLine =
   "--filter=./frontend/* --filter=./apps/* --filter=@novadeck/runner --filter=@novadeck/host"
 const shard1Line = "--filter=@novadeck/demo-debug --concurrency=1 -- --shard=1/2"
 const shard2Line = "--filter=@novadeck/demo-debug --concurrency=1 -- --shard=2/2"
-// Their form once the runner joined them, in thirds, to even the parts out on Windows.
-const shardThirds = (n: number) =>
-  `--filter=@novadeck/demo-debug --filter=@novadeck/runner --concurrency=1 -- --shard=${n}/3`
+// Their form once they were split in thirds, beside the runner's, to even the parts out.
+const shardThirds = (n: number) => `--filter=@novadeck/demo-debug --concurrency=1 -- --shard=${n}/3`
 
 export const edits: readonly Edit[] = [
   {
