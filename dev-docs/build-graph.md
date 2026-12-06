@@ -65,10 +65,11 @@ together, starved the smaller CI runners enough to time out. Every other package
 short and run beside each other, so a new package or library adds its time to the parallel
 part, not to a serial chain. A package whose tests are as timing-sensitive joins the second
 list in the root `package.json`'s `test`. The shard scripts (`test:shard1`, `test:shard2`, `test:shard3`) split the same work for CI.
-The first runs the repository checks, the parallel part, and half (Vitest's `--shard=1/2`)
-of the big frontend packages' tests (the UI, the specs, the core, the runner adapter, the
-demo and its debug panel); the second runs the other half, then the remaining frontend
-packages, the apps and the desktop app; the third runs the runner.
+Each runs a third (Vitest's `--shard=1/3` to `3/3`) of the big serial packages' tests (the UI,
+the specs, the core, the runner adapter, the demo and its debug panel, and the runner); the first
+adds the repository checks and the parallel part, the second the desktop app, and the third the
+remaining frontend packages and the apps. The runner is split with the rest because it takes
+twice as long on Windows as on Linux: a part holding it whole was the slowest there.
 
 The serial part is most of a cold run (here about 200 s for the runner's, 120 s for the UI's),
 so this saves little over one package at a time. Running them together too took a cold

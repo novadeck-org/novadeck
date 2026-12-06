@@ -971,6 +971,9 @@ const testLine =
   "--filter=./frontend/* --filter=./apps/* --filter=@novadeck/runner --filter=@novadeck/host"
 const shard1Line = "--filter=@novadeck/demo-debug --concurrency=1 -- --shard=1/2"
 const shard2Line = "--filter=@novadeck/demo-debug --concurrency=1 -- --shard=2/2"
+// Their form once the runner joined them, in thirds, to even the parts out on Windows.
+const shardThirds = (n: number) =>
+  `--filter=@novadeck/demo-debug --filter=@novadeck/runner --concurrency=1 -- --shard=${n}/3`
 
 export const edits: readonly Edit[] = [
   {
@@ -1430,7 +1433,7 @@ const read = (file: string): string => {
     after:
       "--filter=!@novadeck/ui --filter=!@novadeck/specs --filter=!@novadeck/terminal-views --filter=!@novadeck/demo --filter=!@novadeck/runner --filter=!@novadeck/host && turbo run test --filter=@novadeck/ui --filter=@novadeck/specs --filter=@novadeck/terminal-views --filter=@novadeck/demo --filter=@novadeck/runner --filter=@novadeck/host --concurrency=1 -- --shard=1/2",
     why: "the shards serialise every package with browser projects, as the whole run does",
-    settled: [shard1Line],
+    settled: [shard1Line, shardThirds(1)],
   },
   {
     file: "package.json",
@@ -1439,7 +1442,7 @@ const read = (file: string): string => {
     after:
       '"test:shard2": "turbo run test --filter=@novadeck/ui --filter=@novadeck/specs --filter=@novadeck/terminal-views --filter=@novadeck/demo --filter=@novadeck/runner --filter=@novadeck/host --concurrency=1 -- --shard=2/2"',
     why: "as above",
-    settled: [shard2Line],
+    settled: [shard2Line, shardThirds(2)],
   },
   {
     file: "README.md",
