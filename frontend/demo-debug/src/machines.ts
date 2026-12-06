@@ -103,6 +103,19 @@ const linkedMachinesGroups = (
                 },
               },
               {
+                label: "Machines on after this window opened",
+                hint: 'Reopen Preferences > Machines: "This window" offers "Reload to see your machines", as in a window that opened with Machines off (its Reload starts the demo afresh); press again to follow them',
+                run: (context: DemoActionContext) => {
+                  const following = machines.follow === undefined
+                  machines.setFollowing(following)
+                  context.note(
+                    following
+                      ? "This window follows the machines again."
+                      : "This window opened before Machines came on.",
+                  )
+                },
+              },
+              {
                 label: "Browsers: two, one this one",
                 hint: 'Preferences > Machines shows "This browser" (Firefox on Android, its own Rename and Sign out) over Browsers, which lists it lit as "· This browser" and "Chrome on Windows", last seen, both through vps',
                 run: () =>

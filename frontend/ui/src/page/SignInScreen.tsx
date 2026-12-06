@@ -195,7 +195,7 @@ const Side = ({
             Try now
           </button>
           <p className="modal-description m-0 text-control">
-            If the server just restarted, give it a moment.
+            If it just restarted, give it a moment.
           </p>
         </>
       )

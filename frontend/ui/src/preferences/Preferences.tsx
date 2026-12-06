@@ -69,7 +69,7 @@ import { builtInFont, fontChoices, isBundled } from "./font-choices"
 import { forgesExplanation, type ForgeRow } from "./forge-rows"
 import { ForgeRows } from "./ForgeRows"
 import { MachineAgentSwitches, machineAgentsNote, type MachineAgents } from "./MachineAgents"
-import { LinkedMachines, MachineLinking } from "./MachinesPage"
+import { LinkedMachines, MachineLinking, ReloadToFollow } from "./MachinesPage"
 import { murmurDescription } from "./murmur-addon"
 import { MurmurAddon, type MurmurAddonValue } from "./MurmurAddon"
 import { matchRows, rowsOf, type PreferenceRow } from "./preferences-search"
@@ -387,6 +387,9 @@ const BrowserSections = ({ machines }: { readonly machines: Machines }): React.J
   )
 }
 
+// Starts this window again (Preferences' `reload`).
+const reloadWindow = (): void => window.location.reload()
+
 // A setting's description, under its name.
 const descriptionClasses = "settings-description text-control leading-5"
 
@@ -539,6 +542,7 @@ export const Preferences = ({
   chat = false,
   machineLinks,
   machines,
+  reload = reloadWindow,
 }: {
   open: boolean
   // The page to show; null for none named, which opens Agents where the backend has it, else
@@ -670,6 +674,8 @@ export const Preferences = ({
   machineLinks?: MachineLinks
   // The machines this app follows, by how it reaches each; absent where it follows none.
   machines?: Machines
+  // Starts this window again, as Machines turned on after it opened asks (the page's reload).
+  reload?: () => void
 }): React.JSX.Element => {
   const dialog = useRef<HTMLDivElement>(null)
   const hasAgents = agents !== undefined
@@ -1709,6 +1715,11 @@ export const Preferences = ({
             )}
             {hasMachines && machineLinks && (
               <TabPanel value="machines" className={panelClasses}>
+                {machines?.follow === undefined && (
+                  <Section title="This window">
+                    <ReloadToFollow reload={reload} />
+                  </Section>
+                )}
                 {machineLinks.listener && <ThisComputerSection listener={machineLinks.listener} />}
                 {machines?.browsers && <BrowserSections machines={machines} />}
                 <Section

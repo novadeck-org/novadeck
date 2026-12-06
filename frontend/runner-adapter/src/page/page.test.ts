@@ -379,6 +379,48 @@ describe("the page", () => {
       expect(session.reassigned.getSnapshot()).toBe(1)
     })
 
+    it("says it can't reach its runner once away a while, and starts again once it answers", async () => {
+      const { session, reached, connect } = page({ cookie: true, awayMs: 30, retryMs: () => 30 })
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+      await session.connect(new AbortController().signal)
+      const started = session.session.getSnapshot()
+      connect.mockRejectedValueOnce(new WireError("DISCONNECTED", "Gone."))
+      reached.move({ state: "reconnecting" } as WireStatus)
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("unreachable"))
+      // The connection it held goes: the page reaches its runner afresh, by itself.
+      expect(reached.runner.close).toHaveBeenCalled()
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+      expect(session.session.getSnapshot()).toBe(started + 1)
+      expect(connect).toHaveBeenCalledTimes(3)
+    })
+
+    it("isn't told unreachable where its connection closed for good, as a page too old", async () => {
+      const { session, reached, connect } = page({ cookie: true, awayMs: 30 })
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+      await session.connect(new AbortController().signal)
+      reached.move({ state: "reconnecting" } as WireStatus)
+      reached.end(new WireError("INCOMPATIBLE_PROTOCOL", "Too old."))
+      await new Promise((resolve) => setTimeout(resolve, 90))
+      expect(session.state.getSnapshot()).toBe("signed-in")
+      expect(reached.runner.close).not.toHaveBeenCalled()
+      expect(connect).toHaveBeenCalledTimes(1)
+    })
+
+    it("changes nothing where its connection comes back soon", async () => {
+      const { session, reached, connect } = page({ cookie: true, awayMs: 60 })
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+      await session.connect(new AbortController().signal)
+      const started = session.session.getSnapshot()
+      reached.move({ state: "reconnecting" } as WireStatus)
+      reached.move({ state: "reconnecting" } as WireStatus)
+      reached.move({ state: "connected", epoch: "2" } as WireStatus)
+      await new Promise((resolve) => setTimeout(resolve, 120))
+      expect(session.state.getSnapshot()).toBe("signed-in")
+      expect(session.session.getSnapshot()).toBe(started)
+      expect(reached.runner.close).not.toHaveBeenCalled()
+      expect(connect).toHaveBeenCalledTimes(1)
+    })
+
     it("runs on as the new device where another tab signed this browser in again", async () => {
       const { session, reached, connect } = page({ cookie: true })
       await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
