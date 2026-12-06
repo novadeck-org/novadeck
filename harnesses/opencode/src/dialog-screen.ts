@@ -33,8 +33,10 @@ const inside = (row: string, column: number): string | undefined =>
 // columns from the screen's edge, on the rows of whatever the chat shows, a dialog's too, past a
 // gap of blank columns (probed 2026-12-06 at 140, 160 and 200 columns). The column its words start
 // in, where the rows show one: past column 80, where words start after two blank columns on
-// three rows or more, every row blank in the two columns before it. Rows are right-trimmed, so
-// the screen's width can't tell it. False where they show none.
+// three rows or more, every row blank in the two columns before it and none running on past the
+// 40 columns after it, where the screen ends. Rows are right-trimmed, so the screen's width can't
+// tell it. A diff's right side in the fullscreen view, side by side above 120 columns, starts so
+// too, the hints and scroll bar running on to the screen's edge. False where they show none.
 const sidebarFrom = 80
 export type Sidebar = number | false
 export const sidebarAt = (rows: readonly string[]): Sidebar => {
@@ -48,7 +50,11 @@ export const sidebarAt = (rows: readonly string[]): Sidebar => {
       .filter(([, count]) => count >= 3)
       .toSorted(([, one], [, other]) => other - one)
       .map(([column]) => column)
-      .find((column) => rows.every((row) => row.slice(column - 2, column).trim() === "")) ?? false
+      .find((column) =>
+        rows.every(
+          (row) => row.slice(column - 2, column).trim() === "" && row.length <= column + 40,
+        ),
+      ) ?? false
   )
 }
 

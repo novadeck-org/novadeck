@@ -1653,9 +1653,14 @@ describe.skipIf(!supported || !agySetup)("Antigravity's long paths", () => {
 describe.skipIf(!supported || !opencodeSetup)("opencode's tall edit", () => {
   const it = e2e(opencodeSetup!)
 
-  for (const [name, length] of [
-    ["answers in the fullscreen view an edit whose diff the inline view cuts", 8],
-    ["answers in the fullscreen view an edit whose diff is taller than that view too", 80],
+  for (const [name, length, columns] of [
+    ["answers in the fullscreen view an edit whose diff the inline view cuts", 8, 120],
+    ["answers in the fullscreen view an edit whose diff is taller than that view too", 80, 120],
+    // Beside the sidebar, inline, and side by side in the fullscreen view: its right side starts
+    // past two blank columns on every row where its line numbers have one digit, as the sidebar's
+    // words do.
+    ["answers an edit's diff drawn side by side at 160 columns", 8, 160],
+    ["answers a tall edit's diff drawn side by side at 160 columns", 80, 160],
   ] as const)
     it(name, async ({ e2e: run }) => {
       const config = join(
@@ -1689,6 +1694,7 @@ describe.skipIf(!supported || !opencodeSetup)("opencode's tall edit", () => {
         noted,
       )
       const t1 = await start(run, opencodeSetup!)
+      if (columns !== 120) t1.resize(columns, 40)
       await t1.prompt("Edit the tall file")
 
       const request = await dialogOf(t1, "choices")
