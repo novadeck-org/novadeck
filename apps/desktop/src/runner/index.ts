@@ -4,8 +4,10 @@ import {
   createRunner,
   endOnSignals,
   logDoorbell,
+  RunnerLockedError,
   superviseRunner,
   useLogger,
+  type RunnerOptions,
 } from "@novadeck/runner"
 import { servePort } from "@novadeck/wire/server"
 import type { MessagePortMain } from "electron"
@@ -18,6 +20,7 @@ import {
   murmurSourceArgumentPrefix,
   relayArgumentPrefix,
   tourArgumentPrefix,
+  versionArgumentPrefix,
   voiceEngineArgumentPrefix,
   voiceSourceArgumentPrefix,
   webArgumentPrefix,
@@ -93,6 +96,7 @@ const murmurEngine = argument(murmurEngineArgumentPrefix)
 const murmurSource = argument(murmurSourceArgumentPrefix)
 const softwareGraphics = argument(graphicsArgumentPrefix) === "software"
 const web = argument(webArgumentPrefix)
+const version = argument(versionArgumentPrefix)
 
 // The key saved transcripts are encrypted with arrives from the main process over its own
 // connection (`host.transcriptKey`) once it has it, which may wait on the person; null where none
@@ -102,10 +106,26 @@ const transcriptKey = new Promise<Uint8Array | null>((resolve) => {
   giveTranscriptKey = resolve
 })
 
+// One runner holds the data folder (`runner.lock`). Where another still does after the
+// wait, as one a quit gave up on that is still saving, this one says so and exits; the app
+// starts a runner again at the window's next request, as after any crash.
+const created = (options: RunnerOptions) => {
+  try {
+    return createRunner(options)
+  } catch (error) {
+    if (!(error instanceof RunnerLockedError)) throw error
+    log?.error("runner.locked", "Another runner holds the data folder.", {
+      data: { folder: error.folder, holder: error.holder?.pid ?? null },
+    })
+    console.error(error.message)
+    process.exit(1)
+  }
+}
+
 // Without `maxTerminals`, the desktop runner starts as many terminals as the user opens.
 // Its shell integration and pasted files live beside the database, in the app's own data
 // directory.
-const runner = createRunner({
+const runner = created({
   ...(database !== undefined && {
     database,
     shell: join(dirname(database), "shell"),
@@ -131,6 +151,7 @@ const runner = createRunner({
   // it listens on 127.0.0.1 beside the window's port, and serves the app's web build to them.
   listen: { web },
   transcriptKey,
+  ...(version !== undefined && { version }),
   // The main process hands it the key and ends it over its own connection (`host.*`), where it
   // also follows whether agents work, for keeping the computer awake, and the launch facts its
   // update check says.

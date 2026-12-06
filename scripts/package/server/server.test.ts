@@ -130,6 +130,8 @@ describe.runIf(process.platform === "linux")("novadeck-server", () => {
       expect(stdout).toContain(`NOVADECK_RELAY=${current}/relay/novadeck-relay\n`)
       expect(stdout).toContain(`NOVADECK_WEB=${current}/web\n`)
       expect(stdout).toContain(`NOVADECK_TOUR=${current}/tour\n`)
+      // Its version, which its runner.json names.
+      expect(stdout).toContain("NOVADECK_VERSION=1.2.3\n")
     })
 
     it("keeps its data apart from a desktop app's, and runs in that folder", () => {

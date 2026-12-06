@@ -115,11 +115,13 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       ).resolves.toMatchObject({ ok: false })
       expect(manager.get(codex.id).exit).toBeNull()
 
-      // Codex runs an agent claude doesn't lead, so the person is asked first, and no window
-      // follows the asks yet.
+      // Codex runs an agent claude doesn't lead, so the person is asked first. The answer
+      // comes at once, though no window follows the asks yet: the first to follow has it.
       await expect(call(claude.id, "close", { to: "fox" })).resolves.toEqual({
-        ok: false,
-        reason: "Novadeck isn't open to ask the user, so nothing closed.",
+        ok: true,
+        text: expect.stringMatching(
+          /^Asked the user to confirm closing @fox · Terminal, which runs Codex\. It closes only if/,
+        ),
       })
       expect(manager.get(codex.id).exit).toBeNull()
       const asking = new AbortController()
@@ -127,14 +129,8 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const person = (async () => {
         for await (const item of manager.approvals("person", asking.signal)) asked.push(item)
       })()
-      // The answer comes at once; the person's yes closes it: its shell ended, the terminal
-      // gone and forgotten, and what waited for it gone.
-      await expect(call(claude.id, "close", { to: "fox" })).resolves.toEqual({
-        ok: true,
-        text: expect.stringMatching(
-          /^Asked the user to confirm closing @fox · Terminal, which runs Codex\. It closes only if/,
-        ),
-      })
+      // The person's yes closes it: its shell ended, the terminal gone and forgotten, and what
+      // waited for it gone.
       await expect.poll(() => asked).toHaveLength(1)
       expect(asked[0]).toMatchObject({
         type: "request",

@@ -42,10 +42,17 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const project = join(shell.home, "project")
       mkdirSync(project)
       const terminal = await create(manager, shell)
-      // Without a client to lay it out, nothing opens.
-      await expect(show(shell, manager, terminal.id, [open({})])).resolves.toEqual([
-        { ok: false, reason: "Novadeck isn't open to show a new terminal." },
-      ])
+      // Without a client to lay it out (no window open), the runner opens it itself, as the
+      // agent's, for a client that follows later to show.
+      const [alone] = await show(shell, manager, terminal.id, [open({ title: "Alone" })])
+      expect(alone).toEqual({ ok: true, text: expect.stringContaining("Opened") })
+      const made = manager.list(shell.sessionId).find((each) => each.title === "Alone")
+      expect(made).toMatchObject({
+        cwd: shell.home,
+        openedBy: terminal.id,
+        titleSource: { kind: "agent", by: "moth" },
+      })
+      expect(alone).toEqual({ ok: true, text: expect.stringContaining(`@${made!.handle}`) })
       // A client opens what it is asked to, as its "+" would, or says why not.
       const controller = new AbortController()
       const requests: TerminalRequest[] = []
@@ -134,7 +141,8 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
           titleSource: { kind: "agent", by: "moth" },
         })
         expect(shell.store.terminalIdentity(opened!)).toEqual({
-          handle: "fox",
+          // The terminal opened with no client took the first handle.
+          handle: "owl",
           naming: {
             person: null,
             opener: { title: "Agent", by: "moth" },

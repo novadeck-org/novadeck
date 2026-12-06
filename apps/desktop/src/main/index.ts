@@ -679,6 +679,7 @@ const launch = async (): Promise<void> => {
     murmurEngine: murmur.manifest,
     murmurSource: murmur.source,
     softwareGraphics,
+    version: app.getVersion(),
     log: (start) => JSON.stringify(logSetup(start)),
     events: {
       ...logRunnerEvents(logger, !app.isPackaged),

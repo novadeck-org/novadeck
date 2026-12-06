@@ -100,6 +100,8 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
   const murmurSource = environment.NOVADECK_MURMUR_SOURCE?.trim()
   // The runner's own page: the web build in this folder, served while Machines is on.
   const web = environment.NOVADECK_WEB?.trim()
+  // The build's version, as a packaged server names it; its runner.json says it.
+  const version = environment.NOVADECK_VERSION?.trim()
   // The tour's seed project and its library, in `seed` and `three` here, as a packaged server
   // ships them; from the repository otherwise.
   const tour = environment.NOVADECK_TOUR?.trim()
@@ -139,6 +141,7 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
     // Another build of the relay than `@novadeck/relay`'s, as a packaged one.
     ...(relay ? { relay: resolve(relay) } : {}),
     ...(name ? { name } : {}),
+    ...(version ? { version } : {}),
     ...(tour ? { tour: { seed: resolve(tour, "seed"), three: resolve(tour, "three") } } : {}),
     ...(publicUrl !== undefined && { publicUrl }),
   }
@@ -166,6 +169,7 @@ export const serverSettings = [
   "NOVADECK_MURMUR_SOURCE",
   "NOVADECK_WEB",
   "NOVADECK_TOUR",
+  "NOVADECK_VERSION",
 ] as const
 
 /** Removes `serverSettings` from `environment` itself. */

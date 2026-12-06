@@ -216,8 +216,9 @@ export type Opener = {
 
 /**
  * How a request went: answered; made, as the client created its terminal but didn't confirm
- * it in time; sent to nobody, as no client follows; or left without an answer, as its client
- * went away or took too long, with no terminal made for it.
+ * it in time, or as the runner made it itself with no client following; sent to nobody, as no
+ * client follows and the runner makes none; or left without an answer, as its client went away
+ * or took too long, with no terminal made for it.
  */
 export type Asked =
   | { readonly type: "answered"; readonly answer: TerminalRequestAnswer }
@@ -235,15 +236,29 @@ export const creatingMs = 15_000
 const settledKept = 64
 
 /**
+ * Makes the terminal for a request no client follows, as `owner`, a name of the runner's own
+ * for the request: as the client's create would, with the request's id, so the terminal takes
+ * its opener. A client that follows later shows it.
+ */
+export type OpenAlone = (request: TerminalRequest, owner: string) => Promise<void>
+
+/** How the runner's own names for the requests it makes terminals for begin. */
+const aloneOwner = "open:"
+
+/**
  * Agents' requests for a new terminal, on their way to the client that lays terminals
  * out. Each goes to the client that subscribed last, which answers it once it has
- * opened the terminal, or says why it didn't.
+ * opened the terminal, or says why it didn't. With no client following (no window open, no
+ * browser on a server), the runner makes the terminal itself, where it can (`alone`).
  */
 export class OpenRequests {
   /** Each client's stream, oldest first. */
   private readonly followers = new Followers<TerminalRequest>()
 
-  constructor(private readonly windows: () => ClientWindows | undefined = () => undefined) {}
+  constructor(
+    private readonly windows: () => ClientWindows | undefined = () => undefined,
+    private readonly alone?: OpenAlone,
+  ) {}
 
   /** Requests waiting for their answer, by id, with the client each went to and who asked. */
   private readonly pending = new Map<
@@ -291,7 +306,9 @@ export class OpenRequests {
    * and `made` hears of that terminal as soon as the runner has made it, before the client
    * confirms it. Past `ms`, a request whose terminal is made is answered as made; one whose
    * terminal is being made waits for it until `until` (a time), by default `creatingMs` more,
-   * and is late after that, its terminal no longer told of; any other is late.
+   * and is late after that, its terminal no longer told of; any other is late. With no client
+   * following, the runner makes the terminal itself, and the request is answered as made once
+   * it is, or with why it couldn't be.
    */
   request(
     request: Omit<TerminalRequest, "requestId">,
@@ -301,8 +318,11 @@ export class OpenRequests {
     until?: number,
   ): Promise<Asked> {
     const follower = this.followers.newest(this.windows()?.choosing(request.sessionId))
-    if (!follower) return Promise.resolve({ type: "nobody" })
+    const { alone } = this
+    if (!follower && !alone) return Promise.resolve({ type: "nobody" })
     const requestId = randomUUID()
+    // The runner's own name for a request it makes the terminal for itself.
+    const owner = follower?.owner ?? `${aloneOwner}${requestId}`
     return new Promise<Asked>((resolve) => {
       let timer = setTimeout(() => {
         const waiting = this.pending.get(requestId)
@@ -315,11 +335,11 @@ export class OpenRequests {
       const settle = (asked: Asked) => {
         clearTimeout(timer)
         this.pending.delete(requestId)
-        if (asked.type !== "answered") this.keepSettled(requestId, follower.owner)
+        if (asked.type !== "answered") this.keepSettled(requestId, owner)
         resolve(asked)
       }
       this.pending.set(requestId, {
-        owner: follower.owner,
+        owner,
         sessionId: request.sessionId,
         from: request.from,
         opener,
@@ -329,7 +349,25 @@ export class OpenRequests {
         onMade: made,
         settle,
       })
-      follower.push({ requestId, ...request })
+      if (follower) return follower.push({ requestId, ...request })
+      // Answered once the create ends: made, or why not, unless its deadline answered it.
+      const ended = (reason: string) => () => {
+        const waiting = this.pending.get(requestId)
+        if (!waiting) return
+        if (waiting.made !== undefined) settle({ type: "made", terminalId: waiting.made })
+        else settle({ type: "answered", answer: { requestId, reason } })
+      }
+      alone?.({ requestId, ...request }, owner).then(
+        ended("The new terminal didn't start."),
+        (error: unknown) => {
+          log.warn("opens.alone-failed", "Novadeck could not open a terminal for an agent", {
+            err: error,
+          })
+          ended(
+            `The new terminal didn't start: ${error instanceof Error ? error.message : String(error)}`,
+          )()
+        },
+      )
     })
   }
 
@@ -419,7 +457,9 @@ export class OpenRequests {
 
   /** Requests sent to `owner`, unless it still follows on another stream. */
   private abandon(owner: string): void {
-    if (this.followers.follows(owner)) return
+    // A request the runner makes the terminal for itself is answered by its create's end, with
+    // why none was made where it failed: releasing the runner's own name for it settles nothing.
+    if (this.followers.follows(owner) || owner.startsWith(aloneOwner)) return
     // One whose terminal the runner already made opened all the same; one it is making is
     // answered once that ends, within its deadline.
     for (const waiting of this.pending.values())

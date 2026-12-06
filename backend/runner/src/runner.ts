@@ -43,6 +43,7 @@ import { pageIn } from "./page.js"
 import { permits } from "./permits.js"
 import { findProgram } from "./programs.js"
 import { apiError, createRouter } from "./router.js"
+import { takeRunnerLock, type RunnerLock } from "./runner-lock.js"
 import { codexConfig, installShellFiles } from "./shell/install.js"
 import { Shipping } from "./shipping/service.js"
 import { ActiveTerminals } from "./terminals/active.js"
@@ -194,6 +195,16 @@ export type RunnerOptions = {
    */
   agentRan?: () => void
   /**
+   * Its build's version, which its `runner.json` names, as the desktop app's version or the
+   * server's `NOVADECK_VERSION`; none in a build without one, as a test's or a dev run's.
+   */
+  version?: string
+  /**
+   * How long a runner over a `database` file waits for another that holds its folder to let go
+   * (`takeRunnerLock`), in ms; 10 s by default.
+   */
+  lockWaitMs?: number
+  /**
    * What the app that started the runner hands it over the wire (`host.*`): the transcript key
    * and the runner's end. Without them a runner keeps its own key and its end is its system's.
    */
@@ -254,6 +265,13 @@ export type Runner = {
    * every shell and closes the metadata store.
    */
   close(): Promise<void>
+  /**
+   * The id its handshake names it by (`runnerIdentity`), kept with its workspace; null for one
+   * that refuses every client.
+   */
+  readonly id: string | null
+  /** Told the port its listener took, which its `runner.json` then names (`runner-lock.ts`). */
+  listening(port: number): void
 }
 
 /**
@@ -624,6 +642,9 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
     messages: store,
     inbox: store,
     projectOf: (sessionId) => store.session(sessionId).projectId,
+    // A terminal the runner makes for an agent with no client, guarded as a client's create is.
+    creatingIn: (sessionId, work) =>
+      projects.creatingIn(store.session(sessionId).projectId, sessionId, work),
     clients,
     items,
     // Without an engine nothing is described, so terminals have nothing to wait for.
@@ -881,6 +902,8 @@ const refusingRunner = (): Runner => ({
   snapshotBytes: 0,
   persist: () => {},
   close: () => Promise.resolve(),
+  id: null,
+  listening: () => {},
 })
 
 /**
@@ -888,16 +911,61 @@ const refusingRunner = (): Runner => ({
  * database a newer runner wrote, it refuses every client instead (see `refusingRunner`).
  */
 export const createRunner = (options: RunnerOptions = {}): Runner => {
+  // A runner over a database file holds its folder, before it opens anything there.
+  const lock =
+    options.database === undefined || options.database === ":memory:"
+      ? undefined
+      : takeRunnerLock(dirname(options.database), {
+          ...(options.lockWaitMs !== undefined && { waitMs: options.lockWaitMs }),
+        })
+  let runner: Runner
   try {
-    return startRunner(options)
+    runner = startRunner(options)
   } catch (error) {
-    if (error instanceof WorkspaceTooNewError) {
-      log.error("workspace.too-new", "A newer Novadeck wrote the workspace database", {
+    if (!(error instanceof WorkspaceTooNewError)) {
+      lock?.release()
+      throw error
+    }
+    log.error("workspace.too-new", "A newer Novadeck wrote the workspace database", {
+      err: error,
+    })
+    runner = refusingRunner()
+  }
+  return lock === undefined ? runner : holding(runner, lock, options.version ?? null)
+}
+
+// `runner` as the holder of its folder's lock: its `runner.json` says who it is, and goes
+// with the lock once it has closed.
+const holding = (runner: Runner, lock: RunnerLock, version: string | null): Runner => {
+  // A file that can't be written (a full disk) leaves the runner running, unnamed there.
+  const announce = (port: number | null) => {
+    try {
+      lock.announce({
+        pid: process.pid,
+        port,
+        version,
+        revision: compatibility.revision,
+        id: runner.id,
+      })
+    } catch (error) {
+      log.warn("runner-file.failed", "Novadeck could not write the runner's file.", {
+        data: { folder: lock.folder },
         err: error,
       })
-      return refusingRunner()
     }
-    throw error
+  }
+  announce(null)
+  let closing: Promise<void> | undefined
+  return {
+    ...runner,
+    listening(port) {
+      runner.listening(port)
+      if (!closing) announce(port)
+    },
+    close() {
+      closing ??= runner.close().finally(() => lock.release())
+      return closing
+    },
   }
 }
 
@@ -1176,6 +1244,8 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     })
   served = {
     sessions,
+    id: identity.id,
+    listening: () => {},
     device: (token, upgrade) => devices.verify(token, upgrade),
     account: devices,
     allows: (origin) => devices.allows(origin),

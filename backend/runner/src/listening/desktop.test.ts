@@ -9,6 +9,7 @@ import { servePort } from "@novadeck/wire/server"
 import { vi } from "vitest"
 import { WebSocket } from "ws"
 
+import { readRunnerFile } from "../runner-lock.js"
 import { createRunner } from "../runner.js"
 import { startServer } from "../server.js"
 import { describe, expect, it } from "../test.js"
@@ -234,7 +235,12 @@ describe("a desktop app's listener for other devices", () => {
     await first.app.preferences.set("machines", "true", "app")
     await first.app.listener.set({ url, port })
     expect(await answers(port)).toBe(true)
+    // It holds the data folder all the while, and its runner.json names no port: the app
+    // reaches it over its own, and the listener's is for other devices only.
+    expect(readRunnerFile(folder)).toMatchObject({ pid: process.pid, port: null })
     await first.close()
+    // Closed before the folder is let go: nothing listens once its runner.json is gone.
+    expect(readRunnerFile(folder)).toBeUndefined()
     expect(await answers(port)).toBe(false)
     const second = await start()
     resources.defer(second.close)

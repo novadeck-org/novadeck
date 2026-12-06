@@ -142,6 +142,12 @@ export type TerminalOptions = {
   clients?: ClientWindows
   /** The folder of the project a session belongs to, which names the files its agents show. */
   projectFolder?: (sessionId: string) => string | undefined
+  /**
+   * Runs a create the runner makes itself, for an agent's request no client follows, as the
+   * router runs a client's: refused for a session or project being removed. Run as it is when
+   * omitted.
+   */
+  creatingIn?: <T>(sessionId: string, work: () => Promise<T>) => Promise<T>
   /** How long an agent's request for a new terminal waits for the client's answer, in milliseconds. */
   openMs?: number
   /** Where agents' messages, their threads and the messaging pause are kept; in memory when omitted. */

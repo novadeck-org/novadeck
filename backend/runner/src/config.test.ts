@@ -95,6 +95,11 @@ describe("server configuration", () => {
     expect(readConfig({})).not.toHaveProperty("relay")
   })
 
+  it("takes the build's version from NOVADECK_VERSION, for its runner.json", () => {
+    expect(readConfig({ NOVADECK_VERSION: " 1.2.3 " }).version).toBe("1.2.3")
+    expect(readConfig({})).not.toHaveProperty("version")
+  })
+
   it("takes the tour's seed and library from NOVADECK_TOUR, or leaves them to the repository", () => {
     expect(readConfig({ NOVADECK_TOUR: " server/tour " }).tour).toEqual({
       seed: resolve("server/tour/seed"),

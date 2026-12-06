@@ -22,6 +22,9 @@ export const murmurSourceArgumentPrefix = "--novadeck-murmur-source="
  * this computer: the web build the app ships (`webFolder`).
  */
 export const webArgumentPrefix = "--novadeck-web="
+
+/** The app's version, which the runner's `runner.json` in the data folder names. */
+export const versionArgumentPrefix = "--novadeck-version="
 /** Given as `software` when the app saw no graphics hardware, so murmur can't run and voice input goes straight to its small model; absent otherwise. */
 export const graphicsArgumentPrefix = "--novadeck-graphics="
 

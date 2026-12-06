@@ -73,7 +73,9 @@ runner_environment() {
   : "${NOVADECK_WEB:=$release/web}"
   : "${NOVADECK_RELAY:=$release/relay/novadeck-relay}"
   : "${NOVADECK_TOUR:=$release/tour}"
-  export NOVADECK_DATABASE NOVADECK_WEB NOVADECK_RELAY NOVADECK_TOUR
+  # The release's version, which the runner's runner.json names.
+  NOVADECK_VERSION="$(cat "$release/VERSION")"
+  export NOVADECK_DATABASE NOVADECK_WEB NOVADECK_RELAY NOVADECK_TOUR NOVADECK_VERSION
 }
 
 runner() {
