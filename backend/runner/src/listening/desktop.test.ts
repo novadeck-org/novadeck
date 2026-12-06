@@ -147,11 +147,12 @@ describe("a desktop app's listener for other devices", () => {
       expect.objectContaining({ name: "Firefox on Android", origin: page }),
     ])
 
-    // Turned off, it stops listening, and the page's socket ends: the door shuts again.
+    // Turned off, it stops listening, and the page's socket ends: the door shuts again. The
+    // address stays, for next time.
     const ended = new Promise((resolve) => socket.once("close", resolve))
     await expect(app.listener.set(null)).resolves.toEqual({
       settable: true,
-      settings: null,
+      settings: { url: `${page}/`, port },
       state: "off",
     })
     await ended

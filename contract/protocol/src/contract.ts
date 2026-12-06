@@ -1236,11 +1236,11 @@ export const contract = {
     // How it stands, and what the person set. `settable` only for a desktop app's runner, to
     // its own app (the owner); a server's listener is set where it runs, and is told as off.
     get: procedure.meta({ since: 41 }).input(z.void()).output(listener),
-    // Turns it on at `settings` (or moves it there), or off for null; answers how it then
-    // stands, which is `failed` where it couldn't listen. The owner's alone: FORBIDDEN to a
-    // device, and on a runner whose listener isn't set from here. An address that isn't
-    // https, wss, or http on this computer, or an http one whose port isn't the listener's,
-    // is a CONFLICT saying so. It listens only while the person's Machines switch is on here.
+    // Turns it on at `settings` (or moves it there), or off for null, which keeps the address
+    // for next time; answers how it then stands, which is `failed` where it couldn't listen.
+    // The owner's alone: FORBIDDEN to a device, and on a runner whose listener isn't set from
+    // here. An address that isn't an origin over https, wss, or http on this computer at the
+    // listener's port is a CONFLICT saying so. It listens only while Machines is on here.
     set: procedure
       .meta({ since: 41 })
       .input(z.strictObject({ settings: listenerSettings.nullable() }))

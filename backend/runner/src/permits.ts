@@ -30,8 +30,8 @@ const greeting = "link.hello"
 // The procedures only the owner may call, by dotted path, with what anyone else is told.
 const ownersOnly: ReadonlyMap<string, string> = new Map([
   ["devices.mint", mintForbidden],
-  // Who reaches this computer is its own app's to say: a phone that came in through the
-  // listener can't move it or shut it, so it can't lock the person out or open it wider.
+  // Where this computer is reached is its own app's to say: a phone that came in through the
+  // listener can't point it, or the links made at its address, somewhere else.
   ["listener.set", "Only Novadeck on this computer can change who reaches it."],
 ])
 

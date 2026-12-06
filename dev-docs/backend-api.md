@@ -1045,17 +1045,21 @@ Preferences > Machines > This computer, behind Experimental Machines. The window
 the listener is for phones, browsers and other machines.
 
 - **Setting it.** `listener.set({ settings })`, the owner's alone (the app's port; FORBIDDEN to
-  a device, so a phone that came in through it can't move or shut it): `{ url, port }` turns it
-  on, `null` off. It listens on `127.0.0.1` at `port`, never on another interface. `url` is the
+  a device, so a phone can't point the address, and the links made at it, elsewhere; it can still
+  turn Machines off, as anywhere): `{ url, port }` turns it on, `null` off, keeping the address
+  for next time. It listens on `127.0.0.1` at `port`, never on another interface. `url` is the
   address others open, and the runner's public address while it listens (the server's
   `NOVADECK_PUBLIC_URL`): `https:` or `wss:` through Tailscale (`tailscale serve --bg <port>`)
   or a proxy in front of the port, or `http:`/`ws:` on this computer at that same port, as an
-  ssh tunnel or a second app here reaches it. Any other address is a `CONFLICT` saying why, and
+  ssh tunnel or a second app here reaches it (`127.0.0.1` or `localhost`). It is kept as its
+  origin: one with a path, query, fragment or sign-in in it, `https:` at the listener's own port
+  on this computer (which speaks plain http), or anything else is a `CONFLICT` saying why, and
   changes nothing. It answers how the listener then stands.
 - **How it stands.** `listener.get()` answers `{ settable, settings, state, failure? }`:
-  `settable` only to the app's own connection on a desktop's runner; `state` `on`, `off` (none
-  set, or Machines off), or `failed` with why (a port taken). The setting is kept in the
-  runner's settings (`listener`), so it listens again after a restart, and only while the
+  `settable` only to the app's own connection on a desktop's runner; `settings`, the address
+  last given, off or on; `state` `on`, `off` (turned off, never set, or Machines off), or
+  `failed` with why (a port taken). The setting is kept in the runner's settings (`listener`,
+  with whether it's on), so it listens again after a restart, and only while the
   person's Machines switch is on: it stops when that goes off, and starts again when it comes
   on. It stops with the runner, before the shells end.
 - **What comes in.** The server's listener's parts, on a runner it doesn't own (`openRunner`

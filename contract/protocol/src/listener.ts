@@ -18,15 +18,15 @@ export const listenerSettings = z.strictObject({
 })
 
 /**
- * How the listener stands: `off` (none set, or the person's Machines switch is off), `on`
+ * How the listener stands: `off` (turned off, never set, or the person's Machines switch is off), `on`
  * (listening), or `failed` to listen (`failure` says why, as the port taken).
  */
 export const listenerStates = ["off", "on", "failed"] as const
 
 /**
  * A runner's listener as the person sees it: whether they may set it from here (`settable`,
- * only on a desktop app's runner, from that app), what they set (`settings`, null for none), and
- * how it stands.
+ * only on a desktop app's runner, from that app), the address they last gave (`settings`, kept
+ * while it's off; null for none), and how it stands.
  */
 export const listener = z.strictObject({
   settable: z.boolean(),

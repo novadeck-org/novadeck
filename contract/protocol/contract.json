@@ -1,5 +1,5 @@
 {
-  "revision": 40,
+  "revision": 41,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -9648,7 +9648,7 @@
       "output": {"x-optional":true}
     },
     "listener.get": {
-      "since": 40,
+      "since": 41,
       "input": {"x-optional":true},
       "output": {
         "type": "object",
@@ -9671,7 +9671,7 @@
           "state": {
             "type": "string",
             "enum": ["off","on","failed"],
-            "x-open": {"since":40,"unknown":{"fallback":"off"}}
+            "x-open": {"since":41,"unknown":{"fallback":"off"}}
           },
           "failure": {"type":"string","maxLength":512}
         },
@@ -9680,7 +9680,7 @@
       }
     },
     "listener.set": {
-      "since": 40,
+      "since": 41,
       "input": {
         "type": "object",
         "properties": {
@@ -9723,7 +9723,7 @@
           "state": {
             "type": "string",
             "enum": ["off","on","failed"],
-            "x-open": {"since":40,"unknown":{"fallback":"off"}}
+            "x-open": {"since":41,"unknown":{"fallback":"off"}}
           },
           "failure": {"type":"string","maxLength":512}
         },

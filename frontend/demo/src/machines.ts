@@ -186,6 +186,8 @@ const listenerProblem = ({ url, port }: ListenerSettings): string | null => {
     return "The address starts with https://. Tailscale or a proxy gives you one."
   if (!["localhost", "127.0.0.1", "[::1]"].includes(address.hostname))
     return "Plain http reaches this computer only. For other devices, put https in front: Tailscale or a proxy."
+  if (address.hostname === "[::1]")
+    return `Novadeck listens on 127.0.0.1. Give http://127.0.0.1:${port}.`
   const at = Number(address.port || 80)
   return at === port
     ? null
@@ -213,10 +215,17 @@ const demoListener = (
       view,
       refresh: () => {},
       set: async (settings) => {
-        if (settings === null) return show({ settable: true, settings: null, state: "off" })
+        // Off keeps the address for next time, as the runner does.
+        if (settings === null)
+          return show({
+            settable: true,
+            settings: view.getSnapshot()?.settings ?? null,
+            state: "off",
+          })
         const problem = listenerProblem(settings)
         if (problem !== null) throw new Error(problem)
-        const kept = { url: new URL(settings.url.trim()).toString(), port: settings.port }
+        const given = new URL(settings.url.trim())
+        const kept = { url: `${given.protocol}//${given.host}/`, port: settings.port }
         return show(
           failure === null
             ? { settable: true, settings: kept, state: "on" }

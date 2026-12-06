@@ -13,11 +13,17 @@ import { logs } from "../log.js"
 // when they turn it off. The app's own window keeps its port to the runner: the listener is for
 // phones, browsers and other machines.
 
-/** Where the listener is kept, as the person set it: the runner's settings. */
+/**
+ * Where the listener is kept, as the person set it: the runner's settings. The address stays
+ * when it's turned off (`on: false`), so turning it on again needs no retyping.
+ */
 export type ListenerStore = {
-  readonly listener: () => ListenerSettings | null
-  readonly saveListener: (settings: ListenerSettings | null) => void
+  readonly listener: () => KeptListener | null
+  readonly saveListener: (kept: KeptListener) => void
 }
+
+/** The listener as kept: where, and whether the person has it on. */
+export type KeptListener = ListenerSettings & { readonly on: boolean }
 
 export type ListeningOptions = {
   readonly store: ListenerStore
@@ -31,10 +37,14 @@ export type ListeningOptions = {
 /** The host the listener takes: this computer only. */
 export const listenerHost = "127.0.0.1"
 
+// The hosts an http address may name: this computer, as the listener takes it.
+const plainHosts = new Set([listenerHost, "localhost"])
+
 /**
- * The address the person gave, made one the runner keeps, or a CONFLICT saying what's wrong
- * with it: https or wss (a proxy in front), or http or ws on this computer at the listener's
- * own port, as an ssh tunnel or a second app here reaches it.
+ * The address the person gave, made one the runner keeps (its origin, with a slash), or a
+ * CONFLICT saying what's wrong with it: https or wss (a proxy in front), or http or ws on this
+ * computer at the listener's own port, as an ssh tunnel or a second app here reaches it. An
+ * address is a machine's alone: no path, query, fragment or sign-in in it.
  */
 export const listenerAddress = (settings: ListenerSettings): ListenerSettings => {
   const text = settings.url.trim()
@@ -44,25 +54,44 @@ export const listenerAddress = (settings: ListenerSettings): ListenerSettings =>
       "CONFLICT",
       `${text} isn't an address. Give the one others open, such as https://laptop.tailnet.ts.net.`,
     )
-  if (url.protocol === "https:" || url.protocol === "wss:")
-    return { url: url.toString(), port: settings.port }
-  if (url.protocol !== "http:" && url.protocol !== "ws:")
+  const secure = url.protocol === "https:" || url.protocol === "wss:"
+  if (!secure && url.protocol !== "http:" && url.protocol !== "ws:")
     throw new DomainError(
       "CONFLICT",
       "The address starts with https://. Tailscale or a proxy gives you one.",
     )
+  if (url.username || url.password || url.pathname !== "/" || url.search || url.hash)
+    throw new DomainError(
+      "CONFLICT",
+      "Give the address alone, such as https://laptop.tailnet.ts.net, with nothing after it.",
+    )
+  const port = Number(url.port || (secure ? 443 : 80))
+  const address = { url: `${url.protocol}//${url.host}/`, port: settings.port }
+  if (secure) {
+    // The port itself speaks plain http: https here is what's in front of it, on another port.
+    if (isLoopback(url.hostname) && port === settings.port)
+      throw new DomainError(
+        "CONFLICT",
+        `Port ${settings.port} speaks plain http. https comes from Tailscale or a proxy in front of it, at its own address.`,
+      )
+    return address
+  }
   if (!isLoopback(url.hostname))
     throw new DomainError(
       "CONFLICT",
       "Plain http reaches this computer only. For other devices, put https in front: Tailscale or a proxy.",
     )
-  const port = Number(url.port || 80)
+  if (!plainHosts.has(url.hostname))
+    throw new DomainError(
+      "CONFLICT",
+      `Novadeck listens on ${listenerHost}. Give http://${listenerHost}:${settings.port}.`,
+    )
   if (port !== settings.port)
     throw new DomainError(
       "CONFLICT",
       `That address points at port ${port}, but Novadeck listens on ${settings.port}. Make them the same.`,
     )
-  return { url: url.toString(), port: settings.port }
+  return address
 }
 
 // Why listening failed, as the person is told: a port taken says so.
@@ -101,9 +130,10 @@ export class Listening {
     return this.serving !== undefined
   }
 
-  /** How it stands, for one that may set it (`settable`) or not. */
+  /** How it stands, for one that may set it (`settable`) or not, with the address kept. */
   state(settable: boolean): Listener {
-    const settings = this.options.store.listener()
+    const kept = this.options.store.listener()
+    const settings = kept && { url: kept.url, port: kept.port }
     if (this.serving !== undefined) return { settable, settings, state: "on" }
     if (this.failure !== undefined)
       return { settable, settings, state: "failed", failure: this.failure }
@@ -111,16 +141,18 @@ export class Listening {
   }
 
   /**
-   * Keeps `settings` (null for off) and listens as they say, once the change before it is done;
-   * resolves once it listens, failed to, or stopped. A CONFLICT for an address it won't take,
-   * which changes nothing.
+   * Turns it on at `settings`, or off (null, keeping the address for next time), once the change
+   * before it is done; resolves once it listens, failed to, or stopped. A CONFLICT for an address
+   * it won't take, which changes nothing.
    */
   set(settings: ListenerSettings | null): Promise<void> {
-    const kept = settings === null ? null : listenerAddress(settings)
+    const address = settings === null ? null : listenerAddress(settings)
     return this.queued(async () => {
-      this.options.store.saveListener(kept)
+      const before = this.options.store.listener()
+      const kept = address === null ? before && { ...before, on: false } : { ...address, on: true }
+      if (kept !== null) this.options.store.saveListener(kept)
       this.log.info("listener.set", "The person changed where other devices reach this computer.", {
-        data: { on: kept !== null, port: kept?.port ?? null },
+        data: { on: kept?.on ?? false, port: kept?.port ?? null },
       })
       await this.apply()
     })
@@ -146,7 +178,8 @@ export class Listening {
   // Listens where the kept settings say while Machines is on, else not at all; a listener at
   // another address is stopped first.
   private async apply(): Promise<void> {
-    const wanted = this.closed || !this.options.machines() ? null : this.options.store.listener()
+    const kept = this.options.store.listener()
+    const wanted = this.closed || !this.options.machines() || !kept?.on ? null : kept
     if (wanted !== null && this.serving?.url === wanted.url && this.serving.port === wanted.port)
       return
     await this.stop()
@@ -154,7 +187,7 @@ export class Listening {
     if (wanted === null) return
     try {
       this.server = await this.options.open(wanted.port)
-      this.serving = wanted
+      this.serving = { url: wanted.url, port: wanted.port }
       this.log.info("listener.on", "Other devices can reach this computer.", {
         data: { port: wanted.port, origin: this.server.origin },
       })
@@ -172,7 +205,17 @@ export class Listening {
     this.server = undefined
     this.serving = undefined
     if (server === undefined) return
-    await server.close()
-    this.log.info("listener.off", "Other devices can no longer reach this computer.")
+    try {
+      await server.close()
+      this.log.info("listener.off", "Other devices can no longer reach this computer.")
+    } catch (error) {
+      this.log.warn(
+        "listener.close-failed",
+        "The listener for other devices didn't close cleanly.",
+        {
+          err: error,
+        },
+      )
+    }
   }
 }

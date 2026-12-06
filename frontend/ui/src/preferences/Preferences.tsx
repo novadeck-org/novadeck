@@ -356,7 +356,12 @@ const ThisComputerSection = ({
       title="This computer"
       description="Reach your Novadeck here from a phone, a browser or another computer."
     >
-      <ThisComputer listener={listener} view={view} />
+      {/* The fields start from what is kept, again whenever it changes (in another window too). */}
+      <ThisComputer
+        key={`${view.state} ${view.settings?.url ?? ""} ${view.settings?.port ?? ""}`}
+        listener={listener}
+        view={view}
+      />
     </Section>
   )
 }

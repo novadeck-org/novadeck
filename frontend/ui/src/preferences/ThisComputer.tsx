@@ -55,17 +55,10 @@ export const ThisComputer = ({
   const run = (settings: Parameters<MachineListener["set"]>[0]): void => {
     setBusy(true)
     setFailure(null)
+    // What is kept then shows in the fields: the section starts this card again on each change.
     listener
       .set(settings)
-      .then(
-        // What is kept shows in the fields, as the runner writes the address out.
-        (next) => {
-          if (next.settings === null) return
-          setUrl(next.settings.url)
-          setPort(String(next.settings.port))
-        },
-        (error: unknown) => setFailure(failureOf(error)),
-      )
+      .catch((error: unknown) => setFailure(failureOf(error)))
       .finally(() => setBusy(false))
   }
   // Turned on, or saved, at what the fields say; what's missing is said instead.

@@ -371,9 +371,10 @@ in front of that port, such as `tailscale serve` or a reverse proxy terminating 
 address they gave (an `http:` address is taken only on this computer). It takes no owner's
 token: only devices (a page's cookie from its own origin, a ticket, a device's credential) on
 `/api/rpc`, linked runners and invites on the link path, and the sign-in routes, as a server's
-listener does. Only the app's own window, the owner through its port, can set or move it; a
-device can't, so a phone that came in through it can neither shut the person out nor open it
-wider. Anyone who can reach the port on this computer, such as another local account, meets
+listener does. Only the app's own window, the owner through its port, can set or move it: a
+device can't point it, or the sign-in links and invites made at its address, somewhere else. A
+device is otherwise the person's own, as on a server: it can run commands, or turn Machines off,
+which stops the listener too. Anyone who can reach the port on this computer, such as another local account, meets
 the same checks as over the network, as with a server bound to loopback.
 
 The runner bounds connections, messages, terminal counts, replay history, and

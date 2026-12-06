@@ -1141,7 +1141,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
   // The listener follows the person's Machines switch: it stops while that is off.
   if (listening !== undefined)
     preferences.onChange((key) => {
-      if (key === "machines") void listening.sync()
+      if (key === "machines") void listening.sync().catch(() => {})
     })
   served = {
     sessions,
@@ -1156,8 +1156,13 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     },
     close() {
       closing ??= (async () => {
-        // No other device comes in once the runner closes.
-        await listening?.close()
+        // No other device comes in once the runner closes. A listener slow to close (a phone's
+        // request in flight) holds back no terminal's last save: it is waited for 2 s at most.
+        if (listening !== undefined)
+          await Promise.race([
+            listening.close(),
+            new Promise((resolve) => setTimeout(resolve, 2_000).unref()),
+          ])
         linkMessages.close()
         linkDevices.close()
         links.close()
@@ -1190,6 +1195,6 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     },
   }
   // Listens where the person last set it, once there is a runner to serve.
-  if (listening !== undefined) void listening.sync()
+  if (listening !== undefined) void listening.sync().catch(() => {})
   return served
 }
