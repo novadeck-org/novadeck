@@ -49,17 +49,19 @@ export class Followers<T> {
 
   /**
    * The items sent to `owner`'s client, until `signal` aborts, the owner is released, or
-   * the runner shuts down. Once it ends, and `owner` follows on no other stream,
-   * `abandon` hears of it.
+   * the runner shuts down. `arrived` hears of the stream as it starts, to send it what waited
+   * for a client. Once it ends, and `owner` follows on no other stream, `abandon` hears of it.
    */
   async *follow(
     owner: string,
     abandon: (owner: string) => void,
     signal?: AbortSignal,
+    arrived?: (follower: Follower<T>) => void,
   ): AsyncGenerator<T> {
     if (this.finished) throw new DomainError("CLOSING")
     const follower = new Follower<T>(owner)
     this.followers.push(follower)
+    arrived?.(follower)
     const stop = () => follower.finish()
     signal?.addEventListener("abort", stop, { once: true })
     if (signal?.aborted) follower.finish()

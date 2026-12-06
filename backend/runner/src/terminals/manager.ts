@@ -80,6 +80,7 @@ import { Moves, type MoveSessions } from "./moves.js"
 import { forgetPrompts, markPrompt, murmurHost } from "./murmur-host.js"
 import { Names } from "./names.js"
 import { noNudges } from "./nudges.js"
+import { openAlone } from "./open-alone.js"
 import { OpenRequests } from "./opens.js"
 import type { TerminalOptions } from "./options.js"
 import { TerminalPeers } from "./peers-host.js"
@@ -153,8 +154,11 @@ export class Terminals {
     terminal: (id) => this.record(id).terminal,
     clients: () => this.options.clients,
   })
-  /** Agents' requests for a new terminal, on their way to the client. */
-  private readonly opens = new OpenRequests(() => this.options.clients)
+  /** Agents' requests for a new terminal, on their way to the client, or made here with none. */
+  private readonly opens = new OpenRequests(
+    () => this.options.clients,
+    (request, owner) => openAlone(this, this.options.creatingIn, request, owner),
+  )
   /** Agents' requests to close a terminal, on their way to the client that asks the person. */
   private readonly confirms = new Approvals(() => this.options.clients)
   /** Samples running terminals' foreground processes. */
@@ -330,6 +334,7 @@ export class Terminals {
       saveMs: positive(options.saveMs, 5000),
       transcriptChars: positive(options.transcriptChars, 256 * 1024),
       clients: options.clients,
+      creatingIn: options.creatingIn ?? ((_sessionId, work) => work()),
       projectFolder: options.projectFolder,
       projectOf: options.projectOf,
       worktrees: options.worktrees,

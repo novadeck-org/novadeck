@@ -4,7 +4,7 @@ import type { AgentName, Approval, ApprovalAction, ApprovalAnswer } from "@novad
 
 import { DomainError } from "../errors.js"
 import type { ClientWindows } from "./client-windows.js"
-import { Followers } from "./followers.js"
+import { Followers, type Follower } from "./followers.js"
 
 /** How an approval went: the person approved or declined it, or it ended with neither. */
 export type ApprovalOutcome =
@@ -49,7 +49,9 @@ export const closeWay = (input: {
  * that runs a command, on
  * their way to a client that approves them with the person. Each goes to the client that subscribed last
  * and waits, with no time limit, for the person's answer, until either terminal closes or
- * that client goes away. One waits at most for each terminal.
+ * that client goes away. One asked while no client follows (no window open, no browser on a
+ * server) waits for the first that follows, and shows in its Inbox. One waits at most for
+ * each terminal.
  */
 export class Approvals {
   /** Each client's stream, oldest first. */
@@ -57,11 +59,15 @@ export class Approvals {
 
   constructor(private readonly windows: () => ClientWindows | undefined = () => undefined) {}
 
-  /** Requests waiting for the person, by id, with the client each went to. */
+  /** Requests waiting for the person, by id, with the client each went to, if any yet. */
   private readonly pending = new Map<
     string,
     {
-      readonly owner: string
+      /** The client it went to; none while it waits for one to follow. */
+      follower: Follower<Approval> | undefined
+      /** Made while no client followed: kept for the next one if its client goes unanswered. */
+      readonly kept: boolean
+      readonly approval: Approval
       readonly from: string
       readonly terminalId: string
       readonly settle: (outcome: ApprovalOutcome) => void
@@ -73,20 +79,26 @@ export class Approvals {
    * runner shuts down. Those still waiting once it ends are settled as `gone`.
    */
   follow(owner: string, signal?: AbortSignal): AsyncGenerator<Approval> {
-    return this.followers.follow(owner, (each) => this.abandon(each), signal)
+    return this.followers.follow(
+      owner,
+      (each) => this.abandon(each),
+      signal,
+      (follower) => this.arrived(follower),
+    )
   }
 
-  /** Why no request can be made for `terminalId` now; undefined when one can. */
-  refusal(terminalId: string): "nobody" | "waiting" | undefined {
+  /** Why no request can be made for `terminalId` now, as one waits for it; undefined when one can. */
+  refusal(terminalId: string): "waiting" | undefined {
     if ([...this.pending.values()].some((waiting) => waiting.terminalId === terminalId))
       return "waiting"
-    return this.followers.newest() ? undefined : "nobody"
+    return undefined
   }
 
   /**
-   * Sends the client that shows the asking terminal's project, else the one used last, else the newest, the request for `from` to do `action` to `terminalId`, in
-   * `sessionId`; `settled` hears how it went, once. Call `refusal` first: with no client, or one
-   * already waiting for `terminalId`, nothing is sent and `settled` hears `gone`.
+   * Sends the client that shows the asking terminal's project, else the one used last, else the
+   * newest, the request for `from` to do `action` to `terminalId`, in `sessionId`, or keeps it
+   * for the first client to follow; `settled` hears how it went, once. Call `refusal` first:
+   * with one already waiting for `terminalId`, nothing is sent and `settled` hears `gone`.
    */
   request(
     item: {
@@ -97,28 +109,32 @@ export class Approvals {
     },
     settled: (outcome: ApprovalOutcome) => void,
   ): void {
+    if (this.refusal(item.terminalId)) return settled("gone")
     const follower = this.followers.newest(this.windows()?.choosing(item.sessionId))
-    if (!follower || this.refusal(item.terminalId)) return settled("gone")
     const requestId = randomUUID()
-    this.pending.set(requestId, {
-      owner: follower.owner,
+    const approval: Approval = { type: "request", requestId, ...item }
+    const waiting = {
+      follower,
+      kept: follower === undefined,
+      approval,
       from: item.from,
       terminalId: item.terminalId,
-      settle: (outcome) => {
+      settle: (outcome: ApprovalOutcome) => {
         this.pending.delete(requestId)
         // The client may still show it: take it back.
         if (outcome === "withdrawn" || outcome === "gone")
-          follower.push({ type: "withdrawn", requestId })
+          waiting.follower?.push({ type: "withdrawn", requestId })
         settled(outcome)
       },
-    })
-    follower.push({ type: "request", requestId, ...item })
+    }
+    this.pending.set(requestId, waiting)
+    follower?.push(approval)
   }
 
   /** The client's answer; NOT_FOUND once nothing waits for it from this client. */
   answer(answer: ApprovalAnswer, owner: string): void {
     const waiting = this.pending.get(answer.requestId)
-    if (!waiting || waiting.owner !== owner) throw new DomainError("NOT_FOUND")
+    if (!waiting || waiting.follower?.owner !== owner) throw new DomainError("NOT_FOUND")
     waiting.settle(answer.approved ? "confirmed" : "declined")
   }
 
@@ -148,9 +164,25 @@ export class Approvals {
     for (const waiting of this.pending.values()) waiting.settle("gone")
   }
 
+  /** The first client to follow gets the requests made while none did. */
+  private arrived(follower: Follower<Approval>): void {
+    for (const waiting of this.pending.values())
+      if (waiting.follower === undefined) {
+        waiting.follower = follower
+        follower.push(waiting.approval)
+      }
+  }
+
   /** Asks sent to `owner`, unless it still follows on another stream. */
   private abandon(owner: string): void {
     if (this.followers.follows(owner)) return
-    for (const waiting of this.pending.values()) if (waiting.owner === owner) waiting.settle("gone")
+    const next = this.followers.newest()
+    for (const waiting of this.pending.values())
+      if (waiting.follower?.owner !== owner) continue
+      // One kept for a window goes to the next client, or waits again for one.
+      else if (waiting.kept) {
+        waiting.follower = next
+        next?.push(waiting.approval)
+      } else waiting.settle("gone")
   }
 }

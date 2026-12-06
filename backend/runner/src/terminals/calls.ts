@@ -24,7 +24,6 @@ import {
   onTheWay,
   readCloseRequest,
   closeNotice,
-  nobodyRefusal,
   runnerCloseLimit,
   selfCloseMs,
   spentRefusal,
@@ -55,7 +54,7 @@ import type { OpenPolicy } from "./options.js"
 import { peerOf } from "./peers-host.js"
 import type { Record } from "./record.js"
 import { folderFor, launchFor, resumeRefusal, transcriptFor, type Claims } from "./resumes.js"
-import { nobodyToRun, runNotice, waitingToRun } from "./runs.js"
+import { runNotice, waitingToRun } from "./runs.js"
 import { shellBusy } from "./sampling.js"
 import type { Sleeper, Sleepers } from "./sleepers.js"
 import { reportedDone } from "./team-notices.js"
@@ -342,13 +341,11 @@ export class Calls {
       (await at(resolvePath(record.summary.cwd, folder)))
     if (cwd === undefined)
       return refused(`${request.cwd ?? record.summary.cwd} isn't a folder a terminal can open in.`)
-    // A command is the person's to approve, in every mode: with no one to ask, or one question
-    // already waiting from this terminal, nothing is charged or asked.
+    // A command is the person's to approve, in every mode, asked in their Inbox now or once a
+    // window opens: with one question already waiting from this terminal, nothing is charged
+    // or asked.
     const asks = request.command !== undefined
-    if (asks) {
-      const waiting = this.host.approvals().refusal(call.terminalId)
-      if (waiting) return refused(waiting === "nobody" ? nobodyToRun : waitingToRun)
-    }
+    if (asks && this.host.approvals().refusal(call.terminalId)) return refused(waitingToRun)
     let started: { command?: string | undefined; prompted: boolean; nonce?: string }
     try {
       started =
@@ -373,10 +370,7 @@ export class Calls {
     if (this.host.stopping() || this.host.records().get(call.terminalId) !== record)
       return unansweredCalls.open
     // Another question may have been asked meanwhile, from here or about this terminal.
-    if (asks) {
-      const waiting = this.host.approvals().refusal(call.terminalId)
-      if (waiting) return refused(waiting === "nobody" ? nobodyToRun : waitingToRun)
-    }
+    if (asks && this.host.approvals().refusal(call.terminalId)) return refused(waitingToRun)
     const now = Date.now()
     const charged = this.openers.get(call.terminalId) ?? call.terminalId
     prune(this.opened, now, openLimit.windowMs)
@@ -677,11 +671,8 @@ export class Calls {
       byPerson: closing.openedBy === null,
       swarm: this.host.agentMode() === "swarm",
     })
-    if (way === "request") {
-      const waiting = this.host.approvals().refusal(target.terminalId)
-      if (waiting)
-        return refused(waiting === "nobody" ? nobodyRefusal : waitingRefusal(target.handle))
-    }
+    if (way === "request" && this.host.approvals().refusal(target.terminalId))
+      return refused(waitingRefusal(target.handle))
     const now = Date.now()
     const charged = this.openers.get(call.terminalId) ?? call.terminalId
     prune(this.closed, now, closeLimit.windowMs)

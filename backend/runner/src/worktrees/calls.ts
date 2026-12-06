@@ -426,10 +426,8 @@ export class WorktreeCalls {
     const waiting = this.host.approvals().refusal(ownerId)
     if (waiting)
       return refused(
-        waiting === "nobody"
-          ? "Novadeck isn't open to ask the user, so nothing changed."
-          : "A question about that worktree's owner is still waiting for the user's answer, so " +
-              "nothing changed. Try again once it is answered.",
+        "A question about that worktree's owner is still waiting for the user's answer, so " +
+          "nothing changed. Try again once it is answered.",
       )
     const owner = this.ownerOf(ownerId)
     const tell = (id: string, text: string) =>
