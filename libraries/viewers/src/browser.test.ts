@@ -1716,6 +1716,17 @@ describe("the browser viewer", () => {
         ready()!.dispatchEvent(event(type, fields))
       return { pane, viewer, at, calls, loads, places, taken, widths, fire, ready }
     }
+    // At rest as a page rests once it's pictured (as "takes a picture of the page and where it's
+    // scrolled" has it), from its state: a live page's rest goes only while it's shown, and on
+    // a fake clock its picture's refreshing never runs out until it has gone, so a test that
+    // drained the clock to rest waited as long as its page went unshown (15 s, macOS).
+    const rested = () =>
+      resting({
+        saved: {
+          browser: { url, at: url, shown: 0, picture: { src: shot, at: url }, scrolled: [0, 640] },
+        } as unknown as ViewerState,
+        awake: false,
+      })
 
     it("is pictured as wide as it's drawn, not as wide as it lays out", async () => {
       const { viewer, widths, fire } = resting({ pictures: [shot, later] })
@@ -1748,28 +1759,20 @@ describe("the browser viewer", () => {
       expect(widths).toEqual([undefined])
     })
 
-    it("lets a picture of the other size go at once when switched, waking", async () => {
-      vi.useFakeTimers()
-      try {
-        const { pane, viewer, calls, fire, ready } = resting()
-        fire("did-stop-loading")
-        viewer.awake(false)
-        await vi.runAllTimersAsync()
-        expect(pageOf(pane)).toBeNull()
-        // A press on the switch wakes it, its picture over it until it has loaded.
-        viewer.awake(true)
-        ready()
-        expect(pictureOf(pane)).not.toBeNull()
-        viewer.size("phone")
-        expect(pictureOf(pane)).toBeNull()
-        expect(viewer.pictured()).toBe(false)
-        expect(viewer.state()).not.toMatchObject({ browser: { picture: {} } })
-        // Loaded, it isn't scrolled to where the desktop's picture was.
-        fire("did-stop-loading")
-        expect(calls.some((call) => call.includes("scrollTo(0, 640)"))).toBe(false)
-      } finally {
-        vi.useRealTimers()
-      }
+    it("lets a picture of the other size go at once when switched, waking", () => {
+      const { pane, viewer, calls, fire, ready } = rested()
+      expect(pageOf(pane)).toBeNull()
+      // A press on the switch wakes it, its picture over it until it has loaded.
+      viewer.awake(true)
+      ready()
+      expect(pictureOf(pane)).not.toBeNull()
+      viewer.size("phone")
+      expect(pictureOf(pane)).toBeNull()
+      expect(viewer.pictured()).toBe(false)
+      expect(viewer.state()).not.toMatchObject({ browser: { picture: {} } })
+      // Loaded, it isn't scrolled to where the desktop's picture was.
+      fire("did-stop-loading")
+      expect(calls.some((call) => call.includes("scrollTo(0, 640)"))).toBe(false)
     })
 
     it("lets a picture under way as it's switched go, as one of the other size", async () => {
@@ -1810,10 +1813,8 @@ describe("the browser viewer", () => {
     it("wakes under its picture, where it was scrolled, and lets the picture fade once there", async () => {
       vi.useFakeTimers()
       try {
-        const { pane, viewer, calls, loads, fire, ready } = resting()
-        fire("did-stop-loading")
-        viewer.awake(false)
-        await vi.runAllTimersAsync()
+        const { pane, viewer, calls, loads, fire, ready } = rested()
+        expect(pageOf(pane)).toBeNull()
         calls.splice(0)
         viewer.awake(true)
         expect(pageOf(pane)!.getAttribute("src")).toBe(url)
@@ -1947,26 +1948,19 @@ describe("the browser viewer", () => {
       )
     })
 
-    it("goes where the person asks as it wakes, without its picture or where it was scrolled", async () => {
-      vi.useFakeTimers()
-      try {
-        const { pane, viewer, calls, fire, ready } = resting()
-        fire("did-stop-loading")
-        viewer.awake(false)
-        await vi.runAllTimersAsync()
-        viewer.awake(true)
-        ready()
-        // Woken, still loading under its picture, which is of where it was.
-        expect(pictureOf(pane)).not.toBeNull()
-        calls.splice(0)
-        expect(viewer.visit("https://example.com/")).toBe(true)
-        expect(pictureOf(pane)).toBeNull()
-        expect(calls).toContain("load https://example.com/")
-        fire("did-stop-loading")
-        expect(calls.some((call) => call.includes("scrollTo"))).toBe(false)
-      } finally {
-        vi.useRealTimers()
-      }
+    it("goes where the person asks as it wakes, without its picture or where it was scrolled", () => {
+      const { pane, viewer, calls, fire, ready } = rested()
+      expect(pageOf(pane)).toBeNull()
+      viewer.awake(true)
+      ready()
+      // Woken, still loading under its picture, which is of where it was.
+      expect(pictureOf(pane)).not.toBeNull()
+      calls.splice(0)
+      expect(viewer.visit("https://example.com/")).toBe(true)
+      expect(pictureOf(pane)).toBeNull()
+      expect(calls).toContain("load https://example.com/")
+      fire("did-stop-loading")
+      expect(calls.some((call) => call.includes("scrollTo"))).toBe(false)
     })
 
     it("goes to a new address it's given while it rests once woken", async () => {
