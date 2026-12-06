@@ -8,6 +8,7 @@ import type {
 } from "@novadeck/harness-core/dialogs"
 
 import { besideSidebar, blockOf, sidebarAt, squash, timeoutMs } from "./dialog-screen.js"
+import type { Sidebar } from "./dialog-screen.js"
 
 /**
  * opencode's permission dialog (probed 2026-11-22, 1.19.6; fixtures/dialogs.probe.json): in the
@@ -84,7 +85,7 @@ const labels = ["Allow once", "Allow always", "Reject"]
 const selection = (
   screen: ScreenText | undefined,
   row: number,
-  sidebar: number | undefined,
+  sidebar: Sidebar,
 ): number | undefined => {
   // Its gutter is lit too, as the dialog is on a background of its own.
   const lit = besideSidebar([screen?.lit?.[row] ?? ""], sidebar)[0]!
@@ -136,8 +137,12 @@ const wrapsOf = (rows: readonly string[], lines: readonly string[]): "whole" | "
 }
 
 // The dialog on screen, read in full: its heading, subject, body, choices and hints.
-const shownOn = (rows: readonly string[], screen?: ScreenText): Shown | undefined => {
-  const block = blockOf(rows, heading)
+const shownOn = (
+  rows: readonly string[],
+  screen?: ScreenText,
+  sidebar: Sidebar = sidebarAt(rows),
+): Shown | undefined => {
+  const block = blockOf(rows, heading, sidebar)
   if (!block) return refuse("permission.shownOn.1")
   const lines = block.lines.map((line) => line.trim())
   const at = lines.indexOf("△ Permission required")
@@ -160,7 +165,7 @@ const shownOn = (rows: readonly string[], screen?: ScreenText): Shown | undefine
     .map((line) => line.replace(/ {2,}[█▐▌▀▄]+$/, "").trimEnd())
   while (body.length > 0 && body[0]!.trim() === "") body.shift()
   while (body.length > 0 && body.at(-1)!.trim() === "") body.pop()
-  const selected = selection(screen, block.first + choice, sidebarAt(rows))
+  const selected = selection(screen, block.first + choice, sidebar)
   return { subjectRows, body, fullscreen, ...(selected !== undefined && { selected }) }
 }
 
@@ -360,8 +365,11 @@ const agreed = (shown: Reading, request: RequestFacts, facts: Facts): Agreed | u
 
 // The second dialog Allow always opens, read in full: the rows of its patterns, from the first
 // `- ` row on (a long one wraps onto rows of its own), with Confirm and Cancel below.
-const alwaysPatterns = (rows: readonly string[]): string[] | undefined => {
-  const block = blockOf(rows, /^ *┃  △ Always allow\s*$/)
+const alwaysPatterns = (
+  rows: readonly string[],
+  sidebar: Sidebar = sidebarAt(rows),
+): string[] | undefined => {
+  const block = blockOf(rows, /^ *┃  △ Always allow\s*$/, sidebar)
   if (!block) return refuse("permission.alwaysPatterns.1")
   const lines = block.lines.map((line) => line.trim())
   const confirm = lines.findIndex((line) => /^Confirm {2,}Cancel\b/.test(line))
@@ -387,8 +395,8 @@ const confirmShown = (always: readonly string[]): KeyStep => ({
 })
 
 /** Where its dialog is up as the same one: its subject and body, as drawn, are the read's. */
-const same = (rows: readonly string[], shown: Shown): boolean => {
-  const now = shownOn(rows)
+const same = (rows: readonly string[], shown: Shown, sidebar: Sidebar): boolean => {
+  const now = shownOn(rows, undefined, sidebar)
   return (
     now !== undefined &&
     now.subjectRows.join("\n") === shown.subjectRows.join("\n") &&
@@ -403,7 +411,8 @@ export const permission = (
   request: RequestFacts,
   screen?: ScreenText,
 ): DialogRead | undefined => {
-  const shown = shownOn(rows, screen)
+  const sidebar = sidebarAt(rows)
+  const shown = shownOn(rows, screen, sidebar)
   const facts = factsOf(request.input)
   if (!shown || !facts) return refuse("permission.permission.1")
   // The first reading of a wrapped subject that the request's facts agree with.
@@ -455,10 +464,11 @@ export const permission = (
           return undefined
       }
     },
-    answered: (drawn) => {
-      const later = besideSidebar(drawn)
-      if (alwaysPatterns(later) !== undefined) return false
-      return !later.some((row) => heading.test(row)) || !same(later, shown)
+    // Looked for beside the sidebar where the read found it (see `besideSidebar`).
+    answered: (later) => {
+      if (alwaysPatterns(later, sidebar) !== undefined) return false
+      const beside = besideSidebar(later, sidebar)
+      return !beside.some((row) => heading.test(row)) || !same(later, shown, sidebar)
     },
   }
 }

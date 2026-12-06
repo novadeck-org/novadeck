@@ -34,27 +34,35 @@ const inside = (row: string, column: number): string | undefined =>
 // gap of blank columns (probed 2026-12-06 at 140, 160 and 200 columns). The column its words start
 // in, where the rows show one: past column 80, where words start after two blank columns on
 // three rows or more, every row blank in the two columns before it. Rows are right-trimmed, so
-// the screen's width can't tell it.
+// the screen's width can't tell it. False where they show none.
 const sidebarFrom = 80
-export const sidebarAt = (rows: readonly string[]): number | undefined => {
+export type Sidebar = number | false
+export const sidebarAt = (rows: readonly string[]): Sidebar => {
   const starts = new Map<number, number>()
   for (const row of rows)
     for (const run of row.matchAll(/ {2}(?=\S)/g))
       if (run.index + 2 > sidebarFrom)
         starts.set(run.index + 2, (starts.get(run.index + 2) ?? 0) + 1)
-  return [...starts]
-    .filter(([, count]) => count >= 3)
-    .toSorted(([, one], [, other]) => other - one)
-    .map(([column]) => column)
-    .find((column) => rows.every((row) => row.slice(column - 2, column).trim() === ""))
+  return (
+    [...starts]
+      .filter(([, count]) => count >= 3)
+      .toSorted(([, one], [, other]) => other - one)
+      .map(([column]) => column)
+      .find((column) => rows.every((row) => row.slice(column - 2, column).trim() === "")) ?? false
+  )
 }
 
-/** The rows without opencode's sidebar, where they show it: each cut where its gap begins. */
+/**
+ * The rows without opencode's sidebar, where they show it: each cut where its gap begins. A dialog
+ * read once is looked for again, as keys go to it, beside the sidebar where its read found it:
+ * found again on each screen, a toast over the sidebar's gap would hide it, and the dialog, still
+ * up, would read as gone.
+ */
 export const besideSidebar = (
   rows: readonly string[],
-  column = sidebarAt(rows),
+  column: Sidebar = sidebarAt(rows),
 ): readonly string[] =>
-  column === undefined ? rows : rows.map((row) => row.slice(0, column - 2).trimEnd())
+  column === false ? rows : rows.map((row) => row.slice(0, column - 2).trimEnd())
 
 /**
  * The dialog whose anchor row (`△ Permission required`, a question's footer) is the only one
@@ -62,8 +70,12 @@ export const besideSidebar = (
  * the screen's last row. Undefined with no such row, or two of them. Read beside the sidebar,
  * where the rows show it.
  */
-export const blockOf = (drawn: readonly string[], anchor: RegExp): Block | undefined => {
-  const rows = besideSidebar(drawn)
+export const blockOf = (
+  drawn: readonly string[],
+  anchor: RegExp,
+  sidebar: Sidebar = sidebarAt(drawn),
+): Block | undefined => {
+  const rows = besideSidebar(drawn, sidebar)
   const at = rows.flatMap((row, index) => (anchor.test(row) ? [index] : []))
   if (at.length !== 1) return refuse("screen.blockOf.1")
   const column = rows[at[0]!]!.indexOf("┃")

@@ -180,16 +180,34 @@ describe("opencode's dialogs beside its sidebar", () => {
     }
   })
 
+  it("see a dialog still up beside the sidebar its read found, whatever covers its gap later", () => {
+    // A toast's box over the sidebar's top rows, across its gap: found again on this screen, the
+    // sidebar would be missed, its words left on the dialog's rows.
+    const toast = (rows: readonly string[]) =>
+      rows.map((row, at) =>
+        at < 2 || at > 4
+          ? row
+          : `${row.padEnd(160).slice(0, 110)}${`┃${at === 3 ? "  Copied" : ""}`.padEnd(46)}┃`,
+      )
+    expect(sidebarAt(toast(rowsOf("permBash160")))).not.toBe(120)
+    const permission = read(rowsOf("permBash160"), bash("echo approved"))
+    expect(permission.answered?.(toast(rowsOf("permBash160")))).toBe(false)
+    const question = read(rowsOf("qColor160"), color)
+    expect(question.answered?.(toast(rowsOf("qColor160")))).toBe(false)
+    // Gone, it is answered.
+    expect(permission.answered?.(rowsOf("qColor160"))).toBe(true)
+  })
+
   it("find it where it shows, 40 columns from the screen's edge, and nowhere else", () => {
     expect(sidebarAt(rowsOf("permBash140"))).toBe(100)
     expect(sidebarAt(rowsOf("permBash160"))).toBe(120)
     expect(sidebarAt(rowsOf("permBash200"))).toBe(160)
     expect(sidebarAt(rowsOf("qColor160"))).toBe(120)
     for (const name of ["permBashNoSidebar160", "permBashFull160"])
-      expect(sidebarAt(rowsOf(name)), name).toBeUndefined()
+      expect(sidebarAt(rowsOf(name)), name).toBe(false)
     // No screen 120 columns wide or narrower shows it.
     const narrow = Object.entries(screens).filter(([, screen]) => screen.columns <= 120)
     expect(narrow.length).toBeGreaterThan(50)
-    expect(narrow.filter(([, screen]) => sidebarAt(screen.rows) !== undefined)).toEqual([])
+    expect(narrow.filter(([, screen]) => sidebarAt(screen.rows) !== false)).toEqual([])
   })
 })
