@@ -64,6 +64,9 @@ export const readNodePin = (text: string): NodePin => {
   return pin as NodePin
 }
 
+/** What esbuild compiles the runner for: the pinned Node, so nothing newer than it passes through. */
+export const bundleTarget = (pin: NodePin): string => `node${pin.version}`
+
 /** Where nodejs.org keeps the official archive of `pin` for `arch`, and its file name. */
 export const nodeArchive = (pin: NodePin, arch: Architecture) => {
   const name = `node-v${pin.version}-linux-${arch}.tar.xz`
@@ -142,7 +145,7 @@ export type ServerBuild = {
 
 // The runner, bundled as the desktop app bundles it: one file and its two worker threads
 // beside it, where thread.ts looks for them, with node-pty left to Node's resolver.
-const bundleRunner = async (root: string, lib: string): Promise<void> => {
+const bundleRunner = async (root: string, lib: string, pin: NodePin): Promise<void> => {
   const runner = join(root, "backend/runner/src")
   await build({
     entryPoints: {
@@ -153,7 +156,7 @@ const bundleRunner = async (root: string, lib: string): Promise<void> => {
     outdir: lib,
     bundle: true,
     platform: "node",
-    target: "node26",
+    target: bundleTarget(pin),
     format: "esm",
     // @xterm/headless's module field points at a browser entry it does not ship.
     mainFields: ["main", "module"],
@@ -181,7 +184,8 @@ export const buildServer = async (options: ServerBuild): Promise<string> => {
   rmSync(stage, { recursive: true, force: true })
   mkdirSync(stage, { recursive: true })
 
-  await bundleRunner(root, join(stage, "lib"))
+  const pin = readNodePin(readFileSync(join(root, "backend/runner/node.json"), "utf8"))
+  await bundleRunner(root, join(stage, "lib"), pin)
 
   const pty = dirname(
     createRequire(join(root, "backend/runner/package.json")).resolve("node-pty/package.json"),
@@ -206,7 +210,6 @@ export const buildServer = async (options: ServerBuild): Promise<string> => {
   for (const [from, to] of tourFiles)
     cpSync(join(root, from), join(stage, "tour", to), { recursive: true })
 
-  const pin = readNodePin(readFileSync(join(root, "backend/runner/node.json"), "utf8"))
   const archive = await fetchNode(pin, arch, options.cache)
   const nodeFolder = `node-v${pin.version}-linux-${arch}`
   mkdirSync(join(stage, "node"))

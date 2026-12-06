@@ -56,8 +56,9 @@ runs:
       shell: bash
       run: sudo -n mdutil -a -i off || echo "::warning title=Spotlight::Spotlight indexing couldn't be turned off"
 
-    # The runner's Node is exact, so its tests run the very Node the desktop app and the server
-    # ship. The dependencies install the same on either: the native ones (node-pty, koffi) are
+    # The runner's Node is exact: the official build the server ships, of the version Electron
+    # bundles for the desktop app (whose own build of it has Chromium's newer V8). The
+    # dependencies install the same on either Node: the native ones (node-pty, koffi) are
     # Node-API, and the store is SQLite's built into Node (node:sqlite).
     - name: Choose Node
       id: node

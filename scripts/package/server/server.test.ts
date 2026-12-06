@@ -19,6 +19,7 @@ import { afterEach } from "vitest"
 import { context, describe, expect, it } from "../../test"
 import {
   architectures,
+  bundleTarget,
   nodeArchive,
   ptyFiles,
   readNodePin,
@@ -69,6 +70,10 @@ describe("the pinned Node", () => {
       name: `node-v${read.version}-linux-arm64.tar.xz`,
       url: `https://nodejs.org/dist/v${read.version}/node-v${read.version}-linux-arm64.tar.xz`,
     })
+  })
+
+  it("is what the runner is bundled for, so no newer syntax passes through", () => {
+    expect(bundleTarget(readNodePin(pin))).toBe(`node${readNodePin(pin).version}`)
   })
 
   it("refuses a pin without a checksum for each architecture", () => {

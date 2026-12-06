@@ -130,26 +130,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/flaky-capture"
           git rev-parse HEAD > "$RUNNER_TEMP/flaky-capture/checkout.txt"
 
-      - name: Set Up Toolchain
-        id: toolchain
-        continue-on-error: true
-        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+      # The toolchain, with its retry (.github/actions/setup), on the Node the desktop app runs
+      # the runner on (backend/runner/node.json), as the e2e jobs: the capture drives a runner.
+      - name: Set Up
+        uses: ./.github/actions/setup
         with:
-          runtime: node@26
-          cache: true
-          require-lockfile: true
-
-      - name: Wait Before Retrying Toolchain
-        if: steps.toolchain.outcome == 'failure'
-        run: sleep 180
-
-      - name: Set Up Toolchain Again
-        if: steps.toolchain.outcome == 'failure'
-        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
-        with:
-          runtime: node@26
-          cache: true
-          require-lockfile: true
+          node: runner
 
       - name: Record Tool Versions
         run: |
