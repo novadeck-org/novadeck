@@ -12,7 +12,7 @@ import { consume } from "./streams"
 
 // The runner's linked machines: `machines.watch` followed into a store, and the calls that make
 // and end links, an invite read and written as one line (`inviteCode`). Beside them, where the
-// runner has one (revision 41), this computer's listener for other devices: read as the links
+// runner has one (revision 42), this computer's listener for other devices: read as the links
 // are followed, and again after each change made here.
 
 export type RunnerMachineLinks = {
@@ -62,7 +62,7 @@ export const createRunnerMachineLinks = (
   calls: Runner["machines"],
   // Keeps a call the backend waits for before it stops, as its other calls are.
   track: <T>(work: Promise<T>) => Promise<T> = (work) => work,
-  // This computer's listener, where the runner has one (revision 41).
+  // This computer's listener, where the runner has one (revision 42).
   listenerCalls?: Runner["listener"],
 ): RunnerMachineLinks => {
   const list = createStore<readonly MachineLink[]>([])

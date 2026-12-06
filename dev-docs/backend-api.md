@@ -1040,7 +1040,7 @@ quits. The runner writes its shell integration to a `shell` folder beside
 #### A desktop's listener
 
 A desktop app's runner listens for other devices only once the person lets them reach this
-computer (revision 41; architecture/runner-service.md, "Step 2"; `listening/listening.ts`):
+computer (revision 42; architecture/runner-service.md, "Step 2"; `listening/listening.ts`):
 Preferences > Machines > This computer, behind Experimental Machines. The window keeps its port;
 the listener is for phones, browsers and other machines.
 
@@ -1074,6 +1074,33 @@ the listener is for phones, browsers and other machines.
 - **A server's** listener is set where it runs (`NOVADECK_PUBLIC_URL`, `HOST`, `PORT`):
   `listener.get` tells it as `{ settable: false, settings: null, state: "off" }`, and
   `listener.set` is FORBIDDEN.
+
+### Host
+
+What the app that started a runner hands it and follows of it are wire calls, `host.*`
+(revision 41), scoped to the owner: a device is FORBIDDEN, and a linked runner or an invite may
+not call them (`scope: "owner"`, `backend/runner/src/permits.ts`). The desktop app's main
+process makes its own connection to each start of its runner, over the first port it hands it
+(`apps/desktop/src/main/runner-host.ts`), and uses it rather than the utility process's parent
+port, which still carries the window's ports, the main process's beats, a save before the
+system session ends, the runner's `ready`, and the close where that connection isn't up:
+
+- `host.transcriptKey` hands over the key transcripts are sealed with, base64 of 32 bytes, or
+  null; the first settles it. A runner that keeps its own key (a standalone runner's key file)
+  is a CONFLICT.
+- `host.close` ends the runner as a quit does: every terminal saved, the shells ended, the
+  process gone. It answers as the end begins. A runner no app started is a CONFLICT.
+- `host.working` streams whether any agent is at work (see "Keep awake" in development.md),
+  now and on each change; the main process keeps the computer awake from it.
+- `host.launch` streams the launch check's facts: `agentsFound`, null until the start's look at
+  the login environment has said, and `agentRan`. A client that connects later is told them as
+  they stand, so a runner that outlives a window still answers the next app.
+
+A runner an app started (`RunnerOptions.host`) follows agents and the launch facts from its
+start; any other from the first to ask, a watcher or a callback (`RunnerOptions.working`,
+`agentsFound`, `agentRan`). The desktop app's window reaches its runner as the owner too, so
+it may make these calls as main does; the first key settles it, and main hands it over as its
+connection comes up, before the window's.
 
 ### Wire contract
 
@@ -1760,7 +1787,7 @@ closed, or transcripts were turned off, is dropped. The masked text is sealed ju
 it is written: AES-256-GCM with a random nonce and the terminal's id as associated data,
 saved as `v1.` and the base64 of nonce, tag and ciphertext, which holds the time the
 transcript was saved (8 bytes) and then its text; a restored transcript's "saved" line
-shows that time. The key is the 32 bytes the host gives the runner (`transcriptKey`; the
+shows that time. The key is the 32 bytes the host gives the runner (`host.transcriptKey`; the
 desktop app unwraps it from the system keychain: Keychain, DPAPI, or the Secret Service,
 which KWallet may offer too). No screen is taken before the key has come; where there is
 none (no keyring, a refused unlock, the standalone runner) transcripts are neither saved nor shown for that run, the `transcripts` setting is kept

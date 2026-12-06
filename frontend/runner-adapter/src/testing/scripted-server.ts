@@ -462,6 +462,12 @@ export const scriptedRunner = ({
       artist: api.tour.artist.handler(unplayed("tour.artist")),
       keep: api.tour.keep.handler(unplayed("tour.keep")),
     },
+    host: {
+      transcriptKey: api.host.transcriptKey.handler(unplayed("host.transcriptKey")),
+      close: api.host.close.handler(unplayed("host.close")),
+      working: api.host.working.handler(unplayed("host.working")),
+      launch: api.host.launch.handler(unplayed("host.launch")),
+    },
     settings: {
       get: api.settings.get.handler(() => ({
         transcripts: true,

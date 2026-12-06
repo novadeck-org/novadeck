@@ -63,6 +63,7 @@ import { feedbackDraft, maxFeedbackText } from "./feedback.js"
 import { directory, id, name } from "./fields.js"
 import { forgeIntegration, forgeName } from "./forges.js"
 import { closedTerminal, historyChange } from "./history.js"
+import { hostLaunch, hostTranscriptKey } from "./host.js"
 import { askAnswer, inboxEntry, questionsAnswer } from "./inbox.js"
 import {
   followChange,
@@ -1235,14 +1236,14 @@ export const contract = {
   listener: {
     // How it stands, and what the person set. `settable` only for a desktop app's runner, to
     // its own app (the owner); a server's listener is set where it runs, and is told as off.
-    get: procedure.meta({ since: 41 }).input(z.void()).output(listener),
+    get: procedure.meta({ since: 42 }).input(z.void()).output(listener),
     // Turns it on at `settings` (or moves it there), or off for null, which keeps the address
     // for next time; answers how it then stands, which is `failed` where it couldn't listen.
     // The owner's alone: FORBIDDEN to a device, and on a runner whose listener isn't set from
     // here. An address that isn't an origin over https, wss, or http on this computer at the
     // listener's port is a CONFLICT saying so. It listens only while Machines is on here.
     set: procedure
-      .meta({ since: 41 })
+      .meta({ since: 42 })
       .input(z.strictObject({ settings: listenerSettings.nullable() }))
       .output(listener),
   },
@@ -1419,6 +1420,37 @@ export const contract = {
     // With no run in memory (the runner started since) it keeps every marked tour folder that is
     // open as a project, and with none it does nothing.
     keep: procedure.input(z.void()).output(z.void()),
+  },
+  // What the app that started the runner hands it and follows of it (revision 41), as the
+  // desktop app's main process does over its own connection, which once went over the utility
+  // process's parent port. Scoped to the owner: FORBIDDEN to a device, and no linked runner or
+  // invite may call it (dev-docs/backend-api.md, "Host").
+  host: {
+    // The key saved transcripts are sealed with, as the app unwrapped it from the system's
+    // keychain (`hostTranscriptKey`), or null where none can be kept safe: the first one a
+    // runner is given settles it, and it ignores the rest. A runner that keeps a key of its
+    // own, as a standalone runner's key file, is a CONFLICT.
+    transcriptKey: procedure
+      .meta({ since: 41, scope: "owner" })
+      .input(z.strictObject({ key: hostTranscriptKey.nullable() }))
+      .output(z.void()),
+    // Ends the runner, as quitting the app does: it saves every terminal, ends their shells
+    // and exits. Answered as the end begins; the connection goes with the runner. A runner whose
+    // end is its system's alone (one no app started) is a CONFLICT.
+    close: procedure.meta({ since: 41, scope: "owner" }).input(z.void()).output(z.void()),
+    // Whether any agent is at work (its turn, its subagents or jobs, or a wake it scheduled):
+    // as it is now, then each time that changes. Ends with the connection.
+    working: procedure
+      .meta({ since: 41, scope: "owner" })
+      .input(z.void())
+      .output(eventIterator(z.boolean())),
+    // What the app's launch check says of this runner (`hostLaunch`), as it stands now, then
+    // each time it changes, so a client that connects later is told what one there from the
+    // start heard. Ends with the connection.
+    launch: procedure
+      .meta({ since: 41, scope: "owner" })
+      .input(z.void())
+      .output(eventIterator(hostLaunch)),
   },
 }
 

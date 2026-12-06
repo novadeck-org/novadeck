@@ -278,6 +278,7 @@ export {
   type LinkedNames,
   type MintedDevice,
 } from "./devices.js"
+export { hostLaunch, hostTranscriptKey, type HostLaunch } from "./host.js"
 export {
   followChange,
   linkedAgent,

@@ -33,6 +33,7 @@ import {
   type FilePart,
   type FolderMatch,
   type WroteFolder,
+  type HostLaunch,
   type Machine,
   type MachineInvite,
   type MintedDevice,
@@ -1004,7 +1005,7 @@ export type Runner = {
     readSignIns(ids: readonly string[]): Promise<void>
   }
   /**
-   * A desktop app's listener for other devices (`listener.*`, revision 41; ask
+   * A desktop app's listener for other devices (`listener.*`, revision 42; ask
    * `supports("listener.get")` first).
    */
   readonly listener: {
@@ -1036,6 +1037,24 @@ export type Runner = {
      * in again) mints over (revision 37; ask `supports("machines.credential")` first).
      */
     credential(id: string, asked?: boolean): Promise<MachineCredential>
+  }
+  /**
+   * What the app that started the runner hands it and follows of it (`host.*`, revision 41; ask
+   * `supports("host.working")` first). The owner's only: a device is FORBIDDEN.
+   */
+  readonly host: {
+    /**
+     * Hands over the key saved transcripts are sealed with, base64 of 32 bytes, or null where
+     * none can be kept safe; the first one settles it. A runner with a key of its own refuses
+     * it (CONFLICT).
+     */
+    transcriptKey(key: string | null): Promise<void>
+    /** Ends the runner as quitting the app does; answered as the end begins. */
+    close(): Promise<void>
+    /** Whether any agent is at work, now and each time that changes, again after each reconnection. */
+    working(): AsyncIterableIterator<boolean, undefined>
+    /** What the launch check says of the runner, now and on each change, again after each reconnection. */
+    launch(): AsyncIterableIterator<HostLaunch, undefined>
   }
   /** Novadeck's tour, a live run of Nova in a folder of Novadeck's. */
   readonly tour: {
@@ -1479,6 +1498,14 @@ export const connectRunner = async (
       rename: (id, word) => call((client) => client.machines.rename({ id, word })),
       credential: (id, asked) =>
         call((client) => client.machines.credential({ id, ...(asked === true && { asked }) })),
+    },
+    host: {
+      transcriptKey: (key) => call((client) => client.host.transcriptKey({ key })),
+      close: () => call((client) => client.host.close()),
+      working: () =>
+        followSession(connection, (client, signal) => client.host.working(undefined, { signal })),
+      launch: () =>
+        followSession(connection, (client, signal) => client.host.launch(undefined, { signal })),
     },
     tour: {
       prepare: () => call((client) => client.tour.prepare({})),

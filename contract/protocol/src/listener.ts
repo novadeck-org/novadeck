@@ -2,7 +2,7 @@ import { z } from "zod"
 
 import { openEnum } from "./open.js"
 
-// A desktop app's listener (revision 41): the person lets other devices reach this computer,
+// A desktop app's listener (revision 42): the person lets other devices reach this computer,
 // at an address they give, so phones, browsers and other machines come in through it as they do
 // through a server (architecture/runner-service.md, "Step 2"). A server's listener is set where
 // it runs (NOVADECK_PUBLIC_URL, HOST, PORT), not here.
@@ -31,7 +31,7 @@ export const listenerStates = ["off", "on", "failed"] as const
 export const listener = z.strictObject({
   settable: z.boolean(),
   settings: listenerSettings.nullable(),
-  state: openEnum(listenerStates, { since: 41, unknown: { fallback: "off" } }),
+  state: openEnum(listenerStates, { since: 42, unknown: { fallback: "off" } }),
   failure: z.string().max(512).optional(),
 })
 

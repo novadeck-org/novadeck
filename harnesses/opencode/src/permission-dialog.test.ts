@@ -1,4 +1,5 @@
 import { explain } from "@novadeck/harness-core/dialogs"
+import { screen } from "@novadeck/harness-core/testing/screens"
 import { describe, expect, it } from "vitest"
 
 import { dialogs } from "./dialogs.js"
@@ -263,7 +264,10 @@ describe("opencode's permission dialogs for its other tools", () => {
         always: ["/etc/*"],
       }),
     )
-    expect(found.dialog).toMatchObject({ title: "Access external directory /etc" })
+    expect(found.dialog).toMatchObject({
+      title: "Access external directory /etc",
+      detail: "Patterns\n\n- /etc/*",
+    })
     expect(
       dialogs.read(
         rowsOf("permExternal"),
@@ -426,5 +430,175 @@ describe("opencode's permission dialog behind another view", () => {
   it("asks for nothing at rest or with the dialog in view, as Escape would reject it", () => {
     for (const name of ["permBash", "permBashFull", "permAlways", "qOne", "models60"])
       expect(dialogs.reveal?.(rowsOf(name)), name).toBeUndefined()
+  })
+})
+
+// A long path wraps (probed 2026-12-06, 1.19.6, `permExternal*`): the subject onto rows indented
+// deeper than its own, after a `/` or `-`, within a word too long for its row, or at a space it
+// leaves out; a pattern at the body's own indent. The inline view shows the patterns' first
+// rows only, or none, and its fullscreen view (ctrl+f) them whole where the screen has room.
+describe("opencode's permission dialog for a long path", () => {
+  const sandbox = "/tmp/claude-1000/s/535151768159/scratchpad/wrap-subject-temp"
+  const wrapped = `${sandbox}/novadeck-e2e-fh2Nxa/a-folder-with-a-rather-long-name-that-goes-on/and another one with spaces in it/elsewhere`
+  const cut = `${sandbox}/novadeck-e2e-MlrInh/${"x".repeat(60)}/${"y".repeat(70)}/${Array.from({ length: 31 }, () => "z").join(" ")}/${"w".repeat(40)}`
+  const outside = (parentDir: string) =>
+    permissionFacts("external_directory", {
+      patterns: [`${parentDir}/*`],
+      metadata: { filepath: `${parentDir}/outside.txt`, parentDir },
+      always: [`${parentDir}/*`],
+    })
+
+  // The screen of the macOS job that found it (E2E run 47633051049, opencode 1.19.6): the
+  // sandbox's long temp folder wraps the subject, its last folder on a row of its own.
+  it("reads the subject a long temp folder wraps, as macOS drew it", () => {
+    const dir =
+      "/private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/novadeck-e2e-TzenCu/elsewhere"
+    const rows = [
+      "  ┃",
+      "  ┃  Read the outside file",
+      "  ┃",
+      "",
+      `     ⠋ Read ${dir}/outside.txt`,
+      "",
+      "     ▣  Build · Fake Sonnet",
+      "",
+      "  ┃",
+      "  ┃  △ Permission required",
+      "  ┃    ← Access external directory /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/novadeck-e2e-TzenCu/",
+      "  ┃      elsewhere",
+      "  ┃",
+      "  ┃  Patterns",
+      "  ┃",
+      `  ┃  - ${dir}/*`,
+      "  ┃",
+      "  ┃",
+      "  ┃   Allow once   Allow always   Reject                                 ctrl+f fullscreen  ⇆ select  enter confirm",
+      "  ┃",
+    ]
+    const lit = rows.map((row) => (row.includes("Allow once") ? "  ┃   Allow once" : ""))
+    const found = dialogs.read(rows, outside(dir), screen({ rows, lit, columns: 120 }))
+    expect(found?.dialog).toMatchObject({ title: `Access external directory ${dir}` })
+    expect(found?.reveal).toBeUndefined()
+    expect(sent(found?.keys(choice("once")))).toEqual(["\r"])
+    expect(found?.answered(rows)).toBe(false)
+  })
+
+  it("reads a subject and a pattern that wrap, at a dash and at a space", () => {
+    const found = read(rowsOf("permExternalWrapped"), outside(wrapped))
+    expect(found.dialog).toMatchObject({
+      title: `Access external directory ${wrapped}`,
+      detail: `Patterns\n\n- ${wrapped}/*`,
+    })
+    expect(found.reveal).toBeUndefined()
+    expect(sent(found.keys(choice("once")))).toEqual(["\r"])
+    expect(sent(found.keys(choice("reject")))).toEqual([right, right, "\r"])
+    expect(found.answered(rowsOf("permExternalWrapped"))).toBe(false)
+    expect(found.answered(rowsOf("permBash"))).toBe(true)
+    // Its fullscreen view reads the same.
+    expect(read(rowsOf("permExternalWrappedFull"), outside(wrapped)).dialog).toMatchObject({
+      title: `Access external directory ${wrapped}`,
+    })
+  })
+
+  it("does not read it for another folder, however alike once wrapped", () => {
+    for (const dir of [
+      wrapped.replace("elsewhere", "elsewhen"),
+      wrapped.replace("/elsewhere", ""),
+      `${wrapped}/deeper`,
+      wrapped.replace("novadeck-e2e-fh2Nxa", "novadeck-e2e-fh2Nxb"),
+    ])
+      expect(readOn(rowsOf("permExternalWrapped"), outside(dir)), dir).toBeUndefined()
+    // Nor with other patterns than it draws.
+    expect(
+      readOn(rowsOf("permExternalWrapped"), {
+        ...outside(wrapped),
+        input: { patterns: [`${wrapped}/other/*`], metadata: { parentDir: wrapped }, always: [] },
+      }),
+    ).toBeUndefined()
+  })
+
+  it("asks for the fullscreen view where the inline one cuts the patterns, and reads it there", () => {
+    const inline = read(rowsOf("permExternalCut"), outside(cut))
+    expect(inline.reveal).toBe("\x06")
+    expect(inline.keys(choice("once"))).toBeUndefined()
+    const full = read(rowsOf("permExternalCutFull"), outside(cut))
+    expect(full.reveal).toBeUndefined()
+    // The very dialog the inline view read, the patterns whole in both.
+    expect(full.dialog).toEqual(inline.dialog)
+    expect(full.dialog).toMatchObject({
+      title: `Access external directory ${cut}`,
+      detail: `Patterns\n\n- ${cut}/*`,
+    })
+    expect(sent(full.keys(choice("once")))).toEqual(["\r"])
+    // On 60 columns its inline view draws one row of them.
+    expect(read(rowsOf("permExternalWrapped60"), outside(wrapped)).reveal).toBe("\x06")
+  })
+
+  it("is no read where even the fullscreen view cuts the patterns", () => {
+    for (const [name, dir] of [
+      ["permExternalCutFull60", cut],
+      // Its inline view on 60 columns cuts even the subject, and draws none of the patterns.
+      ["permExternalCut60", cut],
+      ["permExternalWrappedFull60", wrapped],
+    ] as const) {
+      const { result, refusals } = explain(() => readOn(rowsOf(name), outside(dir)))
+      expect(result, name).toBeUndefined()
+      expect(refusals, name).toContain(
+        name === "permExternalCut60" ? "permission.external.1" : "permission.external.3",
+      )
+    }
+  })
+
+  it("takes Allow always through a second dialog whose pattern wraps", () => {
+    const found = read(rowsOf("permExternalWrapped"), outside(wrapped))
+    const [listed] = waits(found.keys(choice("always")))!
+    // Drawn as the first dialog wraps its pattern, at the body's own indent.
+    const always = (...patternRows: string[]) => [
+      "  ┃",
+      "  ┃  △ Always allow",
+      "  ┃",
+      "  ┃  This will allow the following patterns until OpenCode is restarted",
+      "  ┃",
+      ...patternRows.map((row) => `  ┃  ${row}`),
+      "  ┃",
+      "  ┃",
+      "  ┃   Confirm   Cancel                                                                      ⇆ select  enter confirm",
+      "  ┃",
+    ]
+    const [first, second] = [
+      `- ${sandbox}/novadeck-e2e-fh2Nxa/a-folder-with-a-rather-`,
+      "long-name-that-goes-on/and another one with spaces in it/elsewhere/*",
+    ]
+    expect(listed!(always(first, second))).toBe(true)
+    expect(listed!(always(first))).toBe(false)
+    expect(listed!(always(first, second.replace("elsewhere", "elsewhen")))).toBe(false)
+  })
+
+  it("reads a read whose path wraps under its subject and in its body", () => {
+    const path = `${"long-folder-name/".repeat(6)}notes.txt`
+    // permRead's rows, with the subject's and the body's rest on rows of their own.
+    const rows = rowsOf("permRead")
+    const at = rows.findIndex((row) => row.includes("→ Read notes.txt"))
+    const body = rows.findIndex((row) => row.includes("Path: notes.txt"))
+    const drawn = [
+      ...rows.slice(0, at),
+      `  ┃    → Read ${path.slice(0, 85)}`,
+      `  ┃      ${path.slice(85)}`,
+      "  ┃",
+      `  ┃  Path: ${path.slice(0, 90)}`,
+      `  ┃  ${path.slice(90)}`,
+      ...rows.slice(body + 1),
+    ]
+    const lit = drawn.map((row) => (row.includes("Allow once") ? "  ┃   Allow once" : ""))
+    const asked = permissionFacts("read", { patterns: [`/home/user/project/${path}`] })
+    const found = dialogs.read(drawn, asked, screen({ rows: drawn, lit, columns: 120 }))
+    expect(found?.dialog).toMatchObject({ title: `Read ${path}`, detail: path })
+    expect(
+      dialogs.read(
+        drawn,
+        permissionFacts("read", { patterns: [`/home/user/project/${path}x`] }),
+        screen({ rows: drawn, lit, columns: 120 }),
+      ),
+    ).toBeUndefined()
   })
 })
