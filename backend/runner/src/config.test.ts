@@ -94,6 +94,15 @@ describe("server configuration", () => {
     expect(readConfig({})).not.toHaveProperty("relay")
   })
 
+  it("takes the tour's seed and library from NOVADECK_TOUR, or leaves them to the repository", () => {
+    expect(readConfig({ NOVADECK_TOUR: " server/tour " }).tour).toEqual({
+      seed: resolve("server/tour/seed"),
+      three: resolve("server/tour/three"),
+    })
+    expect(readConfig({ NOVADECK_TOUR: " " })).not.toHaveProperty("tour")
+    expect(readConfig({})).not.toHaveProperty("tour")
+  })
+
   it("names the runner as NOVADECK_RUNNER_NAME says, or leaves it to the machine's name", () => {
     expect(readConfig({ NOVADECK_RUNNER_NAME: " vps " }).name).toBe("vps")
     expect(readConfig({ NOVADECK_RUNNER_NAME: " " })).not.toHaveProperty("name")

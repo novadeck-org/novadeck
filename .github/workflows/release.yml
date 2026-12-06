@@ -198,31 +198,39 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      # The installer for Linux and macOS, with this repository in it, so a moved repository needs no
-      # edit, and the version it installs, which its banner names. It is a release asset to be
-      # covered by the checksums, their signature and the attestation like the packages it downloads.
-      - name: Render Installer
+      # The installers, for the app on Linux and macOS and for the headless server on Linux, with
+      # this repository in them, so a moved repository needs no edit, and the version they install,
+      # which their banners name. They are release assets to be covered by the checksums, their
+      # signature and the attestation like the packages they download. The server's tarballs hold
+      # the same install-server.sh, rendered the same way when they were packaged.
+      - name: Render Installers
         env:
           REPOSITORY: ${{ github.repository }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
-          sed -e "s|@REPOSITORY@|$REPOSITORY|g" -e "s|@VERSION@|$VERSION|g" scripts/install/install.sh > release-assets/install.sh
-          if grep -Eq '@(REPOSITORY|VERSION)@' release-assets/install.sh; then
-            echo "::error::install.sh still holds a placeholder."
-            exit 1
-          fi
-          shellcheck -s sh release-assets/install.sh
+          for name in install.sh install-server.sh; do
+            sed -e "s|@REPOSITORY@|$REPOSITORY|g" -e "s|@VERSION@|$VERSION|g" "scripts/install/$name" > "release-assets/$name"
+            if grep -Eq '@(REPOSITORY|VERSION)@' "release-assets/$name"; then
+              echo "::error::$name still holds a placeholder."
+              exit 1
+            fi
+            shellcheck -s sh "release-assets/$name"
+          done
 
-      # Everything install.sh, the installers and promoting a release look up by name.
+      # Everything install.sh, install-server.sh, the installers and promoting a release look up
+      # by name.
       - name: Check Release Assets
         working-directory: release-assets
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           for name in \
             novadeck-mac-universal.dmg novadeck-mac-universal.zip \
             novadeck-win-x64-setup.exe novadeck-win-x64.zip \
             novadeck-linux-x86_64.AppImage \
-            latest.yml latest-mac.yml latest-linux.yml install.sh; do
+            "novadeck-server-$VERSION-linux-x64.tar.gz" "novadeck-server-$VERSION-linux-arm64.tar.gz" \
+            latest.yml latest-mac.yml latest-linux.yml install.sh install-server.sh; do
             if [[ ! -f "$name" ]]; then
               echo "::error::The release is missing $name."
               exit 1

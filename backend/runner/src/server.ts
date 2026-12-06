@@ -31,6 +31,8 @@ export type ServerOptions = HttpOptions &
     transcriptKeyFile?: string
     /** The relay agents start for Novadeck's MCP server and hooks; see `RunnerOptions.relay`. */
     relay?: string
+    /** Where the tour's seed project and its library are; see `RunnerOptions.tour`. */
+    tour?: RunnerOptions["tour"]
     /** Voice input's engine and where it installs; see `RunnerOptions.voice`. */
     voice?: RunnerOptions["voice"]
     /** Murmur's engine and where it installs; see `RunnerOptions.murmur`. */
@@ -74,6 +76,7 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
     ...(options.uploads !== undefined && { uploads: options.uploads }),
     ...(options.dialogs !== undefined && { dialogs: options.dialogs }),
     ...(options.relay !== undefined && { relay: options.relay }),
+    ...(options.tour !== undefined && { tour: options.tour }),
     ...(options.voice !== undefined && { voice: options.voice }),
     ...(options.murmur !== undefined && { murmur: options.murmur }),
     // The runner starts at once and keeps no transcript until the key settles.
