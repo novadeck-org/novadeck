@@ -1525,3 +1525,56 @@ describe.skipIf(!supported || !opencodeSetup)("opencode's paths under the home f
     })
   }
 })
+
+// Antigravity cuts a file's path too long for its confirmation's row at the dialog's edge, with
+// no mark and nothing of the rest anywhere (probed 2026-12-06, 1.5.24): a file outside the
+// workspace under folders with long names, as macOS's temp folder makes of any path, asks this.
+const agySetup = setups.find(({ agent }) => agent === "agy")
+describe.skipIf(!supported || !agySetup)("Antigravity's long paths", () => {
+  const it = e2e(agySetup!)
+
+  for (const { tool, title, input, wrote } of [
+    {
+      tool: "write_file",
+      title: "Allow creation of this file?",
+      input: { Overwrite: false, Content: "hello\n" },
+      wrote: "hello\n",
+    },
+    {
+      tool: "edit_file",
+      title: "Accept this file edit?",
+      input: { Target: "hello", Replacement: "goodbye" },
+      wrote: "goodbye\n",
+    },
+  ])
+    it(`answers ${tool}'s confirmation of a file whose path the dialog cuts`, async ({
+      e2e: run,
+    }) => {
+      const elsewhere = join(
+        run.sandbox.root,
+        "a-folder-with-a-rather-long-name-that-goes-on",
+        "and another one with spaces in it",
+        "elsewhere",
+      )
+      mkdirSync(elsewhere, { recursive: true })
+      const file = join(elsewhere, "probe.txt")
+      if (tool === "edit_file") writeFileSync(file, "hello\n")
+      run.model.use(
+        answers("Do the file", () => ({
+          calls: [{ name: tool, input: { Path: file, ...input } }],
+        })),
+        noted,
+      )
+      const t1 = await start(run, agySetup!)
+      await t1.prompt("Do the file")
+
+      const request = await dialogOf(t1, "choices")
+      expect(choices(request).title).toBe(title)
+      expect(choices(request).detail?.split("\n")[0]).toBe(file)
+      const yes = option(choices(request), /^Yes, (allow creation|accept this change)$/, false)
+      await t1.answer(request.ref, { dialog: idOf(request), type: "choice", option: yes.id })
+      await t1.until("Noted.")
+      await unrequested(t1)
+      expect(readFileSync(file, "utf8")).toBe(wrote)
+    })
+})

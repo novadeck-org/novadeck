@@ -328,6 +328,103 @@ describe("Antigravity's file edit confirmation", () => {
   })
 })
 
+describe("Antigravity's file confirmation for a long path", () => {
+  type Call = { name: string; args: { Path: string } }
+  const long = loadProbe<{ calls: { [name: string]: Call }; screens: Screens }>(
+    import.meta.dirname,
+    "long-path.probe.json",
+  )
+  const rowsOf = (name: string): readonly string[] => long.screens[name]!.rows
+  const callOf = (name: string): Call => long.calls[name]!
+  const pathRow = (rows: readonly string[]): string => rows.find((row) => row.startsWith("/"))!
+  const elsewhere = (call: Call, from: string, to: string): Call => ({
+    ...call,
+    args: { Path: call.args.Path.replace(from, to) },
+  })
+
+  it("reads a write and an edit whose path it cuts at its edge, with the call's whole path", () => {
+    for (const name of ["write120", "write60", "longWrite120", "longWrite60"]) {
+      const call = callOf(name)
+      // The path is longer than the screen is wide, and the row shows its start alone.
+      expect(call.args.Path.length).toBeGreaterThan(long.screens[name]!.columns!)
+      const found = read(rowsOf(name), permissionFacts(call))
+      expect(found.dialog).toEqual({
+        type: "choices",
+        title: "Allow creation of this file?",
+        detail: `${call.args.Path}\n  1  +  hello\nReason: outside workspace`,
+        options: [
+          { id: "1", label: "Yes, allow creation", text: null },
+          { id: "2", label: "Yes, and always allow non-workspace access", text: null },
+          { id: "3", label: "No, deny creation", text: "prompt" },
+        ],
+      })
+      expect(sent(found.keys(choice("1")))).toEqual(["1"])
+      expect(found.answered(rowsOf(name))).toBe(false)
+    }
+    for (const name of ["edit120", "edit60", "longEdit120", "longEdit60"]) {
+      const call = callOf(name)
+      const found = read(rowsOf(name), permissionFacts(call))
+      expect(found.dialog).toMatchObject({
+        title: "Accept this file edit?",
+        detail: `${call.args.Path}\n  1  -  hello\n  1  +  goodbye`,
+      })
+    }
+  })
+
+  it("reads a path the row shows whole as before, the counts after it", () => {
+    const short = "/tmp/sandbox/elsewhere/probe.txt"
+    const rows = same(rowsOf("write120"), pathRow(rowsOf("write120")), `${short}  +1`)
+    const found = read(rows, permissionFacts({ name: "write_file", args: { Path: short } }))
+    expect(found.dialog).toMatchObject({
+      detail: `${short}  +1\n  1  +  hello\nReason: outside workspace`,
+    })
+    // A path that ends as a count would, short of the edge, is no shorter path.
+    const dashed = same(rows, `${short}  +1`, `${short} -  +1`)
+    expect(
+      dialogs.read(dashed, permissionFacts({ name: "write_file", args: { Path: short } })),
+    ).toBeUndefined()
+    // Its counts cut at the edge, the path whole before them.
+    const edge = `/tmp/${"p".repeat(120 - "/tmp/  +".length)}`
+    const cut = same(rowsOf("write120"), pathRow(rowsOf("write120")), `${edge}  +`)
+    expect(
+      read(cut, permissionFacts({ name: "write_file", args: { Path: edge } })).dialog,
+    ).toMatchObject({
+      detail: `${edge}\n  1  +  hello\nReason: outside workspace`,
+    })
+  })
+
+  it("reads no other file the cut row could start, nor a row that isn't cut", () => {
+    const rows = rowsOf("write120")
+    const call = callOf("write120")
+    // Another folder, or another tool on the file.
+    expect(
+      dialogs.read(rows, permissionFacts(elsewhere(call, "a-folder", "b-folder"))),
+    ).toBeUndefined()
+    expect(dialogs.read(rows, permissionFacts({ ...call, name: "edit_file" }))).toBeUndefined()
+    // A row that ends before the edge shows a path whole: the call's longer path isn't it.
+    const shorter = same(rows, pathRow(rows), pathRow(rows).slice(0, -10))
+    expect(dialogs.read(shorter, permissionFacts(call))).toBeUndefined()
+    // Antigravity's full diff view, which shows the file's folder and name alone.
+    expect(dialogs.read(rowsOf("fullDiff"), permissionFacts(callOf("fullDiff")))).toBeUndefined()
+  })
+
+  it("reads a cut path only where no other call goes on beside it", () => {
+    // The first of two writes to one folder shows while the second waits: the cut row starts
+    // both, so neither call's request reads it.
+    for (const call of ["parallelFirst", "parallelOther"])
+      expect(dialogs.read(rowsOf("parallelFirst"), permissionFacts(callOf(call)))).toBeUndefined()
+    // Once the first is answered, the second's is alone.
+    const second = callOf("parallelFirst")
+    expect(read(rowsOf("parallelSecond"), permissionFacts(second)).dialog).toMatchObject({
+      detail: `${second.args.Path}\n  1  +  beta\nReason: outside workspace`,
+    })
+    // Nothing above it that tells: the prompt and its rule scrolled away.
+    const rows = rowsOf("write120")
+    const header = rows.indexOf("Create file")
+    expect(dialogs.read(rows.slice(header), permissionFacts(callOf("write120")))).toBeUndefined()
+  })
+})
+
 describe("Antigravity's confirmation of a command taller than it", () => {
   const { scenarios: probed } = loadProbe(import.meta.dirname, "tall.probe.json") as {
     scenarios: { [name: string]: { commands: string[]; screens: { [size: string]: ScreenText } } }
