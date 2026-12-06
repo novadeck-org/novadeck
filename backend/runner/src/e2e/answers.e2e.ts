@@ -1441,6 +1441,56 @@ describe.skipIf(!supported || !opencodeSetup)("opencode's spinner over a permiss
   })
 })
 
+// opencode wraps a long path in its permission dialog (probed 2026-12-06, 1.19.6): the subject onto
+// rows indented under it, each pattern at its own indent, and its inline view shows only the
+// patterns' first rows, where ctrl+f brings up the fullscreen view that shows them whole. On
+// macOS the sandbox's temp folder alone wraps the subject (E2E run 47633051049); these wrap it
+// on every platform.
+describe.skipIf(!supported || !opencodeSetup)("opencode's long paths", () => {
+  const it = e2e(opencodeSetup!)
+
+  for (const { name, choice, folders } of [
+    {
+      name: "answers Allow always for a folder whose path wraps",
+      choice: /^Allow always$/,
+      folders: [
+        "a-folder-with-a-rather-long-name-that-goes-on",
+        "and another one with spaces in it",
+        "elsewhere",
+      ],
+      windows: true,
+    },
+    {
+      name: "answers in the fullscreen view a folder whose patterns the inline view cuts",
+      choice: /^Allow once$/,
+      folders: ["x".repeat(60), "y".repeat(70), "z ".repeat(30) + "z", "w".repeat(40)],
+      // Some 340 characters, past the 260 a Windows path keeps to without long paths turned on.
+      windows: false,
+    },
+  ].filter(({ windows }) => windows || process.platform !== "win32"))
+    it(name, async ({ e2e: run }) => {
+      const elsewhere = join(run.sandbox.root, ...folders)
+      mkdirSync(elsewhere, { recursive: true })
+      const outside = join(elsewhere, "outside.txt")
+      writeFileSync(outside, "outside-line\n")
+      run.model.use(
+        answers("Read the outside file", () => ({
+          calls: [{ name: "read", input: { filePath: outside } }],
+        })),
+        noted,
+      )
+      const t1 = await start(run, opencodeSetup!)
+      await t1.prompt("Read the outside file")
+
+      const request = await dialogOf(t1, "choices")
+      expect(choices(request).title).toBe(`Access external directory ${elsewhere}`)
+      const yes = option(choices(request), choice, false)
+      await t1.answer(request.ref, { dialog: idOf(request), type: "choice", option: yes.id })
+      await t1.until("Noted.")
+      await unrequested(t1)
+    })
+})
+
 // opencode draws a path under the home folder with `~` (1.19.6): a read of a file in the home
 // folder asks `← Access external directory ~`, and one in a folder under it `~/<folder>`, while
 // the dialog's patterns stay whole. The runner tells the adapter the terminals' home folder.
@@ -1474,4 +1524,57 @@ describe.skipIf(!supported || !opencodeSetup)("opencode's paths under the home f
       await unrequested(t1)
     })
   }
+})
+
+// Antigravity cuts a file's path too long for its confirmation's row at the dialog's edge, with
+// no mark and nothing of the rest anywhere (probed 2026-12-06, 1.5.24): a file outside the
+// workspace under folders with long names, as macOS's temp folder makes of any path, asks this.
+const agySetup = setups.find(({ agent }) => agent === "agy")
+describe.skipIf(!supported || !agySetup)("Antigravity's long paths", () => {
+  const it = e2e(agySetup!)
+
+  for (const { tool, title, input, wrote } of [
+    {
+      tool: "write_file",
+      title: "Allow creation of this file?",
+      input: { Overwrite: false, Content: "hello\n" },
+      wrote: "hello\n",
+    },
+    {
+      tool: "edit_file",
+      title: "Accept this file edit?",
+      input: { Target: "hello", Replacement: "goodbye" },
+      wrote: "goodbye\n",
+    },
+  ])
+    it(`answers ${tool}'s confirmation of a file whose path the dialog cuts`, async ({
+      e2e: run,
+    }) => {
+      const elsewhere = join(
+        run.sandbox.root,
+        "a-folder-with-a-rather-long-name-that-goes-on",
+        "and another one with spaces in it",
+        "elsewhere",
+      )
+      mkdirSync(elsewhere, { recursive: true })
+      const file = join(elsewhere, "probe.txt")
+      if (tool === "edit_file") writeFileSync(file, "hello\n")
+      run.model.use(
+        answers("Do the file", () => ({
+          calls: [{ name: tool, input: { Path: file, ...input } }],
+        })),
+        noted,
+      )
+      const t1 = await start(run, agySetup!)
+      await t1.prompt("Do the file")
+
+      const request = await dialogOf(t1, "choices")
+      expect(choices(request).title).toBe(title)
+      expect(choices(request).detail?.split("\n")[0]).toBe(file)
+      const yes = option(choices(request), /^Yes, (allow creation|accept this change)$/, false)
+      await t1.answer(request.ref, { dialog: idOf(request), type: "choice", option: yes.id })
+      await t1.until("Noted.")
+      await unrequested(t1)
+      expect(readFileSync(file, "utf8")).toBe(wrote)
+    })
 })

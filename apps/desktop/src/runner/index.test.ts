@@ -77,11 +77,15 @@ const start = (database: string, extra: readonly string[] = []) => {
   const persist = () =>
     // eslint-disable-next-line unicorn/require-post-message-target-origin -- A Node worker, not a window.
     worker.postMessage({ data: { type: "persist" }, ports: [] })
-  // The transcripts' key, as the main process hands it over once the keychain gave it.
-  const key = (bytes: Buffer | null) => {
-    const data = { type: "transcriptKey", key: bytes?.toString("base64") ?? null }
-    // eslint-disable-next-line unicorn/require-post-message-target-origin -- A Node worker, not a window.
-    worker.postMessage({ data, ports: [] })
+  // The transcripts' key, as the main process hands it over once the keychain gave it, over
+  // its own connection.
+  const key = async (bytes: Buffer | null) => {
+    const client = await connect()
+    try {
+      await client.host.transcriptKey(bytes?.toString("base64") ?? null)
+    } finally {
+      await client.close()
+    }
   }
   const close = async () => {
     const exited = once(worker, "exit")
@@ -99,7 +103,7 @@ describe("compiled desktop runner", () => {
       const database = join(directory, "workspace.sqlite")
       const runner = start(database)
       const transcriptKey = randomBytes(32)
-      runner.key(transcriptKey)
+      await runner.key(transcriptKey)
       try {
         const client = await runner.connect()
         const project = await client.projects.create({
@@ -212,6 +216,24 @@ describe("compiled desktop runner", () => {
         await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
       }
     }, 60_000)
+
+    it("is followed and ended over the main process's own connection", async () => {
+      const directory = await mkdtemp(join(tmpdir(), "novadeck-runner-"))
+      try {
+        const runner = start(join(directory, "workspace.sqlite"))
+        const client = await runner.connect()
+        const working = client.host.working()
+        await expect(working.next()).resolves.toEqual({ value: false, done: false })
+        const launch = client.host.launch()
+        await expect(launch.next()).resolves.toMatchObject({ value: { agentRan: false } })
+        const exited = once(runner.worker, "exit")
+        await client.host.close()
+        await exited
+        await client.close()
+      } finally {
+        await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+      }
+    }, 20_000)
 
     it("keeps metadata when the main process starts a new runner", async () => {
       const directory = await mkdtemp(join(tmpdir(), "novadeck-runner-"))

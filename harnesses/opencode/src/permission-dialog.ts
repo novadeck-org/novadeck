@@ -12,7 +12,8 @@ import { blockOf, squash, timeoutMs } from "./dialog-screen.js"
 /**
  * opencode's permission dialog (probed 2026-11-22, 1.19.6; fixtures/dialogs.probe.json): in the
  * box's place, `△ Permission required`, a subject row naming the tool (`# Shell command`,
- * `→ Edit notes.txt`, `⚙ Call tool <name>`), what it asks about, then the choices
+ * `→ Edit notes.txt`, `⚙ Call tool <name>`; a long one wraps onto rows below, see `unwrapped`),
+ * what it asks about, then the choices
  * `Allow once   Allow always   Reject` with `ctrl+f fullscreen  ⇆ select  enter confirm` (on a
  * narrow screen that hint has a row of its own). Left and Right move the selection, wrapping, and
  * Enter takes it; a fresh dialog has Allow once selected. Which is selected shows only in colour
@@ -64,8 +65,8 @@ const factsOf = (input: unknown): Facts | undefined => {
 }
 
 type Shown = {
-  /** The subject row, its icon and words: `→ Edit notes.txt`. */
-  readonly subject: string
+  /** The subject's rows, its icon and words, `→ Edit notes.txt`, then any it wraps onto. */
+  readonly subjectRows: readonly string[]
   /** What it asks about, one line per row, its blank rows at either end gone. */
   readonly body: readonly string[]
   /** Which of the three choices is selected, by their order, from the cells lit on their row; undefined where the screen says none or several. */
@@ -86,6 +87,47 @@ const selection = (screen: ScreenText | undefined, row: number): number | undefi
   return found.length === 1 ? found[0] : undefined
 }
 
+const indent = (line: string): number => line.length - line.trimStart().length
+
+// opencode wraps a long subject, or a long line of what it asks about, onto the rows below it
+// (probed 2026-12-06, 1.19.6, fixtures/dialogs.probe.json, `permExternal*`): after a `/` or a
+// `-`, within a word longer than the row, or at a space, which it leaves out. A subject's
+// rows past its first are indented two columns deeper than it; a line of the body goes on at
+// the body's own indent. So a subject reads as any of the texts its rows join into, a space at
+// each break or none, and the request's facts say which.
+const unwrapped = (rows: readonly string[]): string[] =>
+  rows
+    .slice(1)
+    .reduce(
+      (texts, row) => texts.flatMap((text) => [`${text}${row}`, `${text} ${row}`]),
+      [rows[0] ?? ""],
+    )
+
+// The most rows a subject is read across, which keeps its readings (two for each break) few:
+// ten rows hold a path of about 450 characters on a 60-column screen, 1,000 on 120 columns.
+const subjectRowsAtMost = 10
+
+/**
+ * Whether rows drawn show these lines, each wrapped to fit as opencode wraps them: "whole"
+ * where they show all of them, "cut" where they stop partway (a view that shows only its
+ * first rows, or none), "other" where they show anything else. Compared without spaces, as
+ * a break may leave one out.
+ */
+const wrapsOf = (rows: readonly string[], lines: readonly string[]): "whole" | "cut" | "other" => {
+  const wanted = lines.map(squash)
+  let line = 0
+  let rest = wanted[0] ?? ""
+  for (const row of rows.map(squash)) {
+    if (line >= wanted.length || row === "" || !rest.startsWith(row)) return "other"
+    rest = rest.slice(row.length)
+    if (rest === "") {
+      line += 1
+      rest = wanted[line] ?? ""
+    }
+  }
+  return line === wanted.length ? "whole" : "cut"
+}
+
 // The dialog on screen, read in full: its heading, subject, body, choices and hints.
 const shownOn = (rows: readonly string[], screen?: ScreenText): Shown | undefined => {
   const block = blockOf(rows, heading)
@@ -93,8 +135,13 @@ const shownOn = (rows: readonly string[], screen?: ScreenText): Shown | undefine
   const lines = block.lines.map((line) => line.trim())
   const at = lines.indexOf("△ Permission required")
   const choice = lines.findIndex((line) => choices.test(line))
-  const subject = lines[at + 1]
-  if (at < 0 || choice < at + 2 || !subject) return refuse("permission.shownOn.2")
+  if (at < 0 || choice < at + 2 || !lines[at + 1]) return refuse("permission.shownOn.2")
+  // The subject's own row, and those indented deeper below it, which it wraps onto.
+  const deeper = indent(block.lines[at + 1]!)
+  let end = at + 2
+  while (end < choice && lines[end] !== "" && indent(block.lines[end]!) > deeper) end += 1
+  const subjectRows = lines.slice(at + 1, end)
+  if (subjectRows.length > subjectRowsAtMost) return refuse("permission.shownOn.4")
   const hints = lines.slice(choice).join(" ").replaceAll(/ +/g, " ").trim()
   const fullscreen = /ctrl\+f minimize\b/.test(hints)
   if (!/ctrl\+f (?:fullscreen|minimize)\b/.test(hints) || !hints.endsWith("enter confirm"))
@@ -102,13 +149,23 @@ const shownOn = (rows: readonly string[], screen?: ScreenText): Shown | undefine
   // The rows between: blank ones around the body aside, each kept as drawn.
   // A scroll bar, drawn at a row's far end where the body is taller than the view, is no part of it.
   const body = block.lines
-    .slice(at + 2, choice)
+    .slice(end, choice)
     .map((line) => line.replace(/ {2,}[█▐▌▀▄]+$/, "").trimEnd())
   while (body.length > 0 && body[0]!.trim() === "") body.shift()
   while (body.length > 0 && body.at(-1)!.trim() === "") body.pop()
   const selected = selection(screen, block.first + choice)
-  return { subject, body, fullscreen, ...(selected !== undefined && { selected }) }
+  return { subjectRows, body, fullscreen, ...(selected !== undefined && { selected }) }
 }
+
+/** The dialog as one reading of its subject: the text its rows join into. */
+type Reading = Shown & {
+  /** Its subject, its icon and words: `→ Edit notes.txt`. */
+  readonly subject: string
+}
+
+// The rows of what it asks about that show anything, without their indent.
+const shownRows = (body: readonly string[]): string[] =>
+  body.map((row) => row.trim()).filter((row) => row !== "")
 
 // How opencode draws a path (its TUI's path format, 1.19.6, as `Edit`, `Read` and `Access external
 // directory` show one): relative to the session's folder where it is in it, else `~` for its home
@@ -143,7 +200,7 @@ const names = (shown: string, full: unknown, home: string | undefined): boolean 
 type Agreed = { readonly detail: string; readonly cut: boolean }
 
 // What `bash` shows: `# Shell command`, then `$ ` and its command's rows.
-const command = (shown: Shown, facts: Facts): Agreed | undefined => {
+const command = (shown: Reading, facts: Facts): Agreed | undefined => {
   const wanted = facts.metadata.command
   if (shown.subject !== "# Shell command" || typeof wanted !== "string" || wanted.trim() === "")
     return refuse("permission.command.1")
@@ -174,7 +231,7 @@ const diffLines = (diff: unknown): string[] =>
 // `1 + text`. Its inline view shows the first rows only, with no mark, and its fullscreen view
 // scrolls (a `█` bar at the right of its rows) where the diff is taller than the screen: only
 // a view that reached the diff's own last line shows all of it.
-const edit = (shown: Shown, facts: Facts, home?: string): Agreed | undefined => {
+const edit = (shown: Reading, facts: Facts, home?: string): Agreed | undefined => {
   const subject = /^[→←] Edit (\S.*)$/.exec(shown.subject)
   if (!subject || !names(subject[1]!, facts.metadata.filepath, home))
     return refuse("permission.edit.1")
@@ -186,7 +243,7 @@ const edit = (shown: Shown, facts: Facts, home?: string): Agreed | undefined => 
 }
 
 // `% WebFetch <url>` over `URL: <url>`.
-const webfetch = (shown: Shown, facts: Facts): Agreed | undefined => {
+const webfetch = (shown: Reading, facts: Facts): Agreed | undefined => {
   const url = facts.metadata.url
   if (typeof url !== "string" || url === "") return refuse("permission.webfetch.1")
   if (shown.subject !== `% WebFetch ${url}`) return refuse("permission.webfetch.2")
@@ -195,21 +252,23 @@ const webfetch = (shown: Shown, facts: Facts): Agreed | undefined => {
     : refuse("permission.webfetch.3")
 }
 
-// `→ Read notes.txt` over `Path: notes.txt`.
-const readFile = (shown: Shown, facts: Facts, home?: string): Agreed | undefined => {
+// `→ Read notes.txt` over `Path: notes.txt`, which a long path wraps.
+const readFile = (shown: Reading, facts: Facts, home?: string): Agreed | undefined => {
   const subject = /^→ Read (\S.*)$/.exec(shown.subject)
   const path = subject?.[1]
-  if (!path || shown.body.length !== 1 || shown.body[0]!.trim() !== `Path: ${path}`)
-    return refuse("permission.readFile.1")
-  return facts.patterns.some((pattern) => names(path, pattern, home))
-    ? { detail: path, cut: false }
-    : refuse("permission.readFile.2")
+  if (!path) return refuse("permission.readFile.1")
+  const drawn = wrapsOf(shownRows(shown.body), [`Path: ${path}`])
+  if (drawn === "other") return refuse("permission.readFile.2")
+  if (!facts.patterns.some((pattern) => names(path, pattern, home)))
+    return refuse("permission.readFile.3")
+  if (drawn === "cut" && shown.fullscreen) return refuse("permission.readFile.4")
+  return { detail: path, cut: drawn === "cut" }
 }
 
 // `✱ Glob "*.txt"` and `✱ Grep "line"`, over `Pattern: *.txt`.
 const search =
   (word: string) =>
-  (shown: Shown, facts: Facts): Agreed | undefined => {
+  (shown: Reading, facts: Facts): Agreed | undefined => {
     const pattern = facts.metadata.pattern
     if (typeof pattern !== "string" || pattern === "") return refuse("permission.search.1")
     if (shown.subject !== `✱ ${word} "${pattern}"`) return refuse("permission.search.2")
@@ -220,22 +279,33 @@ const search =
 
 // `← Access external directory /etc` over `Patterns` and `- /etc/*` rows; a folder under the home
 // folder draws as `~/sub`, and the home folder itself as `~`, while its patterns stay whole.
-const external = (shown: Shown, facts: Facts, home?: string): Agreed | undefined => {
+// A long pattern wraps, and its inline view shows only the first rows of the patterns, or none
+// (probed 2026-12-06, 1.19.6): its fullscreen view shows them whole where the screen has room.
+const external = (shown: Reading, facts: Facts, home?: string): Agreed | undefined => {
   const dir = facts.metadata.parentDir
   const drawn = /^← Access external directory (\S.*)$/.exec(shown.subject)?.[1]
   if (typeof dir !== "string" || !drawn || (drawn !== dir && !atHome(drawn, dir, home)))
     return refuse("permission.external.1")
-  const listed = shown.body
-    .filter((row) => row.trim().startsWith("- "))
-    .map((row) => row.trim().slice(2))
-  const ok =
-    shown.body[0]?.trim() === "Patterns" &&
-    listed.map(squash).join("\n") === facts.patterns.map(squash).join("\n")
-  return ok ? { detail: shown.body.join("\n"), cut: false } : refuse("permission.external.2")
+  const [title, ...listed] = shownRows(shown.body)
+  const patterns =
+    title === undefined
+      ? "cut"
+      : title !== "Patterns"
+        ? "other"
+        : wrapsOf(
+            listed,
+            facts.patterns.map((pattern) => `- ${pattern}`),
+          )
+  if (patterns === "other") return refuse("permission.external.2")
+  if (patterns === "cut" && shown.fullscreen) return refuse("permission.external.3")
+  // The patterns whole, as the request has them: the same in either view, where the runner
+  // checks that the dialog a cut view's ctrl+f brings up is the one it read.
+  const detail = ["Patterns", "", ...facts.patterns.map((pattern) => `- ${pattern}`)].join("\n")
+  return { detail, cut: patterns === "cut" }
 }
 
 // `# General Task` over `◉ Look around`: the subagent's type and its description.
-const task = (shown: Shown, facts: Facts): Agreed | undefined => {
+const task = (shown: Reading, facts: Facts): Agreed | undefined => {
   const { description, subagent_type: type } = facts.metadata
   if (typeof description !== "string" || typeof type !== "string")
     return refuse("permission.task.1")
@@ -247,12 +317,12 @@ const task = (shown: Shown, facts: Facts): Agreed | undefined => {
 }
 
 // Any other permission, an MCP tool's among them: `⚙ Call tool <name>` over `Tool: <name>`.
-const generic = (shown: Shown, tool: string): Agreed | undefined =>
+const generic = (shown: Reading, tool: string): Agreed | undefined =>
   shown.subject === `⚙ Call tool ${tool}` && shown.body[0]?.trim() === `Tool: ${tool}`
     ? { detail: shown.body.join("\n"), cut: false }
     : refuse("permission.generic.1")
 
-const agreed = (shown: Shown, request: RequestFacts, facts: Facts): Agreed | undefined => {
+const agreed = (shown: Reading, request: RequestFacts, facts: Facts): Agreed | undefined => {
   switch (request.tool) {
     case "bash":
       return command(shown, facts)
@@ -275,21 +345,29 @@ const agreed = (shown: Shown, request: RequestFacts, facts: Facts): Agreed | und
   }
 }
 
-// The second dialog Allow always opens, read in full: its patterns, with Confirm and Cancel.
+// The second dialog Allow always opens, read in full: the rows of its patterns, from the first
+// `- ` row on (a long one wraps onto rows of its own), with Confirm and Cancel below.
 const alwaysPatterns = (rows: readonly string[]): string[] | undefined => {
   const block = blockOf(rows, /^ *┃  △ Always allow\s*$/)
   if (!block) return refuse("permission.alwaysPatterns.1")
   const lines = block.lines.map((line) => line.trim())
-  if (!lines.some((line) => /^Confirm {2,}Cancel\b/.test(line)))
-    return refuse("permission.alwaysPatterns.2")
-  return lines.filter((line) => line.startsWith("- ")).map((line) => line.slice(2))
+  const confirm = lines.findIndex((line) => /^Confirm {2,}Cancel\b/.test(line))
+  if (confirm < 0) return refuse("permission.alwaysPatterns.2")
+  const first = lines.findIndex((line) => line.startsWith("- "))
+  return first < 0 || first > confirm ? [] : shownRows(lines.slice(first, confirm))
 }
 
 // A wait for the second dialog, with exactly the patterns the request says it would allow.
 const confirmShown = (always: readonly string[]): KeyStep => ({
   until: (rows) => {
     const found = alwaysPatterns(rows)
-    return found !== undefined && found.map(squash).join("\n") === always.map(squash).join("\n")
+    return (
+      found !== undefined &&
+      wrapsOf(
+        found,
+        always.map((pattern) => `- ${pattern}`),
+      ) === "whole"
+    )
   },
   timeoutMs,
   why: "the Always allow dialog, with the request's patterns",
@@ -300,7 +378,7 @@ const same = (rows: readonly string[], shown: Shown): boolean => {
   const now = shownOn(rows)
   return (
     now !== undefined &&
-    now.subject === shown.subject &&
+    now.subjectRows.join("\n") === shown.subjectRows.join("\n") &&
     squash(now.body.join("\n")) === squash(shown.body.join("\n"))
   )
 }
@@ -315,11 +393,19 @@ export const permission = (
   const shown = shownOn(rows, screen)
   const facts = factsOf(request.input)
   if (!shown || !facts) return refuse("permission.permission.1")
-  const found = agreed(shown, request, facts)
+  // The first reading of a wrapped subject that the request's facts agree with.
+  let found: (Agreed & { readonly subject: string }) | undefined
+  for (const subject of unwrapped(shown.subjectRows)) {
+    const agrees = agreed({ ...shown, subject }, request, facts)
+    if (agrees) {
+      found = { ...agrees, subject }
+      break
+    }
+  }
   if (!found) return refuse("permission.permission.2")
   const dialog: AnswerableDialog = {
     type: "choices",
-    title: title(shown.subject),
+    title: title(found.subject),
     detail: found.detail,
     // Reject stops the turn, so the person's words may follow it as the next prompt.
     options: [

@@ -1679,7 +1679,8 @@ passed, and with `stayAwake` off, and turning the switch off or on clears it.
 The runner decides what counts
 (`agentAtWork` in `backend/runner/src/terminals/working.ts`: a turn not held on the person's
 answer, subagents running on after a turn, or jobs or a wake-up the agent waits on) and tells
-the main process over the runner's parent port (`RunnerOptions.working`, the `working` report);
+the main process over its own connection to the runner (`host.working`, "Host" in
+backend-api.md);
 the page tells it what the person wishes, a `KeepAwakeWish` (`{ on, always, until }`, in
 `@novadeck/protocol/bridge`) through `keepAwakeFor` on the bridge, and hears whether a hold is
 taken right now through `onKeepAwake`, which the cup's tooltip says. The main
