@@ -687,7 +687,10 @@ const stop = async (runner: Runner, model?: DeckOptions["model"]): Promise<void>
 
 /**
  * The items a transcript stream holds now: what it sent until it had nothing more to say
- * for `quietMs`.
+ * for `quietMs`, once it has read the record to its end. Its first change says it has, its
+ * items or, for a record that gives none, `read`: until then, however long the read takes,
+ * no quiet counts, as a busy runner's stall fires the quiet's timer before the read's own
+ * callbacks, and the record would seem empty (seen on Windows CI, 2026-12-06).
  */
 const itemsNow = async (
   stream: (signal: AbortSignal) => AsyncGenerator<TranscriptChange>,
@@ -696,14 +699,20 @@ const itemsNow = async (
   const controller = new AbortController()
   const changes = stream(controller.signal)
   const items: TranscriptItem[] = []
+  let read = false
   try {
     for (;;) {
+      const silence: Promise<undefined>[] = read
+        ? [new Promise<undefined>((resolve) => setTimeout(resolve, quietMs))]
+        : []
       // eslint-disable-next-line no-await-in-loop -- Changes are taken in order.
-      const next = await Promise.race([
+      const next: IteratorResult<TranscriptChange> | undefined = await Promise.race([
         changes.next(),
-        new Promise<undefined>((resolve) => setTimeout(resolve, quietMs)),
+        ...silence,
       ])
       if (next === undefined || next.done) return items
+      // A reset reads the record again from its start.
+      read = next.value.type !== "reset"
       if (next.value.type === "reset") items.length = 0
       else if (next.value.type === "items") items.push(...next.value.items)
     }

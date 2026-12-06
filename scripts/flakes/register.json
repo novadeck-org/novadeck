@@ -1389,6 +1389,20 @@
       "status": "known",
       "cause": "Not a test: an error outside any test, so judged by its own lines. The viewers' browser project never connected its one session within Vitest's 60 s (browser.connectTimeout), so none of its 34 files ran; the two Node files passed. Locally the session connects in 0.5 s, 1 s on one core, and Vite's scan found every dependency up front (no reload), so it stalled rather than ran slow; where is unknown: Chromium's launch, freshly restored to RUNNER_TEMP on a loaded Windows runner, or the page's load, which Vitest opens with no timeout of its own. Windows Test jobs now log the Playwright provider's steps (DEBUG=vitest:browser:playwright), so a return shows the last step reached. It fails in about 80 s, well inside the step's limit. Seen once in the 171 failed or cancelled runs since 2026-12-03.",
       "seen": ["#1464 run 47440064378 job 145415429162 (Windows, 1/3)"]
+    },
+    {
+      "id": "e2e-transcript-read-in-a-stall",
+      "jobs": [
+        "^(?:Claude Code|Codex|Antigravity|OpenCode|opencode|Pi|pi) \\((?:Windows|macOS|Linux)(?:, [1-9][/-][1-9])?\\)$",
+        "^(?:Claude Code|Codex|Antigravity|OpenCode|opencode|Pi|pi)(?: \\([1-9][/-][1-9]\\))?$"
+      ],
+      "test": "src/e2e/doorbell.e2e.ts > ",
+      "signature": "AssertionError: expected undefined to match object \\{ role: 'user', …\\(1\\) \\}",
+      "status": "fixed",
+      "cause": "The test's own (its deck's). The doorbell's message landed: opencode 1.19.6 took the ring's prompt, the model answered, and its Stop came, by which the plugin had written the prompt to the session's record. The deck's transcript() then took a read to be done once the stream had said nothing for 300 ms, and the runner stalled for 2.9 s (the trace's `stalled: nothing ran for 2889 ms`) as the read began: the quiet's timer fired before the read's own callbacks, so the record seemed empty and no item had the ring. A 1.5 s stall injected as the read began gave 0 items and this failure locally on Linux, each time. The deck now waits for the stream's first change, its items or `read` for a record that gives none, which says the record was read to its end, and only then for quiet.",
+      "seen": [
+        "fix/opencode-taller-than-fullscreen E2E dispatch run 47674384963 (retry record retried-e2e-OpenCode-Windows-3-1, opencode > rings an agent whose screen has a row ticking by itself, a status line's clock), passed on retry"
+      ]
     }
   ]
 }
