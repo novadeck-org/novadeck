@@ -124,7 +124,8 @@ only where the transcript key comes from and the desktop's watch on its main pro
   own meta policy as its `Content-Security-Policy` header, so the two can't drift; one that
   says none isn't served. `index.html` and the files beside it are `no-store`, `assets/` (named
   by their contents) cached for good; hidden files (`.vite/`) and paths that leave the folder
-  are 404. The server isn't packaged or installed anywhere yet: it runs from a checkout.
+  are 404. Packaged, with its own Node, it installs as a headless server: see
+  [server.md](server.md).
 - **Stopping.** SIGTERM, SIGINT and SIGHUP (on Windows Ctrl+C, Ctrl+Break and the console
   closing; Windows has no SIGTERM, and a forced end can't be caught) save every terminal's
   restore state at once, then end the shells and exit, as quitting the desktop app does.

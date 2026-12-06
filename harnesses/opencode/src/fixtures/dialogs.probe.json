@@ -1,7 +1,7 @@
 {
   "harness": "opencode",
   "source": "probed by hand 2026-11-22 against opencode 1.19.6 (rig: fake Anthropic model, a PTY, Novadeck's headless emulator)",
-  "how": "Permissions asked by the fake model's tool calls under `permission: ask`, questions by its `question` call; the keys named in each state were pressed one at a time. 120x40 unless the name ends 60 (60x20); paths made `~/project` or kept relative.",
+  "how": "Permissions asked by the fake model's tool calls under `permission: ask`, questions by its `question` call; the keys named in each state were pressed one at a time. 120x40 unless the name ends 60 (60x20); paths made `~/project` or kept relative. The permExternalWrapped* and permExternalCut* screens (probed 2026-12-06 in the e2e sandbox, as above) ask for a file in a long folder outside the project, its path kept whole: Wrapped's subject and pattern wrap, Cut's are longer still and its inline view cuts its pattern; Full after ctrl+f, 60 after a resize to 60x20 (Full60 before ctrl+f again).",
   "version": "1.19.6",
   "screens": {
     "connectKey": {
@@ -3060,6 +3060,336 @@
         "36": "  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀",
         "37": "   ~/project                                                                                    tab      ctrl+p",
         "38": "                                                                                                agents   commands"
+      }
+    },
+    "permExternalCut": {
+      "height": 40,
+      "columns": 120,
+      "cursor": {
+        "row": 5,
+        "column": 6
+      },
+      "rows": {
+        "1": "  ┃",
+        "2": "  ┃  Read the outside file",
+        "3": "  ┃",
+        "5": "     ⠏ Read /tmp/claude-1000/s/535151768159/scratchpad/wrap-subject-temp/novadeck-e2e-MlrInh/",
+        "6": "       xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/",
+        "7": "       yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/z z z z z z z z z z z z z z z z z z z z",
+        "8": "       z z z z z z z z z z z/wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww/outside.txt",
+        "10": "     ▣  Build · Fake Sonnet",
+        "24": "  ┃",
+        "25": "  ┃  △ Permission required",
+        "26": "  ┃    ← Access external directory /tmp/claude-1000/s/535151768159/scratchpad/wrap-subject-temp/novadeck-e2e-",
+        "27": "  ┃      MlrInh/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/",
+        "28": "  ┃      yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/z z z z z z z z z z z z z z z z z",
+        "29": "  ┃      z z z z z z z z z z z z z z/wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+        "30": "  ┃",
+        "31": "  ┃  Patterns",
+        "32": "  ┃",
+        "33": "  ┃  - /tmp/claude-1000/s/535151768159/scratchpad/wrap-subject-temp/novadeck-e2e-MlrInh/",
+        "34": "  ┃  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/",
+        "35": "  ┃  yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/z z z z z z z z z z z z z z z z z z z",
+        "36": "  ┃",
+        "37": "  ┃   Allow once   Allow always   Reject                                 ctrl+f fullscreen  ⇆ select  enter confirm",
+        "38": "  ┃"
+      },
+      "bright": {},
+      "lit": {
+        "1": "  ┃",
+        "2": "  ┃",
+        "3": "  ┃",
+        "36": "  ┃",
+        "37": "  ┃   Allow once",
+        "38": "  ┃"
+      }
+    },
+    "permExternalCut60": {
+      "height": 20,
+      "columns": 60,
+      "cursor": {
+        "row": 17,
+        "column": 47
+      },
+      "rows": {
+        "0": "       wwwwwwwwwwwwwwwwwwwwwwwwwwwwww/outside.txt",
+        "2": "     ▣  Build · Fake Sonnet",
+        "4": "  ┃",
+        "5": "  ┃  △ Permission required",
+        "6": "  ┃    ← Access external directory /tmp/claude-1000/s/",
+        "7": "  ┃      535151768159/scratchpad/wrap-subject-temp/",
+        "8": "  ┃      novadeck-e2e-MlrInh/",
+        "9": "  ┃      xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "10": "  ┃      xxxxxxxxxxxxxx/yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+        "11": "  ┃      yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/z z z",
+        "12": "  ┃      z z z z z z z z z z z z z z z z z z z z z z z",
+        "13": "  ┃      z z z z z/wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+        "14": "  ┃",
+        "15": "  ┃   Allow once   Allow always   Reject",
+        "16": "  ┃",
+        "17": "  ┃  ctrl+f fullscreen  ⇆ select  enter confirm",
+        "18": "  ┃"
+      },
+      "bright": {},
+      "lit": {
+        "14": "  ┃",
+        "15": "  ┃   Allow once",
+        "16": "  ┃",
+        "17": "  ┃",
+        "18": "  ┃"
+      }
+    },
+    "permExternalCutFull": {
+      "height": 40,
+      "columns": 120,
+      "cursor": {
+        "row": 37,
+        "column": 90
+      },
+      "rows": {
+        "1": "  ┃",
+        "2": "  ┃  △ Permission required",
+        "3": "  ┃    ← Access external directory /tmp/claude-1000/s/535151768159/scratchpad/wrap-subject-temp/novadeck-e2e-",
+        "4": "  ┃      MlrInh/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/",
+        "5": "  ┃      yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/z z z z z z z z z z z z z z z z z",
+        "6": "  ┃      z z z z z z z z z z z z z z/wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+        "7": "  ┃",
+        "8": "  ┃  Patterns",
+        "9": "  ┃",
+        "10": "  ┃  - /tmp/claude-1000/s/535151768159/scratchpad/wrap-subject-temp/novadeck-e2e-MlrInh/",
+        "11": "  ┃  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/",
+        "12": "  ┃  yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/z z z z z z z z z z z z z z z z z z z",
+        "13": "  ┃  z z z z z z z z z z z z/wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww/*",
+        "14": "  ┃",
+        "15": "  ┃",
+        "16": "  ┃",
+        "17": "  ┃",
+        "18": "  ┃",
+        "19": "  ┃",
+        "20": "  ┃",
+        "21": "  ┃",
+        "22": "  ┃",
+        "23": "  ┃",
+        "24": "  ┃",
+        "25": "  ┃",
+        "26": "  ┃",
+        "27": "  ┃",
+        "28": "  ┃",
+        "29": "  ┃",
+        "30": "  ┃",
+        "31": "  ┃",
+        "32": "  ┃",
+        "33": "  ┃",
+        "34": "  ┃",
+        "35": "  ┃",
+        "36": "  ┃",
+        "37": "  ┃   Allow once   Allow always   Reject                                   ctrl+f minimize  ⇆ select  enter confirm",
+        "38": "  ┃"
+      },
+      "bright": {},
+      "lit": {
+        "36": "  ┃",
+        "37": "  ┃   Allow once",
+        "38": "  ┃"
+      }
+    },
+    "permExternalCutFull60": {
+      "height": 20,
+      "columns": 60,
+      "cursor": {
+        "row": 19,
+        "column": 60
+      },
+      "rows": {
+        "1": "  ┃",
+        "2": "  ┃  △ Permission required",
+        "3": "  ┃    ← Access external directory /tmp/claude-1000/s/",
+        "4": "  ┃      535151768159/scratchpad/wrap-subject-temp/",
+        "5": "  ┃      novadeck-e2e-MlrInh/",
+        "6": "  ┃      xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "7": "  ┃      xxxxxxxxxxxxxx/yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+        "8": "  ┃      yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/z z z",
+        "9": "  ┃      z z z z z z z z z z z z z z z z z z z z z z z",
+        "10": "  ┃      z z z z z/wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+        "11": "  ┃      wwww",
+        "12": "  ┃",
+        "13": "  ┃  Patterns",
+        "14": "  ┃",
+        "15": "  ┃   Allow once   Allow always   Reject",
+        "16": "  ┃",
+        "17": "  ┃  ctrl+f minimize  ⇆ select  enter confirm",
+        "18": "  ┃"
+      },
+      "bright": {},
+      "lit": {
+        "14": "  ┃",
+        "15": "  ┃   Allow once",
+        "16": "  ┃",
+        "17": "  ┃",
+        "18": "  ┃"
+      }
+    },
+    "permExternalWrapped": {
+      "height": 40,
+      "columns": 120,
+      "cursor": {
+        "row": 5,
+        "column": 6
+      },
+      "rows": {
+        "1": "  ┃",
+        "2": "  ┃  Read the outside file",
+        "3": "  ┃",
+        "5": "     ⠏ Read /tmp/claude-1000/s/535151768159/scratchpad/wrap-subject-temp/novadeck-e2e-fh2Nxa/a-folder-with-a-rather-",
+        "6": "       long-name-that-goes-on/and another one with spaces in it/elsewhere/outside.txt",
+        "8": "     ▣  Build · Fake Sonnet",
+        "26": "  ┃",
+        "27": "  ┃  △ Permission required",
+        "28": "  ┃    ← Access external directory /tmp/claude-1000/s/535151768159/scratchpad/wrap-subject-temp/novadeck-e2e-",
+        "29": "  ┃      fh2Nxa/a-folder-with-a-rather-long-name-that-goes-on/and another one with spaces in it/elsewhere",
+        "30": "  ┃",
+        "31": "  ┃  Patterns",
+        "32": "  ┃",
+        "33": "  ┃  - /tmp/claude-1000/s/535151768159/scratchpad/wrap-subject-temp/novadeck-e2e-fh2Nxa/a-folder-with-a-rather-",
+        "34": "  ┃  long-name-that-goes-on/and another one with spaces in it/elsewhere/*",
+        "35": "  ┃",
+        "36": "  ┃",
+        "37": "  ┃   Allow once   Allow always   Reject                                 ctrl+f fullscreen  ⇆ select  enter confirm",
+        "38": "  ┃"
+      },
+      "bright": {},
+      "lit": {
+        "1": "  ┃",
+        "2": "  ┃",
+        "3": "  ┃",
+        "36": "  ┃",
+        "37": "  ┃   Allow once",
+        "38": "  ┃"
+      }
+    },
+    "permExternalWrapped60": {
+      "height": 20,
+      "columns": 60,
+      "cursor": {
+        "row": 17,
+        "column": 47
+      },
+      "rows": {
+        "0": "       one with spaces in it/elsewhere/outside.txt",
+        "2": "     ▣  Build · Fake Sonnet",
+        "4": "  ┃",
+        "5": "  ┃  △ Permission required",
+        "6": "  ┃    ← Access external directory /tmp/claude-1000/s/",
+        "7": "  ┃      535151768159/scratchpad/wrap-subject-temp/",
+        "8": "  ┃      novadeck-e2e-fh2Nxa/a-folder-with-a-rather-",
+        "9": "  ┃      long-name-that-goes-on/and another one with",
+        "10": "  ┃      spaces in it/elsewhere",
+        "11": "  ┃",
+        "12": "  ┃  Patterns",
+        "13": "  ┃  - /tmp/claude-1000/s/535151768159/scratchpad/wrap-",
+        "14": "  ┃",
+        "15": "  ┃   Allow once   Allow always   Reject",
+        "16": "  ┃",
+        "17": "  ┃  ctrl+f fullscreen  ⇆ select  enter confirm",
+        "18": "  ┃"
+      },
+      "bright": {},
+      "lit": {
+        "14": "  ┃",
+        "15": "  ┃   Allow once",
+        "16": "  ┃",
+        "17": "  ┃",
+        "18": "  ┃"
+      }
+    },
+    "permExternalWrappedFull": {
+      "height": 40,
+      "columns": 120,
+      "cursor": {
+        "row": 37,
+        "column": 90
+      },
+      "rows": {
+        "1": "  ┃",
+        "2": "  ┃  △ Permission required",
+        "3": "  ┃    ← Access external directory /tmp/claude-1000/s/535151768159/scratchpad/wrap-subject-temp/novadeck-e2e-",
+        "4": "  ┃      fh2Nxa/a-folder-with-a-rather-long-name-that-goes-on/and another one with spaces in it/elsewhere",
+        "5": "  ┃",
+        "6": "  ┃  Patterns",
+        "7": "  ┃",
+        "8": "  ┃  - /tmp/claude-1000/s/535151768159/scratchpad/wrap-subject-temp/novadeck-e2e-fh2Nxa/a-folder-with-a-rather-",
+        "9": "  ┃  long-name-that-goes-on/and another one with spaces in it/elsewhere/*",
+        "10": "  ┃",
+        "11": "  ┃",
+        "12": "  ┃",
+        "13": "  ┃",
+        "14": "  ┃",
+        "15": "  ┃",
+        "16": "  ┃",
+        "17": "  ┃",
+        "18": "  ┃",
+        "19": "  ┃",
+        "20": "  ┃",
+        "21": "  ┃",
+        "22": "  ┃",
+        "23": "  ┃",
+        "24": "  ┃",
+        "25": "  ┃",
+        "26": "  ┃",
+        "27": "  ┃",
+        "28": "  ┃",
+        "29": "  ┃",
+        "30": "  ┃",
+        "31": "  ┃",
+        "32": "  ┃",
+        "33": "  ┃",
+        "34": "  ┃",
+        "35": "  ┃",
+        "36": "  ┃",
+        "37": "  ┃   Allow once   Allow always   Reject                                   ctrl+f minimize  ⇆ select  enter confirm",
+        "38": "  ┃"
+      },
+      "bright": {},
+      "lit": {
+        "36": "  ┃",
+        "37": "  ┃   Allow once",
+        "38": "  ┃"
+      }
+    },
+    "permExternalWrappedFull60": {
+      "height": 20,
+      "columns": 60,
+      "cursor": {
+        "row": 19,
+        "column": 60
+      },
+      "rows": {
+        "1": "  ┃",
+        "2": "  ┃  △ Permission required",
+        "3": "  ┃    ← Access external directory /tmp/claude-1000/s/",
+        "4": "  ┃      535151768159/scratchpad/wrap-subject-temp/",
+        "5": "  ┃      novadeck-e2e-fh2Nxa/a-folder-with-a-rather-",
+        "6": "  ┃      long-name-that-goes-on/and another one with",
+        "7": "  ┃      spaces in it/elsewhere",
+        "8": "  ┃",
+        "9": "  ┃  Patterns",
+        "10": "  ┃",
+        "11": "  ┃  - /tmp/claude-1000/s/535151768159/scratchpad/wrap-",
+        "12": "  ┃  subject-temp/novadeck-e2e-fh2Nxa/a-folder-with-a-",
+        "13": "  ┃  rather-long-name-that-goes-on/and another one",
+        "14": "  ┃",
+        "15": "  ┃   Allow once   Allow always   Reject",
+        "16": "  ┃",
+        "17": "  ┃  ctrl+f minimize  ⇆ select  enter confirm",
+        "18": "  ┃"
+      },
+      "bright": {},
+      "lit": {
+        "14": "  ┃",
+        "15": "  ┃   Allow once",
+        "16": "  ┃",
+        "17": "  ┃",
+        "18": "  ┃"
       }
     }
   }
