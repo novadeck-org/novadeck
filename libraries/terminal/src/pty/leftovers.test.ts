@@ -284,14 +284,15 @@ describe("now, in clock ticks", () => {
 
   it.skipIf(process.platform !== "linux")("is after a process started a moment ago", async () => {
     // Its start falls between now before it was spawned and now once it's listed, however long
-    // a busy box takes to list it: the listing's time is no part of this, so it has a minute
+    // a busy box takes to list it: the listing's time is no part of this, so it has ten seconds
     // rather than its 300 ms, past which it would be none (seen under load).
     const before = ticksNow()!
     const child = spawn("sleep", ["5"], { stdio: "ignore" })
     onTestFinished(() => void child.kill("SIGKILL"))
     await new Promise((resolve) => setTimeout(resolve, 50))
-    const rows = await processListing("linux", 0, 60_000)()
+    const rows = await processListing("linux", 0, 10_000)()
     const after = ticksNow()!
+    expect(rows).toBeDefined()
     const started = Number(rows!.find((one) => one.pid === child.pid)!.started)
     expect(started).toBeGreaterThanOrEqual(before)
     expect(started).toBeLessThanOrEqual(after)

@@ -2,7 +2,7 @@ import { spawn } from "node:child_process"
 
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 
-import type { Listed } from "./descendants.js"
+import { processListing, type Listed } from "./descendants.js"
 import { parseLstart, processesUnder, startResolutionMs } from "./spawned.js"
 
 const row = (pid: number, parent: number, more: Partial<Listed> = {}): Listed => ({
@@ -130,16 +130,19 @@ describe("processesUnder", () => {
   it.skipIf(process.platform !== "linux")(
     "sees a real child of this process, started within a tick of now",
     async () => {
+      // The listing's time is no part of this: ten seconds, not its 300 ms, past which a busy
+      // box's would be none.
+      const listing = processListing("linux", 0, 10_000)
       const before = Date.now()
       const child = spawn("sleep", ["30"], { stdio: "ignore" })
       onTestFinished(() => void child.kill())
       await new Promise((resolve) => child.once("spawn", resolve))
-      const found = await processesUnder(process.pid)
+      const found = await processesUnder(process.pid, { listing })
       const one = found?.find((each) => each.pid === child.pid)
       expect(one).toMatchObject({ parent: process.pid, name: "sleep" })
       expect(one!.startedMs).toBeGreaterThanOrEqual(before - startResolutionMs("linux"))
       expect(one!.startedMs).toBeLessThanOrEqual(Date.now() + startResolutionMs("linux"))
-      const again = await processesUnder(process.pid)
+      const again = await processesUnder(process.pid, { listing })
       expect(again?.find((each) => each.pid === child.pid)?.key).toBe(one!.key)
     },
   )
