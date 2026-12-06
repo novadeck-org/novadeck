@@ -51,6 +51,8 @@ type Confirmation = {
   readonly headed?: boolean
   /** The tools a file confirmation's header may name. */
   readonly tools?: readonly string[]
+  /** How wide a file confirmation's rule is: where a path too long for its row is cut. */
+  readonly width?: number
 }
 
 // A tool line, a call's or a spinner's, or a row in the words of one that goes on, and those
@@ -132,7 +134,15 @@ const confirmation = (rows: readonly string[]): Confirmation | undefined => {
     .trim()
   return shown === ""
     ? refuse("permission.confirmation.5")
-    : { question, options, shown, command: false, tools }
+    : {
+        question,
+        options,
+        shown,
+        command: false,
+        tools,
+        alone: aloneInTurn(lines, ruleAt - 1),
+        width: lines[ruleAt]!.trim().length,
+      }
 }
 
 // The tools each file confirmation's header means (only what was probed): 1.4's, which
@@ -217,6 +227,30 @@ const drawnAs = ({ rows, width }: NonNullable<Confirmation["drawn"]>, command: s
   return at === shown.length
 }
 
+// Whether a file confirmation's first row reaches the dialog's edge, where Antigravity cuts it.
+const atEdge = (read: Confirmation): boolean =>
+  read.width !== undefined && read.shown.split("\n")[0]!.trimEnd().length >= read.width
+
+// A file's row without the counts after its path, as `+1 -1`, and at the dialog's edge without
+// what the edge left of them, as `+`.
+const pathOf = (row: string, edge: boolean): string =>
+  row.replace(edge ? /(\s+[+-]\d+)*\s+[+-]\d*\s*$/ : /(\s+[+-]\d+)+\s*$/, "")
+
+// Whether a file confirmation's first row is the start of `file`, cut at the dialog's edge.
+// Antigravity cuts a path too long for its row there, the counts with it, and marks nothing:
+// it neither wraps it nor shows the rest, its full diff view showing only the file's folder
+// and name (probed 2026-12-06, 1.5.24, fixtures/long-path.probe.json). The start can be
+// another file's too, as of a parallel call to the same folder whose dialog shows while this
+// one's waits, so it stands for the call's only where no other call goes on beside it.
+const cutPath = (read: Confirmation, file: string): boolean => {
+  const start = slashed(read.shown.split("\n")[0]!.trimEnd())
+  const path = slashed(file)
+  if (read.alone !== true || !read.width || start === "" || !path.startsWith(start)) return false
+  // A cut on the path's spaces leaves them as blanks, which the row's end drops.
+  const blanks = /^ */.exec(path.slice(start.length))![0].length
+  return start.length + blanks >= read.width
+}
+
 // Whether the screen's confirmation is about the call the request names.
 const matches = (read: Confirmation, input: unknown): boolean => {
   const call = toolCall(input)
@@ -231,12 +265,27 @@ const matches = (read: Confirmation, input: unknown): boolean => {
     )
   }
   // A file's: the header names the call's tool, and the dialog's own first line, between
-  // that header and the question, starts with the call's whole path.
-  const file = call.args.Path ?? call.args.TargetFile
-  if (typeof file !== "string" || file.trim() === "" || !read.tools?.includes(call.name))
-    return false
-  const line = read.shown.split("\n")[0]!.replace(/\s+[+-]\d+(\s+[+-]\d+)*\s*$/, "")
-  return slashed(squash(line)) === slashed(squash(file))
+  // that header and the question, starts with the call's whole path, or is cut where it would.
+  const file = fileOf(read, input)
+  if (file === undefined || !read.tools?.includes(call.name)) return false
+  const line = pathOf(read.shown.split("\n")[0]!, atEdge(read))
+  return slashed(squash(line)) === slashed(squash(file)) || cutPath(read, file)
+}
+
+// The file a file confirmation's call names.
+const fileOf = (read: Confirmation, input: unknown): string | undefined => {
+  const args = toolCall(input)?.args
+  const file = args?.Path ?? args?.TargetFile
+  return !read.command && typeof file === "string" && file.trim() !== "" ? file : undefined
+}
+
+// What a file confirmation shows, its row cut at the dialog's edge (the path, or the counts
+// after it) shown as the call's whole path.
+const fileDetail = (read: Confirmation, input: unknown): string => {
+  const file = fileOf(read, input)
+  const rest = read.shown.split("\n").slice(1)
+  const cut = file !== undefined && (cutPath(read, file) || atEdge(read))
+  return cut ? [file, ...rest].join("\n") : read.shown
 }
 
 const digit = (number: number): string | undefined => (number <= 9 ? String(number) : undefined)
@@ -291,7 +340,9 @@ export const permission = (
     // A command shows as the call runs it, not as the screen drew and wrapped it.
     // Only where the screen shows that very command, row for row: the request is the
     // conversation's latest call, and a parallel call's could read alike once rows join.
-    detail: ownCommand(read, request.input) ?? read.shown,
+    detail: read.command
+      ? (ownCommand(read, request.input) ?? read.shown)
+      : fileDetail(read, request.input),
     // Its No refuses and ends the turn (probed), so the person's words may follow it as
     // the next prompt, which the driver sends once the dialog is answered.
     options: read.options.map(({ number, label }) => ({
