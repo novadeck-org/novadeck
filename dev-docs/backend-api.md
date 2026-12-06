@@ -104,11 +104,13 @@ only where the transcript key comes from and the desktop's watch on its main pro
 - **One runner per data folder.** A runner over a database file, the CLI's or the desktop
   app's, takes an exclusive lock on `runner.lock` in its folder before it opens anything there,
   waiting up to 10 s for one that is still closing; where another still holds it, the runner
-  says so and exits with 1 (`backend/runner/src/runner-lock.ts`). The lock is SQLite's own on
+  says so and exits with 1 (`backend/runner/src/runner-lock.ts`); a standalone runner reads or
+  makes its `transcript.key` only once it holds the folder. The lock is SQLite's own on
   that small database (`fcntl` on Linux and macOS, `LockFileEx` on Windows), so the system lets
   it go when the process ends, however it ends, and the shells it started don't keep it.
   While it holds the folder, the runner says who it is in `runner.json`, readable only by its
-  owner: its `pid`, its listener's `port` (null for the desktop app's), its build's `version`
+  owner: its `pid`, its listener's `port` (null for the desktop app's, and for a standalone one
+  until its listener has its port), its build's `version`
   (the app's, or the CLI's `NOVADECK_VERSION`; null in a build without one), the contract
   `revision` it speaks and its `id`. A clean exit removes the file; a crash leaves it, and
   `readRunnerFile` reads it only while its lock is held, so a stale one names no runner. A

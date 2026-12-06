@@ -94,6 +94,11 @@ describe("server configuration", () => {
     expect(readConfig({})).not.toHaveProperty("relay")
   })
 
+  it("takes the build's version from NOVADECK_VERSION, for its runner.json", () => {
+    expect(readConfig({ NOVADECK_VERSION: " 1.2.3 " }).version).toBe("1.2.3")
+    expect(readConfig({})).not.toHaveProperty("version")
+  })
+
   it("names the runner as NOVADECK_RUNNER_NAME says, or leaves it to the machine's name", () => {
     expect(readConfig({ NOVADECK_RUNNER_NAME: " vps " }).name).toBe("vps")
     expect(readConfig({ NOVADECK_RUNNER_NAME: " " })).not.toHaveProperty("name")

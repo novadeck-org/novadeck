@@ -54,6 +54,15 @@ const pathOf = (request: IncomingMessage): string => {
   return query < 0 ? url : url.slice(0, query)
 }
 
+// A promise and what settles it, as `Promise.withResolvers` gives where the target has it.
+const deferred = <T>() => {
+  let resolve!: (value: T | Promise<T>) => void
+  const promise = new Promise<T>((settle) => {
+    resolve = settle
+  })
+  return { promise, resolve }
+}
+
 /** Standalone runner: HTTP status plus a token-authenticated WebSocket runner API. */
 export const startServer = async (options: ServerOptions = {}): Promise<Server> => {
   if (options.token === undefined) return { ...(await startHttpServer(options)), persist: () => {} }
@@ -63,6 +72,9 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
     import("./log.js"),
   ])
   const keyFile = options.transcriptKeyFile
+  // The key file is read, or made, only once the runner holds its data folder (`runner.lock`):
+  // a runner refused the folder leaves nothing there.
+  const { promise: transcriptKey, resolve: giveKey } = deferred<Uint8Array | null>()
   const runner = createRunner({
     ...(options.database !== undefined && { database: options.database }),
     ...(options.name !== undefined && { name: options.name }),
@@ -80,16 +92,18 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
     ...(options.voice !== undefined && { voice: options.voice }),
     ...(options.murmur !== undefined && { murmur: options.murmur }),
     // The runner starts at once and keeps no transcript until the key settles.
-    ...(keyFile !== undefined && {
-      transcriptKey: loadTranscriptKeyFile({
+    ...(keyFile !== undefined && { transcriptKey }),
+    // A shared, network-reachable runner keeps a cap; the desktop runner has none.
+    terminals: { maxTerminals: 32, ...options.terminals },
+  })
+  if (keyFile !== undefined)
+    giveKey(
+      loadTranscriptKeyFile({
         path: keyFile,
         platform: process.platform,
         log: logs.for("transcript-key"),
       }),
-    }),
-    // A shared, network-reachable runner keeps a cap; the desktop runner has none.
-    terminals: { maxTerminals: 32, ...options.terminals },
-  })
+    )
   const token = options.token
   return { ...(await listenRunner(runner, { ...options, token })), persist: () => runner.persist() }
 }

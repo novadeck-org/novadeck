@@ -4,6 +4,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { vi } from "vitest"
+
 import {
   factsIn,
   readRunnerFile,
@@ -128,16 +130,16 @@ describe("a data folder's runner lock", () => {
     const folder = folderFor(resources)
     const crashed = await holder(resources, folder, 'process.kill(process.pid, "SIGKILL")')
     await crashed.exited
-
-    // The file is still there, naming a process that is gone.
+    // The file is still there, naming a process that is gone. Windows lets a dead process's
+    // locks go a moment after it ends, so the reader is asked until it has.
     const left = factsIn(readFileSync(join(folder, runnerFileName), "utf8"))
     expect(left).toMatchObject({ pid: crashed.pid })
-    expect(readRunnerFile(folder)).toBeUndefined()
+    await vi.waitFor(() => expect(readRunnerFile(folder)).toBeUndefined())
     expect(existsSync(join(folder, runnerFileName))).toBe(false)
 
-    // Left again, then a new runner starts over it at once.
+    // Left again, then a new runner starts over it.
     writeFileSync(join(folder, runnerFileName), JSON.stringify(left))
-    const lock = takeRunnerLock(folder, { waitMs: 0 })
+    const lock = takeRunnerLock(folder, { waitMs: 5_000 })
     resources.defer(() => lock.release())
     expect(existsSync(join(folder, runnerFileName))).toBe(false)
     lock.announce(facts(process.pid))

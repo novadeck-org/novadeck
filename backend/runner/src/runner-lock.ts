@@ -5,6 +5,9 @@
 // own, which SQLite takes with `fcntl` on POSIX and `LockFileEx` on Windows. The system lets
 // it go when the process ends, however it ends, and the shells the runner starts don't inherit
 // it. So a `runner.json` whose folder's lock nobody holds was left by a runner that crashed.
+// One limit of `fcntl`: a process that closes any descriptor of the lock's file lets go of
+// every lock it holds on it, so nothing in a runner may open `runner.lock` but SQLite (no
+// read, copy, hash or watch of it with `fs`).
 // Plain TypeScript Node runs as it is, with nothing but Node's own modules, so a test's child
 // process takes the lock with this very file.
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
@@ -25,7 +28,10 @@ export const lockWaitMs = 10_000
 /** What `runner.json` says of the runner that holds its folder. */
 export type RunnerFacts = {
   readonly pid: number
-  /** The port its listener took; null for one with none, as the desktop app's. */
+  /**
+   * The port its listener took; null for one with none, as the desktop app's, and for a
+   * standalone one until its listener has its port.
+   */
   readonly port: number | null
   /** Its build's version, as the app or server names it; null for a build that has none. */
   readonly version: string | null
@@ -186,7 +192,8 @@ export const readRunnerFile = (folder: string): RunnerFacts | undefined => {
   } catch {
     return undefined
   }
-  if (database === undefined) return facts
+  // Held: read again, as a runner that took it since the first read wrote its own.
+  if (database === undefined) return readFacts(folder)
   // Nobody held it: the file is a crashed runner's, removed while the lock keeps others out.
   removeQuietly(join(folder, runnerFileName))
   database.close()
