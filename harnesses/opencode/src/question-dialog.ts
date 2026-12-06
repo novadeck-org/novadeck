@@ -7,7 +7,15 @@ import type {
 } from "@novadeck/harness-core/dialogs"
 import type { RequestAnswer } from "@novadeck/protocol"
 
-import { blockOf, only, shows, squash, timeoutMs, typeable } from "./dialog-screen.js"
+import {
+  besideSidebar,
+  blockOf,
+  only,
+  shows,
+  squash,
+  timeoutMs,
+  typeable,
+} from "./dialog-screen.js"
 
 /**
  * opencode's question dialog, its `question` tool (probed 2026-11-22, 1.19.6;
@@ -326,7 +334,8 @@ export const questions = (
     dialog,
     keys: (answer) =>
       answer.type === "chat" ? [{ press: "\x1b" }] : start ? keysFor(answer, asked) : undefined,
-    answered: (later) => {
+    answered: (drawn) => {
+      const later = besideSidebar(drawn)
       if (!later.some((row) => anchor.test(row))) return true
       // Still up, whichever tab it shows; another call's dialog, which reads as none of this
       // one's questions, is a new dialog.

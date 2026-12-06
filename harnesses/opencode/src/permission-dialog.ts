@@ -7,7 +7,7 @@ import type {
   RequestFacts,
 } from "@novadeck/harness-core/dialogs"
 
-import { blockOf, squash, timeoutMs } from "./dialog-screen.js"
+import { besideSidebar, blockOf, sidebarAt, squash, timeoutMs } from "./dialog-screen.js"
 
 /**
  * opencode's permission dialog (probed 2026-11-22, 1.19.6; fixtures/dialogs.probe.json): in the
@@ -80,9 +80,16 @@ const labels = ["Allow once", "Allow always", "Reject"]
 // The selected choice: the one text on its row whose cells have a background of their own
 // (`ScreenText.lit`), the selected one's against the rest of the row's (probed 2026-11-22, 1.19.6,
 // the default theme; the colours are the theme's). None lit, or all three, leaves it unknown.
-const selection = (screen: ScreenText | undefined, row: number): number | undefined => {
+// The sidebar's words beside it, where `sidebar` says the rows show them, are no part of it.
+const selection = (
+  screen: ScreenText | undefined,
+  row: number,
+  sidebar: number | undefined,
+): number | undefined => {
   // Its gutter is lit too, as the dialog is on a background of its own.
-  const lit = screen?.lit?.[row]?.replace(/^\s*┃/, "").trim()
+  const lit = besideSidebar([screen?.lit?.[row] ?? ""], sidebar)[0]!
+    .replace(/^\s*┃/, "")
+    .trim()
   const found = labels.flatMap((label, at) => (lit === label ? [at] : []))
   return found.length === 1 ? found[0] : undefined
 }
@@ -153,7 +160,7 @@ const shownOn = (rows: readonly string[], screen?: ScreenText): Shown | undefine
     .map((line) => line.replace(/ {2,}[█▐▌▀▄]+$/, "").trimEnd())
   while (body.length > 0 && body[0]!.trim() === "") body.shift()
   while (body.length > 0 && body.at(-1)!.trim() === "") body.pop()
-  const selected = selection(screen, block.first + choice)
+  const selected = selection(screen, block.first + choice, sidebarAt(rows))
   return { subjectRows, body, fullscreen, ...(selected !== undefined && { selected }) }
 }
 
@@ -448,7 +455,8 @@ export const permission = (
           return undefined
       }
     },
-    answered: (later) => {
+    answered: (drawn) => {
+      const later = besideSidebar(drawn)
       if (alwaysPatterns(later) !== undefined) return false
       return !later.some((row) => heading.test(row)) || !same(later, shown)
     },
