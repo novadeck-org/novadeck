@@ -164,6 +164,14 @@ describe("Browsers", () => {
     expect(calls).toEqual([`sign out ${phone.id}`])
   })
 
+  it("names the desktop app's own computer as such while it follows no other", () => {
+    const { browsers } = fakeBrowsers([{ ...phone, through: laptop.id }], {
+      [laptop.id]: { url: "https://laptop.example/" },
+    })
+    show([], { ...browsers, ownWord: "this computer" })
+    expect(text()).toContain("Connected now · through this computer")
+  })
+
   it("renames a browser", async () => {
     const { browsers, calls } = fakeBrowsers([phone], throughVps)
     show([laptop, vps], browsers)

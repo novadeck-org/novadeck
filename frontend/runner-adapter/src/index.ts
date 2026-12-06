@@ -420,6 +420,8 @@ export const connectRunnerBackend = async (
               },
             }),
             ...(machines?.signOutHere && { signOutHere: machines.signOutHere }),
+            // A frontend that is no browser of its own is the desktop app, on this computer.
+            ...(!machines?.thisDevice && { ownWord: "this computer" }),
           })
           browsersMade.push(browsers)
           // The Inbox's note of each browser signed in through a machine followed, while
