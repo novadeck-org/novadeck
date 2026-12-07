@@ -149,8 +149,9 @@ describe("the reach fence", () => {
 })
 
 // Both tests grep the whole checkout synchronously, which blocks Vitest's timer until git
-// returns: about 20 ms locally, but the first, cold grep took 5.6 s in a busy Test (macOS) job
-// (the second, warm, 354 ms). They get 20 s, as the plan's git tests do.
+// returns: about 0.1 s locally, but the first took 5.6 s in a Test (macOS) job while
+// retry.test.ts spawned Vitest children beside it (the second, 354 ms). They get 20 s, as the
+// plan's git tests do.
 const grepMs = 20_000
 
 describe("the reach fence's escapes", () => {
