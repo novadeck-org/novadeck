@@ -77,8 +77,12 @@ type Part = {
  */
 export class Uploads {
   private root: Promise<string> | undefined
-  /** Files being received, by path: their size so far and when their last part came. */
-  private readonly receiving = new Map<string, { size: number; at: number }>()
+  /**
+   * Files being received, by path: the bytes their parts brought so far, how far into the file
+   * any of them reaches (where a part placed by its offset may leave a gap before it), and when
+   * their last part came.
+   */
+  private readonly receiving = new Map<string, { size: number; end: number; at: number }>()
 
   constructor(
     private readonly folder: string | undefined,
@@ -111,7 +115,7 @@ export class Uploads {
       await rm(dirname(path), { recursive: true, force: true })
       throw error
     }
-    this.receiving.set(path, { size: bytes.length, at: this.now() })
+    this.receiving.set(path, { size: bytes.length, end: bytes.length, at: this.now() })
     return path
   }
 
@@ -180,15 +184,21 @@ export class Uploads {
       throw new DomainError("NOT_FOUND", "No upload is being received at that path.")
     }
     const size = file.size + bytes.length
-    if (size > maxUploadBytes || (at ?? 0) + bytes.length > maxUploadBytes) {
+    // Added after what came before, a part goes past the furthest any reached.
+    const end = Math.max(file.end, (at ?? file.end) + bytes.length)
+    if (size > maxUploadBytes || end > maxUploadBytes) {
       this.receiving.delete(path)
       await rm(dirname(path), { recursive: true, force: true })
       throw new DomainError("UPLOAD_TOO_LARGE")
     }
-    this.receiving.set(path, { size, at: this.now() })
+    this.receiving.set(path, { size, end, at: this.now() })
     if (at === undefined) await appendFile(path, bytes)
     else {
-      const handle = await open(path, "r+")
+      // A part that grew past the limit meanwhile took the file away with it.
+      const handle = await open(path, "r+").catch((error: unknown) => {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
+        throw new DomainError("NOT_FOUND", "No upload is being received at that path.")
+      })
       try {
         await handle.write(bytes, 0, bytes.length, at)
       } finally {

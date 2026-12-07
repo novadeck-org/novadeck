@@ -1279,7 +1279,8 @@ export const connectRunner = async (
         }
         let next = 0
         let failed = false
-        // Each lane sends the next part once its last one is in; the first refusal stops them all.
+        // Each lane sends the next part once its last one is in. The first refusal sends no more:
+        // the upload fails, though parts already on their way still land in its abandoned file.
         const lane = async (): Promise<void> => {
           while (!failed && next < rest.length) {
             const part = rest[next]!

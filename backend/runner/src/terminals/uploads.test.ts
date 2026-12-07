@@ -123,6 +123,18 @@ describe("uploads", () => {
     await expect(stat(dirname(path))).rejects.toMatchObject({ code: "ENOENT" })
   })
 
+  it("counts a part added after a placed one from the furthest a part reached", async ({
+    resources,
+  }) => {
+    const uploads = new Uploads(await folder(resources))
+    const path = await uploads.save({ name: "far.bin", data: base64("x") })
+    await uploads.save({ path, data: base64("y"), at: maxUploadBytes - 1 })
+    await expect(uploads.save({ path, data: base64("z") })).rejects.toMatchObject({
+      code: "UPLOAD_TOO_LARGE",
+    })
+    await expect(stat(dirname(path))).rejects.toMatchObject({ code: "ENOENT" })
+  })
+
   it("refuses a part for a file it isn't receiving", async ({ resources }) => {
     const root = await folder(resources)
     const uploads = new Uploads(root)
