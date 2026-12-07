@@ -4,11 +4,13 @@
 // screen has scrollback to show, the drag moves it. Where a program takes the wheel instead, as
 // one that takes the mouse does, or a full-screen one that turns the wheel into arrow keys, each
 // row is a wheel turn of one line at the finger, so the drag does what the wheel does there. A
-// flick goes on for a moment after the finger lifts, slowing as it goes.
+// flick through the scrollback goes on for a moment after the finger lifts, slowing as it goes;
+// one that stopped before lifting stops there, and a program's arrow keys never run on.
 //
 // A drag counts once it has moved further up or down than across; a tap, a press that stays
-// put, a sideways drag and two fingers are left to the page, so a tap still focuses the
-// terminal (and brings up the on-screen keyboard), and a pinch still zooms what zooms.
+// put, a sideways drag, two fingers and a press on the emulator's own scrollbar are left to the
+// page, so a tap still focuses the terminal (and brings up the on-screen keyboard), and a pinch
+// still zooms what zooms. A tap that stops a flick only stops it, as on a page.
 
 // The screen the drag scrolls.
 export type TouchScreen = {
@@ -25,34 +27,31 @@ const slop = 8
 // keeps each millisecond.
 const stopSpeed = 0.02
 const friction = 0.996
-// How far back the speed at lift is measured, in milliseconds.
+// How far back the speed at lift is measured, and how long a finger held still before it lifts
+// has stopped, in milliseconds.
 const sampleMs = 80
+const restMs = 50
 // A row's height while the screen has none to measure, as before its first layout.
 const fallbackRowHeight = 16
 
 export type Sample = { readonly y: number; readonly at: number }
 
-// The speed of the finger's last stretch, in pixels a millisecond, up the screen positive:
-// the samples' newest against the oldest no more than `sampleMs` before it.
-export const liftSpeed = (samples: readonly Sample[]): number => {
+// The speed of the finger's last stretch as it lifts at `liftedAt`, in pixels a millisecond, up
+// the screen positive: the samples' newest against the oldest no more than `sampleMs` before it,
+// or none where it held still before lifting.
+export const liftSpeed = (samples: readonly Sample[], liftedAt: number): number => {
   const last = samples.at(-1)
-  if (!last) return 0
+  if (!last || liftedAt - last.at > restMs) return 0
   const first = samples.find((sample) => last.at - sample.at <= sampleMs) ?? last
   const ms = last.at - first.at
   return ms > 0 ? (first.y - last.y) / ms : 0
 }
 
-// The flick's steps from a speed: the distance of each frame `frameMs` long, until it slows
+// A flick's next `ms`: how far it goes, and the speed it has left, or none once it has slowed
 // below `stopSpeed`.
-export const flickSteps = (speed: number, frameMs: number): number[] => {
-  const steps: number[] = []
-  let current = speed
-  const keep = friction ** frameMs
-  while (Math.abs(current) >= stopSpeed && steps.length < 600) {
-    steps.push(current * frameMs)
-    current *= keep
-  }
-  return steps
+export const flickOn = (speed: number, ms: number): { distance: number; speed: number } => {
+  const left = speed * friction ** ms
+  return { distance: speed * ms, speed: Math.abs(left) < stopSpeed ? 0 : left }
 }
 
 // Takes touch scrolling over `surface`, the element `screen` draws in; returns the undo.
@@ -60,12 +59,16 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
   const page = surface.ownerDocument.defaultView ?? window
   // The pixels moved since the last whole row, down the screen positive.
   let partial = 0
+  // Whether the last rows went to the program rather than the scrollback.
+  let program = false
   // The finger being followed, from its press until it lifts or a second one joins.
   let finger:
     | {
         readonly id: number
         readonly x: number
         readonly y: number
+        // Whether its press stopped a flick, so its tap lands nowhere.
+        readonly stopped: boolean
         scrolling: boolean
         last: number
         samples: Sample[]
@@ -73,9 +76,11 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
     | undefined
   let flick: number | undefined
 
-  const stopFlick = (): void => {
-    if (flick !== undefined) page.cancelAnimationFrame(flick)
+  const stopFlick = (): boolean => {
+    if (flick === undefined) return false
+    page.cancelAnimationFrame(flick)
     flick = undefined
+    return true
   }
   // Whole rows' worth of the finger's pixels: the scrollback's, or the program's as one-line wheel
   // turns where the finger pressed, at what is there now, as the screen may have drawn itself
@@ -87,7 +92,8 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
     const rows = Math.trunc(partial / height)
     if (rows === 0) return
     partial -= rows * height
-    if (screen.scrollback(rows)) return
+    program = !screen.scrollback(rows)
+    if (!program) return
     const under = surface.ownerDocument.elementFromPoint(x, y)
     const target = under && surface.contains(under) ? under : surface
     for (let row = 0; row < Math.abs(rows); row++)
@@ -105,9 +111,11 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
   }
 
   const start = (event: TouchEvent): void => {
-    stopFlick()
+    const stopped = stopFlick()
     const touch = event.touches.length === 1 ? event.touches[0] : undefined
-    if (!touch) {
+    // The emulator's scrollbar takes its own presses, as a mouse's.
+    const onScrollbar = event.target instanceof page.Element && event.target.closest(".scrollbar")
+    if (!touch || onScrollbar) {
       finger = undefined
       return
     }
@@ -115,11 +123,13 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
       id: touch.identifier,
       x: touch.clientX,
       y: touch.clientY,
+      stopped,
       scrolling: false,
       last: touch.clientY,
       samples: [{ y: touch.clientY, at: event.timeStamp }],
     }
     partial = 0
+    program = false
   }
   const move = (event: TouchEvent): void => {
     if (!finger) return
@@ -151,28 +161,36 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
   const end = (event: TouchEvent): void => {
     const lifted = finger
     finger = undefined
-    if (!lifted?.scrolling || event.touches.length > 0) return
-    const steps = flickSteps(liftSpeed(lifted.samples), 16)
-    if (steps.length === 0) return
-    const next = (): void => {
-      const step = steps.shift()
-      if (step === undefined || !surface.isConnected) {
+    if (!lifted || event.touches.length > 0) return
+    if (!lifted.scrolling) {
+      if (lifted.stopped && event.cancelable) event.preventDefault()
+      return
+    }
+    if (program) return
+    let speed = liftSpeed(lifted.samples, event.timeStamp)
+    let then: number | undefined
+    const next = (now: number): void => {
+      if (speed === 0 || !surface.isConnected) {
         flick = undefined
         return
       }
-      scroll(step, lifted.x, lifted.y)
+      const step = flickOn(speed, Math.min(now - (then ?? now - 16), 50))
+      then = now
+      speed = step.speed
+      scroll(step.distance, lifted.x, lifted.y)
       flick = page.requestAnimationFrame(next)
     }
-    flick = page.requestAnimationFrame(next)
+    if (speed !== 0) flick = page.requestAnimationFrame(next)
   }
   const cancel = (): void => {
     finger = undefined
   }
 
   surface.addEventListener("touchstart", start, { passive: true })
-  // Not passive: a drag that scrolls the terminal keeps the page from scrolling too.
+  // Not passive: a drag that scrolls the terminal keeps the page from scrolling too, and a tap
+  // that stopped a flick lands nowhere.
   surface.addEventListener("touchmove", move, { passive: false })
-  surface.addEventListener("touchend", end, { passive: true })
+  surface.addEventListener("touchend", end, { passive: false })
   surface.addEventListener("touchcancel", cancel, { passive: true })
   return () => {
     stopFlick()

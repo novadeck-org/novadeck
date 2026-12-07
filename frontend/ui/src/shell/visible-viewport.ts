@@ -2,9 +2,9 @@
 // bottom of the page: Safari, and Chrome unless the page asks it to resize (the viewport meta's
 // `interactive-widget`), shrink only the visual viewport, so a page `100dvh` tall keeps its
 // bottom, with the terminal's prompt, under the keyboard. The workspace takes the visual
-// viewport's height instead (`--visible-height`), and where that leaves little room, as a phone
-// held sideways with its keyboard up does, `data-visible="short"` on the root lets the header
-// and footer step aside (shell/visible-viewport.css), so the terminal keeps what room there is.
+// viewport's height instead (`--visible-height`), and where the keyboard leaves little room, as
+// on a phone held sideways, `data-visible="short"` on the root lets the header and footer step
+// aside while it's up (shell/visible-viewport.css), so the terminal keeps what room there is.
 
 // The visual viewport's facts that matter here, as `window.visualViewport` reports them.
 export type Viewport = { readonly height: number; readonly scale: number }
@@ -12,19 +12,27 @@ export type Viewport = { readonly height: number; readonly scale: number }
 export type Visible = {
   // The height to lay the workspace out in, in CSS pixels, or none for the page's own.
   readonly height: number | undefined
-  // Too short for the header and footer as well as the terminal.
+  // With the on-screen keyboard up, too short for the header and footer as well as the terminal.
   readonly short: boolean
 }
 
-// Below this, on a touch screen, the header and footer step aside.
-const shortHeight = 320
+// On a touch screen, the keyboard is up where the visual viewport is this much shorter than the
+// layout's, and leaves too little room below `shortHeight`.
+const keyboardHeight = 120
+const shortHeight = 360
 
-// What the workspace takes from the visual viewport. A pinch-zoomed page (scale above 1) shows
-// part of a layout that keeps its size, so it keeps the page's own height.
-export const visibleOf = (viewport: Viewport | undefined, touch: boolean): Visible => {
+// What the workspace takes from the visual viewport, in a layout `layoutHeight` tall. A
+// pinch-zoomed page (scale above 1) shows part of a layout that keeps its size, so it keeps the
+// page's own height. The height rounds down, as a page a fraction taller than the view scrolls.
+export const visibleOf = (
+  viewport: Viewport | undefined,
+  layoutHeight: number,
+  touch: boolean,
+): Visible => {
   if (!viewport || Math.abs(viewport.scale - 1) > 0.01) return { height: undefined, short: false }
-  const height = Math.round(viewport.height)
-  return { height, short: touch && height < shortHeight }
+  const height = Math.floor(viewport.height)
+  const keyboard = layoutHeight - height >= keyboardHeight
+  return { height, short: touch && keyboard && height < shortHeight }
 }
 
 // Keeps `--visible-height` and `data-visible` on `root` in step with the window's visual
@@ -34,7 +42,7 @@ export const watchVisibleViewport = (view: Window, root: HTMLElement): (() => vo
   if (!viewport) return () => {}
   const touch = view.matchMedia("(pointer: coarse)")
   const apply = (): void => {
-    const visible = visibleOf(viewport, touch.matches)
+    const visible = visibleOf(viewport, view.innerHeight, touch.matches)
     if (visible.height === undefined) root.style.removeProperty("--visible-height")
     else root.style.setProperty("--visible-height", `${visible.height}px`)
     if (visible.short) root.dataset.visible = "short"

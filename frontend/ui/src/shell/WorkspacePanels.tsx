@@ -75,7 +75,7 @@ export const WorkspacePanels = ({
             open={mobileOpen}
             onOpenChange={onMobileOpenChange}
             label={mobileLabel}
-            className={`sidebar-drawer fixed top-15 bottom-7 left-0 flex max-w-full ${mobileWide ? "w-full" : "w-[272px]"}`}
+            className={`sidebar-drawer fixed top-(--sidebar-drawer-top) bottom-(--sidebar-drawer-bottom) left-0 flex max-w-full ${mobileWide ? "w-full" : "w-[272px]"}`}
             backdropClassName="overlay sidebar-scrim"
             positionerClassName="sidebar-positioner"
             initialFocusEl={() =>

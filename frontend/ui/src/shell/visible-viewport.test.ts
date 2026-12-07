@@ -4,43 +4,49 @@ import { context, describe, expect, it } from "../test"
 import { visibleOf, watchVisibleViewport } from "./visible-viewport"
 
 describe("the part of the page in view", () => {
-  it("is the visual viewport's height, rounded to whole pixels", () => {
-    expect(visibleOf({ height: 389.6, scale: 1 }, false)).toEqual({ height: 390, short: false })
+  it("is the visual viewport's height, rounded down so the page never scrolls by a fraction", () => {
+    expect(visibleOf({ height: 400.5, scale: 1 }, 401, false)).toEqual({
+      height: 400,
+      short: false,
+    })
   })
 
   context("when a pinch has zoomed the page", () => {
     it("leaves the workspace the page's own height", () => {
-      expect(visibleOf({ height: 200, scale: 2 }, true)).toEqual({
+      expect(visibleOf({ height: 200, scale: 2 }, 400, true)).toEqual({
         height: undefined,
         short: false,
       })
     })
   })
 
-  context(
-    "on a touch screen with little in view, as a phone held sideways with its keyboard up",
-    () => {
-      it("is short", () => {
-        expect(visibleOf({ height: 170, scale: 1 }, true).short).toBe(true)
-      })
-    },
-  )
+  context("on a phone held sideways with its keyboard up", () => {
+    it("is short", () => {
+      expect(visibleOf({ height: 170, scale: 1 }, 390, true).short).toBe(true)
+    })
+  })
 
-  context("with room for the header and footer", () => {
+  context("on a phone held sideways with no keyboard, however short the screen", () => {
+    it("isn't short: the header and footer stay", () => {
+      expect(visibleOf({ height: 280, scale: 1 }, 280, true).short).toBe(false)
+    })
+  })
+
+  context("on a tablet with its keyboard up, with room left", () => {
     it("isn't short", () => {
-      expect(visibleOf({ height: 390, scale: 1 }, true).short).toBe(false)
+      expect(visibleOf({ height: 400, scale: 1 }, 744, true).short).toBe(false)
     })
   })
 
   context("in a short window on a computer, with a mouse", () => {
-    it("isn't short: the header and footer stay", () => {
-      expect(visibleOf({ height: 170, scale: 1 }, false).short).toBe(false)
+    it("isn't short", () => {
+      expect(visibleOf({ height: 170, scale: 1 }, 390, false).short).toBe(false)
     })
   })
 
   context("where the browser has no visual viewport", () => {
     it("leaves the page's own height", () => {
-      expect(visibleOf(undefined, true)).toEqual({ height: undefined, short: false })
+      expect(visibleOf(undefined, 390, true)).toEqual({ height: undefined, short: false })
     })
   })
 })
@@ -51,6 +57,7 @@ const fakeWindow = (touch: boolean) => {
   const pointer = Object.assign(new EventTarget(), { matches: touch })
   const scrollTo = vi.fn<(x: number, y: number) => void>()
   const view = {
+    innerHeight: 744,
     visualViewport: viewport,
     matchMedia: () => pointer,
     scrollTo,
@@ -74,9 +81,9 @@ describe("following the part of the page in view", () => {
     page.resize(400)
     expect(root.style.getPropertyValue("--visible-height")).toBe("400px")
     expect(root.dataset.visible).toBeUndefined()
-    page.resize(170)
+    page.resize(300)
     expect(root.dataset.visible).toBe("short")
-    page.resize(390)
+    page.resize(744)
     expect(root.dataset.visible).toBeUndefined()
   })
 

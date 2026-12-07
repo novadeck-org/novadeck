@@ -26,6 +26,17 @@
     )
     center / 2px 100% no-repeat;
 }
+/* The drawer sits between the header and the footer: the header is the narrow one's 3.75rem
+   below 701px (WorkspaceHeader.tsx), and its full 4rem on a phone held sideways. */
+.sidebar-drawer {
+  --sidebar-drawer-top: 3.75rem;
+  --sidebar-drawer-bottom: 1.75rem;
+}
+@media (width >= 701px) {
+  .sidebar-drawer {
+    --sidebar-drawer-top: 4rem;
+  }
+}
 /* A phone's, as shell/desktop.ts tells one: narrow, or short on a touch screen. */
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   .sidebar-positioner {

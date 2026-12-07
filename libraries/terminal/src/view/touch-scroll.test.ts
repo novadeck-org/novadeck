@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe as context, describe, expect, it, vi } from "vitest"
 
-import { flickSteps, liftSpeed, touchScroll } from "./touch-scroll.js"
+import { flickOn, liftSpeed, touchScroll } from "./touch-scroll.js"
 
 // A touch event with the fingers on the screen after it, as jsdom makes no Touch of its own.
 const touch = (
@@ -53,22 +53,25 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-// A finger pressed at (x, y0), moved to y1 in `steps` steps `ms` apart, and lifted.
-const drag = (x: number, y0: number, y1: number, steps = 5, ms = 40): Event[] => {
+// A finger pressed at (x, y0), moved to y1 in `steps` steps `ms` apart, and lifted `rest` ms
+// after its last move.
+const drag = (x: number, y0: number, y1: number, steps = 5, ms = 40, rest = 0): Event[] => {
   const moves = Array.from({ length: steps }, (_, step) =>
     touch("touchmove", [{ x, y: y0 + ((y1 - y0) * (step + 1)) / steps }], (step + 1) * ms),
   )
   const events = [
     touch("touchstart", [{ x, y: y0 }], 0),
     ...moves,
-    touch("touchend", [], steps * ms),
+    touch("touchend", [], steps * ms + rest),
   ]
   events.forEach((event) => surface.dispatchEvent(event))
   return moves
 }
 const scrolled = (): number => moved.reduce((sum, rows) => sum + rows, 0)
-const flickAll = (): void => {
-  for (let guard = 0; frames.length > 0 && guard < 1000; guard++) frames.shift()!(0)
+// Runs the flick's frames `frameMs` apart until it stops.
+const flickAll = (frameMs = 16): void => {
+  for (let now = 0, guard = 0; frames.length > 0 && guard < 1000; guard++, now += frameMs)
+    frames.shift()!(now)
 }
 
 describe("touch scrolling a terminal's screen", () => {
@@ -181,16 +184,61 @@ describe("touch scrolling a terminal's screen", () => {
       expect(steps.at(-1)!).toBeLessThan(steps[0]!)
     })
 
-    it("stops at the next press", () => {
+    it("goes as far at any frame rate", () => {
+      drag(50, 400, 100, 5, 10)
+      const dragged = scrolled()
+      flickAll(16)
+      const at60 = scrolled() - dragged
+      moved = []
+      drag(50, 400, 100, 5, 10)
+      flickAll(8)
+      expect(Math.abs(scrolled() - dragged - at60)).toBeLessThanOrEqual(2)
+    })
+
+    it("stops at the next press, whose tap lands nowhere", () => {
       drag(50, 400, 100, 5, 10)
       surface.dispatchEvent(touch("touchstart", [{ x: 50, y: 50 }], 100))
       expect(frames).toEqual([])
+      const lift = touch("touchend", [], 150)
+      surface.dispatchEvent(lift)
+      expect(lift.defaultPrevented).toBe(true)
     })
+  })
+
+  it("lets the next tap land once the flick is over", () => {
+    drag(50, 400, 100, 5, 10)
+    flickAll()
+    surface.dispatchEvent(touch("touchstart", [{ x: 50, y: 50 }], 5000))
+    const lift = touch("touchend", [], 5050)
+    surface.dispatchEvent(lift)
+    expect(lift.defaultPrevented).toBe(false)
   })
 
   it("lets a slow drag stop where the finger lifts", () => {
     drag(50, 300, 280, 10, 100)
     expect(frames).toEqual([])
+  })
+
+  it("stops where a finger held still before lifting, however fast it went", () => {
+    drag(50, 400, 100, 5, 10, 2000)
+    expect(frames).toEqual([])
+  })
+
+  it("never runs a program's wheel turns on past the finger", () => {
+    program = true
+    drag(50, 400, 100, 5, 10)
+    expect(frames).toEqual([])
+  })
+
+  it("leaves a press on the emulator's scrollbar to it", () => {
+    const bar = document.createElement("div")
+    bar.className = "scrollbar vertical"
+    surface.append(bar)
+    bar.dispatchEvent(touch("touchstart", [{ x: 50, y: 300 }], 0))
+    const along = touch("touchmove", [{ x: 50, y: 200 }], 30)
+    bar.dispatchEvent(along)
+    expect(moved).toEqual([])
+    expect(along.defaultPrevented).toBe(false)
   })
 
   it("takes no touch once undone", () => {
@@ -201,33 +249,35 @@ describe("touch scrolling a terminal's screen", () => {
 })
 
 describe("a flick's speed at lift", () => {
+  const stretch = [
+    { y: 500, at: 0 },
+    { y: 300, at: 100 },
+    { y: 260, at: 140 },
+    { y: 200, at: 180 },
+  ]
   it("is the last stretch's pixels a millisecond, up the screen positive", () => {
-    expect(
-      liftSpeed([
-        { y: 500, at: 0 },
-        { y: 300, at: 100 },
-        { y: 260, at: 140 },
-        { y: 200, at: 180 },
-      ]),
-    ).toBe((300 - 200) / 80)
+    expect(liftSpeed(stretch, 190)).toBe((300 - 200) / 80)
+  })
+  it("is none for a finger held still before it lifted", () => {
+    expect(liftSpeed(stretch, 400)).toBe(0)
   })
   it("is none for a finger that hasn't moved in time", () => {
-    expect(liftSpeed([])).toBe(0)
-    expect(liftSpeed([{ y: 10, at: 5 }])).toBe(0)
+    expect(liftSpeed([], 0)).toBe(0)
+    expect(liftSpeed([{ y: 10, at: 5 }], 5)).toBe(0)
   })
 })
 
-describe("a flick's steps", () => {
-  it("slow each frame until they fall under the stopping speed", () => {
-    const steps = flickSteps(2, 16)
-    expect(steps[0]).toBe(32)
-    expect(steps.every((step, index) => index === 0 || step < steps[index - 1]!)).toBe(true)
-    expect(steps.at(-1)! / 16).toBeGreaterThanOrEqual(0.02)
+describe("a flick going on", () => {
+  it("goes its speed for the time, and keeps less of it", () => {
+    const step = flickOn(2, 16)
+    expect(step.distance).toBe(32)
+    expect(step.speed).toBeLessThan(2)
+    expect(step.speed).toBeGreaterThan(0)
   })
-  it("go the other way for a flick down the screen", () => {
-    expect(flickSteps(-1, 16).every((step) => step < 0)).toBe(true)
+  it("goes the other way for a flick down the screen", () => {
+    expect(flickOn(-1, 16).distance).toBeLessThan(0)
   })
-  it("are none for a finger that stopped", () => {
-    expect(flickSteps(0.01, 16)).toEqual([])
+  it("stops once it has slowed below the stopping speed", () => {
+    expect(flickOn(0.0201, 16).speed).toBe(0)
   })
 })
