@@ -1095,6 +1095,17 @@
       ]
     },
     {
+      "id": "viewers-browser-rest-drained-while-unshown",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, [1-3][/-]3)?\\)$"],
+      "test": "src/browser.test.ts > the browser viewer > at rest > goes where the person asks as it wakes, without its picture or where it was scrolled",
+      "signature": "Test timed out in 15000ms",
+      "status": "fixed",
+      "cause": "The test's own, a hang rather than slow work. To bring its page to rest it had the live page rest and drained the fake clock (vi.runAllTimersAsync), but a live page's picture is refreshed by a timer that re-arms every 5 s for as long as the page is live, so the drain ends only once the page has closed, and the page closes only once it has rested as a picture, which a live page with no picture yet does only while it is drawn (shownNow: the document not hidden and the viewer visible) and once its picture has decoded. The drain spins one real macrotask per timer, so the test lasted as long as its page went unshown: on macOS it took 15 s and timed out, then 3.2 s on its retry (18,259 ms both), where it takes 5 ms. With the page reported hidden for 2 s it passed in 2 s; for 20 s it timed out at 15 s, and its two siblings that drained the clock the same way (\"lets a picture of the other size go at once when switched, waking\" and \"wakes under its picture…\") hung with it. A decode held back 20 s timed it out the same way, but the picture's decode settles before any frame (about 0 ms), so the page going unshown is the likelier trigger; why the macOS page did is not in the log. The three tests now start at rest from the state a rest leaves (its picture and where it was scrolled), with no live page to rest: they pass with the page hidden 20 s, and still fail when a visit or a size switch keeps the picture or where it was scrolled.",
+      "seen": [
+        "#1496 run 47685106922 (retry record retried-macOS-1-1, Test (macOS, 1/3)), passed on retry"
+      ]
+    },
+    {
       "id": "ui-keep-awake-reload-before-choice",
       "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/preferences/keep-awake.spec.tsx > the footer's coffee cup > in the desktop app > keeps its choice across a reload, and forgets it with the switch",
