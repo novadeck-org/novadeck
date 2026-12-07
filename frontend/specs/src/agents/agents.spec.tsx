@@ -84,16 +84,20 @@ describe("An agent whose turn stopped on an error", () => {
     await expect
       .element(infra, { timeout: 10_000 })
       .toHaveAttribute("aria-description", "Stopped with an error")
+    // Away from the page, its terminal is selected there but not looked at: the error is unread.
+    pageVisibility("hidden")
     await infra.click()
-    // Its terminal is the one selected there: looking reads the failed turn, not the error.
-    await expect
-      .poll(() => tabDescription("Checkout implementation"), { timeout: 10_000 })
-      .toBe("Stopped with an error")
-    const row = terminalTab("Checkout implementation").element().closest(".terminal-tab")!
+    const name = "Checkout implementation"
+    await expect.poll(() => tabDescription(name)).toBe("Stopped with an error · reply unread")
+    const row = terminalTab(name).element().closest(".terminal-tab")!
+    expect(row.getAttribute("data-terminal-failed")).toBe("true")
+    // Back on the page, looking reads the failed turn, and the error stays on tab and window.
+    pageVisibility("visible")
+    await expect.poll(() => tabDescription(name)).toBe("Stopped with an error")
     expect(row.getAttribute("data-terminal-phase")).toBe("done")
     expect(row.getAttribute("data-terminal-failed")).toBe("true")
     await expect
-      .element(terminal("Checkout implementation"))
+      .element(terminal(name))
       .toHaveAttribute("aria-description", "Stopped with an error")
   })
 })

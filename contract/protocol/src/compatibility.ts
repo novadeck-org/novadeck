@@ -128,7 +128,10 @@ export const compatibility: Compatibility = {
   // 42: a desktop app's runner listens for other devices once the person turns it on
   // (`listener.get`, `listener.set`), at an address they give; its door opens then. A UI offers
   // the setting only of a runner at 42.
-  revision: 42,
+  // 43: a sleeping terminal's summary says its agent rests on a failed turn
+  // (`lastTurnFailed`), so its error mark stands through sleep as a done report's does. A runner
+  // before it never sets it, and its sleepers lose the mark.
+  revision: 43,
   oldestClient: 11,
   oldestRunner: 12,
 }

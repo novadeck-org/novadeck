@@ -55,6 +55,10 @@ const setup = (
     taken?: boolean
     done?: boolean
     turnAt?: number
+    /** How the session's logged turns ended, oldest first, by when (`Inbox.happenings`). */
+    turns?: readonly { at: number; outcome: "completed" | "failed" }[]
+    /** When a message was last delivered to each terminal. */
+    delivered?: ReadonlyMap<string, number>
     restorable?: () => Promise<boolean>
     /** The transcript of a session that is Nova's (`Claims.isNova`). */
     own?: string
@@ -102,7 +106,7 @@ const setup = (
       },
       deliveredAt: () => {
         calls.push("deliveries")
-        return new Map<string, number>()
+        return options.delivered ?? new Map<string, number>()
       },
     }),
     saves: () => ({
@@ -113,6 +117,14 @@ const setup = (
     inbox: () => ({
       reports: () => ({ tell: null, done: options.done ? { subject: "x", at: 5 } : null }),
       lastTurnAt: () => options.turnAt ?? null,
+      happenings: () =>
+        (options.turns ?? []).map(({ at, outcome }) => ({
+          kind: "turn" as const,
+          at,
+          from: null,
+          outcome,
+          text: null,
+        })),
     }),
     claims: () =>
       new Claims({
@@ -512,6 +524,48 @@ describe("sleepers", () => {
     const both = setup([sleeping], { turnAt: 3, done: true })
     both.sleepers.start()
     expect(both.sleepers.summaryOf(sleeping).lastTurnAt).toBe(5)
+  })
+
+  it("says a sleeper rests on a failed turn until a prompt, a message or a later turn", () => {
+    const sleeping = row("a", "claude", { claude: { sessionId: "one", seq: 1 } })
+    const failedAt = (
+      turns: readonly { at: number; outcome: "completed" | "failed" }[],
+      more: { personAt?: number; delivered?: number } = {},
+    ) => {
+      const kept = {
+        ...sleeping,
+        ...(more.personAt !== undefined && {
+          work: {
+            session: "claude:one",
+            first: null,
+            latest: null,
+            personAt: more.personAt,
+            folders: {},
+            activeAt: null,
+          },
+        }),
+      }
+      const { sleepers } = setup([kept], {
+        turns,
+        ...(more.delivered !== undefined && { delivered: new Map([["a", more.delivered]]) }),
+      })
+      sleepers.start()
+      return sleepers.summaryOf(kept).lastTurnFailed
+    }
+    // Its latest turn failed: the error stands through its sleep, as a done report would.
+    expect(failedAt([{ at: 9, outcome: "failed" }])).toBe(true)
+    expect(failedAt([{ at: 9, outcome: "completed" }])).toBeUndefined()
+    expect(failedAt([])).toBeUndefined()
+    // A later turn that completed, the person's prompt or a delivered message ends it.
+    expect(
+      failedAt([
+        { at: 5, outcome: "failed" },
+        { at: 9, outcome: "completed" },
+      ]),
+    ).toBeUndefined()
+    expect(failedAt([{ at: 9, outcome: "failed" }], { personAt: 10 })).toBeUndefined()
+    expect(failedAt([{ at: 9, outcome: "failed" }], { delivered: 10 })).toBeUndefined()
+    expect(failedAt([{ at: 9, outcome: "failed" }], { personAt: 8, delivered: 8 })).toBe(true)
   })
 
   it("keeps a sleeper's age once its turn is read, from the end its row kept", () => {

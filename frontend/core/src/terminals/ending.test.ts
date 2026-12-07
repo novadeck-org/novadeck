@@ -646,5 +646,17 @@ describe("a terminal's note", () => {
         },
       )
     })
+
+    it("keeps an error it rests on through its sleep, as a done report", () => {
+      const failed: TerminalMetadata = { ...asleep, failed: true }
+      expect(terminalNote(failed, marks, undefined)).toMatchObject({
+        phase: "done",
+        failed: true,
+        text: "Stopped with an error · asleep",
+      })
+      expect(terminalNote(failed, marks, "failed").text).toBe(
+        "Stopped with an error · reply unread · asleep",
+      )
+    })
   })
 })

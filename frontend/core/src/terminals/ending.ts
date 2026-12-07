@@ -76,16 +76,19 @@ export const pausedUntil = (terminal: TerminalMetadata): number | undefined =>
     : undefined
 
 // Whether its agent rests on a turn that failed: the error stands, as a done report does,
-// until its next turn, whether or not the person has read its entry. Not a usage limit, which
-// pauses it, nor while something its turn left running will wake it by itself.
+// until its next turn, whether or not the person has read its entry, and through its sleep.
+// Not a usage limit, which pauses it, nor while something its turn left running will wake it
+// by itself.
 export const restsFailed = (terminal: TerminalMetadata, now = Date.now()): boolean =>
-  terminal.state === "running" &&
-  !!terminal.agent &&
-  !terminal.agent.working &&
-  terminal.agent.lastTurn?.outcome === "failed" &&
-  !terminal.agent.lastTurn.limited &&
-  pausedUntil(terminal) === undefined &&
-  !waitingOf(terminal, now)
+  terminal.state === "sleeping"
+    ? terminal.failed === true
+    : terminal.state === "running" &&
+      !!terminal.agent &&
+      !terminal.agent.working &&
+      terminal.agent.lastTurn?.outcome === "failed" &&
+      !terminal.agent.lastTurn.limited &&
+      pausedUntil(terminal) === undefined &&
+      !waitingOf(terminal, now)
 
 // Whether a dialog its agent shows holds it: a request that asks without waiting holds
 // nothing, as the agent works on.

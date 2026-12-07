@@ -44,6 +44,8 @@ export type Resting = {
   readonly reported: TerminalSummary["reported"]
   /** When its agent last ended a turn, where the runner kept it. */
   readonly lastTurnAt: number | null
+  /** Whether its agent rests on a turn that failed, so an error mark survives its sleep. */
+  readonly lastTurnFailed: boolean
   /** Whether its conversation could be restored from History if it closed (see `restorable`). */
   readonly restorable: boolean
 }
@@ -78,5 +80,6 @@ export const savedSummaryOf = (terminal: ListedTerminal, resting?: Resting): Ter
     ...(resting.nova && { nova: true }),
     reported: resting.reported,
     lastTurnAt: resting.lastTurnAt,
+    ...(resting.lastTurnFailed && { lastTurnFailed: true }),
   }),
 })
