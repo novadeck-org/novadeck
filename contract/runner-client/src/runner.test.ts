@@ -1,4 +1,4 @@
-import { maxVoicePartLength } from "@novadeck/protocol"
+import { maxUploadPartLength, maxVoicePartLength, uploadPartsAtSince } from "@novadeck/protocol"
 import { WireError } from "@novadeck/wire"
 import { ORPCError } from "@orpc/server"
 import { describe as context, describe, expect, it, onTestFinished, vi } from "vitest"
@@ -617,5 +617,74 @@ describe("identity", () => {
     server = undefined
     await reconnected()
     expect(runner.identity).toBeUndefined()
+  })
+})
+
+describe("uploads", () => {
+  // A runner that keeps each part's place and how many were on their way at once, answering
+  // each a moment after it came.
+  const receiver = async (revision?: number) => {
+    const parts: { at: number | undefined; bytes: number }[] = []
+    let open = 0
+    let most = 0
+    const { runner } = await fakeRunner(
+      {
+        terminals: {
+          upload: api.terminals.upload.handler(async ({ input }) => {
+            open += 1
+            most = Math.max(most, open)
+            await new Promise((resolve) => setTimeout(resolve, 5))
+            open -= 1
+            if (input.path === undefined) return { path: "/uploads/a/file.bin" }
+            parts.push({ at: input.at, bytes: atob(input.data).length })
+            return { path: input.path }
+          }),
+        },
+      },
+      revision === undefined ? {} : { revision },
+    )
+    return { runner, parts, most: () => most }
+  }
+  const terminalId = "4f6b2a3e-9c1d-4e8f-a2b5-6c7d8e9f0a1b"
+  const partBytes = (maxUploadPartLength / 4) * 3
+  const file = new Uint8Array(partBytes * 9 + 10)
+
+  it("sends later parts several at once, each saying where it goes", async () => {
+    const { runner, parts, most } = await receiver()
+    await expect(
+      runner.terminals.upload(terminalId, { name: "file.bin", data: file }),
+    ).resolves.toBe("/uploads/a/file.bin")
+    expect(most()).toBe(4)
+    expect(parts.map((part) => part.at).toSorted((a, b) => a! - b!)).toEqual(
+      Array.from({ length: 9 }, (_, index) => (index + 1) * partBytes),
+    )
+    expect(parts.reduce((sum, part) => sum + part.bytes, 0)).toBe(file.length - partBytes)
+  })
+
+  it("sends them one at a time, in order, to a runner that adds parts as they come", async () => {
+    const { runner, parts, most } = await receiver(uploadPartsAtSince - 1)
+    await runner.terminals.upload(terminalId, { name: "file.bin", data: file })
+    expect(most()).toBe(1)
+    expect(parts.map((part) => part.at)).toEqual(Array.from({ length: 9 }, () => undefined))
+  })
+
+  it("stops sending once a part is refused", async () => {
+    let calls = 0
+    const { runner } = await fakeRunner({
+      terminals: {
+        upload: api.terminals.upload.handler(async ({ input }) => {
+          calls += 1
+          if (input.path === undefined) return { path: "/uploads/a/file.bin" }
+          await new Promise((resolve) => setTimeout(resolve, 5))
+          throw new ORPCError("NOT_FOUND", { message: "Gone." })
+        }),
+      },
+    })
+    await expect(
+      runner.terminals.upload(terminalId, { name: "file.bin", data: file }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    // The first part, then the four on their way when the first refusal came.
+    expect(calls).toBe(5)
   })
 })

@@ -2,6 +2,7 @@ import {
   contract,
   maxUploadBytes,
   maxUploadPartLength,
+  uploadPartsAtSince,
   answerReaders,
   maxVoicePartLength,
   compatibility,
@@ -132,6 +133,11 @@ export type HistoryWatchItem = HistoryChange | Reset
  * before each fresh sequence of works ending in `synced`.
  */
 export type WorkWatchItem = WorkChange | Reset
+
+// The parts of one upload on their way at once, to a runner that places each by its `at`: enough
+// to keep a link with a long round trip busy, few enough (576 KiB of the file) to stay far inside
+// the connection's send budget.
+const uploadPartsAtOnce = 4
 
 // Each procedure's dotted path in `T`, as `sessions.save`.
 type Paths<T, Prefix extends string = ""> = {
@@ -1262,13 +1268,35 @@ export const connectRunner = async (
         const started = await call((client) =>
           client.terminals.upload({ terminalId, name, data: first?.data ?? "" }),
         )
-        // Each later part adds to the file the first one started.
-        for (const part of rest)
-          // eslint-disable-next-line no-await-in-loop -- Parts arrive in order.
-          await call((client) =>
-            client.terminals.upload({ terminalId, path: started.path, data: part.data }),
-          )
-        return started.path
+        const { path } = started
+        // Each later part adds to the file the first one started: several at once where the
+        // runner places each by its `at`, else one at a time, in order.
+        if (current() < uploadPartsAtSince) {
+          for (const part of rest)
+            // eslint-disable-next-line no-await-in-loop -- Parts arrive in order.
+            await call((client) => client.terminals.upload({ terminalId, path, data: part.data }))
+          return path
+        }
+        let next = 0
+        let failed = false
+        // Each lane sends the next part once its last one is in; the first refusal stops them all.
+        const lane = async (): Promise<void> => {
+          while (!failed && next < rest.length) {
+            const part = rest[next]!
+            next += 1
+            try {
+              // eslint-disable-next-line no-await-in-loop -- A lane has one part on its way.
+              await call((client) =>
+                client.terminals.upload({ terminalId, path, data: part.data, at: part.offset }),
+              )
+            } catch (error) {
+              failed = true
+              throw error
+            }
+          }
+        }
+        await Promise.all(Array.from({ length: Math.min(uploadPartsAtOnce, rest.length) }, lane))
+        return path
       },
       restart: (terminalId, { cols, rows, resume }) =>
         call((client) =>

@@ -62,7 +62,13 @@ const isImage = (head: Buffer): boolean =>
   (head.subarray(0, 4).toString("latin1") === "RIFF" &&
     head.subarray(8, 12).toString("latin1") === "WEBP")
 
-type Part = { name?: string | undefined; path?: string | undefined; data: string }
+type Part = {
+  name?: string | undefined
+  path?: string | undefined
+  data: string
+  /** Where a later part's first byte goes in the file; without, after what came before. */
+  at?: number | undefined
+}
 
 /**
  * Files pasted into terminals, each saved in a folder of its own under `folder`,
@@ -92,7 +98,7 @@ export class Uploads {
   /** Saves a part, starting a file with `name` or adding to the one at `path`; answers its path. */
   async save(part: Part): Promise<string> {
     const bytes = Buffer.from(part.data, "base64")
-    if (part.path !== undefined) return this.add(part.path, bytes)
+    if (part.path !== undefined) return this.add(part.path, bytes, part.at)
     if (bytes.length > maxUploadBytes) throw new DomainError("UPLOAD_TOO_LARGE")
     const root = await this.ready()
     await this.sweep(root)
@@ -163,20 +169,32 @@ export class Uploads {
     }
   }
 
-  private async add(path: string, bytes: Buffer): Promise<string> {
+  /**
+   * Adds a part to the file at `path`: at `at` where given, so parts a client sends at once land
+   * in place in whatever order they come; else after what came before.
+   */
+  private async add(path: string, bytes: Buffer, at: number | undefined): Promise<string> {
     const file = this.receiving.get(path)
     if (!file || this.now() - file.at > partMs) {
       this.receiving.delete(path)
       throw new DomainError("NOT_FOUND", "No upload is being received at that path.")
     }
     const size = file.size + bytes.length
-    if (size > maxUploadBytes) {
+    if (size > maxUploadBytes || (at ?? 0) + bytes.length > maxUploadBytes) {
       this.receiving.delete(path)
       await rm(dirname(path), { recursive: true, force: true })
       throw new DomainError("UPLOAD_TOO_LARGE")
     }
     this.receiving.set(path, { size, at: this.now() })
-    await appendFile(path, bytes)
+    if (at === undefined) await appendFile(path, bytes)
+    else {
+      const handle = await open(path, "r+")
+      try {
+        await handle.write(bytes, 0, bytes.length, at)
+      } finally {
+        await handle.close()
+      }
+    }
     return path
   }
 

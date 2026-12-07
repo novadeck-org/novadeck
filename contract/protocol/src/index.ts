@@ -364,6 +364,7 @@ export {
   promptImageTypes,
   maxUploadBytes,
   maxUploadPartLength,
+  uploadPartsAtSince,
   startupCommand,
   busyShells,
   type BusyShells,

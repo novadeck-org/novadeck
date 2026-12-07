@@ -104,6 +104,25 @@ describe("uploads", () => {
     await expect(readFile(path, "utf8")).resolves.toBe("one two")
   })
 
+  it("places parts that say where they go, in whatever order they come", async ({ resources }) => {
+    const uploads = new Uploads(await folder(resources))
+    const path = await uploads.save({ name: "notes.txt", data: base64("one ") })
+    await Promise.all([
+      uploads.save({ path, data: base64("three"), at: 8 }),
+      uploads.save({ path, data: base64("two "), at: 4 }),
+    ])
+    await expect(readFile(path, "utf8")).resolves.toBe("one two three")
+  })
+
+  it("removes a file a part would place past the limit", async ({ resources }) => {
+    const uploads = new Uploads(await folder(resources))
+    const path = await uploads.save({ name: "far.bin", data: base64("x") })
+    await expect(
+      uploads.save({ path, data: base64("y"), at: maxUploadBytes }),
+    ).rejects.toMatchObject({ code: "UPLOAD_TOO_LARGE" })
+    await expect(stat(dirname(path))).rejects.toMatchObject({ code: "ENOENT" })
+  })
+
   it("refuses a part for a file it isn't receiving", async ({ resources }) => {
     const root = await folder(resources)
     const uploads = new Uploads(root)
