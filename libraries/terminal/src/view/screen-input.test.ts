@@ -10,7 +10,7 @@ const emulator = (
     viewportY?: number
     baseY?: number
     type?: "normal" | "alternate"
-    mouse?: "none" | "vt200"
+    mouse?: "none" | "x10" | "vt200"
     scrollSensitivity?: number
   } = {},
 ) => {
@@ -60,6 +60,16 @@ describe("an emulator's screen as a drag or a wheel around it reaches it", () =>
   it("gives the wheel to a full-screen program, and to one that takes the mouse", () => {
     expect(emulator({ type: "alternate" }).reach.takesWheel()).toBe(true)
     expect(emulator({ mouse: "vt200" }).reach.takesWheel()).toBe(true)
+  })
+
+  it("keeps the wheel for the scrollback where the mouse is tracked as X10's, which has no wheel", () => {
+    const { reach, strip } = emulator({ mouse: "x10" })
+    expect(reach.takesWheel()).toBe(false)
+    expect(reach.owns(strip)).toBe(false)
+  })
+
+  it("tells the row at the top of the screen", () => {
+    expect(emulator({ viewportY: 42, baseY: 100 }).reach.top()).toBe(42)
   })
 
   it("has room up the scrollback until its top, and down it until the bottom", () => {

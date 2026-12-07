@@ -25,11 +25,14 @@ export const phoneScreen = (screen: {
   return side > 0 && side < phoneScreenSide
 }
 
+// The window's width and pointer, and its screen, which a foldable changes as it folds.
 export const subscribeDesktop = (notify: () => void): (() => void) => {
   const queries = [window.matchMedia(wideQuery), window.matchMedia(touchQuery)]
   for (const query of queries) query.addEventListener("change", notify)
+  window.addEventListener("resize", notify)
   return () => {
     for (const query of queries) query.removeEventListener("change", notify)
+    window.removeEventListener("resize", notify)
   }
 }
 

@@ -10,6 +10,9 @@ let moved: number[]
 let turns: WheelEventInit[]
 let program: boolean
 let room: { down: boolean; up: boolean }
+// The row at the top of the screen, and a row's height as laid out.
+let top: number
+let line: number
 let undo: () => void
 beforeEach(() => {
   frame = document.createElement("div")
@@ -20,13 +23,19 @@ beforeEach(() => {
   turns = []
   program = false
   room = { down: true, up: true }
+  top = 100
+  line = 25
   undo = frameWheel(
     frame,
     {
-      lineHeight: () => 25,
+      lineHeight: () => line,
       takesWheel: () => program,
+      top: () => top,
       room: (direction) => (direction > 0 ? room.down : room.up),
-      scrollLines: (rows) => void moved.push(rows),
+      scrollLines: (rows) => {
+        moved.push(rows)
+        top += rows
+      },
       wheel: (turn) => void turns.push(turn),
       owns: (target) => target === screenElement,
       sensitivity: () => ({ normal: 1, fast: 5 }),
@@ -64,15 +73,45 @@ describe("a wheel over the frame around a terminal's screen", () => {
     expect(scrolled()).toBe(4)
   })
 
-  it("keeps what's left of a row for the next turn, as half a row twice is one", () => {
-    frame.dispatchEvent(
-      new WheelEvent("wheel", { deltaY: 10, deltaMode: 0, bubbles: true, cancelable: true }),
-    )
+  // A turn of `pixels` pixels, as 40 of them are a notch.
+  const pixelTurn = (pixels: number, init: WheelEventInit = {}): WheelEvent => {
+    const event = new WheelEvent("wheel", {
+      deltaY: pixels,
+      deltaMode: 0,
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    })
+    frame.dispatchEvent(event)
+    return event
+  }
+
+  it("keeps what's left of a row for the next turn, as two-fifths of a row twice is one", () => {
+    pixelTurn(8)
     expect(moved).toEqual([])
-    frame.dispatchEvent(
-      new WheelEvent("wheel", { deltaY: 10, deltaMode: 0, bubbles: true, cancelable: true }),
-    )
+    pixelTurn(8)
     expect(scrolled()).toBe(1)
+  })
+
+  it("rounds to the nearest row as the emulator does, so a notch goes as far as over the text", () => {
+    line = 17
+    turn(1)
+    expect(scrolled()).toBe(3)
+    turn(1)
+    expect(scrolled()).toBe(6)
+  })
+
+  it("drops what's left of a row once the scrollback moved otherwise, as with output", () => {
+    pixelTurn(8)
+    top = 250
+    pixelTurn(8)
+    expect(moved).toEqual([])
+  })
+
+  it("leaves a turn with Shift held, or more sideways than not, as over the text", () => {
+    turn(3, frame, { shiftKey: true })
+    turn(1, frame, { deltaX: 5 })
+    expect(moved).toEqual([])
   })
 
   it("goes five times as far with Alt held, as the emulator's fast scroll", () => {

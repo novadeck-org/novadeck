@@ -11,6 +11,8 @@ export type ScreenInput = {
   readonly lineHeight: () => number
   // Whether a program takes the wheel, rather than the scrollback moving.
   readonly takesWheel: () => boolean
+  // The scrollback's row at the top of the screen.
+  readonly top: () => number
   // Whether the scrollback has room to move down it (`1`) or up it (`-1`).
   readonly room: (direction: 1 | -1) => boolean
   // Moves the scrollback by `rows`, down it positive.
@@ -26,6 +28,13 @@ export type ScreenInput = {
 
 type Emulator = Pick<Terminal, "element" | "rows" | "buffer" | "modes" | "scrollLines" | "options">
 
+// Whether a program takes the wheel: a full-screen one, which the emulator turns it into arrow
+// keys for, or one whose mouse tracking reports it. X10's reports presses alone, so the wheel
+// still moves the scrollback there.
+const programWheel = (xterm: Emulator): boolean =>
+  xterm.buffer.active.type !== "normal" ||
+  (xterm.modes.mouseTrackingMode !== "none" && xterm.modes.mouseTrackingMode !== "x10")
+
 const screenOf = (xterm: Emulator): HTMLElement | null =>
   xterm.element?.querySelector<HTMLElement>(".xterm-screen") ?? null
 
@@ -37,8 +46,8 @@ const nearest = (at: number | undefined, low: number, high: number): number =>
 export const xtermScreen = (xterm: Emulator): ScreenInput => ({
   rowHeight: () => (screenOf(xterm)?.getBoundingClientRect().height ?? 0) / xterm.rows,
   lineHeight: () => (screenOf(xterm)?.offsetHeight ?? 0) / xterm.rows,
-  takesWheel: () =>
-    xterm.buffer.active.type !== "normal" || xterm.modes.mouseTrackingMode !== "none",
+  takesWheel: () => programWheel(xterm),
+  top: () => xterm.buffer.active.viewportY,
   room: (direction) => {
     const { viewportY, baseY } = xterm.buffer.active
     return direction > 0 ? viewportY < baseY : viewportY > 0
@@ -65,11 +74,7 @@ export const xtermScreen = (xterm: Emulator): ScreenInput => ({
     // The scrollback scrolls by its scrollable element's wheel alone; a program's wheel is the
     // emulator's anywhere in it.
     const scrollable = xterm.element.querySelector(".xterm-scrollable-element")
-    return (
-      (scrollable?.contains(target) ?? false) ||
-      xterm.buffer.active.type !== "normal" ||
-      xterm.modes.mouseTrackingMode !== "none"
-    )
+    return (scrollable?.contains(target) ?? false) || programWheel(xterm)
   },
   sensitivity: () => ({
     normal: xterm.options.scrollSensitivity ?? 1,
