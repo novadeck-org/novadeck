@@ -746,9 +746,9 @@ describe("keys on a phone's layout, which shows Focus alone", () => {
     return app
   }
 
-  it("leaves the chosen view as it is, as there's no other to step to", () => {
+  it("leaves the chosen view as it is, and Shift and the arrows to the terminal", () => {
     const app = onPhone()
-    app.keydown({ key: "ArrowRight", shiftKey: true })
+    expect(app.keydown({ key: "ArrowRight", shiftKey: true })).not.toBe("handled")
     expect(app.state().view).toBe("grid")
   })
 

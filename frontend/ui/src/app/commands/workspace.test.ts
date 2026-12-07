@@ -1204,6 +1204,25 @@ describe("workspace commands", () => {
       expect(app.state().selected).toBe("03")
     })
 
+    it("selects the terminal Focus shows, as Canvas chosen with nothing selected opens", () => {
+      const app = openCommands({
+        desktop: false,
+        workspace: workspaceFixture({ view: "canvas", terminals: 2 }),
+        url: "/projects/project/sessions/initial/canvas?terminal=",
+      })
+      app.flush()
+      expect(app.state()).toMatchObject({ view: "canvas", selected: "01" })
+    })
+
+    it("leaves nothing selected on the desktop's layout, as Canvas can", () => {
+      const app = openCommands({
+        workspace: workspaceFixture({ view: "canvas", terminals: 2 }),
+        url: "/projects/project/sessions/initial/canvas?terminal=",
+      })
+      app.flush()
+      expect(app.state().selected).toBe("")
+    })
+
     it("tags keyboard focus with Focus, the view on screen", () => {
       const app = openCommands({
         desktop: false,

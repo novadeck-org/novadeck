@@ -15,7 +15,7 @@ import type { CanvasHandle } from "../layouts/canvas/types"
 import { readPreferences } from "../preferences/preferences-storage"
 import { listedArrangement } from "../projects/project-arrangement"
 import { readStoredProjectArrangement } from "../projects/project-arrangement-storage"
-import { isDesktop } from "../shell/desktop"
+import { isDesktop, subscribeDesktop } from "../shell/desktop"
 import { readSidebarCollapsed, readWindowedView } from "../shell/shell-storage"
 import { readFoldedTeams } from "../terminals/team-fold"
 import { createTeamNews, TeamNewsContext } from "../terminals/team-news"
@@ -239,7 +239,7 @@ export const WorkspaceProvider = ({
   useEffect(() => watchPortable(services.backend.portable, services.ui), [services])
   useEffect(() => watchClosing(services.workspace, services.ui), [services])
   useEffect(() => watchMoving(services.workspace, services.ui), [services])
-  useEffect(() => watchPhoneSelection(services.workspace, isDesktop), [services])
+  useEffect(() => watchPhoneSelection(services.workspace, isDesktop, subscribeDesktop), [services])
   useEffect(() => {
     const { history } = services.backend
     return history && historyShown(services.backend)

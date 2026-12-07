@@ -10,7 +10,7 @@ import type { SandboxState } from "@novadeck/core/desktop/sandbox"
 import type { UpdateOffer, WhatsNew } from "@novadeck/core/desktop/update"
 import type { AgentName } from "@novadeck/core/harnesses"
 import type { Backend } from "@novadeck/core/port"
-import { hasTile, orderedTiles } from "@novadeck/core/roster"
+import { hasTile, orderedTiles, tilesOf } from "@novadeck/core/roster"
 import { activeProject } from "@novadeck/core/state"
 import {
   createStore,
@@ -738,11 +738,14 @@ export const neighbourOf = (
   return next ?? before.slice(0, index).findLast((id) => left.has(id)) ?? ""
 }
 
-// Keeps a selection in Focus on a phone's layout (`desktop` false) as the selected terminal
-// leaves; returns the stop.
+// Keeps a selection in Focus on a phone's layout (`desktop` false): as the selected terminal
+// leaves, its neighbour in the sidebar; with none, the terminal Focus shows, so it's marked in
+// the sidebar and can take the keyboard, as when the layout turns a phone's with nothing
+// selected (`layout`). Returns the stop.
 export const watchPhoneSelection = (
   workspace: WorkspaceStore,
   desktop: () => boolean,
+  layout?: (notify: () => void) => () => void,
 ): (() => void) => {
   // The sidebar's order, worked out again only as the roster changes.
   let roster: WorkspaceState["roster"] | undefined
@@ -754,21 +757,33 @@ export const watchPhoneSelection = (
       roster = state.roster
       order = orderedTiles(roster).map((tile) => tile.id)
     }
-    return { context: currentContext(snapshot), selected: state.selected, order }
+    return { context: currentContext(snapshot), selected: state.selected, order, roster }
   }
-  let was = look()
-  return workspace.subscribe(() => {
-    const before = was
+  const select = (before?: ReturnType<typeof look>) => {
     const now = look()
-    was = now
-    if (desktop() || now.selected || !before.selected || now.context !== before.context) return
-    if (now.order.includes(before.selected)) return
-    const next = neighbourOf(before.order, before.selected, now.order)
+    if (desktop() || now.selected) return
+    const gone =
+      before?.selected && now.context === before.context && !now.order.includes(before.selected)
+        ? neighbourOf(before.order, before.selected, now.order)
+        : ""
+    const next = gone || tilesOf(now.roster)[0]?.id
     if (next)
       workspace.dispatch({
         type: "terminal/select",
         target: currentTarget(workspace.getSnapshot()),
         terminalId: next,
       })
+  }
+  select()
+  let was = look()
+  const stopWorkspace = workspace.subscribe(() => {
+    const before = was
+    was = look()
+    select(before)
   })
+  const stopLayout = layout?.(() => select())
+  return () => {
+    stopWorkspace()
+    stopLayout?.()
+  }
 }

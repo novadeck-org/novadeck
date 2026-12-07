@@ -294,7 +294,11 @@ export const createKeyCommands = (
         return "handled"
       },
     },
-    "view.step": { run: (_input, args) => stepView(direction(args)) },
+    // A phone has no other view to step to, so the keys go on to the terminal.
+    "view.step": {
+      available: () => effects.desktop(),
+      run: (_input, args) => stepView(direction(args)),
+    },
     "recent.commitHeld": {
       run: handled(() => {
         const switcher = commands.visibleSwitcher()
