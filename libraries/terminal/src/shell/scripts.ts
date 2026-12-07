@@ -251,7 +251,13 @@ function __${p}_resume --on-event fish_prompt
         # here. Off, as for any command it runs: then the mode says what the command itself
         # turned on.
         printf '\\e[?2004l'
+        # This runs in fish's line editor, whose terminal modes are its own: no echo, no line
+        # input, Enter a bare CR. The command gets what fish gives any command it runs
+        # (term_fix_external_modes), and the editor its own back after, however it ended.
+        set -l __${p}_modes (command stty -g 2>/dev/null)
+        test -n "$__${p}_modes"; and command stty icanon iexten echo icrnl -inlcr opost onlcr 2>/dev/null
         eval $__${p}_command
+        test -n "$__${p}_modes"; and command stty $__${p}_modes 2>/dev/null
         printf '\\e[?2004h'
     end
     __${p}_prompt

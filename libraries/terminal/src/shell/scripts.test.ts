@@ -358,3 +358,115 @@ describe.skipIf(process.platform !== "linux")("a scope that doesn't come", () =>
       expect(waited).toBeLessThan(10_000)
     })
 })
+
+// A startup command is a command like any other: one that reads a line, as a login or a question
+// before an agent's screen does, gets the terminal as the shell gives its commands, echoing what's
+// typed and ending a line at Enter. fish runs it from its prompt event, inside its line editor,
+// which has turned both off for itself, so there the integration turns them on around it and back
+// after. The prompt fish draws next says which modes its editor reads keys in.
+describe.skipIf(process.platform === "win32")("a startup command that reads a line", () => {
+  for (const [name, path] of [
+    ["bash", bash],
+    ["zsh", onPath("zsh")],
+    ["fish", fish || (fishRequired ? "fish" : undefined)],
+    ["pwsh", onPath("pwsh")],
+  ] as const)
+    it.skipIf(!path)(`gets what's typed in ${name}, echoed, at Enter`, async () => {
+      const root = realpathSync.native(mkdtempSync(join(tmpdir(), "terminal-shell-")))
+      onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+      const home = join(root, "home")
+      mkdirSync(join(home, ".config", "fish", "functions"), { recursive: true })
+      writeFileSync(
+        join(home, ".config", "fish", "functions", "fish_prompt.fish"),
+        [
+          "function fish_prompt",
+          "    if stty -a </dev/tty | string match -q -- '*-icanon*'",
+          "        echo -n 'editing> '",
+          "    else",
+          "        echo -n 'lines> '",
+          "    end",
+          "end",
+          "",
+        ].join("\n"),
+      )
+      const scripts = shellScriptPaths(join(root, "shell"), "acme")
+      for (const file of shellScripts(scripts, header)) {
+        mkdirSync(dirname(file.path), { recursive: true })
+        writeFileSync(file.path, file.content, { mode: file.mode })
+      }
+      const startup = {
+        command: `sh -c 'echo ready; read line; echo "read [$line]"'`,
+        file: join(root, "startup"),
+      }
+      writeFileSync(startup.file, startup.command)
+      const launch = shellLaunch({
+        shell: name,
+        scripts,
+        env: {
+          HOME: home,
+          PATH: `${dirname(path!)}:/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin`,
+          TERM: "xterm-256color",
+        },
+        startup,
+      })
+      const pty = spawnPty({
+        file: path!,
+        args: launch.args,
+        cwd: root,
+        env: launch.env,
+        cols: 80,
+        rows: 24,
+      })
+      let ended = false
+      onTestFinished(() => {
+        if (!ended && pty.pid) process.kill(pty.pid, "SIGKILL")
+      })
+      let output = ""
+      let typed = false
+      let leaving: ReturnType<typeof setInterval> | undefined
+      onTestFinished(() => clearInterval(leaving))
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(
+          () =>
+            reject(new Error(`${name} never read the line: ${JSON.stringify(output.slice(-600))}`)),
+          15_000,
+        )
+        pty.onExit(() => {
+          ended = true
+          clearTimeout(timer)
+          resolve()
+        })
+        pty.onData((data) => {
+          output += data
+          // Answered as a terminal would: fish 4 asks what the terminal is (and waits two seconds
+          // for nothing otherwise), and PowerShell's line editor where its cursor is, reading
+          // what's typed meanwhile as the answer.
+          if (data.includes("\u001b[0c") || data.includes("\u001b[c")) pty.write("\u001b[?62;22c")
+          const asked = data.split("\u001b[6n").length - 1
+          if (asked > 0) pty.write("\u001b[1;1R".repeat(asked))
+          if (!typed && output.includes("ready")) {
+            typed = true
+            pty.write("hello\r")
+          }
+          const read = output.indexOf("read [hello]")
+          // The prompt reported after the command: leave, again until the shell takes it, as fish
+          // and PowerShell drop what's typed before their prompt is back.
+          const after = read === -1 ? "" : output.slice(read)
+          if (leaving || !(after.includes("\u001b]7;") || after.includes("\u001b]9;9;"))) return
+          pty.write("exit\r")
+          leaving = setInterval(() => pty.write("exit\r"), 1000)
+        })
+      })
+      const ready = output.indexOf("ready")
+      const read = output.indexOf("read [hello]")
+      expect(read).toBeGreaterThan(ready)
+      // The terminal echoed the line as it was typed, before the command read it.
+      expect(output.slice(ready, read)).toContain("hello")
+      // fish's editor reads keys its own way again once the command is done; other shells draw
+      // neither prompt.
+      expect({
+        editing: output.includes("editing> "),
+        lines: output.includes("lines> "),
+      }).toEqual({ editing: name === "fish", lines: false })
+    })
+})
