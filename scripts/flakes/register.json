@@ -1458,6 +1458,17 @@
       "seen": [
         "fix/opencode-taller-than-fullscreen E2E dispatch run 47674384963 (retry record retried-e2e-OpenCode-Windows-3-1, opencode > rings an agent whose screen has a row ticking by itself, a status line's clock), passed on retry"
       ]
+    },
+    {
+      "id": "desktop-runner-worker-fast-fail",
+      "jobs": ["^(?:Test|Proof) \\(Windows(?:, [^)]+)?\\)$"],
+      "signature": "Worker exited unexpectedly with exit code 3221226505 during \\w+ state while running test file \\S*apps/desktop/src/runner/index\\.test\\.ts",
+      "status": "fixed",
+      "cause": "The test's own stand-in. It ran the bundled runner in a worker thread for Electron's utility process, and a runner exits as soon as it has closed, while node-pty is still ending its terminals (each one's output worker and exit watch); a worker's exit tears those down inside Vitest's fork, which on a loaded Windows machine died with a silent fast-fail (0xC0000409) after the test of 33 shells. #1501's Node 24 made it common, not new: diagnostic runs 47767084441 and 47768683232, four copies of the file at once, 10 rounds, crashed 28 of 40 on Node 24 and 6 of 40 on 26, and 0 of 30 one at a time; 0 of 40 with the worker's exit 3 s later; and 0 of 40 on either Node with the runner a process of its own, as the app runs it, every one exiting 0. The test now runs the runner in a child process (its ports relayed over IPC) and checks it exits 0.",
+      "seen": [
+        "#1501 run 47732567114 job 146345331596 (Proof (Windows, relay)), passed on rerun",
+        "#1496 run 47757307735 job 146423709209 (Proof (Windows, relay))"
+      ]
     }
   ]
 }
