@@ -58,6 +58,24 @@ describe("the known-flake register", () => {
     })
   })
 
+  context("when Vitest's summary lands between a FAIL line and its error", () => {
+    // Vitest writes its summary to stdout and the error to stderr, so CI's log can print any
+    // summary line first: the real log has its counts there; here its times come first too.
+    it("reads the error past each summary line", () => {
+      const job = "Test (macOS, 1/3)"
+      const lines = fixture("scripts-reach-escapes-git-grep-cold").split("\n")
+      const summary = lines.filter((line) => /(?:Start at|Duration|Isolate|at least ~)/.test(line))
+      const rest = lines.filter((line) => !summary.includes(line))
+      const at = rest.findIndex((line) => line.includes("FAIL"))
+      const early = [...rest.slice(0, at + 1), ...summary, ...rest.slice(at + 1)].join("\n")
+      expect(judgeJob(register, job, early)).toEqual({
+        job,
+        flakes: ["scripts-reach-escapes-git-grep-cold"],
+        unknown: [],
+      })
+    })
+  })
+
   context("when the queued Stop gives back part of what it should", () => {
     it("takes it for no flake, as only `null` is excused", () => {
       const job = "Claude Code (Windows, 2/2)"
