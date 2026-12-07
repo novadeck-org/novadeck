@@ -105,6 +105,8 @@ const portTo = (host: ChildProcess, id: number): MessagePortLike => {
   }
   host.on("message", receive)
   host.on("exit", end)
+  // A runner already gone closes it at once, rather than leave the handshake to time out.
+  if (!host.connected) end()
   const send = (message: object) => {
     if (open && host.connected) host.send(message, () => {})
   }
@@ -167,14 +169,19 @@ const start = (database: string, extra: readonly string[] = []) => {
   })()
   // Awaited by the first connection; a runner that never listens fails that, not the run.
   listening.catch(() => {})
+  // Nothing reaches a runner that has exited, and that is no error of its own: its exit, and
+  // the port that closes with it, tell the test.
+  const tell = (message: object) => {
+    if (host.connected) host.send(message, () => {})
+  }
   let ports = 0
   const connect = async () => {
     await listening
     ports += 1
-    host.send({ data: { type: "connect" }, connect: ports })
+    tell({ data: { type: "connect" }, connect: ports })
     return connectRunner(messagePort(portTo(host, ports)), { timeoutMs: 10_000 })
   }
-  const persist = () => host.send({ data: { type: "persist" } })
+  const persist = () => tell({ data: { type: "persist" } })
   // The transcripts' key, as the main process hands it over once the keychain gave it, over
   // its own connection.
   const key = async (bytes: Buffer | null) => {
@@ -186,8 +193,9 @@ const start = (database: string, extra: readonly string[] = []) => {
     }
   }
   const close = async () => {
-    if (host.connected) host.send({ data: { type: "close" } })
-    expect(await exited).toEqual({ code: 0, signal: null })
+    tell({ data: { type: "close" } })
+    // Soft, as it is often checked in a `finally`: a test that failed first keeps its own error.
+    expect.soft(await exited).toEqual({ code: 0, signal: null })
   }
   return { host, exited, connect, persist, key, close }
 }
