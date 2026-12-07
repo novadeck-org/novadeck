@@ -9,7 +9,7 @@ import { shellName } from "@novadeck/terminal/shell"
 import { agents, harnesses } from "../harnesses/registry.js"
 import type { Terminals } from "../terminals/manager.js"
 import { describe, expect } from "../test.js"
-import { findShell, shellsOn, systemShell } from "./choices.js"
+import { findShell, shellsOn, systemShell, type PickedShell } from "./choices.js"
 import { it, create, type Fixture } from "./integration.test-support.js"
 
 // Harness parity in every shell Preferences offers: each harness's agent starts with a task and
@@ -96,4 +96,68 @@ describe.skipIf(installed.length === 0)("agents in the shell the person picked",
         expect(ran(manager, terminal.id)).toBe(id)
       })
     }
+
+  // Ends the stand-in agent, then the shell, and waits for the terminal to show it ended.
+  const end = async (fixture: Fixture, manager: Terminals, terminal: string) => {
+    const next = fixture.watch(manager)
+    manager.write({ terminalId: terminal, data: "\r" }, "owner")
+    manager.write({ terminalId: terminal, data: "exit\r" }, "owner")
+    await next((summary) => summary.id === terminal && summary.exit !== null)
+  }
+  for (const id of installed)
+    it(`keeps ${id} on a restart in place, whatever is picked since, and resumes there`, async ({
+      shell,
+    }) => {
+      let choice: PickedShell | undefined = id
+      const manager = shell.manager({
+        shell: fallback,
+        shellChoice: () => choice,
+        env: standIns(shell),
+      })
+      const terminal = randomUUID()
+      shell.saveSession(terminal, "claude", "abc-1")
+      await create(manager, shell, { id: terminal, restore: true, resume: "claude" })
+      const resumed = `claude args: ${resumeArgs("claude", "abc-1")}`
+      await shell.until(manager, terminal, resumed)
+      await end(shell, manager, terminal)
+      choice = undefined
+      await manager.restart(
+        { terminalId: terminal, cols: 100, rows: 20, resume: "claude" },
+        "owner",
+      )
+      // A restart starts on a clear screen: what it shows is the new run's.
+      await shell.until(manager, terminal, resumed)
+      expect(ran(manager, terminal)).toBe(id)
+    })
 })
+
+// A terminal whose shell can't start an agent, as sh, restarted to resume one: it takes the pick
+// rather than keep a shell the resume would be lost in.
+describe.skipIf(windows || installed.length === 0)(
+  "a restart that resumes in a shell that can't",
+  () => {
+    it(`starts the picked ${installed[0]} instead`, async ({ shell }) => {
+      const id = installed[0]!
+      let choice: PickedShell | undefined
+      const manager = shell.manager({
+        shell: fallback,
+        shellChoice: () => choice,
+        env: standIns(shell),
+      })
+      const terminal = randomUUID()
+      shell.saveSession(terminal, "claude", "abc-1")
+      await create(manager, shell, { id: terminal, restore: true })
+      expect(ran(manager, terminal)).toBe("sh")
+      const next = shell.watch(manager)
+      manager.write({ terminalId: terminal, data: "exit\r" }, "owner")
+      await next((summary) => summary.id === terminal && summary.exit !== null)
+      choice = id
+      await manager.restart(
+        { terminalId: terminal, cols: 100, rows: 20, resume: "claude" },
+        "owner",
+      )
+      await shell.until(manager, terminal, `claude args: ${resumeArgs("claude", "abc-1")}`)
+      expect(ran(manager, terminal)).toBe(id)
+    })
+  },
+)

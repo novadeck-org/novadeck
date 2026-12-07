@@ -83,6 +83,8 @@ export type LauncherOptions = {
   readonly shellArgs: readonly string[] | undefined
   /** The shell the person picked for new terminals, asked as each starts (see `TerminalOptions`). */
   readonly shellChoice: () => TerminalShell | undefined
+  /** Where the picked shell is looked for (see `TerminalOptions`). */
+  readonly shellSearch: () => NodeJS.ProcessEnv
   /** The environment shells start from, with the runner's own variables taken out. */
   readonly env: NodeJS.ProcessEnv
   /** Whether each new shell's PATH is read anew (see `refreshPath`). */
@@ -188,9 +190,18 @@ export class Launcher {
    */
   startingShell(): string {
     const picked = this.picked()
-    return picked !== undefined && findShell(picked, { env: this.options.env }) !== undefined
+    return picked !== undefined && this.pickedPath(picked) !== undefined
       ? picked
       : this.options.shell
+  }
+
+  // Where the picked shell is installed, looked for as Preferences looks: on the login PATH.
+  private pickedPath(picked: Exclude<TerminalShell, "system">): string | undefined {
+    try {
+      return findShell(picked, { env: this.options.shellSearch() })
+    } catch {
+      return undefined
+    }
   }
 
   /** Whether a terminal created now could start a command; see `launch`. */
@@ -256,7 +267,7 @@ export class Launcher {
    * the shell the person picked, while it's installed; else the system shell, a name found on
    * the PATH the new shell gets, as `environment`. A picked shell that's gone starts the system's,
    * which Preferences says. The pick is looked for as Preferences and `startingShell` look for
-   * it, on the runner's own PATH, so what they say is what starts.
+   * it, on the person's login PATH (`shellSearch`), so what they say is what starts.
    */
   async executable(
     cwd: string,
@@ -270,7 +281,7 @@ export class Launcher {
         // Gone since it started: it starts as a new terminal would.
       }
     const picked = this.picked()
-    const found = picked && findShell(picked, { env: this.options.env })
+    const found = picked && this.pickedPath(picked)
     return found || this.program(this.options.shell, cwd, environment)
   }
 

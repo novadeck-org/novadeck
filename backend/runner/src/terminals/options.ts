@@ -59,6 +59,11 @@ export type TerminalOptions = {
    * system's, or none, or one that isn't installed. Open terminals keep theirs.
    */
   shellChoice?: () => TerminalShell | undefined
+  /**
+   * Where the picked shell is looked for: the person's login environment, whose PATH holds the
+   * shells Homebrew, Nix or Scoop put where an app's own PATH has none. `env` when omitted.
+   */
+  shellSearch?: () => NodeJS.ProcessEnv
   /** Variables shells get on top of `baseEnv`. */
   env?: NodeJS.ProcessEnv
   /** The environment shells start from: the runner's own when omitted. */

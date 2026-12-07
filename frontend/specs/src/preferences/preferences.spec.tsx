@@ -222,7 +222,7 @@ describe("Preferences", () => {
             .elements()
             .map((option) => option.textContent),
         )
-        .toEqual(["System shell (zsh)", "bash", "zsh", "fish", "PowerShell 7"])
+        .toEqual(["System shell (zsh)", "bash", "fish", "PowerShell 7"])
       await preferencesDialog().getByRole("option", { name: "fish" }).click()
       await expect.element(picker()).toHaveTextContent("fish")
       await closePreferences()
@@ -240,7 +240,7 @@ describe("Preferences", () => {
       await expect
         .element(picker())
         .toHaveAccessibleDescription(
-          /fish isn't installed on this computer, so new terminals start the system shell/,
+          /fish isn't installed on the computer your terminals run on, so new terminals start the system shell/,
         )
     })
   })

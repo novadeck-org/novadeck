@@ -98,6 +98,22 @@ describe.runIf(process.platform === "win32")("finding a shell on Windows", () =>
     )
   })
 
+  it("finds Command Prompt in System32, whatever program %COMSPEC% names", () => {
+    const other = program("tcc", "tcc.exe")
+    const env = { ...process.env, COMSPEC: other, ComSpec: other }
+    expect(findShell("cmd", { env })?.toLowerCase()).toMatch(/\\system32\\cmd\.exe$/)
+  })
+
+  it("finds PowerShell 7 by the Microsoft Store's alias, where nothing else has it", () => {
+    const alias = program(join("local", "Microsoft", "WindowsApps"), "pwsh.exe")
+    const env = {
+      PATH: "",
+      PROGRAMFILES: join(home, "none"),
+      LOCALAPPDATA: join(home, "local"),
+    }
+    expect(findShell("pwsh", { env })).toBe(alias)
+  })
+
   it("finds PowerShell 7 on PATH, and never a pwsh without .exe", () => {
     const exe = program("bin", "pwsh.exe")
     program("other", "pwsh")

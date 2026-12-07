@@ -703,12 +703,38 @@ describe("workspace metadata API", () => {
     (id) => findShell(id, { env: { PATH: "" } }) === undefined,
   )
   it.skipIf(process.platform === "win32" || unlisted === undefined)(
+    "offers a shell only the login shell's PATH has, where the app's own PATH is minimal",
+    async ({ resources }) => {
+      // As a Dock-started app, whose PATH lacks Homebrew's folder the person's profile adds.
+      const home = await mkdtemp(join(tmpdir(), "novadeck-login-"))
+      resources.defer(() => rm(home, { recursive: true, force: true }))
+      const brew = join(home, "brew")
+      await mkdir(brew)
+      await writeFile(join(brew, unlisted!), "#!/bin/sh\n", { mode: 0o755 })
+      await writeFile(join(home, ".profile"), `export PATH="${brew}:$PATH"\n`)
+      const minimal = { ...process.env, PATH: "/usr/bin:/bin", HOME: home, SHELL: "/bin/sh" }
+      const app = await fixture(resources, {
+        terminals: { baseEnv: minimal },
+        agents: { env: minimal, home },
+      })
+      const { client } = await app.connect()
+      await expect
+        .poll(
+          async () =>
+            ((await client.settings.get()) as { shells?: { offered: string[] } }).shells?.offered,
+          { timeout: 15_000 },
+        )
+        .toContain(unlisted)
+    },
+  )
+
+  it.skipIf(process.platform === "win32" || unlisted === undefined)(
     "tells clients of a shell installed while it runs, as the next terminal starts",
     async ({ resources }) => {
       const bin = await mkdtemp(join(tmpdir(), "novadeck-shells-"))
       resources.defer(() => rm(bin, { recursive: true, force: true }))
       const app = await fixture(resources, {
-        terminals: { baseEnv: { ...process.env, PATH: bin } },
+        agents: { env: { ...process.env, PATH: bin, HOME: bin }, home: bin, login: false },
       })
       const { client } = await app.connect()
       const { session } = await app.setup(client)

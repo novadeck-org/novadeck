@@ -18,6 +18,8 @@ export type ServerOptions = HttpOptions &
     publicUrl?: string
     /** How this runner dials linked ones, for tests; see `RunnerOptions.linkSocket`. */
     linkSocket?: RunnerOptions["linkSocket"]
+    /** Where agents are looked for and their login environment read; see `RunnerOptions.agents`. */
+    agents?: RunnerOptions["agents"]
     /** The build's version; see `RunnerOptions.version`. */
     version?: string
     /** Where the shell integration goes; see `RunnerOptions.shell`. */
@@ -82,6 +84,7 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
     ...(options.name !== undefined && { name: options.name }),
     ...(options.publicUrl !== undefined && { publicUrl: options.publicUrl }),
     ...(options.linkSocket !== undefined && { linkSocket: options.linkSocket }),
+    ...(options.agents !== undefined && { agents: options.agents }),
     // Phones and browsers come in on this listener, at its page, while there is a build of it.
     listener: {
       pageBuilt: () => pageIn(options.web),

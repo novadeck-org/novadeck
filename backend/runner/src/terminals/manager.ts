@@ -310,6 +310,7 @@ export class Terminals {
       shell: options.shell ?? systemShell(),
       shellArgs: options.shellArgs,
       shellChoice: options.shellChoice ?? (() => undefined),
+      shellSearch: options.shellSearch ?? (() => this.options.env),
       env: withLocale({
         ...(options.baseEnv ?? process.env),
         ...options.env,
@@ -1279,7 +1280,9 @@ export class Terminals {
               .directory(record.summary.cwd)
               .catch(() => this.launcher.directory(record.origin))
           const cwd = own ? await this.launcher.directory(own).catch(last) : await last()
-          const shell = await this.launcher.executable(cwd, environment, record.shell)
+          // Its own shell again, unless a resume needs one that runs it: then the pick's.
+          const kept = input.resume && !startsCommands(record.shell) ? undefined : record.shell
+          const shell = await this.launcher.executable(cwd, environment, kept)
           const integration = await this.launcher.shellIntegration()
           const connected = await this.launcher.connected(input.resume)
           const env = await environment

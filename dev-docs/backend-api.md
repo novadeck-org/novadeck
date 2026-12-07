@@ -2929,8 +2929,9 @@ one from an earlier runner.
   reports `transcriptsAvailable`: false once it is known there is no key to seal
   transcripts with, true when there is one and while it is still awaited (it waits about a
   second for it), and `shells` (revision 44): the system shell's name and the shells installed
-  where the runner runs (on Linux and macOS bash, zsh, fish and PowerShell 7, found on `PATH` or in
-  `/etc/shells`; on Windows cmd, Windows PowerShell and PowerShell 7), looked for each time it's
+  where the runner runs (on Linux and macOS bash, zsh, fish and PowerShell 7, found on the login shell's
+  `PATH` or in `/etc/shells`; on Windows cmd and Windows PowerShell in System32, and PowerShell 7
+  on `PATH`, in Program Files or as the Microsoft Store's alias), looked for each time it's
   asked, and again as a terminal is created, which `watch` yields where they changed. A UI offers the picker only where `get` reports `shell`, and marks a picked shell
   `shells` lacks as not installed. `settings.watch()` (revision 7) yields the settings as `get` reports them,
   then again each time any client changes them, so every device the person uses follows: the

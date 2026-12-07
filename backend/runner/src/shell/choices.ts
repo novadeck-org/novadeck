@@ -1,10 +1,10 @@
-import { accessSync, constants, readFileSync, statSync } from "node:fs"
+import { accessSync, constants, lstatSync, readFileSync, statSync } from "node:fs"
 import { posix } from "node:path"
 
 import type { TerminalShell, TerminalShells } from "@novadeck/protocol"
 import { shellName } from "@novadeck/terminal/shell"
 
-import { cmdPath, findProgram } from "../programs.js"
+import { findProgram } from "../programs.js"
 
 /** A shell the person may pick for new terminals, by its id: every one but the system's. */
 export type PickedShell = Exclude<TerminalShell, "system">
@@ -64,11 +64,26 @@ const listedShells = (text: string | undefined): readonly string[] => {
 const variable = (env: NodeJS.ProcessEnv, name: string): string | undefined =>
   Object.entries(env).find(([key]) => key.toUpperCase() === name)?.[1]
 
+// A program the Microsoft Store installed, by the alias it puts in WindowsApps: a link only
+// Windows starts, which reads as no file, so it counts where it's there at all.
+const storeAlias = (env: NodeJS.ProcessEnv, name: string): string | undefined => {
+  const local = variable(env, "LOCALAPPDATA")
+  if (local === undefined) return undefined
+  const path = `${local}\\Microsoft\\WindowsApps\\${name}`
+  try {
+    lstatSync(path)
+    return path
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * Where the shell `id` is installed, as an absolute path; undefined where it isn't. On Linux and
  * macOS it is the first of its name on PATH, else one /etc/shells lists, as a Homebrew fish an
- * app's PATH may lack. On Windows cmd is `%COMSPEC%`'s, Windows PowerShell the one in System32,
- * and PowerShell 7 the first on PATH, else where its installer puts it.
+ * app's PATH may lack. On Windows cmd and Windows PowerShell are the ones in System32 (not
+ * `%COMSPEC%`, which may name another program), and PowerShell 7 the first on PATH, else where
+ * its installer puts it, else the Microsoft Store's alias for it.
  */
 export const findShell = (
   id: PickedShell,
@@ -87,7 +102,7 @@ export const findShell = (
   const root = variable(env, "SYSTEMROOT") ?? "C:\\Windows"
   switch (id) {
     case "cmd":
-      return at(cmdPath(env))
+      return at(`${root}\\System32\\cmd.exe`)
     case "powershell":
       return (
         at(`${root}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`) ??
@@ -96,7 +111,8 @@ export const findShell = (
     case "pwsh":
       return (
         findProgram("pwsh", { env, platform, extensions: [".exe"] }) ??
-        at(`${variable(env, "PROGRAMFILES") ?? "C:\\Program Files"}\\PowerShell\\7\\pwsh.exe`)
+        at(`${variable(env, "PROGRAMFILES") ?? "C:\\Program Files"}\\PowerShell\\7\\pwsh.exe`) ??
+        storeAlias(env, "pwsh.exe")
       )
     default:
       return undefined

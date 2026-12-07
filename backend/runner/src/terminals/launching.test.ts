@@ -17,13 +17,22 @@ afterEach(() => rmSync(home, { recursive: true, force: true }))
 
 const launcher = (
   path: string,
-  { shell = "/bin/sh", choice }: { shell?: string; choice?: () => TerminalShell | undefined } = {},
+  {
+    shell = "/bin/sh",
+    choice,
+    search,
+  }: {
+    shell?: string
+    choice?: () => TerminalShell | undefined
+    search?: NodeJS.ProcessEnv
+  } = {},
 ) =>
   new Launcher(
     {
       shell,
       shellArgs: undefined,
       shellChoice: choice ?? (() => undefined),
+      shellSearch: () => search ?? { PATH: path },
       env: { PATH: path },
       freshPath: false,
       relay: "",
@@ -80,6 +89,16 @@ describe.skipIf(!posix)("the shell a new terminal starts", () => {
     const bin = join(home, "bin")
     const picked = launcher(bin, { shell: "system-sh", choice: () => "fish" })
     expect(await picked.executable(home, picked.environment())).toBe(join(bin, "fish"))
+    expect(picked.startingShell()).toBe("fish")
+  })
+
+  it("is the picked shell found only on the login PATH, as Homebrew's where the app's PATH is minimal", async () => {
+    program("bin", "system-sh")
+    program("brew", "fish")
+    const minimal = join(home, "bin")
+    const login = { PATH: [join(home, "brew"), minimal].join(delimiter) }
+    const picked = launcher(minimal, { shell: "system-sh", choice: () => "fish", search: login })
+    expect(await picked.executable(home, picked.environment())).toBe(join(home, "brew", "fish"))
     expect(picked.startingShell()).toBe("fish")
   })
 

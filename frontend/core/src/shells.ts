@@ -36,15 +36,18 @@ const nameOf = (program: string): string =>
 export type ShellChoice = { readonly value: TerminalShell; readonly label: string }
 
 /**
- * The picker's choices, the system shell first, then those installed. A picked shell that isn't
- * installed any more stays listed, marked so, as new terminals start the system's meanwhile.
+ * The picker's choices, the system shell first, then the others installed: the system shell's own
+ * program isn't listed again, unless it's the one picked. A picked shell that isn't installed any
+ * more stays listed, marked so, as new terminals start the system's meanwhile.
  */
 export const shellChoices = (
   shells: TerminalShells,
   picked: TerminalShell,
 ): readonly ShellChoice[] => [
   { value: "system", label: `System shell (${nameOf(shells.system)})` },
-  ...shells.offered.map((id) => ({ value: id, label: nameOf(id) })),
+  ...shells.offered
+    .filter((id) => id !== shells.system || id === picked)
+    .map((id) => ({ value: id, label: nameOf(id) })),
   ...(missingShell(shells, picked)
     ? [{ value: picked, label: `${nameOf(picked)} (not installed)` }]
     : []),
@@ -57,5 +60,5 @@ export const missingShell = (shells: TerminalShells, picked: TerminalShell): boo
 /** What the picker's row says: what it does, or, for a picked shell that's gone, what happens instead. */
 export const shellDescription = (shells: TerminalShells, picked: TerminalShell): string =>
   missingShell(shells, picked)
-    ? `${nameOf(picked)} isn't installed on this computer, so new terminals start the system shell. Install it, or pick another.`
+    ? `${nameOf(picked)} isn't installed on the computer your terminals run on, so new terminals start the system shell. Install it there, or pick another.`
     : "New terminals start in this shell, and so do agents in them. Open terminals keep theirs."
