@@ -32,6 +32,11 @@ export type Row = {
   readonly browser?: boolean
   readonly relay?: boolean
   readonly electron?: boolean
+  /**
+   * `runner` where the row runs the runner's tests: on the Node the desktop app runs it on
+   * (backend/runner/node.json), not the repository's (.github/actions/setup's `node`).
+   */
+  readonly node?: "runner"
   readonly shard: number
   readonly command: string
 }
@@ -58,7 +63,13 @@ export const wholeWindows: readonly Row[] = [
     shard: 2,
     command: "npm run test:shard2",
   },
-  { name: "Test (Windows, 3/3)", os: "windows-latest", shard: 3, command: "npm run test:shard3" },
+  {
+    name: "Test (Windows, 3/3)",
+    os: "windows-latest",
+    node: "runner",
+    shard: 3,
+    command: "npm run test:shard3",
+  },
 ]
 
 /**
@@ -72,6 +83,7 @@ export const systemWindows: readonly Row[] = [
     browser: true,
     relay: true,
     electron: true,
+    node: "runner",
     shard: 0,
     command: "npm run test:system",
   },
@@ -96,6 +108,7 @@ export const wholeMacos: readonly Row[] = [
     browser: true,
     relay: true,
     electron: true,
+    node: "runner",
     shard: 1,
     command: "npm run test:macos1",
   },
@@ -123,6 +136,7 @@ export const systemMacos: readonly Row[] = [
     browser: true,
     relay: true,
     electron: true,
+    node: "runner",
     shard: 0,
     command: "npm run test:system",
   },

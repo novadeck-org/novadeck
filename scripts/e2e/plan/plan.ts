@@ -42,6 +42,8 @@ const sharedFiles = new Set([
 ])
 export const sharedFolders = [
   ".github/actions/e2e-harness-cache/",
+  // The setup every job runs: the toolchain, and the Node the runner runs on (`node: runner`).
+  ".github/actions/setup/",
   "backend/runner/",
   // The terminal library, with node-pty's patch: the suite's pty. The emulator's patches
   // belong to its package, which reaches the suite as an affected package like any other.
@@ -65,7 +67,8 @@ export const sharedFolders = [
 //   the emulator's headless side, the harnesses, the relay, `libraries/sandbox` (the suite's
 //   own sandbox, whose process tables and Git Bash lookup differ on each system), node-pty's
 //   patch (Windows code alone, in `libraries/terminal`), and the way CI runs the suite (`scripts/e2e/`,
-//   the workflow, the harness cache's actions), which changes how each system runs it.
+//   the workflow, the harness cache's actions and the setup, which picks each job's Node), which
+//   changes how each system runs it.
 //
 // The emulator's browser-only side (its view, renderer and the patch of xterm's browser
 // package) is not the headless side the suite runs, so it stays off them
@@ -79,6 +82,7 @@ export const browserOnlyFiles = [
 ]
 export const allSystemsFolders = [
   ".github/actions/e2e-harness-cache/",
+  ".github/actions/setup/",
   "backend/relay/",
   "backend/runner/",
   "backend/tour/",

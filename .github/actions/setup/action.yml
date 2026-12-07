@@ -10,6 +10,12 @@ description: >
 # it was restored are outputs here.
 
 inputs:
+  node:
+    description: >
+      Which Node: `tools`, the repository's own (26), or `runner`, the Node the desktop app runs
+      the runner on (backend/runner/node.json, Electron's own, which the desktop app's tests
+      hold it to), for the jobs that run the runner's tests or E2E
+    default: tools
   rust:
     description: The Rust the relay's rust-toolchain.toml names, and the relay's build cache restored
     default: "false"
@@ -50,12 +56,35 @@ runs:
       shell: bash
       run: sudo -n mdutil -a -i off || echo "::warning title=Spotlight::Spotlight indexing couldn't be turned off"
 
+    # The runner's Node is exact: the official build the server ships, of the version Electron
+    # bundles for the desktop app (whose own build of it has Chromium's newer V8). The
+    # dependencies install the same on either Node: the native ones (node-pty, koffi) are
+    # Node-API, and the store is SQLite's built into Node (node:sqlite).
+    - name: Choose Node
+      id: node
+      shell: bash
+      env:
+        NODE_CHOICE: ${{ inputs.node }}
+      run: |
+        case "$NODE_CHOICE" in
+          tools) echo "runtime=node@26" >> "$GITHUB_OUTPUT" ;;
+          runner)
+            pin=$(< backend/runner/node.json)
+            pattern='"version": *"([0-9]+\.[0-9]+\.[0-9]+)"'
+            if [[ ! $pin =~ $pattern ]]; then
+              echo "::error::backend/runner/node.json names no Node version"
+              exit 1
+            fi
+            echo "runtime=node@${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT" ;;
+          *) echo "::error::node is tools or runner, not $NODE_CHOICE"; exit 1 ;;
+        esac
+
     - name: Set Up Toolchain
       id: toolchain
       continue-on-error: true
       uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
       with:
-        runtime: node@26
+        runtime: ${{ steps.node.outputs.runtime }}
         cache: true
         require-lockfile: true
 
@@ -69,7 +98,7 @@ runs:
       if: steps.toolchain.outcome == 'failure'
       uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
       with:
-        runtime: node@26
+        runtime: ${{ steps.node.outputs.runtime }}
         cache: true
         require-lockfile: true
 
@@ -102,13 +131,15 @@ runs:
         key: ${{ steps.rust-key.outputs.key }}
         restore-keys: relay-${{ runner.os }}-
 
+    # Playwright's own line only: on the runner's Node, pnpm first warns on stdout that the
+    # root's engines asks for Node 26.
     - name: Locate Test Browser
       if: inputs.browser == 'true'
       id: playwright
       shell: bash
       run: |
         echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/ms-playwright" >> "$GITHUB_ENV"
-        echo "version=$(pnpm --filter @novadeck/specs exec playwright --version | awk '{ print $2 }')" >> "$GITHUB_OUTPUT"
+        echo "version=$(pnpm --filter @novadeck/specs exec playwright --version | awk '$1 == "Version" { print $2 }')" >> "$GITHUB_OUTPUT"
 
     - name: Cache Test Browser
       if: inputs.browser == 'true'

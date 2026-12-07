@@ -11,7 +11,7 @@ import {
 } from "node:fs"
 import { realpath, stat } from "node:fs/promises"
 import { dirname, isAbsolute, join } from "node:path"
-import { DatabaseSync, type SQLTagStore } from "node:sqlite"
+import { DatabaseSync } from "node:sqlite"
 
 import {
   isAgentName,
@@ -60,6 +60,7 @@ import type { Work } from "../terminals/work.js"
 import type { WorktreeRecord, WorktreeRecords } from "../worktrees/records.js"
 import type { ClosedRecord, ClosedRecords, ListedClosed } from "./closed.js"
 import { patched } from "./patch.js"
+import { type Queries, queries } from "./queries.js"
 import { Settings } from "./settings.js"
 
 const log = logs.for("store")
@@ -2309,7 +2310,7 @@ export class WorkspaceStore
     WorktreeRecords
 {
   private readonly database: DatabaseSync
-  private readonly queries: SQLTagStore
+  private readonly queries: Queries
   /** The person's settings, over the same queries. */
   readonly settings: Settings
   /** The devices with credentials of their own, over the same queries. */
@@ -2345,7 +2346,7 @@ export class WorkspaceStore
     // saves. SQLite gives the log and its index the database file's own permissions.
     this.database.exec("PRAGMA journal_mode = WAL")
     this.database.exec("PRAGMA synchronous = NORMAL")
-    this.queries = this.database.createTagStore(64)
+    this.queries = queries(this.database)
     this.settings = new Settings(this.queries)
     this.devices = new DeviceRecords(this.queries)
     this.links = new LinkRecords(this.queries)
@@ -3536,9 +3537,6 @@ export class WorkspaceStore
   close(): void {
     // What was forgotten leaves the log before the store goes.
     if (this.scrubbing) this.scrub()
-    if (this.database.isOpen) {
-      this.queries.clear()
-      this.database.close()
-    }
+    if (this.database.isOpen) this.database.close()
   }
 }

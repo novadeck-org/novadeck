@@ -1,5 +1,4 @@
 import { randomBytes, randomUUID } from "node:crypto"
-import type { SQLTagStore } from "node:sqlite"
 
 import {
   agentMode,
@@ -26,6 +25,8 @@ import {
   type VoiceSettings,
 } from "@novadeck/protocol"
 import { z } from "zod"
+
+import type { Queries } from "./queries.js"
 
 // Where the runner's own id is kept (`Settings.runnerId`), and the shape it has: the handshake's
 // (`@novadeck/wire`), so a kept id the handshake would refuse to answer with is minted again.
@@ -110,7 +111,7 @@ const isPersonSetting = (key: string): key is PersonSetting =>
 
 /** What the person chose, kept in the store's settings table: the runner's, voice input's and murmur's. */
 export class Settings {
-  constructor(private readonly queries: SQLTagStore) {}
+  constructor(private readonly queries: Queries) {}
 
   /** The saved value of a setting; `undefined` when none is. */
   private setting(key: string): string | undefined {

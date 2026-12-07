@@ -1,4 +1,4 @@
-import type { SQLTagStore } from "node:sqlite"
+import type { Queries } from "../workspaces/queries.js"
 
 /**
  * How two linked runners reach each other, as this one keeps it: it dials the other at `url`
@@ -58,7 +58,7 @@ const columns = (reach: LinkReach) =>
 
 /** The links table, over the store's queries. */
 export class LinkRecords {
-  constructor(private readonly queries: SQLTagStore) {}
+  constructor(private readonly queries: Queries) {}
 
   /** Keeps a new link. A runner already linked, or a word taken, throws. */
   add(link: LinkRecord): void {

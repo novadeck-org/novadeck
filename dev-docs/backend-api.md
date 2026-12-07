@@ -8,7 +8,9 @@ in `frontend/runner-adapter/src/`.
 ## Run and test
 
 Use the repository's Node.js 26 and pnpm versions, and Rust (rustup), which builds the
-relay. `node-pty` is a native dependency;
+relay. The runner itself ships on the Node Electron bundles (`backend/runner/node.json`, 24
+with Electron 45), which CI runs its tests on: see "The runner ships on another Node" in
+[development.md](development.md). `node-pty` is a native dependency;
 installation can require Python and a C/C++ toolchain for your platform.
 `node-pty` is pinned exactly to `1.2.0-beta.14` for its native cleanup fixes and
 correct macOS spawn-helper permissions. One local patch

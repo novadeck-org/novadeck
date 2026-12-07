@@ -146,7 +146,7 @@ jobs:
         id: playwright
         run: |
           echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/ms-playwright" >> "$GITHUB_ENV"
-          echo "version=$(pnpm --filter "$TRY_PACKAGE" exec playwright --version | awk '{ print $2 }')" >> "$GITHUB_OUTPUT"
+          echo "version=$(pnpm --filter "$TRY_PACKAGE" exec playwright --version | awk '$1 == "Version" { print $2 }')" >> "$GITHUB_OUTPUT"
 
       - name: Cache Poster Browser
         id: browser-cache

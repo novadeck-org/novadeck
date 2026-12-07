@@ -19,6 +19,7 @@ import { afterEach } from "vitest"
 import { context, describe, expect, it } from "../../test"
 import {
   architectures,
+  bundleTarget,
   nodeArchive,
   ptyFiles,
   readNodePin,
@@ -26,7 +27,10 @@ import {
   tarballName,
 } from "./server"
 
-const pin = readFileSync(fileURLToPath(new URL("./node.json", import.meta.url)), "utf8")
+const pin = readFileSync(
+  fileURLToPath(new URL("../../../backend/runner/node.json", import.meta.url)),
+  "utf8",
+)
 const launcher = fileURLToPath(new URL("./novadeck-server.sh", import.meta.url))
 
 describe("the server tarball", () => {
@@ -55,7 +59,7 @@ describe("the pinned Node", () => {
   it("names a version and a SHA-256 for every architecture", () => {
     const read = readNodePin(pin)
 
-    expect(read.version).toMatch(/^26\.\d+\.\d+$/)
+    expect(read.version).toMatch(/^\d+\.\d+\.\d+$/)
     for (const arch of architectures) expect(read.sha256[arch]).toMatch(/^[0-9a-f]{64}$/)
   })
 
@@ -68,8 +72,12 @@ describe("the pinned Node", () => {
     })
   })
 
+  it("is what the runner is bundled for, so no newer syntax passes through", () => {
+    expect(bundleTarget(readNodePin(pin))).toBe(`node${readNodePin(pin).version}`)
+  })
+
   it("refuses a pin without a checksum for each architecture", () => {
-    expect(() => readNodePin('{"version": "26.13.1", "sha256": {"x64": "00"}}')).toThrow(
+    expect(() => readNodePin('{"version": "24.22.2", "sha256": {"x64": "00"}}')).toThrow(
       "no SHA-256 for linux-x64",
     )
   })

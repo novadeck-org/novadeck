@@ -875,6 +875,16 @@ describe("E2E's workflow", () => {
   it("has the gate wait on every job the plan can choose", () => {
     expect(job("gate")).toContain("needs: [plan, e2e, e2e-windows, e2e-macos, quirks]")
   })
+
+  // The desktop app runs the runner on Electron's Node (backend/runner/node.json, which
+  // apps/desktop's tests hold to it), so every job that drives a runner runs on it: e2e's steps,
+  // which Windows's and macOS's jobs share, the probes and Windows's quirks. The plan, which
+  // starts none, stays on the repository's Node.
+  it("drives the runner on the Node the desktop app runs it on", () => {
+    const runnerNode = /uses: \.\/\.github\/actions\/setup\n {8}with:\n {10}node: runner\n/
+    for (const id of ["e2e", "probes", "quirks"]) expect(job(id), id).toMatch(runnerNode)
+    expect(job("plan")).not.toContain("node: runner")
+  })
 })
 
 describe("E2E's gate", () => {
