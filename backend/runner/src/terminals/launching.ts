@@ -15,7 +15,7 @@ import type { Nova } from "../harnesses/nova.js"
 import { agents, harnesses } from "../harnesses/registry.js"
 import { locate } from "../harnesses/service.js"
 import { captureVariable, prepareCaptureFolder } from "../shell/capture.js"
-import { findShell } from "../shell/choices.js"
+import { findShell, type ShellSearch } from "../shell/choices.js"
 import type { InstalledShell } from "../shell/install.js"
 import { shellLaunch } from "../shell/integration.js"
 import { listenForReports, type ReportHandlers, type Reports } from "../shell/reports.js"
@@ -84,7 +84,7 @@ export type LauncherOptions = {
   /** The shell the person picked for new terminals, asked as each starts (see `TerminalOptions`). */
   readonly shellChoice: () => TerminalShell | undefined
   /** Where the picked shell is looked for (see `TerminalOptions`). */
-  readonly shellSearch: () => NodeJS.ProcessEnv
+  readonly shellSearch: () => ShellSearch
   /** The environment shells start from, with the runner's own variables taken out. */
   readonly env: NodeJS.ProcessEnv
   /** Whether each new shell's PATH is read anew (see `refreshPath`). */
@@ -198,7 +198,7 @@ export class Launcher {
   // Where the picked shell is installed, looked for as Preferences looks: on the login PATH.
   private pickedPath(picked: Exclude<TerminalShell, "system">): string | undefined {
     try {
-      return findShell(picked, { env: this.options.shellSearch() })
+      return findShell(picked, this.options.shellSearch())
     } catch {
       return undefined
     }

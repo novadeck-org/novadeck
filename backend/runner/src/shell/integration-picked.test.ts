@@ -17,8 +17,11 @@ import { it, create, type Fixture } from "./integration.test-support.js"
 // offered shell installed here runs (bash, zsh, fish and PowerShell 7 on Linux and macOS; cmd,
 // Windows PowerShell and PowerShell 7 on Windows, which CI runs); stand-ins print what they got.
 const windows = process.platform === "win32"
+// Windows PowerShell 5.1 shows nothing through the bundled ConPTY on CI, resuming or not (as
+// integration-shells.test.ts says): it runs here only off CI, by hand.
+const ptyless = (id: string) => windows && id === "powershell" && process.env.CI !== undefined
 const installed = shellsOn(process.platform).filter(
-  (id) => findShell(id, { env: process.env }) !== undefined,
+  (id) => !ptyless(id) && findShell(id, { env: process.env }) !== undefined,
 )
 
 // The system shell the manager falls back to where the pick isn't found. On Linux and macOS, sh,
@@ -97,38 +100,52 @@ describe.skipIf(installed.length === 0)("agents in the shell the person picked",
       })
     }
 
-  // Ends the stand-in agent, then the shell, and waits for the terminal to show it ended.
+  // Ends the stand-in agent, then the shell, and waits for the terminal to show it ended. The
+  // shell's exit is typed again until it takes: fish and PowerShell drop what's typed before
+  // their prompt is back.
   const end = async (fixture: Fixture, manager: Terminals, terminal: string) => {
     const next = fixture.watch(manager)
+    const exited = next((summary) => summary.id === terminal && summary.exit !== null)
     manager.write({ terminalId: terminal, data: "\r" }, "owner")
-    manager.write({ terminalId: terminal, data: "exit\r" }, "owner")
-    await next((summary) => summary.id === terminal && summary.exit !== null)
+    for (let tries = 0; tries < 40; tries += 1) {
+      manager.write({ terminalId: terminal, data: "exit\r" }, "owner")
+      // eslint-disable-next-line no-await-in-loop -- Each try waits for the last to take.
+      const ended = await Promise.race([
+        exited.then(() => true),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 500)),
+      ])
+      if (ended) return
+    }
+    await exited
   }
   for (const id of installed)
-    it(`keeps ${id} on a restart in place, whatever is picked since, and resumes there`, async ({
-      shell,
-    }) => {
-      let choice: PickedShell | undefined = id
-      const manager = shell.manager({
-        shell: fallback,
-        shellChoice: () => choice,
-        env: standIns(shell),
-      })
-      const terminal = randomUUID()
-      shell.saveSession(terminal, "claude", "abc-1")
-      await create(manager, shell, { id: terminal, restore: true, resume: "claude" })
-      const resumed = `claude args: ${resumeArgs("claude", "abc-1")}`
-      await shell.until(manager, terminal, resumed)
-      await end(shell, manager, terminal)
-      choice = undefined
-      await manager.restart(
-        { terminalId: terminal, cols: 100, rows: 20, resume: "claude" },
-        "owner",
-      )
-      // A restart starts on a clear screen: what it shows is the new run's.
-      await shell.until(manager, terminal, resumed)
-      expect(ran(manager, terminal)).toBe(id)
-    })
+    // Two shells start, and the first ends between them: more than one start's time.
+    it(
+      `keeps ${id} on a restart in place, whatever is picked since, and resumes there`,
+      { timeout: 60_000 },
+      async ({ shell }) => {
+        let choice: PickedShell | undefined = id
+        const manager = shell.manager({
+          shell: fallback,
+          shellChoice: () => choice,
+          env: standIns(shell),
+        })
+        const terminal = randomUUID()
+        shell.saveSession(terminal, "claude", "abc-1")
+        await create(manager, shell, { id: terminal, restore: true, resume: "claude" })
+        const resumed = `claude args: ${resumeArgs("claude", "abc-1")}`
+        await shell.until(manager, terminal, resumed)
+        await end(shell, manager, terminal)
+        choice = undefined
+        await manager.restart(
+          { terminalId: terminal, cols: 100, rows: 20, resume: "claude" },
+          "owner",
+        )
+        // A restart starts on a clear screen: what it shows is the new run's.
+        await shell.until(manager, terminal, resumed)
+        expect(ran(manager, terminal)).toBe(id)
+      },
+    )
 })
 
 // A terminal whose shell can't start an agent, as sh, restarted to resume one: it takes the pick

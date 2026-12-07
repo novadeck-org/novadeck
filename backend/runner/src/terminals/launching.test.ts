@@ -32,7 +32,8 @@ const launcher = (
       shell,
       shellArgs: undefined,
       shellChoice: choice ?? (() => undefined),
-      shellSearch: () => search ?? { PATH: path },
+      // Never the machine's own /etc/shells, which lists CI's fish.
+      shellSearch: () => ({ env: search ?? { PATH: path }, shellsFile: "" }),
       env: { PATH: path },
       freshPath: false,
       relay: "",

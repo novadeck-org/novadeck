@@ -310,7 +310,7 @@ export class Terminals {
       shell: options.shell ?? systemShell(),
       shellArgs: options.shellArgs,
       shellChoice: options.shellChoice ?? (() => undefined),
-      shellSearch: options.shellSearch ?? (() => this.options.env),
+      shellSearch: options.shellSearch ?? (() => ({ env: this.options.env })),
       env: withLocale({
         ...(options.baseEnv ?? process.env),
         ...options.env,

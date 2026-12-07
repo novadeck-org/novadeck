@@ -9,6 +9,7 @@ import type { DoorbellOptions } from "../messaging/doorbell.js"
 import type { InboxRecords } from "../messaging/inbox.js"
 import type { MessageRecords } from "../messaging/records.js"
 import type { Describer } from "../murmur/describer.js"
+import type { ShellSearch } from "../shell/choices.js"
 import type { InstalledShell } from "../shell/install.js"
 import type { Shipping } from "../shipping/service.js"
 import type { ClosedRecords } from "../workspaces/closed.js"
@@ -61,9 +62,10 @@ export type TerminalOptions = {
   shellChoice?: () => TerminalShell | undefined
   /**
    * Where the picked shell is looked for: the person's login environment, whose PATH holds the
-   * shells Homebrew, Nix or Scoop put where an app's own PATH has none. `env` when omitted.
+   * shells Homebrew, Nix or Scoop put where an app's own PATH has none, and /etc/shells (which a
+   * test may give its own). `env` and the system's /etc/shells when omitted.
    */
-  shellSearch?: () => NodeJS.ProcessEnv
+  shellSearch?: () => ShellSearch
   /** Variables shells get on top of `baseEnv`. */
   env?: NodeJS.ProcessEnv
   /** The environment shells start from: the runner's own when omitted. */
