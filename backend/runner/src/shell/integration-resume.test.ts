@@ -411,12 +411,14 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
 // fish 4 sends its own at each prompt, as vte.sh does from bash's and zsh's on Fedora and GNOME,
 // and some terminals' snippets do. Each stand-in here sends one at the first prompt, ahead of the
 // integration's resume, then waits until the resume command's file is gone (as it was once the
-// runner took the report for the prompt, and cancelled the startup), or about two seconds.
+// runner took the report for the prompt, and cancelled the startup), or one to two seconds by the
+// shell's clock. Never by a count of sleeps: a spawn costs far more than 20 ms on a busy Mac, and a
+// wait past the runner's startup delay ends the startup command as a never-loaded integration's.
 const foreignReport = (wait: string) => ({
   report: String.raw`printf '\033]7;file://%s%s\033\\' "$(hostname)" "$PWD"`,
   wait,
 })
-const tries = String.raw`i=0; while [ -n "$NOVADECK_RESUME" ] && [ -f "$NOVADECK_RESUME" ] && [ $i -lt 100 ]; do sleep 0.02; i=$((i+1)); done`
+const tries = String.raw`end=$((SECONDS + 2)); while [ -n "$NOVADECK_RESUME" ] && [ -f "$NOVADECK_RESUME" ] && [ $SECONDS -lt $end ]; do sleep 0.02; done`
 const onPath = (program: string): string | undefined =>
   (process.env.PATH ?? "")
     .split(delimiter)
@@ -458,10 +460,9 @@ const reporters: readonly {
         `fish_add_path --global --prepend $HOME/bin`,
         "function __foreign --on-event fish_prompt",
         String.raw`    printf '\e]7;file://%s%s\e\\' (hostname) $PWD`,
-        "    set -l i 0",
-        '    while set -q NOVADECK_RESUME; and test -f "$NOVADECK_RESUME"; and test $i -lt 100',
+        "    set -l end (math (date +%s) + 2)",
+        '    while set -q NOVADECK_RESUME; and test -f "$NOVADECK_RESUME"; and test (date +%s) -lt $end',
         "        sleep 0.02",
-        "        set i (math $i + 1)",
         "    end",
         "end",
         "",
