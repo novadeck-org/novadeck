@@ -303,8 +303,9 @@ export const pageSession = (options: PageOptions): PageSession => {
     const code = readSignInCode(linked)
     if (code) void trade(code)
     else {
-      // No code in it: refused, unless the cookie already signs this browser in.
-      set("signing-in")
+      // No code in it: refused, unless the cookie already signs this browser in, which is
+      // checked without the code form.
+      set("checking")
       void probe("code-refused")
     }
     return true

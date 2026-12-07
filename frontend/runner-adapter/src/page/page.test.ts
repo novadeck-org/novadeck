@@ -194,6 +194,16 @@ describe("the page", () => {
       await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
     })
 
+    it("checks a link without a code by its cookie, never showing the code form", async () => {
+      const { session, signIn } = page({
+        cookie: true,
+        fragment: { read: () => "#sign-in=", strip: () => {} },
+      })
+      expect(session.state.getSnapshot()).toBe("checking")
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+      expect(signIn).not.toHaveBeenCalled()
+    })
+
     it("says the link was refused where no cookie signs it in", async () => {
       const { session } = page({
         signIn: async () => {
