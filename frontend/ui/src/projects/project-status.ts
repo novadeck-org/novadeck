@@ -8,7 +8,7 @@ import type { TerminalMetadata, WorkspaceProject, WorkspaceSession } from "@nova
 // What a project's terminals show at a glance, the most pressing of them, as the switcher
 // marks it, as their tabs do: an agent that asks the person a question (the tab's `?`, the
 // Inbox's `ask`) or is blocked on them for a permission, a plan or an action (its `!`, the
-// Inbox's `unblock`); one that failed while they looked elsewhere; one paused at its usage
+// Inbox's `unblock`); one that rests on a failed turn; one paused at its usage
 // limit; one still working; one that ended its turn to wait on a job or a wake-up; one whose
 // report of its task done still stands; or one Novadeck can't hear from. Undefined while none
 // shows anything.
@@ -50,7 +50,7 @@ export type UnreadEnds = (context: string, terminalId: string) => "unread" | "fa
 export const statusText: Record<ProjectStatus, string> = {
   ask: "Asks a question",
   unblock: "Needs you",
-  failed: doneText(true),
+  failed: doneText(true, false),
   paused: "Paused at its usage limit",
   running: "Working",
   waiting: "Waits on a job or a wake-up",
@@ -59,8 +59,8 @@ export const statusText: Record<ProjectStatus, string> = {
 }
 
 // The status of each terminal is what its tab shows: its need (the landed Inbox's `items`, as
-// the tab reads them, and the dialog its agent shows now), an unread turn that failed, a
-// done report that stands, or its agent's phase: paused at its limit, at work, waiting, or
+// the tab reads them, and the dialog its agent shows now), a failed turn unread or rested
+// on, a done report that stands, or its agent's phase: paused at its limit, at work, waiting, or
 // unheard. An ended terminal shows nothing, as its tab reads ended, and only an agent at work
 // counts as running, not a dev server or any other program: a shell's own program is no
 // status, so a project never spins for a server left running.

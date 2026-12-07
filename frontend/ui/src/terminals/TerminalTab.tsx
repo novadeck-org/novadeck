@@ -123,7 +123,8 @@ export const TerminalTab = ({
   teamWords?: string | undefined
   hidden: boolean
   // Its agent ended a turn while the person looked elsewhere: on its own, which brightens
-  // its program, or on an error, which marks it failed, until they look.
+  // its program until they look, or on an error, which marks it failed, and still does once
+  // they look while its agent rests on the error (`restsFailed`).
   unread?: "unread" | "failed" | undefined
   // What the Inbox says it needs of the person (`unblock` or `ask`), the subject of the Inbox
   // entry behind it. The agent's live dialog adds its own need.

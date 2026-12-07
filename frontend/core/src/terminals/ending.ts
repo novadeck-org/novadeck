@@ -75,6 +75,18 @@ export const pausedUntil = (terminal: TerminalMetadata): number | undefined =>
     ? terminal.agent.lastTurn?.limit?.resetsAt
     : undefined
 
+// Whether its agent rests on a turn that failed: the error stands, as a done report does,
+// until its next turn, whether or not the person has read its entry. Not a usage limit, which
+// pauses it, nor while something its turn left running will wake it by itself.
+export const restsFailed = (terminal: TerminalMetadata, now = Date.now()): boolean =>
+  terminal.state === "running" &&
+  !!terminal.agent &&
+  !terminal.agent.working &&
+  terminal.agent.lastTurn?.outcome === "failed" &&
+  !terminal.agent.lastTurn.limited &&
+  pausedUntil(terminal) === undefined &&
+  !waitingOf(terminal, now)
+
 // Whether a dialog its agent shows holds it: a request that asks without waiting holds
 // nothing, as the agent works on.
 export const heldByDialog = (terminal: TerminalMetadata): boolean =>
@@ -146,9 +158,14 @@ export const terminalNeedMark = (
 
 // What a done terminal says, in words for its tab's description, its window and assistive
 // technology: it reported its task done, which stands until the person or a message gives
-// it more to do, or its turn stopped on an error, until the person looks.
-export const doneText = (failed = false): string =>
-  failed ? "Stopped with an error · reply unread" : "Done · reported"
+// it more to do, or its turn stopped on an error, which stands until its next turn and is
+// unread until the person looks.
+export const doneText = (failed = false, unread = failed): string =>
+  failed
+    ? unread
+      ? "Stopped with an error · reply unread"
+      : "Stopped with an error"
+    : "Done · reported"
 
 // What a paused agent says: it stopped at its usage limit, with when it resets as the clock
 // reads it within a day ("Paused at its usage limit · resets 15:40"), the weekday or the days
@@ -308,7 +325,8 @@ export type TerminalGlance = {
   readonly need: TerminalNeed | undefined
   // What it needs the person for is snoozed: a bell-off takes the mark's place.
   readonly snoozed: boolean
-  // Its final outcome shows as a stopped turn rather than a report.
+  // Its final outcome shows as a stopped turn rather than a report: a failed turn unread, or
+  // one its agent still rests on (`restsFailed`), read or not.
   readonly failed: boolean
   // A reply the person hasn't read, on an agent that rests: its program brightens.
   readonly brightened: boolean
@@ -322,14 +340,16 @@ const asleep = (terminal: TerminalMetadata, marks: InboxMarks): boolean => {
   return (agent?.attention?.count ?? 0) <= (marks.snoozedRequests ?? 0)
 }
 
-// `unread` is how the terminal's last turn ended while the person looked away, if it did.
+// `unread` is how the terminal's last turn ended while the person looked away, if it did. A
+// failed turn marks it either way while its agent rests on it: looking reads it, and the error
+// stands.
 export const terminalGlance = (
   terminal: TerminalMetadata,
   marks: InboxMarks,
   unread: "unread" | "failed" | undefined,
   now = Date.now(),
 ): TerminalGlance => {
-  const failed = unread === "failed"
+  const failed = unread === "failed" || restsFailed(terminal, now)
   const reported =
     (terminal.state === "running" && terminal.agent?.reported === true) ||
     (terminal.state === "sleeping" && terminal.reported === true)
@@ -388,7 +408,7 @@ export const terminalNote = (
     (phase === "paused" ? pausedText(terminal, now) : undefined) ??
     (phase === "waiting" ? waitingNote(terminal, now) : undefined) ??
     (phase === "running" ? shellCommandText(terminal) : undefined) ??
-    (phase === "done" ? doneText(failed) : undefined) ??
+    (phase === "done" ? doneText(failed, unread === "failed") : undefined) ??
     (phase === "waking" ? wakingText : undefined) ??
     (brightened && phase !== "sleeping" ? "Reply unread" : undefined)
   // Waking is a state of its own, set apart by a dot as "asleep" is, not read on from the need.

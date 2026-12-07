@@ -68,9 +68,33 @@ describe("An agent waiting on the person", () => {
         .toHaveAttribute("aria-description", "Done · reported")
       await expect
         .element(row("infra"), { timeout: 10_000 })
-        .toHaveAttribute("aria-description", "Stopped with an error · reply unread")
+        .toHaveAttribute("aria-description", "Stopped with an error")
       await expect.element(row("dotfiles")).not.toHaveAttribute("data-project-status")
     })
+  })
+})
+
+describe("An agent whose turn stopped on an error", () => {
+  it("keeps the error on its tab once the person looks, while it rests on it", async () => {
+    // The demo's agent in infra stops on an error a moment after the demo opens.
+    await openWorkspace("/?demo=agents")
+    await workspaceSwitcher().click()
+    const menu = page.getByRole("dialog", { name: "Switch workspace" })
+    const infra = menu.getByRole("button", { name: /^infra / })
+    await expect
+      .element(infra, { timeout: 10_000 })
+      .toHaveAttribute("aria-description", "Stopped with an error")
+    await infra.click()
+    // Its terminal is the one selected there: looking reads the failed turn, not the error.
+    await expect
+      .poll(() => tabDescription("Checkout implementation"), { timeout: 10_000 })
+      .toBe("Stopped with an error")
+    const row = terminalTab("Checkout implementation").element().closest(".terminal-tab")!
+    expect(row.getAttribute("data-terminal-phase")).toBe("done")
+    expect(row.getAttribute("data-terminal-failed")).toBe("true")
+    await expect
+      .element(terminal("Checkout implementation"))
+      .toHaveAttribute("aria-description", "Stopped with an error")
   })
 })
 
