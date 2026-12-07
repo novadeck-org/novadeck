@@ -496,5 +496,60 @@ describe.skipIf(process.platform === "win32")(
           await shell.until(manager, id, "claude args: --resume abc-1")
         },
       )
+
+    // Once the shell said it took the command, any report is its prompt again, whoever sends
+    // it: a shell's hooks may lose the integration's (a plugin manager that resets them, or one
+    // that replaces cmd's PROMPT). Here the command replaces them, and nothing is typed, as for an
+    // agent that ends by itself: no key cancels the startup.
+    it.skipIf(!existsSync(bash))(
+      "takes a report for the prompt once the shell took its startup command",
+      async ({ shell }) => {
+        writeFileSync(
+          join(shell.home, ".bashrc"),
+          [
+            'export PATH="$HOME/bin:$PATH"',
+            String.raw`__foreign() { printf '\033]7;file://%s%s\033\\' "$HOSTNAME" "$PWD"; }`,
+            "",
+          ].join("\n"),
+        )
+        const directory = join(shell.home, "elsewhere")
+        mkdirSync(directory)
+        const manager = shell.manager()
+        const next = shell.watch(manager)
+        const terminal = await create(manager, shell, {
+          command: `PROMPT_COMMAND=__foreign; cd '${directory}'`,
+        })
+        await next((summary) => summary.id === terminal.id && summary.cwd === directory)
+      },
+    )
+
+    // A .bashrc that execs another shell, as some do to reach a newer one, leaves the
+    // integration unloaded: nothing ever takes the command, and the terminal becomes a plain
+    // shell once the startup's wait is over, as before.
+    it.skipIf(!existsSync(bash))(
+      "lets another's report end a startup command the shell never takes",
+      async ({ shell }) => {
+        writeFileSync(
+          join(shell.home, ".bashrc"),
+          [
+            String.raw`__foreign() { printf '\033]7;file://%s%s\033\\' "$HOSTNAME" "$PWD"; }`,
+            "export -f __foreign",
+            "export PROMPT_COMMAND=__foreign",
+            `exec ${bash} --norc`,
+            "",
+          ].join("\n"),
+        )
+        fakeAgent(shell.home, "claude")
+        const id = randomUUID()
+        shell.saveSession(id, "claude", "abc-1")
+        const manager = shell.manager()
+        await create(manager, shell, { id, restore: true, resume: "claude" })
+        expect(manager.get(id).expecting).toBe("claude")
+        const next = shell.watch(manager)
+        await next((summary) => summary.id === id && !summary.expecting)
+        expect(await screen(manager, id)).not.toContain("args:")
+      },
+      20_000,
+    )
   },
 )

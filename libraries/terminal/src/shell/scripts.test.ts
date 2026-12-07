@@ -15,7 +15,7 @@ import { describe, expect, it, onTestFinished } from "vitest"
 
 import { spawnPty } from "../pty/pty.js"
 import { shellLaunch } from "./launch.js"
-import { launchCode, osc7Directory, promptMark } from "./osc.js"
+import { launchCode, osc7Directory, takenMark } from "./osc.js"
 import { shellScriptPaths, shellScripts } from "./scripts.js"
 
 const header = (comment: string, what: string) => `${comment} Acme ${what}.`
@@ -78,8 +78,11 @@ describe("the shells' files", () => {
   })
 })
 
-// The mark ahead of each prompt report the integration sends.
-const ownReport = `\u001b]${launchCode};${promptMark}\u001b\\\u001b]`
+// What the integration sends as it takes its startup command, whole.
+const taken = `\u001b]${launchCode};${takenMark}\u001b\\`
+// A sequence the shell's quoting broke shows as text: its ESC gone, or its terminator.
+// eslint-disable-next-line no-control-regex -- ESC is what it looks for.
+const broken = /(^|[^\u001b])\](6973|7);|\\e\]/
 
 // The Linux job that runs these tests installs fish and sets this, so they can't skip there.
 const fishRequired = process.env.NOVADECK_REQUIRE_FISH === "1"
@@ -128,10 +131,9 @@ describe.skipIf(process.platform === "win32" || (!fish && !fishRequired))("fish'
       pty.onExit(({ code }) => resolve(code))
       pty.onData((data) => {
         output += data
-        // The integration's prompt report after the command: the person can type now. Not any
-        // directory report: fish 4 sends its own besides.
+        // The prompt reported after the command: the person can type now.
         const started = output.indexOf("started 42")
-        if (!typed && started !== -1 && output.indexOf(ownReport, started) !== -1) {
+        if (!typed && started !== -1 && output.indexOf("\u001b]7;", started) !== -1) {
           typed = true
           pty.write("echo usable (math 6 '*' 7); exit\r")
         }
@@ -148,6 +150,17 @@ describe.skipIf(process.platform === "win32" || (!fish && !fishRequired))("fish'
     expect(started).toBeGreaterThan(-1)
     expect(output.match(/started 42/g)).toHaveLength(1)
     expect(existsSync(startup.file)).toBe(false)
+    // It said it took the command, before running it, and every sequence it sent is whole.
+    expect(output.split(taken)).toHaveLength(2)
+    expect(output.indexOf(taken)).toBeLessThan(started)
+    expect(output).not.toMatch(broken)
+    // The prompt after it reports the directory.
+    const report = output
+      .slice(started)
+      .split("\u001b]7;")[1]
+      // eslint-disable-next-line no-control-regex -- Either terminator, ST or BEL.
+      ?.split(/\u001b\\|\u0007/)[0]
+    expect(osc7Directory(report ?? "", hostname())).toBe(root)
     // Off when the command ran, whatever fish had set before it, and back on after it.
     const off = output.lastIndexOf("\u001b[?2004l", started)
     expect(off).toBeGreaterThan(-1)
@@ -206,8 +219,10 @@ describe.skipIf(process.platform === "win32" || !bash)("bash's file", () => {
       .map((report) => report.split("\u001b\\")[0])
     expect(reports.length).toBeGreaterThan(0)
     for (const data of reports) expect(osc7Directory(data ?? "", hostname())).toBe(cwd)
-    // Each the integration's own, marked so.
-    expect(run.stdout.split(`${ownReport}7;`)).toHaveLength(reports.length + 1)
+    // It said it took the command, once, before running it, and every sequence it sent is whole.
+    expect(run.stdout.split(taken)).toHaveLength(2)
+    expect(run.stdout.indexOf(taken)).toBeLessThan(run.stdout.indexOf("started 42"))
+    expect(run.stdout).not.toMatch(broken)
   })
 })
 

@@ -188,7 +188,7 @@ describe("a terminal's output", () => {
     const { terminal, program, settled } = terminalOf()
     const seen: unknown[] = []
     terminal.on("title", (title, run) => seen.push(["title", title, run === terminal.pty]))
-    terminal.on("cwd", (cwd, run, own) => seen.push(["cwd", cwd, run === terminal.pty, own]))
+    terminal.on("cwd", (cwd, run, taken) => seen.push(["cwd", cwd, run === terminal.pty, taken]))
     terminal.on("reset", () => seen.push(["reset"]))
     terminal.on("launched", (launch, run) => seen.push(["launched", launch, run === terminal.pty]))
     program.draw("\u001b]0;Hello\u0007")
@@ -207,25 +207,24 @@ describe("a terminal's output", () => {
     ])
   })
 
-  // Novadeck's integration marks its prompt's report; the shell or the person's setup may send
-  // one besides (fish 4 does at each prompt), which a startup command must not take as the prompt.
-  it("tells the integration's own directory report, marked, from any other", async () => {
+  // Novadeck's integration reports no prompt before it takes its startup command, and says when
+  // it does: a report before that is another's (fish 4 sends its own at each prompt).
+  it("says which directory reports came after the shell took its startup command", async () => {
     const { terminal, program, settled } = terminalOf()
     const seen: unknown[] = []
-    terminal.on("cwd", (cwd, _run, own) => seen.push([cwd, own]))
-    program.draw("\u001b]7;file:///tmp/foreign\u0007")
-    program.draw("\u001b]6973;prompt\u001b\\\u001b]7;file:///tmp/ours\u001b\\")
-    // Only the report right after the mark: one after it is another's again.
-    program.draw("\u001b]7;file:///tmp/after\u0007")
-    program.draw('\u001b]6973;prompt\u001b\\\u001b]9;9;"/srv/ours"\u001b\\')
-    program.draw('\u001b]9;9;"/srv/foreign"\u001b\\')
+    terminal.on("cwd", (cwd, _run, taken) => seen.push([cwd, taken]))
+    program.draw("\u001b]7;file:///tmp/before\u0007")
+    program.draw('\u001b]9;9;"/srv/before"\u001b\\')
+    program.draw("\u001b]6973;taken\u001b\\started")
+    program.draw("\u001b]7;file:///tmp/after\u001b\\")
+    // For the rest of the run.
+    program.draw('\u001b]9;9;"/srv/later"\u001b\\')
     await settled()
     expect(seen).toEqual([
-      ["/tmp/foreign", false],
-      ["/tmp/ours", true],
-      ["/tmp/after", false],
-      ["/srv/ours", true],
-      ["/srv/foreign", false],
+      ["/tmp/before", false],
+      ["/srv/before", false],
+      ["/tmp/after", true],
+      ["/srv/later", true],
     ])
   })
 

@@ -1,6 +1,5 @@
 import { basename, delimiter } from "node:path"
 
-import { launchCode, promptMark } from "./osc.js"
 import { fishQuote, psQuote, shQuote } from "./quote.js"
 import { checked, type ShellScriptPaths } from "./scripts.js"
 import { pathKey } from "./windows-path.js"
@@ -160,8 +159,7 @@ export const shellLaunch = ({
         ...fromFile,
       }
     case "cmd":
-      // $e]9;9;$P$e\ is OSC 9;9 with the current directory, ahead of the usual prompt, marked as
-      // the integration's (see `promptMark`).
+      // $e]9;9;$P$e\ is OSC 9;9 with the current directory, ahead of the usual prompt.
       return {
         // As a raw command line, so the command reaches cmd as typed: with /s, cmd strips
         // only the outer quotes and runs the rest unchanged, inner quotes and all.
@@ -169,10 +167,7 @@ export const shellLaunch = ({
         args: startup
           ? `/s /k "${scopeFile && waiter ? `"${waiter}" held "${scopeFile}" & ` : ""}${startup.command}"`
           : [],
-        env: {
-          ...ordered,
-          PROMPT: `$e]${launchCode};${promptMark}$e\\$e]9;9;$P$e\\${env.PROMPT || "$P$G"}`,
-        },
+        env: { ...ordered, PROMPT: `$e]9;9;$P$e\\${env.PROMPT || "$P$G"}` },
         integrated: true,
         resumes: startup !== undefined,
         ...(scopeFile !== undefined && waiter !== undefined && { scopeFile }),

@@ -1913,7 +1913,7 @@ describe("a woken shell whose agent has not shown", () => {
         terminal: { pty: unknown }
       }
     >
-    prompted: (record: unknown, child: unknown, cwd: string, own: boolean) => void
+    prompted: (record: unknown, child: unknown, cwd: string, taken: boolean) => void
   }
 
   const woken = async (terminals: { manager: (options: object) => Terminals }) => {
@@ -2809,7 +2809,7 @@ describe("a shell's prompt coming back", () => {
     }
     messaging: { shown: (id: string, agent: string, prefix: string | null) => void }
     announce: (record: unknown) => void
-    prompted: (record: unknown, child: unknown, cwd: string, own: boolean) => void
+    prompted: (record: unknown, child: unknown, cwd: string, taken: boolean) => void
   }
 
   it("never shows ready again the agent whose prompt left with it", async ({ terminals }) => {

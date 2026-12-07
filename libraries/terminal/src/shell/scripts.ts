@@ -1,11 +1,11 @@
 import { join } from "node:path"
 
-import { launchCode, promptMark } from "./osc.js"
+import { launchCode, takenMark } from "./osc.js"
 
 // The files a shell reads after the person's own setup: each reports the directory at every
 // prompt, keeps one folder first on PATH, and runs a startup command once, at the first
-// prompt. Their variables and functions are named after the app's prefix: with "acme",
-// ACME_BIN, ACME_RESUME and __acme_prompt.
+// prompt, saying so first (see `takenMark`). Their variables and functions are named after
+// the app's prefix: with "acme", ACME_BIN, ACME_RESUME and __acme_prompt.
 
 /** Where each shell's file lives, and the prefix it names its variables and functions by. */
 export type ShellScriptPaths = {
@@ -61,7 +61,7 @@ __${p}_prompt() {
       *) printf -v byte '%d' "'$char"; printf -v char '%%%02X' $(( byte & 255 )); encoded+=$char ;;
     esac
   done
-  printf '\\033]${launchCode};${promptMark}\\033\\\\\\033]7;file://%s%s\\033\\\\' "\${HOSTNAME:-}" "$encoded"
+  printf '\\033]7;file://%s%s\\033\\\\' "\${HOSTNAME:-}" "$encoded"
   return $status
 }
 
@@ -98,6 +98,7 @@ __${p}_resume() {
   if [ -f "$__${p}_file" ]; then
     __${p}_command=$(<"$__${p}_file")
     command rm -f -- "$__${p}_file"
+    printf '\\033]${launchCode};${takenMark}\\033\\\\'
     eval "$__${p}_command"
   fi
   __${p}_prompt
@@ -153,7 +154,7 @@ __${p}_prompt() {
   setopt extendedglob
   unsetopt multibyte
   local encoded=\${PWD//(#m)[^a-zA-Z0-9\\/._~-]/%\${(l:2::0:)$(( [##16] #MATCH ))}}
-  print -rn -- $'\\e]${launchCode};${promptMark}\\e\\\\\\e]7;file://'"\${HOST}\${encoded}"$'\\e\\\\'
+  print -rn -- $'\\e]7;file://'"\${HOST}\${encoded}"$'\\e\\\\'
 }
 autoload -Uz add-zsh-hook
 add-zsh-hook precmd __${p}_prompt
@@ -187,6 +188,7 @@ __${p}_resume() {
   if [[ -f "$__${p}_file" ]]; then
     __${p}_command=$(<"$__${p}_file")
     command rm -f -- "$__${p}_file"
+    print -rn -- $'\\e]${launchCode};${takenMark}\\e\\\\'
     # The terminal by its own name: macOS's kqueue refuses /dev/tty, so a program that
     # watches its input there, as Bun does, would die with EINVAL.
     __${p}_tty=\${TTY:-/dev/tty}
@@ -207,7 +209,7 @@ end
 function __${p}_prompt --on-event fish_prompt
     # While a startup command waits, this prompt is not the shell's yet; see __${p}_resume.
     set -q ${v}_RESUME; and return
-    printf '\\e]${launchCode};${promptMark}\\e\\\\\\e]7;file://%s%s\\e\\\\' $hostname (string escape --style=url -- $PWD)
+    printf '\\e]7;file://%s%s\\e\\\\' $hostname (string escape --style=url -- $PWD)
 end
 
 # The startup command runs at the first prompt, as if typed there, but without the
@@ -244,6 +246,7 @@ function __${p}_resume --on-event fish_prompt
     if test -f $__${p}_file
         set -l __${p}_command (string collect < $__${p}_file)
         command rm -f -- $__${p}_file
+        printf '\\e]${launchCode};${takenMark}\\e\\\\'
         # fish 3 has bracketed paste on by now, from its first prompt, as no other shell does
         # here. Off, as for any command it runs: then the mode says what the command itself
         # turned on.
@@ -270,7 +273,7 @@ function global:prompt {
   $prompt = & $global:__${p}Prompt
   $location = $executionContext.SessionState.Path.CurrentLocation
   if ($location.Provider.Name -ne 'FileSystem') { return $prompt }
-  "$([char]27)]${launchCode};${promptMark}$([char]27)\\$([char]27)]9;9;\`"$($location.ProviderPath)\`"$([char]27)\\$prompt"
+  "$([char]27)]9;9;\`"$($location.ProviderPath)\`"$([char]27)\\$prompt"
 }
 # The startup command runs before the first prompt, as if typed there, but without the
 # typing or a history entry. It waits in the file ${v}_RESUME names; removing it
@@ -293,6 +296,7 @@ if ($env:${v}_RESUME) {
   if (Test-Path -LiteralPath $__${p}Resume) {
     $__${p}Command = Get-Content -LiteralPath $__${p}Resume -Raw
     Remove-Item -LiteralPath $__${p}Resume
+    [Console]::Write("$([char]27)]${launchCode};${takenMark}$([char]27)\\")
     # Shown as typed at a prompt would show it: the integration around this hides errors.
     try { Invoke-Expression $__${p}Command } catch { $Host.UI.WriteErrorLine($_.ToString()) }
   }
