@@ -1172,10 +1172,11 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
       voice,
       murmur,
       transcriptsAvailable: () => transcriptsAvailable(sealer),
-      // Looked for each time they're asked, so a shell installed meanwhile is offered.
+      // Looked for each time they're asked, so a shell installed meanwhile is offered, on the PATH
+      // the terminals look for the picked one on.
       shells: () =>
         terminalShells(options.terminals?.shell ?? systemShell(), {
-          env: options.terminals?.baseEnv ?? process.env,
+          env: { ...(options.terminals?.baseEnv ?? process.env), ...options.terminals?.env },
         }),
       closing: () => closing !== undefined,
       settingsSaved: () => rootFolder.ensure(),

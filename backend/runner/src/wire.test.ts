@@ -20,6 +20,7 @@ import { createWireClient } from "@novadeck/wire/client"
 import { WebSocket as NodeWebSocket } from "ws"
 
 import { startServer, type ServerOptions } from "./server.js"
+import { findShell, shellsOn } from "./shell/choices.js"
 import { describe, expect, it } from "./test.js"
 import { ptyOptions } from "./testing/pty.js"
 import type { Resources } from "./testing/resources.js"
@@ -696,6 +697,32 @@ describe("workspace metadata API", () => {
     expect((await settings.next()).value).toMatchObject({ agentMode: "solo" })
     await settings.return?.(undefined)
   })
+
+  // A shell this runner would find only on the PATH it's given: one /etc/shells doesn't list.
+  const unlisted = shellsOn(process.platform).find(
+    (id) => findShell(id, { env: { PATH: "" } }) === undefined,
+  )
+  it.skipIf(process.platform === "win32" || unlisted === undefined)(
+    "tells clients of a shell installed while it runs, as the next terminal starts",
+    async ({ resources }) => {
+      const bin = await mkdtemp(join(tmpdir(), "novadeck-shells-"))
+      resources.defer(() => rm(bin, { recursive: true, force: true }))
+      const app = await fixture(resources, {
+        terminals: { baseEnv: { ...process.env, PATH: bin } },
+      })
+      const { client } = await app.connect()
+      const { session } = await app.setup(client)
+      const settings = await client.settings.watch()
+      const first = (await settings.next()).value as { shells?: { offered: string[] } }
+      expect(first.shells?.offered).not.toContain(unlisted)
+
+      await writeFile(join(bin, unlisted!), "#!/bin/sh\n", { mode: 0o755 })
+      await client.terminals.create(shell(session.id))
+      const next = (await settings.next()).value as { shells?: { offered: string[] } }
+      expect(next.shells?.offered).toContain(unlisted)
+      await settings.return?.(undefined)
+    },
+  )
 
   it("keeps the newest of the person's settings, stamped, dropping a carried older one", async ({
     resources,

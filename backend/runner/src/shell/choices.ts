@@ -74,6 +74,8 @@ export const findShell = (
   id: PickedShell,
   { env, platform = process.platform, shellsFile }: ShellSearch,
 ): string | undefined => {
+  // Only the shells offered on this system: cmd on Linux would start whatever goes by its name.
+  if (!shellsOn(platform).includes(id)) return undefined
   const at = (path: string): string | undefined => (runnable(path, platform) ? path : undefined)
   if (platform !== "win32")
     return (

@@ -27,7 +27,8 @@ export const shellNames: Readonly<Record<PickedShell, string>> = {
   cmd: "Command Prompt",
 }
 
-// A shell's name by its id, or a system shell's program name as it is (as "sh" or "nu").
+// A shell's name by its id, or a program name as it is (a system shell's, as "sh" or "nu", or a
+// shell a later runner offers that this UI has no name for).
 const nameOf = (program: string): string =>
   Object.hasOwn(shellNames, program) ? shellNames[program as PickedShell] : program
 
@@ -43,9 +44,9 @@ export const shellChoices = (
   picked: TerminalShell,
 ): readonly ShellChoice[] => [
   { value: "system", label: `System shell (${nameOf(shells.system)})` },
-  ...shells.offered.map((id) => ({ value: id, label: shellNames[id] })),
+  ...shells.offered.map((id) => ({ value: id, label: nameOf(id) })),
   ...(missingShell(shells, picked)
-    ? [{ value: picked, label: `${shellNames[picked as PickedShell]} (not installed)` }]
+    ? [{ value: picked, label: `${nameOf(picked)} (not installed)` }]
     : []),
 ]
 
@@ -56,5 +57,5 @@ export const missingShell = (shells: TerminalShells, picked: TerminalShell): boo
 /** What the picker's row says: what it does, or, for a picked shell that's gone, what happens instead. */
 export const shellDescription = (shells: TerminalShells, picked: TerminalShell): string =>
   missingShell(shells, picked)
-    ? `${shellNames[picked as PickedShell]} isn't installed on this computer, so new terminals start the system shell. Install it, or pick another.`
+    ? `${nameOf(picked)} isn't installed on this computer, so new terminals start the system shell. Install it, or pick another.`
     : "New terminals start in this shell, and so do agents in them. Open terminals keep theirs."

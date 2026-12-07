@@ -30,6 +30,11 @@ describe("the shell picker's choices", () => {
     ])
   })
 
+  it("show a shell a later runner offers by its id, where this UI has no name for it", () => {
+    const later = { system: "bash", offered: ["nu"] } as unknown as TerminalShells
+    expect(shellChoices(later, "system").at(-1)).toEqual({ value: "nu", label: "nu" })
+  })
+
   context("when the picked shell isn't installed any more", () => {
     it("keep it listed, marked, and say new terminals start the system shell", () => {
       const gone = { system: "bash", offered: ["bash" as const] }

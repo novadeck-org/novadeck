@@ -255,7 +255,8 @@ export class Launcher {
    * The shell's program: `kept`, the one a restarted terminal ran, while it's still there; else
    * the shell the person picked, while it's installed; else the system shell, a name found on
    * the PATH the new shell gets, as `environment`. A picked shell that's gone starts the system's,
-   * which Preferences says.
+   * which Preferences says. The pick is looked for as Preferences and `startingShell` look for
+   * it, on the runner's own PATH, so what they say is what starts.
    */
   async executable(
     cwd: string,
@@ -269,7 +270,7 @@ export class Launcher {
         // Gone since it started: it starts as a new terminal would.
       }
     const picked = this.picked()
-    const found = picked && findShell(picked, { env: await environment })
+    const found = picked && findShell(picked, { env: this.options.env })
     return found || this.program(this.options.shell, cwd, environment)
   }
 

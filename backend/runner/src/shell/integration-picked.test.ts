@@ -4,8 +4,10 @@ import { delimiter, join } from "node:path"
 
 import { commandLine, startLine } from "@novadeck/harness-core/prompts"
 import type { AgentName } from "@novadeck/protocol"
+import { shellName } from "@novadeck/terminal/shell"
 
 import { agents, harnesses } from "../harnesses/registry.js"
+import type { Terminals } from "../terminals/manager.js"
 import { describe, expect } from "../test.js"
 import { findShell, shellsOn, systemShell } from "./choices.js"
 import { it, create, type Fixture } from "./integration.test-support.js"
@@ -15,10 +17,21 @@ import { it, create, type Fixture } from "./integration.test-support.js"
 // offered shell installed here runs (bash, zsh, fish and PowerShell 7 on Linux and macOS; cmd,
 // Windows PowerShell and PowerShell 7 on Windows, which CI runs); stand-ins print what they got.
 const windows = process.platform === "win32"
-const installed = shellsOn(process.platform).flatMap((id) => {
-  const path = findShell(id, { env: process.env })
-  return path === undefined ? [] : [{ id, path }]
-})
+const installed = shellsOn(process.platform).filter(
+  (id) => findShell(id, { env: process.env }) !== undefined,
+)
+
+// The system shell the manager falls back to where the pick isn't found. On Linux and macOS, sh,
+// which starts no agent: a pick that went unused fails the run rather than pass in the system's.
+// Windows has none such, so each test also asks which shell the terminal ran.
+const fallback = windows ? systemShell() : "/bin/sh"
+
+// The shell a terminal's run started, by its name.
+const ran = (manager: Terminals, terminal: string): string | undefined => {
+  const records = (manager as unknown as { records: Map<string, { shell: string }> }).records
+  const shell = records.get(terminal)?.shell
+  return shell === undefined ? undefined : shellName(shell)
+}
 
 // The words a resume starts the agent with, after its program, as its harness builds them.
 const resumeArgs = (agent: AgentName, session: string): string => {
@@ -45,12 +58,20 @@ const standIns = (fixture: Fixture): NodeJS.ProcessEnv => {
   return { HOME: fixture.home, [pathKey]: `${bin}${delimiter}${process.env[pathKey]}` }
 }
 
+// Linux's test jobs install fish and set this, so its rows can't skip there unseen.
+it.runIf(process.env.NOVADECK_REQUIRE_FISH === "1" && process.platform === "linux")(
+  "has fish to run in, where the job installed it",
+  () => {
+    expect(installed).toContain("fish")
+  },
+)
+
 describe.skipIf(installed.length === 0)("agents in the shell the person picked", () => {
-  for (const { id, path } of installed)
+  for (const id of installed)
     for (const agent of agents) {
       it(`${agent} resumes its session in ${id}`, async ({ shell }) => {
         const manager = shell.manager({
-          shell: systemShell(),
+          shell: fallback,
           shellChoice: () => id,
           env: standIns(shell),
         })
@@ -58,13 +79,12 @@ describe.skipIf(installed.length === 0)("agents in the shell the person picked",
         shell.saveSession(terminal, agent, "abc-1")
         await create(manager, shell, { id: terminal, restore: true, resume: agent })
         await shell.until(manager, terminal, `${agent} args: ${resumeArgs(agent, "abc-1")}`)
-        expect(shell.store.terminal(terminal)).toBeDefined()
-        expect(path).toBeTruthy()
+        expect(ran(manager, terminal)).toBe(id)
       })
 
       it(`${agent} starts with its task's start prompt in ${id}`, async ({ shell }) => {
         const manager = shell.manager({
-          shell: systemShell(),
+          shell: fallback,
           shellChoice: () => id,
           env: standIns(shell),
         })
@@ -73,6 +93,7 @@ describe.skipIf(installed.length === 0)("agents in the shell the person picked",
         const terminal = await create(manager, shell, { command: commandLine([program, line]) })
         // cmd's echo shows the quotes the word came in.
         await shell.until(manager, terminal.id, `${agent} args: ${windows ? `"${line}"` : line}`)
+        expect(ran(manager, terminal.id)).toBe(id)
       })
     }
 })

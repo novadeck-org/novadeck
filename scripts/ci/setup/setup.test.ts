@@ -80,7 +80,7 @@ describe("the workflows' setup", () => {
     expect(step).toContain("rust: true")
     expect(step).toContain("browser: ${{ matrix.browser || false }}")
     expect(step).toContain("electron: ${{ matrix.electron || false }}")
-    expect(step).toContain("fish: ${{ matrix.shard == 1 }}")
+    expect(step).toContain("fish: ${{ matrix.shard >= 1 }}")
   })
 
   it("has Quality save the relay's build under the action's key, only where it wasn't restored", () => {

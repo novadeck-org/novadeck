@@ -64,6 +64,14 @@ describe.skipIf(!posix)("finding a shell on Linux and macOS", () => {
     expect(findShell("zsh", { env: { PATH: "" }, shellsFile })).toBeUndefined()
   })
 
+  it("finds none of Windows' shells, whatever goes by their names", () => {
+    program("bin", "cmd")
+    program("bin", "powershell")
+    const env = { PATH: join(home, "bin") }
+    expect(findShell("cmd", { env, shellsFile: "" })).toBeUndefined()
+    expect(findShell("powershell", { env, shellsFile: "" })).toBeUndefined()
+  })
+
   it("passes over a file it can't run", () => {
     program("bin", "zsh", 0o644)
     expect(findShell("zsh", { env: { PATH: join(home, "bin") }, shellsFile: "" })).toBeUndefined()
