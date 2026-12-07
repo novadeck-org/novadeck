@@ -61,6 +61,7 @@ import { Controls } from "./controls.js"
 import { conversationDetail } from "./conversation.js"
 import { Murmur } from "./descriptions.js"
 import { agentWorking } from "./doorbell-host.js"
+import { EarlyReports } from "./early-reports.js"
 import {
   closing,
   shutdownTreeGraceMs,
@@ -107,7 +108,7 @@ import { scheduledUntil } from "./schedules.js"
 import { ShellCommands } from "./shell-commands.js"
 import { Sleepers } from "./sleepers.js"
 import { slicingOf } from "./slices.js"
-import { StartupWatch } from "./startup-watch.js"
+import { StartupWatch, startupDelayMs } from "./startup-watch.js"
 import { Streams } from "./streams.js"
 import { noAgent, summaryOf, type AgentSummary } from "./summary.js"
 import { openedWith, renamed as renamedTo, summaryTitle, unnamed, type Naming } from "./titles.js"
@@ -185,6 +186,7 @@ export class Terminals {
     stopping: () => this.stopping,
   })
   private readonly startups: StartupWatch<Record>
+  private readonly early = new EarlyReports(() => startupDelayMs(this.options.platform))
   /** Moves terminals between the sessions of their project. */
   private readonly moves: Moves
   /** Who reads the terminals: their watchers, and each one's detail and messages readers. */
@@ -1887,7 +1889,7 @@ export class Terminals {
       record.title = title
       this.shown.screenTitled(record, child, title)
     })
-    terminal.on("cwd", (cwd, child) => this.prompted(record, child, cwd))
+    terminal.on("cwd", (cwd, child, taken) => this.prompted(record, child, cwd, taken))
     terminal.on("launched", (launch, child) => this.startups.launched(record, child, launch))
     // No marker keeps a line that is no longer the one it marked.
     terminal.on("reset", () => forgetPrompts(record))
@@ -1900,9 +1902,10 @@ export class Terminals {
    * shell resuming an agent reports its first prompt once the agent exits, so a resume
    * command still waiting by now was never taken.
    */
-  private prompted(record: Record, child: Pty, cwd: string): void {
+  private prompted(record: Record, child: Pty, cwd: string, taken: boolean): void {
     // The shell that is left of an agent stopped to rest has no program to forget.
     if (record.terminal.pty !== child || record.hibernating) return
+    if (!taken && this.early.hold(record, () => this.prompted(record, child, cwd, true))) return
     record.promptedAt = Date.now()
     // A restore still to be confirmed has failed once the shell's prompt is back.
     this.history.prompted(record)

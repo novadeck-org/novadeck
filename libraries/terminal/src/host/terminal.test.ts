@@ -188,7 +188,7 @@ describe("a terminal's output", () => {
     const { terminal, program, settled } = terminalOf()
     const seen: unknown[] = []
     terminal.on("title", (title, run) => seen.push(["title", title, run === terminal.pty]))
-    terminal.on("cwd", (cwd, run) => seen.push(["cwd", cwd, run === terminal.pty]))
+    terminal.on("cwd", (cwd, run, taken) => seen.push(["cwd", cwd, run === terminal.pty, taken]))
     terminal.on("reset", () => seen.push(["reset"]))
     terminal.on("launched", (launch, run) => seen.push(["launched", launch, run === terminal.pty]))
     program.draw("\u001b]0;Hello\u0007")
@@ -201,9 +201,30 @@ describe("a terminal's output", () => {
     expect(seen).toEqual([
       ["title", "Hello", true],
       ["launched", { terminal: "t1", program: "codex" }, true],
-      ["cwd", "/tmp/here", true],
-      ["cwd", "/srv/there", true],
+      ["cwd", "/tmp/here", true, false],
+      ["cwd", "/srv/there", true, false],
       ["reset"],
+    ])
+  })
+
+  // Novadeck's integration reports no prompt before it takes its startup command, and says when
+  // it does: a report before that is another's (fish 4 sends its own at each prompt).
+  it("says which directory reports came after the shell took its startup command", async () => {
+    const { terminal, program, settled } = terminalOf()
+    const seen: unknown[] = []
+    terminal.on("cwd", (cwd, _run, taken) => seen.push([cwd, taken]))
+    program.draw("\u001b]7;file:///tmp/before\u0007")
+    program.draw('\u001b]9;9;"/srv/before"\u001b\\')
+    program.draw("\u001b]6973;taken\u001b\\started")
+    program.draw("\u001b]7;file:///tmp/after\u001b\\")
+    // For the rest of the run.
+    program.draw('\u001b]9;9;"/srv/later"\u001b\\')
+    await settled()
+    expect(seen).toEqual([
+      ["/tmp/before", false],
+      ["/srv/before", false],
+      ["/tmp/after", true],
+      ["/srv/later", true],
     ])
   })
 

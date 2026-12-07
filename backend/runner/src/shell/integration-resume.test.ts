@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { delimiter, dirname, join } from "node:path"
 
 import type { Terminals } from "../terminals/index.js"
 import { describe, expect } from "../test.js"
@@ -404,5 +404,153 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       await new Promise((resolve) => setTimeout(resolve, 500))
       expect(shell.store.messages()).toEqual([])
     })
+  },
+)
+
+// A directory report the shell's integration didn't send is no sign its startup command ran:
+// fish 4 sends its own at each prompt, as vte.sh does from bash's and zsh's on Fedora and GNOME,
+// and some terminals' snippets do. Each stand-in here sends one at the first prompt, ahead of the
+// integration's resume, then waits until the resume command's file is gone (as it was once the
+// runner took the report for the prompt, and cancelled the startup), or one to two seconds by the
+// shell's clock. Never by a count of sleeps: a spawn costs far more than 20 ms on a busy Mac, and a
+// wait past the runner's startup delay ends the startup command as a never-loaded integration's.
+const foreignReport = (wait: string) => ({
+  report: String.raw`printf '\033]7;file://%s%s\033\\' "$(hostname)" "$PWD"`,
+  wait,
+})
+const tries = String.raw`end=$((SECONDS + 2)); while [ -n "$NOVADECK_RESUME" ] && [ -f "$NOVADECK_RESUME" ] && [ $SECONDS -lt $end ]; do sleep 0.02; done`
+const onPath = (program: string): string | undefined =>
+  (process.env.PATH ?? "")
+    .split(delimiter)
+    .map((folder) => join(folder, program))
+    .find((path) => existsSync(path))
+const reporters: readonly {
+  name: string
+  shell: string | undefined
+  file: (home: string) => [string, string]
+}[] = [
+  {
+    name: "bash",
+    shell: existsSync(bash) ? bash : undefined,
+    file: (home) => {
+      const { report, wait } = foreignReport(tries)
+      return [
+        join(home, ".bashrc"),
+        `export PATH="$HOME/bin:$PATH"\n__foreign() { ${report}; ${wait}; }\nPROMPT_COMMAND=__foreign\n`,
+      ]
+    },
+  },
+  {
+    name: "zsh",
+    shell: onPath("zsh"),
+    file: (home) => {
+      const { report, wait } = foreignReport(tries)
+      return [
+        join(home, ".zshrc"),
+        `export PATH="$HOME/bin:$PATH"\n__foreign() { ${report}; ${wait}; }\nprecmd_functions+=(__foreign)\n`,
+      ]
+    },
+  },
+  {
+    name: "fish",
+    shell: onPath("fish"),
+    file: (home) => [
+      join(home, ".config", "fish", "conf.d", "foreign.fish"),
+      [
+        `fish_add_path --global --prepend $HOME/bin`,
+        "function __foreign --on-event fish_prompt",
+        String.raw`    printf '\e]7;file://%s%s\e\\' (hostname) $PWD`,
+        "    set -l end (math (date +%s) + 2)",
+        '    while set -q NOVADECK_RESUME; and test -f "$NOVADECK_RESUME"; and test (date +%s) -lt $end',
+        "        sleep 0.02",
+        "    end",
+        "end",
+        "",
+      ].join("\n"),
+    ],
+  },
+]
+
+describe.skipIf(process.platform === "win32")(
+  "a directory report the shell's integration didn't send",
+  () => {
+    for (const { name, shell: program, file } of reporters)
+      it.skipIf(program === undefined)(
+        `leaves ${name}'s startup command to run`,
+        async ({ shell }) => {
+          const [path, content] = file(shell.home)
+          mkdirSync(dirname(path), { recursive: true })
+          writeFileSync(path, content)
+          fakeAgent(shell.home, "claude")
+          const id = randomUUID()
+          shell.saveSession(id, "claude", "abc-1")
+          const manager = shell.manager({
+            shell: program as string,
+            env: {
+              HOME: shell.home,
+              PS1: "$ ",
+              PATH: process.env.PATH,
+              XDG_CONFIG_HOME: join(shell.home, ".config"),
+            },
+          })
+          await create(manager, shell, { id, restore: true, resume: "claude" })
+          await shell.until(manager, id, "claude args: --resume abc-1")
+        },
+      )
+
+    // Once the shell said it took the command, any report is its prompt again, whoever sends
+    // it: a shell's hooks may lose the integration's (a plugin manager that resets them, or one
+    // that replaces cmd's PROMPT). Here the command replaces them, and nothing is typed, as for an
+    // agent that ends by itself: no key cancels the startup.
+    it.skipIf(!existsSync(bash))(
+      "takes a report for the prompt once the shell took its startup command",
+      async ({ shell }) => {
+        writeFileSync(
+          join(shell.home, ".bashrc"),
+          [
+            'export PATH="$HOME/bin:$PATH"',
+            String.raw`__foreign() { printf '\033]7;file://%s%s\033\\' "$HOSTNAME" "$PWD"; }`,
+            "",
+          ].join("\n"),
+        )
+        const directory = join(shell.home, "elsewhere")
+        mkdirSync(directory)
+        const manager = shell.manager()
+        const next = shell.watch(manager)
+        const terminal = await create(manager, shell, {
+          command: `PROMPT_COMMAND=__foreign; cd '${directory}'`,
+        })
+        await next((summary) => summary.id === terminal.id && summary.cwd === directory)
+      },
+    )
+
+    // A .bashrc that execs another shell, as some do to reach a newer one, leaves the
+    // integration unloaded: nothing ever takes the command, and the terminal becomes a plain
+    // shell once the startup's wait is over, as before.
+    it.skipIf(!existsSync(bash))(
+      "lets another's report end a startup command the shell never takes",
+      async ({ shell }) => {
+        writeFileSync(
+          join(shell.home, ".bashrc"),
+          [
+            String.raw`__foreign() { printf '\033]7;file://%s%s\033\\' "$HOSTNAME" "$PWD"; }`,
+            "export -f __foreign",
+            "export PROMPT_COMMAND=__foreign",
+            `exec ${bash} --norc`,
+            "",
+          ].join("\n"),
+        )
+        fakeAgent(shell.home, "claude")
+        const id = randomUUID()
+        shell.saveSession(id, "claude", "abc-1")
+        const manager = shell.manager()
+        await create(manager, shell, { id, restore: true, resume: "claude" })
+        expect(manager.get(id).expecting).toBe("claude")
+        const next = shell.watch(manager)
+        await next((summary) => summary.id === id && !summary.expecting)
+        expect(await screen(manager, id)).not.toContain("args:")
+      },
+      20_000,
+    )
   },
 )

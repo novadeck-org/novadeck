@@ -59,6 +59,14 @@ export const osc9Directory = (data: string): string | undefined => {
  */
 export const launchCode = 6973
 
+/**
+ * What Novadeck's shell integration sends under `launchCode` as it takes its startup command
+ * from the file, just before running it: `OSC 6973 ; taken ST`. Until then the integration
+ * reports no prompt, so a directory report before it is another's: the shell's own (fish 4 at
+ * each prompt), vte.sh's from bash's and zsh's, or a terminal's snippet's.
+ */
+export const takenMark = "taken"
+
 /** What a launch report says: the terminal it was meant for and the program it starts. */
 export type Launch = { readonly terminal: string; readonly program: string }
 
