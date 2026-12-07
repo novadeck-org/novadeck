@@ -300,7 +300,8 @@ if ($env:${v}_RESUME) {
     Remove-Variable __${p}Scope, __${p}Tries -ErrorAction SilentlyContinue
   }
   if (Test-Path -LiteralPath $__${p}Resume) {
-    $__${p}Command = Get-Content -LiteralPath $__${p}Resume -Raw
+    # UTF-8, as the runner writes it without a BOM: Windows PowerShell would read the code page.
+    $__${p}Command = Get-Content -LiteralPath $__${p}Resume -Raw -Encoding UTF8
     Remove-Item -LiteralPath $__${p}Resume
     [Console]::Write("$([char]27)]${launchCode};${takenMark}$([char]27)\\")
     # Shown as typed at a prompt would show it: the integration around this hides errors.

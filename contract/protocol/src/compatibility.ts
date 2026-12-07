@@ -131,7 +131,10 @@ export const compatibility: Compatibility = {
   // 43: a sleeping terminal's summary says its agent rests on a failed turn
   // (`lastTurnFailed`), so its error mark stands through sleep as a done report's does. A runner
   // before it never sets it, and its sleepers lose the mark.
-  revision: 43,
+  // 44: the person picks the shell new terminals start in (settings' `shell`, which a runner before
+  // it drops), of those the runner says it can start (`shells`); a UI offers the picker only where
+  // the runner's settings report `shell`.
+  revision: 44,
   oldestClient: 11,
   oldestRunner: 12,
 }

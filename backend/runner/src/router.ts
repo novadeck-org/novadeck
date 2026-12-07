@@ -8,6 +8,7 @@ import {
   type WorkChange,
   type WorkMade,
   type ItemContent,
+  type TerminalShells,
   maxClientStateLength,
 } from "@novadeck/protocol"
 import { TerminalError } from "@novadeck/terminal"
@@ -275,6 +276,8 @@ export const createRouter = (options: {
   murmur: Murmur
   /** Whether transcripts can be kept: not once it is known there is no key to seal them with. */
   transcriptsAvailable: () => Promise<boolean>
+  /** The shells new terminals can start in here; without it none is told of, and none offered. */
+  shells?: () => TerminalShells
   /** Whether the runner is shutting down. */
   closing: () => boolean
   /** Which terminals the people at the clients use; without it, reports of them are ignored. */
@@ -347,20 +350,21 @@ export const createRouter = (options: {
     return {
       ...settings,
       transcriptsAvailable: await options.transcriptsAvailable(),
+      ...(options.shells && { shells: options.shells() }),
       ...(options.nova && { nova, novaFetch: options.nova.state() }),
       at: store.settings.personStamps(),
     }
   }
   const settingsFeed = new SettingsFeed(runnerSettings)
+  // Tells clients the settings as they are now; a client already told them hears nothing.
+  const tellSettings = () =>
+    settingsFeed.changed().catch((error: unknown) =>
+      log.error("settings.feed-failed", "Novadeck could not tell clients of a change.", {
+        err: error,
+      }),
+    )
   // Where Nova's fetch stands, told as it moves.
-  options.nova?.follow(
-    () =>
-      void settingsFeed.changed().catch((error: unknown) =>
-        log.error("settings.feed-failed", "Novadeck could not tell clients of a change.", {
-          err: error,
-        }),
-      ),
-  )
+  options.nova?.follow(() => void tellSettings())
   // Where each agent stands, told again as one's connection changes, however it did.
   const agentsFeed = new LatestFeed(() => agents.list())
   agents.follow(
@@ -462,9 +466,13 @@ export const createRouter = (options: {
       create: api.terminals.create.handler(async ({ input, context }) => {
         const session = store.session(input.sessionId)
         const project = store.project(session.projectId)
-        return projects.creatingIn(project.id, session.id, () =>
+        const created = await projects.creatingIn(project.id, session.id, () =>
           terminals.create({ ...input, cwd: input.cwd ?? project.cwd }, context.session.id),
         )
+        // The shells installed are read again as one starts, so a picked shell removed meanwhile
+        // shows as not installed, and one installed is offered; unchanged settings tell no one.
+        if (options.shells) void tellSettings()
+        return created
       }),
       requests: api.terminals.requests.handler(({ context, signal }) =>
         terminals.requests(context.session.id, signal),
@@ -751,11 +759,7 @@ export const createRouter = (options: {
         if (saved.shippingGate !== undefined) options.shippingSwitched?.()
         if (saved.murmur !== undefined) murmur.switched()
         if (saved.transcripts !== undefined) terminals.keepTranscripts(saved.transcripts)
-        void settingsFeed.changed().catch((error: unknown) =>
-          log.error("settings.feed-failed", "Novadeck could not tell clients of a change.", {
-            err: error,
-          }),
-        )
+        void tellSettings()
       }),
       watch: api.settings.watch.handler(({ signal }) =>
         settingsFeed.watch(signal ?? new AbortController().signal),

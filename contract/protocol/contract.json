@@ -1,5 +1,5 @@
 {
-  "revision": 43,
+  "revision": 44,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -9195,6 +9195,7 @@
           "nova": {"type":"boolean"},
           "tourHelp": {"type":"boolean"},
           "murmur": {"type":"boolean"},
+          "shell": {"type":"string","enum":["system","bash","zsh","fish","pwsh","powershell","cmd"]},
           "transcriptsAvailable": {"type":"boolean"},
           "novaFetch": {
             "type": "object",
@@ -9220,6 +9221,19 @@
               "agentMode": {"type":"integer","minimum":0,"maximum":8640000000000000},
               "shippingGate": {"type":"integer","minimum":0,"maximum":8640000000000000}
             },
+            "additionalProperties": false
+          },
+          "shells": {
+            "type": "object",
+            "properties": {
+              "system": {"type":"string","minLength":1,"maxLength":64},
+              "offered": {
+                "maxItems": 8,
+                "type": "array",
+                "items": {"type":"string","enum":["bash","zsh","fish","pwsh","powershell","cmd"]}
+              }
+            },
+            "required": ["system","offered"],
             "additionalProperties": false
           }
         },
@@ -9271,6 +9285,7 @@
           "nova": {"type":"boolean"},
           "tourHelp": {"type":"boolean"},
           "murmur": {"type":"boolean"},
+          "shell": {"type":"string","enum":["system","bash","zsh","fish","pwsh","powershell","cmd"]},
           "at": {"type":"integer","minimum":0,"maximum":8640000000000000},
           "carried": {"type":"boolean"}
         },
@@ -9312,6 +9327,7 @@
           "nova": {"type":"boolean"},
           "tourHelp": {"type":"boolean"},
           "murmur": {"type":"boolean"},
+          "shell": {"type":"string","enum":["system","bash","zsh","fish","pwsh","powershell","cmd"]},
           "transcriptsAvailable": {"type":"boolean"},
           "novaFetch": {
             "type": "object",
@@ -9337,6 +9353,19 @@
               "agentMode": {"type":"integer","minimum":0,"maximum":8640000000000000},
               "shippingGate": {"type":"integer","minimum":0,"maximum":8640000000000000}
             },
+            "additionalProperties": false
+          },
+          "shells": {
+            "type": "object",
+            "properties": {
+              "system": {"type":"string","minLength":1,"maxLength":64},
+              "offered": {
+                "maxItems": 8,
+                "type": "array",
+                "items": {"type":"string","enum":["bash","zsh","fish","pwsh","powershell","cmd"]}
+              }
+            },
+            "required": ["system","offered"],
             "additionalProperties": false
           }
         },

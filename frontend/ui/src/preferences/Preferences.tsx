@@ -4,6 +4,12 @@ import type { AgentName } from "@novadeck/core/harnesses"
 import type { MachineLinks, MachineListener } from "@novadeck/core/machine-links"
 import type { Machines } from "@novadeck/core/machines"
 import type { AgentMode } from "@novadeck/core/port"
+import {
+  shellChoices,
+  shellDescription,
+  type TerminalShell,
+  type TerminalShells,
+} from "@novadeck/core/shells"
 import type { NoticeSound } from "@novadeck/core/sounds"
 import { viewModes } from "@novadeck/core/state"
 import { appScales, screenReaderPreferences, type PreferencesValue } from "@novadeck/core/types"
@@ -525,6 +531,7 @@ export const Preferences = ({
   tour = false,
   worktrees,
   keepMain,
+  terminalShell,
   forges,
   agents,
   voice,
@@ -607,6 +614,13 @@ export const Preferences = ({
   keepMain?: {
     readonly enabled: boolean
     readonly onChange: (enabled: boolean) => void
+  }
+  // The shell new terminals start in, and the shells the backend can start them in; absent where
+  // the backend has no such setting, as a runner before revision 44.
+  terminalShell?: {
+    readonly shell: TerminalShell
+    readonly shells: TerminalShells
+    readonly onChange: (shell: TerminalShell) => void
   }
   // The forges whose pull requests the Worktrees panel shows, every one on; absent where the
   // backend has none.
@@ -846,6 +860,7 @@ export const Preferences = ({
   const terminalFamily =
     terminalFonts.value === builtInFont ? themeFamily || "JetBrains Mono" : terminalFonts.value
   const terminalLigatures = isBundled(terminalFamily)
+  const shellItems = terminalShell ? shellChoices(terminalShell.shells, terminalShell.shell) : []
   // Every Experimental switch, each with the page its feature is on. `onPage` rows also stand on
   // that page, badged; the others' page shows what they turn on (Murmur), and
   // the Experimental page lists them all.
@@ -1481,6 +1496,55 @@ export const Preferences = ({
                   </div>
                 </div>
               </Section>
+              {(terminalShell || transcripts) && (
+                <Section title="Shell">
+                  <div className={settingsStackClasses}>
+                    {terminalShell && (
+                      <Select
+                        className={`preference-row ${settingRowClasses} [&_[data-part=trigger]]:w-52`}
+                        label="Shell for new terminals"
+                        icon={<SettingTile icon={SquareTerminal} />}
+                        labelClassName="settings-label"
+                        description={shellDescription(terminalShell.shells, terminalShell.shell)}
+                        descriptionClassName={descriptionClasses}
+                        items={shellItems}
+                        value={terminalShell.shell}
+                        onValueChange={(choice) => {
+                          const picked = shellItems.find((item) => item.value === choice)
+                          if (picked) terminalShell.onChange(picked.value)
+                        }}
+                        open={open && shown === "terminal" && openSelect === "terminal-shell"}
+                        onOpenChange={(expanded) =>
+                          setOpenSelect(expanded ? "terminal-shell" : null)
+                        }
+                        portalContainer={dialog}
+                      />
+                    )}
+                    {transcripts && (
+                      <div className={`preference-row ${settingRowClasses}`}>
+                        <SettingText
+                          id="transcripts-label"
+                          icon={History}
+                          label="Keep recent output"
+                          description={
+                            transcripts.available
+                              ? "Terminals show their recent output again after Novadeck restarts. It's saved encrypted on this computer."
+                              : "Not available on this computer. Output is saved only encrypted, and Novadeck has no safe place for the key here."
+                          }
+                          descriptionId="transcripts-description"
+                        />
+                        <Switch
+                          checked={transcripts.available && transcripts.enabled}
+                          onChange={transcripts.onChange}
+                          labelledBy="transcripts-label"
+                          describedBy="transcripts-description"
+                          disabled={!transcripts.available}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </Section>
+              )}
               <Section title="Accessibility">
                 <div className={settingsStackClasses}>
                   {/* A group named and described by its words, so the choices are read with them. */}
@@ -1526,32 +1590,6 @@ export const Preferences = ({
                   </fieldset>
                 </div>
               </Section>
-              {transcripts && (
-                <Section title="After a restart">
-                  <div className={settingsStackClasses}>
-                    <div className={`preference-row ${settingRowClasses}`}>
-                      <SettingText
-                        id="transcripts-label"
-                        icon={History}
-                        label="Keep recent output"
-                        description={
-                          transcripts.available
-                            ? "Terminals show their recent output again after Novadeck restarts. It's saved encrypted on this computer."
-                            : "Not available on this computer. Output is saved only encrypted, and Novadeck has no safe place for the key here."
-                        }
-                        descriptionId="transcripts-description"
-                      />
-                      <Switch
-                        checked={transcripts.available && transcripts.enabled}
-                        onChange={transcripts.onChange}
-                        labelledBy="transcripts-label"
-                        describedBy="transcripts-description"
-                        disabled={!transcripts.available}
-                      />
-                    </div>
-                  </div>
-                </Section>
-              )}
             </TabPanel>
             <TabPanel value="notifications" className={panelClasses}>
               <Section title="Notify me">

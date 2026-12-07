@@ -175,7 +175,7 @@ jobs:
           rust: true
           browser: ${{ matrix.browser || false }}
           electron: ${{ matrix.shard == 2 && runner.os != 'macOS' || matrix.whole || false }}
-          fish: ${{ matrix.shard == 1 }}
+          fish: ${{ matrix.shard >= 1 }}
 
       # The relay's tests compile here, alone, before the tests run in parallel: compiled cold
       # beside them they took the CPU the native PTY tests wait on (Windows, 1/3).

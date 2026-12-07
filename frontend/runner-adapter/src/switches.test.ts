@@ -617,3 +617,39 @@ describe("the Keep main current setting", () => {
     app.stop()
   })
 })
+
+describe("the shell for new terminals", () => {
+  const linux = { system: "zsh", offered: ["bash", "zsh", "fish"] } as const
+
+  it("isn't offered by a runner from before it (revision 43), which starts the system shell", () => {
+    const app = scripted({ shown: [] })
+    expect(app.backend.terminalShell).toBeUndefined()
+    app.stop()
+  })
+
+  it("shows what the runner said, and picks another there", async () => {
+    const app = scripted({ shown: [], shells: { shell: "system", shells: linux } })
+    const { shell, shells, set } = app.backend.terminalShell!
+    expect(shell.getSnapshot()).toBe("system")
+    expect(shells.getSnapshot()).toEqual(linux)
+    set("fish")
+    expect(shell.getSnapshot()).toBe("fish")
+    await app.idle()
+    expect(app.of("settings")).toEqual([{ shell: "fish" }])
+    app.stop()
+  })
+
+  it("goes back when the runner could not change it", async () => {
+    const app = scripted({
+      shown: [],
+      shells: { shell: "zsh", shells: linux },
+      saveSettings: () => Promise.reject(new WireError("DISCONNECTED")),
+    })
+    const { shell, set } = app.backend.terminalShell!
+    set("bash")
+    expect(shell.getSnapshot()).toBe("bash")
+    await app.idle()
+    expect(shell.getSnapshot()).toBe("zsh")
+    app.stop()
+  })
+})

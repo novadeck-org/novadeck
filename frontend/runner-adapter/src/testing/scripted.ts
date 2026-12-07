@@ -1,5 +1,6 @@
 import type { Backend, BackendAction, BackendSink } from "@novadeck/core/port"
 import { workspaceFromSeed } from "@novadeck/core/seed"
+import type { TerminalShell, TerminalShells } from "@novadeck/core/shells"
 import { createTerminalState, workspaceReducer, type WorkspaceAction } from "@novadeck/core/state"
 import type { CanvasLayout, Workspace } from "@novadeck/core/types"
 import type {
@@ -210,6 +211,7 @@ export const scriptedRunner = ({
   tour,
   murmur,
   keepMain,
+  shells,
   records,
   late,
   runnerProjects,
@@ -240,6 +242,9 @@ export const scriptedRunner = ({
   murmur?: boolean
   // Whether Keep main current is on, as a runner from revision 24 says; absent, as one before it.
   keepMain?: boolean
+  // The shell picked for new terminals and those offered, as a runner from revision 44 says;
+  // absent, as one before it.
+  shells?: { readonly shell: TerminalShell; readonly shells: TerminalShells }
   background?: readonly Saved[]
   listed?: readonly TerminalSummary[]
   restart?: () => Promise<TerminalSummary>
@@ -483,6 +488,7 @@ export const scriptedRunner = ({
     ...(tourHelp !== undefined && { tourHelp }),
     ...(murmur !== undefined && { murmur }),
     ...(keepMain !== undefined && { keepMain }),
+    ...(shells && { shell: shells.shell, shells: shells.shells }),
     ...(forges ? { forges } : {}),
     agents: [
       { agent: "claude", available: true, connected: false },

@@ -29,6 +29,21 @@ export const defaultHibernateMinutes = 60
 export const agentMode = z.enum(["herd", "solo", "swarm"])
 export const defaultAgentMode = "herd"
 
+// The shell new terminals start in: the system's (`$SHELL` on Linux and macOS, `%COMSPEC%` on
+// Windows), or one the person picked of those Novadeck's shell integration starts commands in,
+// so agents start and resume in it. bash, zsh and fish are offered on Linux and macOS, cmd and
+// Windows PowerShell on Windows, and PowerShell 7 on every system; each only where it's installed.
+export const terminalShell = z.enum(["system", "bash", "zsh", "fish", "pwsh", "powershell", "cmd"])
+export const defaultTerminalShell = "system"
+
+// The shells a runner offers for new terminals: the name of its system shell, as "zsh" or "cmd"
+// (its program's, without a folder or `.exe`), and the others installed where it runs, in the
+// order Preferences lists them.
+export const terminalShells = z.strictObject({
+  system: z.string().min(1).max(64),
+  offered: z.array(terminalShell.exclude(["system"])).max(8),
+})
+
 // Runner-wide settings a client can change.
 export const runnerSettings = z.strictObject({
   // Whether each terminal's screen is kept on disk, to show again when it restores.
@@ -87,6 +102,11 @@ export const runnerSettings = z.strictObject({
   // installs and updates nothing, and keeps what is installed. From revision 20: a runner before
   // it drops the key, and a UI hides Murmur only where the runner's settings report the switch.
   murmur: z.boolean().optional(),
+  // The shell new terminals start in (see `terminalShell`); the system's until the person picks
+  // another. Open terminals keep theirs; restored ones take this. One no longer installed starts
+  // the system shell. From revision 44: a runner before it drops the key, and a UI offers the
+  // picker only where the runner's settings report it.
+  shell: terminalShell.optional(),
 })
 
 // Where the fetch of Nova stands: `off` while nothing has asked for it yet (from revision 33;
@@ -142,9 +162,13 @@ export const runnerSettingsState = runnerSettings.extend({
   novaFetch: novaFetch.optional(),
   // When each of the person's settings was set; absent from a runner before 37.
   at: personSettingsStamps.optional(),
+  // The shells this runner can start new terminals in; absent from a runner before 44.
+  shells: terminalShells.optional(),
 })
 
 export type AgentMode = z.infer<typeof agentMode>
+export type TerminalShell = z.infer<typeof terminalShell>
+export type TerminalShells = z.infer<typeof terminalShells>
 export type RunnerSettings = z.infer<typeof runnerSettings>
 export type RunnerSettingsState = z.infer<typeof runnerSettingsState>
 export type RunnerSettingsChange = z.infer<typeof runnerSettingsChange>

@@ -4,12 +4,14 @@ import {
   agentMode,
   defaultAgentMode,
   defaultHibernateMinutes,
+  defaultTerminalShell,
   maxForgottenPreferences,
   maxPreferences,
   maxStamp,
   personSettings,
   murmurCheck,
   runnerSettings,
+  terminalShell,
   voiceCheck,
   voiceLanguage,
   voiceModel,
@@ -21,6 +23,7 @@ import {
   type PersonSetting,
   type PersonSettingsStamps,
   type RunnerSettings,
+  type TerminalShell,
   type VoiceCheck,
   type VoiceSettings,
 } from "@novadeck/protocol"
@@ -103,6 +106,17 @@ const agentModeOf = (text: string | undefined): AgentMode => {
     return agentMode.catch(defaultAgentMode).parse(JSON.parse(text))
   } catch {
     return defaultAgentMode
+  }
+}
+
+// The shell new terminals start in: the system's until the person picks another, or what can't be
+// read (as a shell a newer build saved).
+const terminalShellOf = (text: string | undefined): TerminalShell => {
+  if (text === undefined) return defaultTerminalShell
+  try {
+    return terminalShell.catch(defaultTerminalShell).parse(JSON.parse(text))
+  } catch {
+    return defaultTerminalShell
   }
 }
 
@@ -218,7 +232,8 @@ export class Settings {
     // keeps its own order until the person drags its rows, and snoozes none until they do; idle
     // agents are stopped after the default wait until the person chooses another;
     // agents get worktrees until the person turns them off, main is kept current until they turn that off, and work as a Herd until they pick
-    // Solo or Swarm; Murmur runs only once its Experimental switch is on. Every mode may be picked
+    // Solo or Swarm; Murmur runs only once its Experimental switch is on; new terminals start in
+    // the system shell until the person picks another. Every mode may be picked
     // (`agentModes`, which UIs before revision 31 read as their Experimental switch).
     return {
       transcripts: saved.get("transcripts") !== "false",
@@ -237,6 +252,8 @@ export class Settings {
       nova: true,
       tourHelp: (saved.get("tourHelp") ?? saved.get("nova")) === "true",
       murmur: saved.get("murmur") === "true",
+      // This computer's own, as the shells installed differ: not a person setting.
+      shell: terminalShellOf(saved.get("shell")),
     }
   }
 

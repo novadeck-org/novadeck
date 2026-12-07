@@ -3,7 +3,7 @@ import { cleanup } from "vitest-browser-react"
 import { page, userEvent, type Locator } from "vitest/browser"
 
 import { pageScheme, saveFromAnotherWindow, systemScheme } from "../support/appearance"
-import { scalesShown, setScreenReaderRunning } from "../support/backend"
+import { onlySystemShell, scalesShown, setScreenReaderRunning } from "../support/backend"
 import {
   closePreferences,
   escapeFrom,
@@ -198,6 +198,50 @@ describe("Preferences", () => {
       await closePreferences()
       await openPreferencesOn("Agents")
       await expect.element(idle()).toHaveTextContent("4 hours")
+    })
+  })
+
+  context("when choosing the shell for new terminals", () => {
+    const picker = () =>
+      preferencesDialog().getByRole("combobox", { name: "Shell for new terminals" })
+
+    it("starts the system shell until another is picked, of those installed, and keeps the pick", async () => {
+      await openWorkspace()
+      await openTerminal()
+      await expect.element(picker()).toHaveTextContent("System shell (zsh)")
+      await expect
+        .element(picker())
+        .toHaveAccessibleDescription(
+          /New terminals start in this shell.*Open terminals keep theirs/,
+        )
+      await picker().click()
+      await expect
+        .poll(() =>
+          preferencesDialog()
+            .getByRole("option")
+            .elements()
+            .map((option) => option.textContent),
+        )
+        .toEqual(["System shell (zsh)", "bash", "fish", "PowerShell 7"])
+      await preferencesDialog().getByRole("option", { name: "fish" }).click()
+      await expect.element(picker()).toHaveTextContent("fish")
+      await closePreferences()
+      await openTerminal()
+      await expect.element(picker()).toHaveTextContent("fish")
+    })
+
+    it("says new terminals start the system shell once the picked one isn't installed", async () => {
+      await openWorkspace()
+      await openTerminal()
+      await picker().click()
+      await preferencesDialog().getByRole("option", { name: "fish" }).click()
+      onlySystemShell()
+      await expect.element(picker()).toHaveTextContent("fish (not installed)")
+      await expect
+        .element(picker())
+        .toHaveAccessibleDescription(
+          /fish isn't installed on the computer your terminals run on, so new terminals start the system shell/,
+        )
     })
   })
 

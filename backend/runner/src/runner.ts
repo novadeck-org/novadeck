@@ -44,6 +44,7 @@ import { permits } from "./permits.js"
 import { findProgram } from "./programs.js"
 import { apiError, createRouter } from "./router.js"
 import { takeRunnerLock, type RunnerLock } from "./runner-lock.js"
+import { systemShell, terminalShells } from "./shell/choices.js"
 import { codexConfig, installShellFiles } from "./shell/install.js"
 import { Shipping } from "./shipping/service.js"
 import { ActiveTerminals } from "./terminals/active.js"
@@ -637,6 +638,9 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
     // Read each time idle agents are looked at, so a change in Preferences counts at once.
     hibernateAfterMinutes: () => store.settings.runner().hibernateAfterMinutes,
     agentMode: () => store.settings.runner().agentMode,
+    // Read as each terminal starts, so a pick in Preferences counts for the next one.
+    shellChoice: () => store.settings.runner().shell,
+    shellSearch: () => ({ env: agents.environment() }),
     projectFolder: (sessionId) => store.project(store.session(sessionId).projectId).cwd,
     // Agents message each other within a project, and their messages are kept with it.
     messages: store,
@@ -1169,6 +1173,13 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
       voice,
       murmur,
       transcriptsAvailable: () => transcriptsAvailable(sealer),
+      // Looked for each time they're asked, so a shell installed meanwhile is offered, on the
+      // person's login PATH, where the terminals look for the picked one too.
+      shells: () =>
+        terminalShells(
+          options.terminals?.shell ?? systemShell(),
+          (options.terminals?.shellSearch ?? (() => ({ env: agents.environment() })))(),
+        ),
       closing: () => closing !== undefined,
       settingsSaved: () => rootFolder.ensure(),
       // The shipping gate's switch: Claude's per-launch settings and Codex's plugin carry its
