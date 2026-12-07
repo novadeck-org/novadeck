@@ -1072,6 +1072,12 @@ App:
   machines only where Machines was on as it started, so one it came on in after offers "Reload to
   see your machines" at the top of Preferences > Machines ("This window"); the reload keeps the
   runner and its terminals. Pressed again, the window follows them again.
+- **Linked machines > This computer:** Preferences > Machines > This computer, the desktop's
+  listener for other devices (architecture/runner-service.md, "Step 2"). Turning it on with an
+  https address (or http on 127.0.0.1 at its port) shows "On. Others open …" and opens laptop's
+  door, so Sign in a browser can go through it; turning it off shuts the door again. "This
+  computer: reachable" and "off" set it so at once; "port taken" shows the failure under a
+  switch left on; "next turn-on fails" makes the next turn-on or Save end in that failure.
 - **Sign-in page:** what a runner's page shows a browser before the app (`frontend/ui/src/page`),
   by its states: Needs sign-in, Signing in, Code refused, Signed out here, Can't reach, and
   Sign-in closed (Machines off there, or full), which offers Try again. In the

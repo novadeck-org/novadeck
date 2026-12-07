@@ -107,8 +107,13 @@ export type LinksOptions = {
   readonly records: LinkRecords
   /** This runner, as its handshake names it. */
   readonly self: ServerIdentity
-  /** Where other runners reach this one (NOVADECK_PUBLIC_URL); none makes no invite. */
-  readonly publicUrl?: string
+  /**
+   * Where other runners reach this one (NOVADECK_PUBLIC_URL, or the address a desktop app's
+   * listener was given, read at each invite); none makes no invite.
+   */
+  readonly publicUrl?: string | (() => string | undefined)
+  /** What an invite refused for want of an address says to do: set NOVADECK_PUBLIC_URL, unless told. */
+  readonly noAddress?: string
   readonly now?: () => number
   readonly log?: Log
   /** Options for the sockets this runner dials, as a test's own host lookup. */
@@ -253,11 +258,12 @@ export class Links {
   }
 
   invite(): MachineInvite {
-    const address = this.options.publicUrl
+    const { publicUrl } = this.options
+    const address = typeof publicUrl === "function" ? publicUrl() : publicUrl
     if (address === undefined)
       throw new DomainError(
         "CONFLICT",
-        "This runner has no address other runners reach it at: set NOVADECK_PUBLIC_URL.",
+        `This runner has no address other runners reach it at. ${this.options.noAddress ?? "Set NOVADECK_PUBLIC_URL."}`,
       )
     const now = this.now()
     for (const [id, invite] of this.invites) if (invite.expiresAt <= now) this.invites.delete(id)

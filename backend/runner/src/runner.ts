@@ -36,8 +36,10 @@ import { runnerIdentity } from "./identity.js"
 import { LinkDevices } from "./links/devices.js"
 import { Links, type LinksOptions } from "./links/links.js"
 import { LinkMessages } from "./links/messages.js"
+import { listenerHost, Listening } from "./listening/listening.js"
 import { logs } from "./log.js"
 import { Murmur } from "./murmur/service.js"
+import { pageIn } from "./page.js"
 import { permits } from "./permits.js"
 import { findProgram } from "./programs.js"
 import { apiError, createRouter } from "./router.js"
@@ -54,6 +56,7 @@ import { Uploads } from "./terminals/uploads.js"
 import { watchWorking } from "./terminals/working.js"
 import { Voice } from "./voice/service.js"
 import { Works } from "./works/works.js"
+import { keptPreferences } from "./workspaces/preferences.js"
 import { Projects } from "./workspaces/projects.js"
 import {
   EarlierWorkspaceError,
@@ -97,6 +100,12 @@ export type RunnerOptions = {
    * whether it has a page to serve there (`devices.door`); none for the desktop app's runner.
    */
   listener?: { readonly pageBuilt: () => boolean }
+  /**
+   * A desktop app's listener for other devices, off until the person turns it on in Preferences
+   * > Machines (`listener.set`), with its page the web build in `web`. None for a server, whose
+   * listener is set where it runs (`listener`, `publicUrl`).
+   */
+  listen?: { readonly web?: string | undefined }
   /**
    * The 32-byte key saved transcripts are encrypted with, or null where none can be kept
    * safe, as the desktop app's main process unwraps it from the system's keychain and a
@@ -1076,17 +1085,49 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
   // `machines`), read at each call.
   const machinesOn = (): boolean => store.settings.preferences().values.machines === "true"
   const identity = runnerIdentity(store.settings.runnerId(), options.name)
+  const preferences = keptPreferences(store.settings)
+  // A desktop app's listener for other devices: its address is the runner's public one while
+  // it listens, and its page is served then. It serves the runner once there is one (`served`).
+  let served: Runner | undefined
+  const listen = options.listen
+  const listening =
+    listen === undefined
+      ? undefined
+      : new Listening({
+          store: store.settings,
+          machines: machinesOn,
+          open: async (port) => {
+            const { openRunner } = await import("./server.js")
+            if (served === undefined) throw new Error("The runner isn't made yet.")
+            return openRunner(served, {
+              hostname: listenerHost,
+              port,
+              // Its own page and its devices' pages only.
+              origins: [],
+              ...(listen.web !== undefined && { web: listen.web }),
+            })
+          },
+        })
+  const listenerPage = { pageBuilt: () => pageIn(listen?.web) }
+  const address = listening ? () => listening.address() : options.publicUrl
+  const noAddress = listening
+    ? 'Turn on "Let other devices reach this computer" in Preferences > Machines.'
+    : undefined
   const devices = new Devices(store.devices, {
-    publicUrl: options.publicUrl,
+    publicUrl: address,
     machines: machinesOn,
     // Runners on one host share its cookies: each has its own.
     cookie: `novadeck-device-${identity.id}`,
-    ...(options.listener !== undefined && { listener: options.listener }),
+    ...(listening !== undefined
+      ? { listener: () => (listening.on() ? listenerPage : undefined) }
+      : options.listener !== undefined && { listener: options.listener }),
+    ...(noAddress !== undefined && { noAddress }),
   })
   const links = new Links({
     records: store.links,
     self: identity,
-    ...(options.publicUrl !== undefined && { publicUrl: options.publicUrl }),
+    ...(address !== undefined && { publicUrl: address }),
+    ...(noAddress !== undefined && { noAddress }),
     ...(options.linkSocket !== undefined && { socket: options.linkSocket }),
   })
   // Messages between this runner's agents and linked runners', over the links.
@@ -1156,6 +1197,8 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
       links,
       linkMessages,
       linkDevices,
+      preferences,
+      ...(listening !== undefined && { listening }),
     }),
     // What each principal may call: the owner everything, a device all but adding one, a
     // linked runner only what links call, once its hello passed, and an invite only pairing.
@@ -1194,7 +1237,12 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
   })
   devices.serve(sessions)
   links.serve(sessions)
-  return {
+  // The listener follows the person's Machines switch: it stops while that is off.
+  if (listening !== undefined)
+    preferences.onChange((key) => {
+      if (key === "machines") void listening.sync().catch(() => {})
+    })
+  served = {
     sessions,
     id: identity.id,
     listening: () => {},
@@ -1209,6 +1257,13 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     },
     close() {
       closing ??= (async () => {
+        // No other device comes in once the runner closes. A listener slow to close (a phone's
+        // request in flight) holds back no terminal's last save: it is waited for 2 s at most.
+        if (listening !== undefined)
+          await Promise.race([
+            listening.close(),
+            new Promise((resolve) => setTimeout(resolve, 2_000).unref()),
+          ])
         linkMessages.close()
         linkDevices.close()
         links.close()
@@ -1240,4 +1295,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
       return closing
     },
   }
+  // Listens where the person last set it, once there is a runner to serve.
+  if (listening !== undefined) void listening.sync().catch(() => {})
+  return served
 }

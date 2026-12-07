@@ -15,6 +15,7 @@ import {
   voiceLanguage,
   voiceModel,
   winsTie,
+  listenerSettings,
   type AgentMode,
   type MurmurCheck,
   type MurmurSettings,
@@ -34,6 +35,10 @@ const uuid = z.uuid()
 // device id's, as linked runners name it by (`link.device`).
 const appIdKey = "identity.app"
 const appIdShape = /^[A-Za-z0-9_-]{22}$/
+// Where a desktop app's listener for other devices is kept (`Settings.listener`).
+const listenerKey = "listener"
+const keptListener = listenerSettings.extend({ on: z.boolean() })
+type KeptListener = z.infer<typeof keptListener>
 
 /** Settings to change; those left out, or undefined, stay as they are. */
 export type VoiceSettingsChange = {
@@ -175,6 +180,23 @@ export class Settings {
     const id = randomBytes(16).toString("base64url")
     this.saveSetting(appIdKey, id)
     return id
+  }
+
+  /**
+   * Where a desktop app's runner lets other devices in, as the person set it (`listener.set`),
+   * and whether it's on; null for none, or one that can't be read. This computer's own: not a
+   * person setting.
+   */
+  listener(): KeptListener | null {
+    return this.settingJson(listenerKey, (saved) => {
+      const parsed = keptListener.safeParse(saved)
+      return parsed.success ? parsed.data : null
+    })
+  }
+
+  /** Keeps where the listener lets others in, and whether it's on: off keeps the address. */
+  saveListener(kept: KeptListener): void {
+    this.saveSettingJson(listenerKey, kept)
   }
 
   messagingPaused(): boolean {

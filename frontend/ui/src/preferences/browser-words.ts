@@ -36,8 +36,9 @@ export const seenText = (
 // Until when a sign-in code works.
 export const untilText = (expiresAt: number): string => time(expiresAt)
 
-// Why no machine can let a browser in, from each machine's door and its name. A desktop app never
-// can, so it isn't named; with only desktop apps, a server is what's missing.
+// Why no machine can let a browser in, from each machine's door and its name. A desktop app that
+// doesn't let other devices in isn't named: with only those, the way in is to let them in, or a
+// server.
 export const closedText = (
   doors: Readonly<Record<string, Door>>,
   wordOf: (id: string) => string,
@@ -49,7 +50,7 @@ export const closedText = (
   )
   if (Object.keys(doors).length === 0) return "Checking which servers can let a browser in."
   if (shut.length === 0)
-    return "A browser comes in through a server with a public address. Link one below, with NOVADECK_PUBLIC_URL set there."
+    return "A browser comes in through a machine with a public address. Let other devices reach this computer above, or link a server with NOVADECK_PUBLIC_URL set."
   if (shut.every(({ reason }) => reason === "no-address"))
     return shut.length === 1
       ? `${shut[0]!.word} has no public address. Set NOVADECK_PUBLIC_URL there.`

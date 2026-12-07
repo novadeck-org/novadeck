@@ -88,3 +88,38 @@ describe("the runner's linked machines", () => {
     expect(await links.rename(vps.id, "box")).toMatchObject({ word: "box" })
   })
 })
+
+describe("this computer's listener", () => {
+  it("is absent where the runner has none to set", () => {
+    const { machines } = calls()
+    expect(createRunnerMachineLinks(machines).links.listener).toBeUndefined()
+  })
+
+  it("is read as the links are followed, and again after each change made here", async () => {
+    const { machines } = calls()
+    type Calls = Runner["listener"]
+    const listener = {
+      get: vi.fn<Calls["get"]>(async () => ({ settable: true, settings: null, state: "off" })),
+      set: vi.fn<Calls["set"]>(async (settings) => ({
+        settable: true,
+        settings: settings && { ...settings, url: `${settings.url}/` },
+        state: "on",
+      })),
+    } satisfies Calls
+    const links = createRunnerMachineLinks(machines, undefined, listener)
+    const view = links.links.listener!.view
+    expect(view.getSnapshot()).toBeNull()
+    links.follow()
+    await vi.waitFor(() =>
+      expect(view.getSnapshot()).toEqual({ settable: true, settings: null, state: "off" }),
+    )
+    await links.links.listener!.set({ url: "https://laptop.tailnet.ts.net", port: 8787 })
+    expect(listener.set).toHaveBeenCalledWith({ url: "https://laptop.tailnet.ts.net", port: 8787 })
+    expect(view.getSnapshot()).toEqual({
+      settable: true,
+      settings: { url: "https://laptop.tailnet.ts.net/", port: 8787 },
+      state: "on",
+    })
+    links.stop()
+  })
+})

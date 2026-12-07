@@ -22,6 +22,7 @@ import {
   versionArgumentPrefix,
   voiceEngineArgumentPrefix,
   voiceSourceArgumentPrefix,
+  webArgumentPrefix,
   type RunnerCommand,
   type RunnerReport,
 } from "../bridge.js"
@@ -146,6 +147,8 @@ export const startRunner = (options: {
   relay: string
   /** Where the tour's seed project and libraries are (`tourAssets`), as JSON. */
   tour: string
+  /** The page the runner serves to other devices, once the person lets them in (`webFolder`). */
+  web?: string
   /** The voice engine's manifest and where its archive is downloaded from. */
   engine: string
   source: string
@@ -195,6 +198,7 @@ export const startRunner = (options: {
         `${databaseArgumentPrefix}${options.database}`,
         `${relayArgumentPrefix}${options.relay}`,
         `${tourArgumentPrefix}${options.tour}`,
+        ...(options.web !== undefined ? [`${webArgumentPrefix}${options.web}`] : []),
         `${voiceEngineArgumentPrefix}${options.engine}`,
         `${voiceSourceArgumentPrefix}${options.source}`,
         `${murmurEngineArgumentPrefix}${options.murmurEngine}`,

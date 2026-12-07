@@ -130,7 +130,7 @@ export type RunnerApi = Pick<
   | "works"
 > &
   // Not every runner has them (an older one doesn't): none are offered without.
-  Partial<Pick<Runner, "forges" | "tour" | "preferences" | "machines">>
+  Partial<Pick<Runner, "forges" | "tour" | "preferences" | "machines" | "listener">>
 
 // What a terminal says while another window controls it and this one waits its turn.
 const openElsewhere: TerminalStatus = { state: "failed", message: "Open in another window" }
@@ -1849,7 +1849,9 @@ export const runnerSlice = (
   )
   // The runner's settings and the person's preferences as another client changes them, where
   // the runner tells (`settings.watch`, `preferences.watch`).
-  const has = (path: "settings.watch" | "preferences.get" | "machines.list"): boolean =>
+  const has = (
+    path: "settings.watch" | "preferences.get" | "machines.list" | "listener.get",
+  ): boolean =>
     typeof (runner as Partial<typeof runner>).supports === "function" && runner.supports(path)
   let settingsStream: AsyncIterableIterator<unknown> | undefined
   const followSettings = (): void => {
@@ -1874,7 +1876,11 @@ export const runnerSlice = (
   // The runners this one is linked to, from revision 35.
   const machineLinks =
     runner.machines && has("machines.list")
-      ? createRunnerMachineLinks(runner.machines, track)
+      ? createRunnerMachineLinks(
+          runner.machines,
+          track,
+          runner.listener && has("listener.get") ? runner.listener : undefined,
+        )
       : undefined
   const person =
     runner.preferences && has("preferences.get")
