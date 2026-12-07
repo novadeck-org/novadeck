@@ -601,12 +601,12 @@
     padding: 28px 32px;
   }
 }
-@media (max-width: 700px) {
-  .terminal-content,
-  .terminal-compact .terminal-content {
-    padding: 18px 14px;
-    font-size: calc(var(--terminal-font-size, 13px) - 1px);
-  }
+/* On a phone (shell/desktop.ts, `data-layout="phone"` on the page's root): narrow, or a phone's
+   touch screen. `:where`, so the mark adds nothing to what the rules weigh. */
+:where([data-layout="phone"]) .terminal-content,
+:where([data-layout="phone"]) .terminal-compact .terminal-content {
+  padding: 18px 14px;
+  font-size: calc(var(--terminal-font-size, 13px) - 1px);
 }
 /* A window just created flashes its outline once. */
 .terminal-window[data-new="true"] {

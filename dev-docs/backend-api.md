@@ -1502,7 +1502,12 @@ changed. Only connecting an agent (below) installs anything elsewhere:
   the user's own startup files first and then report the directory at each prompt with
   OSC 7 (`file://host/path`, percent-encoded) or OSC 9;9 (the path). The runner parses
   both in its headless screen. A report naming another machine, as from a shell over
-  SSH, is not the shell's prompt.
+  SSH, is not the shell's prompt. A startup command waiting in its file is taken at the
+  first prompt, and the script says so first with `ESC ] 6973 ; taken ESC \` (`takenMark`),
+  reporting no prompt before: a report before the mark is another's (fish 4's own at each
+  prompt, vte.sh's from bash's and zsh's, a terminal snippet's), which the runner holds rather
+  than let it cancel the command. One whose shell never takes the command (its integration
+  never loaded) goes through once the startup delay passes, as a plain shell's.
 - `plugins/claude` and `plugins/codex`, a local marketplace holding the `novadeck`
   plugin for each, and `plugins/agy/novadeck`, the plugin for Antigravity. Each holds
   one hook: Claude Code's and Codex's `SessionStart`, Antigravity's `PreInvocation`. Its

@@ -1913,7 +1913,7 @@ describe("a woken shell whose agent has not shown", () => {
         terminal: { pty: unknown }
       }
     >
-    prompted: (record: unknown, child: unknown, cwd: string) => void
+    prompted: (record: unknown, child: unknown, cwd: string, taken: boolean) => void
   }
 
   const woken = async (terminals: { manager: (options: object) => Terminals }) => {
@@ -1935,13 +1935,13 @@ describe("a woken shell whose agent has not shown", () => {
     const { inside, record } = await woken(terminals)
     record.startupRuns = true
     record.woken = Date.now()
-    inside.prompted(record, record.terminal.pty, cwd)
+    inside.prompted(record, record.terminal.pty, cwd, true)
     // Past the wait a Windows end of a lead is delayed by (150 ms), so a delayed end is seen too.
     await new Promise((resolve) => setTimeout(resolve, 400))
     expect(record.summary.ledBy).toBe("moth")
     record.startupRuns = true
     record.woken = undefined
-    inside.prompted(record, record.terminal.pty, cwd)
+    inside.prompted(record, record.terminal.pty, cwd, true)
     // At once elsewhere; on Windows once the shell has outlived its agent for the wait.
     await vi.waitFor(() => expect(record.summary.ledBy).toBeNull(), { timeout: 5_000 })
   })
@@ -2809,7 +2809,7 @@ describe("a shell's prompt coming back", () => {
     }
     messaging: { shown: (id: string, agent: string, prefix: string | null) => void }
     announce: (record: unknown) => void
-    prompted: (record: unknown, child: unknown, cwd: string) => void
+    prompted: (record: unknown, child: unknown, cwd: string, taken: boolean) => void
   }
 
   it("never shows ready again the agent whose prompt left with it", async ({ terminals }) => {
@@ -2832,7 +2832,7 @@ describe("a shell's prompt coming back", () => {
       if (one === record) ready.push(record.summary.ready)
     }
     // Codex exited: the shell's prompt is back.
-    inside.prompted(record, record.terminal.pty, cwd)
+    inside.prompted(record, record.terminal.pty, cwd, true)
     expect(ready).not.toContain("codex")
     expect(record.summary.ready).toBeNull()
   })

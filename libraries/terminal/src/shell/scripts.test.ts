@@ -15,7 +15,7 @@ import { beforeAll, describe, expect, it, onTestFinished } from "vitest"
 
 import { spawnPty } from "../pty/pty.js"
 import { shellLaunch } from "./launch.js"
-import { osc7Directory } from "./osc.js"
+import { launchCode, osc7Directory, takenMark } from "./osc.js"
 import { shellScriptPaths, shellScripts } from "./scripts.js"
 
 const header = (comment: string, what: string) => `${comment} Acme ${what}.`
@@ -77,6 +77,12 @@ describe("the shells' files", () => {
     }
   })
 })
+
+// What the integration sends as it takes its startup command, whole.
+const taken = `\u001b]${launchCode};${takenMark}\u001b\\`
+// A sequence the shell's quoting broke shows as text: its ESC gone, or its terminator.
+// eslint-disable-next-line no-control-regex -- ESC is what it looks for.
+const broken = /(^|[^\u001b])\](6973|7);|\\e\]/
 
 // The Linux job that runs these tests installs fish and sets this, so they can't skip there.
 const fishRequired = process.env.NOVADECK_REQUIRE_FISH === "1"
@@ -144,6 +150,17 @@ describe.skipIf(process.platform === "win32" || (!fish && !fishRequired))("fish'
     expect(started).toBeGreaterThan(-1)
     expect(output.match(/started 42/g)).toHaveLength(1)
     expect(existsSync(startup.file)).toBe(false)
+    // It said it took the command, before running it, and every sequence it sent is whole.
+    expect(output.split(taken)).toHaveLength(2)
+    expect(output.indexOf(taken)).toBeLessThan(started)
+    expect(output).not.toMatch(broken)
+    // The prompt after it reports the directory.
+    const report = output
+      .slice(started)
+      .split("\u001b]7;")[1]
+      // eslint-disable-next-line no-control-regex -- Either terminator, ST or BEL.
+      ?.split(/\u001b\\|\u0007/)[0]
+    expect(osc7Directory(report ?? "", hostname())).toBe(root)
     // Off when the command ran, whatever fish had set before it, and back on after it.
     const off = output.lastIndexOf("\u001b[?2004l", started)
     expect(off).toBeGreaterThan(-1)
@@ -202,6 +219,10 @@ describe.skipIf(process.platform === "win32" || !bash)("bash's file", () => {
       .map((report) => report.split("\u001b\\")[0])
     expect(reports.length).toBeGreaterThan(0)
     for (const data of reports) expect(osc7Directory(data ?? "", hostname())).toBe(cwd)
+    // It said it took the command, once, before running it, and every sequence it sent is whole.
+    expect(run.stdout.split(taken)).toHaveLength(2)
+    expect(run.stdout.indexOf(taken)).toBeLessThan(run.stdout.indexOf("started 42"))
+    expect(run.stdout).not.toMatch(broken)
   })
 })
 

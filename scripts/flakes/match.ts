@@ -102,8 +102,13 @@ const listedHead = /^⎯+ (\S.*?) ⎯+$/
 const unhandledHead = /^⎯+ Unhandled (?:Error|Rejection) ⎯+$/
 // Turbo's list of the tasks that failed, as "@novadeck/viewers#test, @novadeck/relay#test".
 const failedTasks = /^Failed:\s+(.+)$/
-// Where a failure's lines end: the next failure, Vitest's separator, or its summary.
-const blockEnd = /^(?:FAIL\s|⎯{3,}|Test Files\s)/
+// Where a failure's lines end: the next failure or Vitest's separator (blockLines bounds the
+// last one where none follows).
+const blockEnd = /^(?:FAIL\s|⎯{3,})/
+// Vitest's summary, which it writes to stdout while a failure's error goes to stderr, so CI's
+// log can print any of its lines between a FAIL line and its error: skipped, not an end.
+const summaryLine =
+  /^(?:(?:Snapshots|Test Files|Tests|Errors|Type Errors|Leaks)\s+\d|(?:Start at|Duration|Isolate)\s|at least ~\S+ faster with isolate)/
 // How many lines after a failed test's line still tell of it, at most.
 const blockLines = 40
 
@@ -159,7 +164,9 @@ export const readLog = (log: string): LogReading => {
     }
     if ((listing && listedHead.test(line)) || unhandledHead.test(line)) {
       heads++
-      const rest = lines.slice(index + 1, index + blockLines)
+      const rest = lines
+        .slice(index + 1, index + blockLines)
+        .filter((next) => !summaryLine.test(next))
       const end = rest.findIndex((next) => blockEnd.test(next))
       const own = (end < 0 ? rest : rest.slice(0, end)).filter((each) => each !== "")
       if (own.length) {
@@ -182,7 +189,9 @@ export const readLog = (log: string): LogReading => {
       group = []
       return
     }
-    const rest = lines.slice(index + 1, index + blockLines)
+    const rest = lines
+      .slice(index + 1, index + blockLines)
+      .filter((next) => !summaryLine.test(next))
     const end = rest.findIndex((next) => blockEnd.test(next))
     const own = end < 0 ? rest : rest.slice(0, end)
     found.set(match[1]!, found.get(match[1]!) ?? [])

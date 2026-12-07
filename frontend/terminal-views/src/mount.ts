@@ -33,11 +33,13 @@ const showOptions = (props: TerminalMountProps): ShowOptions => ({
   visible: props.visible !== false,
 })
 
-// What every backend's screens are drawn in: the one input the port asks for, and the
-// container this folder's styles reach (terminal-xterm.css).
+// What every backend's screens are drawn in: the one input the port asks for, the container
+// this folder's styles reach (terminal-xterm.css), and the frame the UI draws around it
+// (`data-terminal-content`), whose padding scrolls the screen as the screen does.
 export const screenMarkup = {
   input: { "data-terminal-input": "" },
   containerClass: "terminal-xterm min-h-0 flex-1",
+  frame: "[data-terminal-content]",
 } as const
 
 // What the UI sees of a mount before it has a screen, or while it lets its screen go.

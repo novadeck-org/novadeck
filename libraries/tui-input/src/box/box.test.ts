@@ -41,6 +41,43 @@ describe("ruledBox", () => {
     expect(box && isEmpty(box)).toBe(false)
   })
 
+  // Claude Code draws a named session's name (`claude -n`, `/rename`) at its top rule's right
+  // end; these rules are as 2.1.337 drew them at 30 to 100 columns (probed 2026-12-07).
+  describe("in a named session, its name in the top rule", () => {
+    const named = (rule: string) => ["history", rule, "❯ hello", line]
+    const hello = { text: "hello", mode: "prompt", first: 2, last: 2 }
+
+    it("reads the box under the name, however little rule the name leaves", () => {
+      const rules = [
+        `${"─".repeat(84)} named session ─`,
+        `${"─".repeat(7)} my-feature-branch-session-name ─`,
+        `${"─".repeat(35)} 🚀 rocket 名前 session ─`,
+        " a very long session name that will not fit in a narrow t… ─",
+      ]
+      for (const rule of rules) expect(ruledBox(screen(named(rule), 2, 7), markers)).toEqual(hello)
+    })
+
+    it("reads the rule's scroll beside the name", () => {
+      const over = `─── ↑ 8 more ${"─".repeat(71)} named session ─`
+      const drawn = ["history", over, "  line 9", "  line 10", line]
+      expect(ruledBox(screen(drawn, 3, 10), markers)).toEqual({
+        text: "line 9\nline 10",
+        mode: "prompt",
+        first: 2,
+        last: 3,
+        scrolled: true,
+      })
+    })
+
+    it("reads the box pushed off the screen's bottom from its named rule", () => {
+      const clipped = ["history", `${"─".repeat(20)} named session ─`, "❯ hello", "  world"]
+      expect(ruledBox(screen(clipped, 3, 7), markers)).toMatchObject({
+        text: "hello\nworld",
+        clipped: true,
+      })
+    })
+  })
+
   it("reads no box with the cursor outside the rules", () => {
     expect(ruledBox(screen(rows, 5, 0), markers)).toBeUndefined()
   })
@@ -304,5 +341,17 @@ describe("boxRules", () => {
     })
     expect(boxRules(["> draft", bar])).toEqual({ top: -1, bottom: 1 })
     expect(boxRules(["> draft", "footer"])).toEqual({ top: -1, bottom: -1 })
+  })
+
+  it("takes a named session's rule for a frame, but no text or other titled rule", () => {
+    const named = `${"─".repeat(12)} named session ─`
+    expect(boxRules([named, "> draft", line])).toEqual({ top: 0, bottom: 2 })
+    for (const row of [
+      "named session ─",
+      `  ${named}`,
+      `─── History 1/1 ${"─".repeat(12)}`,
+      `── ⠙ Working ${"─".repeat(12)}`,
+    ])
+      expect(boxRules([row, "> draft", line])).toEqual({ top: -1, bottom: 2 })
   })
 })

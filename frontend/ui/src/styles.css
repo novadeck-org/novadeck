@@ -118,6 +118,7 @@
 @import "./app/boot-splash.css" layer(components);
 @import "./shell/attention-dot.css" layer(components);
 @import "./shell/zen-dock.css" layer(components);
+@import "./shell/visible-viewport.css" layer(components);
 @import "@novadeck/viewers/code.css" layer(components);
 @import "@novadeck/viewers/image.css" layer(components);
 @import "@novadeck/viewers/pdf.css" layer(components);

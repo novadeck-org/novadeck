@@ -580,6 +580,17 @@
       "seen": ["fix/worktrees-keep-main-off-flake run 46521363898 (macOS 1/3), failed the job"]
     },
     {
+      "id": "scripts-reach-escapes-git-grep-cold",
+      "jobs": ["^Test \\(macOS(?:, [1-3][/-]3)?\\)$"],
+      "test": "scripts/workspace/reach.test.ts > the reach fence's escapes > ",
+      "signature": "Error: Test timed out in 5000ms\\.",
+      "status": "fixed",
+      "cause": "The test's own budget. \"sit only in packages that declare what they read\" greps the whole checkout with git synchronously, which blocks Vitest's timer until git returns: about 0.1 s locally, but 5,572 ms in a Test (macOS, 1/3) job while scripts/flakes/retry/retry.test.ts was spawning Vitest children beside it; the file's next test, the same kind of grep, took 354 ms. No runner-wide stall: files kept finishing around it. Both grep tests have 20 s now, as the plan's git tests do (scripts-plan-proof-commit-git-slow).",
+      "seen": [
+        "test/desktop-runner-worker-fastfail (#1504) Quality run 47783608375, Test (macOS, 1/3) job 146519527271, failed the job"
+      ]
+    },
+    {
       "id": "scripts-macos-runner-stall",
       "jobs": ["^Test \\(macOS(?:, [1-3][/-]3)?\\)$"],
       "test": "scripts/",
@@ -1457,6 +1468,17 @@
       "cause": "The test's own (its deck's). The doorbell's message landed: opencode 1.19.6 took the ring's prompt, the model answered, and its Stop came, by which the plugin had written the prompt to the session's record. The deck's transcript() then took a read to be done once the stream had said nothing for 300 ms, and the runner stalled for 2.9 s (the trace's `stalled: nothing ran for 2889 ms`) as the read began: the quiet's timer fired before the read's own callbacks, so the record seemed empty and no item had the ring. A 1.5 s stall injected as the read began gave 0 items and this failure locally on Linux, each time. The deck now waits for the stream's first change, its items or `read` for a record that gives none, before it counts any quiet, and counts none its timer fired a whole 300 ms late from, the process stalled through it (as where a record past one 1 MiB read sends a batch of items before its end).",
       "seen": [
         "fix/opencode-taller-than-fullscreen E2E dispatch run 47674384963 (retry record retried-e2e-OpenCode-Windows-3-1, opencode > rings an agent whose screen has a row ticking by itself, a status line's clock), passed on retry"
+      ]
+    },
+    {
+      "id": "desktop-runner-worker-fast-fail",
+      "jobs": ["^(?:Test|Proof) \\(Windows(?:, [^)]+)?\\)$"],
+      "signature": "Worker exited unexpectedly with exit code 3221226505 during \\w+ state while running test file \\S*apps/desktop/src/runner/index\\.test\\.ts",
+      "status": "fixed",
+      "cause": "The test's own stand-in. It ran the bundled runner in a worker thread for Electron's utility process, and a runner exits as soon as it has closed, while node-pty is still ending its terminals (each one's output worker and exit watch); a worker's exit tears those down inside Vitest's fork, which on a loaded Windows machine died with a silent fast-fail (0xC0000409) after the test of 33 shells. #1501's Node 24 made it common, not new: diagnostic runs 47767084441 and 47768683232, four copies of the file at once, 10 rounds, crashed 28 of 40 on Node 24 and 6 of 40 on 26, and 0 of 30 one at a time; 0 of 40 with the worker's exit 3 s later; and 0 of 40 on either Node with the runner a process of its own, as the app runs it, every one exiting 0. The test now runs the runner in a child process (its ports relayed over IPC) and checks it exits 0.",
+      "seen": [
+        "#1501 run 47732567114 job 146345331596 (Proof (Windows, relay)), passed on rerun",
+        "#1496 run 47757307735 job 146423709209 (Proof (Windows, relay))"
       ]
     }
   ]

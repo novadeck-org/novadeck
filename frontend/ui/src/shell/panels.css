@@ -26,32 +26,43 @@
     )
     center / 2px 100% no-repeat;
 }
-@media (max-width: 700px) {
-  .sidebar-positioner {
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    pointer-events: none;
-  }
+/* The drawer sits between the header and the footer: the header is the narrow one's 3.75rem
+   below 701px (WorkspaceHeader.tsx), and its full 4rem on a phone held sideways. */
+.sidebar-drawer {
+  --sidebar-drawer-top: 3.75rem;
+  --sidebar-drawer-bottom: 1.75rem;
+}
+@media (width >= 701px) {
   .sidebar-drawer {
-    pointer-events: auto;
+    --sidebar-drawer-top: 4rem;
   }
-  .sidebar-drawer .sidebar {
-    flex: 1;
-    min-width: 0;
-    width: 228px;
-  }
-  .sidebar-drawer[data-state="open"] {
-    animation: sidebar-enter var(--motion-state) var(--ease-interface);
-  }
-  .sidebar-drawer[data-state="closed"] {
-    animation: sidebar-exit var(--motion-state) var(--ease-interface);
-  }
-  .sidebar-scrim {
-    z-index: 40;
-    position: fixed;
-    inset: 0;
-  }
+}
+/* A phone's, as shell/desktop.ts tells one (`data-layout="phone"` on the page's root): narrow,
+   or a phone's touch screen. `:where`, so the mark adds nothing to what the rules weigh. */
+:where([data-layout="phone"]) .sidebar-positioner {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+}
+:where([data-layout="phone"]) .sidebar-drawer {
+  pointer-events: auto;
+}
+:where([data-layout="phone"]) .sidebar-drawer .sidebar {
+  flex: 1;
+  min-width: 0;
+  width: 228px;
+}
+:where([data-layout="phone"]) .sidebar-drawer[data-state="open"] {
+  animation: sidebar-enter var(--motion-state) var(--ease-interface);
+}
+:where([data-layout="phone"]) .sidebar-drawer[data-state="closed"] {
+  animation: sidebar-exit var(--motion-state) var(--ease-interface);
+}
+:where([data-layout="phone"]) .sidebar-scrim {
+  z-index: 40;
+  position: fixed;
+  inset: 0;
 }
 @keyframes sidebar-enter {
   from {
