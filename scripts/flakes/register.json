@@ -1442,8 +1442,11 @@
       "jobs": ["^Test \\(Windows(?:, [1-3][/-]3)?\\)$"],
       "signature": "Error: Failed to connect to the browser session \"[0-9a-f-]+\" \\[browser \\(chromium\\)\\] within the timeout\\.",
       "status": "known",
-      "cause": "Not a test: an error outside any test, so judged by its own lines. The viewers' browser project never connected its one session within Vitest's 60 s (browser.connectTimeout), so none of its 34 files ran; the two Node files passed. Locally the session connects in 0.5 s, 1 s on one core, and Vite's scan found every dependency up front (no reload), so it stalled rather than ran slow; where is unknown: Chromium's launch, freshly restored to RUNNER_TEMP on a loaded Windows runner, or the page's load, which Vitest opens with no timeout of its own. Windows Test jobs now log the Playwright provider's steps (DEBUG=vitest:browser:playwright), so a return shows the last step reached. It fails in about 80 s, well inside the step's limit. Seen once in the 171 failed or cancelled runs since 2026-12-03.",
-      "seen": ["#1464 run 47440064378 job 145415429162 (Windows, 1/3)"]
+      "cause": "Not a test: an error outside any test, so judged by its own lines. The viewers' browser project never connected its one session within Vitest's 60 s (browser.connectTimeout), so none of its 34 files ran; the two Node files passed. Locally the session connects in 0.5 s, 1 s on one core, and Vite's scan found every dependency up front (no reload), so it stalled rather than ran slow. Chromium's launch is ruled out: the second time (run 47813788607) the provider adopted the prewarmed browser, made the context and page and opened the tests' page at 12:02:53, then logged nothing until it closed at 12:03:51, with no crash. So the page's load stalls, or its connection back: Vitest opens it with no timeout and the session needs both the orchestrator's socket and its ready call. Windows Test jobs now also log the page's connections (vitest:browser:api) and the viewers server's requests that fail or take a second or more (viewers:requests), so a return names the request it waited on. It fails in about 80 s, well inside the step's limit. Seen twice in Windows Test jobs since 2026-12-03.",
+      "seen": [
+        "#1464 run 47440064378 job 145415429162 (Windows, 1/3)",
+        "#1509 run 47813788607 job 146615212528 (Windows, 1/3)"
+      ]
     },
     {
       "id": "terminal-host-apart-service-signalled",

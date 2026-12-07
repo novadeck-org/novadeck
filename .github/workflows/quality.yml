@@ -184,10 +184,11 @@ jobs:
           # Each test file's line as it finishes, not a package's whole log once it ends, so
           # the last line before a hang names the file that hung.
           TURBO_LOG_ORDER: stream
-          # Each browser session's steps (launch, page, opening the tests' page), a few lines
-          # each, so a session that never connects on Windows (the viewers' once, run
-          # 47440064378) shows where it stopped.
-          DEBUG: ${{ runner.os == 'Windows' && 'vitest:browser:playwright' || '' }}
+          # Each browser session's steps (launch, page, opening the tests' page, its page's
+          # connections back), a few lines each, and the viewers' slow or failed requests, so a
+          # session that never connects on Windows (the viewers', runs 47440064378 and
+          # 47813788607) shows where it stopped.
+          DEBUG: ${{ runner.os == 'Windows' && 'vitest:browser:playwright,vitest:browser:api,viewers:requests' || '' }}
 
       # Saved even when a test failed, as the build itself is sound, but not when the run was
       # cancelled or the build failed: a partial target would sit under a key that is never
