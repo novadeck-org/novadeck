@@ -424,9 +424,9 @@ export class Devices {
 
   /**
    * The one sign-in both ways in share (architecture/tunnel-design.md, "Sign-in over the
-   * tunnel"), checked in this order, so no refusal spends the code: a key's proof, and the
-   * earlier device it says it replaces (`bad-proof`); a key the runner already has a device for,
-   * revoked or not (`known-key`); the code (`code`); and `maxDevices`, counting the device it
+   * tunnel"), checked in this order, so no refusal spends the code: a key's shape (`bad-proof`); a
+   * key the runner already has a device for, revoked or not (`known-key`); the earlier device it
+   * says it replaces (`bad-proof`); the code (`code`); and `maxDevices`, counting the device it
    * replaces as gone (`full`). Then it keeps the device, spends the code, signs the device it
    * replaces out, here and on every linked machine, and notes the sign-in to tell the person.
    */
@@ -447,6 +447,14 @@ export class Devices {
         })
         return { refused: "bad-proof" }
       }
+      // Known before the device it replaces is looked at: a sign-in whose answer was lost, retried
+      // as it was, finds the device it replaced signed out by that sign-in.
+      const known = this.records.find(request.deviceId)
+      if (known !== undefined)
+        // Another device of the same id: a key whose hash meets a credential's, or another key's.
+        return known.publicKey !== null && Buffer.from(known.publicKey).equals(publicKey)
+          ? { refused: "known-key" }
+          : { refused: "bad-proof" }
       if (request.replaces !== undefined) {
         const { replaces } = request
         replaced = this.records.find(replaces.deviceId)
@@ -465,12 +473,6 @@ export class Devices {
           return { refused: "bad-proof" }
         }
       }
-      const known = this.records.find(request.deviceId)
-      if (known !== undefined)
-        // Another device of the same id: a key whose hash meets a credential's, or another key's.
-        return known.publicKey !== null && Buffer.from(known.publicKey).equals(publicKey)
-          ? { refused: "known-key" }
-          : { refused: "bad-proof" }
     }
     const code = codes.find(text)
     if (code === undefined) {
@@ -482,8 +484,8 @@ export class Devices {
     if (signer.kind === "page") replaced = this.pageDevice(signer.cookie, origin)
     if (this.records.count() - (replaced === undefined ? 0 : 1) >= maxDevices)
       return { refused: "full" }
-    // The same browser keeps the name the person gave it.
-    if (signer.kind === "page" && replaced !== undefined) name = replaced.name
+    // The same browser keeps the name the person gave it, as a page or with a new key.
+    if (replaced !== undefined) name = replaced.name
     const createdAt = this.now()
     let id: string
     let token: string | undefined

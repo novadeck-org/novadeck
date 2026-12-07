@@ -176,10 +176,14 @@ export class DeviceRecords {
     return changed
   }
 
-  /** The pages the devices not revoked are bound to, each once. */
+  /**
+   * The pages the credentials' devices not revoked are bound to, each once: a phone's key is
+   * bound to its tunnel slot's origin, which is never a page the runner's own listener serves.
+   */
   origins(): string[] {
     const rows = this.queries.all`
-      SELECT DISTINCT origin FROM devices WHERE revoked_at IS NULL AND origin IS NOT NULL` as {
+      SELECT DISTINCT origin FROM devices
+      WHERE revoked_at IS NULL AND origin IS NOT NULL AND public_key IS NULL` as {
       origin: string
     }[]
     return rows.map((row) => row.origin)

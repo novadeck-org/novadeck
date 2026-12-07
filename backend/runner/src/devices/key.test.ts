@@ -170,6 +170,31 @@ describe("a phone's key on the tunnel", () => {
     expect(devices.admitKey(second.id, slot)).toEqual({ device: { id: second.id, name: "Pixel" } })
   })
 
+  it("answers a retried sign-in that replaced a device as known-key, not as bad-proof", () => {
+    const { signIn, code } = setUp()
+    const first = signIn()
+    const renewed = code()
+    const next = { code: renewed, replaces: first.id, oldKey: first.publicKey }
+    const key = newKey()
+    expect(signIn(key, next).answer).toEqual({ device: keyId(key) })
+    // Its answer was lost: the same request again, the device it replaced now signed out.
+    expect(signIn(key, next).answer).toEqual({ refused: "known-key" })
+  })
+
+  it("keeps the earlier device's name for the key that replaces it", () => {
+    const { devices, signIn, store } = setUp()
+    const first = signIn()
+    devices.rename(first.id, "Work phone", owner)
+    const second = signIn(newKey(), { replaces: first.id, oldKey: first.publicKey })
+    expect(store.devices.find(second.id)?.name).toBe("Work phone")
+  })
+
+  it("adds no origin a page may open the runner's listener from", () => {
+    const { devices, signIn } = setUp()
+    signIn()
+    expect(devices.allows(slot)).toBe(false)
+  })
+
   it("refuses a bad earlier device as bad-proof before the code, which stays good", () => {
     const { devices, signIn, code, codes, revoked } = setUp()
     const first = signIn()
