@@ -43,8 +43,9 @@ export type Row = {
 
 /**
  * Windows's rows for every test, as Linux's in three parts (the root's `test:shard1`-`3`): what
- * it ran before it followed the change. Its two browser parts run the specs' Mac pass too
- * (frontend/specs' `eachPlatform`). quality.yml falls back to these where the plan's are missing.
+ * it ran before it followed the change. Each part runs a third of the specs, with their Mac pass
+ * (frontend/specs' `eachPlatform`), so each has a browser. quality.yml falls back to these where
+ * the plan's are missing.
  */
 export const wholeWindows: readonly Row[] = [
   {
@@ -52,6 +53,7 @@ export const wholeWindows: readonly Row[] = [
     os: "windows-latest",
     browser: true,
     relay: true,
+    node: "runner",
     shard: 1,
     command: "npm run test:shard1",
   },
@@ -60,12 +62,14 @@ export const wholeWindows: readonly Row[] = [
     os: "windows-latest",
     browser: true,
     electron: true,
+    node: "runner",
     shard: 2,
     command: "npm run test:shard2",
   },
   {
     name: "Test (Windows, 3/3)",
     os: "windows-latest",
+    browser: true,
     node: "runner",
     shard: 3,
     command: "npm run test:shard3",

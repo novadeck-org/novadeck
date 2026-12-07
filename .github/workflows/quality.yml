@@ -89,30 +89,39 @@ jobs:
           - name: Shell
             os: ubuntu-latest
             command: shellcheck -s sh scripts/install/install.sh
-          # The tests in three parts on Linux and Windows, where they take longest (about 13
-          # minutes whole): the repository's own and the libraries' and backend's with the
-          # first half of the big frontend packages' (Vitest's `--shard`); the second half of
-          # those with the small frontend packages and apps whole, which Vitest can't split, and
-          # the host's; and the runner's, whose shell integration test alone takes over three
-          # minutes. Windows's are in the `windows` job below, and macOS's in `macos`.
-          # Linux's two browser parts have 25 minutes (22 for the tests): they also run the
-          # specs whose chords differ on a Mac as a Mac (frontend/specs' `eachPlatform`), which
-          # took 2/3 from a median of 9.3 minutes to about 12.8, and a slow runner had already
-          # run 2/3 out of its 17 before that.
+          # The tests in three parts on Linux and Windows, where they take longest (about 45
+          # minutes whole on Linux, 55 on Windows). Each part runs a third (Vitest's `--shard`)
+          # of the big serial frontend packages (the UI, the specs, the core, the runner adapter,
+          # the demo and its debug panel) and a third of the runner's tests; the first adds the
+          # repository's own tests and the libraries' and backend's, the second the desktop
+          # app's (Electron), and the third the small frontend packages and the apps. Vitest
+          # cuts by file, not time, and its thirds of the runner are uneven: the third holding
+          # its slow git tests (worktrees, works, changes: about 7 of Windows's 13 minutes for
+          # the runner) goes to the second part, beside the lighter third of the specs, so 2/3
+          # runs the runner's 3/3 and 3/3 its 2/3. The specs' longest file, the tour's story
+          # (11 minutes on one worker), is three files (agents/tour-story*.spec.tsx) so no part
+          # waits on it. Before (medians of 12-06) the parts ran 18, 21 and 6 minutes on Linux
+          # and 19, 21 and 12 on Windows, and Linux 2/3 kept reaching its 22-minute step.
+          # Windows's are in the `windows` job below, and macOS's in `macos`. Every part runs
+          # specs, the ones whose chords differ on a Mac also as a Mac (frontend/specs'
+          # `eachPlatform`), so all three have a browser and 22 minutes for the tests.
           - name: Test (Linux, 1/3)
             os: ubuntu-latest
             browser: true
             relay: true
+            node: runner
             shard: 1
             command: npm run test:shard1
           - name: Test (Linux, 2/3)
             os: ubuntu-latest
             browser: true
             electron: true
+            node: runner
             shard: 2
             command: npm run test:shard2
           - name: Test (Linux, 3/3)
             os: ubuntu-latest
+            browser: true
             node: runner
             shard: 3
             command: npm run test:shard3
@@ -227,10 +236,10 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.windows != 'false' }}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    # The two browser parts run the specs' Mac pass too (frontend/specs' `eachPlatform`), and
-    # Windows 2/3 grew to about 21 minutes (the nights of 11-27 to 11-29), so their tests have 27
-    # minutes; the one job of the system packages has 22. The job has ten minutes more than its
-    # tests.
+    # The three browser parts run the specs' Mac pass too (frontend/specs' `eachPlatform`), and
+    # Windows 2/3 grew to about 21 minutes (the nights of 11-27 to 11-29) before the parts were
+    # rebalanced, so their tests have 27 minutes; the one job of the system packages has 22. The
+    # job has ten minutes more than its tests.
     timeout-minutes: ${{ matrix.browser && 37 || 27 }}
     env:
       # The packages the plan says to test, which `test:system` reads.
@@ -238,7 +247,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.windows-rows || '[{"name":"Test (Windows, 1/3)","os":"windows-latest","browser":true,"relay":true,"shard":1,"command":"npm run test:shard1"},{"name":"Test (Windows, 2/3)","os":"windows-latest","browser":true,"electron":true,"shard":2,"command":"npm run test:shard2"},{"name":"Test (Windows, 3/3)","os":"windows-latest","node":"runner","shard":3,"command":"npm run test:shard3"}]') }}
+        include: ${{ fromJSON(needs.plan.outputs.windows-rows || '[{"name":"Test (Windows, 1/3)","os":"windows-latest","browser":true,"relay":true,"node":"runner","shard":1,"command":"npm run test:shard1"},{"name":"Test (Windows, 2/3)","os":"windows-latest","browser":true,"electron":true,"node":"runner","shard":2,"command":"npm run test:shard2"},{"name":"Test (Windows, 3/3)","os":"windows-latest","browser":true,"node":"runner","shard":3,"command":"npm run test:shard3"}]') }}
     steps: *steps
 
   # macOS's tests, unless the plan says the change can't break them, and only once every Linux
@@ -269,7 +278,8 @@ jobs:
     # about 16 minutes on a quiet Mac. Without the specs (`test:macos1`) it is 13 to 22 minutes
     # (16 to 18 on the pull request that split it): 40 for the tests. The specs on one worker
     # took 59m17 (3,550 s), so each half (`test:macos2`, `test:macos3`) should take about 30.
-    # Vitest halves them by file, not time, and the first holds the tour's story (about 690 s):
+    # Vitest halves them by file, not time, and the first held the tour's story (about 690 s;
+    # three files since #1496, two of them in the first half):
     # it took 33 to 45 minutes (2,688 s on 12-01) on the nights and pull requests of 11-27 to
     # 12-03, the second 26 to 37: 55 for the tests. A timeout fails with no failing test (as #410
     # raised it for once). The job has ten minutes more than its tests, so setup with a toolchain

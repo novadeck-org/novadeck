@@ -981,7 +981,9 @@ describe("the runner's Node in Quality", () => {
 
   it("runs the rows that test the runner on its Node, and no other", () => {
     expect(runsRunner("npm run test:shard3")).toBe(true)
-    expect(runsRunner("npm run test:shard1")).toBe(false)
+    expect(runsRunner("npm run test:shard1")).toBe(true)
+    expect(runsRunner("npm run test:shard2")).toBe(true)
+    expect(runsRunner("npm run test:macos2")).toBe(false)
     expectRunnerNode([...wholeWindows, ...systemWindows, ...wholeMacos, ...systemMacos])
     expectRunnerNode(proofRows("windows", {}))
     expectRunnerNode(proofRows("macos", {}))
