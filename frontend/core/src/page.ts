@@ -94,4 +94,7 @@ export type Browsers = {
   readonly doors: Store<Readonly<Record<string, Door>>>
   // A new sign-in link on `machine`, only where its door has a url.
   readonly signInLink: (machine: string) => Promise<SignInLink>
+  // What this frontend's own machine is called while it follows no other: "this server" on a
+  // page one serves (the default), "this computer" in the desktop app.
+  readonly ownWord?: string
 }

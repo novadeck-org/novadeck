@@ -39,9 +39,9 @@ describe("closedText", () => {
   const wordOf = (id: string): string => words[id] ?? id
 
   context("with only this desktop app", () => {
-    it("says a server is what's missing", () => {
-      expect(closedText({ d: { reason: "desktop" } }, wordOf)).toContain(
-        "server with a public address",
+    it("says to let other devices reach it, or to link a server", () => {
+      expect(closedText({ d: { reason: "desktop" } }, wordOf)).toBe(
+        "A browser comes in through a machine with a public address. Let other devices reach this computer above, or link a server with NOVADECK_PUBLIC_URL set.",
       )
     })
   })

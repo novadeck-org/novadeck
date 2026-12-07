@@ -8,7 +8,9 @@ in `frontend/runner-adapter/src/`.
 ## Run and test
 
 Use the repository's Node.js 26 and pnpm versions, and Rust (rustup), which builds the
-relay. `node-pty` is a native dependency;
+relay. The runner itself ships on the Node Electron bundles (`backend/runner/node.json`, 24
+with Electron 45), which CI runs its tests on: see "The runner ships on another Node" in
+[development.md](development.md). `node-pty` is a native dependency;
 installation can require Python and a C/C++ toolchain for your platform.
 `node-pty` is pinned exactly to `1.2.0-beta.14` for its native cleanup fixes and
 correct macOS spawn-helper permissions. One local patch
@@ -1050,6 +1052,44 @@ shutdown back meanwhile). On Windows a window's `query-session-end` saves its pa
 has the runner save every terminal while the shells still run, and `session-end`
 quits. The runner writes its shell integration to a `shell` folder beside
 `workspace.sqlite`, in the app's user-data directory.
+
+#### A desktop's listener
+
+A desktop app's runner listens for other devices only once the person lets them reach this
+computer (revision 42; architecture/runner-service.md, "Step 2"; `listening/listening.ts`):
+Preferences > Machines > This computer, behind Experimental Machines. The window keeps its port;
+the listener is for phones, browsers and other machines.
+
+- **Setting it.** `listener.set({ settings })`, the owner's alone (the app's port; FORBIDDEN to
+  a device, so a phone can't point the address, and the links made at it, elsewhere; it can still
+  turn Machines off, as anywhere): `{ url, port }` turns it on, `null` off, keeping the address
+  for next time. It listens on `127.0.0.1` at `port`, never on another interface. `url` is the
+  address others open, and the runner's public address while it listens (the server's
+  `NOVADECK_PUBLIC_URL`): `https:` or `wss:` through Tailscale (`tailscale serve --bg <port>`)
+  or a proxy in front of the port, or `http:`/`ws:` on this computer at that same port, as an
+  ssh tunnel or a second app here reaches it (`127.0.0.1` or `localhost`). It is kept as its
+  origin: one with a path, query, fragment or sign-in in it, `https:` at the listener's own port
+  on this computer (which speaks plain http), or anything else is a `CONFLICT` saying why, and
+  changes nothing. It answers how the listener then stands.
+- **How it stands.** `listener.get()` answers `{ settable, settings, state, failure? }`:
+  `settable` only to the app's own connection on a desktop's runner; `settings`, the address
+  last given, off or on; `state` `on`, `off` (turned off, never set, or Machines off), or
+  `failed` with why (a port taken). The setting is kept in the runner's settings (`listener`,
+  with whether it's on), so it listens again after a restart, and only while the
+  person's Machines switch is on: it stops when that goes off, and starts again when it comes
+  on. It stops with the runner, before the shells end.
+- **What comes in.** The server's listener's parts, on a runner it doesn't own (`openRunner`
+  in `server.ts`): `/api/rpc` for devices (a page's cookie, a ticket, a device's credential), the
+  link path for linked runners, `POST /sign-in` and `/sign-out`, and the runner's own page, the
+  web build the app ships in `resources/web` (`dist-served` in development, made by the app's
+  `build`). No owner's token comes in over the network: the runner has none. While it listens,
+  `devices.door()` is the page at `url`, `devices.invite` and `machines.invite` make links
+  there, and a second desktop links to this one as to a server. Off, or failed, the door is
+  `desktop` again, sessions that came in through it end, and devices stay signed in for when
+  it's back.
+- **A server's** listener is set where it runs (`NOVADECK_PUBLIC_URL`, `HOST`, `PORT`):
+  `listener.get` tells it as `{ settable: false, settings: null, state: "off" }`, and
+  `listener.set` is FORBIDDEN.
 
 ### Host
 

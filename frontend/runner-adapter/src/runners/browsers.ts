@@ -49,6 +49,8 @@ export type BrowsersOptions = {
   readonly thisOne?: () => { readonly machine: string; readonly device: string } | undefined
   // Signs this browser itself out, as the page does (`Page.signOut`), where this frontend is one.
   readonly signOutHere?: () => Promise<void>
+  // What the own machine is called while no other is followed (`Browsers.ownWord`).
+  readonly ownWord?: string
   // How often what is subscribed to is read again.
   readonly everyMs?: number
 }
@@ -64,7 +66,9 @@ const signedInHere = (row: DeviceRow): boolean =>
 const sameDoors = (a: Readonly<Record<string, Door>>, b: Readonly<Record<string, Door>>): boolean =>
   JSON.stringify(a) === JSON.stringify(b)
 
-export const machineBrowsers = (options: BrowsersOptions): Browsers & { close: () => void } => {
+export const machineBrowsers = (
+  options: BrowsersOptions,
+): Browsers & { close: () => void; readAgain: () => Promise<void> } => {
   const { machines, callsOf, thisOne = () => undefined, signOutHere, everyMs = 5_000 } = options
   let list: readonly SignedInBrowser[] | null = null
   let doors: Readonly<Record<string, Door>> = {}
@@ -176,6 +180,9 @@ export const machineBrowsers = (options: BrowsersOptions): Browsers & { close: (
     list: store(listListeners, () => list),
     doors: store(doorListeners, () => doors),
     signInLink: async (machine) => calls(machine).invite(),
+    ...(options.ownWord !== undefined && { ownWord: options.ownWord }),
+    // Read again after a change made elsewhere in this frontend, as a door opened.
+    readAgain,
     close: () => {
       closed = true
       clearInterval(timer)

@@ -40,6 +40,8 @@ import {
   type DeviceInvite,
   type DeviceSignIn,
   type Door,
+  type Listener,
+  type ListenerSettings,
   type MurmurSettings,
   type MurmurState,
   type OriginFailing,
@@ -1003,6 +1005,16 @@ export type Runner = {
     readSignIns(ids: readonly string[]): Promise<void>
   }
   /**
+   * A desktop app's listener for other devices (`listener.*`, revision 42; ask
+   * `supports("listener.get")` first).
+   */
+  readonly listener: {
+    /** How it stands, what the person set, and whether this connection may set it. */
+    get(): Promise<Listener>
+    /** Turns it on at `settings`, or off for null; the owner's alone. Answers how it then stands. */
+    set(settings: ListenerSettings | null): Promise<Listener>
+  }
+  /**
    * Other runners this one is linked to (`machines.*`, revision 35; ask
    * `supports("machines.list")` first).
    */
@@ -1471,6 +1483,10 @@ export const connectRunner = async (
           client.devices.signIns(undefined, { signal }),
         ),
       readSignIns: (ids) => call((client) => client.devices.readSignIns({ ids: [...ids] })),
+    },
+    listener: {
+      get: () => call((client) => client.listener.get()),
+      set: (settings) => call((client) => client.listener.set({ settings })),
     },
     machines: {
       list: () => call((client) => client.machines.list()),

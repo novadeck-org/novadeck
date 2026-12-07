@@ -29,8 +29,11 @@ export const machinesOff =
 export type DevicesOptions = {
   readonly now?: () => number
   readonly log?: Log
-  /** Where others reach this runner (NOVADECK_PUBLIC_URL): its page is there. None makes no link. */
-  readonly publicUrl?: string | undefined
+  /**
+   * Where others reach this runner (NOVADECK_PUBLIC_URL, or the address a desktop app's listener
+   * was given, read at each call): its page is there. None makes no link.
+   */
+  readonly publicUrl?: string | (() => string | undefined) | undefined
   /**
    * Whether the person's Experimental Machines switch is on here, read at each call: off, no
    * sign-in link is made or traded. Off by default.
@@ -43,10 +46,15 @@ export type DevicesOptions = {
   readonly cookie?: string
   /**
    * The listener a phone or browser reaches this runner on, and whether it has a page to serve
-   * there; none for a desktop app's runner, which has no listener.
+   * there, read at each call; none for a desktop app's runner while it doesn't listen.
    */
-  readonly listener?: { readonly pageBuilt: () => boolean }
+  readonly listener?: Listener | (() => Listener | undefined)
+  /** What a link refused for want of an address says to do: set NOVADECK_PUBLIC_URL, unless told. */
+  readonly noAddress?: string
 }
+
+/** A listener a phone or browser reaches a runner on, and whether it has a page to serve there. */
+type Listener = { readonly pageBuilt: () => boolean }
 
 /** What a sign-in at `POST /sign-in` gives: a device and its credential, or why not. */
 export type SignedIn =
@@ -73,10 +81,11 @@ export class Devices {
   private readonly renames = new Set<(device: { id: string; name: string }) => void>()
   private readonly signIns: SignIns
   private readonly tickets: Tickets
-  private readonly page: { readonly url: string; readonly origin: string } | undefined
+  private readonly address: () => string | undefined
   private readonly machines: () => boolean
   private readonly cookieName: string
-  private readonly listener: { readonly pageBuilt: () => boolean } | undefined
+  private readonly listener: () => Listener | undefined
+  private readonly noAddress: string
   private readonly told = new Set<(signIns: DeviceSignIn[]) => void>()
 
   constructor(
@@ -87,10 +96,18 @@ export class Devices {
     this.log = options.log ?? logs.for("devices")
     this.signIns = new SignIns(() => this.now())
     this.tickets = new Tickets(() => this.now())
-    this.page = options.publicUrl === undefined ? undefined : pageOf(options.publicUrl)
+    const { publicUrl, listener } = options
+    this.address = typeof publicUrl === "function" ? publicUrl : () => publicUrl
     this.machines = options.machines ?? (() => false)
     this.cookieName = options.cookie ?? "novadeck-device"
-    this.listener = options.listener
+    this.listener = typeof listener === "function" ? listener : () => listener
+    this.noAddress = options.noAddress ?? "Set NOVADECK_PUBLIC_URL."
+  }
+
+  // The runner's own page, at its public address now; none without one.
+  private get page(): { readonly url: string; readonly origin: string } | undefined {
+    const address = this.address()
+    return address === undefined ? undefined : pageOf(address)
   }
 
   /** The sessions whose devices these are: revoking one ends them, and listing asks them. */
@@ -265,12 +282,13 @@ export class Devices {
    */
   invite(by: Session): DeviceInvite {
     if (!this.machines()) throw new DomainError("FORBIDDEN", machinesOff)
-    if (this.page === undefined)
+    const page = this.page
+    if (page === undefined)
       throw new DomainError(
         "CONFLICT",
-        "This runner has no address a phone or browser reaches it at: set NOVADECK_PUBLIC_URL.",
+        `This runner has no address a phone or browser reaches it at. ${this.noAddress}`,
       )
-    const { id, ...invite } = this.signIns.make(this.page.url)
+    const { id, ...invite } = this.signIns.make(page.url)
     this.log.info("device.invited", "A sign-in link was made.", {
       data: { code: id, by: by.device?.id ?? null },
     })
@@ -376,11 +394,13 @@ export class Devices {
    * (a desktop app's runner, no public address, no page build, the Machines switch off).
    */
   door(): Door {
-    if (this.listener === undefined) return { reason: "desktop" }
-    if (this.page === undefined) return { reason: "no-address" }
-    if (!this.listener.pageBuilt()) return { reason: "no-page" }
+    const listener = this.listener()
+    if (listener === undefined) return { reason: "desktop" }
+    const page = this.page
+    if (page === undefined) return { reason: "no-address" }
+    if (!listener.pageBuilt()) return { reason: "no-page" }
     if (!this.machines()) return { reason: "off" }
-    return { url: this.page.url }
+    return { url: page.url }
   }
 
   // ---- Sign-ins told once -------------------------------------------------------------------

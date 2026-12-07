@@ -7,7 +7,17 @@ import type {
 } from "@novadeck/harness-core/dialogs"
 import type { RequestAnswer } from "@novadeck/protocol"
 
-import { blockOf, only, shows, squash, timeoutMs, typeable } from "./dialog-screen.js"
+import {
+  besideSidebar,
+  blockOf,
+  only,
+  shows,
+  sidebarAt,
+  squash,
+  timeoutMs,
+  typeable,
+} from "./dialog-screen.js"
+import type { Sidebar } from "./dialog-screen.js"
 
 /**
  * opencode's question dialog, its `question` tool (probed 2026-11-22, 1.19.6;
@@ -103,8 +113,12 @@ const tabbed = (questions: readonly Question[]): boolean =>
 
 // The dialog on screen as one of the call's questions, or its review, read in full; undefined where
 // the screen shows none, or one that is not this call's.
-const stateOf = (rows: readonly string[], questions: readonly Question[]): State | undefined => {
-  const block = blockOf(rows, anchor)
+const stateOf = (
+  rows: readonly string[],
+  questions: readonly Question[],
+  sidebar: Sidebar = sidebarAt(rows),
+): State | undefined => {
+  const block = blockOf(rows, anchor, sidebar)
   if (!block) return refuse("question.stateOf.1")
   const lines = block.lines.map((line) => line.trimEnd())
   const last = lines.findLastIndex((line) => line.trim() !== "")
@@ -295,7 +309,8 @@ export const questions = (
 ): DialogRead | undefined => {
   const asked = questionsOf(request.input)
   if (!asked) return refuse("question.questions.1")
-  const now = stateOf(rows, asked)
+  const sidebar = sidebarAt(rows)
+  const now = stateOf(rows, asked, sidebar)
   if (!now) return refuse("question.questions.2")
   // Only where it stands at its start do answers have keys: the first question, nothing
   // picked, no field open. A later one is somewhere the person took it.
@@ -326,11 +341,12 @@ export const questions = (
     dialog,
     keys: (answer) =>
       answer.type === "chat" ? [{ press: "\x1b" }] : start ? keysFor(answer, asked) : undefined,
+    // Looked for beside the sidebar where the read found it (see `besideSidebar`).
     answered: (later) => {
-      if (!later.some((row) => anchor.test(row))) return true
+      if (!besideSidebar(later, sidebar).some((row) => anchor.test(row))) return true
       // Still up, whichever tab it shows; another call's dialog, which reads as none of this
       // one's questions, is a new dialog.
-      return stateOf(later, asked) === undefined
+      return stateOf(later, asked, sidebar) === undefined
     },
   }
 }

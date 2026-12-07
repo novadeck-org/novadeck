@@ -55,6 +55,43 @@ const linkedMachinesGroups = (
           hint: 'Preferences > Machines says "No machine is linked yet."',
           run: () => links.set([]),
         },
+        {
+          label: "This computer: reachable",
+          hint: 'Preferences > Machines > This computer is on: "On. Others open https://laptop.tailnet.ts.net/", and Sign in a browser can go through laptop',
+          run: () => {
+            links.setListenFailure(null)
+            links.setListener({
+              settable: true,
+              settings: { url: "https://laptop.tailnet.ts.net/", port: 8787 },
+              state: "on",
+            })
+          },
+        },
+        {
+          label: "This computer: port taken",
+          hint: 'This computer\'s switch stays on with "Port 8787 is taken by something else here. Pick another port." under it',
+          run: () =>
+            links.setListener({
+              settable: true,
+              settings: { url: "https://laptop.tailnet.ts.net/", port: 8787 },
+              state: "failed",
+              failure: "Port 8787 is taken by something else here. Pick another port.",
+            }),
+        },
+        {
+          label: "This computer: next turn-on fails",
+          hint: "Turning This computer on, or saving it, ends in the port-taken failure until you pick Reachable or Off",
+          run: () =>
+            links.setListenFailure("Port 8787 is taken by something else here. Pick another port."),
+        },
+        {
+          label: "This computer: off",
+          hint: "This computer's switch is off and nothing listens; Sign in a browser can't go through laptop",
+          run: () => {
+            links.setListenFailure(null)
+            links.setListener({ settable: true, settings: null, state: "off" })
+          },
+        },
         ...(machines
           ? [
               {

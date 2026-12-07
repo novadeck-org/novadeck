@@ -23,6 +23,7 @@ import {
   versionArgumentPrefix,
   voiceEngineArgumentPrefix,
   voiceSourceArgumentPrefix,
+  webArgumentPrefix,
   type RunnerCommand,
   type RunnerReport,
 } from "../bridge.js"
@@ -94,6 +95,7 @@ const source = argument(voiceSourceArgumentPrefix)
 const murmurEngine = argument(murmurEngineArgumentPrefix)
 const murmurSource = argument(murmurSourceArgumentPrefix)
 const softwareGraphics = argument(graphicsArgumentPrefix) === "software"
+const web = argument(webArgumentPrefix)
 const version = argument(versionArgumentPrefix)
 
 // The key saved transcripts are encrypted with arrives from the main process over its own
@@ -145,6 +147,9 @@ const runner = created({
   },
   // Told only when the app saw no graphics hardware; otherwise the installs' checks decide.
   ...(softwareGraphics && { softwareGraphics }),
+  // Off until the person lets other devices reach this computer (Preferences > Machines): then
+  // it listens on 127.0.0.1 beside the window's port, and serves the app's web build to them.
+  listen: { web },
   transcriptKey,
   ...(version !== undefined && { version }),
   // The main process hands it the key and ends it over its own connection (`host.*`), where it

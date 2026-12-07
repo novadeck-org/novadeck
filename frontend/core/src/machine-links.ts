@@ -50,6 +50,36 @@ export type MachineLinks = {
   readonly join: (code: string) => Promise<MachineLink>
   readonly remove: (id: string) => Promise<void>
   readonly rename: (id: string, word: string) => Promise<MachineLink>
+  // This computer's listener for other devices, where its runner has one to set (a desktop
+  // app's, from revision 40); absent otherwise.
+  readonly listener?: MachineListener
+}
+
+// Where the person lets other devices reach this computer: the address they open (https through
+// Tailscale or a proxy, or http on this computer), and the port on 127.0.0.1 Novadeck listens on.
+export type ListenerSettings = {
+  readonly url: string
+  readonly port: number
+}
+
+// How this computer's listener stands: whether this app may set it (only a desktop app, on its
+// own computer), what the person set (null for none), and whether it listens now, or failed to
+// (`failure` says why).
+export type ListenerView = {
+  readonly settable: boolean
+  readonly settings: ListenerSettings | null
+  readonly state: "off" | "on" | "failed"
+  readonly failure?: string
+}
+
+export type MachineListener = {
+  // How it stands, as last read; null until it is.
+  readonly view: Store<ListenerView | null>
+  // Reads it again, as when its setting comes into view; one that fails leaves the last read.
+  readonly refresh: () => void
+  // Turns it on at `settings`, or off for null, and answers how it then stands; rejects with
+  // what to tell the person, as an address it won't take.
+  readonly set: (settings: ListenerSettings | null) => Promise<ListenerView>
 }
 
 // What a link's state says to the person.

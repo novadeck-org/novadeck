@@ -120,6 +120,7 @@ jobs:
           - name: Test (Linux, 3/3)
             os: ubuntu-latest
             browser: true
+            node: runner
             shard: 3
             command: npm run test:shard3
           - name: Build
@@ -148,11 +149,13 @@ jobs:
       # relay's build; a key it lacks falls back to the newest entry of this platform. Only the
       # jobs that build the relay's tests save (below): a key is never replaced, and an entry
       # saved by a job that built no tests left the tests' job compiling them cold beside the
-      # PTY tests.
+      # PTY tests. A row that runs the runner's tests (`node: runner`) runs on the Node the
+      # desktop app runs the runner on (backend/runner/node.json), every other on the repository's.
       - name: Set Up
         id: setup
         uses: ./.github/actions/setup
         with:
+          node: ${{ matrix.node || 'tools' }}
           rust: true
           browser: ${{ matrix.browser || false }}
           electron: ${{ matrix.electron || false }}
@@ -242,7 +245,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.windows-rows || '[{"name":"Test (Windows, 1/3)","os":"windows-latest","browser":true,"relay":true,"shard":1,"command":"npm run test:shard1"},{"name":"Test (Windows, 2/3)","os":"windows-latest","browser":true,"electron":true,"shard":2,"command":"npm run test:shard2"},{"name":"Test (Windows, 3/3)","os":"windows-latest","browser":true,"shard":3,"command":"npm run test:shard3"}]') }}
+        include: ${{ fromJSON(needs.plan.outputs.windows-rows || '[{"name":"Test (Windows, 1/3)","os":"windows-latest","browser":true,"relay":true,"shard":1,"command":"npm run test:shard1"},{"name":"Test (Windows, 2/3)","os":"windows-latest","browser":true,"electron":true,"shard":2,"command":"npm run test:shard2"},{"name":"Test (Windows, 3/3)","os":"windows-latest","browser":true,"node":"runner","shard":3,"command":"npm run test:shard3"}]') }}
     steps: *steps
 
   # macOS's tests, unless the plan says the change can't break them, and only once every Linux
@@ -288,7 +291,7 @@ jobs:
       # The specs' job runs on though the other part failed, so one run shows every failure.
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.macos-rows || '[{"name":"Test (macOS, 1/3)","os":"macos-latest","browser":true,"relay":true,"electron":true,"shard":1,"command":"npm run test:macos1"},{"name":"Test (macOS, 2/3)","os":"macos-latest","browser":true,"shard":2,"command":"npm run test:macos2"},{"name":"Test (macOS, 3/3)","os":"macos-latest","browser":true,"shard":3,"command":"npm run test:macos3"}]') }}
+        include: ${{ fromJSON(needs.plan.outputs.macos-rows || '[{"name":"Test (macOS, 1/3)","os":"macos-latest","browser":true,"relay":true,"electron":true,"node":"runner","shard":1,"command":"npm run test:macos1"},{"name":"Test (macOS, 2/3)","os":"macos-latest","browser":true,"shard":2,"command":"npm run test:macos2"},{"name":"Test (macOS, 3/3)","os":"macos-latest","browser":true,"shard":3,"command":"npm run test:macos3"}]') }}
     steps: *steps
 
   # Proof of the narrowed rows, for a pull request that changes how Windows's and macOS's tests

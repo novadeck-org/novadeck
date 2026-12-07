@@ -420,6 +420,8 @@ export const connectRunnerBackend = async (
               },
             }),
             ...(machines?.signOutHere && { signOutHere: machines.signOutHere }),
+            // A frontend that is no browser of its own is the desktop app, on this computer.
+            ...(!machines?.thisDevice && { ownWord: "this computer" }),
           })
           browsersMade.push(browsers)
           // The Inbox's note of each browser signed in through a machine followed, while
@@ -444,12 +446,31 @@ export const connectRunnerBackend = async (
           notesMade.push(notes)
           const follow = following.machines.follow
           notes.follow(followingOn)
-          const { inbox } = composite.backend
+          const { inbox, machineLinks } = composite.backend
+          // This computer's door opens or shuts with its listener: read again at once, not on
+          // the next round.
+          const listener = machineLinks?.listener
           next = {
             ...composite,
             backend: {
               ...composite.backend,
               ...(inbox && { inbox: withSignInNotes(inbox, notes) }),
+              ...(machineLinks &&
+                listener && {
+                  machineLinks: {
+                    ...machineLinks,
+                    listener: {
+                      ...listener,
+                      set: async (settings) => {
+                        try {
+                          return await listener.set(settings)
+                        } finally {
+                          void browsers.readAgain()
+                        }
+                      },
+                    },
+                  },
+                }),
               machines: {
                 ...following.machines,
                 ...(follow && {

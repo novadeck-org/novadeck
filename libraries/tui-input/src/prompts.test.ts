@@ -1,12 +1,18 @@
 import { setTimeout as sleep } from "node:timers/promises"
 
 import type { ScreenText } from "@novadeck/emulator/headless"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import type { BoxProfile, InputBox } from "./box/box.js"
 import { PromptRefusal, Prompts, tooTall, type PromptHost } from "./prompts.js"
 import { InputQueue, type HoldBudget, type InputEntry, type InputHold } from "./queue.js"
 import { screen as screenOf } from "./testing/screens.js"
+
+// The prompts' sleeps go through setTimeout, so a test that fakes the clock fires them as they
+// come due (as typist.test.ts does); with the clock real, they wait as before.
+vi.mock("node:timers/promises", () => ({
+  setTimeout: (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
+}))
 
 /**
  * An adapter for the fake terminal's box: its first row led by `> ` (or `!` in its shell
@@ -734,7 +740,11 @@ describe("prompts", () => {
       host: PromptHost,
       written: string[],
       echoesMs: number | undefined,
-    ): { host: PromptHost; writesAtEcho: () => number | undefined } => {
+    ): {
+      host: PromptHost
+      writesAtEcho: () => number | undefined
+      enteredAt: () => number | undefined
+    } => {
       let enteredAt: number | undefined
       let writesAtEcho: number | undefined
       return {
@@ -757,6 +767,7 @@ describe("prompts", () => {
           }),
         },
         writesAtEcho: () => writesAtEcho,
+        enteredAt: () => enteredAt,
       }
     }
 
@@ -780,18 +791,43 @@ describe("prompts", () => {
     })
 
     it("give up on one that never echoes at its echo and bind waits together, counted from its Enter", async () => {
-      const { host: plain, written } = terminal({ bindsMs: 300 })
-      const { host } = echoingAfter(plain, written, undefined)
-      const started = Date.now()
-      await new Prompts(host, plain.queue, { ...fast, echoMs: 100, bindMs: 400 }).prompt(
-        "t",
-        "First",
-      )
-      const took = Date.now() - started
-      // From the Enter, a few ms in, 500 ms; from the bind it would be 800.
-      expect(took).toBeGreaterThanOrEqual(500)
-      expect(took).toBeLessThan(700)
-      expect(enters(written)).toBe(1)
+      // On a fake clock, timed from the Enter: a real one gave a loaded Windows runner's time,
+      // paste and stalls with it (720 ms against 700 once).
+      vi.useFakeTimers({
+        toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
+      })
+      try {
+        const { host: plain, written } = terminal()
+        const { host: echoing, enteredAt } = echoingAfter(plain, written, undefined)
+        // Its session binds 300 ms after its Enter.
+        const host: PromptHost = {
+          ...echoing,
+          bound: () => {
+            const at = enteredAt()
+            return at !== undefined && Date.now() - at >= 300
+          },
+        }
+        const prompting = new Prompts(host, plain.queue, {
+          ...fast,
+          echoMs: 100,
+          bindMs: 400,
+        }).prompt("t", "First")
+        const state = { done: false }
+        void prompting.finally(() => (state.done = true))
+        for (let step = 0; !state.done; step += 1) {
+          if (step >= 10_000) throw new Error("The prompt never ended.")
+          // eslint-disable-next-line no-await-in-loop -- One timer at a time.
+          await vi.advanceTimersToNextTimerAsync()
+        }
+        await prompting
+        // From the Enter, 500 ms, to within one look; from the bind it would be 800, and with
+        // only one of the two waits, 400 or 100.
+        expect(Date.now() - enteredAt()!).toBeGreaterThanOrEqual(500)
+        expect(Date.now() - enteredAt()!).toBeLessThan(500 + 2 * fast.pollMs)
+        expect(enters(written)).toBe(1)
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it("wait no longer than the echo wait for a later prompt, its session bound", async () => {

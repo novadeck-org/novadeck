@@ -955,6 +955,63 @@ describe("Quality's workflow", () => {
   })
 })
 
+// The runner's tests run on the Node the desktop app runs the runner on (backend/runner/node.json,
+// which apps/desktop's tests hold to Electron's), and every other row on the repository's: a row
+// takes `node: runner` exactly where its command runs @novadeck/runner's tests, in Quality, the
+// fallback rows quality.yml writes out, and Nightly Quality.
+describe("the runner's Node in Quality", () => {
+  const read = (name: string) =>
+    readFileSync(join(root, ".github", "workflows", `${name}.yml`), "utf8")
+  const scripts = (
+    JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+      scripts: Record<string, string>
+    }
+  ).scripts
+  const runsRunner = (command: string): boolean => {
+    if (command === "npm run test:system") return true
+    const script = /^npm run (\S+)$/.exec(command)?.[1]
+    return script !== undefined && /--filter=@novadeck\/runner(\s|$)/.test(scripts[script] ?? "")
+  }
+  const expectRunnerNode = (rows: readonly Record<string, unknown>[]) => {
+    for (const row of rows.filter(({ command }) => String(command).startsWith("npm run test:")))
+      expect(row.node, String(row.name)).toBe(
+        runsRunner(String(row.command)) ? "runner" : undefined,
+      )
+  }
+
+  it("runs the rows that test the runner on its Node, and no other", () => {
+    expect(runsRunner("npm run test:shard3")).toBe(true)
+    expect(runsRunner("npm run test:shard1")).toBe(false)
+    expectRunnerNode([...wholeWindows, ...systemWindows, ...wholeMacos, ...systemMacos])
+    expectRunnerNode(proofRows("windows", {}))
+    expectRunnerNode(proofRows("macos", {}))
+    const quality = read("quality")
+    expectRunnerNode(
+      matrixRows(quality.slice(quality.indexOf("include:"), quality.indexOf("steps: &steps"))),
+    )
+    const nightly = read("quality-nightly")
+    expectRunnerNode(
+      matrixRows(nightly.slice(nightly.indexOf("include:"), nightly.indexOf("\n    steps:"))),
+    )
+  })
+
+  it("falls back to the plan's own rows where the plan gave none", () => {
+    const fallback = (output: string) =>
+      JSON.parse(
+        new RegExp(`fromJSON\\(needs\\.plan\\.outputs\\.${output} \\|\\| '(.+?)'\\)`).exec(
+          read("quality"),
+        )![1]!,
+      ) as unknown
+    expect(fallback("windows-rows")).toEqual(wholeWindows)
+    expect(fallback("macos-rows")).toEqual(wholeMacos)
+  })
+
+  it("passes the row's Node to the setup in both workflows", () => {
+    for (const name of ["quality", "quality-nightly"])
+      expect(read(name), name).toContain("node: ${{ matrix.node || 'tools' }}")
+  })
+})
+
 // Inert until main requires a merge queue (architecture/ci-plan/merge-queue.md): every required
 // check must report on a group, and nothing may assume a pull request there.
 describe("the workflows on a merge queue's group", () => {

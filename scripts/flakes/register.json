@@ -293,6 +293,17 @@
       ]
     },
     {
+      "id": "terminal-ticks-now-listing-limit",
+      "jobs": ["^Test \\(Linux(?:, [1-3][/-]3)?\\)$"],
+      "test": "src/pty/leftovers.test.ts > now, in clock ticks > is after a process started a moment ago",
+      "signature": "TypeError: Cannot read properties of undefined \\(reading 'find'\\)|AssertionError: expected \\d+ to be less than 100|AssertionError: expected (?:undefined to be defined|\\d+ to be (?:greater|less) than or equal to \\d+)|Test timed out in \\d+ms",
+      "status": "fixed",
+      "cause": "The test's own. It checks that ticksNow() counts as a process's start does, through a real listing of /proc, but took that listing with its product bound (listMs, 300 ms), past which a listing is none: on a busy box it ran out, `rows` was undefined and `rows!.find` threw. The listing's time is no part of what it checks, and its other bound, now within 100 ticks of the start with now read after the listing, was runner time as well. A 400 ms stall as the listing ran gave the TypeError each time; with only the limit raised, a 1.5 s stall failed it with \"expected 159 to be less than 100\". The listing now has ten seconds (the package's tests time out at 20), and the start must fall between ticksNow() before the spawn and after the listing: it passes with both stalls and 200 repeats, and fails with ticksNow() 0.1% fast or slow on a box up more than a few minutes. spawned.test.ts's \"sees a real child of this process, started within a tick of now\" took its listing the same way (a 400 ms stall failed it with \"expected undefined to match object\") and has the same ten seconds.",
+      "seen": [
+        "Locally under load, reported by a Novadeck agent (wispz) on 2026-12-06 (not yet in CI)"
+      ]
+    },
+    {
       "id": "ui-workspace-overlays-windows-timeout",
       "jobs": ["^Test \\(Windows(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/workspace/overlays.test.ts > workspace dialogs that load on demand > opens the dialog requested last when an earlier one never finished loading",
@@ -1032,6 +1043,17 @@
       ]
     },
     {
+      "id": "terminal-left-quit-bound-counts-test-reads",
+      "jobs": ["^Test \\((?:Linux|macOS)(?:, [1-3][/-]3)?\\)$"],
+      "test": "src/pty/left.test.ts > what an agent left in its terminal's scope > ends them by a quit's bound, however they take SIGTERM",
+      "signature": "AssertionError: it to end by a bound of \\d+ ms \\(reads of \\d+ ms\\)(?:: a SIGKILL, before the end was done)?: expected (?:\\d+ to be less than(?: or equal to)? \\d+|undefined to be defined)|Error: Timed out waiting for it to end by a bound of \\d+ ms",
+      "status": "fixed",
+      "cause": "The test's own, not the product's. Its bound (600 ms and four of the reads the end takes, measured as this machine takes them now) was checked against the time to the end and then to the test's own listings seeing the stubborn program gone, and those listings were given 1,400 ms, though each is a `ps` listing, about half of one of the reads the bound measured (2,242 ms there). On a night's Mac the end took 9,570 ms of its 9,568 ms bound (its steps: three reads of up to 2,242 ms at 9,915 ms, the end at 19,485 ms) and the test's reads after it 3,012 ms more, likely two or three listings: 12,582 against 10,968. Not #1495, the night's main: the end took 518 to 522 ms here on main and 521 to 528 ms with #1495's changes to descendants.ts and pty.ts reverted (and sent its SIGKILL at the same moments), against bounds of about 620. With the test's own listing slowed to 2.5 s, the old test failed (3,026 against 2,024) and the new one passed. The test now records the signals the end sends the program (a process.kill spy) and asks that its SIGKILL went out before the end was done, within the bound and 1,400 ms, then waits for it gone apart from the bound: a SIGKILL 3 s late or none fails it. The end cuts its last look at the bound, so reads a third slower than the three it was sized by left no SIGKILL here; the bound now has room for six reads, not four.",
+      "seen": [
+        "Nightly Quality run 47705474667 on main 714f29037 (retry record retried-nightly-macOS-1-1, Test (macOS, 1/3)), passed on retry"
+      ]
+    },
+    {
       "id": "harness-opencode-interface-left-late",
       "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/plugin.test.ts > the interface's plugin > ",
@@ -1092,6 +1114,17 @@
       "cause": "The file's first viewer loads the frame's bundle, three.js with it, and the case polled for its view with the default 5 s: on the same slow macOS runner as the atlas brief's timeout it failed all three tries (the next case took 7 s once loaded, against under 1 s; 2.7 s on the rerun). Its first poll has 12 s now, and the case 30 s, past the browser default of 15 s. Reasoned from the timings, not reproduced.",
       "seen": [
         "main's Nightly Quality dispatch 46412539578 attempt 1 (macOS 1/3), passed on the rerun"
+      ]
+    },
+    {
+      "id": "viewers-browser-rest-drained-while-unshown",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, [1-3][/-]3)?\\)$"],
+      "test": "src/browser.test.ts > the browser viewer > at rest > goes where the person asks as it wakes, without its picture or where it was scrolled",
+      "signature": "Test timed out in 15000ms",
+      "status": "fixed",
+      "cause": "The test's own, a hang rather than slow work. To bring its page to rest it had the live page rest and drained the fake clock (vi.runAllTimersAsync), but a live page's picture is refreshed by a timer that re-arms every 5 s for as long as the page is live, so the drain ends only once the page has closed, and the page closes only once it has rested as a picture, which a live page with no picture yet does only while it is drawn (shownNow: the document not hidden and the viewer visible) and once its picture has decoded. The drain spins one real macrotask per timer, so the test lasted as long as its page went unshown: on macOS it took 15 s and timed out, then 3.2 s on its retry (18,259 ms both), where it takes 5 ms. With the page reported hidden for 2 s it passed in 2 s; for 20 s it timed out at 15 s, and its two siblings that drained the clock the same way (\"lets a picture of the other size go at once when switched, waking\" and \"wakes under its picture…\") hung with it. A decode held back 20 s timed it out the same way, but the picture's decode settles before any frame (about 0 ms), so the page going unshown is the likelier trigger; why the macOS page did is not in the log. The three tests now start at rest from the state a rest leaves (its picture and where it was scrolled), with no live page to rest: they pass with the page hidden 20 s, and still fail when a visit or a size switch keeps the picture or where it was scrolled.",
+      "seen": [
+        "#1496 run 47685106922 (retry record retried-macOS-1-1, Test (macOS, 1/3)), passed on retry"
       ]
     },
     {
@@ -1283,6 +1316,17 @@
       "seen": ["fix/spec-flakes-1130 run 46512418012 (Windows 1/3), passed on retry"]
     },
     {
+      "id": "tui-input-first-prompt-echo-wait-timed-from-start",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, [1-3][/-]3)?\\)$"],
+      "test": "src/prompts.test.ts > prompts > a first prompt the program echoes only once it has moved to its session's screen > give up on one that never echoes at its echo and bind waits together, counted from its Enter",
+      "signature": "AssertionError: expected \\d+ to be less than 700",
+      "status": "fixed",
+      "cause": "The test's own. It checks the product gives up on an overdue first prompt's echo 500 ms after its Enter (echoMs and bindMs together), not 800 ms after the bind, and bounded that at 700 ms on the real clock, timed from before the prompt began, paste and all. The product's wait has an absolute end (enteredAt + echoMs + bindMs), 502 ms after the Enter locally, so the 720 ms a loaded Windows runner gave was the runner's own time: most likely before the Enter, which the test counted (under CPU contention it grew from 17 to 38 ms while the wait after the Enter stayed at 501 to 504 ms, and a 250 ms stall injected as the paste is written failed it with \"expected 769 to be less than 700\"), though a stall across the 500 ms deadline fails a real-clock bound as well. The test now runs on a fake clock (as typist.test.ts does), timed from the Enter the fake records, its session binding 300 ms after it: real stalls before and after the Enter pass, and a wait counted from the bind still fails it (800 ms, or 700 with bindMs alone).",
+      "seen": [
+        "#1496 run 47685106922 (retry record retried-Windows-1-1, Test (Windows, 1/3)), passed on retry"
+      ]
+    },
+    {
       "id": "runner-download-part-opens-late",
       "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/engines/download.test.ts > downloading a file > ",
@@ -1389,6 +1433,31 @@
       "status": "known",
       "cause": "Not a test: an error outside any test, so judged by its own lines. The viewers' browser project never connected its one session within Vitest's 60 s (browser.connectTimeout), so none of its 34 files ran; the two Node files passed. Locally the session connects in 0.5 s, 1 s on one core, and Vite's scan found every dependency up front (no reload), so it stalled rather than ran slow; where is unknown: Chromium's launch, freshly restored to RUNNER_TEMP on a loaded Windows runner, or the page's load, which Vitest opens with no timeout of its own. Windows Test jobs now log the Playwright provider's steps (DEBUG=vitest:browser:playwright), so a return shows the last step reached. It fails in about 80 s, well inside the step's limit. Seen once in the 171 failed or cancelled runs since 2026-12-03.",
       "seen": ["#1464 run 47440064378 job 145415429162 (Windows, 1/3)"]
+    },
+    {
+      "id": "terminal-host-apart-service-signalled",
+      "jobs": ["^Test \\((?:Linux|macOS)(?:, [1-3][/-]3)?\\)$"],
+      "test": "src/host/host.test.ts > a terminal's end with what runs apart > leaves what the harness keeps apart running, though the agent started it",
+      "signature": "AssertionError: expected (?:false to be true|\\[ .*\\] to deeply equal \\[\\])",
+      "status": "fixed",
+      "cause": "The product's, which the test hid. A close follows the agent past its hangup without what its harness keeps apart (agentProcesses), but once the grace ran out endFollowed asked stillRunning what of the agent was left, and that grew the agent by parent again, into the kept service, which then had SIGTERM with it. The test passed only because the hangup came about 10 ms after its agent was spawned, before node had installed the agent's SIGHUP handler, so the hangup ended the agent and nothing was followed; on a loaded macOS runner the agent got its handler first, outlived the hangup, and its SIGTERM took the service too. With the agent waited for until it is up, the test failed every time locally. stillRunning now leaves what is kept apart, with all under it, as agentProcesses does, and the test checks that no signal reaches the service.",
+      "seen": [
+        "#1483 run 47666398536 (retry record retried-macOS-1-1, Test (macOS, 1/3)), passed on retry"
+      ]
+    },
+    {
+      "id": "e2e-transcript-read-in-a-stall",
+      "jobs": [
+        "^(?:Claude Code|Codex|Antigravity|OpenCode|opencode|Pi|pi) \\((?:Windows|macOS|Linux)(?:, [1-9][/-][1-9])?\\)$",
+        "^(?:Claude Code|Codex|Antigravity|OpenCode|opencode|Pi|pi)(?: \\([1-9][/-][1-9]\\))?$"
+      ],
+      "test": "src/e2e/doorbell.e2e.ts > ",
+      "signature": "AssertionError: expected undefined to match object \\{ role: 'user', …\\(1\\) \\}",
+      "status": "fixed",
+      "cause": "The test's own (its deck's). The doorbell's message landed: opencode 1.19.6 took the ring's prompt, the model answered, and its Stop came, by which the plugin had written the prompt to the session's record. The deck's transcript() then took a read to be done once the stream had said nothing for 300 ms, and the runner stalled for 2.9 s (the trace's `stalled: nothing ran for 2889 ms`) as the read began: the quiet's timer fired before the read's own callbacks, so the record seemed empty and no item had the ring. A 1.5 s stall injected as the read began gave 0 items and this failure locally on Linux, each time. The deck now waits for the stream's first change, its items or `read` for a record that gives none, before it counts any quiet, and counts none its timer fired a whole 300 ms late from, the process stalled through it (as where a record past one 1 MiB read sends a batch of items before its end).",
+      "seen": [
+        "fix/opencode-taller-than-fullscreen E2E dispatch run 47674384963 (retry record retried-e2e-OpenCode-Windows-3-1, opencode > rings an agent whose screen has a row ticking by itself, a status line's clock), passed on retry"
+      ]
     }
   ]
 }

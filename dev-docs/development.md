@@ -4,6 +4,18 @@ Requires Node.js 26, pnpm 11.22.0 and Rust ([rustup](https://rustup.rs)), which 
 the relay in `backend/relay`; its `rust-toolchain.toml` names the version, which
 rustup installs. Run commands from the repository root.
 
+The runner ships on another Node than the tools': the desktop app runs it in Electron's
+utility process, on the Node Electron bundles (24.22.2 with Electron 45.2.2), and the
+headless server ships the official build of that Node. `backend/runner/node.json` pins it
+with the server's checksums, `apps/desktop`'s tests fail while it differs from the pinned
+Electron's own (`src/runner/node.test.ts`), and CI runs the runner's tests and E2E on it
+(`.github/actions/setup`'s `node: runner`). So an Electron bump moves the pin too: the new
+version, and the SHA-256 of its `linux-x64` and `linux-arm64` `.tar.xz` from nodejs.org's
+`SHASUMS256.txt`. Node 26 runs the runner's tests locally too; to run them as CI does, put
+that Node first on PATH. The runner's code, and what it loads, keeps to that Node: none of
+Node 26's newer APIs, and no JavaScript newer than official Node 24's V8 (13.6), which the
+server runs, though Electron's own V8 has more.
+
 ```sh
 pnpm install
 pnpm dev
@@ -1073,6 +1085,12 @@ App:
   machines only where Machines was on as it started, so one it came on in after offers "Reload to
   see your machines" at the top of Preferences > Machines ("This window"); the reload keeps the
   runner and its terminals. Pressed again, the window follows them again.
+- **Linked machines > This computer:** Preferences > Machines > This computer, the desktop's
+  listener for other devices (architecture/runner-service.md, "Step 2"). Turning it on with an
+  https address (or http on 127.0.0.1 at its port) shows "On. Others open …" and opens laptop's
+  door, so Sign in a browser can go through it; turning it off shuts the door again. "This
+  computer: reachable" and "off" set it so at once; "port taken" shows the failure under a
+  switch left on; "next turn-on fails" makes the next turn-on or Save end in that failure.
 - **Sign-in page:** what a runner's page shows a browser before the app (`frontend/ui/src/page`),
   by its states: Needs sign-in, Signing in, Code refused, Signed out here, Can't reach, and
   Sign-in closed (Machines off there, or full), which offers Try again. In the
@@ -1949,7 +1967,9 @@ and the runner's, run together, starved the
 smaller CI runners enough to time out. What each task waits for, and why, is in [dev-docs/build-graph.md](build-graph.md).
 Tests use Vitest: UI behaviour specs run in Vitest Browser Mode on Chromium, and
 MSW covers HTTP behavior. The PR workflows run formatting, lint, typechecking,
-builds, and PR metadata checks on Linux. Linux runs every package and repository test on
+builds, and PR metadata checks on Linux. The test jobs that run the runner's tests (Linux and
+Windows's third parts, macOS's first, the `system` rows) and the E2E jobs run on the runner's
+Node (`backend/runner/node.json`), every other job on the repository's. Linux runs every package and repository test on
 every pull request, in three parts. Windows and macOS run only when the change affects a
 package that declares `"novadeck": { "platform": "system" }`, or a file outside every package
 (`scripts/quality/plan`): Windows runs every test, and macOS, once every Linux job has passed,

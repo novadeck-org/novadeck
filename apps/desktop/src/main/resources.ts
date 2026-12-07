@@ -45,6 +45,14 @@ export const relayPath = (): string => {
   return join(dirname(relay), "dist", name)
 }
 
+/**
+ * The page the runner serves to phones, browsers and other machines once the person lets them
+ * reach this computer (Preferences > Machines): the web build shipped beside the UI, or, in
+ * development, the one `pnpm --filter @novadeck/desktop build` makes in the app's folder.
+ */
+export const webFolder = (): string =>
+  app.isPackaged ? join(process.resourcesPath, "web") : join(app.getAppPath(), "dist-served")
+
 /** The folders the tour's seed project and its library are read from (`TourAssets`, the tour's). */
 export type TourFolders = { readonly seed: string; readonly three: string }
 

@@ -1,4 +1,4 @@
-import type { SQLTagStore } from "node:sqlite"
+import type { Queries } from "../workspaces/queries.js"
 
 /** A device as the store keeps it: the hash of its secret, never the secret. */
 export type DeviceRecord = {
@@ -49,7 +49,7 @@ const recordOf = ({ viaRunner, viaDevice, ...row }: DeviceRow): DeviceRecord => 
 
 /** The devices table (`devices` in the workspace schema), over the store's queries. */
 export class DeviceRecords {
-  constructor(private readonly queries: SQLTagStore) {}
+  constructor(private readonly queries: Queries) {}
 
   /**
    * Keeps a new device; one with no `expiresAt`, as every device yet, never expires. One `via`

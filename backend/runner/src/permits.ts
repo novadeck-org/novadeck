@@ -37,6 +37,9 @@ const greeting = "link.hello"
 // The procedures only the owner may call, by dotted path, with what anyone else is told.
 const ownersOnly: ReadonlyMap<string, string> = new Map([
   ["devices.mint", mintForbidden],
+  // Where this computer is reached is its own app's to say: a phone that came in through the
+  // listener can't point it, or the links made at its address, somewhere else.
+  ["listener.set", "Only Novadeck on this computer can change who reaches it."],
   ...[...scoped("owner")].map((path): [string, string] => [path, hostForbidden]),
 ])
 
@@ -47,8 +50,8 @@ const ownersOnly: ReadonlyMap<string, string> = new Map([
  * nothing else: `link.hello` first on each connection (`greeted` says whether it passed), then
  * the rest, but never `link.pair`, which is an invite's, its only call. The owner may call
  * everything else. A device may call everything else but what only the owner may
- * (`ownersOnly`): it adds no device, and calls none of the procedures scoped to the owner
- * (`host.*`). Which devices it may revoke turns on the id it gives, so
+ * (`ownersOnly`): it adds no device, doesn't set the listener, and calls none of the procedures
+ * scoped to the owner (`host.*`). Which devices it may revoke turns on the id it gives, so
  * that rule stays `Devices.revoke`'s own. A principal no rule names is refused.
  */
 export const permits = (
