@@ -24,12 +24,13 @@ import { afterEach, beforeAll, vi } from "vitest"
 import { createSpecBackend } from "../support/backend"
 import { context, describe, expect, it } from "../test"
 
-// jsdom has no layout: a desktop-wide window without motion preferences, and no resizes.
+// jsdom has no layout: a desktop-wide window (as `min-width` or a `width >` range asks) without
+// motion preferences, and no resizes.
 vi.hoisted(() => {
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
     value: (query: string) => ({
-      matches: query.includes("min-width"),
+      matches: /min-width|width >/.test(query),
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},

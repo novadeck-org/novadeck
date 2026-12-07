@@ -393,7 +393,7 @@ export const WorkspaceApp = ({ panel }: Pick<AppProps, "panel"> = {}): React.JSX
       <TourRoot>
         <InboxHost active={sidebarPanel === "inbox" && shell.sidebarVisible}>
           <main
-            className="workspace flex h-dvh min-h-100 flex-col overflow-hidden"
+            className="workspace flex h-[var(--visible-height,100dvh)] flex-col overflow-hidden"
             data-zen={zen}
             onPointerDownCapture={cancelTerminalTransition}
             onKeyDownCapture={cancelTerminalTransition}
