@@ -1441,29 +1441,6 @@ export const Preferences = ({
               )}
             </TabPanel>
             <TabPanel value="terminal" className={panelClasses}>
-              {terminalShell && (
-                <Section title="Shell">
-                  <div className={settingsStackClasses}>
-                    <Select
-                      className={`preference-row ${settingRowClasses} [&_[data-part=trigger]]:w-52`}
-                      label="Shell for new terminals"
-                      icon={<SettingTile icon={SquareTerminal} />}
-                      labelClassName="settings-label"
-                      description={shellDescription(terminalShell.shells, terminalShell.shell)}
-                      descriptionClassName={descriptionClasses}
-                      items={shellItems}
-                      value={terminalShell.shell}
-                      onValueChange={(choice) => {
-                        const picked = shellItems.find((item) => item.value === choice)
-                        if (picked) terminalShell.onChange(picked.value)
-                      }}
-                      open={open && shown === "terminal" && openSelect === "terminal-shell"}
-                      onOpenChange={(expanded) => setOpenSelect(expanded ? "terminal-shell" : null)}
-                      portalContainer={dialog}
-                    />
-                  </div>
-                </Section>
-              )}
               <Section title="Text">
                 {/* What the cards under it change, as they change it. */}
                 <TerminalSample
@@ -1519,6 +1496,55 @@ export const Preferences = ({
                   </div>
                 </div>
               </Section>
+              {(terminalShell || transcripts) && (
+                <Section title="Shell">
+                  <div className={settingsStackClasses}>
+                    {terminalShell && (
+                      <Select
+                        className={`preference-row ${settingRowClasses} [&_[data-part=trigger]]:w-52`}
+                        label="Shell for new terminals"
+                        icon={<SettingTile icon={SquareTerminal} />}
+                        labelClassName="settings-label"
+                        description={shellDescription(terminalShell.shells, terminalShell.shell)}
+                        descriptionClassName={descriptionClasses}
+                        items={shellItems}
+                        value={terminalShell.shell}
+                        onValueChange={(choice) => {
+                          const picked = shellItems.find((item) => item.value === choice)
+                          if (picked) terminalShell.onChange(picked.value)
+                        }}
+                        open={open && shown === "terminal" && openSelect === "terminal-shell"}
+                        onOpenChange={(expanded) =>
+                          setOpenSelect(expanded ? "terminal-shell" : null)
+                        }
+                        portalContainer={dialog}
+                      />
+                    )}
+                    {transcripts && (
+                      <div className={`preference-row ${settingRowClasses}`}>
+                        <SettingText
+                          id="transcripts-label"
+                          icon={History}
+                          label="Keep recent output"
+                          description={
+                            transcripts.available
+                              ? "Terminals show their recent output again after Novadeck restarts. It's saved encrypted on this computer."
+                              : "Not available on this computer. Output is saved only encrypted, and Novadeck has no safe place for the key here."
+                          }
+                          descriptionId="transcripts-description"
+                        />
+                        <Switch
+                          checked={transcripts.available && transcripts.enabled}
+                          onChange={transcripts.onChange}
+                          labelledBy="transcripts-label"
+                          describedBy="transcripts-description"
+                          disabled={!transcripts.available}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </Section>
+              )}
               <Section title="Accessibility">
                 <div className={settingsStackClasses}>
                   {/* A group named and described by its words, so the choices are read with them. */}
@@ -1564,32 +1590,6 @@ export const Preferences = ({
                   </fieldset>
                 </div>
               </Section>
-              {transcripts && (
-                <Section title="After a restart">
-                  <div className={settingsStackClasses}>
-                    <div className={`preference-row ${settingRowClasses}`}>
-                      <SettingText
-                        id="transcripts-label"
-                        icon={History}
-                        label="Keep recent output"
-                        description={
-                          transcripts.available
-                            ? "Terminals show their recent output again after Novadeck restarts. It's saved encrypted on this computer."
-                            : "Not available on this computer. Output is saved only encrypted, and Novadeck has no safe place for the key here."
-                        }
-                        descriptionId="transcripts-description"
-                      />
-                      <Switch
-                        checked={transcripts.available && transcripts.enabled}
-                        onChange={transcripts.onChange}
-                        labelledBy="transcripts-label"
-                        describedBy="transcripts-description"
-                        disabled={!transcripts.available}
-                      />
-                    </div>
-                  </div>
-                </Section>
-              )}
             </TabPanel>
             <TabPanel value="notifications" className={panelClasses}>
               <Section title="Notify me">

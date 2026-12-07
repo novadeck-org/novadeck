@@ -727,6 +727,58 @@ describe("the Terminal page", () => {
     expect(panel()?.textContent).not.toContain("View modes")
   })
 
+  const sections = (): (string | null | undefined)[] =>
+    [...(panel()?.querySelectorAll("section > header") ?? [])].map((header) =>
+      header.textContent?.trim(),
+    )
+  const shellSection = (): Element | null | undefined =>
+    panel()?.querySelector('section[aria-labelledby="preferences-shell"]')
+
+  it("holds the shell for new terminals and the transcripts under Shell, between Text and Accessibility", async () => {
+    await show({
+      tab: "terminal",
+      terminalShell: {
+        shell: "system",
+        shells: { system: "bash", offered: ["bash"] },
+        onChange: () => {},
+      },
+      transcripts: { enabled: true, available: true, onChange: () => {} },
+    })
+
+    expect(sections()).toEqual(["Text", "Shell", "Accessibility"])
+    const text = shellSection()?.textContent ?? ""
+    expect(text.indexOf("Shell for new terminals")).toBeGreaterThanOrEqual(0)
+    expect(text.indexOf("Keep recent output")).toBeGreaterThan(
+      text.indexOf("Shell for new terminals"),
+    )
+  })
+
+  it("shows Shell with either row alone, and leaves it out with neither", async () => {
+    await show({
+      tab: "terminal",
+      transcripts: { enabled: true, available: true, onChange: () => {} },
+    })
+    expect(sections()).toEqual(["Text", "Shell", "Accessibility"])
+    expect(shellSection()?.textContent).toContain("Keep recent output")
+    expect(shellSection()?.textContent).not.toContain("Shell for new terminals")
+    mounted.splice(0).forEach((page) => page.unmount())
+
+    await show({
+      tab: "terminal",
+      terminalShell: {
+        shell: "system",
+        shells: { system: "bash", offered: [] },
+        onChange: () => {},
+      },
+    })
+    expect(shellSection()?.textContent).toContain("Shell for new terminals")
+    expect(shellSection()?.textContent).not.toContain("Keep recent output")
+    mounted.splice(0).forEach((page) => page.unmount())
+
+    await show({ tab: "terminal" })
+    expect(sections()).toEqual(["Text", "Accessibility"])
+  })
+
   it("offers screen reader support as three choices where the app can tell, else a switch", async () => {
     await show({ tab: "terminal", screenReaderKnown: true })
     const choices = [...(panel()?.querySelectorAll('[role="radiogroup"] input') ?? [])]
