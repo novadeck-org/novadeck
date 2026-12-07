@@ -687,7 +687,12 @@ const stop = async (runner: Runner, model?: DeckOptions["model"]): Promise<void>
 
 /**
  * The items a transcript stream holds now: what it sent until it had nothing more to say
- * for `quietMs`.
+ * for `quietMs`, once it has read the record to its end. A busy runner's stall fires the
+ * quiet's timer before the read's own callbacks, and the record would seem empty or cut
+ * short (seen on Windows CI, 2026-12-06). So no quiet counts before the stream's first
+ * change (its items, or for a record that gives none, `read`), however long the read takes;
+ * nor one the process was stalled through, told by its timer firing a whole `quietMs` late,
+ * as where a record past one read's chunk sends a batch of items before its end.
  */
 const itemsNow = async (
   stream: (signal: AbortSignal) => AsyncGenerator<TranscriptChange>,
@@ -696,14 +701,28 @@ const itemsNow = async (
   const controller = new AbortController()
   const changes = stream(controller.signal)
   const items: TranscriptItem[] = []
+  let read = false
   try {
+    // One asked at a time: a quiet that doesn't count leaves it to come.
+    let pending = changes.next()
     for (;;) {
+      const armed = Date.now()
+      const silence: Promise<undefined>[] = read
+        ? [new Promise<undefined>((resolve) => setTimeout(resolve, quietMs))]
+        : []
       // eslint-disable-next-line no-await-in-loop -- Changes are taken in order.
-      const next = await Promise.race([
-        changes.next(),
-        new Promise<undefined>((resolve) => setTimeout(resolve, quietMs)),
+      const next: IteratorResult<TranscriptChange> | undefined = await Promise.race([
+        pending,
+        ...silence,
       ])
-      if (next === undefined || next.done) return items
+      if (next === undefined) {
+        if (Date.now() - armed < 2 * quietMs) return items
+        continue
+      }
+      if (next.done) return items
+      pending = changes.next()
+      // A reset reads the record again from its start.
+      read = next.value.type !== "reset"
       if (next.value.type === "reset") items.length = 0
       else if (next.value.type === "items") items.push(...next.value.items)
     }
