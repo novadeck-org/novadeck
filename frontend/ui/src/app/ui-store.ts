@@ -12,8 +12,13 @@ import type { AgentName } from "@novadeck/core/harnesses"
 import type { Backend } from "@novadeck/core/port"
 import { hasTile, orderedTiles } from "@novadeck/core/roster"
 import { activeProject } from "@novadeck/core/state"
-import { createStore, type MutableStore, type Store } from "@novadeck/core/store"
-import type { PreferencesValue, Workspace } from "@novadeck/core/types"
+import {
+  createStore,
+  type MutableStore,
+  type Store,
+  type WorkspaceStore,
+} from "@novadeck/core/store"
+import type { PreferencesValue, Workspace, WorkspaceState } from "@novadeck/core/types"
 import type { FoldedTeams } from "@novadeck/toolkit/team-fold"
 
 import { writePreferences } from "../preferences/preferences-storage"
@@ -31,7 +36,7 @@ import { noFoldedTeams, writeFoldedTeams } from "../terminals/team-fold"
 import { noUnread, type Unread, type Viewing } from "../terminals/unread-state"
 import { noFeatureFlags, type FeatureFlag, type FeatureFlags } from "./feature-flags"
 import type { WorkspaceRoute } from "./routing"
-import { currentContext, currentState } from "./selectors"
+import { currentContext, currentState, currentTarget } from "./selectors"
 
 // Presentation state the workspace model does not own. One store per App; it
 // starts over on reload apart from the slices persisted below.
@@ -712,4 +717,58 @@ const dropStaleMove = (workspace: Store<Workspace>, ui: UiStore): void => {
 export const viewing = (workspace: Workspace, ui: Pick<UiState, "pageFocused">): Viewing => {
   const { selected } = currentState(workspace)
   return ui.pageFocused && selected ? { context: currentContext(workspace), id: selected } : null
+}
+
+// Canvas selects nothing as its selected terminal closes, so the map stays where it is (core's
+// items/transitions.ts). A phone's layout shows that session in Focus, whose selection the
+// keyboard and the sidebar's tabs follow, so there the closed terminal's neighbour in the sidebar
+// takes it, as it does in Focus.
+
+// The neighbour that takes the selection as `gone` leaves `before` (in the sidebar's order),
+// among the tiles still in `after`: the next, else the one before; "" where none is left.
+export const neighbourOf = (
+  before: readonly string[],
+  gone: string,
+  after: readonly string[],
+): string => {
+  const index = before.indexOf(gone)
+  if (index < 0) return ""
+  const left = new Set(after)
+  const next = before.slice(index + 1).find((id) => left.has(id))
+  return next ?? before.slice(0, index).findLast((id) => left.has(id)) ?? ""
+}
+
+// Keeps a selection in Focus on a phone's layout (`desktop` false) as the selected terminal
+// leaves; returns the stop.
+export const watchPhoneSelection = (
+  workspace: WorkspaceStore,
+  desktop: () => boolean,
+): (() => void) => {
+  // The sidebar's order, worked out again only as the roster changes.
+  let roster: WorkspaceState["roster"] | undefined
+  let order: readonly string[] = []
+  const look = () => {
+    const snapshot = workspace.getSnapshot()
+    const state = currentState(snapshot)
+    if (state.roster !== roster) {
+      roster = state.roster
+      order = orderedTiles(roster).map((tile) => tile.id)
+    }
+    return { context: currentContext(snapshot), selected: state.selected, order }
+  }
+  let was = look()
+  return workspace.subscribe(() => {
+    const before = was
+    const now = look()
+    was = now
+    if (desktop() || now.selected || !before.selected || now.context !== before.context) return
+    if (now.order.includes(before.selected)) return
+    const next = neighbourOf(before.order, before.selected, now.order)
+    if (next)
+      workspace.dispatch({
+        type: "terminal/select",
+        target: currentTarget(workspace.getSnapshot()),
+        terminalId: next,
+      })
+  })
 }

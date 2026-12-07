@@ -85,7 +85,8 @@ export const HeaderSection = memo((): React.JSX.Element => {
       enabledViews: state.preferences.enabledViews,
       homeTo: routeUrl({
         ...state.location.route,
-        view: state.preferences.enabledViews[0]!,
+        // On a phone, home keeps the chosen view, which it shows as Focus anyway.
+        view: desktop ? state.preferences.enabledViews[0]! : state.location.route.view,
         dialog: null,
       }),
     }),

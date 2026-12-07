@@ -18,6 +18,7 @@ import {
   watchCrashLoop,
   watchPresentation,
   watchMoving,
+  watchPhoneSelection,
   watchSwitcher,
 } from "../app/ui-store"
 import type { CanvasHandle } from "../layouts/canvas/types"
@@ -207,6 +208,7 @@ export const openCommands = ({
   for (const watch of [trackRecent, watchPresentation, watchSwitcher, watchClosing, watchMoving])
     watch(store, ui)
   watchCrashLoop(crashLoop?.crashes, ui)
+  watchPhoneSelection(store, () => screen.desktop)
   return {
     context,
     workspace: store,

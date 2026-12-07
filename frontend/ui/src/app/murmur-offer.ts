@@ -4,9 +4,10 @@ import { followFinishes } from "@novadeck/core/agents/finish"
 import type { Store } from "@novadeck/core/store"
 import type { TerminalMetadata, Workspace } from "@novadeck/core/types"
 
+import { isDesktop } from "../shell/desktop"
 import type { WorkspaceServices } from "./controller/context"
 import { offeredMurmur } from "./murmur-shown"
-import { currentContext, currentState } from "./selectors"
+import { currentContext, currentState, shownView } from "./selectors"
 
 // The one-time offer of Murmur: a chip beside the title of the first terminal whose agent
 // finished a turn, the moment naming terminals shows its worth. Nothing downloads before
@@ -36,14 +37,16 @@ export const plainTitle = (terminal: Pick<TerminalMetadata, "titleSource">): boo
 
 // Whether a terminal that just finished may carry the chip: it is in the session on screen,
 // its title is still the plain name of its agent, and it is shown: the selected one in Focus,
-// one not hidden in the other views. A finish
+// which is all a phone's layout (`desktop` false) shows, one not hidden in the other views. A finish
 // that does not qualify is let go, and the next that does is the one.
 export const canCarryChip = (
   workspace: Workspace,
   finished: { readonly context: string; readonly id: string },
+  desktop = true,
 ): boolean => {
   if (finished.context !== currentContext(workspace)) return false
-  const { view, selected, roster, layout } = currentState(workspace)
+  const { selected, roster, layout } = currentState(workspace)
+  const view = shownView(currentState(workspace).view, desktop)
   const terminal = roster.terminals.find((each) => each.id === finished.id)
   if (!terminal || !plainTitle(terminal)) return false
   // Focus shows the selected terminal; the other views show every one not hidden from them.
@@ -75,7 +78,7 @@ export const nameFinished =
     const murmur = offeredMurmur(backend)
     if (!murmur || ui.getSnapshot().addonOffer !== null) return
     if (!offerDue(murmur.state.getSnapshot())) return
-    if (canCarryChip(workspace.getSnapshot(), { context, id }))
+    if (canCarryChip(workspace.getSnapshot(), { context, id }, isDesktop()))
       commands.offerNameTo({ context, id })
   }
 

@@ -678,7 +678,8 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
     },
     changeView: (next) => {
       const { enabledViews } = preferences()
-      if (!shownViews(enabledViews, effects.desktop()).includes(next)) return
+      // A phone's layout shows Focus alone, and leaves the chosen view for when there's room.
+      if (!effects.desktop() || !enabledViews.includes(next)) return
       navigateWorkspace([
         {
           type: "view/change",

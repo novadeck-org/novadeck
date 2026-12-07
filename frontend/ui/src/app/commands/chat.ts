@@ -6,7 +6,7 @@ import { agentStarting, answerInTerminal } from "@novadeck/chat/state"
 import type { TerminalKey } from "@novadeck/core/port"
 import type { Workspace } from "@novadeck/core/types"
 
-import { currentContext, currentState } from "../selectors"
+import { currentContext, currentState, shownView } from "../selectors"
 import { chatViewOn } from "../ui-store"
 import type { CommandContext } from "./context"
 import { shellEdits } from "./shell"
@@ -57,11 +57,13 @@ export const createChatCommands = (ctx: CommandContext): ChatCommands => {
     showTerminal: (terminalId) => {
       const snapshot = workspace.getSnapshot()
       const { roster, view } = currentState(snapshot)
+      // In the view on screen, which a terminal takes the keyboard in: Focus on a phone.
+      const shown = shownView(view, ctx.effects.desktop())
       if (!roster.terminals.some((each) => each.id === terminalId)) return
       answerInTerminal(chat, currentContext(snapshot), terminalId)
       // The surface takes keyboard focus, for the person's answer.
       navigation.go({ terminal: terminalId })
-      set("keyboardFocus", { id: terminalId, view })
+      set("keyboardFocus", { id: terminalId, view: shown })
     },
   }
 }

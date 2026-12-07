@@ -99,6 +99,9 @@ describe("which finished terminal may carry the chip", () => {
 
   it("lets go of a finish in Focus of a terminal that is not the one shown", () => {
     expect(canCarryChip(inView("focus").getSnapshot(), finished)).toBe(false)
+    // A phone's layout shows Focus alone, whatever view was chosen.
+    expect(canCarryChip(inView("grid").getSnapshot(), finished)).toBe(true)
+    expect(canCarryChip(inView("grid").getSnapshot(), finished, false)).toBe(false)
   })
 
   it("takes any terminal in Grid that is not hidden from it", () => {
