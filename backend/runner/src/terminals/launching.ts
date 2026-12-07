@@ -263,18 +263,20 @@ export class Launcher {
   }
 
   /**
-   * The shell's program: `kept`, the one a restarted terminal ran, while it's still there; else
-   * the shell the person picked, while it's installed; else the system shell, a name found on
-   * the PATH the new shell gets, as `environment`. A picked shell that's gone starts the system's,
-   * which Preferences says. The pick is looked for as Preferences and `startingShell` look for
-   * it, on the person's login PATH (`shellSearch`), so what they say is what starts.
+   * The shell's program: `kept`, the one a restarted terminal ran, while it's still there and,
+   * when the restart resumes an agent (`resume`), runs a startup command; else the shell the
+   * person picked, while it's installed; else the system shell, a name found on the PATH the new
+   * shell gets, as `environment`. A picked shell that's gone starts the system's, which
+   * Preferences says. The pick is looked for as Preferences and `startingShell` look for it, on
+   * the person's login PATH (`shellSearch`), so what they say is what starts.
    */
   async executable(
     cwd: string,
     environment: Promise<NodeJS.ProcessEnv>,
     kept?: string,
+    resume?: AgentName,
   ): Promise<string> {
-    if (kept !== undefined)
+    if (kept !== undefined && (resume === undefined || startsCommands(kept)))
       try {
         return await this.program(kept, cwd, environment)
       } catch {

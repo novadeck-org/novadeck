@@ -130,6 +130,22 @@ describe.skipIf(!posix)("the shell a new terminal starts", () => {
     expect(await later.executable(home, later.environment(), kept)).toBe(join(bin, "fish"))
   })
 
+  it("gives way to the pick when a restart resumes an agent the one it ran can't start", async () => {
+    program("bin", "system-sh")
+    program("bin", "nu")
+    program("bin", "zsh")
+    program("bin", "fish")
+    const bin = join(home, "bin")
+    const later = launcher(bin, { shell: "system-sh", choice: () => "fish" })
+    const plain = join(bin, "nu")
+    expect(await later.executable(home, later.environment(), plain)).toBe(plain)
+    expect(await later.executable(home, later.environment(), plain, "claude")).toBe(
+      join(bin, "fish"),
+    )
+    const starting = join(bin, "zsh")
+    expect(await later.executable(home, later.environment(), starting, "claude")).toBe(starting)
+  })
+
   it("is named in what the launch says it started, which a restart keeps", async () => {
     program("bin", "fish")
     const bin = join(home, "bin")
