@@ -8,7 +8,9 @@ import type { Store } from "./store"
 
 // How the page stands before the app shows:
 // - `needs-sign-in`: this browser isn't signed in to its own runner.
-// - `signing-in`: a code is being traded, or the runner asked whether this browser is signed in.
+// - `checking`: the page asks its runner whether the sign-in it holds (a cookie, a phone's key)
+//   still stands, as at start or when it reconnects; no code is involved, so none is asked for.
+// - `signing-in`: a code is being traded, and the app starts on the device it made.
 // - `code-refused`: the code was wrong, spent, or older than ten minutes.
 // - `signed-out-here`: this browser was signed out (its device revoked).
 // - `unreachable`: the runner doesn't answer; the page tries again by itself.
@@ -17,6 +19,7 @@ import type { Store } from "./store"
 // - `signed-in`: the app shows.
 export type PageState =
   | "needs-sign-in"
+  | "checking"
   | "signing-in"
   | "code-refused"
   | "signed-out-here"
