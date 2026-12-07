@@ -1,3 +1,4 @@
+import { spawn, type ChildProcess } from "node:child_process"
 import { createDecipheriv, randomBytes } from "node:crypto"
 import { on, once } from "node:events"
 import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises"
@@ -5,10 +6,10 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { pathToFileURL } from "node:url"
-import { MessageChannel, Worker } from "node:worker_threads"
 
 import { relayName, relayPath } from "@novadeck/relay"
 import { connectRunner } from "@novadeck/runner-client"
+import type { MessagePortLike } from "@novadeck/wire"
 import { messagePort } from "@novadeck/wire/client"
 
 import {
@@ -23,20 +24,101 @@ import { context, describe, expect, it } from "../test"
 
 const entry = pathToFileURL(join(process.cwd(), "out", "main", "runner.js")).href
 
-// Stands in for Electron's utility process: `process.parentPort` relays worker messages.
-// The runner listens once it has started, and the test hears of it, so the time it takes
-// to start, long on a busy Windows machine, isn't charged to the connection's handshake.
+// Stands in for Electron's utility process, a process of its own as that is: `process.parentPort`
+// relays this process's IPC, and the ports the main process hands over are relayed on it too,
+// each by its number. Like a utility process, it ends once the main process is gone. A worker
+// thread stood in until #1501's Node 24 showed what that misses: a runner exits as soon as it
+// has closed, while node-pty is still ending its terminals (each one's output worker and exit
+// watch), and a worker's exit tears those down inside the test's process. On a loaded Windows
+// machine, after the test of 33 shells, that killed it with a fast-fail (0xC0000409): 28 of 40
+// runs on Node 24 and 6 of 40 on 26, none with the exit 3 s later or with the runner a process
+// of its own, which exited 0 every time. The runner listens once it has started, and the test
+// hears of it, so the time it takes to start, long on a busy Windows machine, isn't charged to
+// the connection's handshake.
 const utility = `
-const { parentPort, workerData } = require("node:worker_threads")
+const ports = new Map()
+const portOf = (id) => {
+  const port = { listeners: { message: [], close: [] }, queued: [], started: false }
+  ports.set(id, port)
+  const deliver = (data) => {
+    for (const listener of port.listeners.message) listener({ data })
+  }
+  port.receive = (data) => (port.started ? deliver(data) : port.queued.push(data))
+  port.end = () => {
+    ports.delete(id)
+    for (const listener of port.listeners.close) listener()
+  }
+  // Electron's MessagePortMain, as the runner uses it: messages wait for start().
+  return {
+    on: (type, listener) => port.listeners[type]?.push(listener),
+    start: () => {
+      if (port.started) return
+      port.started = true
+      for (const data of port.queued.splice(0)) deliver(data)
+    },
+    postMessage: (data) => process.connected && process.send({ port: id, data }, () => {}),
+    close: () => {
+      if (!ports.has(id)) return
+      if (process.connected) process.send({ port: id, closed: true }, () => {})
+      port.end()
+    },
+  }
+}
+process.on("message", (message) => {
+  if (message?.port === undefined) return
+  const port = ports.get(message.port)
+  if (message.closed) port?.end()
+  else port?.receive(message.data)
+})
+process.on("disconnect", () => process.exit(1))
 process.parentPort = {
   on: (_type, listener) => {
-    parentPort.on("message", ({ data, ports }) => listener({ data, ports }))
-    parentPort.postMessage("listening")
+    process.on("message", (message) => {
+      if (message?.port !== undefined) return
+      listener({ data: message.data, ports: message.connect === undefined ? [] : [portOf(message.connect)] })
+    })
+    process.send("listening")
   },
-  postMessage: (message) => parentPort.postMessage(message),
+  postMessage: (message) => process.send(message, () => {}),
 }
-import(workerData.entry)
+import(process.env.NOVADECK_TEST_RUNNER_ENTRY)
 `
+
+// The test's end of a port handed to the runner, by its number, over the runner's IPC.
+const portTo = (host: ChildProcess, id: number): MessagePortLike => {
+  const listeners = {
+    message: new Set<(event: { data: unknown }) => void>(),
+    close: new Set<() => void>(),
+  }
+  let open = true
+  const end = () => {
+    if (!open) return
+    open = false
+    host.off("message", receive)
+    host.off("exit", end)
+    for (const listener of listeners.close) listener()
+  }
+  const receive = (message: { port?: number; data?: unknown; closed?: boolean }) => {
+    if (message?.port !== id) return
+    if (message.closed) end()
+    else for (const listener of listeners.message) listener({ data: message.data })
+  }
+  host.on("message", receive)
+  host.on("exit", end)
+  const send = (message: object) => {
+    if (open && host.connected) host.send(message, () => {})
+  }
+  return {
+    postMessage: (data) => send({ port: id, data }),
+    close: () => {
+      send({ port: id, closed: true })
+      end()
+    },
+    addEventListener: ((type: "message" | "close", listener: never) => {
+      listeners[type].add(listener)
+    }) as MessagePortLike["addEventListener"],
+  }
+}
 
 // A title a terminal program sets (OSC 0, 1 or 2), which the screen never draws; one
 // still arriving runs to the end of what came so far.
@@ -57,26 +139,42 @@ const opened = (value: string, key: Buffer, terminalId: string): string => {
 }
 
 const start = (database: string, extra: readonly string[] = []) => {
-  const worker = new Worker(utility, {
-    eval: true,
-    argv: [`${databaseArgumentPrefix}${database}`, `${relayArgumentPrefix}${relayPath}`, ...extra],
-    workerData: { entry },
-  })
+  const host = spawn(
+    process.execPath,
+    [
+      "-e",
+      utility,
+      "--",
+      `${databaseArgumentPrefix}${database}`,
+      `${relayArgumentPrefix}${relayPath}`,
+      ...extra,
+    ],
+    {
+      env: { ...process.env, NOVADECK_TEST_RUNNER_ENTRY: entry },
+      serialization: "advanced",
+      stdio: ["ignore", "inherit", "inherit", "ipc"],
+    },
+  )
+  // How it exited: a runner that ends as asked exits with 0, as the main process expects of its
+  // utility process, so a crash on the way out fails the test rather than going unseen.
+  const exited = once(host, "exit").then(([code, signal]) => ({ code, signal }))
   // Rejects if the runner fails to start, rather than leaving the handshake to time out. It
   // says it is ready first, as the main process hears, then listens.
   const listening = (async () => {
-    for await (const [message] of on(worker, "message")) if (message === "listening") return
+    for await (const [message] of on(host, "message", { close: ["exit"] }))
+      if (message === "listening") return
+    throw new Error("The runner exited before it listened.")
   })()
+  // Awaited by the first connection; a runner that never listens fails that, not the run.
+  listening.catch(() => {})
+  let ports = 0
   const connect = async () => {
     await listening
-    const { port1, port2 } = new MessageChannel()
-    // eslint-disable-next-line unicorn/require-post-message-target-origin -- A Node worker, not a window.
-    worker.postMessage({ data: { type: "connect" }, ports: [port1] }, [port1])
-    return connectRunner(messagePort(port2), { timeoutMs: 10_000 })
+    ports += 1
+    host.send({ data: { type: "connect" }, connect: ports })
+    return connectRunner(messagePort(portTo(host, ports)), { timeoutMs: 10_000 })
   }
-  const persist = () =>
-    // eslint-disable-next-line unicorn/require-post-message-target-origin -- A Node worker, not a window.
-    worker.postMessage({ data: { type: "persist" }, ports: [] })
+  const persist = () => host.send({ data: { type: "persist" } })
   // The transcripts' key, as the main process hands it over once the keychain gave it, over
   // its own connection.
   const key = async (bytes: Buffer | null) => {
@@ -88,12 +186,10 @@ const start = (database: string, extra: readonly string[] = []) => {
     }
   }
   const close = async () => {
-    const exited = once(worker, "exit")
-    // eslint-disable-next-line unicorn/require-post-message-target-origin -- A Node worker, not a window.
-    worker.postMessage({ data: { type: "close" }, ports: [] })
-    await exited
+    if (host.connected) host.send({ data: { type: "close" } })
+    expect(await exited).toEqual({ code: 0, signal: null })
   }
-  return { worker, connect, persist, key, close }
+  return { host, exited, connect, persist, key, close }
 }
 
 describe("compiled desktop runner", () => {
@@ -226,9 +322,8 @@ describe("compiled desktop runner", () => {
         await expect(working.next()).resolves.toEqual({ value: false, done: false })
         const launch = client.host.launch()
         await expect(launch.next()).resolves.toMatchObject({ value: { agentRan: false } })
-        const exited = once(runner.worker, "exit")
         await client.host.close()
-        await exited
+        await expect(runner.exited).resolves.toEqual({ code: 0, signal: null })
         await client.close()
       } finally {
         await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
@@ -266,7 +361,7 @@ describe("compiled desktop runner", () => {
         const client = await runner.connect()
         const facts = JSON.parse(await readFile(join(directory, "runner.json"), "utf8")) as unknown
         expect(facts).toEqual({
-          pid: process.pid,
+          pid: runner.host.pid,
           port: null,
           version: "1.2.3",
           revision: expect.any(Number),
