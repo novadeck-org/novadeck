@@ -1316,6 +1316,17 @@
       "seen": ["fix/spec-flakes-1130 run 46512418012 (Windows 1/3), passed on retry"]
     },
     {
+      "id": "tui-input-first-prompt-echo-wait-timed-from-start",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, [1-3][/-]3)?\\)$"],
+      "test": "src/prompts.test.ts > prompts > a first prompt the program echoes only once it has moved to its session's screen > give up on one that never echoes at its echo and bind waits together, counted from its Enter",
+      "signature": "AssertionError: expected \\d+ to be less than 700",
+      "status": "fixed",
+      "cause": "The test's own. It checks the product gives up on an overdue first prompt's echo 500 ms after its Enter (echoMs and bindMs together), not 800 ms after the bind, and bounded that at 700 ms on the real clock, timed from before the prompt began, paste and all. The product's wait has an absolute end (enteredAt + echoMs + bindMs), 502 ms after the Enter locally, so the 720 ms a loaded Windows runner gave was the runner's own time: most likely before the Enter, which the test counted (under CPU contention it grew from 17 to 38 ms while the wait after the Enter stayed at 501 to 504 ms, and a 250 ms stall injected as the paste is written failed it with \"expected 769 to be less than 700\"), though a stall across the 500 ms deadline fails a real-clock bound as well. The test now runs on a fake clock (as typist.test.ts does), timed from the Enter the fake records, its session binding 300 ms after it: real stalls before and after the Enter pass, and a wait counted from the bind still fails it (800 ms, or 700 with bindMs alone).",
+      "seen": [
+        "#1496 run 47685106922 (retry record retried-Windows-1-1, Test (Windows, 1/3)), passed on retry"
+      ]
+    },
+    {
       "id": "runner-download-part-opens-late",
       "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/engines/download.test.ts > downloading a file > ",
