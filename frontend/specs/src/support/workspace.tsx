@@ -49,8 +49,9 @@ export const openWorkspace = async (
       <App createBackend={createSpecBackend} embedded={embedded} />
     </StrictMode>,
   )
-  // A link may open with a modal dialog, which hides the rest of the app.
-  await expect.element(viewSwitcher().or(page.getByRole("dialog"))).toBeVisible()
+  // A link may open with a modal dialog, which hides the rest of the app. The stage, not the view
+  // switch, which a phone's layout has none of.
+  await expect.element(workspaceStage().or(page.getByRole("dialog"))).toBeVisible()
   await layoutSettled()
 }
 
@@ -192,6 +193,10 @@ export const reloadWorkspace = async (): Promise<void> => {
   await cleanup()
   await openWorkspace(route || undefined)
 }
+
+/** The workspace's stage, in whichever view it shows. */
+export const workspaceStage = (): Locator =>
+  page.getByRole("region", { name: /^(focus|grid|canvas) view$/ })
 
 export const viewSwitcher = (): Locator =>
   page.getByRole("radiogroup", { name: "Workspace layout" })

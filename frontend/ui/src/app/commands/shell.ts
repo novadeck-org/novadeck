@@ -13,7 +13,7 @@ import {
   type NavigationMove,
   type ShellState,
 } from "../../shell/shell-state"
-import { currentContext, currentState } from "../selectors"
+import { currentContext, currentState, shownView } from "../selectors"
 import { updateShell } from "../ui-store"
 import type { CommandContext } from "./context"
 
@@ -159,7 +159,9 @@ export const createShellCommands = (ctx: CommandContext): ShellCommands => {
           ? { ...shell, canvasKeyboardFocus: null }
           : shell,
       ),
-    setKeyboardFocus: (focus) => set("keyboardFocus", focus),
+    // Tagged with the view on screen, which a terminal takes the keyboard in: Focus on a phone.
+    setKeyboardFocus: (focus) =>
+      set("keyboardFocus", focus && { ...focus, view: shownView(focus.view, effects.desktop()) }),
     setFocusPreview: (preview) => set("focusPreview", preview),
     setNavigate: (navigate) => set("navigate", navigate),
   }

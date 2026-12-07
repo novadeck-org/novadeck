@@ -1,7 +1,9 @@
+import { onTestFinished } from "vitest"
 import { page } from "vitest/browser"
 
 import { bounds, focusView, gridView, headerGap } from "../support/layouts"
 import {
+  chooseView,
   expectSelected,
   expectStaysAbsent,
   focusStage,
@@ -10,6 +12,7 @@ import {
   terminal,
   terminalTab,
   view,
+  viewSwitcher,
   labelled,
 } from "../support/workspace"
 import { context, describe, expect, it } from "../test"
@@ -95,6 +98,25 @@ describe("Focus view", () => {
 
       await expectSelected("Checkout implementation")
       await expect.element(terminal("Checkout implementation")).toBeVisible()
+    })
+  })
+
+  context("on a phone's layout, which has room for Focus alone", () => {
+    it("shows Focus with no view to switch to, and the chosen view once there's room again", async () => {
+      await openWorkspace()
+      await chooseView("Grid")
+      onTestFinished(() => page.viewport(1440, 900))
+
+      await page.viewport(390, 800)
+
+      await expect.element(focusView()).toBeVisible()
+      await expect.element(gridView()).not.toBeInTheDocument()
+      await expect.element(viewSwitcher()).not.toBeInTheDocument()
+
+      await page.viewport(1440, 900)
+
+      await expect.element(gridView()).toBeVisible()
+      await expect.element(view("Grid")).toBeChecked()
     })
   })
 })

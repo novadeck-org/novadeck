@@ -11,6 +11,16 @@ import { WorkspaceServicesContext, type WorkspaceServices } from "./controller/c
 import { nameFinished, watchFinishes } from "./murmur-offer"
 import { NameChip } from "./NameChip"
 
+// A desktop's window: wide, with a mouse.
+beforeEach(() =>
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("width"),
+    addEventListener() {},
+    removeEventListener() {},
+  })),
+)
+afterEach(() => vi.unstubAllGlobals())
+
 const offered: MurmurState = {
   available: true,
   installed: false,

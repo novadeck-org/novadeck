@@ -2,10 +2,10 @@ import { Popover } from "@novadeck/toolkit/Popover"
 import { Sparkles } from "lucide-react"
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 
-import { useUiState, useWorkspaceServices, useWorkspaceState } from "./controller/context"
+import { useUiState, useWorkspaceServices } from "./controller/context"
 import { offerable, offerText } from "./murmur-offer"
 import { useOfferedMurmur } from "./murmur-shown"
-import { currentState } from "./selectors"
+import { useShownView } from "./shown-view"
 
 const never = (): (() => void) => () => {}
 
@@ -30,7 +30,7 @@ export const NameChip = ({
   const target = useUiState((state) => state.nameOffer)
   // The run's one unasked offer: the chip is for Murmur, or for nobody yet.
   const claimed = useUiState((state) => state.addonOffer)
-  const view = useWorkspaceState((workspace) => currentState(workspace).view)
+  const view = useShownView()
   const [open, setOpen] = useState(false)
   // Whether the popover closed by a press outside it, where focus belongs to whatever was pressed.
   const outside = useRef(false)

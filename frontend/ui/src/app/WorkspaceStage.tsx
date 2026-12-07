@@ -22,6 +22,7 @@ import {
   sameTarget,
   shallowEqual,
 } from "./selectors"
+import { useShownView } from "./shown-view"
 import { useFoldedOrder, useReorderTiles } from "./team-fold"
 import { renderTerminal } from "./WorkspaceTerminal"
 
@@ -44,21 +45,18 @@ export const WorkspaceStage = memo(
       return () => clearTimeout(timer)
     }, [])
     const target = useWorkspaceState(currentTarget, sameTarget)
-    const { context, view, selected, terminals, listed, layout } = useWorkspaceState(
-      (workspace) => {
-        const state = currentState(workspace)
-        return {
-          context: currentContext(workspace),
-          view: state.view,
-          selected: state.selected,
-          terminals: tilesOf(state.roster),
-          // In the sidebar's order, which Grid and Canvas arrange their windows by.
-          listed: orderedTiles(state.roster),
-          layout: state.layout,
-        }
-      },
-      shallowEqual,
-    )
+    const view = useShownView()
+    const { context, selected, terminals, listed, layout } = useWorkspaceState((workspace) => {
+      const state = currentState(workspace)
+      return {
+        context: currentContext(workspace),
+        selected: state.selected,
+        terminals: tilesOf(state.roster),
+        // In the sidebar's order, which Grid and Canvas arrange their windows by.
+        listed: orderedTiles(state.roster),
+        layout: state.layout,
+      }
+    }, shallowEqual)
     // Every team, which Grid and Canvas draw whatever is selected, and the selected
     // terminal's, whose wire lights as the sidebar's rail does.
     const teams = useWorkspaceState(allTeams, sameTeams)

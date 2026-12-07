@@ -5,6 +5,7 @@ import { cancelTerminalTransition } from "../../layouts/transition"
 import { readsToScreenReader } from "../../preferences/screen-reader"
 import { watchVisibleViewport } from "../../shell/visible-viewport"
 import { currentContext, currentPresentation, currentState, shallowEqual } from "../selectors"
+import { useShownView } from "../shown-view"
 import { useUiState, useWorkspaceServices, useWorkspaceState } from "./context"
 
 // Reactions that must run after React commits, with the same timing as before the
@@ -13,10 +14,10 @@ import { useUiState, useWorkspaceServices, useWorkspaceState } from "./context"
 export const useWorkspaceEffects = (): void => {
   const { commands, backend } = useWorkspaceServices()
   const { finishRename, dropCanvasFocus } = commands
-  const { context, view, selected, terminals, presentation } = useWorkspaceState(
+  const view = useShownView()
+  const { context, selected, terminals, presentation } = useWorkspaceState(
     (workspace) => ({
       context: currentContext(workspace),
-      view: currentState(workspace).view,
       selected: currentState(workspace).selected,
       terminals: tilesOf(currentState(workspace).roster),
       presentation: currentPresentation(workspace),

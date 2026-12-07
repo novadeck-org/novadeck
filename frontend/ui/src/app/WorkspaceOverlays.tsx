@@ -61,6 +61,7 @@ import {
   sameItems,
   shallowEqual,
 } from "./selectors"
+import { useShownView } from "./shown-view"
 import {
   chatViewOn,
   revealExperimental,
@@ -476,11 +477,11 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
     (workspace) => (closingTerminal ? closeTeamTree(workspace, closingTerminal.id) : null),
     (a, b) => a === b || (a !== null && b !== null && sameCloseTeamTree(a, b)),
   )
-  const { projectName, context, view } = useWorkspaceState(
+  const view = useShownView()
+  const { projectName, context } = useWorkspaceState(
     (workspace) => ({
       projectName: activeProject(workspace)!.name,
       context: currentContext(workspace),
-      view: currentState(workspace).view,
     }),
     shallowEqual,
   )

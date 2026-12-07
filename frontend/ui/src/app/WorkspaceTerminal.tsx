@@ -39,6 +39,7 @@ import {
 } from "react"
 
 import { shortcutBindings } from "../interaction/shortcuts"
+import { useDesktop } from "../shell/desktop"
 import { MachineIcon } from "../terminals/MachineIcon"
 import { presentedProgram, terminalProfile, windowProfile } from "../terminals/processes/profiles"
 import { renameView } from "../terminals/rename-state"
@@ -72,8 +73,10 @@ import {
   currentTarget,
   sameTarget,
   shallowEqual,
+  shownViews,
   windowedDestination,
 } from "./selectors"
+import { useShownView } from "./shown-view"
 import { useFoldTeam } from "./team-fold"
 import { useBarShells, useShellsHome, useTerminalBar } from "./terminal-bar"
 import { agentAvatarsOn, chatViewOn } from "./ui-store"
@@ -93,11 +96,11 @@ const useWindowFrame = (
   const { openWindowed, openFocus, close, startRename, openSwitcher } = commands
   const { resetTitle, changeRenameDraft, saveRename, cancelRename } = commands
   const id = tile.id
-  const { context, view, windowedView, active } = useWorkspaceState((workspace) => {
+  const view = useShownView()
+  const { context, windowedView, active } = useWorkspaceState((workspace) => {
     const state = currentState(workspace)
     return {
       context: currentContext(workspace),
-      view: state.view,
       windowedView: state.windowedView,
       active: state.selected === id,
     }
@@ -118,7 +121,8 @@ const useWindowFrame = (
     terminalId: id,
   })
   const compact = view !== "focus"
-  const destination = windowedDestination(windowedView, enabledViews)
+  const desktop = useDesktop()
+  const destination = windowedDestination(windowedView, shownViews(enabledViews, desktop))
   const windowedLabel = destination === "canvas" ? "Canvas" : "Grid"
   const dockIn = useDockTarget(tile)
   const askFeedback = useAskFeedback(tile)
@@ -251,13 +255,8 @@ export const WorkspaceTerminal = memo(
     const terminalId = terminal.id
     // Each terminal selects only what concerns it, so a rename keystroke or a keyboard
     // focus change re-renders just the terminals involved.
-    const { view, active } = useWorkspaceState((workspace) => {
-      const state = currentState(workspace)
-      return {
-        view: state.view,
-        active: state.selected === terminalId,
-      }
-    }, shallowEqual)
+    const view = useShownView()
+    const active = useWorkspaceState((workspace) => currentState(workspace).selected === terminalId)
     const { projectId, workspaceSessionId } = useWorkspaceState(currentTarget, sameTarget)
     const chatContext = `${projectId}/${workspaceSessionId}`
     const terminalName = useWorkspaceState(terminalOrigins, shallowEqual)

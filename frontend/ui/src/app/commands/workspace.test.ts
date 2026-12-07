@@ -1161,4 +1161,86 @@ describe("workspace commands", () => {
       expect(app.effects).toContain("cancel transition")
     })
   })
+
+  context("on a phone's layout, which shows Focus alone", () => {
+    const onPhone = () =>
+      openCommands({
+        desktop: false,
+        workspace: workspaceFixture({ view: "focus", terminals: 2 }),
+        url: "/projects/project/sessions/initial/focus?terminal=01",
+      })
+
+    it("keeps the chosen view, as there's no other to change to", () => {
+      const app = onPhone()
+      app.commands.changeView("canvas")
+      expect(app.state().view).toBe("focus")
+    })
+
+    it("leaves a terminal in Focus rather than taking it back to a windowed view", () => {
+      const app = onPhone()
+      app.commands.openWindowed("02")
+      app.flush()
+      expect(app.state()).toMatchObject({ view: "focus", selected: "01" })
+    })
+
+    it("keeps Focus as chosen, rather than writing it over Grid or Canvas", () => {
+      const app = openCommands({
+        desktop: false,
+        workspace: workspaceFixture({ view: "canvas", terminals: 2 }),
+        url: "/projects/project/sessions/initial/canvas?terminal=01",
+      })
+      app.commands.changeView("focus")
+      expect(app.state().view).toBe("canvas")
+    })
+
+    it("passes the selection to the closed terminal's neighbour, though Canvas is chosen", () => {
+      const app = openCommands({
+        desktop: false,
+        workspace: workspaceFixture({ view: "canvas", terminals: 3 }),
+        url: "/projects/project/sessions/initial/canvas?terminal=02",
+      })
+      app.commands.close("02")
+      app.flush()
+      expect(app.state().selected).toBe("03")
+    })
+
+    it("selects the terminal Focus shows, as Canvas chosen with nothing selected opens", () => {
+      const app = openCommands({
+        desktop: false,
+        workspace: workspaceFixture({ view: "canvas", terminals: 2 }),
+        url: "/projects/project/sessions/initial/canvas?terminal=",
+      })
+      app.flush()
+      expect(app.state()).toMatchObject({ view: "canvas", selected: "01" })
+    })
+
+    it("leaves nothing selected on the desktop's layout, as Canvas can", () => {
+      const app = openCommands({
+        workspace: workspaceFixture({ view: "canvas", terminals: 2 }),
+        url: "/projects/project/sessions/initial/canvas?terminal=",
+      })
+      app.flush()
+      expect(app.state().selected).toBe("")
+    })
+
+    it("tags keyboard focus with Focus, the view on screen", () => {
+      const app = openCommands({
+        desktop: false,
+        workspace: workspaceFixture({ view: "grid", terminals: 2 }),
+        url: "/projects/project/sessions/initial/grid?terminal=01",
+      })
+      app.commands.setKeyboardFocus({ id: "02", view: "grid" })
+      expect(app.shell().keyboardFocus).toEqual({ id: "02", view: "focus" })
+    })
+
+    it("leaves a chosen Grid or Canvas for the desktop's layout to show again", () => {
+      const app = openCommands({
+        desktop: false,
+        workspace: workspaceFixture({ view: "canvas", terminals: 2 }),
+        url: "/projects/project/sessions/initial/canvas?terminal=01",
+      })
+      app.commands.select("02")
+      expect(app.state()).toMatchObject({ view: "canvas", selected: "02" })
+    })
+  })
 })

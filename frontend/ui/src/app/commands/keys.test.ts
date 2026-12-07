@@ -726,3 +726,41 @@ describe("key commands for voice input", () => {
     })
   })
 })
+
+describe("keys on a phone's layout, which shows Focus alone", () => {
+  // Four terminals in Grid, the chosen view, laid out as on a wide screen:
+  //   01 02
+  //   03 04
+  const onPhone = () => {
+    const app = navigating({
+      desktop: false,
+      workspace: workspaceFixture({ view: "grid", terminals: 4 }),
+      url: "/projects/project/sessions/initial/grid?terminal=01",
+    })
+    app.screen.tiles = [
+      tile("01", 0, 0),
+      tile("02", 110, 0),
+      tile("03", 0, 110),
+      tile("04", 110, 110),
+    ]
+    return app
+  }
+
+  it("leaves the chosen view as it is, and Shift and the arrows to the terminal", () => {
+    const app = onPhone()
+    expect(app.keydown({ key: "ArrowRight", shiftKey: true })).not.toBe("handled")
+    expect(app.state().view).toBe("grid")
+  })
+
+  it("moves along the sidebar's order with the arrows, as in Focus", () => {
+    const app = onPhone()
+    app.keydown({ key: "ArrowDown" })
+    expect(app.state().selected).toBe("02")
+  })
+
+  it("brings the keyboard to the terminal in Focus", () => {
+    const app = onPhone()
+    app.keydown({ key: "Enter" })
+    expect(app.shell().keyboardFocus).toEqual({ id: "01", view: "focus" })
+  })
+})

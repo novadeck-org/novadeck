@@ -13,6 +13,7 @@ import {
 import { unreadEnd } from "../terminals/unread-state"
 import { useUiState, useWorkspaceServices, useWorkspaceState } from "./controller/context"
 import { currentContext, currentState, currentTarget, sameItems, sameTarget } from "./selectors"
+import { useShownView } from "./shown-view"
 import { toggleTeamFold } from "./team-fold"
 import { useTerminalMarks } from "./useTerminalMarks"
 
@@ -49,7 +50,7 @@ const FoldedRow = ({
   const selected = useWorkspaceState((workspace) => currentState(workspace).selected === id)
   // A teammate that leads its own team: those it folds away with it, at any depth.
   const below = useWorkspaceState((workspace) => descendantsOf(workspace, id), sameItems)
-  const view = useWorkspaceState((workspace) => currentState(workspace).view)
+  const view = useShownView()
   const read = useGlance(id)
   if (!read) return null
   const { tile, glance } = read
