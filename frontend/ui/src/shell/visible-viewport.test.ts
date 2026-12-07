@@ -1,0 +1,100 @@
+import { afterEach, vi } from "vitest"
+
+import { context, describe, expect, it } from "../test"
+import { visibleOf, watchVisibleViewport } from "./visible-viewport"
+
+describe("the part of the page in view", () => {
+  it("is the visual viewport's height, rounded to whole pixels", () => {
+    expect(visibleOf({ height: 389.6, scale: 1 }, false)).toEqual({ height: 390, short: false })
+  })
+
+  context("when a pinch has zoomed the page", () => {
+    it("leaves the workspace the page's own height", () => {
+      expect(visibleOf({ height: 200, scale: 2 }, true)).toEqual({
+        height: undefined,
+        short: false,
+      })
+    })
+  })
+
+  context(
+    "on a touch screen with little in view, as a phone held sideways with its keyboard up",
+    () => {
+      it("is short", () => {
+        expect(visibleOf({ height: 170, scale: 1 }, true).short).toBe(true)
+      })
+    },
+  )
+
+  context("with room for the header and footer", () => {
+    it("isn't short", () => {
+      expect(visibleOf({ height: 390, scale: 1 }, true).short).toBe(false)
+    })
+  })
+
+  context("in a short window on a computer, with a mouse", () => {
+    it("isn't short: the header and footer stay", () => {
+      expect(visibleOf({ height: 170, scale: 1 }, false).short).toBe(false)
+    })
+  })
+
+  context("where the browser has no visual viewport", () => {
+    it("leaves the page's own height", () => {
+      expect(visibleOf(undefined, true)).toEqual({ height: undefined, short: false })
+    })
+  })
+})
+
+// A window whose visual viewport and pointer the test sets.
+const fakeWindow = (touch: boolean) => {
+  const viewport = Object.assign(new EventTarget(), { height: 744, scale: 1, pageTop: 0 })
+  const pointer = Object.assign(new EventTarget(), { matches: touch })
+  const scrollTo = vi.fn<(x: number, y: number) => void>()
+  const view = {
+    visualViewport: viewport,
+    matchMedia: () => pointer,
+    scrollTo,
+  } as unknown as Window
+  const resize = (height: number, pageTop = 0): void => {
+    Object.assign(viewport, { height, pageTop })
+    viewport.dispatchEvent(new Event("resize"))
+  }
+  return { view, resize, scrollTo }
+}
+
+describe("following the part of the page in view", () => {
+  const root = document.createElement("div")
+  const undos: (() => void)[] = []
+  afterEach(() => undos.splice(0).forEach((undo) => undo()))
+
+  it("lays the workspace out in the visible height, and follows it as the keyboard comes and goes", () => {
+    const page = fakeWindow(true)
+    undos.push(watchVisibleViewport(page.view, root))
+    expect(root.style.getPropertyValue("--visible-height")).toBe("744px")
+    page.resize(400)
+    expect(root.style.getPropertyValue("--visible-height")).toBe("400px")
+    expect(root.dataset.visible).toBeUndefined()
+    page.resize(170)
+    expect(root.dataset.visible).toBe("short")
+    page.resize(390)
+    expect(root.dataset.visible).toBeUndefined()
+  })
+
+  it("brings the workspace's top back into view where the browser moved the view down for the keyboard", () => {
+    const page = fakeWindow(true)
+    undos.push(watchVisibleViewport(page.view, root))
+    page.resize(170, 220)
+    expect(page.scrollTo).toHaveBeenCalledWith(0, 0)
+  })
+
+  it("leaves the page as it found it once undone", () => {
+    const page = fakeWindow(true)
+    const undo = watchVisibleViewport(page.view, root)
+    page.resize(170)
+    undo()
+    expect(root.style.getPropertyValue("--visible-height")).toBe("")
+    expect(root.dataset.visible).toBeUndefined()
+    page.resize(100)
+    expect(root.style.getPropertyValue("--visible-height")).toBe("")
+  })
+})

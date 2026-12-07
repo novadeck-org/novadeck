@@ -1,0 +1,22 @@
+/* Where little of the page is in view on a touch screen, as with a phone held sideways and its
+   keyboard up (`data-visible="short"` on the root, shell/visible-viewport.ts), the header, the
+   pins and the footer step aside as they do in Zen, and the focused terminal takes the room
+   they leave. They come back as the keyboard goes. */
+:root[data-visible="short"] .workspace > :is(.app-header, .pins-bar, .app-footer),
+:root[data-visible="short"] .workspace .workspace-column > :is(.app-header, .pins-bar) {
+  display: none;
+}
+:root[data-visible="short"] .focus-stage > .terminal-visibility {
+  inset: 0;
+}
+:root[data-visible="short"] .terminal-focused {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+:root[data-visible="short"] .terminal-focused .terminal-header {
+  @apply h-9;
+}
+:root[data-visible="short"] :is(.terminal-content, .terminal-compact .terminal-content) {
+  padding: 6px 10px;
+}

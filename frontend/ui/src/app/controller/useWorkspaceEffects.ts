@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { cancelTerminalTransition } from "../../layouts/transition"
 import { readsToScreenReader } from "../../preferences/screen-reader"
+import { watchVisibleViewport } from "../../shell/visible-viewport"
 import { currentContext, currentPresentation, currentState, shallowEqual } from "../selectors"
 import { useUiState, useWorkspaceServices, useWorkspaceState } from "./context"
 
@@ -38,6 +39,10 @@ export const useWorkspaceEffects = (): void => {
   }, [ligatures])
 
   useEffect(() => backend.screenReader?.(setReaderRunning), [backend])
+
+  // The workspace is as tall as the part of the page in view, which the on-screen keyboard
+  // shortens (shell/visible-viewport.ts).
+  useLayoutEffect(() => watchVisibleViewport(window, document.documentElement), [])
 
   // A terminal in focus keeps its text for a screen reader only while one may read it, by the
   // preference and the app's word (terminal-views/emulator.ts watches the attribute): keeping

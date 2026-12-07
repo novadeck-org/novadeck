@@ -601,7 +601,8 @@
     padding: 28px 32px;
   }
 }
-@media (max-width: 700px) {
+/* On a phone (shell/desktop.ts): narrow, or short on a touch screen. */
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   .terminal-content,
   .terminal-compact .terminal-content {
     padding: 18px 14px;
