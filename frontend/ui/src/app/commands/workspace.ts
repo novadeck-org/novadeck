@@ -32,6 +32,8 @@ import {
   currentTarget,
   sameTarget,
   windowedDestination,
+  shownView,
+  shownViews,
 } from "../selectors"
 import {
   answerChatOffer,
@@ -254,6 +256,9 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
     if (before && !after) resetAnswering(chat)
   }
 
+  // The view the session on screen shows: a phone's layout shows Focus alone.
+  const viewShown = (snapshot: Workspace): ViewMode =>
+    shownView(currentState(snapshot).view, effects.desktop())
   const setSelected = (terminal: string): void => go({ terminal })
   const select = (id: string, fit = false): void => {
     setSelected(id)
@@ -286,7 +291,8 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
 
   const closeNow = (terminalId: string): void => {
     const snapshot = workspace.getSnapshot()
-    const { view, selected } = currentState(snapshot)
+    const { selected } = currentState(snapshot)
+    const view = viewShown(snapshot)
     const active = rename.activeRename()
     if (active?.id === terminalId) rename.finishRename(active, false)
     // Closing a window closes what it shows; a terminal takes what its bar holds with it.
@@ -672,7 +678,7 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
     },
     changeView: (next) => {
       const { enabledViews } = preferences()
-      if (!enabledViews.includes(next)) return
+      if (!shownViews(enabledViews, effects.desktop()).includes(next)) return
       navigateWorkspace([
         {
           type: "view/change",
@@ -689,7 +695,7 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
       const snapshot = workspace.getSnapshot()
       const destination = windowedDestination(
         currentState(snapshot).windowedView,
-        preferences().enabledViews,
+        shownViews(preferences().enabledViews, effects.desktop()),
       )
       if (!destination) return
       const target = currentTarget(snapshot)
@@ -702,7 +708,7 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
         set("sidebar", false)
       }),
     openSearchResult: (id) => {
-      const { view } = currentState(workspace.getSnapshot())
+      const view = viewShown(workspace.getSnapshot())
       go({ terminal: id, dialog: null })
       pulse(view === "canvas" ? "fit" : "center")
       set("sidebar", false)
@@ -712,15 +718,15 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
       if (!hasTile(currentState(workspace.getSnapshot()).roster, id)) return
       const mode = recent.visibleSwitcher()?.mode
       recent.setSwitcher(null)
-      if (mode === "click")
-        shell.setKeyboardFocus({ id, view: currentState(workspace.getSnapshot()).view })
+      if (mode === "click") shell.setKeyboardFocus({ id, view: viewShown(workspace.getSnapshot()) })
       select(id)
     },
     add: ({ fromKeyboard = false, title, command, directory, quiet = false, machine } = {}) => {
       recent.setSwitcher(null)
       const snapshot = workspace.getSnapshot()
       const project = activeProject(snapshot)!
-      const { view, roster, selected } = currentState(snapshot)
+      const { roster, selected } = currentState(snapshot)
+      const view = viewShown(snapshot)
       const target = currentTarget(snapshot)
       const plain = title === undefined && command === undefined && directory === undefined
       // Here, picked, is never the project's machine in its stead: a terminal that names none
@@ -838,7 +844,7 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
       if (restoring.has(row.id)) return
       recent.setSwitcher(null)
       const snapshot = workspace.getSnapshot()
-      const { view } = currentState(snapshot)
+      const view = viewShown(snapshot)
       const target = currentTarget(snapshot)
       // The backend names and starts it from the row; until it says more the terminal shows
       // the row's folder. No `title`: that would make the row's name the person's own.

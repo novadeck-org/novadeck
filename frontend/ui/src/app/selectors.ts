@@ -141,3 +141,16 @@ export const shownElsewhere = (
   windows: ProjectWindows | undefined,
   projectId: string,
 ): boolean => windows !== undefined && state.windows.elsewhere.includes(projectId)
+
+// The views a phone's layout shows: Focus alone. Grid's windows and Canvas's map have no room on
+// a phone's screen, and the sidebar's drawer lists every terminal and how it's doing.
+export const phoneViews: readonly ViewMode[] = ["focus"]
+
+// The view the page shows of the one the person chose: Focus on a phone's layout (shell/desktop.ts),
+// whatever the choice, which stays as it was (this device's own, runner-adapter's sessions/views.ts)
+// for when the page has room again, as a window widens or a tablet turns back on its side.
+export const shownView = (view: ViewMode, desktop: boolean): ViewMode => (desktop ? view : "focus")
+
+// The views the person can switch between: those they turned on, or a phone's.
+export const shownViews = (enabled: readonly ViewMode[], desktop: boolean): readonly ViewMode[] =>
+  desktop ? enabled : phoneViews

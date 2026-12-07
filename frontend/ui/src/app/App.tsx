@@ -50,7 +50,15 @@ import { MainSyncNotices } from "./MainSyncNotices"
 import { MessageFlowSection } from "./MessageFlowSection"
 import { MoveSessionsProvider } from "./move-to"
 import { historyShown, filesShown } from "./routing"
-import { currentContext, currentState, currentTarget, sameItems, shallowEqual } from "./selectors"
+import {
+  currentContext,
+  currentState,
+  currentTarget,
+  sameItems,
+  shallowEqual,
+  shownViews,
+} from "./selectors"
+import { useShownView } from "./shown-view"
 import { SidebarSection } from "./SidebarSection"
 import { previewTeamFold, toggleTeamFold, useFoldedLeads } from "./team-fold"
 import { TourRoot } from "./TourRoot"
@@ -344,7 +352,7 @@ export const WorkspaceApp = ({ panel }: Pick<AppProps, "panel"> = {}): React.JSX
     }
   }, shallowEqual)
   const { zen, sidebar, sidebarCollapsed, sidebarPanel, fontSize, fontFamily, enabledViews } = shell
-  const view = useWorkspaceState((workspace) => currentState(workspace).view)
+  const view = useShownView()
   // The Terminals list on screen, which the team wire draws beside.
   const [tabList] = useState(createTabListStore)
   // The Worktrees panel's list and teams, which their wire draws beside.
@@ -476,7 +484,7 @@ export const WorkspaceApp = ({ panel }: Pick<AppProps, "panel"> = {}): React.JSX
                     {zen && (
                       <ZenDockWithBadge
                         view={view}
-                        enabledViews={enabledViews}
+                        enabledViews={shownViews(enabledViews, desktop)}
                         onCreate={() => add()}
                         onViewChange={(next) => {
                           if (next !== view) changeView(next)

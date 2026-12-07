@@ -20,7 +20,7 @@ export const ZenDock = ({
   onExit,
 }: {
   view: ViewMode
-  enabledViews: ViewMode[]
+  enabledViews: readonly ViewMode[]
   badge: InboxBadge | undefined
   // How many new Inbox entries the bell has rung for, which its dot rings with.
   bellRings: number

@@ -1161,4 +1161,36 @@ describe("workspace commands", () => {
       expect(app.effects).toContain("cancel transition")
     })
   })
+
+  context("on a phone's layout, which shows Focus alone", () => {
+    const onPhone = () =>
+      openCommands({
+        desktop: false,
+        workspace: workspaceFixture({ view: "focus", terminals: 2 }),
+        url: "/projects/project/sessions/initial/focus?terminal=01",
+      })
+
+    it("keeps the chosen view, as there's no other to change to", () => {
+      const app = onPhone()
+      app.commands.changeView("canvas")
+      expect(app.state().view).toBe("focus")
+    })
+
+    it("leaves a terminal in Focus rather than taking it back to a windowed view", () => {
+      const app = onPhone()
+      app.commands.openWindowed("02")
+      app.flush()
+      expect(app.state()).toMatchObject({ view: "focus", selected: "01" })
+    })
+
+    it("leaves a chosen Grid or Canvas for the desktop's layout to show again", () => {
+      const app = openCommands({
+        desktop: false,
+        workspace: workspaceFixture({ view: "canvas", terminals: 2 }),
+        url: "/projects/project/sessions/initial/canvas?terminal=01",
+      })
+      app.commands.select("02")
+      expect(app.state()).toMatchObject({ view: "canvas", selected: "02" })
+    })
+  })
 })

@@ -8,12 +8,14 @@ import { PinsBar } from "../projects/PinsBar"
 import { arrangeProjects } from "../projects/project-arrangement"
 import { nextStatusChange, projectAsks, projectStatuses } from "../projects/project-status"
 import { ProjectWindowsContext, type ProjectWindowsView } from "../projects/project-windows"
+import { useDesktop } from "../shell/desktop"
 import { WorkspaceHeader } from "../shell/WorkspaceHeader"
 import { unreadEnd } from "../terminals/unread-state"
 import { useUiState, useWorkspaceServices, useWorkspaceState } from "./controller/context"
 import { useStoreSelector } from "./controller/useStoreSelector"
 import { routeUrl } from "./routing"
-import { currentState, shallowEqual } from "./selectors"
+import { shallowEqual, shownViews } from "./selectors"
+import { useShownView } from "./shown-view"
 import { useAwayProjects, useMachinesToPlaceOn } from "./useMachines"
 import { useMoveOn } from "./useTerminalMarks"
 
@@ -45,13 +47,9 @@ export const HeaderSection = memo((): React.JSX.Element => {
     (workspace) => workspace.projects.map(({ id, name, directory }) => ({ id, name, directory })),
     sameProjects,
   )
-  const { activeProjectId, view } = useWorkspaceState(
-    (workspace) => ({
-      activeProjectId: workspace.activeProjectId,
-      view: currentState(workspace).view,
-    }),
-    shallowEqual,
-  )
+  const activeProjectId = useWorkspaceState((workspace) => workspace.activeProjectId)
+  const view = useShownView()
+  const desktop = useDesktop()
   const unread = useUiState((state) => state.unread)
   const arrangement = useUiState((state) => state.projectArrangement)
   // What the landed Inbox holds, as the tabs read it: its needs and done reports mark the
@@ -117,7 +115,7 @@ export const HeaderSection = memo((): React.JSX.Element => {
         hidden={zen}
         onZen={enterZen}
         view={view}
-        enabledViews={enabledViews}
+        enabledViews={shownViews(enabledViews, desktop)}
         projects={projects}
         away={away}
         project={project}

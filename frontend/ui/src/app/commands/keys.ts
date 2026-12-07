@@ -23,6 +23,8 @@ import {
   currentState,
   currentTarget,
   windowedDestination,
+  shownView,
+  shownViews,
 } from "../selectors"
 import type { CommandContext } from "./context"
 import type { WorkspaceCommands } from "./workspace"
@@ -47,6 +49,9 @@ export const createKeyCommands = (
   { workspace, ui, navigation, canvas, effects, dictation, panelShown }: CommandContext,
 ): Record<CommandId, KeyCommand> => {
   const state = () => currentState(workspace.getSnapshot())
+  // The view on screen and the views to switch between: a phone's layout shows Focus alone.
+  const shown = () => shownView(state().view, effects.desktop())
+  const switchable = () => shownViews(ui.getSnapshot().preferences.enabledViews, effects.desktop())
   const panel = () => ui.getSnapshot().location.route.panel
   const pinnedProject = (index: number) =>
     arrangeProjects(workspace.getSnapshot().projects, ui.getSnapshot().projectArrangement).pinned[
@@ -56,19 +61,16 @@ export const createKeyCommands = (
     panel() === "terminals" && sidebarVisible(ui.getSnapshot().shell, effects.desktop())
   // Where Focus toggles to: Focus itself, or back to the windowed view.
   const focusToggle = () => {
-    const { view } = state()
     const next =
-      view === "focus"
-        ? windowedDestination(state().windowedView, ui.getSnapshot().preferences.enabledViews)
-        : "focus"
-    return next && ui.getSnapshot().preferences.enabledViews.includes(next) ? next : undefined
+      shown() === "focus" ? windowedDestination(state().windowedView, switchable()) : "focus"
+    return next && switchable().includes(next) ? next : undefined
   }
   // Delete and F2 act on the selection, or in Focus on the terminal it shows.
   const targeted = () => {
     const snapshot = workspace.getSnapshot()
-    const { roster, selected, view } = currentState(snapshot)
+    const { roster, selected } = currentState(snapshot)
     const terminal = tilesOf(roster).find((tile) => tile.id === selected)
-    if (terminal || view !== "focus") return terminal
+    if (terminal || shown() !== "focus") return terminal
     const { focusPreview } = ui.getSnapshot().shell
     return activeTerminal(tilesOf(roster), selected, currentContext(snapshot), focusPreview)
   }
@@ -76,7 +78,8 @@ export const createKeyCommands = (
   // its side, if any; in Focus or along the sidebar's list, the next in sidebar order.
   // With `typing`, only terminals: windows take no typing.
   const arrowTarget = (arrow: Arrow, inList: boolean, typing = false): string | undefined => {
-    const { view, roster } = state()
+    const { roster } = state()
+    const view = shown()
     const current = targeted()?.id
     const ordered = orderedTiles(roster).filter(
       (tile) => !typing || !isWindow(tile) || tile.id === current,
@@ -102,10 +105,8 @@ export const createKeyCommands = (
       : undefined
   }
   const stepView = (step: 1 | -1): "handled" => {
-    const { view } = state()
-    const modes = viewModes.filter((mode) =>
-      ui.getSnapshot().preferences.enabledViews.includes(mode),
-    )
+    const view = shown()
+    const modes = viewModes.filter((mode) => switchable().includes(mode))
     const next = modes[(modes.indexOf(view) + step + modes.length) % modes.length]
     if (next && next !== view) commands.changeView(next)
     return "handled"
@@ -199,7 +200,7 @@ export const createKeyCommands = (
     "move.cancel": { run: handled(() => commands.cancelPick()) },
     "canvas.returnToOrigin": {
       run: (input) =>
-        !input.repeat && state().view === "canvas" && canvas.current?.returnToOrigin()
+        !input.repeat && shown() === "canvas" && canvas.current?.returnToOrigin()
           ? "handled"
           : "next",
     },
@@ -224,7 +225,7 @@ export const createKeyCommands = (
         commands.setNavigate(false)
         const terminal = targeted()
         if (!terminal) return
-        commands.setKeyboardFocus({ id: terminal.id, view: state().view })
+        commands.setKeyboardFocus({ id: terminal.id, view: shown() })
         if (state().selected !== terminal.id) commands.select(terminal.id)
       }),
     },
@@ -239,7 +240,7 @@ export const createKeyCommands = (
         if (id !== undefined && !hasTile(state().roster, id)) return
         commands.setSwitcher(null)
         if (!id) return
-        commands.setKeyboardFocus({ id, view: state().view })
+        commands.setKeyboardFocus({ id, view: shown() })
         commands.select(id)
       }),
     },
@@ -263,7 +264,7 @@ export const createKeyCommands = (
         if (inList && sideways) return "next"
         const id = arrowTarget(arrow, inList)
         if (!id) return "handled"
-        if (state().view === "canvas" && input.target.canvasNode) commands.requestCanvasFocus(id)
+        if (shown() === "canvas" && input.target.canvasNode) commands.requestCanvasFocus(id)
         commands.select(id)
         if ((input.target.viewSwitch || input.target.terminalTab) && terminalsPanelVisible())
           effects.focusTerminalTab(id)
@@ -275,7 +276,7 @@ export const createKeyCommands = (
       run: (_input, args) => {
         const id = arrowTarget(arrowDirections[args ?? 0]!, false, true)
         if (!id || id === targeted()?.id) return "handled"
-        commands.setKeyboardFocus({ id, view: state().view })
+        commands.setKeyboardFocus({ id, view: shown() })
         commands.select(id)
         return "handled"
       },
@@ -300,7 +301,7 @@ export const createKeyCommands = (
         commands.setSwitcher(null)
         const id = switcher?.ids[switcher.index]
         if (!switcher || !id || !hasTile(state().roster, id)) return
-        if (switcher.fromInput) commands.setKeyboardFocus({ id, view: state().view })
+        if (switcher.fromInput) commands.setKeyboardFocus({ id, view: shown() })
         commands.select(id)
       }),
     },

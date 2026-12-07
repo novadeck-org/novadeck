@@ -9,7 +9,8 @@ import { SidebarFlow, type FlowEnds } from "../terminals/SidebarFlow"
 import type { TabListStore } from "../terminals/tab-list"
 import { laneOf } from "../terminals/TeamWire"
 import { useWorkspaceServices, useWorkspaceState } from "./controller/context"
-import { currentState, sameItems } from "./selectors"
+import { sameItems } from "./selectors"
+import { useShownView } from "./shown-view"
 
 // The Sessions list's element, which the panel doesn't lend: found as a flow starts.
 const sessionsList = (): HTMLElement | null => document.querySelector(".sessions-panel-list")
@@ -33,7 +34,7 @@ export const MessageFlowSection = ({
   const sessionId = useWorkspaceState((workspace) => activeSession(workspace)?.id)
   // Grid and Canvas run an agent's message between its windows, so its tab only lands it there;
   // the person's answers still come from the bell.
-  const windows = useWorkspaceState((workspace) => currentState(workspace).view !== "focus")
+  const windows = useShownView() !== "focus"
   const list = useSyncExternalStore(tabList.subscribe, tabList.getSnapshot)
   // A message within a team runs in its wire's lane: further in for a nested team.
   const teams = useWorkspaceState(allTeams, sameTeams)

@@ -66,7 +66,7 @@ export const WorkspaceHeader = ({
 }: {
   hidden?: boolean
   view: ViewMode
-  enabledViews: ViewMode[]
+  enabledViews: readonly ViewMode[]
   projects: Project[]
   // Projects on machines that can't be reached, listed greyed under the others.
   away?: readonly AwayRow[] | undefined

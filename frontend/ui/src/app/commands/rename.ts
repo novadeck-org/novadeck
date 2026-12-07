@@ -8,7 +8,7 @@ import {
   renameAction,
   type RenameSession,
 } from "../../terminals/rename-state"
-import { currentContext, currentState, currentTarget } from "../selectors"
+import { currentContext, currentState, currentTarget, shownView } from "../selectors"
 import type { CommandContext } from "./context"
 
 export type RenameCommands = {
@@ -29,7 +29,8 @@ export const createRenameCommands = ({
   ui,
   workspace,
   resetTitle,
-}: Pick<CommandContext, "ui" | "workspace" | "resetTitle">): RenameCommands => {
+  effects,
+}: Pick<CommandContext, "ui" | "workspace" | "resetTitle" | "effects">): RenameCommands => {
   let request = 0
   const setRename = (change: (rename: RenameSession | null) => RenameSession | null): void =>
     void ui.update((state) => {
@@ -62,7 +63,7 @@ export const createRenameCommands = ({
       setRename(() =>
         beginRename(terminal, origin, {
           context: currentContext(snapshot),
-          view: currentState(snapshot).view,
+          view: shownView(currentState(snapshot).view, effects.desktop()),
           target: currentTarget(snapshot),
           request: ++request,
         }),
