@@ -1,3 +1,5 @@
+import type { Terminal } from "@novadeck/emulator/browser"
+
 // A one-finger drag over a terminal's screen scrolls it, a row for each row's height the finger
 // moves, as a touch screen scrolls a page: the emulator has no touch scrolling of its own
 // (xterm.js 6 draws its own scrollbar, with no native scroller for a finger to move). Where the
@@ -5,21 +7,44 @@
 // one that takes the mouse does, or a full-screen one that turns the wheel into arrow keys, each
 // row is a wheel turn of one line at the finger, so the drag does what the wheel does there. A
 // flick through the scrollback goes on for a moment after the finger lifts, slowing as it goes;
-// one that stopped before lifting stops there, and a program's arrow keys never run on.
+// one that stopped before lifting stops there, a key stops it, and a program's arrow keys never
+// run on.
 //
 // A drag counts once it has moved further up or down than across; a tap, a press that stays
 // put, a sideways drag, two fingers and a press on the emulator's own scrollbar are left to the
 // page, so a tap still focuses the terminal (and brings up the on-screen keyboard), and a pinch
-// still zooms what zooms. A tap that stops a flick only stops it, as on a page.
+// still zooms what zooms. So is a drag the scrollback has no room for, already at its end that
+// way, so a page that scrolls around the terminal, as Grid's does, scrolls on. A tap that stops
+// a flick only stops it, as on a page.
 
 // The screen the drag scrolls.
 export type TouchScreen = {
-  // A row's height, in CSS pixels.
+  // A row's height, in CSS pixels, as drawn.
   readonly rowHeight: () => number
-  // Moves the scrollback by `rows`, down it positive, and says so; or says the program takes the
-  // wheel instead.
-  readonly scrollback: (rows: number) => boolean
+  // Whether a program takes the wheel, rather than the scrollback moving.
+  readonly takesWheel: () => boolean
+  // Whether the scrollback has room to move down it (`1`) or up it (`-1`).
+  readonly room: (direction: 1 | -1) => boolean
+  // Moves the scrollback by `rows`, down it positive.
+  readonly scrollLines: (rows: number) => void
 }
+
+// An emulator's screen as the drag scrolls it.
+export const xtermScreen = (
+  xterm: Pick<Terminal, "element" | "rows" | "buffer" | "modes" | "scrollLines">,
+): TouchScreen => ({
+  // As drawn, so the rows keep under the finger in a zoomed Canvas too.
+  rowHeight: () =>
+    (xterm.element?.querySelector(".xterm-screen")?.getBoundingClientRect().height ?? 0) /
+    xterm.rows,
+  takesWheel: () =>
+    xterm.buffer.active.type !== "normal" || xterm.modes.mouseTrackingMode !== "none",
+  room: (direction) => {
+    const { viewportY, baseY } = xterm.buffer.active
+    return direction > 0 ? viewportY < baseY : viewportY > 0
+  },
+  scrollLines: (rows) => xterm.scrollLines(rows),
+})
 
 // How far a finger moves before the drag counts, in CSS pixels.
 const slop = 8
@@ -59,7 +84,7 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
   const page = surface.ownerDocument.defaultView ?? window
   // The pixels moved since the last whole row, down the screen positive.
   let partial = 0
-  // Whether the last rows went to the program rather than the scrollback.
+  // Whether the drag goes to the program rather than the scrollback, as it began.
   let program = false
   // The finger being followed, from its press until it lifts or a second one joins.
   let finger:
@@ -69,6 +94,8 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
         readonly y: number
         // Whether its press stopped a flick, so its tap lands nowhere.
         readonly stopped: boolean
+        // What it pressed on.
+        readonly target: EventTarget | null
         scrolling: boolean
         last: number
         samples: Sample[]
@@ -84,18 +111,22 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
   }
   // Whole rows' worth of the finger's pixels: the scrollback's, or the program's as one-line wheel
   // turns where the finger pressed, at what is there now, as the screen may have drawn itself
-  // again under it since.
-  const scroll = (pixels: number, x: number, y: number): void => {
+  // again under it since, else at what it pressed on.
+  const scroll = (pixels: number, x: number, y: number, pressed: EventTarget | null): void => {
     const measured = screen.rowHeight()
     const height = measured > 0 ? measured : fallbackRowHeight
     partial += pixels
     const rows = Math.trunc(partial / height)
     if (rows === 0) return
     partial -= rows * height
-    program = !screen.scrollback(rows)
-    if (!program) return
+    if (!program) return screen.scrollLines(rows)
     const under = surface.ownerDocument.elementFromPoint(x, y)
-    const target = under && surface.contains(under) ? under : surface
+    const target =
+      under && surface.contains(under)
+        ? under
+        : pressed instanceof page.Node && surface.contains(pressed)
+          ? pressed
+          : surface
     for (let row = 0; row < Math.abs(rows); row++)
       target.dispatchEvent(
         new page.WheelEvent("wheel", {
@@ -124,12 +155,12 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
       x: touch.clientX,
       y: touch.clientY,
       stopped,
+      target: event.target,
       scrolling: false,
       last: touch.clientY,
       samples: [{ y: touch.clientY, at: event.timeStamp }],
     }
     partial = 0
-    program = false
   }
   const move = (event: TouchEvent): void => {
     if (!finger) return
@@ -142,7 +173,10 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
       const down = Math.abs(touch.clientY - finger.y)
       const across = Math.abs(touch.clientX - finger.x)
       if (Math.max(down, across) < slop) return
-      if (across >= down) {
+      // Up the screen moves down the scrollback.
+      const direction = touch.clientY < finger.y ? 1 : -1
+      program = screen.takesWheel()
+      if (across >= down || (!program && !screen.room(direction))) {
         finger = undefined
         return
       }
@@ -156,7 +190,7 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
       ...finger.samples.filter((sample) => event.timeStamp - sample.at <= sampleMs),
       { y: touch.clientY, at: event.timeStamp },
     ]
-    if (deltaY !== 0) scroll(deltaY, finger.x, finger.y)
+    if (deltaY !== 0) scroll(deltaY, finger.x, finger.y, finger.target)
   }
   const end = (event: TouchEvent): void => {
     const lifted = finger
@@ -177,7 +211,7 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
       const step = flickOn(speed, Math.min(now - (then ?? now - 16), 50))
       then = now
       speed = step.speed
-      scroll(step.distance, lifted.x, lifted.y)
+      scroll(step.distance, lifted.x, lifted.y, lifted.target)
       flick = page.requestAnimationFrame(next)
     }
     if (speed !== 0) flick = page.requestAnimationFrame(next)
@@ -185,6 +219,8 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
   const cancel = (): void => {
     finger = undefined
   }
+  // A key the person presses, as the screen follows its typing to the bottom.
+  const typed = (): void => void stopFlick()
 
   surface.addEventListener("touchstart", start, { passive: true })
   // Not passive: a drag that scrolls the terminal keeps the page from scrolling too, and a tap
@@ -192,11 +228,13 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
   surface.addEventListener("touchmove", move, { passive: false })
   surface.addEventListener("touchend", end, { passive: false })
   surface.addEventListener("touchcancel", cancel, { passive: true })
+  surface.addEventListener("keydown", typed, { capture: true })
   return () => {
     stopFlick()
     surface.removeEventListener("touchstart", start)
     surface.removeEventListener("touchmove", move)
     surface.removeEventListener("touchend", end)
     surface.removeEventListener("touchcancel", cancel)
+    surface.removeEventListener("keydown", typed, { capture: true })
   }
 }

@@ -7,6 +7,7 @@ describe("the part of the page in view", () => {
   it("is the visual viewport's height, rounded down so the page never scrolls by a fraction", () => {
     expect(visibleOf({ height: 400.5, scale: 1 }, 401, false)).toEqual({
       height: 400,
+      below: 1,
       short: false,
     })
   })
@@ -15,14 +16,19 @@ describe("the part of the page in view", () => {
     it("leaves the workspace the page's own height", () => {
       expect(visibleOf({ height: 200, scale: 2 }, 400, true)).toEqual({
         height: undefined,
+        below: 0,
         short: false,
       })
     })
   })
 
   context("on a phone held sideways with its keyboard up", () => {
-    it("is short", () => {
-      expect(visibleOf({ height: 170, scale: 1 }, 390, true).short).toBe(true)
+    it("is short, with what the keyboard covers below it", () => {
+      expect(visibleOf({ height: 170, scale: 1 }, 390, true)).toEqual({
+        height: 170,
+        below: 220,
+        short: true,
+      })
     })
   })
 
@@ -46,18 +52,28 @@ describe("the part of the page in view", () => {
 
   context("where the browser has no visual viewport", () => {
     it("leaves the page's own height", () => {
-      expect(visibleOf(undefined, 390, true)).toEqual({ height: undefined, short: false })
+      expect(visibleOf(undefined, 390, true)).toEqual({ height: undefined, below: 0, short: false })
     })
   })
 })
 
-// A window whose visual viewport and pointer the test sets.
+// A window 744px tall whose visual viewport, pointer and focus the test sets. Its `innerHeight`
+// shrinks with the keyboard, as on browsers that resize the whole page, so only the root
+// element's height tells the layout's.
 const fakeWindow = (touch: boolean) => {
   const viewport = Object.assign(new EventTarget(), { height: 744, scale: 1, pageTop: 0 })
   const pointer = Object.assign(new EventTarget(), { matches: touch })
   const scrollTo = vi.fn<(x: number, y: number) => void>()
+  const page = Object.assign(new EventTarget(), {
+    documentElement: { clientHeight: 744 },
+    body: document.body,
+    activeElement: document.body as Element | null,
+  })
   const view = {
-    innerHeight: 744,
+    get innerHeight() {
+      return viewport.height
+    },
+    document: page,
     visualViewport: viewport,
     matchMedia: () => pointer,
     scrollTo,
@@ -66,7 +82,12 @@ const fakeWindow = (touch: boolean) => {
     Object.assign(viewport, { height, pageTop })
     viewport.dispatchEvent(new Event("resize"))
   }
-  return { view, resize, scrollTo }
+  // Focuses `element`, as a tap on a field does.
+  const focus = (element: Element): void => {
+    page.activeElement = element
+    page.dispatchEvent(new Event("focusin"))
+  }
+  return { view, resize, scrollTo, focus }
 }
 
 describe("following the part of the page in view", () => {
@@ -87,11 +108,50 @@ describe("following the part of the page in view", () => {
     expect(root.dataset.visible).toBeUndefined()
   })
 
-  it("brings the workspace's top back into view where the browser moved the view down for the keyboard", () => {
+  it("tells what the keyboard covers, for what is fixed to the page's bottom", () => {
     const page = fakeWindow(true)
     undos.push(watchVisibleViewport(page.view, root))
-    page.resize(170, 220)
-    expect(page.scrollTo).toHaveBeenCalledWith(0, 0)
+    expect(root.style.getPropertyValue("--visible-below")).toBe("")
+    page.resize(300)
+    expect(root.style.getPropertyValue("--visible-below")).toBe("444px")
+    expect(root.dataset.visible).toBe("short")
+    page.resize(744)
+    expect(root.style.getPropertyValue("--visible-below")).toBe("")
+  })
+
+  context("where the browser moved the view down for the keyboard", () => {
+    // A field of the workspace's, as the terminal's, and one in a sheet over it.
+    const fields = () => {
+      const workspace = document.createElement("div")
+      workspace.className = "workspace"
+      const terminal = workspace.appendChild(document.createElement("textarea"))
+      const sheet = document.createElement("input")
+      document.body.append(workspace, sheet)
+      undos.push(() => {
+        workspace.remove()
+        sheet.remove()
+      })
+      return { terminal, sheet }
+    }
+
+    it("brings the workspace's top back into view for a field of its own", () => {
+      const page = fakeWindow(true)
+      page.focus(fields().terminal)
+      undos.push(watchVisibleViewport(page.view, root))
+      page.resize(170, 220)
+      expect(page.scrollTo).toHaveBeenCalledWith(0, 0)
+    })
+
+    it("leaves the view to a sheet's field, and brings the top back once the workspace has the focus", () => {
+      const page = fakeWindow(true)
+      const { terminal, sheet } = fields()
+      page.focus(sheet)
+      undos.push(watchVisibleViewport(page.view, root))
+      page.resize(170, 220)
+      expect(page.scrollTo).not.toHaveBeenCalled()
+      page.focus(terminal)
+      expect(page.scrollTo).toHaveBeenCalledWith(0, 0)
+    })
   })
 
   it("leaves the page as it found it once undone", () => {

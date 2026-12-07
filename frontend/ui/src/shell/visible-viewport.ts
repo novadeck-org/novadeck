@@ -5,6 +5,8 @@
 // viewport's height instead (`--visible-height`), and where the keyboard leaves little room, as
 // on a phone held sideways, `data-visible="short"` on the root lets the header and footer step
 // aside while it's up (shell/visible-viewport.css), so the terminal keeps what room there is.
+// What the keyboard covers below the visible part (`--visible-below`) lifts what is fixed to the
+// page's bottom, as the phone's drawer is, above it.
 
 // The visual viewport's facts that matter here, as `window.visualViewport` reports them.
 export type Viewport = { readonly height: number; readonly scale: number }
@@ -12,6 +14,8 @@ export type Viewport = { readonly height: number; readonly scale: number }
 export type Visible = {
   // The height to lay the workspace out in, in CSS pixels, or none for the page's own.
   readonly height: number | undefined
+  // How much of the layout lies below what's in view, as the keyboard covers it, in CSS pixels.
+  readonly below: number
   // With the on-screen keyboard up, too short for the header and footer as well as the terminal.
   readonly short: boolean
 }
@@ -29,37 +33,49 @@ export const visibleOf = (
   layoutHeight: number,
   touch: boolean,
 ): Visible => {
-  if (!viewport || Math.abs(viewport.scale - 1) > 0.01) return { height: undefined, short: false }
+  if (!viewport || Math.abs(viewport.scale - 1) > 0.01)
+    return { height: undefined, below: 0, short: false }
   const height = Math.floor(viewport.height)
-  const keyboard = layoutHeight - height >= keyboardHeight
-  return { height, short: touch && keyboard && height < shortHeight }
+  const below = Math.max(0, layoutHeight - height)
+  return { height, below, short: touch && below >= keyboardHeight && height < shortHeight }
 }
 
-// Keeps `--visible-height` and `data-visible` on `root` in step with the window's visual
-// viewport; returns the undo.
+// Keeps `--visible-height`, `--visible-below` and `data-visible` on `root` in step with the
+// window's visual viewport; returns the undo. The layout's height is the root element's, which
+// the keyboard leaves be, as it doesn't `innerHeight` on every browser.
 export const watchVisibleViewport = (view: Window, root: HTMLElement): (() => void) => {
   const viewport = view.visualViewport
   if (!viewport) return () => {}
   const touch = view.matchMedia("(pointer: coarse)")
   const apply = (): void => {
-    const visible = visibleOf(viewport, view.innerHeight, touch.matches)
+    const page = view.document
+    const visible = visibleOf(viewport, page.documentElement.clientHeight, touch.matches)
     if (visible.height === undefined) root.style.removeProperty("--visible-height")
     else root.style.setProperty("--visible-height", `${visible.height}px`)
+    if (visible.below === 0) root.style.removeProperty("--visible-below")
+    else root.style.setProperty("--visible-below", `${visible.below}px`)
     if (visible.short) root.dataset.visible = "short"
     else delete root.dataset.visible
-    // The browser moves the view down to show the field the keyboard came for; with the
-    // workspace as tall as what's left, its top belongs at the top of the view.
-    if (visible.height !== undefined && viewport.pageTop > 0) view.scrollTo(0, 0)
+    // The browser moves the view down to show the field the keyboard came for. With the
+    // workspace as tall as what's left, its top belongs at the top of the view, where the field
+    // is the workspace's own, as the terminal's is; one in a sheet over it keeps the view the
+    // browser gave it, until the workspace has the focus back.
+    const focused = page.activeElement
+    const workspace = !focused || focused === page.body || focused.closest(".workspace") !== null
+    if (visible.height !== undefined && viewport.pageTop > 0 && workspace) view.scrollTo(0, 0)
   }
   apply()
   viewport.addEventListener("resize", apply)
   viewport.addEventListener("scroll", apply)
   touch.addEventListener("change", apply)
+  view.document.addEventListener("focusin", apply)
   return () => {
     viewport.removeEventListener("resize", apply)
     viewport.removeEventListener("scroll", apply)
     touch.removeEventListener("change", apply)
+    view.document.removeEventListener("focusin", apply)
     root.style.removeProperty("--visible-height")
+    root.style.removeProperty("--visible-below")
     delete root.dataset.visible
   }
 }

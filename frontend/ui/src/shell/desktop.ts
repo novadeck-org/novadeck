@@ -6,9 +6,10 @@ import { useSyncExternalStore } from "react"
 // room, is a phone, while a short window on a computer stays the desktop. The CSS that places
 // the phone's drawer (shell/panels.css) and the terminal's tighter padding
 // (terminals/window.css) uses its complement:
-// `(max-width: 700px), (max-height: 500px) and (pointer: coarse)`.
+// `(width <= 700px), (height <= 500px) and (pointer: coarse)`. Ranges, so a fractional size
+// between the two falls on one side in both.
 const desktopQuery =
-  "(min-width: 701px) and (min-height: 501px), (min-width: 701px) and (pointer: fine), (min-width: 701px) and (pointer: none)"
+  "(width > 700px) and (height > 500px), (width > 700px) and (pointer: fine), (width > 700px) and (pointer: none)"
 
 export const subscribeDesktop = (notify: () => void): (() => void) => {
   const media = window.matchMedia(desktopQuery)

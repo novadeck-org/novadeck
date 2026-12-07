@@ -20,7 +20,7 @@ import {
 } from "./paste.js"
 import { silenceQueries } from "./queries.js"
 import { scaleToFit } from "./scale.js"
-import { touchScroll } from "./touch-scroll.js"
+import { touchScroll, xtermScreen } from "./touch-scroll.js"
 import {
   createStore,
   nextViewState,
@@ -499,18 +499,7 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
     container.addEventListener("wheel", onWheel, { capture: true, passive: true })
     // A finger's drag scrolls, on a touch screen with no wheel: the scrollback, or the program
     // that takes the wheel (a full-screen one, or one that takes the mouse).
-    const touches = touchScroll(container, {
-      // As drawn, so the rows keep under the finger in a zoomed Canvas too.
-      rowHeight: () =>
-        (xterm.element?.querySelector(".xterm-screen")?.getBoundingClientRect().height ?? 0) /
-        xterm.rows,
-      scrollback: (rows) => {
-        if (xterm.buffer.active.type !== "normal" || xterm.modes.mouseTrackingMode !== "none")
-          return false
-        xterm.scrollLines(rows)
-        return true
-      },
-    })
+    const touches = touchScroll(container, xtermScreen(xterm))
     const deliver = (data: string): void => {
       // Arrow keys the emulator makes of the wheel, in a terminal this client doesn't control,
       // are scrolling: they never ask for the keyboard. Where this client controls, `control` is
