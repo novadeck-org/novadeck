@@ -47,6 +47,7 @@ const fixtures: Record<string, string> = {
   "viewers-macos-diff-update-budget": "Test (macOS)",
   "relay-status-line-windows-no-output": "Test (Windows, 1/3)",
   "viewers-windows-browser-session-connect": "Test (Windows, 1/3)",
+  "scripts-reach-escapes-git-grep-cold": "Test (macOS, 1/3)",
 }
 
 describe("the known-flake register", () => {
@@ -54,6 +55,24 @@ describe("the known-flake register", () => {
     // Each log matches its own flake and no other.
     it.each(Object.entries(fixtures))("knows %s by its log alone", (id, job) => {
       expect(judgeJob(register, job, fixture(id))).toEqual({ job, flakes: [id], unknown: [] })
+    })
+  })
+
+  context("when Vitest's summary lands between a FAIL line and its error", () => {
+    // Vitest writes its summary to stdout and the error to stderr, so CI's log can print any
+    // summary line first: the real log has its counts there; here its times come first too.
+    it("reads the error past each summary line", () => {
+      const job = "Test (macOS, 1/3)"
+      const lines = fixture("scripts-reach-escapes-git-grep-cold").split("\n")
+      const summary = lines.filter((line) => /(?:Start at|Duration|Isolate|at least ~)/.test(line))
+      const rest = lines.filter((line) => !summary.includes(line))
+      const at = rest.findIndex((line) => line.includes("FAIL"))
+      const early = [...rest.slice(0, at + 1), ...summary, ...rest.slice(at + 1)].join("\n")
+      expect(judgeJob(register, job, early)).toEqual({
+        job,
+        flakes: ["scripts-reach-escapes-git-grep-cold"],
+        unknown: [],
+      })
     })
   })
 
