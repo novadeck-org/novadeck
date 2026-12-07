@@ -8,7 +8,7 @@
 // call either: the browser's Origin says which, and a trusted one elsewhere gets credentialed
 // CORS. The cookie is SameSite=Strict, so another site's page can't send it either.
 
-import { deviceName } from "@novadeck/protocol"
+import { signInRequest, type SignInRefusal, type SignInRequest } from "@novadeck/protocol"
 import type { Context, Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { cors } from "hono/cors"
@@ -27,8 +27,10 @@ export type AccountOptions = {
 // The largest body a sign-in takes: a code and a name, with room to spare.
 const maxBody = 4096
 
-// What each refusal is answered, by HTTP status.
-const statuses = { code: 401, off: 403, origin: 403, full: 409 } as const
+// What each refusal a page's sign-in can meet is answered, by HTTP status.
+const statuses = { code: 401, off: 403, origin: 403, full: 409 } as const satisfies Partial<
+  Record<SignInRefusal, number>
+>
 
 type Refused = keyof typeof statuses | "input" | "signed-out"
 
@@ -36,9 +38,7 @@ const refuse = (context: Context, error: Refused, status: 400 | 401 | 403 | 409)
   context.json({ error }, status, { "Cache-Control": "no-store" })
 
 // The code and name a sign-in's body gives, or none for a body that isn't one.
-const readBody = async (
-  context: Context,
-): Promise<{ readonly code: string; readonly name: string } | undefined> => {
+const readBody = async (context: Context): Promise<SignInRequest | undefined> => {
   const length = Number(context.req.header("content-length") ?? "0")
   if (!Number.isFinite(length) || length > maxBody) return undefined
   const text = await context.req.text()
@@ -49,11 +49,8 @@ const readBody = async (
   } catch {
     return undefined
   }
-  if (typeof body !== "object" || body === null) return undefined
-  const { code, name } = body as { code?: unknown; name?: unknown }
-  const named = deviceName.safeParse(name)
-  if (typeof code !== "string" || code.length > 256 || !named.success) return undefined
-  return { code, name: named.data }
+  const read = signInRequest.safeParse(body)
+  return read.success ? read.data : undefined
 }
 
 /** Serves `POST /sign-in` and `POST /sign-out` on `app`. */

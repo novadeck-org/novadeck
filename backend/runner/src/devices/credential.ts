@@ -55,10 +55,10 @@ const absent = Buffer.alloc(32)
 /** Whether `credential` is the one `kept` is the hash of, in constant time. */
 export const proves = (
   credential: Credential,
-  kept: Uint8Array | undefined,
+  kept: Uint8Array | null | undefined,
   kind: CredentialKind = deviceCredential,
 ): boolean => {
   const given = secretHash(credential, kind)
   const against = kept?.byteLength === 32 ? Buffer.from(kept) : absent
-  return timingSafeEqual(given, against) && kept !== undefined
+  return timingSafeEqual(given, against) && kept !== undefined && kept !== null
 }

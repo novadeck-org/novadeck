@@ -1,0 +1,216 @@
+import { generateKeyPairSync } from "node:crypto"
+
+import { maxDevices } from "@novadeck/protocol"
+import type { Session } from "@novadeck/wire/server"
+
+import { describe, expect, it } from "../test.js"
+import { WorkspaceStore } from "../workspaces/store.js"
+import { deviceCredential } from "./credential.js"
+import { Devices } from "./devices.js"
+import { keyId } from "./key.js"
+import { SignIns } from "./sign-in.js"
+
+const slot = "https://cc5gqlek2e2rhfy6rnliqgvlrp.novadeck.link"
+const owner = { principal: { owner: true } } as Session
+
+// A fresh P-256 public key, the uncompressed point a phone's Web Crypto exports.
+const newKey = (): Uint8Array => {
+  const { publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" })
+  const jwk = publicKey.export({ format: "jwk" })
+  return Buffer.concat([
+    Buffer.from([4]),
+    Buffer.from(jwk.x!, "base64url"),
+    Buffer.from(jwk.y!, "base64url"),
+  ])
+}
+
+const setUp = () => {
+  const store = new WorkspaceStore()
+  let at = 1_000
+  const revoked: string[] = []
+  const devices = new Devices(store.devices, { now: () => at, machines: () => true })
+  devices.serve({ revoke: (id) => void revoked.push(id), connected: () => false })
+  // The tunnel's own codes, as its invites make them.
+  const codes = new SignIns(() => at)
+  const code = () => codes.make(slot).code
+  const signIn = (
+    publicKey = newKey(),
+    extra: {
+      code?: string
+      deviceId?: string
+      replaces?: string
+      oldKey?: Uint8Array
+      proves?: boolean
+      origin?: string
+    } = {},
+  ) => {
+    const answer = devices.signInKey(
+      {
+        code: extra.code ?? code(),
+        name: "Pixel",
+        deviceId: extra.deviceId ?? keyId(publicKey),
+        publicKey,
+        ...(extra.replaces !== undefined && {
+          replaces: {
+            deviceId: extra.replaces,
+            ...(extra.oldKey !== undefined && { publicKey: extra.oldKey }),
+            checkReplaces: () => extra.proves ?? true,
+          },
+        }),
+      },
+      extra.origin ?? slot,
+      codes,
+    )
+    return { answer, id: keyId(publicKey), publicKey }
+  }
+  return {
+    store,
+    devices,
+    revoked,
+    codes,
+    code,
+    signIn,
+    later: (ms: number) => {
+      at += ms
+    },
+  }
+}
+
+describe("a phone's key on the tunnel", () => {
+  it("signs in with a tunnel code, bound to the slot, and is admitted from there only", () => {
+    const { devices, signIn, store } = setUp()
+    const { answer, id, publicKey } = signIn()
+    expect(answer).toEqual({ device: id })
+    expect(store.devices.find(id)).toMatchObject({ origin: slot, secretHash: null })
+    expect(Buffer.from(devices.keyOf(id)!)).toEqual(publicKey)
+    expect(devices.admitKey(id, slot)).toEqual({ device: { id, name: "Pixel" } })
+    expect(devices.admitKey(id, "https://other.novadeck.link")).toBe(false)
+    // Listed as any phone or browser signed in from a page: its name and the slot's origin.
+    expect(devices.list().find((device) => device.id === id)).toEqual({
+      id,
+      name: "Pixel",
+      createdAt: 1_000,
+      lastSeenAt: 1_000,
+      connected: false,
+      origin: slot,
+      from: null,
+    })
+    // The person is told of it once.
+    expect(devices.signInNotices()).toMatchObject([{ device: { id, name: "Pixel" } }])
+  })
+
+  it("is never admitted over HTTP, nor is a credential's device over the tunnel", () => {
+    const { devices, signIn } = setUp()
+    const { id } = signIn()
+    expect(devices.verify(`k1.${id}.${"a".repeat(86)}`, { origin: slot })).toBe(false)
+    // A credential naming its id proves nothing, as a token or in a page's cookie: there is no
+    // secret's hash to prove it against.
+    const forged = `${deviceCredential.prefix}${id}_${"a".repeat(43)}`
+    expect(devices.verify(forged, { origin: slot })).toBe(false)
+    expect(devices.verify(undefined, { origin: slot, cookie: `novadeck-device=${forged}` })).toBe(
+      false,
+    )
+    const minted = devices.mint("Laptop", owner)
+    expect(devices.keyOf(minted.device.id)).toBeUndefined()
+    expect(devices.admitKey(minted.device.id, slot)).toBe(false)
+    expect(devices.admitKey("u".repeat(22), slot)).toBe(false)
+  })
+
+  it("refuses a known key before looking at the code, revoked or not", () => {
+    const { devices, signIn } = setUp()
+    const publicKey = newKey()
+    expect(signIn(publicKey).answer).toEqual({ device: keyId(publicKey) })
+    // A spent code with the same key: the first sign-in finished, so it's known-key, not code.
+    expect(signIn(publicKey, { code: "0000-0000-0000-0000" }).answer).toEqual({
+      refused: "known-key",
+    })
+    devices.revoke(keyId(publicKey), owner)
+    expect(signIn(publicKey).answer).toEqual({ refused: "known-key" })
+  })
+
+  it("refuses a key that isn't a P-256 point, or whose id isn't its own, as bad-proof", () => {
+    const { signIn, code, codes } = setUp()
+    const kept = code()
+    expect(signIn(new Uint8Array(65), { code: kept }).answer).toEqual({ refused: "bad-proof" })
+    expect(signIn(newKey(), { code: kept, deviceId: "x".repeat(22) }).answer).toEqual({
+      refused: "bad-proof",
+    })
+    // Neither spent the code.
+    expect(codes.find(kept)).toBeDefined()
+  })
+
+  it("refuses a code spent, expired or unknown alike, and spends one only once", () => {
+    const { signIn, code, later } = setUp()
+    const once = code()
+    expect(signIn(newKey(), { code: once }).answer).toHaveProperty("device")
+    // Two redemptions of one code: the second finds it spent.
+    expect(signIn(newKey(), { code: once }).answer).toEqual({ refused: "code" })
+    const stale = code()
+    later(10 * 60_000 + 1)
+    expect(signIn(newKey(), { code: stale }).answer).toEqual({ refused: "code" })
+    expect(signIn(newKey(), { code: "nonsense" }).answer).toEqual({ refused: "code" })
+  })
+
+  it("leaves the code good when the runner is full", () => {
+    const { devices, signIn, code } = setUp()
+    const ids = Array.from({ length: maxDevices }, () => signIn().id)
+    const kept = code()
+    expect(signIn(newKey(), { code: kept }).answer).toEqual({ refused: "full" })
+    devices.revoke(ids[0]!, owner)
+    expect(signIn(newKey(), { code: kept }).answer).toHaveProperty("device")
+  })
+
+  it("retires the earlier device it replaces, once kept, ending its connections", () => {
+    const { devices, signIn, revoked } = setUp()
+    const first = signIn()
+    const second = signIn(newKey(), { replaces: first.id })
+    expect(second.answer).toEqual({ device: second.id })
+    expect(devices.admitKey(first.id, slot)).toEqual({ refused: "revoked" })
+    expect(revoked).toEqual([first.id])
+    expect(devices.admitKey(second.id, slot)).toEqual({ device: { id: second.id, name: "Pixel" } })
+  })
+
+  it("refuses a bad earlier device as bad-proof before the code, which stays good", () => {
+    const { devices, signIn, code, codes, revoked } = setUp()
+    const first = signIn()
+    const gone = signIn()
+    devices.revoke(gone.id, owner)
+    const page = devices.mint("Laptop", owner)
+    const kept = code()
+    // Unknown, signed out, a credential's device, another key, a proof that fails, another
+    // slot's origin.
+    for (const extra of [
+      { replaces: keyId(newKey()) },
+      { replaces: gone.id },
+      { replaces: page.device.id },
+      { replaces: first.id, oldKey: newKey() },
+      { replaces: first.id, proves: false },
+      { replaces: first.id, origin: "https://other.novadeck.link" },
+    ])
+      expect(signIn(newKey(), { code: kept, ...extra }).answer).toEqual({ refused: "bad-proof" })
+    expect(revoked).toEqual([gone.id])
+    expect(codes.find(kept)).toBeDefined()
+    const right = signIn(newKey(), { code: kept, replaces: first.id, oldKey: first.publicKey })
+    expect(right.answer).toEqual({ device: right.id })
+    expect(devices.admitKey(first.id, slot)).toEqual({ refused: "revoked" })
+  })
+
+  it("is refused as revoked once signed out, its key still known", () => {
+    const { devices, signIn } = setUp()
+    const one = signIn()
+    devices.revoke(one.id, owner)
+    expect(devices.admitKey(one.id, slot)).toEqual({ refused: "revoked" })
+    // A proof by it is refused as revoked, not as unknown.
+    expect(devices.keyOf(one.id)).toBeDefined()
+  })
+
+  it("can't invite another device from a phone on the tunnel", () => {
+    const { devices, signIn } = setUp()
+    const { id } = signIn()
+    const phone = {
+      principal: { device: { id, name: "Pixel" } },
+      device: { id, name: "Pixel" },
+    } as Session
+    expect(() => devices.invite(phone)).toThrow(/can't invite/)
+  })
+})
