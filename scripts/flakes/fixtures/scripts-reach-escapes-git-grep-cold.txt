@@ -1,0 +1,44 @@
+2026-12-07T09:10:47.5424350Z  [31m❯[39m scripts/workspace/reach.test.ts [2m([22m[2m45 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 6294[2mms[22m[39m
+2026-12-07T09:10:47.5548080Z    [32m✓[39m the reach fence [2m(43)[22m
+2026-12-07T09:10:48.0275840Z    [31m❯[39m the reach fence's escapes [2m(2)[22m
+2026-12-07T09:10:48.0385990Z [31m     [31m×[31m sit only in packages that declare what they read[39m[33m 5572[2mms[22m[39m
+2026-12-07T09:10:48.0497550Z      [33m[2m✓[22m[39m is never the whole-file form without a reason beside it[33m 354[2mms[22m[39m
+2026-12-07T09:10:48.0683650Z  [32m✓[39m scripts/packages/backend.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 88[2mms[22m[39m
+2026-12-07T09:11:03.7505400Z  [32m✓[39m scripts/previews/data-types.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 14[2mms[22m[39m
+2026-12-07T09:11:04.0566500Z  [32m✓[39m scripts/build-server/web.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+2026-12-07T09:11:05.9729440Z  [32m✓[39m scripts/packages/frontend.tree.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 3893[2mms[22m[39m
+2026-12-07T09:11:05.9741310Z    [32m✓[39m 5.3b's move on the repository as it stands [2m(1)[22m
+2026-12-07T09:11:05.9843080Z      [33m[2m✓[22m[39m has nothing to do, though 5.3c moved a file it edits[33m 3883[2mms[22m[39m
+2026-12-07T09:11:05.9894600Z 
+2026-12-07T09:11:05.9897100Z [31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+2026-12-07T09:11:05.9983240Z 
+2026-12-07T09:11:05.9983280Z 
+2026-12-07T09:11:05.9984930Z [41m[1m FAIL [22m[49m scripts/workspace/reach.test.ts[2m > [22mthe reach fence's escapes[2m > [22msit only in packages that declare what they read
+2026-12-07T09:11:05.9986140Z [2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m83 passed[39m[22m[2m | [22m[33m2 skipped[39m[90m (86)[39m
+2026-12-07T09:11:05.9986940Z [31m[1mError[22m: Test timed out in 5000ms.
+2026-12-07T09:11:05.9994030Z If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".[39m
+2026-12-07T09:11:05.9995060Z [2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m1533 passed[39m[22m[2m | [22m[33m188 skipped[39m[90m (1722)[39m
+2026-12-07T09:11:05.9997570Z [36m [2m❯[22m scripts/workspace/reach.test.ts:[2m153:3[22m[39m
+2026-12-07T09:11:05.9998300Z     [90m151|[39m [34mdescribe[39m([32m"the reach fence's escapes"[39m[33m,[39m () [33m=>[39m {
+2026-12-07T09:11:05.9999130Z     [90m152|[39m   // A file that turns the fence off must belong to a package that dec…
+2026-12-07T09:11:05.9999820Z     [90m153|[39m   [34mit[39m([32m"sit only in packages that declare what they read"[39m[33m,[39m () [33m=>[39m {
+2026-12-07T09:11:06.0012380Z     [90m   |[39m   [31m^[39m
+2026-12-07T09:11:06.0012970Z     [90m154|[39m     [35mconst[39m escapes [33m=[39m [34mexecFileSync[39m(
+2026-12-07T09:11:06.0013470Z     [90m155|[39m       [32m"git"[39m[33m,[39m
+2026-12-07T09:11:06.0013710Z 
+2026-12-07T09:11:06.0014040Z [31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+2026-12-07T09:11:06.0014330Z 
+2026-12-07T09:11:06.0014500Z [2m   Start at [22m 09:10:29
+2026-12-07T09:11:06.0015000Z [2m   Duration [22m 36.47s[2m (tests 78%, setup 13%, transform 5%, import 4%, worker 1%)[22m
+2026-12-07T09:11:06.0015360Z 
+2026-12-07T09:11:06.0015770Z [2m    Isolate [22m [33m86 workers spawned[39m[2m · ~128ms startup each (spawn + environment, per file)[22m
+2026-12-07T09:11:06.0016590Z [2m            [22m [2mat least ~5.39s faster with [22m[33misolate: false[39m[2m — reuses workers across files instead of one per file[22m
+2026-12-07T09:11:06.0017090Z 
+2026-12-07T09:11:06.0033420Z 
+2026-12-07T09:11:06.0175690Z ##[error]Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ scripts/workspace/reach.test.ts:153:3
+
+
+2026-12-07T09:11:06.0989900Z [ELIFECYCLE] Command failed with exit code 1.
+2026-12-07T09:11:06.2106080Z ##[error]Process completed with exit code 1.

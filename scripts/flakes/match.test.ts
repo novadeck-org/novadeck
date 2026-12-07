@@ -47,6 +47,7 @@ const fixtures: Record<string, string> = {
   "viewers-macos-diff-update-budget": "Test (macOS)",
   "relay-status-line-windows-no-output": "Test (Windows, 1/3)",
   "viewers-windows-browser-session-connect": "Test (Windows, 1/3)",
+  "scripts-reach-escapes-git-grep-cold": "Test (macOS, 1/3)",
 }
 
 describe("the known-flake register", () => {
