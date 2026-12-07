@@ -1887,7 +1887,7 @@ export class Terminals {
       record.title = title
       this.shown.screenTitled(record, child, title)
     })
-    terminal.on("cwd", (cwd, child) => this.prompted(record, child, cwd))
+    terminal.on("cwd", (cwd, child, own) => this.prompted(record, child, cwd, own))
     terminal.on("launched", (launch, child) => this.startups.launched(record, child, launch))
     // No marker keeps a line that is no longer the one it marked.
     terminal.on("reset", () => forgetPrompts(record))
@@ -1900,9 +1900,10 @@ export class Terminals {
    * shell resuming an agent reports its first prompt once the agent exits, so a resume
    * command still waiting by now was never taken.
    */
-  private prompted(record: Record, child: Pty, cwd: string): void {
-    // The shell that is left of an agent stopped to rest has no program to forget.
-    if (record.terminal.pty !== child || record.hibernating) return
+  private prompted(record: Record, child: Pty, cwd: string, own: boolean): void {
+    // The shell that is left of an agent stopped to rest has no program to forget. A report
+    // not the integration's (fish 4's own) may come before the shell took its startup command.
+    if (record.terminal.pty !== child || record.hibernating || (!own && record.startupRuns)) return
     record.promptedAt = Date.now()
     // A restore still to be confirmed has failed once the shell's prompt is back.
     this.history.prompted(record)

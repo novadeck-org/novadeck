@@ -1,5 +1,7 @@
 import { join } from "node:path"
 
+import { launchCode, promptMark } from "./osc.js"
+
 // The files a shell reads after the person's own setup: each reports the directory at every
 // prompt, keeps one folder first on PATH, and runs a startup command once, at the first
 // prompt. Their variables and functions are named after the app's prefix: with "acme",
@@ -59,7 +61,7 @@ __${p}_prompt() {
       *) printf -v byte '%d' "'$char"; printf -v char '%%%02X' $(( byte & 255 )); encoded+=$char ;;
     esac
   done
-  printf '\\033]7;file://%s%s\\033\\\\' "\${HOSTNAME:-}" "$encoded"
+  printf '\\033]${launchCode};${promptMark}\\033\\\\\\033]7;file://%s%s\\033\\\\' "\${HOSTNAME:-}" "$encoded"
   return $status
 }
 
@@ -151,7 +153,7 @@ __${p}_prompt() {
   setopt extendedglob
   unsetopt multibyte
   local encoded=\${PWD//(#m)[^a-zA-Z0-9\\/._~-]/%\${(l:2::0:)$(( [##16] #MATCH ))}}
-  print -rn -- $'\\e]7;file://'"\${HOST}\${encoded}"$'\\e\\\\'
+  print -rn -- $'\\e]${launchCode};${promptMark}\\e\\\\\\e]7;file://'"\${HOST}\${encoded}"$'\\e\\\\'
 }
 autoload -Uz add-zsh-hook
 add-zsh-hook precmd __${p}_prompt
@@ -205,7 +207,7 @@ end
 function __${p}_prompt --on-event fish_prompt
     # While a startup command waits, this prompt is not the shell's yet; see __${p}_resume.
     set -q ${v}_RESUME; and return
-    printf '\\e]7;file://%s%s\\e\\\\' $hostname (string escape --style=url -- $PWD)
+    printf '\\e]${launchCode};${promptMark}\\e\\\\\\e]7;file://%s%s\\e\\\\' $hostname (string escape --style=url -- $PWD)
 end
 
 # The startup command runs at the first prompt, as if typed there, but without the
@@ -268,7 +270,7 @@ function global:prompt {
   $prompt = & $global:__${p}Prompt
   $location = $executionContext.SessionState.Path.CurrentLocation
   if ($location.Provider.Name -ne 'FileSystem') { return $prompt }
-  "$([char]27)]9;9;\`"$($location.ProviderPath)\`"$([char]27)\\$prompt"
+  "$([char]27)]${launchCode};${promptMark}$([char]27)\\$([char]27)]9;9;\`"$($location.ProviderPath)\`"$([char]27)\\$prompt"
 }
 # The startup command runs before the first prompt, as if typed there, but without the
 # typing or a history entry. It waits in the file ${v}_RESUME names; removing it

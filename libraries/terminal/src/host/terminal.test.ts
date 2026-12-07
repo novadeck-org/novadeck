@@ -188,7 +188,7 @@ describe("a terminal's output", () => {
     const { terminal, program, settled } = terminalOf()
     const seen: unknown[] = []
     terminal.on("title", (title, run) => seen.push(["title", title, run === terminal.pty]))
-    terminal.on("cwd", (cwd, run) => seen.push(["cwd", cwd, run === terminal.pty]))
+    terminal.on("cwd", (cwd, run, own) => seen.push(["cwd", cwd, run === terminal.pty, own]))
     terminal.on("reset", () => seen.push(["reset"]))
     terminal.on("launched", (launch, run) => seen.push(["launched", launch, run === terminal.pty]))
     program.draw("\u001b]0;Hello\u0007")
@@ -201,9 +201,31 @@ describe("a terminal's output", () => {
     expect(seen).toEqual([
       ["title", "Hello", true],
       ["launched", { terminal: "t1", program: "codex" }, true],
-      ["cwd", "/tmp/here", true],
-      ["cwd", "/srv/there", true],
+      ["cwd", "/tmp/here", true, false],
+      ["cwd", "/srv/there", true, false],
       ["reset"],
+    ])
+  })
+
+  // Novadeck's integration marks its prompt's report; the shell or the person's setup may send
+  // one besides (fish 4 does at each prompt), which a startup command must not take as the prompt.
+  it("tells the integration's own directory report, marked, from any other", async () => {
+    const { terminal, program, settled } = terminalOf()
+    const seen: unknown[] = []
+    terminal.on("cwd", (cwd, _run, own) => seen.push([cwd, own]))
+    program.draw("\u001b]7;file:///tmp/foreign\u0007")
+    program.draw("\u001b]6973;prompt\u001b\\\u001b]7;file:///tmp/ours\u001b\\")
+    // Only the report right after the mark: one after it is another's again.
+    program.draw("\u001b]7;file:///tmp/after\u0007")
+    program.draw('\u001b]6973;prompt\u001b\\\u001b]9;9;"/srv/ours"\u001b\\')
+    program.draw('\u001b]9;9;"/srv/foreign"\u001b\\')
+    await settled()
+    expect(seen).toEqual([
+      ["/tmp/foreign", false],
+      ["/tmp/ours", true],
+      ["/tmp/after", false],
+      ["/srv/ours", true],
+      ["/srv/foreign", false],
     ])
   })
 

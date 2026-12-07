@@ -15,7 +15,7 @@ import { describe, expect, it, onTestFinished } from "vitest"
 
 import { spawnPty } from "../pty/pty.js"
 import { shellLaunch } from "./launch.js"
-import { osc7Directory } from "./osc.js"
+import { launchCode, osc7Directory, promptMark } from "./osc.js"
 import { shellScriptPaths, shellScripts } from "./scripts.js"
 
 const header = (comment: string, what: string) => `${comment} Acme ${what}.`
@@ -78,6 +78,9 @@ describe("the shells' files", () => {
   })
 })
 
+// The mark ahead of each prompt report the integration sends.
+const ownReport = `\u001b]${launchCode};${promptMark}\u001b\\\u001b]`
+
 // The Linux job that runs these tests installs fish and sets this, so they can't skip there.
 const fishRequired = process.env.NOVADECK_REQUIRE_FISH === "1"
 const fish = spawnSync("sh", ["-c", "command -v fish"], {
@@ -125,9 +128,10 @@ describe.skipIf(process.platform === "win32" || (!fish && !fishRequired))("fish'
       pty.onExit(({ code }) => resolve(code))
       pty.onData((data) => {
         output += data
-        // The prompt reported after the command: the person can type now.
+        // The integration's prompt report after the command: the person can type now. Not any
+        // directory report: fish 4 sends its own besides.
         const started = output.indexOf("started 42")
-        if (!typed && started !== -1 && output.indexOf("\u001b]7;", started) !== -1) {
+        if (!typed && started !== -1 && output.indexOf(ownReport, started) !== -1) {
           typed = true
           pty.write("echo usable (math 6 '*' 7); exit\r")
         }
@@ -202,6 +206,8 @@ describe.skipIf(process.platform === "win32" || !bash)("bash's file", () => {
       .map((report) => report.split("\u001b\\")[0])
     expect(reports.length).toBeGreaterThan(0)
     for (const data of reports) expect(osc7Directory(data ?? "", hostname())).toBe(cwd)
+    // Each the integration's own, marked so.
+    expect(run.stdout.split(`${ownReport}7;`)).toHaveLength(reports.length + 1)
   })
 })
 

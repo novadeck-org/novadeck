@@ -14,7 +14,14 @@ import {
 
 import { TerminalError, type Exit, type TerminalEvent } from "../contract.js"
 import { spawnPty, type Disposable, type Pty, type PtyExit, type PtyOptions } from "../pty/pty.js"
-import { launchCode, launchOf, osc7Directory, osc9Directory, type Launch } from "../shell/osc.js"
+import {
+  launchCode,
+  launchOf,
+  osc7Directory,
+  osc9Directory,
+  promptMark,
+  type Launch,
+} from "../shell/osc.js"
 import { splitReports } from "./reports.js"
 import { Subscription } from "./subscription.js"
 
@@ -140,8 +147,11 @@ type Listeners = {
   /** A size took effect on the screen, in its draw, before `resized` is emitted. */
   resized: (size: { cols: number; rows: number }) => void
   title: (title: string, run: Pty) => void
-  /** The shell's prompt reported its directory: OSC 7 for this machine, or OSC 9;9. */
-  cwd: (cwd: string, run: Pty) => void
+  /**
+   * The shell's prompt reported its directory: OSC 7 for this machine, or OSC 9;9. `own` when
+   * Novadeck's integration sent it, marked (see `promptMark`), not the shell or the person's setup.
+   */
+  cwd: (cwd: string, run: Pty, own: boolean) => void
   /** A program said it is starting another in the foreground (see `launchCode`). */
   launched: (launch: Launch, run: Pty) => void
   /** A full reset (ESC c) cleared the screen. */
@@ -490,6 +500,8 @@ export const createTerminal = (options: TerminalOptions): HostedTerminal => {
 
   const listen = (current: Run) => {
     const { pty, screen } = current
+    // Whether the integration's mark came just before the next directory report.
+    let marked = false
     current.disposables = [
       pty.onData((data) => output(pty, data)),
       pty.onExit((ended) => exited(current, ended)),
@@ -508,7 +520,9 @@ export const createTerminal = (options: TerminalOptions): HostedTerminal => {
       // shell over SSH, is not this shell's prompt.
       screen.parser.registerOscHandler(7, (data) => {
         const cwd = osc7Directory(data)
-        if (cwd !== undefined) fire("cwd", cwd, pty)
+        const own = marked
+        marked = false
+        if (cwd !== undefined) fire("cwd", cwd, pty, own)
         return true
       }),
       // A full reset (ESC c, as `reset` sends) clears the screen; the screen still handles
@@ -520,11 +534,14 @@ export const createTerminal = (options: TerminalOptions): HostedTerminal => {
       screen.parser.registerOscHandler(9, (data) => {
         const cwd = osc9Directory(data)
         if (cwd === undefined) return false
-        fire("cwd", cwd, pty)
+        const own = marked
+        marked = false
+        fire("cwd", cwd, pty, own)
         return true
       }),
       // Taken whole, so the screen never acts on it, read or not.
       screen.parser.registerOscHandler(launchCode, (data) => {
+        if (data === promptMark) marked = true
         const launch = launchOf(data)
         if (launch !== undefined) fire("launched", launch, pty)
         return true

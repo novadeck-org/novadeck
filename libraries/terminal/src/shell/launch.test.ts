@@ -124,9 +124,11 @@ describe("a shell's launch", () => {
 })
 
 describe("cmd", () => {
-  it("reports the directory ahead of the person's prompt", () => {
-    expect(launch("cmd.exe", { env: { PROMPT: "$G" } }).env.PROMPT).toBe("$e]9;9;$P$e\\$G")
-    expect(launch("cmd.exe", { env: {} }).env.PROMPT).toBe("$e]9;9;$P$e\\$P$G")
+  it("reports the directory ahead of the person's prompt, marked as the integration's", () => {
+    expect(launch("cmd.exe", { env: { PROMPT: "$G" } }).env.PROMPT).toBe(
+      "$e]6973;prompt$e\\$e]9;9;$P$e\\$G",
+    )
+    expect(launch("cmd.exe", { env: {} }).env.PROMPT).toBe("$e]6973;prompt$e\\$e]9;9;$P$e\\$P$G")
   })
 
   it("gets the startup command as one command line, inner quotes and all", () => {

@@ -59,6 +59,14 @@ export const osc9Directory = (data: string): string | undefined => {
  */
 export const launchCode = 6973
 
+/**
+ * What Novadeck's shell integration sends under `launchCode` just before its prompt's own
+ * directory report: `OSC 6973 ; prompt ST`. It tells that report from one the shell or the
+ * person's setup sends besides it (fish 4 at each prompt, vte.sh from bash and zsh, a terminal's
+ * own snippet), which may come before the shell has taken its startup command.
+ */
+export const promptMark = "prompt"
+
 /** What a launch report says: the terminal it was meant for and the program it starts. */
 export type Launch = { readonly terminal: string; readonly program: string }
 
