@@ -57,6 +57,7 @@ import {
   demoTerminalId,
   terminalSlot,
 } from "./samples"
+import { createDemoShells } from "./shells"
 import { createShowcase } from "./showcase/simulation"
 import { checkoutPlan, storefrontArtifacts } from "./showcase/storefront"
 import { createDemoEngine, type DemoEngine } from "./terminals/engine"
@@ -208,6 +209,8 @@ export const demoBackend = (
     agentMode: { mode: agentMode, set: (mode) => agentMode.update(() => mode) },
     worktrees: { enabled: worktrees, set: (enabled) => worktrees.update(() => enabled) },
     keepMain: { enabled: keepMain, set: (enabled) => keepMain.update(() => enabled) },
+    // New terminals' shell, as a runner on Linux or macOS offers it.
+    terminalShell: createDemoShells(),
     machines,
     // This computer's door opens while its listener is on, as a desktop app's runner's does.
     machineLinks: createDemoMachineLinks((url) =>

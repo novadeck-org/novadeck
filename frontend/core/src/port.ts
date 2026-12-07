@@ -19,6 +19,7 @@ import type { MachineLinks } from "./machine-links"
 import type { Machines } from "./machines"
 import type { Messages } from "./messages"
 import type { ProjectSeed, WorkspaceSeed } from "./seed"
+import type { TerminalShell, TerminalShells } from "./shells"
 import type { NoticeSound } from "./sounds"
 import type { WorkspaceAction } from "./state"
 import type { Store } from "./store"
@@ -458,6 +459,14 @@ export type BackendFields = {
   readonly keepMain?: {
     readonly enabled: Store<boolean>
     readonly set: (enabled: boolean) => void
+  }
+  // Optional. The shell new terminals start in: the system's until the person picks another of
+  // those the backend says are installed (`shells`, see shells.ts). Open terminals keep theirs.
+  // Absent where the backend has no such setting, as a runner before revision 44.
+  readonly terminalShell?: {
+    readonly shell: Store<TerminalShell>
+    readonly shells: Store<TerminalShells>
+    readonly set: (shell: TerminalShell) => void
   }
   // Optional. The machines a terminal can run on, this one among them, by runner id and state
   // (machines.ts). No runner offers them yet: absent there, and only the demo lists any.

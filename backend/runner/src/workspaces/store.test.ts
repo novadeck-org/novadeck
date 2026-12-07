@@ -4037,6 +4037,7 @@ describe("saved terminals", () => {
       nova: true,
       tourHelp: false,
       murmur: false,
+      shell: "system",
     })
     workspace.settings.saveRunner({ transcripts: false })
     workspace.settings.saveRunner({ welcomed: true })
@@ -4055,6 +4056,7 @@ describe("saved terminals", () => {
       nova: true,
       tourHelp: false,
       murmur: false,
+      shell: "system",
     })
   })
 
@@ -4088,6 +4090,21 @@ describe("saved terminals", () => {
     // A mode a newer build saved, which this one doesn't know, reads as Herd.
     workspace.settings.saveRunner({ agentMode: "hive" as "herd" })
     expect(workspace.settings.runner().agentMode).toBe("herd")
+  })
+
+  it("keep the shell new terminals start in, the system's until another is picked", ({ kept }) => {
+    const workspace = kept()
+    expect(workspace.settings.runner().shell).toBe("system")
+    workspace.settings.saveRunner({ shell: "fish" })
+    expect(workspace.settings.runner().shell).toBe("fish")
+    workspace.settings.saveRunner({ shell: "system" })
+    expect(workspace.settings.runner().shell).toBe("system")
+    // A shell a newer build saved, which this one doesn't know, reads as the system's.
+    workspace.settings.saveRunner({ shell: "nu" as "system" })
+    expect(workspace.settings.runner().shell).toBe("system")
+    // This computer's own: never stamped to follow the person to another runner.
+    workspace.settings.saveRunner({ shell: "zsh" }, { at: 10, now: 20 })
+    expect(workspace.settings.personStamps()).not.toHaveProperty("shell")
   })
 
   it("serve every mode the person picks, whatever a UI before revision 31 says of its switch", ({
@@ -4266,6 +4283,7 @@ describe("the messages", () => {
       nova: true,
       tourHelp: false,
       murmur: false,
+      shell: "system",
     })
     expect(reopened.terminalIdentity("a")).toMatchObject({ handle: "moth" })
     expect(reopened.terminalIdentity("b")).toBeUndefined()

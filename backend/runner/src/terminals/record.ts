@@ -263,6 +263,8 @@ export type Record = {
  * agent, and the file holding that command, until the shell takes it or it is cancelled.
  */
 export type Started = {
+  /** The shell's program this run started, which a restart starts again while it's there. */
+  shell: string
   token: string
   resumes: boolean
   resumeFile: string | undefined

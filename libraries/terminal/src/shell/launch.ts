@@ -23,8 +23,8 @@ export type ShellLaunch = {
   readonly scopeFile?: string | undefined
 }
 
-// "/bin/zsh", "-zsh" and "pwsh.exe" name "zsh" and "pwsh".
-const shellName = (shell: string): string =>
+/** A shell's name by its program: "/bin/zsh", "-zsh" and "pwsh.exe" name "zsh" and "pwsh". */
+export const shellName = (shell: string): string =>
   basename(shell.replaceAll("\\", "/"))
     .replace(/^-/, "")
     .replace(/\.exe$/i, "")

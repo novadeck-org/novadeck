@@ -1,5 +1,5 @@
 import type { Effort, Install, Model } from "@novadeck/harness-core/harness"
-import type { AgentMode, AgentName } from "@novadeck/protocol"
+import type { AgentMode, AgentName, TerminalShell } from "@novadeck/protocol"
 import type { ProcessTrees, PtyOptions } from "@novadeck/terminal/pty"
 import type { InterruptOptions, PromptOptions } from "@novadeck/tui-input"
 
@@ -51,8 +51,14 @@ export type OpenPolicy = {
 }
 
 export type TerminalOptions = {
+  /** The system shell: `$SHELL`, or `%COMSPEC%` on Windows, when omitted (see `systemShell`). */
   shell?: string
   shellArgs?: readonly string[]
+  /**
+   * The shell the person picked for new terminals, asked as each starts: `shell` for the
+   * system's, or none, or one that isn't installed. Open terminals keep theirs.
+   */
+  shellChoice?: () => TerminalShell | undefined
   /** Variables shells get on top of `baseEnv`. */
   env?: NodeJS.ProcessEnv
   /** The environment shells start from: the runner's own when omitted. */

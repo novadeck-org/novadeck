@@ -1,0 +1,114 @@
+import { accessSync, constants, readFileSync, statSync } from "node:fs"
+import { posix } from "node:path"
+
+import type { TerminalShell, TerminalShells } from "@novadeck/protocol"
+import { shellName } from "@novadeck/terminal/shell"
+
+import { cmdPath, findProgram } from "../programs.js"
+
+/** A shell the person may pick for new terminals, by its id: every one but the system's. */
+export type PickedShell = Exclude<TerminalShell, "system">
+
+/**
+ * The shells Preferences offers on `platform`, in its order: only those Novadeck's shell
+ * integration starts commands in (`startsCommands`), so agents start and resume in each.
+ */
+export const shellsOn = (platform: NodeJS.Platform): readonly PickedShell[] =>
+  platform === "win32" ? ["cmd", "powershell", "pwsh"] : ["bash", "zsh", "fish", "pwsh"]
+
+/**
+ * The system shell, which new terminals start in until the person picks another: `$SHELL` on
+ * Linux and macOS, `%COMSPEC%` (cmd) on Windows.
+ */
+export const systemShell = (
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): string =>
+  platform === "win32" ? (env.COMSPEC ?? env.ComSpec ?? "cmd.exe") : (env.SHELL ?? "/bin/sh")
+
+export type ShellSearch = {
+  /** The environment whose PATH is searched. */
+  readonly env: NodeJS.ProcessEnv
+  readonly platform?: NodeJS.Platform | undefined
+  /** What /etc/shells holds; read from there when omitted, and nothing where it can't be. */
+  readonly shellsFile?: string | undefined
+}
+
+// Whether `path` is a file this process may run (on Windows, any file).
+const runnable = (path: string, platform: NodeJS.Platform): boolean => {
+  try {
+    if (!statSync(path).isFile()) return false
+    if (platform !== "win32") accessSync(path, constants.X_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// The absolute paths /etc/shells lists, as `text` holds them, comments and blank lines left out.
+const listedShells = (text: string | undefined): readonly string[] => {
+  let read = text
+  if (read === undefined)
+    try {
+      read = readFileSync("/etc/shells", "utf8")
+    } catch {
+      return []
+    }
+  return read
+    .split("\n")
+    .map((line) => line.replace(/#.*/, "").trim())
+    .filter((line) => posix.isAbsolute(line))
+}
+
+// A variable of a Windows environment by name, whatever its case.
+const variable = (env: NodeJS.ProcessEnv, name: string): string | undefined =>
+  Object.entries(env).find(([key]) => key.toUpperCase() === name)?.[1]
+
+/**
+ * Where the shell `id` is installed, as an absolute path; undefined where it isn't. On Linux and
+ * macOS it is the first of its name on PATH, else one /etc/shells lists, as a Homebrew fish an
+ * app's PATH may lack. On Windows cmd is `%COMSPEC%`'s, Windows PowerShell the one in System32,
+ * and PowerShell 7 the first on PATH, else where its installer puts it.
+ */
+export const findShell = (
+  id: PickedShell,
+  { env, platform = process.platform, shellsFile }: ShellSearch,
+): string | undefined => {
+  const at = (path: string): string | undefined => (runnable(path, platform) ? path : undefined)
+  if (platform !== "win32")
+    return (
+      findProgram(id, { env, platform }) ??
+      listedShells(shellsFile).find(
+        (path) => posix.basename(path) === id && runnable(path, platform),
+      )
+    )
+  const root = variable(env, "SYSTEMROOT") ?? "C:\\Windows"
+  switch (id) {
+    case "cmd":
+      return at(cmdPath(env))
+    case "powershell":
+      return (
+        at(`${root}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`) ??
+        findProgram("powershell", { env, platform, extensions: [".exe"] })
+      )
+    case "pwsh":
+      return (
+        findProgram("pwsh", { env, platform, extensions: [".exe"] }) ??
+        at(`${variable(env, "PROGRAMFILES") ?? "C:\\Program Files"}\\PowerShell\\7\\pwsh.exe`)
+      )
+    default:
+      return undefined
+  }
+}
+
+/**
+ * What Preferences offers for new terminals' shell where the runner runs: the system shell's
+ * name (`system`, the program a new terminal starts while nothing else is picked) and the
+ * shells installed beside it.
+ */
+export const terminalShells = (system: string, search: ShellSearch): TerminalShells => ({
+  system: shellName(system).slice(0, 64) || "sh",
+  offered: shellsOn(search.platform ?? process.platform).filter(
+    (id) => findShell(id, search) !== undefined,
+  ),
+})

@@ -5,7 +5,7 @@ import { delimiter, dirname, isAbsolute, join, resolve as resolvePath, win32 } f
 
 import type { Install } from "@novadeck/harness-core/harness"
 import { novaStartup } from "@novadeck/harness-nova/startup"
-import type { AgentName } from "@novadeck/protocol"
+import type { AgentName, TerminalShell } from "@novadeck/protocol"
 import { TerminalError } from "@novadeck/terminal"
 import type { RunSpec, Terminal } from "@novadeck/terminal/host"
 import { pathKey, refreshPath, startsCommands, type ShellLaunch } from "@novadeck/terminal/shell"
@@ -15,6 +15,7 @@ import type { Nova } from "../harnesses/nova.js"
 import { agents, harnesses } from "../harnesses/registry.js"
 import { locate } from "../harnesses/service.js"
 import { captureVariable, prepareCaptureFolder } from "../shell/capture.js"
+import { findShell } from "../shell/choices.js"
 import type { InstalledShell } from "../shell/install.js"
 import { shellLaunch } from "../shell/integration.js"
 import { listenForReports, type ReportHandlers, type Reports } from "../shell/reports.js"
@@ -77,8 +78,11 @@ export const withFolders = (
 }
 
 export type LauncherOptions = {
+  /** The system shell, which a new terminal starts in while the person picks none. */
   readonly shell: string
   readonly shellArgs: readonly string[] | undefined
+  /** The shell the person picked for new terminals, asked as each starts (see `TerminalOptions`). */
+  readonly shellChoice: () => TerminalShell | undefined
   /** The environment shells start from, with the runner's own variables taken out. */
   readonly env: NodeJS.ProcessEnv
   /** Whether each new shell's PATH is read anew (see `refreshPath`). */
@@ -168,13 +172,34 @@ export class Launcher {
     }
   }
 
+  /** The shell the person picked, other than the system's; undefined for none, or one unreadable. */
+  private picked(): Exclude<TerminalShell, "system"> | undefined {
+    try {
+      const choice = this.options.shellChoice()
+      return choice === "system" ? undefined : choice
+    } catch {
+      return undefined
+    }
+  }
+
+  /**
+   * The shell a terminal created now starts, as far as it can be told without waiting: the one
+   * picked while it's installed, else the system's. `executable` says it for sure.
+   */
+  startingShell(): string {
+    const picked = this.picked()
+    return picked !== undefined && findShell(picked, { env: this.options.env }) !== undefined
+      ? picked
+      : this.options.shell
+  }
+
   /** Whether a terminal created now could start a command; see `launch`. */
   async startsCommands(): Promise<boolean> {
     const integration = await this.integration
     return (
       integration !== undefined &&
       this.options.shellArgs === undefined &&
-      startsCommands(this.options.shell)
+      startsCommands(this.startingShell())
     )
   }
 
@@ -226,9 +251,34 @@ export class Launcher {
     return found.filter((folder) => folder !== undefined)
   }
 
-  /** The shell's program, a name found on the PATH the new shell gets, as `environment`. */
-  async executable(cwd: string, environment: Promise<NodeJS.ProcessEnv>): Promise<string> {
-    const shell = this.options.shell
+  /**
+   * The shell's program: `kept`, the one a restarted terminal ran, while it's still there; else
+   * the shell the person picked, while it's installed; else the system shell, a name found on
+   * the PATH the new shell gets, as `environment`. A picked shell that's gone starts the system's,
+   * which Preferences says.
+   */
+  async executable(
+    cwd: string,
+    environment: Promise<NodeJS.ProcessEnv>,
+    kept?: string,
+  ): Promise<string> {
+    if (kept !== undefined)
+      try {
+        return await this.program(kept, cwd, environment)
+      } catch {
+        // Gone since it started: it starts as a new terminal would.
+      }
+    const picked = this.picked()
+    const found = picked && findShell(picked, { env: await environment })
+    return found || this.program(this.options.shell, cwd, environment)
+  }
+
+  /** `shell`'s program, a name found on the PATH the new shell gets, as `environment`. */
+  private async program(
+    shell: string,
+    cwd: string,
+    environment: Promise<NodeJS.ProcessEnv>,
+  ): Promise<string> {
     const named = !(isAbsolute(shell) || shell.includes("/") || shell.includes("\\"))
     const env = named ? await environment : this.options.env
     const paths = named
@@ -333,6 +383,7 @@ export class Launcher {
         }),
       },
       started: {
+        shell,
         token,
         resumes: launched.resumes,
         resumeFile,

@@ -1,5 +1,6 @@
 import type { ForgeConnection, ForgeName } from "@novadeck/core/forges"
 import type { AgentConnection, AgentMode, Backend, NovaFetchState } from "@novadeck/core/port"
+import type { TerminalShell, TerminalShells } from "@novadeck/core/shells"
 import { createStore, type Store } from "@novadeck/core/store"
 import {
   defaultHibernateMinutes,
@@ -74,6 +75,8 @@ export const runnerSwitches = (
     tourHelp: helpOn,
     murmur: murmurOn,
     keepMain: keepOn,
+    shell: picked,
+    shells: installed,
   }: Pick<
     RunnerBackendOptions,
     | "transcripts"
@@ -90,6 +93,8 @@ export const runnerSwitches = (
     | "tourHelp"
     | "murmur"
     | "keepMain"
+    | "shell"
+    | "shells"
   >,
   track: <T>(work: Promise<T>) => Promise<T>,
 ): Pick<
@@ -103,6 +108,7 @@ export const runnerSwitches = (
   | "tourHelp"
   | "murmurSwitch"
   | "keepMain"
+  | "terminalShell"
   | "agents"
   | "forges"
 > & {
@@ -135,6 +141,8 @@ export const runnerSwitches = (
   const tourHelp = createStore(helpOn ?? false)
   const murmurSwitch = createStore(murmurOn ?? false)
   const keepMain = createStore(keepOn ?? true)
+  const shell = createStore<TerminalShell>(picked ?? "system")
+  const shells = createStore<TerminalShells>(installed ?? { system: "", offered: [] })
   const agents = createStore<readonly AgentConnection[]>(
     knownAgents(integrations ?? []).map((agent) => ({ ...knownLimit(agent), busy: false })),
   )
@@ -270,6 +278,10 @@ export const runnerSwitches = (
     novaFetch.update(() => knownFetch(settings.novaFetch))
     takes("murmur", murmurOn, murmurSwitch, settings.murmur === true)
     takes("keepMain", keepOn, keepMain, settings.keepMain !== false)
+    takes("shell", picked, shell, settings.shell ?? "system")
+    // Which shells are installed is the runner's alone to tell, whatever this client picked.
+    if (installed !== undefined && settings.shells !== undefined)
+      shells.update(() => settings.shells!)
     // Welcomed on another device: the first-run choice is made.
     if (welcomed !== undefined && settings.welcomed) welcome.update(() => false)
   }
@@ -399,6 +411,22 @@ export const runnerSwitches = (
               void track(
                 pendingWhile("keepMain", runner.settings.set({ keepMain: enabled })),
               ).catch(() => keepMain.update(() => before))
+            },
+          },
+        }
+      : {}),
+    ...(picked !== undefined && installed !== undefined
+      ? {
+          terminalShell: {
+            shell,
+            shells,
+            set: (next) => {
+              const before = shell.getSnapshot()
+              shell.update(() => next)
+              // Unsaved, the choice shows what the runner still starts.
+              void track(pendingWhile("shell", runner.settings.set({ shell: next }))).catch(() =>
+                shell.update(() => before),
+              )
             },
           },
         }

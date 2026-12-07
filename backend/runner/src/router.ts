@@ -8,6 +8,7 @@ import {
   type WorkChange,
   type WorkMade,
   type ItemContent,
+  type TerminalShells,
   maxClientStateLength,
 } from "@novadeck/protocol"
 import { TerminalError } from "@novadeck/terminal"
@@ -275,6 +276,8 @@ export const createRouter = (options: {
   murmur: Murmur
   /** Whether transcripts can be kept: not once it is known there is no key to seal them with. */
   transcriptsAvailable: () => Promise<boolean>
+  /** The shells new terminals can start in here; without it none is told of, and none offered. */
+  shells?: () => TerminalShells
   /** Whether the runner is shutting down. */
   closing: () => boolean
   /** Which terminals the people at the clients use; without it, reports of them are ignored. */
@@ -347,6 +350,7 @@ export const createRouter = (options: {
     return {
       ...settings,
       transcriptsAvailable: await options.transcriptsAvailable(),
+      ...(options.shells && { shells: options.shells() }),
       ...(options.nova && { nova, novaFetch: options.nova.state() }),
       at: store.settings.personStamps(),
     }

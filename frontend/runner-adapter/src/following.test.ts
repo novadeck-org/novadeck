@@ -84,6 +84,24 @@ describe("following another device", () => {
       app.stop()
     })
 
+    it("shows the shell another device picked, and the shells the runner finds now", async () => {
+      const app = scripted({
+        shown: [],
+        follows: true,
+        shells: { shell: "system", shells: { system: "bash", offered: ["bash"] } },
+      })
+      app.settingsChanges.push(
+        settings({ shell: "pwsh", shells: { system: "bash", offered: ["bash", "pwsh"] } }),
+      )
+      await settled()
+      expect(app.backend.terminalShell!.shell.getSnapshot()).toBe("pwsh")
+      expect(app.backend.terminalShell!.shells.getSnapshot()).toEqual({
+        system: "bash",
+        offered: ["bash", "pwsh"],
+      })
+      app.stop()
+    })
+
     it("keeps a change of this device's own under way until the runner answers it", async () => {
       let answer: () => void = () => {}
       const app = scripted({

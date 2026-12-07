@@ -4,6 +4,7 @@ import type { AgentName } from "@novadeck/core/harnesses"
 import { isOnBar } from "@novadeck/core/items"
 import type { AgentMode, Backend } from "@novadeck/core/port"
 import { orderedTiles, tileOf } from "@novadeck/core/roster"
+import type { TerminalShell, TerminalShells } from "@novadeck/core/shells"
 import { activeProject } from "@novadeck/core/state"
 import type { SchemePreference, Tile } from "@novadeck/core/types"
 import { TourConsentDialog } from "@novadeck/tour/TourConsent"
@@ -164,6 +165,29 @@ const useKeepMain = (
   )
   return keepMain && { enabled, onChange: keepMain.set }
 }
+
+// The shell new terminals start in and those offered, for Preferences; undefined where the
+// backend has no such setting.
+const useTerminalShell = (
+  terminalShell: Backend["terminalShell"],
+):
+  | {
+      readonly shell: TerminalShell
+      readonly shells: TerminalShells
+      readonly onChange: (shell: TerminalShell) => void
+    }
+  | undefined => {
+  const shell = useSyncExternalStore(
+    terminalShell?.shell.subscribe ?? always,
+    () => terminalShell?.shell.getSnapshot() ?? "system",
+  )
+  const shells = useSyncExternalStore(
+    terminalShell?.shells.subscribe ?? always,
+    () => terminalShell?.shells.getSnapshot() ?? noShells,
+  )
+  return terminalShell && { shell, shells, onChange: terminalShell.set }
+}
+const noShells: TerminalShells = { system: "", offered: [] }
 
 // Whether agents get worktrees, for Preferences; undefined where the backend has none.
 const useWorktrees = (
@@ -408,6 +432,7 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
   const murmurSwitch = useMurmurSwitch(backend)
   const worktrees = useWorktrees(backend.worktrees)
   const keepMain = useKeepMain(backend.keepMain)
+  const terminalShell = useTerminalShell(backend.terminalShell)
   const agents = useAgents(backend.agents, backend.projectWindows?.extra === true)
   const installs = useInstalls(backend.agents)
   // The other machines followed, for Preferences > Agents to group the agents by machine: each
@@ -764,6 +789,7 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
           {...(murmurSwitch ? { murmurSwitch } : {})}
           {...(worktrees ? { worktrees } : {})}
           {...(keepMain ? { keepMain } : {})}
+          {...(terminalShell ? { terminalShell } : {})}
           tour={tour !== undefined}
           notices={backend.notices !== undefined}
           screenReaderKnown={backend.screenReader !== undefined}

@@ -13,6 +13,7 @@ import type {
 import type { NovaFetchState, TourRun } from "@novadeck/core/port"
 import { sameArgv } from "@novadeck/core/roster"
 import { projectFromSeed } from "@novadeck/core/seed"
+import type { TerminalShell, TerminalShells } from "@novadeck/core/shells"
 import { createStore, type Store } from "@novadeck/core/store"
 import { handleText } from "@novadeck/core/terminals/handle"
 import { createTerminalRegistry } from "@novadeck/core/terminals/registry"
@@ -244,6 +245,10 @@ export type RunnerBackendOptions = {
   // Whether the runner keeps main current in the repositories of open projects, as it said at
   // startup; absent from a runner before revision 24, which does so always.
   readonly keepMain?: boolean
+  // The shell new terminals start in, and the shells the runner can start them in, as it said at
+  // startup; absent from a runner before revision 44, which starts the system shell always.
+  readonly shell?: TerminalShell
+  readonly shells?: TerminalShells
   // Whether the runner lets agents open worktrees, as it said at startup; not offered when
   // absent.
   readonly worktrees?: boolean

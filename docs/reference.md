@@ -358,6 +358,13 @@ that close rather than the final quit. A system shutdown or log-off saves the sa
 on Linux and macOS it quits the app, and on Windows the window saves as soon as the
 session may end.
 
+New terminals start the system shell (`$SHELL` on Linux and macOS, `%COMSPEC%`, which is cmd,
+on Windows) until you pick another in Preferences → Terminal → Shell for new terminals: bash, zsh,
+fish or PowerShell 7 on Linux and macOS, Command Prompt, Windows PowerShell or PowerShell 7 on
+Windows, each listed only where it's installed. Only shells Novadeck's integration starts agents in
+are offered. Open terminals keep their shell; a restored terminal takes the pick. A picked shell
+that's uninstalled leaves new terminals on the system shell, and Preferences says so.
+
 Shells start with the runner's environment. On macOS, where an app started from the Dock
 or Finder gets no locale, a runner with none of `LANG`, `LC_ALL` and `LC_CTYPE` gives its
 shells `LANG` for the system's language and country in UTF-8 (`AppleLocale`, its `@rg=`

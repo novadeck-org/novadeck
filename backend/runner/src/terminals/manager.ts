@@ -38,6 +38,7 @@ import { Feedback } from "../messaging/feedback.js"
 import { Inbox, type AskAnswer } from "../messaging/inbox.js"
 import { Messaging } from "../messaging/messaging.js"
 import type { AgentsAnswer, SendAnswer, TeamAnswer } from "../messaging/sending.js"
+import { systemShell } from "../shell/choices.js"
 import { stripInherited } from "../shell/inherited.js"
 import { type Ack, type Call } from "../shell/reports.js"
 import { answeredCard } from "../shipping/held.js"
@@ -306,12 +307,9 @@ export class Terminals {
 
   constructor(options: TerminalOptions = {}) {
     this.options = {
-      shell:
-        options.shell ??
-        (process.platform === "win32"
-          ? (process.env.COMSPEC ?? "cmd.exe")
-          : (process.env.SHELL ?? "/bin/sh")),
+      shell: options.shell ?? systemShell(),
       shellArgs: options.shellArgs,
+      shellChoice: options.shellChoice ?? (() => undefined),
       env: withLocale({
         ...(options.baseEnv ?? process.env),
         ...options.env,
@@ -589,7 +587,7 @@ export class Terminals {
       resumes: () =>
         this.options.shellArgs === undefined &&
         options.shellFiles !== undefined &&
-        startsCommands(this.options.shell),
+        startsCommands(this.launcher.startingShell()),
       projectOf: (sessionId) => {
         try {
           return options.projectOf?.(sessionId) ?? sessionId
@@ -1281,7 +1279,7 @@ export class Terminals {
               .directory(record.summary.cwd)
               .catch(() => this.launcher.directory(record.origin))
           const cwd = own ? await this.launcher.directory(own).catch(last) : await last()
-          const shell = await this.launcher.executable(cwd, environment)
+          const shell = await this.launcher.executable(cwd, environment, record.shell)
           const integration = await this.launcher.shellIntegration()
           const connected = await this.launcher.connected(input.resume)
           const env = await environment

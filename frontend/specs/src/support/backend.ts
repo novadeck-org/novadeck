@@ -42,6 +42,7 @@ import { demoLaptop, isDemoMachines } from "@novadeck/demo/machines"
 import { isDemoMessages } from "@novadeck/demo/messages"
 import { isDemoNova } from "@novadeck/demo/nova"
 import { demoTerminalId } from "@novadeck/demo/samples"
+import { isDemoShells } from "@novadeck/demo/shells"
 import type { SampleArtifact } from "@novadeck/demo/showcase/artifacts"
 import { createShowcaseDemo } from "@novadeck/demo/showcase/demo"
 import { isShowcase } from "@novadeck/demo/showcase/simulation"
@@ -536,6 +537,15 @@ const started: {
  */
 export const holdPiDownload = (on: boolean): void => {
   for (const { backend } of started) if (isDemoNova(backend.nova)) backend.nova.hold(on)
+}
+
+/**
+ * The runner finds only bash installed now, as when a shell picked for new terminals is
+ * uninstalled: the debug panel's "Only the system shell".
+ */
+export const onlySystemShell = (): void => {
+  for (const { backend } of started)
+    if (isDemoShells(backend.terminalShell)) backend.terminalShell.scenario("system-only")
 }
 
 /**

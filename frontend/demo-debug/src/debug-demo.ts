@@ -61,6 +61,7 @@ import { pageGroups } from "./pages"
 import { pdfGroups } from "./pdfs"
 import { planGroups } from "./plans"
 import { projectWindowGroups } from "./project-windows"
+import { shellsGroups } from "./shells"
 import { createDemoStates } from "./states"
 import { sessionTarget } from "./terminals"
 import { tourGroups } from "./tour"
@@ -380,6 +381,7 @@ export const createDebugDemo = (launch: DemoLaunch): Backend => {
           ...filesGroups(isDemoFiles(inner.files) ? inner.files : undefined),
           ...worksGroups(inner.works),
           ...forgesGroups(launch, inner),
+          ...shellsGroups(inner),
           ...machinesGroups(inner),
         ],
       },

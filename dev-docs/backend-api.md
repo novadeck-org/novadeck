@@ -2898,7 +2898,7 @@ one from an earlier runner.
   the plans its bar mirrored of the earlier one go; moved ones stay.
 
 - `settings.get()` and
-  `settings.set({ transcripts?, welcomed?, inboxOrder?, inboxSnoozed?, inboxHistory?, hibernateAfterMinutes?, worktrees?, keepMain?, agentModes?, agentMode?, shippingGate?, nova?, murmur? })`
+  `settings.set({ transcripts?, welcomed?, inboxOrder?, inboxSnoozed?, inboxHistory?, hibernateAfterMinutes?, worktrees?, keepMain?, agentModes?, agentMode?, shippingGate?, nova?, murmur?, shell? })`
   read and change whether transcripts are kept (unless turned off; turning them off forgets
   every saved transcript), whether the person has seen the first-run choice of agents, the
   Inbox entries that ask in the order the person dragged them into, and the entries they snoozed
@@ -2918,10 +2918,21 @@ one from an earlier runner.
   (`shippingGate`, off until the person turns it on in the same tab; see "The shipping gate" in
   agent-messaging.md), whether Murmur may be installed (`murmur`, revision 20, off until the person
   turns it on in the same tab; a Murmur already on disk runs either way; see [murmur.md](murmur.md)), and how agents work with each other,
-  `"herd"` until the person picks `"solo"` or `"swarm"` (see "Herd, Solo and Swarm" in agent-messaging.md). `get` also
+  `"herd"` until the person picks `"solo"` or `"swarm"` (see "Herd, Solo and Swarm" in agent-messaging.md), and the
+  shell new terminals start in (`shell`, revision 44, in Preferences' Terminal tab): `"system"`
+  (`$SHELL` on Linux and macOS, `%COMSPEC%` on Windows) until the person picks `"bash"`, `"zsh"`,
+  `"fish"`, `"pwsh"`, `"powershell"` or `"cmd"`. Only shells the integration starts commands in are
+  offered, so agents start and resume in each (`backend/runner/src/shell/choices.ts`); it's this
+  computer's own, never carried to another runner. Each new or restored terminal reads it as it
+  starts: a terminal restarted in place keeps the program it ran while that's still there, and a
+  picked shell that isn't installed starts the system's. `get` also
   reports `transcriptsAvailable`: false once it is known there is no key to seal
   transcripts with, true when there is one and while it is still awaited (it waits about a
-  second for it). `settings.watch()` (revision 7) yields the settings as `get` reports them,
+  second for it), and `shells` (revision 44): the system shell's name and the shells installed
+  where the runner runs (on Linux and macOS bash, zsh, fish and PowerShell 7, found on `PATH` or in
+  `/etc/shells`; on Windows cmd, Windows PowerShell and PowerShell 7), looked for each time it's
+  asked. A UI offers the picker only where `get` reports `shell`, and marks a picked shell
+  `shells` lacks as not installed. `settings.watch()` (revision 7) yields the settings as `get` reports them,
   then again each time any client changes them, so every device the person uses follows: the
   app shows each switch, the Inbox's order and its snoozes as another device left them, but a
   change of its own still under way stands until the runner answers it.

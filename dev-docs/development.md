@@ -1053,6 +1053,13 @@ App:
   name line ends in "#812" tinted by its state (its page opens from the row's actions under the
   pointer), and the work's changes item (in the showcase, select its row) has
   a "#812" chip in its row, which opens the page in the browser.
+- **Shell for new terminals:** the App section's group for Preferences > Terminal > Shell
+  (`frontend/demo/src/shells.ts`). The demo starts as a runner on Linux or macOS whose system shell
+  is zsh, with bash, zsh, fish and PowerShell 7 installed. "Windows shells" lists Command Prompt,
+  Windows PowerShell and PowerShell 7 with Command Prompt as the system's, "Only the system shell"
+  leaves bash alone, and "Picked shell not installed" picks fish where it's gone, so the row reads
+  "fish (not installed)" and says new terminals start the system shell. Specs use
+  `onlySystemShell` of `support/backend.ts`.
 - **Machines:** the App section's group for the machines a project's terminals run on
   (`frontend/core/src/machines.ts`), each by its runner's id, which no runner offers yet, so the
   demo lists none until it runs one of these. What it shows needs Experimental and its Machines
