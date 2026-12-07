@@ -580,6 +580,17 @@
       "seen": ["fix/worktrees-keep-main-off-flake run 46521363898 (macOS 1/3), failed the job"]
     },
     {
+      "id": "scripts-reach-escapes-git-grep-cold",
+      "jobs": ["^Test \\(macOS(?:, [1-3][/-]3)?\\)$"],
+      "test": "scripts/workspace/reach.test.ts > the reach fence's escapes > ",
+      "signature": "Error: Test timed out in 5000ms\\.",
+      "status": "fixed",
+      "cause": "The test's own budget. \"sit only in packages that declare what they read\" greps the whole checkout with git synchronously, which blocks Vitest's timer until git returns: about 20 ms locally, but 5,572 ms in a Test (macOS, 1/3) job running the scripts' files in parallel, where the file's next test, the same grep warm, took 354 ms. So the first grep read a cold checkout on a busy runner. Both grep tests have 20 s now, as the plan's git tests do (scripts-plan-proof-commit-git-slow).",
+      "seen": [
+        "test/desktop-runner-worker-fastfail (#1504) Quality run 47783608375, Test (macOS, 1/3) job 146519527271, failed the job"
+      ]
+    },
+    {
       "id": "scripts-macos-runner-stall",
       "jobs": ["^Test \\(macOS(?:, [1-3][/-]3)?\\)$"],
       "test": "scripts/",

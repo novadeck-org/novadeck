@@ -148,9 +148,14 @@ describe("the reach fence", () => {
   })
 })
 
+// Both tests grep the whole checkout synchronously, which blocks Vitest's timer until git
+// returns: about 20 ms locally, but the first, cold grep took 5.6 s in a busy Test (macOS) job
+// (the second, warm, 354 ms). They get 20 s, as the plan's git tests do.
+const grepMs = 20_000
+
 describe("the reach fence's escapes", () => {
   // A file that turns the fence off must belong to a package that declares what it reads.
-  it("sit only in packages that declare what they read", () => {
+  it("sit only in packages that declare what they read", { timeout: grepMs }, () => {
     const escapes = execFileSync(
       "git",
       ["grep", "-l", "-E", "oxlint-disable(-next-line)? .*novadeck/reach", "--", "*.ts", "*.tsx"],
@@ -168,7 +173,7 @@ describe("the reach fence's escapes", () => {
     ).toEqual([])
   })
 
-  it("is never the whole-file form without a reason beside it", () => {
+  it("is never the whole-file form without a reason beside it", { timeout: grepMs }, () => {
     const files = execFileSync(
       "git",
       ["grep", "-l", "oxlint-disable novadeck/reach", "--", "*.ts"],
