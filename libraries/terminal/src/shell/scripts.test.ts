@@ -391,6 +391,12 @@ describe.skipIf(process.platform === "win32")("a startup command that reads a li
         })
         pty.onData((data) => {
           output += data
+          // Answered as a terminal would: fish 4 asks what the terminal is (and waits two seconds
+          // for nothing otherwise), and PowerShell's line editor where its cursor is, reading
+          // what's typed meanwhile as the answer.
+          if (data.includes("\u001b[0c") || data.includes("\u001b[c")) pty.write("\u001b[?62;22c")
+          const asked = data.split("\u001b[6n").length - 1
+          if (asked > 0) pty.write("\u001b[1;1R".repeat(asked))
           if (!typed && output.includes("ready")) {
             typed = true
             pty.write("hello\r")
