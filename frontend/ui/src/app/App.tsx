@@ -9,6 +9,7 @@ import { guardFileDrops } from "@novadeck/toolkit/file-drops"
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -22,7 +23,7 @@ import { sidebarToggle } from "../interaction/dom"
 import { dictationKeys } from "../interaction/shortcuts"
 import { cancelTerminalTransition } from "../layouts/transition"
 import { elsewhereSessionsText } from "../projects/session-marks"
-import { useDesktop } from "../shell/desktop"
+import { markLayout, useDesktop } from "../shell/desktop"
 import { HistoryDropNotice } from "../shell/HistoryDot"
 import { sidebarVisible } from "../shell/shell-state"
 import { readSidebarOrder, sidebarOrder, writeSidebarOrder } from "../shell/shell-storage"
@@ -326,6 +327,8 @@ export const WorkspaceApp = ({ panel }: Pick<AppProps, "panel"> = {}): React.JSX
   const { commands, canvas } = services
   const { hideSidebar, toggleSidebar, exitZen, changeView, add } = commands
   const desktop = useDesktop()
+  // Before the page paints, so the phone's drawer and padding come with its layout.
+  useLayoutEffect(() => markLayout(document.documentElement, desktop), [desktop])
   const shell = useUiState((state) => {
     const { zen, sidebar, sidebarCollapsed } = state.shell
     return {

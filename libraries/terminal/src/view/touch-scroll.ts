@@ -1,4 +1,4 @@
-import type { Terminal } from "@novadeck/emulator/browser"
+import type { ScreenInput } from "./screen-input.js"
 
 // A one-finger drag over a terminal's screen scrolls it, a row for each row's height the finger
 // moves, as a touch screen scrolls a page: the emulator has no touch scrolling of its own
@@ -15,36 +15,15 @@ import type { Terminal } from "@novadeck/emulator/browser"
 // page, so a tap still focuses the terminal (and brings up the on-screen keyboard), and a pinch
 // still zooms what zooms. So is a drag the scrollback has no room for, already at its end that
 // way, so a page that scrolls around the terminal, as Grid's does, scrolls on. A tap that stops
-// a flick only stops it, as on a page.
+// a flick only stops it, as on a page. The drag may start anywhere in the frame around the
+// screen it is given, as in its padding, that `within` takes: the rest, such as a chat or a
+// button there, keeps its own.
 
 // The screen the drag scrolls.
-export type TouchScreen = {
-  // A row's height, in CSS pixels, as drawn.
-  readonly rowHeight: () => number
-  // Whether a program takes the wheel, rather than the scrollback moving.
-  readonly takesWheel: () => boolean
-  // Whether the scrollback has room to move down it (`1`) or up it (`-1`).
-  readonly room: (direction: 1 | -1) => boolean
-  // Moves the scrollback by `rows`, down it positive.
-  readonly scrollLines: (rows: number) => void
-}
-
-// An emulator's screen as the drag scrolls it.
-export const xtermScreen = (
-  xterm: Pick<Terminal, "element" | "rows" | "buffer" | "modes" | "scrollLines">,
-): TouchScreen => ({
-  // As drawn, so the rows keep under the finger in a zoomed Canvas too.
-  rowHeight: () =>
-    (xterm.element?.querySelector(".xterm-screen")?.getBoundingClientRect().height ?? 0) /
-    xterm.rows,
-  takesWheel: () =>
-    xterm.buffer.active.type !== "normal" || xterm.modes.mouseTrackingMode !== "none",
-  room: (direction) => {
-    const { viewportY, baseY } = xterm.buffer.active
-    return direction > 0 ? viewportY < baseY : viewportY > 0
-  },
-  scrollLines: (rows) => xterm.scrollLines(rows),
-})
+export type TouchScreen = Pick<
+  ScreenInput,
+  "rowHeight" | "takesWheel" | "room" | "scrollLines" | "wheel"
+>
 
 // How far a finger moves before the drag counts, in CSS pixels.
 const slop = 8
@@ -79,8 +58,13 @@ export const flickOn = (speed: number, ms: number): { distance: number; speed: n
   return { distance: speed * ms, speed: Math.abs(left) < stopSpeed ? 0 : left }
 }
 
-// Takes touch scrolling over `surface`, the element `screen` draws in; returns the undo.
-export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => void) => {
+// Takes touch scrolling over `surface`, the element `screen` draws in or a frame around it, for
+// presses `within` takes; returns the undo.
+export const touchScroll = (
+  surface: HTMLElement,
+  screen: TouchScreen,
+  within: (target: EventTarget | null) => boolean = () => true,
+): (() => void) => {
   const page = surface.ownerDocument.defaultView ?? window
   // The pixels moved since the last whole row, down the screen positive.
   let partial = 0
@@ -94,8 +78,6 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
         readonly y: number
         // Whether its press stopped a flick, so its tap lands nowhere.
         readonly stopped: boolean
-        // What it pressed on.
-        readonly target: EventTarget | null
         scrolling: boolean
         last: number
         samples: Sample[]
@@ -110,9 +92,8 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
     return true
   }
   // Whole rows' worth of the finger's pixels: the scrollback's, or the program's as one-line wheel
-  // turns where the finger pressed, at what is there now, as the screen may have drawn itself
-  // again under it since, else at what it pressed on.
-  const scroll = (pixels: number, x: number, y: number, pressed: EventTarget | null): void => {
+  // turns where the finger pressed.
+  const scroll = (pixels: number, x: number, y: number): void => {
     const measured = screen.rowHeight()
     const height = measured > 0 ? measured : fallbackRowHeight
     partial += pixels
@@ -120,25 +101,13 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
     if (rows === 0) return
     partial -= rows * height
     if (!program) return screen.scrollLines(rows)
-    const under = surface.ownerDocument.elementFromPoint(x, y)
-    const target =
-      under && surface.contains(under)
-        ? under
-        : pressed instanceof page.Node && surface.contains(pressed)
-          ? pressed
-          : surface
     for (let row = 0; row < Math.abs(rows); row++)
-      target.dispatchEvent(
-        new page.WheelEvent("wheel", {
-          deltaY: Math.sign(rows),
-          deltaMode: page.WheelEvent.DOM_DELTA_LINE,
-          clientX: x,
-          clientY: y,
-          bubbles: true,
-          cancelable: true,
-          composed: true,
-        }),
-      )
+      screen.wheel({
+        deltaY: Math.sign(rows),
+        deltaMode: page.WheelEvent.DOM_DELTA_LINE,
+        clientX: x,
+        clientY: y,
+      })
   }
 
   const start = (event: TouchEvent): void => {
@@ -146,7 +115,7 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
     const touch = event.touches.length === 1 ? event.touches[0] : undefined
     // The emulator's scrollbar takes its own presses, as a mouse's.
     const onScrollbar = event.target instanceof page.Element && event.target.closest(".scrollbar")
-    if (!touch || onScrollbar) {
+    if (!touch || onScrollbar || !within(event.target)) {
       finger = undefined
       return
     }
@@ -155,7 +124,6 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
       x: touch.clientX,
       y: touch.clientY,
       stopped,
-      target: event.target,
       scrolling: false,
       last: touch.clientY,
       samples: [{ y: touch.clientY, at: event.timeStamp }],
@@ -190,7 +158,7 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
       ...finger.samples.filter((sample) => event.timeStamp - sample.at <= sampleMs),
       { y: touch.clientY, at: event.timeStamp },
     ]
-    if (deltaY !== 0) scroll(deltaY, finger.x, finger.y, finger.target)
+    if (deltaY !== 0) scroll(deltaY, finger.x, finger.y)
   }
   const end = (event: TouchEvent): void => {
     const lifted = finger
@@ -211,7 +179,7 @@ export const touchScroll = (surface: HTMLElement, screen: TouchScreen): (() => v
       const step = flickOn(speed, Math.min(now - (then ?? now - 16), 50))
       then = now
       speed = step.speed
-      scroll(step.distance, lifted.x, lifted.y, lifted.target)
+      scroll(step.distance, lifted.x, lifted.y)
       flick = page.requestAnimationFrame(next)
     }
     if (speed !== 0) flick = page.requestAnimationFrame(next)
