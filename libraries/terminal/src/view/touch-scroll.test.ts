@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe as context, describe, expect, it, vi } from "vitest"
 
-import { flickOn, liftSpeed, touchScroll, xtermScreen } from "./touch-scroll.js"
+import { flickOn, liftSpeed, touchScroll } from "./touch-scroll.js"
 
 // A touch event with the fingers on the screen after it, as jsdom makes no Touch of its own.
 const touch = (
@@ -16,7 +16,8 @@ const touch = (
 }
 
 let surface: HTMLDivElement
-let wheels: WheelEvent[]
+// The program's wheel turns, as the screen was asked for them.
+let wheels: WheelEventInit[]
 // The rows the scrollback moved by, each time; the program takes the wheel instead once
 // `program` is set, and the scrollback has room only the ways `room` says.
 let moved: number[]
@@ -28,14 +29,11 @@ beforeEach(() => {
   surface = document.createElement("div")
   document.body.append(surface)
   wheels = []
-  surface.addEventListener("wheel", (event) => wheels.push(event))
   frames = []
   vi.spyOn(window, "requestAnimationFrame").mockImplementation((frame) => frames.push(frame))
   vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {
     frames = []
   })
-  // jsdom lays nothing out: what's under any point is the surface.
-  Object.defineProperty(document, "elementFromPoint", { value: () => surface, configurable: true })
   moved = []
   program = false
   room = { down: true, up: true }
@@ -44,12 +42,12 @@ beforeEach(() => {
     takesWheel: () => program,
     room: (direction) => (direction > 0 ? room.down : room.up),
     scrollLines: (rows) => void moved.push(rows),
+    wheel: (turn) => void wheels.push(turn),
   })
 })
 afterEach(() => {
   undo()
   surface.remove()
-  delete (document as { elementFromPoint?: unknown }).elementFromPoint
   vi.restoreAllMocks()
 })
 
@@ -262,6 +260,27 @@ describe("touch scrolling a terminal's screen", () => {
     expect(frames).toEqual([])
   })
 
+  it("leaves a drag in a frame to what the frame doesn't take, such as a chat in it", () => {
+    undo()
+    const chat = surface.appendChild(document.createElement("div"))
+    undo = touchScroll(
+      surface,
+      {
+        rowHeight: () => 20,
+        takesWheel: () => false,
+        room: () => true,
+        scrollLines: (rows) => void moved.push(rows),
+        wheel: () => {},
+      },
+      (target) => target !== chat,
+    )
+    chat.dispatchEvent(touch("touchstart", [{ x: 50, y: 300 }], 0))
+    const move = touch("touchmove", [{ x: 50, y: 100 }], 100)
+    chat.dispatchEvent(move)
+    expect(moved).toEqual([])
+    expect(move.defaultPrevented).toBe(false)
+  })
+
   it("leaves a press on the emulator's scrollbar to it", () => {
     const bar = document.createElement("div")
     bar.className = "scrollbar vertical"
@@ -311,60 +330,5 @@ describe("a flick going on", () => {
   })
   it("stops once it has slowed below the stopping speed", () => {
     expect(flickOn(0.0201, 16).speed).toBe(0)
-  })
-})
-
-describe("an emulator's screen as a drag scrolls it", () => {
-  // An emulator showing rows 0–23 of `baseY + 24`, at `viewportY`, in `buffer` and mouse mode.
-  const emulator = (over: {
-    viewportY?: number
-    baseY?: number
-    type?: "normal" | "alternate"
-    mouse?: "none" | "vt200"
-  }) => {
-    const element = document.createElement("div")
-    const screen = document.createElement("div")
-    screen.className = "xterm-screen"
-    screen.getBoundingClientRect = () => ({ height: 240 }) as DOMRect
-    element.append(screen)
-    const lines: number[] = []
-    const xterm = {
-      element,
-      rows: 24,
-      buffer: {
-        active: {
-          type: over.type ?? "normal",
-          viewportY: over.viewportY ?? 0,
-          baseY: over.baseY ?? 0,
-        },
-      },
-      modes: { mouseTrackingMode: over.mouse ?? "none" },
-      scrollLines: (rows: number) => void lines.push(rows),
-    } as unknown as Parameters<typeof xtermScreen>[0]
-    return { screen: xtermScreen(xterm), lines }
-  }
-
-  it("measures a row as drawn", () => {
-    expect(emulator({}).screen.rowHeight()).toBe(10)
-  })
-  it("moves the scrollback in the normal buffer with no program taking the mouse", () => {
-    const { screen, lines } = emulator({})
-    expect(screen.takesWheel()).toBe(false)
-    screen.scrollLines(-3)
-    expect(lines).toEqual([-3])
-  })
-  it("gives the wheel to a full-screen program", () => {
-    expect(emulator({ type: "alternate" }).screen.takesWheel()).toBe(true)
-  })
-  it("gives the wheel to a program that takes the mouse", () => {
-    expect(emulator({ mouse: "vt200" }).screen.takesWheel()).toBe(true)
-  })
-  it("has room up the scrollback until its top, and down it until the bottom", () => {
-    const bottom = emulator({ viewportY: 100, baseY: 100 }).screen
-    expect([bottom.room(-1), bottom.room(1)]).toEqual([true, false])
-    const top = emulator({ viewportY: 0, baseY: 100 }).screen
-    expect([top.room(-1), top.room(1)]).toEqual([false, true])
-    const none = emulator({}).screen
-    expect([none.room(-1), none.room(1)]).toEqual([false, false])
   })
 })

@@ -9,6 +9,8 @@ import {
 import { measureCols, sizeBounds } from "../size.js"
 import { copyOnSelect, readClipboard, takeClipboardWrites } from "./copy.js"
 import { followTerminal, type FollowedTerminal, type FollowOptions, type Screen } from "./follow.js"
+import { frameInput } from "./frame-input.js"
+import { frameWheel } from "./frame-wheel.js"
 import {
   foldersAmong,
   pastedFiles,
@@ -20,7 +22,8 @@ import {
 } from "./paste.js"
 import { silenceQueries } from "./queries.js"
 import { scaleToFit } from "./scale.js"
-import { touchScroll, xtermScreen } from "./touch-scroll.js"
+import { xtermScreen } from "./screen-input.js"
+import { touchScroll } from "./touch-scroll.js"
 import {
   createStore,
   nextViewState,
@@ -83,6 +86,9 @@ export type TerminalScreensOptions<K> = FollowOptions<K> & {
     readonly input?: Readonly<Record<string, string>>
     // The class of the element a screen draws in.
     readonly containerClass?: string
+    // A selector for the frame around the element a screen is placed in, padding and all: a
+    // finger's drag or a wheel turn there scrolls the screen as over the screen itself.
+    readonly frame?: string
   }
   // What the owner draws over the terminal's own output, given its view when its screen opens:
   // `restored` is called once a snapshot of the host's screen is drawn (on opening and on every
@@ -155,6 +161,9 @@ type OpenScreen = {
   readonly pasteFiles: (files: readonly File[], folders: ReadonlySet<File>) => void
   // Set when a mount goes while focused, so the next to show this screen focuses it again.
   refocus: boolean
+  // Finds the frame around the container that takes its drags and wheel turns again
+  // (frame-input.ts), as where it is placed.
+  readonly reframe: () => void
 }
 
 // What a mount opens a screen with: the input's accessible name and the shell's stage, and
@@ -486,6 +495,7 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
       takesInput: () => !gone && state.getSnapshot().lock === null && taking(),
       pasteFiles: (files, folders) => void pasteFiles(files, target, folders),
       refocus: false,
+      reframe: () => framed.reframe(),
     }
     refresh()
     // Whether the shell takes input; one that exited or failed to start only listens for
@@ -498,8 +508,23 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
     }
     container.addEventListener("wheel", onWheel, { capture: true, passive: true })
     // A finger's drag scrolls, on a touch screen with no wheel: the scrollback, or the program
-    // that takes the wheel (a full-screen one, or one that takes the mouse).
-    const touches = touchScroll(container, xtermScreen(xterm))
+    // that takes the wheel (a full-screen one, or one that takes the mouse). Both it and the
+    // wheel do so over the frame the screen is placed in, as over its padding, which the
+    // emulator's own wheel doesn't reach; not at what else the frame holds, such as a bar or a
+    // chat, which keep their own.
+    const reach = xtermScreen(xterm)
+    // The container, what's in it, and what holds it in the frame: not what's beside it.
+    const within = (at: EventTarget | null): boolean =>
+      at instanceof Node && (container.contains(at) || at.contains(container))
+    const takeInput = (frame: HTMLElement): (() => void) => {
+      const touches = touchScroll(frame, reach, within)
+      const wheels = frameWheel(frame, reach, within)
+      return () => {
+        touches()
+        wheels()
+      }
+    }
+    const framed = frameInput(container, o.markup?.frame, takeInput)
     const deliver = (data: string): void => {
       // Arrow keys the emulator makes of the wheel, in a terminal this client doesn't control,
       // are scrolling: they never ask for the keyboard. Where this client controls, `control` is
@@ -601,6 +626,8 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
       clearTimeout(settling)
       if (sized && !was) followed.refit()
       else settling = setTimeout(() => followed.refit(), resizeSettleMs)
+      // A frame that remounted around it changes its size, as a companion pane's does.
+      framed.reframe()
     })
     resizes.observe(container)
     const unthemed = o.theme.changed(retheme)
@@ -621,7 +648,7 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
       writes.dispose()
       container.removeEventListener("copy", browserCopy)
       container.removeEventListener("wheel", onWheel, { capture: true })
-      touches()
+      framed.dispose()
       clearTimeout(noticed)
       queries.dispose()
       followed.stop()
@@ -745,6 +772,8 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
           // The element holds the container alone: one a screen opened again replaces the one
           // before.
           if (screen.container.parentElement !== element) element.replaceChildren(screen.container)
+          // The frame around it takes its drags and wheel turns, padding and all.
+          screen.reframe()
           screen.followed.refit()
           cancelFrame()
           frame = requestAnimationFrame(() => {
