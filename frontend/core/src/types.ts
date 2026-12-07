@@ -217,13 +217,15 @@ export type TerminalStatus =
   // shows, a session binds or one of its screens holds it for the person (`agent`'s `startup`).
   | { readonly state: "running"; readonly agent?: AgentStatus; readonly expecting?: AgentName }
   // A saved agent session with no process: the runner starts it again when someone needs it.
-  // `reported`: its agent's `done` still stands. `endedAt`: when its agent's last turn ended,
+  // `reported`: its agent's `done` still stands. `failed`: its agent rests on a turn that
+  // failed, which stands the same way. `endedAt`: when its agent's last turn ended,
   // where the runner kept it, so its tab can say how long ago.
   // `newer`: an agent of a harness a newer Novadeck integrates, which this one never wakes.
   | {
       readonly state: "sleeping"
       readonly agent: AgentName | "newer"
       readonly reported?: true
+      readonly failed?: true
       readonly endedAt?: number
     }
   | {

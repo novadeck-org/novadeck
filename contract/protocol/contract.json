@@ -1,5 +1,5 @@
 {
-  "revision": 42,
+  "revision": 43,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -1283,7 +1283,8 @@
                 {"type":"null"}
               ]
             },
-            "lastTurnAt": {"type":["number","null"]}
+            "lastTurnAt": {"type":["number","null"]},
+            "lastTurnFailed": {"type":"boolean"}
           },
           "required": [
             "id",
@@ -1820,7 +1821,8 @@
               {"type":"null"}
             ]
           },
-          "lastTurnAt": {"type":["number","null"]}
+          "lastTurnAt": {"type":["number","null"]},
+          "lastTurnFailed": {"type":"boolean"}
         },
         "required": [
           "id",
@@ -2585,7 +2587,8 @@
                       {"type":"null"}
                     ]
                   },
-                  "lastTurnAt": {"type":["number","null"]}
+                  "lastTurnAt": {"type":["number","null"]},
+                  "lastTurnFailed": {"type":"boolean"}
                 },
                 "required": [
                   "id",
@@ -3415,7 +3418,8 @@
               {"type":"null"}
             ]
           },
-          "lastTurnAt": {"type":["number","null"]}
+          "lastTurnAt": {"type":["number","null"]},
+          "lastTurnFailed": {"type":"boolean"}
         },
         "required": [
           "id",

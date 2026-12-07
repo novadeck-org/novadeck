@@ -67,7 +67,7 @@ export type WindowShellProps = {
   active?: boolean
   fresh?: boolean
   // Its agent ended a turn while the person looked elsewhere, on its own or on an error: a
-  // failed one says so until they look.
+  // failed one says so until they look, and after while its agent rests on the error.
   unread?: "unread" | "failed" | undefined
   // What the Inbox says it needs of the person (`unblock` or `ask`), the subject of the Inbox
   // entry behind it. The agent's live dialog adds its own need.

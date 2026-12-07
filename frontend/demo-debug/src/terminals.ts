@@ -122,19 +122,22 @@ export const starting = (key: TerminalKey): BackendAction[] => [
 ]
 
 // An agent with its session saved and no process, resumed when someone needs it; `reported`
-// when its `done` still stands, `endedAt` when its last turn ended. `newer` is an agent of a
-// harness a newer Novadeck integrates, which this build never wakes.
+// when its `done` still stands, `endedAt` when its last turn ended, `failed` when it rests on
+// a turn that failed. `newer` is an agent of a harness a newer Novadeck integrates, which this
+// build never wakes.
 export const sleeping = (
   key: TerminalKey,
   agent: AgentName | "newer",
   reported = false,
   endedAt?: number,
+  failed = false,
 ): BackendAction[] => [
   setNova(key, false),
   setStatus(key, {
     state: "sleeping",
     agent,
     ...(reported ? { reported: true as const } : {}),
+    ...(failed ? { failed: true as const } : {}),
     ...(endedAt !== undefined ? { endedAt } : {}),
   }),
 ]

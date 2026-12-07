@@ -441,7 +441,7 @@ const gallery: readonly {
   {
     name: "Asleep, stopped with an error",
     agent: (verbs, key) => verbs.finish(key, undefined, "failed", { after: turnMs }),
-    after: (key, harness) => sleeping(key, harness, false, Date.now() - sinceTurnEndMs),
+    after: (key, harness) => sleeping(key, harness, false, Date.now() - sinceTurnEndMs, true),
   },
   { name: "Waking", state: (key, harness) => waking(key, harness) },
   {
@@ -675,7 +675,12 @@ export const createDemoStates = (
       verbs.finish(key, terminalOf(workspace(), key), outcome, { after: turnMs })
       afterTold(inbox, key, () => {
         verbs.release(key)
-        dispatch(hold(key, sleeping(key, harness, false, Date.now() - sinceTurnEndMs)))
+        dispatch(
+          hold(
+            key,
+            sleeping(key, harness, false, Date.now() - sinceTurnEndMs, outcome === "failed"),
+          ),
+        )
       })
     })
   const groups: readonly DemoActionGroup[] = [
@@ -720,7 +725,7 @@ export const createDemoStates = (
         sleepsAfter(
           "Asleep, stopped with an error",
           "failed",
-          "Fails, then sleeps; unread once you look away",
+          "Fails, then sleeps; marked failed while it rests on the error, unread until you look",
         ),
         setting("At the prompt", "Idle shell", (key, { dispatch }) => dispatch(backToPrompt(key))),
         setting("Long program", "Counts as running; closing asks first", (key, { dispatch }) =>
@@ -920,7 +925,7 @@ export const createDemoStates = (
         ),
         verb(
           "Fails",
-          "Works, then failed; unread once you look away",
+          "Works, then failed; unread until you look, and marked failed until its next turn",
           (v, k, t) => v.finish(k, t, "failed", { after: turnMs }),
           verbs,
         ),

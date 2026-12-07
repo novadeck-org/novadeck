@@ -561,4 +561,14 @@ describe("a sleeper the runner keeps", () => {
     })
     expect(runnerTerminal({ ...asleep, lastTurnAt: null })).not.toHaveProperty("endedAt")
   })
+
+  it("carries that its agent rests on a failed turn, and nothing from a runner that doesn't say", () => {
+    const asleep = summary(1, 1, { started: false, sleeping: true, restingAgent: "claude" })
+    expect(runnerTerminal({ ...asleep, lastTurnFailed: true })).toMatchObject({
+      state: "sleeping",
+      failed: true,
+    })
+    expect(runnerTerminal({ ...asleep, lastTurnFailed: false })).not.toHaveProperty("failed")
+    expect(runnerTerminal(asleep)).not.toHaveProperty("failed")
+  })
 })

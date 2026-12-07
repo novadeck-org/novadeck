@@ -209,6 +209,12 @@ export const terminalSummary = z.strictObject({
   // standing `done` or its stored finished turns tell; null for any other terminal, or when
   // none is kept. A terminal with a shell says it by its agent's activity.
   lastTurnAt: z.number().nullable(),
+  // Whether a sleeping terminal's agent rests on a turn that failed: its session's latest
+  // finished turn, with nothing the person prompted or a message delivered to it since. Its
+  // error stands as `reported` does, read or not. Absent from a runner that never sets it,
+  // and for any other terminal (read as false): a terminal with a shell says it by its agent's
+  // activity.
+  lastTurnFailed: z.boolean().optional(),
 })
 
 // `terminals.requests` items: an agent in terminal `from` asked, through Novadeck's MCP

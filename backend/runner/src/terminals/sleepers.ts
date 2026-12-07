@@ -616,13 +616,14 @@ export class Sleepers {
       waking: this.wakes.has(row.id),
       reported,
       lastTurnAt: this.lastTurnAt(row, resting, reported),
+      lastTurnFailed: this.restsFailed(row, resting, delivered),
       restorable: this.restorables.get(row.id) ?? false,
     })
   }
 
   /**
    * When each terminal was last delivered a message, read from the messages only when a
-   * sleeper has a done mark to judge, and once for everything one listing shows.
+   * sleeper has a done mark or a failed turn to judge, and once for everything one listing shows.
    */
   deliveries(): () => ReadonlyMap<string, number> {
     let all: ReadonlyMap<string, number> | undefined
@@ -642,6 +643,24 @@ export class Sleepers {
     const kept = report?.sessionId === resting.sessionId ? report.endedAt : undefined
     const turn = kept ?? this.host.inbox().lastTurnAt(row.id)
     return turn === null ? (reported?.at ?? null) : Math.max(turn, reported?.at ?? 0)
+  }
+
+  /**
+   * Whether the sleeper's agent rests on a turn that failed: its session's latest finished
+   * turn, unless the person's prompt or a message delivered to it came after, as a `done`
+   * stands (`standingDone`).
+   */
+  private restsFailed(
+    row: ListedTerminal,
+    resting: { agent: AgentName; sessionId: string },
+    delivered: () => ReadonlyMap<string, number>,
+  ): boolean {
+    const turn = this.host
+      .inbox()
+      .happenings(row.id, resting)
+      .findLast((happening) => happening.kind === "turn")
+    if (turn?.kind !== "turn" || turn.outcome !== "failed") return false
+    return turn.at > Math.max(row.work?.personAt ?? 0, delivered().get(row.id) ?? 0)
   }
 
   /** The agent's standing `done`, as a terminal that runs shows it (`standingDone`). */

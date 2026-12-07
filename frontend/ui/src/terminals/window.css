@@ -493,7 +493,7 @@
   border-top-color: var(--window-phase-ended-border-color, var(--color-strong));
 }
 /* An agent whose done report stands: a solid line in the success colour, or the danger
-   colour where its turn ended on an error (until they look), and its name bold
+   colour where its turn ended on an error (while its agent rests on it), and its name bold
    (WindowShell.tsx). The line alone marks it, as it does an agent
    waiting on them; its description says it in words. */
 .terminal-window[data-terminal-phase="done"] .terminal-heading::after {

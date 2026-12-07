@@ -42,7 +42,7 @@ const statusKey = (status: TerminalStatus): string => {
   if (status.state === "running")
     return `running:${JSON.stringify(status.agent ?? null)}:${status.expecting ?? ""}`
   if (status.state === "sleeping")
-    return `sleeping:${status.agent}:${status.reported ?? false}:${status.endedAt ?? ""}`
+    return `sleeping:${status.agent}:${status.reported ?? false}:${status.failed ?? false}:${status.endedAt ?? ""}`
   return status.state
 }
 

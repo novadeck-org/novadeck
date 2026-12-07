@@ -525,6 +525,53 @@ describe("a terminal's note", () => {
     })
   })
 
+  it("keeps a failed turn the person has read marked while its agent rests on it", () => {
+    // An API error ended the turn, and the person looked, which read its entry: the agent
+    // still sits on the error, so its tab says so, as a done report stands once seen.
+    const lastTurn = {
+      at: now - 60_000,
+      outcome: "failed",
+      error: "API Error: 529 Overloaded",
+    } as const
+    const failed = agent({ lastTurn })
+    expect(terminalNote(failed, quiet, undefined, now)).toMatchObject({
+      phase: "done",
+      failed: true,
+      brightened: false,
+      text: "Stopped with an error",
+    })
+    // At work again, it is a running agent; a turn it ended otherwise marks nothing.
+    expect(terminalNote(agent({ working: true, lastTurn }), quiet, undefined, now)).toMatchObject({
+      phase: "running",
+      failed: false,
+    })
+    for (const outcome of ["completed", "interrupted", "unknown"] as const)
+      expect(
+        terminalNote(agent({ lastTurn: { at: 1, outcome } }), quiet, undefined, now),
+        outcome,
+      ).toMatchObject({ phase: "idle", failed: false })
+    // A usage limit is a pause, not an error, with or without a window to wait for.
+    const limited = agent({ lastTurn: { at: 1, outcome: "failed", limited: true } })
+    expect(terminalNote(limited, quiet, undefined, now)).toMatchObject({
+      phase: "idle",
+      failed: false,
+    })
+    // What its failed turn left running wakes it by itself: it waits on that, not on the person.
+    const waits = agent({
+      lastTurn: { at: now - 60_000, outcome: "failed" },
+      waiting: {
+        jobs: [
+          { id: "j1", description: null, command: "pnpm test", since: now - 60_000, until: null },
+        ],
+        wake: null,
+      },
+    })
+    expect(terminalNote(waits, quiet, undefined, now)).toMatchObject({
+      phase: "waiting",
+      failed: false,
+    })
+  })
+
   it("shows no reply unread on an agent that works, nor a need on an ended terminal", () => {
     expect(terminalNote(agent({ working: true }), quiet, "unread", now)).toMatchObject({
       phase: "running",
@@ -597,6 +644,18 @@ describe("a terminal's note", () => {
           need: "ask",
           text: "Asks: Which one? · asleep",
         },
+      )
+    })
+
+    it("keeps an error it rests on through its sleep, as a done report", () => {
+      const failed: TerminalMetadata = { ...asleep, failed: true }
+      expect(terminalNote(failed, marks, undefined)).toMatchObject({
+        phase: "done",
+        failed: true,
+        text: "Stopped with an error · asleep",
+      })
+      expect(terminalNote(failed, marks, "failed").text).toBe(
+        "Stopped with an error · reply unread · asleep",
       )
     })
   })

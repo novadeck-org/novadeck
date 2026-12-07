@@ -402,8 +402,9 @@ its program on its tab and "Done · reported" in its tooltip, and on its window 
 green line under the header (no glyph; red for an error). Only a `done` call makes a finish: a turn that ends
 without one, or with only a question, marks no state. The tab stays idle and its program
 name brightens ("Reply unread" in the tooltip) until you look. A turn that ended on an
-error is marked the same way in red, "✗" on its tab and "Stopped with an error · reply
-unread". Looking means that terminal is the selected one of the session on screen while Novadeck's window has focus
+error is marked in red, "✗" on its tab and "Stopped with an error · reply unread"; once
+you look it reads "Stopped with an error", and the mark stays while the agent rests on the
+error, as a done report's does, until its next turn. Looking means that terminal is the selected one of the session on screen while Novadeck's window has focus
 (on a narrow window, not while the Inbox list covers the screen). Starting another turn
 clears the unread mark of a reply. The desktop app also shows one system notification for
 a `done` report, "@moth is done: <its name>" with the report's subject, and one for a
