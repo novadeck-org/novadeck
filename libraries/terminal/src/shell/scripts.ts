@@ -289,7 +289,8 @@ if ($env:${v}_RESUME) {
     Remove-Variable __${p}Scope, __${p}Tries -ErrorAction SilentlyContinue
   }
   if (Test-Path -LiteralPath $__${p}Resume) {
-    $__${p}Command = Get-Content -LiteralPath $__${p}Resume -Raw
+    # UTF-8, as the runner writes it without a BOM: Windows PowerShell would read the code page.
+    $__${p}Command = Get-Content -LiteralPath $__${p}Resume -Raw -Encoding UTF8
     Remove-Item -LiteralPath $__${p}Resume
     # Shown as typed at a prompt would show it: the integration around this hides errors.
     try { Invoke-Expression $__${p}Command } catch { $Host.UI.WriteErrorLine($_.ToString()) }

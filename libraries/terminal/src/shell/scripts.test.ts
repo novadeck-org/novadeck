@@ -205,6 +205,37 @@ describe.skipIf(process.platform === "win32" || !bash)("bash's file", () => {
   })
 })
 
+// The runner writes a startup command as UTF-8 without a BOM, which Windows PowerShell 5.1 reads
+// in the system's code page unless told: accents in an agent's start line or a path it names
+// came out garbled. Both PowerShells run where installed.
+describe.runIf(process.platform === "win32")("PowerShell's startup command", () => {
+  for (const program of ["powershell.exe", "pwsh.exe"])
+    it.skipIf(spawnSync(program, ["-NoProfile", "-Command", "exit 0"]).error !== undefined)(
+      `is read as UTF-8 in ${program}, accents and all`,
+      () => {
+        const root = realpathSync.native(mkdtempSync(join(tmpdir(), "terminal-shell-")))
+        onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+        const scripts = shellScriptPaths(join(root, "shell"), "acme")
+        for (const file of shellScripts(scripts, header)) {
+          mkdirSync(dirname(file.path), { recursive: true })
+          writeFileSync(file.path, file.content, { mode: file.mode })
+        }
+        const folder = join(root, "Équipe ż")
+        mkdirSync(folder)
+        const out = join(folder, "out.txt")
+        const resume = join(root, "startup")
+        writeFileSync(resume, `[IO.File]::WriteAllText('${out}', 'Étape : équipe, żółw')`)
+        const run = spawnSync(
+          program,
+          ["-NoProfile", "-NonInteractive", "-Command", `. '${scripts.powershell}'`],
+          { env: { ...process.env, ACME_RESUME: resume }, encoding: "utf8" },
+        )
+        expect(run.error).toBeUndefined()
+        expect(readFileSync(out, "utf8")).toBe("Étape : équipe, żółw")
+      },
+    )
+})
+
 // Run for real wherever the shell is, on a terminal, as each draws a first prompt only there:
 // /proc is what it reads, and nothing sets the variable on any other system.
 describe.skipIf(process.platform !== "linux")("a scope that doesn't come", () => {
