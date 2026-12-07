@@ -109,12 +109,14 @@ jobs:
             os: ubuntu-latest
             browser: true
             relay: true
+            node: runner
             shard: 1
             command: npm run test:shard1
           - name: Test (Linux, 2/3)
             os: ubuntu-latest
             browser: true
             electron: true
+            node: runner
             shard: 2
             command: npm run test:shard2
           - name: Test (Linux, 3/3)
@@ -245,7 +247,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.windows-rows || '[{"name":"Test (Windows, 1/3)","os":"windows-latest","browser":true,"relay":true,"shard":1,"command":"npm run test:shard1"},{"name":"Test (Windows, 2/3)","os":"windows-latest","browser":true,"electron":true,"shard":2,"command":"npm run test:shard2"},{"name":"Test (Windows, 3/3)","os":"windows-latest","browser":true,"node":"runner","shard":3,"command":"npm run test:shard3"}]') }}
+        include: ${{ fromJSON(needs.plan.outputs.windows-rows || '[{"name":"Test (Windows, 1/3)","os":"windows-latest","browser":true,"relay":true,"node":"runner","shard":1,"command":"npm run test:shard1"},{"name":"Test (Windows, 2/3)","os":"windows-latest","browser":true,"electron":true,"node":"runner","shard":2,"command":"npm run test:shard2"},{"name":"Test (Windows, 3/3)","os":"windows-latest","browser":true,"node":"runner","shard":3,"command":"npm run test:shard3"}]') }}
     steps: *steps
 
   # macOS's tests, unless the plan says the change can't break them, and only once every Linux
