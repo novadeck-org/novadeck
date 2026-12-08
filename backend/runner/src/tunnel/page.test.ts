@@ -108,7 +108,8 @@ describe("the tunnel's page", () => {
     writeFileSync(join(folder, "index.html"), index)
     mkdirSync(join(folder, "fonts"))
     writeFileSync(join(folder, "fonts", "Icon#1.woff"), "1")
-    writeFileSync(join(folder, "what?.js"), "1")
+    // Windows has no file named so: `pathOk` below checks it there.
+    if (process.platform !== "win32") writeFileSync(join(folder, "what?.js"), "1")
     // A path over 512 characters, in folders as no one name may be that long.
     const deep = join(folder, "n".repeat(200), "n".repeat(200))
     mkdirSync(deep, { recursive: true })
@@ -117,7 +118,7 @@ describe("the tunnel's page", () => {
     expect((await page.manifest(origin))!.files.map((file) => file.path)).toEqual(["index.html"])
     expect(page.why).toBeUndefined()
     expect(pathOk("a/b.js")).toBe(true)
-    for (const path of ["a//b.js", "a\\b.js", "a\0b", "x".repeat(513)])
+    for (const path of ["a//b.js", "a\\b.js", "a\0b", "what?.js", "x".repeat(513)])
       expect(pathOk(path)).toBe(false)
     const none = new TunnelPage(undefined)
     expect(await none.manifest(origin)).toBeUndefined()
