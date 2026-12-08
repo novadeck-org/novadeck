@@ -10,10 +10,13 @@ type Copy = "idle" | "copied" | "failed"
 export const CopyCommand = ({
   command,
   label,
+  wrap = false,
 }: {
   readonly command: string
   // What the command is, for the person who cannot see it.
   readonly label: string
+  // Breaks a long unbroken run (a link) anywhere, so all of it shows, rather than scrolling it.
+  readonly wrap?: boolean
 }): React.JSX.Element => {
   const [copy, setCopy] = useState<Copy>("idle")
   useEffect(() => {
@@ -27,6 +30,7 @@ export const CopyCommand = ({
       <div className="flex min-w-0 items-center gap-2">
         <code
           className="settings-command flex-1"
+          data-wrap={wrap || undefined}
           // A long unbroken run scrolls sideways, so the keyboard needs to reach it.
           tabIndex={0}
           role="group"

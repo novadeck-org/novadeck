@@ -138,10 +138,10 @@ const Pairing = ({
               </span>
             ) : (
               <span className={addonNoteClasses}>
-                Scan it with your phone's camera. Good once, for {leftText(left)}.
+                Scan it with your phone's camera. Works once, for {leftText(left)} more.
               </span>
             )}
-            {!ranOut && <CopyCommand command={invite.url} label="Pairing link" />}
+            {!ranOut && <CopyCommand command={invite.url} label="Pairing link" wrap />}
             <span>
               <button type="button" className={buttonClasses} disabled={busy} onClick={make}>
                 New code

@@ -299,9 +299,13 @@ describe("From anywhere", () => {
     show(tunnel)
     expect(text()).toContain("Connected. Your phones reach this computer through")
     press("Pair a phone")
-    await eventually(() => expect(text()).toContain("Good once, for 10:00"))
+    await eventually(() => expect(text()).toContain("Works once, for 10:00 more"))
     expect(calls).toEqual(["invite"])
     expect(text()).toContain(link)
+    // The link is read whole: broken anywhere, not scrolled.
+    expect(document.querySelector('[aria-label="Pairing link"]')!.hasAttribute("data-wrap")).toBe(
+      true,
+    )
     expect(text()).toContain("it can't read your work")
     expect(text()).toContain("If you'd rather not trust us with that, run your own relay.")
     await eventually(() =>
@@ -310,11 +314,11 @@ describe("From anywhere", () => {
       ).not.toBeNull(),
     )
     await act(async () => vi.advanceTimersByTime(61_000))
-    expect(text()).toContain("Good once, for 8:59")
+    expect(text()).toContain("Works once, for 8:59 more")
     // The ticking line isn't announced each second.
     expect(
       [...document.querySelectorAll('[role="status"]')].some((each) =>
-        each.textContent?.includes("Good once"),
+        each.textContent?.includes("Works once"),
       ),
     ).toBe(false)
     act(() => view.update(() => ({ ...on, phones: 3 })))
@@ -343,13 +347,13 @@ describe("From anywhere", () => {
     const { tunnel, calls } = fakeTunnel(on)
     show(tunnel)
     press("Pair a phone")
-    await eventually(() => expect(text()).toContain("Good once"))
+    await eventually(() => expect(text()).toContain("Works once"))
     await act(async () => vi.advanceTimersByTime(10 * 60_000 + 1000))
     expect(text()).toContain("This code ran out.")
     expect(text()).not.toContain(link)
     press("New code")
     await eventually(() => expect(calls).toEqual(["invite", "invite"]))
-    await eventually(() => expect(text()).toContain("Good once, for 10:00"))
+    await eventually(() => expect(text()).toContain("Works once, for 10:00 more"))
   })
 
   it("says the relay is yours in the promise beside a code from your own relay", async () => {

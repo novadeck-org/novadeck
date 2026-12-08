@@ -166,6 +166,11 @@
   user-select: all;
 }
 
+/* A link to read whole: broken anywhere rather than scrolled. */
+.settings-command[data-wrap] {
+  overflow-wrap: anywhere;
+}
+
 .card.settings-card {
   --_shadow: var(--settings-card-shadow, var(--card-shadow, var(--shadow-control)));
   list-style: none;
