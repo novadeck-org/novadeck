@@ -245,6 +245,10 @@
      one while it loads stays white; section labels are set in the mono, after the small
      capitals of a terminal's chrome. */
   --artifact-webview-bg: #ffffff;
+  /* Fixed too: a phone's camera reads a QR code as dark modules on a light ground, in any
+     scheme. */
+  --qr-code-bg: #ffffff;
+  --qr-code-ink: #000000;
   --section-label-font: var(--font-mono);
 
   /* Avatars: eight hues by a handle's rank, deep enough to tint the paper; on the LED

@@ -48,8 +48,8 @@ export const TunnelQr = ({
           viewBox={`-4 -4 ${size + 8} ${size + 8}`}
           shapeRendering="crispEdges"
         >
-          <rect x={-4} y={-4} width={size + 8} height={size + 8} fill="#fff" />
-          <path d={qrPath(modules)} fill="#000" />
+          <rect x={-4} y={-4} width={size + 8} height={size + 8} />
+          <path d={qrPath(modules)} />
         </svg>
       )}
     </div>
