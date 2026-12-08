@@ -928,7 +928,17 @@ export class Tunnel {
         // The app a phone loads: this runner's own web build, in its tunnel form for this origin.
         manifest: async () => {
           const manifest = await this.page.manifest(origin)
-          if (manifest === undefined) throw new Error("This computer has no app to serve.")
+          if (manifest === undefined) {
+            // The phone reads only that its call failed (contract 1, §2.10): the log says why.
+            this.log.warn(
+              "tunnel.no-app",
+              "A phone asked for the app, and there's none to serve.",
+              {
+                data: { web: this.options.web ?? null },
+              },
+            )
+            throw new Error("This computer has no app to serve.")
+          }
           return manifest
         },
         file: (_device, path) => this.page.file(origin, path),

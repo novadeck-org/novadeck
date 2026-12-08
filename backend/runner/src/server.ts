@@ -89,6 +89,8 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
     listener: {
       pageBuilt: () => pageIn(options.web),
     },
+    // Phones anywhere load the same build over the tunnel.
+    ...(options.web !== undefined && { tunnel: { web: options.web } }),
     ...(options.version !== undefined && { version: options.version }),
     ...(options.shell !== undefined && { shell: options.shell }),
     ...(options.uploads !== undefined && { uploads: options.uploads }),

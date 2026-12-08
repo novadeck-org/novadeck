@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -83,6 +83,46 @@ describe("the tunnel's page", () => {
     expect(await page.file(origin, ".vite/manifest.json")).toBeUndefined()
     expect(await page.file(origin, "leak.txt")).toBeUndefined()
     expect(await page.file(origin, "../secret.txt")).toBeUndefined()
+  })
+
+  it("leaves out only a bad entry, never the whole build", async ({ directory }) => {
+    const folder = directory()
+    writeFileSync(join(folder, "index.html"), index)
+    writeFileSync(join(folder, "a%20b.js"), "1")
+    symlinkSync(join(folder, "gone.js"), join(folder, "dangling.js"))
+    symlinkSync(join(folder, "loop-b.js"), join(folder, "loop-a.js"))
+    symlinkSync(join(folder, "loop-a.js"), join(folder, "loop-b.js"))
+    // A viewers' frame that leads outside: neither listed nor named by its hash.
+    const outsider = join(directory(), "frame.html")
+    writeFileSync(outsider, frame)
+    symlinkSync(outsider, join(folder, "viewer-frame.html"))
+    const manifest = (await new TunnelPage(folder).manifest(origin))!
+    expect(manifest.files.map((file) => file.path)).toEqual(["a%20b.js", "index.html"])
+    expect(manifest.viewerFrame).toBeUndefined()
+  })
+
+  it("narrows the page's policy, not one in a comment before it", () => {
+    const commented = index.replace(
+      "<head>",
+      `<head><!-- <meta http-equiv="Content-Security-Policy" content="default-src *" /> -->`,
+    )
+    const html = tunnelIndex(commented, origin, undefined)!
+    expect(pagePolicy(html)).toBe(tunnelPolicy(policy, origin))
+    expect(html).toContain('content="default-src *"')
+  })
+
+  it("reads a build rebuilt in place again", async ({ directory }) => {
+    const folder = directory()
+    writeFileSync(join(folder, "index.html"), index)
+    const page = new TunnelPage(folder)
+    const first = (await page.manifest(origin))!
+    expect((await page.manifest(origin))!.build).toBe(first.build)
+    writeFileSync(join(folder, "assets.js"), "2")
+    writeFileSync(join(folder, "index.html"), index)
+    utimesSync(join(folder, "index.html"), new Date(), new Date(Date.now() + 5_000))
+    const second = (await page.manifest(origin))!
+    expect(second.build).not.toBe(first.build)
+    expect(second.files.map((file) => file.path)).toContain("assets.js")
   })
 
   it("serves nothing without a build, or with an index.html that says no policy", async ({
