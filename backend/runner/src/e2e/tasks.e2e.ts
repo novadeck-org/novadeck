@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs"
+import { readFileSync, renameSync, statSync, writeFileSync } from "node:fs"
 import { setTimeout as sleep } from "node:timers/promises"
 
 import { onTestFinished } from "vitest"
@@ -45,7 +45,13 @@ const notified = (call: Call, part: string): boolean =>
 const slowMcp = (launcher: string, seconds: number): void => {
   const script = readFileSync(launcher, "utf8")
   if (!/^exec /m.test(script)) throw new Error(`No exec line in the MCP launcher:\n${script}`)
-  writeFileSync(launcher, script.replace(/^exec /m, `sleep ${seconds}\nexec `))
+  // A new file put in its place, never the launcher written over: an agent already running may be
+  // starting it just then, and Linux won't open a file being executed for writing (ETXTBSY).
+  const next = `${launcher}.slow`
+  writeFileSync(next, script.replace(/^exec /m, `sleep ${seconds}\nexec `), {
+    mode: statSync(launcher).mode & 0o777,
+  })
+  renameSync(next, launcher)
 }
 
 // The notice Novadeck puts in a terminal's first prompt, which names that terminal's
