@@ -122,6 +122,7 @@ import {
 } from "./terminals.js"
 import { tourPrepared } from "./tour.js"
 import { maxTranscriptImages, transcriptChange, transcriptImageResult } from "./transcripts.js"
+import { tunnelChange, tunnelInvite, tunnelSettings, tunnelStatus } from "./tunnel.js"
 import {
   originFailing,
   workChange,
@@ -1253,6 +1254,30 @@ export const contract = {
       .meta({ since: 42 })
       .input(z.strictObject({ settings: listenerSettings.nullable() }))
       .output(listener),
+  },
+  // The tunnel (revision 46): a phone reaches this computer from anywhere through a blind relay
+  // (architecture/tunnel-design.md). The owner's alone: FORBIDDEN to a device, a linked runner
+  // or an invite.
+  tunnel: {
+    // What the person set: the relay, on or off, and whether a secret is kept.
+    get: procedure.meta({ since: 46, scope: "owner" }).input(z.void()).output(tunnelSettings),
+    // Changes what the person sets; turning it on the first time makes its host keys. A relay
+    // address that isn't one is a CONFLICT, and so is `rebind` while the tunnel is off. Answers
+    // the settings as they then are.
+    set: procedure.meta({ since: 46, scope: "owner" }).input(tunnelChange).output(tunnelSettings),
+    // A pairing link for a phone: one use, ten minutes, this slot and relay. A CONFLICT while the
+    // tunnel is off, the relay is paused or unreached, or shares no channel version with this
+    // runner.
+    invite: procedure.meta({ since: 46, scope: "owner" }).input(z.void()).output(tunnelInvite),
+    // "Forget every phone": new host keys and so a new slot; every phone of the old slot is
+    // signed out and its connections end, and unspent links stop working. Answers how many
+    // phones were signed out.
+    forget: procedure
+      .meta({ since: 46, scope: "owner" })
+      .input(z.void())
+      .output(z.strictObject({ phones: z.number().int().min(0) })),
+    // How it stands now.
+    status: procedure.meta({ since: 46, scope: "owner" }).input(z.void()).output(tunnelStatus),
   },
   // Other runners this one is linked to (dev-docs/backend-api.md, "Machines"). The owner's
   // and a device's: a device may already run any command here.

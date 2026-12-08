@@ -422,6 +422,13 @@ export const scriptedRunner = ({
       signIns: api.devices.signIns.handler(unplayed("devices.signIns")),
       readSignIns: api.devices.readSignIns.handler(unplayed("devices.readSignIns")),
     },
+    tunnel: {
+      get: api.tunnel.get.handler(unplayed("tunnel.get")),
+      set: api.tunnel.set.handler(unplayed("tunnel.set")),
+      invite: api.tunnel.invite.handler(unplayed("tunnel.invite")),
+      forget: api.tunnel.forget.handler(unplayed("tunnel.forget")),
+      status: api.tunnel.status.handler(unplayed("tunnel.status")),
+    },
     listener: {
       // As a server's: set where it runs, so no app offers to.
       get: api.listener.get.handler(() => ({ settable: false, settings: null, state: "off" })),
