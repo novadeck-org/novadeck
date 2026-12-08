@@ -6,7 +6,7 @@
 // on a phone held sideways, `data-visible="short"` on the root lets the header and footer step
 // aside while it's up (shell/visible-viewport.css), so the terminal keeps what room there is.
 // What the keyboard covers below the visible part (`--visible-below`) lifts what is fixed to the
-// page's bottom, as the phone's drawer is, above it.
+// page's bottom above it.
 
 // The visual viewport's facts that matter here, as `window.visualViewport` reports them.
 export type Viewport = { readonly height: number; readonly scale: number }

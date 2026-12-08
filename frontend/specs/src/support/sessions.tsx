@@ -1,7 +1,7 @@
 import { expect } from "vitest"
 import { page, type Locator } from "vitest/browser"
 
-import { draftOf, isMac, press, typeInto } from "./workspace"
+import { draftOf, isMac, press, sidebarPanel, typeInto } from "./workspace"
 
 // Vocabulary for projects, saved sessions, and navigation through the address bar.
 
@@ -32,6 +32,12 @@ export const savedSessions = (): Locator => page.getByRole("list", { name: "Save
 export const savedSession = (name: string): Locator =>
   savedSessions().getByRole("button", { name: `Open ${name}`, exact: true })
 
+/** Picks a session in the Sessions sidebar, which then turns to the session's terminals. */
+export const pickSession = async (name: string): Promise<void> => {
+  await savedSession(name).click()
+  await expect.element(page.getByRole("complementary")).toHaveAccessibleName("Terminals")
+}
+
 const currentEntry = (): Element | undefined =>
   savedSessions()
     .getByRole("button")
@@ -55,7 +61,10 @@ export const newSessionName = async (original: string): Promise<string> => {
   return currentSessionName()
 }
 
+/** Checks the Sessions sidebar marks `name` current, turning the sidebar to it first. */
 export const expectCurrentSession = async (name: string): Promise<void> => {
+  // A session picked there turns the sidebar to its terminals.
+  if (!savedSessions().query()) await sidebarPanel("Sessions").click()
   await expect.element(savedSession(name)).toHaveAttribute("aria-current", "true")
 }
 

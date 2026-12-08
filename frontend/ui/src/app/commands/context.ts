@@ -45,7 +45,7 @@ export type CommandEffects = {
   readonly afterMicrotask: (run: () => void) => void
   // Runs `run` after `ms` milliseconds; returns the cancel.
   readonly after: (ms: number, run: () => void) => () => void
-  // Wide enough for the resizable sidebar instead of the phone drawer.
+  // Wide enough for the resizable sidebar instead of a phone's, which takes the screen.
   readonly desktop: () => boolean
   readonly now: () => number
   readonly newId: () => string

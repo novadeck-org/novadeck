@@ -8,7 +8,7 @@
    the account's subscriptions, `.footer-usage`, a pill each with its `.usage-popover`, and
    the group of buttons after them, `.footer-misc`, both in `.footer-end`; between the two
    ends, `.footer-middle`, for the sandbox's chip), the rail of sidebar toggles (`.sidebar-tools`) and the sidebar
-   (`.sidebar`), which on narrow screens opens as a `.sidebar-drawer`. Each region is a
+   (`.sidebar`), which on a phone takes the workspace's place. Each region is a
    ground with an edge toward the workspace.
 
    The rail's toggles are segments (the segmented recipe). Hooks: on a rail's toggle, data-dragging="true" while it's carried along the rail to a new
@@ -24,7 +24,6 @@
    the rail.
    --region-sidebar-bg (shell), --region-sidebar-fg (ink),
    --region-sidebar-border-color (line): the sidebar.
-   --region-sidebar-shadow (shadow-panel): the sidebar as a drawer.
    --region-{header,footer,rail,sidebar}-image (none): a texture over each ground, such as
    a grain. */
 .app-header {
@@ -99,7 +98,7 @@
   .app-header
   :is(a, button, input, select, textarea, label, [role], [tabindex], [data-part]),
 :root[data-window-controls] :is(a, button, input, select, textarea, [contenteditable]),
-:root[data-window-controls] :is(body > :not(#root), .inbox-fullscreen) {
+:root[data-window-controls] body > :not(#root) {
   -webkit-app-region: no-drag;
 }
 :root[data-window-controls="start"] .header-workspace {
@@ -507,11 +506,6 @@
   background-color: var(--_bg);
   background-image: var(--region-sidebar-image, none);
   color: var(--_fg);
-}
-.sidebar-drawer {
-  background-color: var(--region-sidebar-bg, var(--color-shell));
-  color: var(--region-sidebar-fg, var(--color-ink));
-  box-shadow: var(--region-sidebar-shadow, var(--shadow-panel));
 }
 
 /* An update downloading (UpdateProgress.tsx) and a portable copy's card (PortableInstall.tsx),

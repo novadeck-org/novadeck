@@ -29,6 +29,7 @@ import type { UninstallValue } from "../preferences/UninstallApp"
 import type { VoiceAddon } from "../preferences/VoiceInput"
 import { WelcomeDialog } from "../preferences/WelcomeDialog"
 import { CrashLoopDialog } from "../shell/CrashLoopDialog"
+import { useDesktop } from "../shell/desktop"
 import {
   ApprovalDialog,
   approvalView,
@@ -485,6 +486,7 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
   const voice = useVoice(backend.voice)
   const murmur = useMurmur(useShownMurmur(backend))
   const { go, closeDialog } = navigation
+  const desktop = useDesktop()
   const { chooseRecent, updatePreferences, openSearchResult, closeSwitcher } = commands
   const { confirmClose, cancelClose, retryAfterCrashLoop, dismissCrashLoop } = commands
   const { confirmMove, cancelMove } = commands
@@ -779,7 +781,8 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
           tab={section}
           focusAgent={agentFocus}
           onFocusedAgent={() => ui.update((state) => ({ ...state, agentFocus: null }))}
-          onTabChange={(next) => go({ section: next })}
+          onTabChange={(next, replace) => go({ section: next }, replace)}
+          phone={!desktop}
           onChange={updatePreferences}
           onClose={closeDialog}
           {...(transcripts ? { transcripts } : {})}

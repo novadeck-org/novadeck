@@ -32,8 +32,8 @@ type PlanSource = {
 
 const PlanContext = createContext<PlanSource | undefined>(undefined)
 
-// Gives the Inbox's sheets the plans: the workspace's items, and the backend's companions
-// that read them. Without companions there are no plans to show.
+// Gives the Inbox's sheets, and a phone's rows that hold one, the plans: the workspace's items,
+// and the backend's companions that read them. Without companions there are no plans to show.
 export const PlanTextProvider = ({
   workspace,
   companions,

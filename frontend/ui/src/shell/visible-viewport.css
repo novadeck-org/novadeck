@@ -6,10 +6,6 @@
 :root[data-visible="short"] .workspace .workspace-column > :is(.app-header, .pins-bar) {
   display: none;
 }
-:root[data-visible="short"] .sidebar-drawer {
-  --sidebar-drawer-top: 0px;
-  --sidebar-drawer-bottom: 0px;
-}
 :root[data-visible="short"] .focus-stage > .terminal-visibility {
   inset: 0;
 }

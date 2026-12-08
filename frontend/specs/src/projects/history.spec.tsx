@@ -1,3 +1,4 @@
+import { onTestFinished } from "vitest"
 import { page, userEvent } from "vitest/browser"
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -65,6 +66,17 @@ describe("The History panel", () => {
   })
 
   context("when searching", () => {
+    it("keeps a phone's panel on Escape in the search, which clears it", async () => {
+      await openHistory()
+      onTestFinished(() => page.viewport(1440, 900))
+      await page.viewport(390, 800)
+      await expect.element(closed()).toBeVisible()
+      await find().fill("tax")
+      await userEvent.keyboard("{Escape}")
+      await expect.element(find()).toHaveValue("")
+      await expect.element(closed()).toBeVisible()
+    })
+
     it("finds a row by its title, with the matches over the total as the count", async () => {
       await openHistory()
       await find().fill("tax")

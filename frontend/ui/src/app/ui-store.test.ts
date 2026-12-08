@@ -99,7 +99,7 @@ const session = (id: string) => ({
 
 describe("presentation watch", () => {
   context("when a commit changes the session", () => {
-    it("starts the presentation over and opens the drawer for the session just created", () => {
+    it("starts the presentation over, showing a phone's sidebar for the session just created", () => {
       const workspace = createWorkspaceStore(workspaceFixture({ sessions: ["initial", "other"] }))
       const ui = createUiStore(initial())
       const stop = watchPresentation(workspace, ui)
@@ -120,7 +120,8 @@ describe("presentation watch", () => {
         workspaceSessionId: "other",
         now: 1,
       })
-      expect(ui.getSnapshot().shell).toMatchObject({ navigation: { count: 3 }, sidebar: false })
+      // A phone's sidebar, its home, stays: what opens a session from it hides it itself.
+      expect(ui.getSnapshot().shell).toMatchObject({ navigation: { count: 3 }, sidebar: true })
       stop()
     })
   })

@@ -25,14 +25,24 @@ export const focusSheet = (): boolean => {
   return first !== undefined && first !== null
 }
 
-// Focus for a sheet just opened from the keyboard, once it has mounted: its title, which
-// does nothing, so a key pressed twice on a row answers nothing; Tab goes on to the controls.
+// Focus for a sheet just opened from the keyboard, once it has mounted: its title, or on a
+// phone its open row's page, which do nothing, so a key pressed twice on a row answers
+// nothing; Tab goes on to the controls.
 export const focusSheetSoon = (frames = 12): void => {
   requestAnimationFrame(() => {
-    const title = document.querySelector<HTMLElement>(".inbox-sheet-title")
+    const title = document.querySelector<HTMLElement>(".inbox-row-fold, .inbox-sheet-title")
     if (title) title.focus()
     else if (frames > 0) focusSheetSoon(frames - 1)
   })
+}
+
+// The id of a phone's open row's page, which its lines control.
+export const foldId = (id: string): string => `inbox-fold-${id}`
+
+// Focus for a row once it is drawn: on a phone a row may show only after the change that
+// sends the keyboard to it.
+export const focusRowSoon = (id: string): void => {
+  requestAnimationFrame(() => rowOf(id)?.querySelector<HTMLElement>(".inbox-row-select")?.focus())
 }
 
 // The select button of the row after a row's; none where it is the last.

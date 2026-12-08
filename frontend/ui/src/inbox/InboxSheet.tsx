@@ -2,12 +2,12 @@ import { inboxType, entryKey, terminalless, type InboxEntry } from "@novadeck/co
 import { HandleChip } from "@novadeck/toolkit/HandleChip"
 import { Sheet } from "@novadeck/toolkit/Sheet"
 import { Tooltip } from "@novadeck/toolkit/Tooltip"
-import { ArrowLeft, Bell, BellOff, Check, Terminal, X } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { Bell, BellOff, Check, Terminal, X } from "lucide-react"
+import { useEffect, useState } from "react"
 
 import { workspaceBox } from "../interaction/dom"
 import { ConsoleSheet, type SheetContentProps } from "./ConsoleSheet"
-import { nextRowButton, rowOf, sheetControls } from "./inbox-dom"
+import { foldId, nextRowButton, rowOf, sheetControls } from "./inbox-dom"
 import { iconKey, icons, tintOf } from "./inbox-icons"
 import { asks } from "./inbox-state"
 import { tagOf } from "./inbox-tag"
@@ -55,9 +55,16 @@ const ReceiptLine = ({ receipt }: { readonly receipt: Receipt }): React.JSX.Elem
   )
 }
 
-// One entry's sheet: its head, then its page.
-const SheetBody = ({ entry }: { readonly entry: InboxEntry }): React.JSX.Element => {
-  const { state, sent, phone, receipt, close, submit, change, reveal, snooze } = useInboxContext()
+// One entry's sheet: its head, then its page. `folded` in its row on a phone's list, where the
+// row is its head: the page, then a foot with whose it is and Show terminal.
+const SheetBody = ({
+  entry,
+  folded = false,
+}: {
+  readonly entry: InboxEntry
+  readonly folded?: boolean
+}): React.JSX.Element => {
+  const { state, sent, receipt, close, submit, change, reveal, snooze } = useInboxContext()
   const answered = sent[entry.id]
   const failed = state.failed[entry.id]
   const present = state.items.some((each) => each.id === entry.id)
@@ -77,7 +84,37 @@ const SheetBody = ({ entry }: { readonly entry: InboxEntry }): React.JSX.Element
   const { source } = entry
   // A note of no terminal (a browser that signed in): no handle, and no terminal to show.
   const note = terminalless(entry)
-  const leave = phone ? "Back to the Inbox" : "Close"
+  const showTerminal = note ? null : (
+    <Tooltip content="Show terminal">
+      <button
+        type="button"
+        className="icon-button dim size-7"
+        aria-label="Show terminal"
+        onClick={content.reveal}
+      >
+        <Terminal size={14} strokeWidth={1.6} />
+      </button>
+    </Tooltip>
+  )
+  const receiptLine = receipt && receipt.from !== entry.id && <ReceiptLine receipt={receipt} />
+  if (folded)
+    return (
+      <div
+        className="inbox-sheet console"
+        data-type={inboxType(entry)}
+        data-tint={tintOf(entry)}
+        data-state={entry.settled ? "settled" : confirmed ? "answered" : "asking"}
+      >
+        {receiptLine}
+        <ConsoleSheet {...content} />
+        <footer className="inbox-fold-foot">
+          {!note && <HandleChip handle={source.handle} />}
+          <p className="inbox-fold-title">{source.title}</p>
+          <span className="console-grow" />
+          {showTerminal}
+        </footer>
+      </div>
+    )
   return (
     <div
       className="inbox-sheet console"
@@ -87,7 +124,7 @@ const SheetBody = ({ entry }: { readonly entry: InboxEntry }): React.JSX.Element
       // Tab leaves the sheet the way it came: back to its row from the first control, and on
       // to the row after it from the last, so keyboard focus never falls out to the workspace.
       onKeyDown={(event) => {
-        if (event.key !== "Tab" || phone) return
+        if (event.key !== "Tab") return
         const page = sheetControls(event.currentTarget)
         const head = Array.from(
           event.currentTarget.querySelectorAll<HTMLElement>(".inbox-sheet-head button"),
@@ -140,81 +177,73 @@ const SheetBody = ({ entry }: { readonly entry: InboxEntry }): React.JSX.Element
             </button>
           </Tooltip>
         ) : null}
-        {!note && (
-          <Tooltip content="Show terminal">
-            <button
-              type="button"
-              className="icon-button dim size-7"
-              aria-label="Show terminal"
-              onClick={content.reveal}
-            >
-              <Terminal size={14} strokeWidth={1.6} />
-            </button>
-          </Tooltip>
-        )}
-        <Tooltip content={leave}>
+        {showTerminal}
+        <Tooltip content="Close">
           <button
             type="button"
             className="icon-button dim size-7"
-            aria-label={leave}
+            aria-label="Close"
             onClick={close}
           >
-            {phone ? <ArrowLeft size={14} strokeWidth={1.6} /> : <X size={14} strokeWidth={1.6} />}
+            <X size={14} strokeWidth={1.6} />
           </button>
         </Tooltip>
       </header>
-      {receipt && receipt.from !== entry.id && <ReceiptLine receipt={receipt} />}
+      {receiptLine}
       <ConsoleSheet {...content} />
     </div>
   )
 }
 
-// The open row's sheet: beside its row over the workspace, or on a screen of its own.
-// `active` is whether the Inbox is the panel the sidebar shows.
-export const InboxSheet = ({ active }: { readonly active: boolean }): React.JSX.Element | null => {
-  const { view, current, phone, close, shown } = useInboxContext()
+// The open entry in its row, on a phone's list, which it takes whole: its row is its head, and
+// its page fills the rest (InboxList moves the list as it opens).
+// Opened from the keyboard, focus goes to it (`focusSheetSoon`), ahead of its controls.
+export const InboxFold = ({ entry }: { readonly entry: InboxEntry }): React.JSX.Element => {
+  return (
+    <div
+      id={foldId(entry.id)}
+      className="inbox-row-fold"
+      role="group"
+      aria-label={entry.source.title}
+      tabIndex={-1}
+    >
+      <SheetBody entry={entry} folded />
+    </div>
+  )
+}
+
+// The open row's sheet, beside its row over the workspace. On a phone the row holds it
+// (`InboxFold`), and this only puts it away as another panel shows or the sidebar hides.
+// `active` is whether the Inbox is the panel the sidebar shows; `elsewhere`, whether a phone's
+// sidebar shows another panel or none.
+export const InboxSheet = ({
+  active,
+  elsewhere = false,
+}: {
+  readonly active: boolean
+  readonly elsewhere?: boolean
+}): React.JSX.Element | null => {
+  const { view, current, phone, close, putAway, shown } = useInboxContext()
   // What it last showed, which it keeps while it closes.
   const [last, setLast] = useState(current)
   if (current && current !== last) setLast(current)
   const entry = current ?? last
-  const open = view.open !== null && current !== undefined && (phone || active)
+  const open = !phone && active && view.open !== null && current !== undefined
   // With the list out of sight there is no row for a sheet to sit beside.
   useEffect(() => {
     if (!active && !phone) close()
   }, [active, phone, close])
+  // On a phone, the open row goes as another panel shows or the sidebar hides.
+  useEffect(() => {
+    if (phone && elsewhere) putAway()
+  }, [phone, elsewhere, putAway])
   // The workspace steps back while a sheet is read over it, and is still live: a click in
   // it closes the sheet.
   useEffect(() => {
-    behind()?.setAttribute("data-inbox-reading", String(open && !phone))
-  }, [open, phone])
+    behind()?.setAttribute("data-inbox-reading", String(open))
+  }, [open])
   useEffect(() => () => behind()?.removeAttribute("data-inbox-reading"), [])
-  // On a screen of its own, focus goes into it as it opens.
-  const screen = useRef<HTMLDivElement>(null)
-  const opened = phone && open
-  useEffect(() => {
-    if (!opened) return
-    // The page behind goes inert, so focus stays in the sheet; it comes back on closing.
-    const page = document.querySelector<HTMLElement>("main.workspace")
-    if (page) page.inert = true
-    screen.current?.focus()
-    return () => {
-      if (page) page.inert = false
-    }
-  }, [opened])
-  if (!entry) return null
-  if (phone)
-    return open ? (
-      <div
-        ref={screen}
-        className="inbox-fullscreen"
-        role="dialog"
-        aria-modal="true"
-        aria-label={entry.source.title}
-        tabIndex={-1}
-      >
-        <SheetBody key={entryKey(entry)} entry={entry} />
-      </div>
-    ) : null
+  if (!entry || phone) return null
   return (
     <Sheet
       label={entry.source.title}

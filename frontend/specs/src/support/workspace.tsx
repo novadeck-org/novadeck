@@ -49,9 +49,14 @@ export const openWorkspace = async (
       <App createBackend={createSpecBackend} embedded={embedded} />
     </StrictMode>,
   )
-  // A link may open with a modal dialog, which hides the rest of the app. The stage, not the view
-  // switch, which a phone's layout has none of.
-  await expect.element(workspaceStage().or(page.getByRole("dialog"))).toBeVisible()
+  // A link may open with a modal dialog, which hides the rest of the app, and a phone opens on the
+  // sidebar, in the stage's place. The stage, not the view switch, which a phone's layout has none
+  // of.
+  await expect
+    .element(
+      workspaceStage().or(page.getByRole("dialog")).or(page.getByRole("complementary")).first(),
+    )
+    .toBeVisible()
   await layoutSettled()
 }
 

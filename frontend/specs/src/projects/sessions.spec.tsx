@@ -4,6 +4,7 @@ import { page, userEvent, type Locator } from "vitest/browser"
 import { escapeFrom, pressShortcut, newTerminalName } from "../support/keyboard"
 import { expectStaysTrue } from "../support/layouts"
 import {
+  pickSession,
   currentSessionName,
   emptyWorkspace,
   expectCurrentSession,
@@ -368,12 +369,28 @@ describe("sessions sidebar", () => {
       await expect.element(emptyWorkspace()).toBeVisible()
       await sidebarPanel("Sessions").click()
 
-      await savedSession(original).click()
+      await pickSession(original)
 
+      // The sidebar turns to the session's terminals, to pick one from.
+      await expect.element(sidebar()).toHaveAccessibleName("Terminals")
       await expect.element(terminal("Checkout review")).toBeVisible()
       await expect.poll(() => draftOf("Checkout review")).toBe("echo unfinished")
       await expect.poll(() => terminalsShow("saved output")).toBe(true)
       await expectCurrentSession(original)
+    })
+
+    it("hands the keyboard to the Terminals toggle when picked with Enter", async () => {
+      await openWorkspace()
+      await sidebarPanel("Sessions").click()
+      const original = await currentSessionName()
+      await page.getByRole("button", { name: "New session" }).click()
+      await expect.element(emptyWorkspace()).toBeVisible()
+      await sidebarPanel("Sessions").click()
+
+      savedSession(original).element().focus()
+      await userEvent.keyboard("{Enter}")
+      await expect.element(sidebar()).toHaveAccessibleName("Terminals")
+      await expect.element(sidebarPanel("Terminals")).toHaveFocus()
     })
 
     it("keeps a new session's terminals apart from the original session", async () => {
@@ -388,14 +405,15 @@ describe("sessions sidebar", () => {
 
       await sidebarPanel("Sessions").click()
       const fresh = await newSessionName(original)
-      await savedSession(original).click()
+      await pickSession(original)
       await expect.element(terminal("Checkout implementation")).toBeVisible()
       await expectStaysAbsent(terminal(newTerminalName))
+      await sidebarPanel("Sessions").click()
       await expect
         .element(savedSession(fresh).getByText("1 terminal", { exact: true }))
         .toBeVisible()
 
-      await savedSession(fresh).click()
+      await pickSession(fresh)
       await expect.poll(() => draftOf(newTerminalName)).toBe("new draft")
     })
 
@@ -411,14 +429,14 @@ describe("sessions sidebar", () => {
       const fresh = await newSessionName(original)
       await chooseView("Canvas")
 
-      await savedSession(original).click()
+      await pickSession(original)
 
       await expect.element(view("Grid")).toBeChecked()
-      await sidebarPanel("Terminals").click()
+      await expect.element(sidebar()).toHaveAccessibleName("Terminals")
       await expectSelected("Tests")
 
       await sidebarPanel("Sessions").click()
-      await savedSession(fresh).click()
+      await pickSession(fresh)
 
       await expect.element(view("Canvas")).toBeChecked()
       await expect.element(emptyWorkspace()).toBeVisible()
@@ -590,24 +608,33 @@ describe("narrow screens", () => {
   })
 
   context("when the workspace opens on a phone", () => {
-    it("shows the terminal with the sidebar closed", async () => {
+    it("shows the sidebar, its home there, in the workspace's place below the header", async () => {
       await phone()
       await openWorkspace()
 
-      await expect.element(terminal("Checkout implementation")).toBeVisible()
-      await expectStaysAbsent(sidebar())
-      await expect.element(sidebarPanel("Terminals")).not.toBeChecked()
+      await expect.element(sidebar()).toHaveAccessibleName("Terminals")
+      await expect.element(sidebarPanel("Terminals")).toBeChecked()
+      // It is the home there, with no × to hide it.
+      expect(sidebar().getByRole("button", { name: "Hide terminals" }).query()).toBeNull()
+      // Nothing dims or covers the header: the panel runs from the rail to the screen's edge.
+      const rail = page.getByRole("radiogroup", { name: "Sidebar actions" }).element()
+      const panel = sidebar().element().getBoundingClientRect()
+      const header = document.querySelector(".app-header")!.getBoundingClientRect()
+      expect(panel.top).toBeGreaterThanOrEqual(header.bottom)
+      expect(Math.round(panel.left)).toBe(Math.round(rail.getBoundingClientRect().right))
+      expect(Math.round(panel.right)).toBe(document.documentElement.clientWidth)
+      expect(document.querySelector(".sidebar-scrim, [role=dialog]")).toBeNull()
     })
 
     it("keeps the header actions on screen", async () => {
       await phone()
       await openWorkspace()
 
-      // No view switch: a phone shows Focus alone.
+      // No view switch: a phone shows Focus alone; and no Zen, its screen being the terminal.
       await expect.element(viewSwitcher()).not.toBeInTheDocument()
+      expect(page.getByRole("button", { name: "Enter Zen mode" }).query()).toBeNull()
       const actions = [
         workspaceSwitcher(),
-        page.getByRole("button", { name: "Enter Zen mode" }),
         page.getByRole("button", { name: "Find a terminal" }),
         page.getByRole("button", { name: "Workspace preferences" }),
       ]
@@ -628,6 +655,9 @@ describe("narrow screens", () => {
     it("keeps the sidebar closed so the new terminal is visible and focused", async () => {
       await phone()
       await openWorkspace()
+      await sidebar()
+        .getByRole("button", { name: labelled("Select ", "Checkout implementation") })
+        .click()
       await clickInto("Checkout implementation")
 
       await pressShortcut("newTerminal")
@@ -638,70 +668,74 @@ describe("narrow screens", () => {
     })
   })
 
-  context("when a toggle on the drawer's rail is moved with Alt and the arrows", () => {
-    it("keeps the focus on the toggle, not the drawer's close button", async () => {
+  context("when a toggle on a phone's rail is moved with Alt and the arrows", () => {
+    it("keeps the focus on the toggle", async () => {
       await phone()
       await openWorkspace()
-      await sidebarPanel("Terminals").click()
-      const drawer = page.getByRole("dialog", { name: "Terminals" })
-      await expect.element(drawer).toBeVisible()
-      const toggles = drawer.getByRole("radio")
-      const place = () =>
-        toggles.elements().findIndex((toggle) => toggle.id === "mobile-terminals-toggle")
+      const toggles = page.getByRole("radiogroup", { name: "Sidebar actions" }).getByRole("radio")
+      const place = () => toggles.elements().findIndex((toggle) => toggle.id === "terminals-toggle")
       expect(place()).toBe(0)
 
       toggles.first().element().focus()
       await press("{Alt>}{ArrowDown}{/Alt}")
 
       await expect.poll(place).toBe(1)
-      await expect.poll(() => document.activeElement?.id).toBe("mobile-terminals-toggle")
-      // The drawer's focus trap answers the button's move a moment later.
+      await expect.poll(() => document.activeElement?.id).toBe("terminals-toggle")
       await expectStaysTrue(
-        () => document.activeElement?.id === "mobile-terminals-toggle",
+        () => document.activeElement?.id === "terminals-toggle",
         "focus on the moved toggle",
       )
     })
   })
 
-  context("when opening a sidebar panel on a phone", () => {
-    it("shows the panel as a drawer that closes once a terminal is chosen", async () => {
+  context("when choosing from the sidebar on a phone", () => {
+    it("opens what was chosen in the sidebar's place, and the rail brings the sidebar back", async () => {
       await phone()
       await openWorkspace()
 
-      await sidebarPanel("Terminals").click()
+      await sidebar()
+        .getByRole("button", { name: labelled("Select ", "Runtime") })
+        .click()
 
-      const drawer = page.getByRole("dialog", { name: "Terminals" })
-      await expect.element(drawer).toBeVisible()
-
-      await drawer.getByRole("button", { name: labelled("Select ", "Runtime") }).click()
-
-      await expect.element(drawer).not.toBeInTheDocument()
       await expect.element(terminal("Runtime")).toBeVisible()
+      await expectStaysAbsent(sidebar())
+      await expect.element(sidebarPanel("Terminals")).not.toBeChecked()
+
+      await sidebarPanel("Terminals").click()
+      await expect.element(sidebar()).toHaveAccessibleName("Terminals")
+      // The terminal stays laid out behind it, out of sight and out of reach.
+      await expect.element(terminal("Runtime")).not.toBeInTheDocument()
     })
 
-    it("lists saved sessions and creates new ones in the Sessions drawer", async () => {
+    it("lists saved sessions and creates new ones in the Sessions panel", async () => {
       await phone()
       await openWorkspace()
 
       await sidebarPanel("Sessions").click()
 
-      const drawer = page.getByRole("dialog", { name: "Sessions" })
-      await expect.element(drawer.getByRole("list", { name: "Saved sessions" })).toBeVisible()
+      await expect.element(sidebar()).toHaveAccessibleName("Sessions")
+      await expect.element(sidebar().getByRole("list", { name: "Saved sessions" })).toBeVisible()
       const original = await currentSessionName()
 
-      await drawer.getByRole("button", { name: "New session" }).click()
+      await sidebar().getByRole("button", { name: "New session" }).click()
 
-      const terminals = page.getByRole("dialog", { name: "Terminals" })
-      await expect.element(terminals).toBeVisible()
-      await expect.element(terminals.getByRole("button", { name: "New terminal" })).toHaveFocus()
-      await escapeFrom(terminals)
-      await expect.element(terminals).not.toBeInTheDocument()
+      await expect.element(sidebar()).toHaveAccessibleName("Terminals")
+      await expect.element(sidebar().getByRole("button", { name: "New terminal" })).toHaveFocus()
+      await escapeFrom(sidebar())
+      await expectStaysAbsent(sidebar())
       await pressShortcut("sessions")
-      await expect.element(drawer).toBeVisible()
+      await expect.element(sidebar()).toHaveAccessibleName("Sessions")
       const fresh = await newSessionName(original)
       await expect.poll(() => savedSessions().getByRole("listitem").elements()).toHaveLength(2)
       await expect
         .element(savedSession(fresh).getByText("0 terminals", { exact: true }))
+        .toBeVisible()
+
+      // A session picked there turns the sidebar, still on screen, to its terminals.
+      await pickSession(original)
+      await expect.element(sidebar()).toHaveAccessibleName("Terminals")
+      await expect
+        .element(sidebar().getByRole("button", { name: labelled("Select ", "Runtime") }))
         .toBeVisible()
     })
   })

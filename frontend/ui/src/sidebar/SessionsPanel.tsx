@@ -17,7 +17,15 @@ import { SubjectBar, SubjectDetail, SubjectName, SubjectSide } from "@novadeck/t
 import { Tooltip } from "@novadeck/toolkit/Tooltip"
 import { useRenderAt } from "@novadeck/toolkit/useRenderAt"
 import { ArrowRight, Check, Layers2, Pencil, Plus, Trash2, X } from "lucide-react"
-import { Fragment, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react"
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react"
 
 import { shortcutBindings } from "../interaction/shortcuts"
 import { sidebarCreateClasses } from "./SidebarPanel"
@@ -43,10 +51,16 @@ type WorkspaceSessionSummary = {
   mark?: SessionGlance | undefined
 }
 
+// How long a click waits for its second, of a double-click: what most systems take by default.
+const doubleClickTime = 300
+
 type SessionsPanelProps = {
   sessions: WorkspaceSessionSummary[]
   activeId: string
   onSelect: (id: string) => void
+  // The pick settled: the person is on to the session's terminals. Not when its second click
+  // starts a rename.
+  onPicked?: (() => void) | undefined
   onFresh: () => void
   // A blank name keeps the old one.
   onRename?: ((id: string, name: string) => void) | undefined
@@ -200,7 +214,8 @@ const SessionRow = ({
   editing: boolean
   removable: boolean
   renamable: boolean
-  onSelect: () => void
+  // The click picking it, whose `detail` counts a double-click's clicks; none from the keyboard.
+  onSelect: (event?: { readonly detail: number }) => void
   onBeginRename: () => void
   onRename: (name: string) => void
   onCancelRename: () => void
@@ -410,6 +425,7 @@ export const SessionsPanel = ({
   sessions,
   activeId,
   onSelect,
+  onPicked,
   onFresh,
   onRename,
   onMove,
@@ -417,6 +433,17 @@ export const SessionsPanel = ({
   historyKept = false,
   moving,
 }: SessionsPanelProps): React.JSX.Element => {
+  // A click's pick settles once a double-click, which renames, has had its time.
+  const settling = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const unsettle = (): void => clearTimeout(settling.current)
+  useEffect(() => () => clearTimeout(settling.current), [settling])
+  const pick = (id: string, detail: number): void => {
+    onSelect(id)
+    if (!onPicked || detail > 1) return
+    unsettle()
+    if (detail === 0 || !onRename) onPicked()
+    else settling.current = setTimeout(onPicked, doubleClickTime)
+  }
   const shortcut = shortcutBindings().newSession.display.join(" ")
   const [list, setList] = useState<HTMLDivElement | null>(null)
   // The session being renamed.
@@ -518,14 +545,17 @@ export const SessionsPanel = ({
                 editing={editing === session.id}
                 removable={removable}
                 renamable={Boolean(onRename)}
-                onSelect={() =>
+                onSelect={(event) =>
                   moving
                     ? session.id === activeId
                       ? undefined
                       : moving.onPick(session.id)
-                    : onSelect(session.id)
+                    : pick(session.id, event?.detail ?? 0)
                 }
-                onBeginRename={() => setEditing(session.id)}
+                onBeginRename={() => {
+                  unsettle()
+                  setEditing(session.id)
+                }}
                 onRename={(name) => {
                   setEditing(null)
                   onRename?.(session.id, name)

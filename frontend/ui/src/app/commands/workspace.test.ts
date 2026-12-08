@@ -7,6 +7,7 @@ import { appearance, itemFixture, terminalFixture, workspaceFixture } from "@nov
 import type { TerminalMetadata } from "@novadeck/core/types"
 import { afterEach, vi } from "vitest"
 
+import { sidebarVisible } from "../../shell/shell-state"
 import { context, describe, expect, it } from "../../test"
 import { openCommands } from "../../test/commands"
 import { keyState } from "./keys"
@@ -159,7 +160,7 @@ describe("workspace commands", () => {
         sessionId: second!.id,
         panel: "terminals",
       })
-      // The phone drawer opens on the session just created.
+      // A phone's sidebar shows the session just created.
       expect(app.shell()).toMatchObject({
         freshSession: null,
         sidebar: true,
@@ -1136,7 +1137,7 @@ describe("workspace commands", () => {
   })
 
   context("when disabling the view on screen", () => {
-    it("moves to an enabled view and closes the reveal and drawer", () => {
+    it("moves to an enabled view and closes the reveal and a phone's panel", () => {
       const app = openCommands()
       app.ui.update((state) => ({ ...state, shell: { ...state.shell, revealCanvas: true } }))
       app.commands.updatePreferences({
@@ -1221,6 +1222,41 @@ describe("workspace commands", () => {
       })
       app.flush()
       expect(app.state().selected).toBe("")
+    })
+
+    it.each([
+      ["a computer", true],
+      ["a phone", false],
+    ])(
+      "turns the sidebar to the session's terminals once picked, keeping it on screen, on %s",
+      (_, desktop) => {
+        const app = openCommands({
+          desktop,
+          workspace: workspaceFixture({ terminals: 2, sessions: ["initial", "other"] }),
+        })
+        const panel = () => app.ui.getSnapshot().location.route.panel
+        app.commands.showPanel("sessions")
+        app.commands.switchSession("other")
+        expect(panel()).toBe("sessions")
+        app.commands.showSessionTerminals()
+        expect(panel()).toBe("terminals")
+        expect(app.workspace.getSnapshot().projects[0]!.activeSessionId).toBe("other")
+        // The sidebar stays on screen, on a phone too, to pick a terminal from.
+        expect(sidebarVisible(app.shell(), desktop)).toBe(true)
+      },
+    )
+
+    it("leaves another panel picked while a session's pick settles where it is", () => {
+      const app = openCommands({
+        desktop: false,
+        workspace: workspaceFixture({ terminals: 2, sessions: ["initial", "other"] }),
+      })
+      const panel = () => app.ui.getSnapshot().location.route.panel
+      app.commands.showPanel("sessions")
+      app.commands.switchSession("other")
+      app.commands.showPanel("files")
+      app.commands.showSessionTerminals()
+      expect(panel()).toBe("files")
     })
 
     it("tags keyboard focus with Focus, the view on screen", () => {
