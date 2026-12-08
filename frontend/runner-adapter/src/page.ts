@@ -8,6 +8,14 @@ import { machineKeeper, type MachineKeeper } from "./page/keeper"
 import { pageSession, type PageSession } from "./page/page"
 import { pageTabs } from "./page/tabs"
 import { pageRunnerUrl, ticketSocket } from "./page/transport"
+import {
+  openTunnelGuest,
+  tunnelGuest,
+  tunnelSignIn,
+  tunnelSignOut,
+  tunnelSocket,
+  type TunnelGuest,
+} from "./page/tunnel"
 
 // A browser's page served by a runner (architecture/multi-runner-frontend.md, "Step 3b"): the
 // page store the sign-in views read, and how the backend follows the other machines from it,
@@ -99,4 +107,43 @@ export const startPage = (page: Window = window): PageStart => {
   }
 }
 
+/**
+ * The page over the tunnel (architecture/tunnel-design.md, §6): the same page session, its own
+ * runner reached through the relay's `/client.js` rather than a cookie, signed in and out with
+ * the phone's key. One computer per page: no other machines, so the backend gets no `machines`
+ * from it, and no sign-in links for other browsers.
+ */
+export const startTunnelPage = (
+  page: Window = window,
+  open: () => Promise<TunnelGuest> = () => openTunnelGuest(page),
+): Omit<PageStart, "machines"> & { readonly name: string } => {
+  const tabs = pageTabs()
+  const name = deviceName(page.navigator.userAgent)
+  // The relay's loader, at its root, pairs a phone from a QR code or a pasted link.
+  const pair = (): void => page.location.assign(new URL("/", page.location.href).href)
+  // A phone with no computer pinned here (as an installed app starts) can't take a code: it pairs
+  // at the loader. Any other failure is the page's to say (`relay-outdated`, `unreachable`).
+  const guest = tunnelGuest(open, pair)
+  // Opened at once, so a phone with nothing pinned goes to pair before it shows anything.
+  void guest().catch(() => {})
+  const session = pageSession({
+    url: page.location.origin,
+    name,
+    transport: () => tunnelSocket(guest),
+    signIn: tunnelSignIn(guest),
+    signOut: tunnelSignOut(guest),
+    tabs,
+    tunnel: { pair, reload: () => page.location.reload() },
+  })
+  return {
+    page: session,
+    name,
+    close: () => {
+      session.close()
+      tabs.close()
+    },
+  }
+}
+
+export { RelayOutdated, tunnelMode } from "./page/tunnel"
 export type { PageSession } from "./page/page"

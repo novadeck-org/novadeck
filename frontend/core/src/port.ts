@@ -751,6 +751,9 @@ export type BackendFields = {
   // the person to read them or attach them to a bug report. Absent in a browser and in a
   // desktop app that keeps none.
   readonly openLogs?: () => void
+  // Optional. The phone this page runs on, over the tunnel (architecture/tunnel-design.md, §6):
+  // Preferences' "This phone". Absent elsewhere.
+  readonly thisPhone?: ThisPhone
   // Optional. Whether the desktop app runs in Electron's security sandbox, asked once at
   // startup since the answer holds for the whole run. Absent in a browser and in a desktop app
   // that does not say.
@@ -792,6 +795,17 @@ export type BackendFields = {
   // previews have, never the runner. Features still being designed show only here: today the
   // sidebar's Files panel and feedback.
   readonly demo?: true
+}
+
+/** A phone's page over the tunnel, as Preferences shows it. */
+export type ThisPhone = {
+  // What the phone calls itself, as it paired ("Safari on iPhone").
+  readonly name: string
+  // The computer it reaches, by the name that computer gives, where it said one.
+  readonly computer: string | undefined
+  // Signs the phone out: the computer is told where it can be, and the phone's key goes either way,
+  // after which the page shows its pairing screen. Rejects only where the key couldn't go.
+  readonly signOut: () => Promise<void>
 }
 
 export type Backend = BackendFields & TerminalPort

@@ -22,6 +22,7 @@ const context = (selected?: DemoActionContext["selected"]): DemoActionContext =>
   note: () => undefined,
   crash: () => undefined,
   failViewLoads: () => undefined,
+  missViewerFrame: () => undefined,
 })
 
 const run = (

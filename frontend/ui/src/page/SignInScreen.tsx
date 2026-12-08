@@ -1,15 +1,22 @@
 import type { Page, PageState, SignInClosed } from "@novadeck/core/page"
 import { brandName, NovaMark, NovaPattern, Wordmark } from "@novadeck/toolkit/NovaLogo"
-import { ArrowRight, Laptop, Server, SquareTerminal } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { ArrowRight, Laptop, QrCode, Server, SquareTerminal } from "lucide-react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 import { formatCode, isComplete } from "./sign-in-code"
+
+// A store that never changes, for a page not over the tunnel, so the hooks keep their order.
+const never = { subscribe: () => () => {}, getSnapshot: () => false }
 
 // What a browser's page shows before the app (architecture/multi-runner-3b-ui.md, "Signing in a
 // phone or browser"), in the welcome dialog's look (welcome.css, sign-in.css): the left side says
 // what this is and which address it is; the right side changes with the page's state. It reads
 // that state and calls the page's actions, and nothing else. It names the address only, never the
 // machine: anyone who finds the address sees this screen.
+
+// Over the tunnel (architecture/tunnel-design.md, §6) the page is a phone's, reaching its one
+// computer through a relay: it pairs with a QR code or a fresh code from that computer, and says
+// "your computer" where a server's page names the server.
 
 // The address the browser shows, which is the server it signs in to.
 const here = (): string => globalThis.location?.host || "this server"
@@ -53,6 +60,20 @@ const Ways = (): React.JSX.Element => (
   </div>
 )
 
+// Over the tunnel, under the form: the relay's loader pairs from a new QR code or link.
+const Pair = ({ pair }: { readonly pair: () => void }): React.JSX.Element => (
+  <div className="flex flex-col gap-3">
+    <p className="sign-in-or m-0 text-caption">No code yet?</p>
+    <button type="button" className="button min-h-10 justify-center gap-1.5" onClick={pair}>
+      <QrCode size={14} aria-hidden="true" />
+      Scan a QR code
+    </button>
+    <p className="modal-description m-0 text-control">
+      Make a new QR code on your computer, then scan it with this phone.
+    </p>
+  </div>
+)
+
 const Go = ({
   label,
   disabled = false,
@@ -72,6 +93,80 @@ const Go = ({
     <ArrowRight size={16} className="welcome-arrow" aria-hidden="true" />
   </button>
 )
+
+// The runner doesn't answer. Over the tunnel, a phone whose computer is gone for good (a dead
+// laptop, a wiped install) can still sign itself out here, to pair elsewhere: the page's sign-out,
+// which waits for the computer only so long, then shows the pairing screen saying it wasn't told.
+const Unreachable = ({
+  page,
+  address,
+}: {
+  readonly page: Page
+  readonly address: string
+}): React.JSX.Element => {
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
+  const tunnel = page.tunnel
+  const signOut = (): void => {
+    setBusy(true)
+    setFailure(null)
+    page.signOut().then(
+      // The page leaves for its pairing screen: nothing here to undo.
+      () => {},
+      (error: unknown) => {
+        const reason =
+          error instanceof Error && error.message.trim() ? ` ${error.message.trim()}` : ""
+        setFailure(`Couldn't sign out this phone.${reason} Try again.`)
+        setBusy(false)
+      },
+    )
+  }
+  return (
+    <>
+      {/* An address breaks anywhere; "your computer" only between its words. */}
+      <h1
+        className={`welcome-heading m-0 text-[25px] leading-[1.2] font-medium ${tunnel ? "" : "break-all"}`}
+      >
+        Can't reach {tunnel ? "your computer" : address}
+      </h1>
+      <p className="modal-description m-0 -mt-1.5 mb-1 text-body" role="status">
+        {busy ? "Signing this phone out." : "It isn't answering. Novadeck keeps trying."}
+      </p>
+      <button
+        type="button"
+        className="button min-h-10 justify-center"
+        disabled={busy}
+        onClick={page.retry}
+      >
+        Try now
+      </button>
+      <p className="modal-description m-0 text-control">
+        {tunnel
+          ? "If it's asleep, wake it. Novadeck has to be running on it."
+          : "If it just restarted, give it a moment."}
+      </p>
+      {tunnel && (
+        <p className="modal-description m-0 text-control">
+          Computer gone for good?{" "}
+          <button
+            type="button"
+            className="button link sign-in-quiet"
+            disabled={busy}
+            onClick={signOut}
+          >
+            {busy ? "Signing out…" : "Sign out this phone"}
+          </button>{" "}
+          to pair it elsewhere. Your computer lists it until you sign it out there.
+        </p>
+      )}
+      {failure && (
+        <p className="modal-description m-0 text-control" data-tone="danger" role="alert">
+          {failure}
+        </p>
+      )}
+    </>
+  )
+}
 
 // The code and Sign in: while it asks for a code, while one is checked, and after one is refused.
 // The code is the screen's, so it outlives the form between states; a refused one takes the focus
@@ -127,9 +222,13 @@ const CodeForm = ({
         </p>
       )}
       {checking ? (
-        <div className="sign-in-wait my-1.5" role="progressbar" aria-label="Signing in" />
+        <div
+          className="sign-in-wait my-1.5"
+          role="progressbar"
+          aria-label={page.tunnel ? "Pairing" : "Signing in"}
+        />
       ) : (
-        <Go label="Sign in" disabled={!isComplete(code)} />
+        <Go label={page.tunnel ? "Pair" : "Sign in"} disabled={!isComplete(code)} />
       )}
     </form>
   )
@@ -151,6 +250,12 @@ const Side = ({
   readonly code: string
   readonly setCode: (code: string) => void
 }): React.JSX.Element => {
+  const tunnel = page.tunnel
+  const unheard = useSyncExternalStore(
+    (tunnel?.unheard ?? never).subscribe,
+    (tunnel?.unheard ?? never).getSnapshot,
+  )
+  const ways = tunnel ? <Pair pair={tunnel.pair} /> : <Ways />
   switch (state) {
     case "needs-sign-in":
     case "signing-in":
@@ -158,15 +263,31 @@ const Side = ({
       return (
         <>
           <h1 className="welcome-heading m-0 text-[25px] leading-[1.2] font-medium">
-            {state === "signing-in" ? "Signing in" : "Sign in"}
+            {state === "signing-in"
+              ? tunnel
+                ? "Pairing"
+                : "Signing in"
+              : tunnel
+                ? "Pair this phone"
+                : "Sign in"}
           </h1>
           <p className="modal-description m-0 -mt-1.5 mb-1 text-body" role="status">
             {state === "signing-in"
-              ? "Checking with the server."
-              : "Type the code you made, or open the link that came with it."}
+              ? tunnel
+                ? "Checking with your computer."
+                : "Checking with the server."
+              : tunnel
+                ? "Type the code that came with your computer's new QR code."
+                : "Type the code you made, or open the link that came with it."}
           </p>
+          {unheard && state !== "signing-in" && (
+            <p className="modal-description m-0 -mt-1 mb-1 text-body">
+              Your computer didn't hear you sign out. It lists this phone until you sign it out
+              there.
+            </p>
+          )}
           <CodeForm page={page} state={state} code={code} setCode={setCode} />
-          {state !== "signing-in" && <Ways />}
+          {state !== "signing-in" && ways}
         </>
       )
     case "signed-out-here":
@@ -176,10 +297,12 @@ const Side = ({
             You were signed out
           </h1>
           <p className="modal-description m-0 -mt-1.5 mb-1 text-body" role="status">
-            This browser was signed out from another device. Signing in again takes a new code.
+            {tunnel
+              ? "This phone was signed out from another device. Pairing again takes a new code."
+              : "This browser was signed out from another device. Signing in again takes a new code."}
           </p>
-          <Go label="Sign in again" onClick={page.signInAgain} />
-          <Ways />
+          <Go label={tunnel ? "Pair again" : "Sign in again"} onClick={page.signInAgain} />
+          {ways}
         </>
       )
     // A sign-in this browser holds, being checked (at start, or reconnecting): nothing to type.
@@ -188,36 +311,27 @@ const Side = ({
         <>
           <h1 className="welcome-heading m-0 text-[25px] leading-[1.2] font-medium">Connecting</h1>
           <p className="modal-description m-0 -mt-1.5 mb-1 text-body break-all" role="status">
-            Reaching {address}.
+            {tunnel ? "Waiting for your computer." : `Reaching ${address}.`}
           </p>
           <div className="sign-in-wait my-1.5" role="progressbar" aria-label="Connecting" />
         </>
       )
     case "unreachable":
-      return (
-        <>
-          <h1 className="welcome-heading m-0 text-[25px] leading-[1.2] font-medium break-all">
-            Can't reach {address}
-          </h1>
-          <p className="modal-description m-0 -mt-1.5 mb-1 text-body" role="status">
-            It isn't answering. Novadeck keeps trying.
-          </p>
-          <button type="button" className="button min-h-10 justify-center" onClick={page.retry}>
-            Try now
-          </button>
-          <p className="modal-description m-0 text-control">
-            If it just restarted, give it a moment.
-          </p>
-        </>
-      )
+      return <Unreachable page={page} address={address} />
     case "sign-in-closed":
       return (
         <>
           <h1 className="welcome-heading m-0 text-[25px] leading-[1.2] font-medium">
-            {closed === "full" ? "No room for another browser" : "Sign-in is off here"}
+            {closed === "full"
+              ? tunnel
+                ? "No room for another phone"
+                : "No room for another browser"
+              : "Sign-in is off here"}
           </h1>
           <p className="modal-description m-0 -mt-1.5 mb-1 text-body" role="status">
-            {closed === "full" ? (
+            {closed === "full" && tunnel ? (
+              "Your computer has as many devices signed in as it takes. Sign out one you no longer use in Novadeck's Preferences there, then try again."
+            ) : closed === "full" ? (
               "This server has as many devices signed in as it takes. Sign out a browser you no longer use in Preferences > Machines, or remove a machine there, then try again."
             ) : (
               <>
@@ -234,6 +348,38 @@ const Side = ({
           <p className="modal-description m-0 text-control">
             Your code still works until its ten minutes run out.
           </p>
+        </>
+      )
+    // Over the tunnel, the relay's client can't be used: only an update of the relay mends it.
+    case "relay-outdated":
+      return (
+        <>
+          <h1 className="welcome-heading m-0 text-[25px] leading-[1.2] font-medium">
+            This relay needs an update
+          </h1>
+          <p className="modal-description m-0 -mt-1.5 mb-1 text-body" role="status">
+            Its phone page doesn't match your computer's Novadeck. Once the relay is updated,
+            reload.
+          </p>
+          <button type="button" className="button min-h-10 justify-center" onClick={page.retry}>
+            Reload
+          </button>
+        </>
+      )
+    // Over the tunnel, the computer's Novadeck is older than this page: only updating it mends it.
+    case "computer-outdated":
+      return (
+        <>
+          <h1 className="welcome-heading m-0 text-[25px] leading-[1.2] font-medium">
+            Your computer needs an update
+          </h1>
+          <p className="modal-description m-0 -mt-1.5 mb-1 text-body" role="status">
+            Its Novadeck is older than this phone page. Update Novadeck on your computer, then
+            reload.
+          </p>
+          <button type="button" className="button min-h-10 justify-center" onClick={page.retry}>
+            Reload
+          </button>
         </>
       )
   }
@@ -275,8 +421,9 @@ export const SignInScreen = ({
             Other screen.
           </p>
           <p className="modal-description m-0 mt-4 max-w-[290px] text-lead leading-[1.7]">
-            This server brings your Novadeck to this browser: your projects and terminals, on every
-            machine linked to it.
+            {page.tunnel
+              ? "Your computer's Novadeck on this phone: its projects and terminals, through a relay that passes them on and can't read them."
+              : "This server brings your Novadeck to this browser: your projects and terminals, on every machine linked to it."}
           </p>
           <div className="mt-auto flex items-center gap-2.5 pt-7">
             <span

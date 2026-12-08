@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react"
 
 import { raisePaneAction } from "../../pane-actions"
 import { useViewerSlot } from "../../ViewerSlot"
+import { FrameMissing } from "../FrameMissing"
+import { useFrameServed } from "../viewer-frame"
 import { htmlFrame } from "./html-frame"
 import type { PreviewProps } from "./previews"
 
@@ -54,6 +56,9 @@ export const HtmlViewer = ({
   beside,
 }: PreviewProps): React.JSX.Element => {
   const [drawn, setDrawn] = useState<Drawn>()
+  const served = useFrameServed()
+  // The page's text as the backend read it, to download where no frame can draw it.
+  const text = useMemo(() => new Blob([file.lines.join("\n")], { type: "text/html" }), [file])
   useEffect(() => {
     if (file.truncated) toSource({ note: cutNote })
   }, [file, toSource])
@@ -74,8 +79,12 @@ export const HtmlViewer = ({
     return () => stop.abort()
   }, [file, beside])
   return (
-    <div className="html-pane" aria-busy={drawn === undefined}>
-      {drawn && <Page id={id} name={name} content={drawn.content} />}
+    <div className="html-pane" aria-busy={drawn === undefined && served !== false}>
+      {served === false && !file.truncated ? (
+        <FrameMissing name={name} files={[{ name, bytes: text }]} />
+      ) : (
+        drawn && served && <Page id={id} name={name} content={drawn.content} />
+      )}
     </div>
   )
 }
