@@ -931,7 +931,8 @@ describe("the files a frame asks for", () => {
     }
     const pane = paneIn()
     mountIsolated(pane, pdfOf(1), { viewer: flood, assets: counting })
-    await expect.poll(() => read.length).toBe(16)
+    // The frame opens first, as slowly as any here: the reads only start once it has.
+    await expect.poll(() => read.length, { timeout: openMs }).toBe(16)
     await new Promise((settled) => setTimeout(settled, 300))
     expect(read).toHaveLength(16)
   })
