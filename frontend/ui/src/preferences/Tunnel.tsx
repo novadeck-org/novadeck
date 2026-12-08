@@ -129,7 +129,7 @@ const Pairing = ({
             <TunnelQr url={invite.url} label="QR code to pair a phone" />
           )}
           <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-3">
-            <p className={`${addonNoteClasses} m-0`}>{promiseText(view.relay !== null)}</p>
+            <p className={`${addonNoteClasses} m-0`}>{promiseText(view.relay)}</p>
             {/* The countdown ticks each second, so it isn't a live region: only running out is
                 announced. */}
             {ranOut ? (
@@ -411,8 +411,8 @@ export const Tunnel = ({
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="settings-label">Forget every phone</span>
             <span className={addonNoteClasses}>
-              New keys on the relay, every phone signed out. For a phone or a code in the wrong
-              hands.
+              New keys and a new address on the relay, every phone signed out. For a phone or a code
+              in the wrong hands.
             </span>
           </span>
           <button

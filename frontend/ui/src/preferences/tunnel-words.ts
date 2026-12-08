@@ -6,22 +6,22 @@ import type { TunnelReason, TunnelView } from "@novadeck/core/machine-links"
 export const tunnelLabel = "Reach this computer from anywhere"
 
 export const tunnelDescription =
-  "Pair your phone with a QR code. It reaches Novadeck here from any network, through a relay that can't read your work."
+  "Pair your phone with a QR code. It reaches Novadeck here from any network, through a relay that only passes encrypted data along."
 
 // Only a desktop app's own runner: the host goes when the app or the computer does.
 export const tunnelHostNote =
   "Only while Novadeck is open here and this computer is awake. A server you keep running is the steadier host."
 
 export const noLibraryText =
-  "This build of Novadeck can't open the tunnel: it doesn't include the relay's library yet."
+  "This build of Novadeck can't open the tunnel: it doesn't include the tunnel's library yet."
 
-// The promise (tunnel-design.md, "What we promise"), in the design's words; the last two
-// sentences are about whoever runs the relay, so a relay of the person's own says so instead.
-export const promiseText = (own: boolean): string =>
-  "The relay only passes encrypted data along: it can't read your work. But the page your phone runs comes from the relay, so whoever runs the relay could change that page to see what your phone sees. " +
-  (own
-    ? "This relay is yours, so that's you."
-    : "Ours is public code, deployed only from our CI. If you'd rather not trust us with that, run your own relay.")
+// The promise (tunnel-design.md, "What we promise"), in the design's words. A relay given by
+// address names its host, and claims no more than that whoever runs it could change the page:
+// Novadeck can't tell who does.
+export const promiseText = (relay: string | null): string =>
+  relay === null
+    ? "The relay only passes encrypted data along: it can't read your work. But the page your phone runs comes from the relay, so whoever runs the relay could change that page to see what your phone sees. Ours is public code, deployed only from our CI. If you'd rather not trust us with that, run your own relay."
+    : `The relay only passes encrypted data along: it can't read your work. But the page your phone runs comes from the relay, so whoever runs ${relayHost(relay)} could change that page to see what your phone sees. If that's you, it's only you.`
 
 // A relay's address as the person reads it: its host, without https.
 export const relayHost = (address: string): string => URL.parse(address)?.host || address
@@ -55,13 +55,15 @@ const reasonText = (reason: TunnelReason, own: boolean, connected = false): stri
     case "clock":
       return "This computer's clock is off from the relay's. Set the right time, and Novadeck tries again."
     case "unconfigured":
-      return "Your relay isn't set up yet. Set its secret there, then the same one below."
+      return own
+        ? "Your relay isn't set up yet. Set its secret there, then the same one below."
+        : "Novadeck's relay isn't set up right now. Phones pair again once it is."
     case "secret":
       return connected
         ? "The relay doesn't take the new secret yet. A redeploy can take a few minutes."
         : "The relay doesn't take this secret. Check it's the one set on the relay."
     case "paused":
-      return "The relay is paused. It takes no new phones for now."
+      return "The relay is paused: phones can't reach this computer through it for now."
     case "full":
       return "The relay takes no new computers for now. Novadeck tries again in an hour."
     case "other-computer":
@@ -98,7 +100,9 @@ export const tunnelStatusText = (view: TunnelView): string | null => {
   // A runner at 46 says a paused relay by its state alone, and other trouble in words.
   if (view.connected && view.relayState === "paused") return reasonText("paused", own)
   if (view.connected)
-    return `Connected. Your phones reach this computer through ${relayName(view)}.`
+    return view.phones === 0
+      ? `Connected through ${relayName(view)}.`
+      : `Connected. Your phones reach this computer through ${relayName(view)}.`
   return view.problem ?? "Connecting to the relay."
 }
 
@@ -137,7 +141,7 @@ export const relayChangeQuestion = (phones: number, to: string): string =>
   `Your ${phonesText(phones)} ${phones === 1 ? "is" : "are"} signed out once ${to} takes this computer. Pair ${phones === 1 ? "it" : "them"} again after.`
 
 export const forgetDescription = (phones: number): string =>
-  `This computer starts over on the relay with new keys. ${
+  `This computer starts over on the relay with new keys and a new address. ${
     phones === 0
       ? "No phone is paired now"
       : phones === 1
@@ -157,7 +161,11 @@ export const takeOverDescription =
 const bytesOf = (text: string): number => new TextEncoder().encode(text).length
 
 // What's wrong with a secret as typed, or null for one the relay takes.
+// The relay takes a secret byte for byte, but where it's set (wrangler secret put) trims the
+// end, so one ending in a space or a new line could never match.
 export const secretProblem = (secret: string): string | null => {
+  if (/\s$/.test(secret))
+    return "The secret can't end in a space or a new line. Set one that doesn't, there and here."
   const bytes = bytesOf(secret)
   if (bytes < 32) return "The secret is at least 32 characters. Use the one set on your relay."
   if (bytes > 256) return "The secret is at most 256 characters."

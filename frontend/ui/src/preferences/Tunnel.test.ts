@@ -9,6 +9,7 @@ import { Tunnel, useTunnel } from "./Tunnel"
 import {
   canPair,
   forgetDescription,
+  promiseText,
   leftText,
   relayChangeQuestion,
   relayProblem,
@@ -165,6 +166,25 @@ describe("From anywhere: its words", () => {
       "Connected. Your phones reach this computer through relay.example.com.",
     )
     expect(tunnelStatusText(off)).toBeNull()
+    // With no phone yet, it claims none.
+    expect(tunnelStatusText({ ...on, phones: 0 })).toBe("Connected through Novadeck's relay.")
+  })
+
+  it("says whose relay isn't set up", () => {
+    expect(tunnelStatusText({ ...own, reason: "unconfigured" })).toBe(
+      "Your relay isn't set up yet. Set its secret there, then the same one below.",
+    )
+    expect(tunnelStatusText({ ...on, reason: "unconfigured" })).toBe(
+      "Novadeck's relay isn't set up right now. Phones pair again once it is.",
+    )
+  })
+
+  it("names the relay's host in the promise, and claims nothing of who runs it", () => {
+    expect(promiseText(null)).toContain("whoever runs the relay could change that page")
+    expect(promiseText(null)).toContain("run your own relay.")
+    expect(promiseText("https://relay.example.com")).toContain(
+      "whoever runs relay.example.com could change that page to see what your phone sees. If that's you, it's only you.",
+    )
   })
 
   it("lets a reason win over connected, and offers no pairing then", () => {
@@ -179,7 +199,9 @@ describe("From anywhere: its words", () => {
 
   it("says a paused relay from a runner at 46 by its state alone", () => {
     const paused = { ...on, relayState: "paused" as const }
-    expect(tunnelStatusText(paused)).toBe("The relay is paused. It takes no new phones for now.")
+    expect(tunnelStatusText(paused)).toBe(
+      "The relay is paused: phones can't reach this computer through it for now.",
+    )
     expect(canPair(paused)).toBe(false)
   })
 
@@ -217,6 +239,7 @@ describe("From anywhere: its words", () => {
     expect(forgetDescription(0)).toContain("No phone is paired now")
     expect(forgetDescription(1)).toContain("Your phone is signed out")
     expect(forgetDescription(4)).toContain("All 4 phones are signed out")
+    expect(forgetDescription(4)).toContain("new keys and a new address")
   })
 
   it("checks a relay's address and secret as the relay takes them", () => {
@@ -225,6 +248,9 @@ describe("From anywhere: its words", () => {
     expect(relayProblem("relay")).toContain("isn't an address")
     expect(secretProblem("x".repeat(31))).toContain("at least 32")
     expect(secretProblem("x".repeat(32))).toBeNull()
+    // Where it's set trims the end, so it could never match.
+    expect(secretProblem(`${"x".repeat(32)} `)).toContain("can't end in a space or a new line")
+    expect(secretProblem(`${"x".repeat(32)}\n`)).toContain("can't end in a space or a new line")
     expect(secretProblem("é".repeat(129))).toContain("at most 256")
   })
 
@@ -289,7 +315,7 @@ describe("From anywhere", () => {
     const { tunnel } = fakeTunnel({ ...off, library: "missing", reason: "no-library" })
     show(tunnel)
     expect(toggle().getAttribute("aria-disabled") ?? toggle().hasAttribute("disabled")).toBeTruthy()
-    expect(text()).toContain("doesn't include the relay's library yet")
+    expect(text()).toContain("doesn't include the tunnel's library yet")
     expect(text()).not.toContain("Relay")
   })
 
@@ -360,7 +386,11 @@ describe("From anywhere", () => {
     const { tunnel } = fakeTunnel(own)
     show(tunnel)
     press("Pair a phone")
-    await eventually(() => expect(text()).toContain("This relay is yours, so that's you."))
+    await eventually(() =>
+      expect(text()).toContain(
+        "whoever runs relay.example.com could change that page to see what your phone sees. If that's you, it's only you.",
+      ),
+    )
     expect(text()).not.toContain("run your own relay")
   })
 

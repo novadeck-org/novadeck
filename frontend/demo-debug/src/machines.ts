@@ -90,7 +90,7 @@ const tunnelGroups = (
         },
         {
           label: "Tunnel: relay paused",
-          hint: `${anywhere}: connected, but "The relay is paused. It takes no new phones for now." in the warning ink, and no Pair a phone`,
+          hint: `${anywhere}: connected, but "The relay is paused: phones can't reach this computer through it for now." in the warning ink, and no Pair a phone`,
           run: () => tunnel.setTunnel({ ...demoTunnelOn, relayState: "paused", reason: "paused" }),
         },
         {
