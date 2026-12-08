@@ -1069,6 +1069,25 @@ describe("the tunnel against its relay", () => {
       [4000, "closing"],
     ])
   })
+
+  it("closes phones on purpose (1001) only when the person turns it off", async () => {
+    const { tunnel, controls, closed, machines } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    machines.on = false
+    tunnel.suspend()
+    machines.on = true
+    tunnel.start()
+    await settle()
+    controls()[1]!.admit()
+    tunnel.set({ enabled: false })
+    expect(closed.all).toEqual([
+      [1001, "off"],
+      [1001, "off"],
+    ])
+    tunnel.close()
+  })
 })
 
 describe("a wire connection's key proof", () => {
