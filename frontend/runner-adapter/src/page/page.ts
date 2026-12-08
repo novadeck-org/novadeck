@@ -8,7 +8,7 @@ import type { Transport } from "@novadeck/wire/client"
 import { CodeRefused, SignInClosed } from "./http"
 import type { PageTabs, TabNews } from "./tabs"
 import { cookieSocket } from "./transport"
-import { relayOutdated } from "./tunnel"
+import { outdated } from "./tunnel"
 
 // The page a runner serves to a browser (architecture/multi-runner-3b-ui.md): how it stands
 // before the app shows, and signing in and out. The page is a device of its own runner, signed in
@@ -226,7 +226,8 @@ export const pageSession = (options: PageOptions): PageSession => {
       begin()
     } catch (error) {
       if (closed || (!asking(state.getSnapshot()) && state.getSnapshot() !== "unreachable")) return
-      if (relayOutdated(error)) set("relay-outdated")
+      const part = outdated(error)
+      if (part) set(`${part}-outdated`)
       else if (unauthorized(error)) refused(refusalOf(error), as)
       else {
         set("unreachable")
@@ -255,9 +256,10 @@ export const pageSession = (options: PageOptions): PageSession => {
       device = await options.signIn(code, name)
     } catch (error) {
       if (closed) return
-      if (relayOutdated(error)) {
+      const part = outdated(error)
+      if (part) {
         pending = undefined
-        set("relay-outdated")
+        set(`${part}-outdated`)
         return
       }
       if (error instanceof SignInClosed) {
@@ -295,7 +297,7 @@ export const pageSession = (options: PageOptions): PageSession => {
       clearTimeout(timer)
       set("checking")
       void probe()
-    } else if (news === "signed-out" && now !== "needs-sign-in" && now !== "relay-outdated") {
+    } else if (news === "signed-out" && now !== "needs-sign-in" && !now.endsWith("-outdated")) {
       pending = undefined
       signIns += 1
       device = undefined
@@ -343,8 +345,9 @@ export const pageSession = (options: PageOptions): PageSession => {
     },
     retry: () => {
       const now = state.getSnapshot()
-      // Nothing here mends an outdated relay: the page loads again, for the client it serves now.
-      if (now === "relay-outdated") return options.tunnel?.reload()
+      // Nothing here mends an outdated relay or computer: the page loads again, for the client the
+      // relay serves now and a fresh guest.
+      if (now === "relay-outdated" || now === "computer-outdated") return options.tunnel?.reload()
       if (now !== "unreachable" && now !== "sign-in-closed") return
       attempt = 0
       void reach()
@@ -375,7 +378,8 @@ export const pageSession = (options: PageOptions): PageSession => {
         try {
           runner = await connect(socket(), { signal })
         } catch (error) {
-          if (relayOutdated(error)) set("relay-outdated")
+          const part = outdated(error)
+          if (part) set(`${part}-outdated`)
           else if (unauthorized(error)) refused(refusalOf(error))
           else if (!signal.aborted && !(error instanceof WireError && hasCode(error, "CLOSED"))) {
             set("unreachable")

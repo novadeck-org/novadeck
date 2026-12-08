@@ -68,10 +68,23 @@ export class RelayOutdated extends Error {
  * Whether `error` says the relay needs an update, as raised or as the wire wraps it (its `cause`):
  * nothing this page does mends it.
  */
-export const relayOutdated = (error: unknown): boolean => {
-  for (let each = error; each instanceof Error; each = each.cause)
-    if (each instanceof RelayOutdated) return true
-  return false
+export const relayOutdated = (error: unknown): boolean => outdated(error) === "relay"
+
+/** Raised where the computer says its Novadeck is too old for this page (4005 `update-host`). */
+export class ComputerOutdated extends Error {
+  override readonly name = "ComputerOutdated"
+}
+
+/**
+ * Which part needs an update, where `error` says one does, as raised or as the wire wraps it
+ * (its `cause`): the relay, or Novadeck on the computer. Nothing this page does mends either.
+ */
+export const outdated = (error: unknown): "relay" | "computer" | undefined => {
+  for (let each = error; each instanceof Error; each = each.cause) {
+    if (each instanceof RelayOutdated) return "relay"
+    if (each instanceof ComputerOutdated) return "computer"
+  }
+  return undefined
 }
 
 /** A `/client.js` error of a `kind` (client/API.md's `LinkError`). */
@@ -176,6 +189,8 @@ export const tunnelGuest = (
 export const tunnelSocket = (guest: () => Promise<TunnelGuest>): Transport => {
   let token: string | undefined
   let prepared: Prepared | undefined
+  // Stops listening for the readied socket's signal.
+  let letGo: (() => void) | undefined
   // How the last connection ended, which the next one heeds.
   let last: Ending | undefined
   return {
@@ -187,21 +202,23 @@ export const tunnelSocket = (guest: () => Promise<TunnelGuest>): Transport => {
       // A socket readied for a connection that never came is let go of, never left open.
       prepared?.abort()
       prepared = undefined
+      letGo?.()
+      letGo = undefined
       const ended = last
       last = undefined
       try {
         if (ended) await heed(ended, signal)
         const mine = await (await guest()).prepare({ signal })
         prepared = mine
-        signal.addEventListener(
-          "abort",
-          () => {
-            if (prepared !== mine) return
-            prepared = undefined
-            mine.abort()
-          },
-          { once: true },
-        )
+        // The wire may hand every prepare its one long-lived signal: the listener goes with the
+        // socket, once a connection takes it or the next prepare replaces it.
+        const drop = (): void => {
+          if (prepared !== mine) return
+          prepared = undefined
+          mine.abort()
+        }
+        signal.addEventListener("abort", drop, { once: true })
+        letGo = () => signal.removeEventListener("abort", drop)
       } catch (error) {
         throw failure(error)
       }
@@ -215,6 +232,9 @@ export const tunnelSocket = (guest: () => Promise<TunnelGuest>): Transport => {
           signal,
         })
         token = connection.token
+        // Registered before the wire reads `channel.closed`, which the library settles from this
+        // same `ended`, registered before it: so `last` is set by the time the wire prepares
+        // again. Keep this here, at once after connect, not later.
         connection.ended?.then(
           (ending) => {
             last = ending
@@ -227,6 +247,8 @@ export const tunnelSocket = (guest: () => Promise<TunnelGuest>): Transport => {
       } finally {
         // Single use: the connection took it, or let it go.
         prepared = undefined
+        letGo?.()
+        letGo = undefined
       }
     },
   }
@@ -236,14 +258,17 @@ export const tunnelSocket = (guest: () => Promise<TunnelGuest>): Transport => {
 // or a page it calls too old (`failure` says which); a wait where the relay asks for one, or
 // where every connection this phone may hold is in use (4001, another tab's); else at once.
 const heed = async (ending: Ending, signal: AbortSignal): Promise<void> => {
-  if (ending.advice === "unpaired" || ending.advice === "update-page")
+  if (["unpaired", "update-page", "update-host"].includes(ending.advice))
     throw Object.assign(new Error(ending.reason), { kind: "ended", ending })
   const wait =
     ending.advice === "too-many-tabs"
       ? tabsWaitMs
       : ending.advice === "retry-after"
         ? (ending.retryAfterMs ?? 0)
-        : 0
+        : ending.advice === "reconnect"
+          ? // A relay's blip ends every tab's connection at once: they come back spread out.
+            500 + Math.random() * 2_500
+          : 0
   if (wait > 0) await pause(wait, signal)
 }
 
@@ -270,6 +295,11 @@ const failure = (error: unknown): WireError<RunnerErrorCode> => {
   // The relay's client can't be used: no connection ever will be, until the page loads again.
   // A computer that says this page is too old (4005 `update-page`) says the same of the relay's
   // client, which the page is only a reload of.
+  // The computer's Novadeck is too old for this page (4005 `update-host`): an update there mends it.
+  if (ending?.advice === "update-host")
+    return new WireError("CLOSED", "Novadeck on the computer needs an update.", {
+      cause: new ComputerOutdated(ending.reason, { cause: error }),
+    })
   if (relayOutdated(error) || ending?.advice === "update-page")
     return new WireError("CLOSED", "This relay needs an update.", {
       cause: relayOutdated(error) ? error : new RelayOutdated(ending?.reason, { cause: error }),
@@ -308,7 +338,7 @@ export const tunnelSignIn =
       // The page says what the transport would: an outdated relay, or a computer that no longer
       // takes this phone's pin, which a fresh code from it can't mend (a new QR code can).
       const said = failure(error)
-      if (relayOutdated(said)) throw said.cause
+      if (outdated(said)) throw said.cause
       if (hasCode(said, "UNAUTHORIZED"))
         throw new CodeRefused("This phone needs a new QR code from the computer.", { cause: error })
       throw said

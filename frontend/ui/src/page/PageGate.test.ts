@@ -169,6 +169,15 @@ describe("the page's gate", () => {
       expect(page.retry).toHaveBeenCalledOnce()
     })
 
+    it("says the computer needs an update, and loads the page again from Reload", () => {
+      const { page } = show("computer-outdated", undefined, true)
+      expect(text()).toContain("Your computer needs an update")
+      expect(text()).toContain("Update Novadeck on your computer")
+      expect(field()).toBeNull()
+      act(() => button("Reload")!.click())
+      expect(page.retry).toHaveBeenCalledOnce()
+    })
+
     it("pairs again once signed out from another device", () => {
       const { page } = show("signed-out-here", undefined, true)
       expect(text()).toContain("This phone was signed out")

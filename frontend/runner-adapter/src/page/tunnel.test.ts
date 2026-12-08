@@ -7,6 +7,7 @@ import {
   RelayOutdated,
   guestUnpaired,
   openTunnelGuest,
+  outdated,
   relayOutdated,
   tunnelGuest,
   slotOfHost,
@@ -137,10 +138,10 @@ describe("the page over the tunnel", () => {
     }
     const unpaired = (await failed(linkError("unpaired"))) as WireError
     expect(unpaired.code).toBe("UNAUTHORIZED")
-    const outdated = (await failed(new RelayOutdated("API 2"))) as WireError
+    const old = (await failed(new RelayOutdated("API 2"))) as WireError
     // No connection ever will be: the wire stops trying, and the page says why.
-    expect(outdated.code).toBe("CLOSED")
-    expect(relayOutdated(outdated)).toBe(true)
+    expect(old.code).toBe("CLOSED")
+    expect(relayOutdated(old)).toBe(true)
     const storage = (await failed(linkError("storage"))) as WireError
     expect(storage.code).toBe("DISCONNECTED")
     expect(relayOutdated(storage)).toBe(false)
@@ -180,9 +181,9 @@ describe("the page over the tunnel", () => {
     expect(opened).toBe(2)
 
     let tries = 0
-    const outdated = tunnelGuest(() => (tries++, Promise.reject(new RelayOutdated("API 2"))))
-    await expect(outdated()).rejects.toThrow(RelayOutdated)
-    await expect(outdated()).rejects.toThrow(RelayOutdated)
+    const stale = tunnelGuest(() => (tries++, Promise.reject(new RelayOutdated("API 2"))))
+    await expect(stale()).rejects.toThrow(RelayOutdated)
+    await expect(stale()).rejects.toThrow(RelayOutdated)
     expect(tries).toBe(1)
   })
 
@@ -336,5 +337,89 @@ describe("the page over the tunnel", () => {
       Promise.resolve(guestOf({ signIn: () => Promise.reject(ended) })),
     )
     await expect(signIn("K7QM-2D9X-PR4T-HV8N", "Pixel")).rejects.toThrow(CodeRefused)
+  })
+
+  it("says the computer needs an update where it calls its own Novadeck too old, and retries no more", async () => {
+    let end: (ending: { reason: string; advice: string }) => void = () => {}
+    const transport = tunnelSocket(() =>
+      Promise.resolve(
+        guestOf({
+          connect: async () => ({
+            channel,
+            token: "k1.proof",
+            deviceId: "d".repeat(22),
+            ended: new Promise((resolve) => (end = resolve)),
+          }),
+        }),
+      ),
+    )
+    const signal = new AbortController().signal
+    await transport.prepare!(signal)
+    await transport.connect(signal)
+    end({ reason: "update-host", advice: "update-host" })
+    await Promise.resolve()
+    const error = (await transport.prepare!(signal).catch((e: unknown) => e)) as WireError
+    expect(error.code).toBe("CLOSED")
+    expect(outdated(error)).toBe("computer")
+    expect(relayOutdated(error)).toBe(false)
+  })
+
+  it("comes back after a relay's blip a moment later, spread out, not at once", async () => {
+    let end: (ending: { reason: string; advice: string }) => void = () => {}
+    const transport = tunnelSocket(() =>
+      Promise.resolve(
+        guestOf({
+          connect: async () => ({
+            channel,
+            token: "k1.proof",
+            deviceId: "d".repeat(22),
+            ended: new Promise((resolve) => (end = resolve)),
+          }),
+        }),
+      ),
+    )
+    const signal = new AbortController().signal
+    await transport.prepare!(signal)
+    await transport.connect(signal)
+    end({ reason: "", advice: "reconnect" })
+    await Promise.resolve()
+    vi.useFakeTimers()
+    try {
+      let ready = false
+      const next = transport.prepare!(signal).then(() => (ready = true))
+      await vi.advanceTimersByTimeAsync(499)
+      expect(ready).toBe(false)
+      await vi.advanceTimersByTimeAsync(2_501)
+      await next
+      expect(ready).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("listens to a long-lived signal no longer than its socket waits there", async () => {
+    const transport = tunnelSocket(() => Promise.resolve(guestOf()))
+    const signal = new AbortController().signal
+    let listening = 0
+    const add = signal.addEventListener.bind(signal)
+    const remove = signal.removeEventListener.bind(signal)
+    signal.addEventListener = ((...args: Parameters<typeof add>) => {
+      listening += 1
+      add(...args)
+    }) as typeof add
+    signal.removeEventListener = ((...args: Parameters<typeof remove>) => {
+      listening -= 1
+      remove(...args)
+    }) as typeof remove
+    // Three connections, one after another.
+    await transport.prepare!(signal)
+    await transport.connect(signal)
+    await transport.prepare!(signal)
+    await transport.connect(signal)
+    await transport.prepare!(signal)
+    await transport.connect(signal)
+    await transport.prepare!(signal)
+    await transport.prepare!(signal)
+    expect(listening).toBe(1)
   })
 })

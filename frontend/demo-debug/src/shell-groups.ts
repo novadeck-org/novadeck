@@ -134,6 +134,12 @@ const signInStates: readonly {
     label: "Phone: relay outdated",
     hint: "Over the tunnel: This relay needs an update, with Reload, which signs in",
   },
+  {
+    state: "computer-outdated",
+    tunnel: true,
+    label: "Phone: computer outdated",
+    hint: "Over the tunnel: Your computer needs an update, with Reload, which signs in",
+  },
 ]
 
 // The panel's groups for the shell around the demo: how it starts, how it fails to,

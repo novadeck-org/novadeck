@@ -19,6 +19,8 @@ import type { Store } from "./store"
 // - `relay-outdated`: over the tunnel, the relay's `/client.js` didn't load, or speaks a version
 //   this app doesn't (architecture/tunnel-design.md, §6). Nothing here fixes it: the relay needs
 //   an update, and `retry` loads the page again.
+// - `computer-outdated`: over the tunnel, the computer says its Novadeck is too old for this page
+//   (4005 `update-host`). Novadeck there needs an update, and `retry` loads the page again.
 // - `signed-in`: the app shows.
 export type PageState =
   | "needs-sign-in"
@@ -29,6 +31,7 @@ export type PageState =
   | "unreachable"
   | "sign-in-closed"
   | "relay-outdated"
+  | "computer-outdated"
   | "signed-in"
 
 // Why a runner takes no sign-in now: Machines is off there (`off`), or it has as many devices as

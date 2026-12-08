@@ -7,7 +7,7 @@ import { context, describe, expect, it } from "../test"
 import { CodeRefused, SignInClosed } from "./http"
 import { pageSession, type PageOptions } from "./page"
 import type { PageTabs, TabNews } from "./tabs"
-import { RelayOutdated } from "./tunnel"
+import { ComputerOutdated, RelayOutdated } from "./tunnel"
 
 // The page a runner serves to a browser: how it stands before the app shows, signing in by a
 // code or a link for the cookie its runner answers, and being signed out.
@@ -583,5 +583,18 @@ describe("the page over the tunnel", () => {
     await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("relay-outdated"))
     other.hear("signed-out")
     expect(session.state.getSnapshot()).toBe("relay-outdated")
+  })
+
+  it("says the computer needs an update where its Novadeck is too old, and tries no more", async () => {
+    const tunnel = over()
+    const old = new WireError("CLOSED", "Novadeck on the computer needs an update.", {
+      cause: new ComputerOutdated("update-host"),
+    })
+    const { session, connect } = page({ cookie: true, first: old, tunnel })
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("computer-outdated"))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(connect).toHaveBeenCalledOnce()
+    session.retry()
+    expect(tunnel.reload).toHaveBeenCalledOnce()
   })
 })

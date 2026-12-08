@@ -296,6 +296,22 @@ const Side = ({
           </button>
         </>
       )
+    // Over the tunnel, the computer's Novadeck is older than this page: only updating it mends it.
+    case "computer-outdated":
+      return (
+        <>
+          <h1 className="welcome-heading m-0 text-[25px] leading-[1.2] font-medium">
+            Your computer needs an update
+          </h1>
+          <p className="modal-description m-0 -mt-1.5 mb-1 text-body" role="status">
+            Its Novadeck is older than this phone page. Update Novadeck on your computer, then
+            reload.
+          </p>
+          <button type="button" className="button min-h-10 justify-center" onClick={page.retry}>
+            Reload
+          </button>
+        </>
+      )
   }
 }
 
