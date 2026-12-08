@@ -226,14 +226,23 @@ describe("a PDF in the pane", () => {
         .spyOn(URL, "createObjectURL")
         .mockImplementation((blob) => (made.push(blob as Blob), "blob:report"))
       const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+      const saved: string[] = []
+      const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+        this: HTMLAnchorElement,
+      ) {
+        saved.push(this.download)
+      })
       try {
         const { container } = await shown()
         await expect
           .poll(() => container.querySelector(".artifact-unavailable")?.textContent)
           .toContain("This relay needs an update to show report.pdf here.")
-        const download = container.querySelector<HTMLAnchorElement>("a[download]")!
-        expect(download.download).toBe("report.pdf")
-        expect(download.getAttribute("href")).toBe("blob:report")
+        act(() =>
+          [...container.querySelectorAll("button")]
+            .find((each) => each.textContent === "Download")!
+            .click(),
+        )
+        expect(saved).toEqual(["report.pdf"])
         expect(await text(made.at(-1)!)).toBe("%PDF-1.4 report")
         // No frame was started for it.
         expect(drawn).toEqual([])
@@ -241,6 +250,7 @@ describe("a PDF in the pane", () => {
         meta.remove()
         createObjectURL.mockRestore()
         revokeObjectURL.mockRestore()
+        click.mockRestore()
       }
     })
   })

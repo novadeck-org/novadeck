@@ -233,7 +233,10 @@ export const ModelViewer = (props: ArtifactBodyProps<"model">): React.JSX.Elemen
     <div className="model-pane" aria-busy={model === undefined}>
       {model !== undefined &&
         (served === false ? (
-          <FrameMissing name={item.name} bytes={model.bytes} />
+          <FrameMissing
+            name={item.name}
+            files={[{ name: item.name, bytes: model.bytes }, ...model.files]}
+          />
         ) : (
           // Its camera is kept by the file as well as the item, so a model stepped onto in its
           // folder opens at its own start, not where the last one was turned to.

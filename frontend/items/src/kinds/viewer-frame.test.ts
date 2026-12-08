@@ -70,5 +70,14 @@ describe("the viewers' frame page", () => {
       server.use(http.head(`${origin}${framePath}`, () => HttpResponse.error()))
       expect(await frameServed(pageOf(framePath))).toBe(true)
     })
+
+    it("asks again after no answer, so a relay back up still says it has no frame", async () => {
+      const page = pageOf(framePath)
+      server.use(http.head(`${origin}${framePath}`, () => HttpResponse.error()))
+      expect(await frameServed(page)).toBe(true)
+      relayAnswers(404)
+      expect(await frameServed(page)).toBe(false)
+      expect(asked).toEqual(["HEAD"])
+    })
   })
 })

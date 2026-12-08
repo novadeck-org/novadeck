@@ -57,11 +57,8 @@ export const HtmlViewer = ({
 }: PreviewProps): React.JSX.Element => {
   const [drawn, setDrawn] = useState<Drawn>()
   const served = useFrameServed()
-  // The page's text, to download where no frame can draw it.
-  const text = useMemo(
-    () => drawn && new Blob([drawn.content.html], { type: "text/html" }),
-    [drawn],
-  )
+  // The page's text as the backend read it, to download where no frame can draw it.
+  const text = useMemo(() => new Blob([file.lines.join("\n")], { type: "text/html" }), [file])
   useEffect(() => {
     if (file.truncated) toSource({ note: cutNote })
   }, [file, toSource])
@@ -82,13 +79,12 @@ export const HtmlViewer = ({
     return () => stop.abort()
   }, [file, beside])
   return (
-    <div className="html-pane" aria-busy={drawn === undefined}>
-      {drawn &&
-        (served === false ? (
-          <FrameMissing name={name} bytes={text!} />
-        ) : (
-          served && <Page id={id} name={name} content={drawn.content} />
-        ))}
+    <div className="html-pane" aria-busy={drawn === undefined && served !== false}>
+      {served === false && !file.truncated ? (
+        <FrameMissing name={name} files={[{ name, bytes: text }]} />
+      ) : (
+        drawn && served && <Page id={id} name={name} content={drawn.content} />
+      )}
     </div>
   )
 }

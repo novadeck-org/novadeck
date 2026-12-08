@@ -150,7 +150,7 @@ export const PdfViewer = (props: ArtifactBodyProps<"pdf">): React.JSX.Element =>
     <div className="pdf-pane" aria-busy={bytes === undefined}>
       {bytes !== undefined &&
         (served === false ? (
-          <FrameMissing name={item.name} bytes={bytes} />
+          <FrameMissing name={item.name} files={[{ name: item.name, bytes: bytes }]} />
         ) : (
           served && <Pages id={`${item.id}\n${item.path}`} name={item.name} bytes={bytes} />
         ))}

@@ -14,7 +14,8 @@ const named = (page: Document): string | undefined =>
 export const viewerFrameUrl = (page: Document = document): string =>
   new URL(named(page) ?? "viewer-frame.html", page.baseURI).href
 
-// Whether the frame is there, asked once a page.
+// Whether the frame is there, asked once a page, and how long the relay has to say.
+const askMs = 8_000
 const asked = new WeakMap<Document, Promise<boolean>>()
 
 /**
@@ -31,9 +32,17 @@ export const frameServed = (
   if (path === undefined) return Promise.resolve(true)
   const known = asked.get(page)
   if (known) return known
-  const answer = fetcher(new URL(path, page.baseURI), { method: "HEAD", cache: "no-store" }).then(
+  const answer = fetcher(new URL(path, page.baseURI), {
+    method: "HEAD",
+    cache: "no-store",
+    signal: AbortSignal.timeout(askMs),
+  }).then(
     (response) => response.status !== 404,
-    () => true,
+    () => {
+      // No answer now: the next viewer asks again.
+      if (asked.get(page) === answer) asked.delete(page)
+      return true
+    },
   )
   asked.set(page, answer)
   return answer
