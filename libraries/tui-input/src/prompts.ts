@@ -672,8 +672,12 @@ export class Prompts {
     }
     if (left) this.host.note?.(terminalId, "sent-along")
     // A shell command is waited on only where it starts the session: opencode moves to the
-    // session's screen after one too, which shows it as `$ <command>`.
-    const echoing = profile.echoed !== undefined && (!shell || starts)
+    // session's screen after one too, which shows it as `$ <command>`. And where the program
+    // drops a command entered while its turn works, which a command's own is for the moment
+    // it runs (its box is empty by then, its status row not yet drawn): the echo shows once
+    // that turn has ended, so the next command is not typed into it and dropped.
+    const echoing =
+      profile.echoed !== undefined && (!shell || starts || profile.shell.midTurn === "drops")
     const enteredAt = Date.now()
     const echoed =
       echoing &&
