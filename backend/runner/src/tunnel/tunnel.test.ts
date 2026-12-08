@@ -594,7 +594,27 @@ describe("the tunnel against its relay", () => {
     off.records.set({ secret: "a".repeat(32), secretRelay: relayUrl })
     off.tunnel.start()
     expect(off.tunnel.settings()).toMatchObject({ enabled: false, secret: false })
+    expect(off.records.get()).toMatchObject({ secret: null, secretRelay: null })
     off.tunnel.close()
+  })
+
+  it("never sends a secret the person forgot, the one admitted included", async () => {
+    const { tunnel, controls } = scripted()
+    tunnel.set({ enabled: true, secret: "a".repeat(32) })
+    await settle()
+    controls()[0]!.admit()
+    expect(tunnel.set({ secret: null })).toMatchObject({ secret: false })
+    await settle()
+    expect(controls()[1]!.secret).toBeUndefined()
+    // Nor on a reconnection.
+    controls()[0]!.lose(1006, "")
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(
+      controls()
+        .slice(1)
+        .map((control) => control.secret),
+    ).not.toContain("a".repeat(32))
+    tunnel.close()
   })
 
   it("makes no pairing link while the relay is paused", async () => {

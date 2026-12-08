@@ -250,6 +250,8 @@ export class Tunnel {
     const relayChanged =
       change.relay !== undefined &&
       (change.relay ?? this.defaultRelay) !== (before.relay ?? this.defaultRelay)
+    // A secret forgotten is gone, the one the relay last admitted too: never sent again.
+    if (change.secret === null) this.admittedSecret = undefined
     if (relayChanged) {
       this.codes = new SignIns(this.now)
       // One relay's secret is never sent to another, nor what it serves read as the new one's.
