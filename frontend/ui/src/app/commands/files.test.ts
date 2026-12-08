@@ -76,7 +76,7 @@ describe("files commands", () => {
   })
 
   context("when opening a file", () => {
-    it("closes a phone's drawer on it, as on a terminal picked there", async () => {
+    it("has a phone's sidebar make way for it, as for a terminal picked there", async () => {
       const app = open(reply, undefined, false)
       app.commands.toggleSidebar("files")
       expect(app.shell().sidebar).toBe(true)

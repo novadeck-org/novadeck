@@ -62,7 +62,7 @@ export const createFileCommands = (
       state?.roster.terminals[0]
     if (!terminal) throw new Error("There is no terminal to show the folder beside")
     await attach(target, terminal.id, absolutePath(activeProject(before)!.directory, path))
-    // A phone's drawer closes on what it opened, as on a terminal picked in it.
+    // A phone's sidebar makes way for what it opened, as for a terminal picked in it.
     shellEdits({ ui }).set("sidebar", false)
     // The item opens on the terminal's bar as the backend reports it; the person sees it there.
     if (state?.selected !== terminal.id)
@@ -140,8 +140,8 @@ export const createFileCommands = (
     }
     // A new window goes where an undocked one would: beside the selected tile, compactly.
     if (made) markCreated({ context: currentContext(snapshot), id: window.id })
-    // The person stays in the panel they opened it from; a phone's drawer closes on the file, as
-    // on a terminal picked in it.
+    // The person stays in the panel they opened it from; a phone's sidebar makes way for the file,
+    // as for a terminal picked in it.
     shellEdits({ ui }).set("sidebar", false)
     navigation.navigateWorkspace([
       {

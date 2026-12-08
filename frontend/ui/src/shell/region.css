@@ -24,7 +24,6 @@
    the rail.
    --region-sidebar-bg (shell), --region-sidebar-fg (ink),
    --region-sidebar-border-color (line): the sidebar.
-   --region-sidebar-shadow (shadow-panel): the sidebar as a drawer.
    --region-{header,footer,rail,sidebar}-image (none): a texture over each ground, such as
    a grain. */
 .app-header {

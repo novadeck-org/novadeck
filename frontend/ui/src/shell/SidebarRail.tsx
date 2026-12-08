@@ -89,7 +89,7 @@ const plugins: ComponentProps<typeof DragDropProvider>["plugins"] = (defaults) =
   Feedback.configure({ dropAnimation: transition }),
   Cursor.configure({ cursor: "grabbing" }),
 ]
-// The rail the dragged toggle is on, of the two a phone's drawer can show.
+// The rail the dragged toggle is on, which it stays on.
 const modifiers = [
   RestrictToElement.configure({
     element: (operation) => operation.source?.element?.closest(".sidebar-tools") ?? null,
@@ -273,8 +273,8 @@ const RailToggle = ({
 }): React.JSX.Element => {
   const { ref, isDragSource } = useSortable({ id: value, index, transition })
   const button = useRef<HTMLButtonElement | null>(null)
-  // A dragged toggle has settled once its drop has played out. A dialog's focus trap, as
-  // around a phone's drawer, sees the moved button leave and sends the focus to its first
+  // A dragged toggle has settled once its drop has played out. A focus trap around it, as
+  // a dialog's, sees the moved button leave and sends the focus to its first
   // control just after, so the toggle takes it again a frame later.
   useLayoutEffect(() => {
     if (focusRequest?.id !== value || isDragSource) return undefined

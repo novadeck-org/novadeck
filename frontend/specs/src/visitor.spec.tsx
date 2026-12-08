@@ -83,7 +83,7 @@ describe("the visitor build", () => {
         await page.getByRole("button", { name: "Workspace preferences" }).click()
         await expect.element(page.getByRole("dialog", { name: "Preferences" })).toBeVisible()
       },
-      "the sidebar, as a drawer": async () => {
+      "a sidebar panel": async () => {
         await sidebarPanel("Sessions").click()
         await expect.element(sidebar()).toBeVisible()
       },

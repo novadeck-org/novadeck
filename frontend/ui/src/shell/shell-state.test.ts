@@ -15,7 +15,7 @@ import {
 
 describe("shell state", () => {
   context("when deciding whether the sidebar shows", () => {
-    it("follows the collapse on desktop, the drawer on a phone, and hides in Zen", () => {
+    it("follows the collapse on desktop, the panel shown on a phone, and hides in Zen", () => {
       const shell = { ...initialShell(false), sidebar: false }
       expect(sidebarVisible(shell, true)).toBe(true)
       expect(sidebarVisible(shell, false)).toBe(false)
