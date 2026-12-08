@@ -65,6 +65,14 @@ class FakeSocket extends EventEmitter {
   get secret(): string | undefined {
     return (JSON.parse(this.headers["Novadeck-Tunnel-Admit"]!) as { secret?: string }).secret
   }
+  /** The rebind its admission header asked for, if any. */
+  get rebind(): { expected: string | null } | undefined {
+    return (
+      JSON.parse(this.headers["Novadeck-Tunnel-Admit"]!) as {
+        rebind?: { expected: string | null }
+      }
+    ).rebind
+  }
 }
 
 type RelayAnswer = { configured?: boolean; drained?: boolean; time?: number } | "down"
@@ -95,13 +103,31 @@ const scripted = () => {
     sockets.push(made)
     return made as never
   }
-  // What `/version` and `/r1/state` answer, and what was read.
-  const relay = { version: {} as RelayAnswer, state: {} as RelayAnswer, reads: [] as string[] }
+  // What `/version` and `/r1/state` answer, and what was read. A wildcard relay answers on
+  // slots' hostnames only; a single one on its own, bound to `bound` (contract 1, §1.2, §1.9).
+  const relay = {
+    version: {} as RelayAnswer,
+    state: {} as RelayAnswer,
+    reads: [] as string[],
+    layout: "wildcard" as "wildcard" | "single",
+    bound: null as string | null,
+  }
   const fetcher = (async (url: string) => {
-    relay.reads.push(new URL(url).pathname)
-    const answer = new URL(url).pathname === "/version" ? relay.version : relay.state
+    const { hostname, pathname } = new URL(url)
+    relay.reads.push(pathname)
+    const slotted = /^[a-z2-7]{26}\./.test(hostname)
+    if (slotted !== (relay.layout === "wildcard"))
+      return Response.json({ error: "not-a-slot" }, { status: 404 })
+    const answer = pathname === "/version" ? relay.version : relay.state
     if (answer === "down") throw new Error("unreachable")
-    return Response.json({ mode: "open", channels: [1], time: Date.now(), ...answer })
+    return Response.json({
+      mode: relay.layout === "single" ? "owner" : "open",
+      layout: relay.layout,
+      slot: relay.layout === "single" ? relay.bound : null,
+      channels: [1],
+      time: Date.now(),
+      ...answer,
+    })
   }) as typeof fetch
   const opened: string[] = []
   const hosts: LinkHostOptions[] = []
@@ -120,6 +146,7 @@ const scripted = () => {
       JSON.stringify({
         minute: options.minute,
         ...(options.secret !== undefined && { secret: String(options.secret) }),
+        ...(options.rebind !== undefined && { rebind: options.rebind }),
       }),
     createHost: (options) => (hosts.push(options), host),
   }
@@ -127,6 +154,8 @@ const scripted = () => {
   const people = {
     signIn: { refused: "code" } as unknown,
     signedOut: [] as string[],
+    // Each revokeKeys: the origin it kept, or null for every key.
+    revoked: [] as (string | null)[],
     ended: undefined as ((device: string) => void) | undefined,
   }
   const devices = {
@@ -134,6 +163,7 @@ const scripted = () => {
     admitKey: () => false,
     signInKey: () => people.signIn,
     signOutKey: (device: string) => (people.signedOut.push(device), true),
+    revokeKeys: (keep?: string) => (people.revoked.push(keep ?? null), 2),
     onEnded: (listener: (device: string) => void) => {
       people.ended = listener
       return () => (people.ended = undefined)
@@ -365,11 +395,6 @@ describe("the tunnel against its relay", () => {
     await settle()
     expect(tunnel.status().problem).toHaveLength(512)
     tunnel.close()
-  })
-
-  it("takes no relay over yet", () => {
-    const { tunnel } = scripted()
-    expect(() => tunnel.set({ rebind: true })).toThrow(/can't take a relay over/)
   })
 
   it("corrects its clock and retries once on a clock refusal", async () => {
@@ -607,9 +632,153 @@ describe("the tunnel against its relay", () => {
     tunnel.close()
   })
 
-  it("can't forget phones yet", () => {
-    const { tunnel } = scripted()
-    expect(() => tunnel.forget()).toThrow(/can't forget/)
+  it("forgets every phone: new keys and slot, every key signed out, links spent", async () => {
+    const { tunnel, controls, people } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    const before = tunnel.status()
+    await tunnel.invite()
+    expect(tunnel.forget()).toBe(2)
+    expect(people.revoked.at(-1)).toBeNull()
+    const after = tunnel.status()
+    expect(after.slot).not.toBe(before.slot)
+    expect(after.origin).not.toBe(before.origin)
+    // The old control socket ends and the new slot is admitted.
+    expect(controls()[0]!.closedWith?.[0]).toBe(1000)
+    await settle()
+    expect(controls()).toHaveLength(2)
+    expect(controls()[1]!.url).toContain(after.slot)
+    tunnel.close()
+  })
+
+  it("forgets while off, and stays off", async () => {
+    const { tunnel, controls, people } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    tunnel.set({ enabled: false })
+    expect(tunnel.forget()).toBe(2)
+    expect(people.revoked).toEqual([null])
+    await settle()
+    expect(controls()).toHaveLength(1)
+    // Never turned on: nothing to forget.
+    expect(scripted().tunnel.forget()).toBe(0)
+  })
+
+  it("signs out the old relay's phones only once a new relay admits it", async () => {
+    const { tunnel, controls, people } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    // Admitted on its own relay: phones of any other origin go, as a relay change left them.
+    expect(people.revoked).toEqual([tunnel.status().origin])
+    tunnel.set({ relay: "http://localhost:9797" })
+    await settle()
+    expect(people.revoked).toHaveLength(1)
+    expect(controls()[0]!.closedWith?.[0]).toBe(1000)
+    controls()[1]!.admit()
+    expect(people.revoked).toEqual([expect.any(String), tunnel.status().origin])
+    expect(tunnel.status().origin).toMatch(/^http:\/\/[a-z2-7]{26}\.localhost:9797$/)
+    tunnel.close()
+  })
+
+  describe("on a relay that serves one computer at a time", () => {
+    it("binds a relay that serves none, at the relay's own origin", async () => {
+      const { tunnel, controls, relay } = scripted()
+      relay.layout = "single"
+      tunnel.set({ enabled: true })
+      await settle()
+      expect(tunnel.status()).toMatchObject({ origin: relayUrl, binding: "none" })
+      expect(controls()[0]!.url).toBe("ws://localhost:8787/r1/host")
+      expect(controls()[0]!.rebind).toBeUndefined()
+      controls()[0]!.admit()
+      expect(tunnel.status()).toMatchObject({ connected: true, binding: "this" })
+      const link = await tunnel.invite()
+      expect(link.url).toMatch(/^http:\/\/localhost:8787\/#t1\./)
+      tunnel.close()
+    })
+
+    it("says it serves another computer, and takes it over when the person asks", async () => {
+      const { tunnel, controls, relay, records } = scripted()
+      relay.layout = "single"
+      relay.bound = "b".repeat(26)
+      tunnel.set({ enabled: true })
+      await settle()
+      expect(tunnel.status().binding).toBe("other")
+      controls()[0]!.refuse(403, "not-this-relay")
+      await settle()
+      expect(tunnel.status()).toMatchObject({
+        binding: "other",
+        problem: "This relay serves another computer.",
+      })
+      await expect(tunnel.invite()).rejects.toThrow(/another computer/)
+      // No quick retries: the next try is on the state's schedule.
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(controls()).toHaveLength(1)
+      tunnel.set({ rebind: true })
+      await settle()
+      expect(controls()[1]!.rebind).toEqual({ expected: "b".repeat(26) })
+      expect(records.get()!.rebind).toEqual({ from: null })
+      controls()[1]!.admit()
+      expect(records.get()!.rebind).toBeNull()
+      expect(tunnel.status()).toMatchObject({ binding: "this", connected: true })
+      tunnel.close()
+    })
+
+    it("drops a rebind another computer beat, and says so", async () => {
+      const { tunnel, controls, relay, records } = scripted()
+      relay.layout = "single"
+      relay.bound = "b".repeat(26)
+      tunnel.set({ enabled: true, rebind: true })
+      await settle()
+      controls()[0]!.refuse(409, "conflict")
+      expect(records.get()!.rebind).toBeNull()
+      expect(tunnel.status()).toMatchObject({
+        binding: "other",
+        problem: "Another computer took this relay first.",
+      })
+      tunnel.close()
+    })
+
+    it("hears that another computer took it over", async () => {
+      const { tunnel, controls, relay } = scripted()
+      relay.layout = "single"
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.admit()
+      controls()[0]!.lose(4003, "rebound")
+      expect(tunnel.status()).toMatchObject({ binding: "other", connected: false })
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
+      expect(controls()).toHaveLength(1)
+      tunnel.close()
+    })
+
+    it("moves the relay to the new slot after Forget, from the old one", async () => {
+      const { tunnel, controls, relay, records } = scripted()
+      relay.layout = "single"
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.admit()
+      const old = tunnel.status().slot
+      relay.bound = old
+      tunnel.forget()
+      expect(records.get()!.rebind).toEqual({ from: old })
+      await settle()
+      expect(controls()[1]!.rebind).toEqual({ expected: old })
+      controls()[1]!.admit()
+      expect(records.get()!.rebind).toBeNull()
+      tunnel.close()
+    })
+  })
+
+  it("takes nothing over on a relay that gives each computer its own address, nor while off", async () => {
+    const { tunnel, controls } = scripted()
+    expect(() => tunnel.set({ rebind: true })).toThrow(/Turn on/)
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    expect(() => tunnel.set({ rebind: true })).toThrow(/its own address/)
+    tunnel.close()
   })
   describe("stopped while an admission is under way", () => {
     it("lets go of a socket admitted after it was turned off", async () => {

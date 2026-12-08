@@ -433,6 +433,18 @@ export class Devices {
     return this.revoked(record.id, record.id)
   }
 
+  /**
+   * Revokes the phones' keys on the tunnel, ending their connections: every one ("Forget every
+   * phone"), or those bound to any origin but `keep` (the relay changed, and the new one admitted
+   * this computer). How many.
+   */
+  revokeKeys(keep?: string): number {
+    let revoked = 0
+    for (const { id, origin } of this.records.keys())
+      if (origin !== keep && this.revoked(id, null)) revoked += 1
+    return revoked
+  }
+
   /** Calls `listener` with every device revoked, by any path, until it is undone. */
   onEnded(listener: (device: string) => void): () => void {
     this.ends.add(listener)

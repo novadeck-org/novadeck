@@ -13,6 +13,7 @@ import type { LookupFunction } from "node:net"
 import type { Log } from "@novadeck/log"
 import {
   maxDevices,
+  type TunnelBinding,
   type TunnelChange,
   type TunnelInvite,
   type TunnelRelayState,
@@ -35,6 +36,7 @@ import {
   slotOf,
   slotPlace,
   type KeyPair,
+  type RelayLayout,
   type SlotPlace,
 } from "./keys.js"
 import type { Link, LinkHost, LinkHostEvent, LinkWebSocket, LinkWireConnection } from "./link.js"
@@ -46,6 +48,9 @@ export type TunnelSocket = (url: string, headers: Record<string, string>) => Web
 /** What `/version` says of the relay (contract 1, §1.10), as far as the tunnel reads it. */
 type RelayVersion = {
   readonly mode?: string
+  readonly layout?: string
+  /** In the single layout, the slot it's bound to, or null for none. */
+  readonly slot?: string | null
   readonly channels?: readonly number[]
   readonly drained?: boolean
   readonly configured?: boolean
@@ -56,7 +61,7 @@ export type TunnelOptions = {
   readonly records: TunnelRecords
   readonly devices: Pick<
     Devices,
-    "keyOf" | "admitKey" | "signInKey" | "signOutKey" | "onEnded" | "list"
+    "keyOf" | "admitKey" | "signInKey" | "signOutKey" | "revokeKeys" | "onEnded" | "list"
   >
   /** The runner's sessions, which wire connections are served to; given once they exist. */
   readonly sessions: () => Sessions | undefined
@@ -157,6 +162,12 @@ export class Tunnel {
   private mode: "open" | "owner" | null = null
   private problem: string | undefined
   private channels: readonly number[] | undefined
+  // How the relay the person set lays out its slots, once read: Novadeck's is known.
+  private layout: { readonly relay: string; readonly value: RelayLayout } | undefined
+  // In the single layout: the slot the relay last said it's bound to (null for none), and whom
+  // that makes it bound to.
+  private boundSlot: string | null | undefined
+  private binding: TunnelBinding | null = null
   // The relay's clock less this computer's, in ms.
   private offset = 0
   private attempt = 0
@@ -202,11 +213,20 @@ export class Tunnel {
 
   /**
    * Changes what the person set. Turning it on the first time makes the host keys. A new relay
-   * clears unspent links; a new secret is tried first, the old one kept until it's admitted.
+   * signs out the old one's phones once it admits this computer, and clears unspent links; a new
+   * secret is tried first, the old one kept until it's admitted. `rebind` takes a relay that
+   * serves one computer at a time over from whichever it serves, from the next admission on.
    */
   set(change: TunnelChange): TunnelSettings {
-    if (change.rebind === true)
-      throw new DomainError("CONFLICT", "This runner can't take a relay over yet.")
+    const was = this.options.records.get()
+    if (change.rebind === true && !(change.enabled ?? was?.enabled ?? false))
+      throw new DomainError("CONFLICT", 'Turn on "Reach this computer from anywhere" first.')
+    const relayAfter = change.relay === undefined ? was?.relay : change.relay
+    if (change.rebind === true && this.layoutOf(relayAfter ?? this.defaultRelay) === "wildcard")
+      throw new DomainError(
+        "CONFLICT",
+        "This relay gives each computer its own address: there's nothing to take over.",
+      )
     if (change.relay != null && slotPlace(change.relay, "a".repeat(26)) === undefined)
       throw new DomainError("CONFLICT", "That relay address isn't one: give its https:// address.")
     const { records } = this.options
@@ -224,10 +244,12 @@ export class Tunnel {
       ...(change.relay !== undefined && { relay: change.relay }),
       ...(change.secret !== undefined && { secret: change.secret }),
       ...(change.enabled !== undefined && { enabled: change.enabled }),
+      // Asked for: kept until the relay admits it, whichever it then serves.
+      ...(change.rebind === true && { rebind: { from: null } }),
     })
     const after = records.get()!
     if (!after.enabled) this.stop("off")
-    else if (relayChanged || !before.enabled) this.restart()
+    else if (relayChanged || !before.enabled || change.rebind === true) this.restart()
     // A new secret readmits beside the current connection, which stays until it is admitted.
     else if (change.secret !== undefined && change.secret !== before.secret) void this.admit()
     return this.settings()
@@ -250,13 +272,19 @@ export class Tunnel {
       throw new DomainError("CONFLICT", 'Turn on "Reach this computer from anywhere" first.')
     if (!this.allowed())
       throw new DomainError("CONFLICT", "Turn on Machines in Preferences > Experimental.")
+    if (!this.admitted && this.binding === "other")
+      throw new DomainError("CONFLICT", "This relay serves another computer.")
     if (!this.admitted)
       throw new DomainError("CONFLICT", "Novadeck isn't connected to the relay yet.")
-    const place = this.place(record)!
     const link = await this.options.link()
     if (link === undefined)
       throw new DomainError("CONFLICT", "This build of Novadeck can't pair a phone.")
+    const place = (await this.resolveLayout(record)) ? this.place(record) : undefined
+    if (place === undefined)
+      throw new DomainError("CONFLICT", "Novadeck can't reach the relay right now.")
     await this.readVersion(place)
+    if (this.binding === "other")
+      throw new DomainError("CONFLICT", "This relay serves another computer.")
     if (this.relayState === "paused")
       throw new DomainError("CONFLICT", "The relay is paused. Try again later.")
     if (this.relayState === "unconfigured")
@@ -275,9 +303,27 @@ export class Tunnel {
     return { url: pairingLink(place.origin, hostKeyOf(record.hostKey).publicKey, code), expiresAt }
   }
 
-  /** "Forget every phone": not in this runner yet, so a CONFLICT. */
+  /**
+   * "Forget every phone": new host keys and so a new slot. Every phone is signed out and its
+   * connections end, and unspent links stop working. A relay that serves one computer at a time
+   * is moved to the new slot, from the old one. How many phones were signed out.
+   */
   forget(): number {
-    throw new DomainError("CONFLICT", "This runner can't forget phones yet.")
+    const { records, devices } = this.options
+    const before = records.get()
+    if (before === undefined) return 0
+    records.keys(newKeys(), this.now())
+    this.codes = new SignIns(this.now)
+    // Never delayed by the relay: the phones go now (tunnel-design.md §1).
+    const phones = devices.revokeKeys()
+    // Novadeck's relay gives each computer its own address; any other may serve one at a time.
+    if (this.relayOf(before) !== defaultRelay) records.set({ rebind: { from: this.slot(before) } })
+    this.log.info("tunnel.forgotten", "Every phone was forgotten, and the slot is new.", {
+      data: { phones },
+    })
+    if (records.get()!.enabled) this.restart()
+    else this.stop("forgotten")
+    return phones
   }
 
   /** How the tunnel stands now. */
@@ -299,8 +345,10 @@ export class Tunnel {
       mode: this.mode,
       connected: this.admitted,
       relayState: this.relayState,
-      // A relay that serves one computer at a time isn't taken yet: only per-slot origins.
-      binding: null,
+      binding:
+        place !== undefined && this.layoutOf(this.relayOf(record!)) === "single"
+          ? this.binding
+          : null,
       ...(problem !== undefined && record?.enabled === true && { problem }),
       phones,
     }
@@ -332,8 +380,50 @@ export class Tunnel {
     return slotOf(slotKeyOf(record.slotKey).publicKey)
   }
 
+  private relayOf(record: TunnelRecord): string {
+    return record.relay ?? this.defaultRelay
+  }
+
+  /** How the relay at `relay` lays out its slots, where known: Novadeck's always per slot. */
+  private layoutOf(relay: string): RelayLayout | undefined {
+    if (relay === defaultRelay) return "wildcard"
+    return this.layout?.relay === relay ? this.layout.value : undefined
+  }
+
+  /** Where this slot lives on the relay; undefined while its layout isn't read yet. */
   private place(record: TunnelRecord): SlotPlace | undefined {
-    return slotPlace(record.relay ?? this.defaultRelay, this.slot(record))
+    const relay = this.relayOf(record)
+    const layout = this.layoutOf(relay)
+    return layout === undefined ? undefined : slotPlace(relay, this.slot(record), layout)
+  }
+
+  /**
+   * Reads how the relay lays out its slots, where it isn't known: its own address answers
+   * `/version` only in the single layout, and `404 not-a-slot` in the wildcard one, which
+   * answers on slots' hostnames only (contract 1, §1.2). Whether it's known now.
+   */
+  private async resolveLayout(record: TunnelRecord): Promise<boolean> {
+    const relay = this.relayOf(record)
+    if (this.layoutOf(relay) !== undefined) return true
+    const own = slotPlace(relay, this.slot(record), "single")
+    if (own === undefined) return false
+    let value: RelayLayout
+    try {
+      const response = await this.fetch(own.versionUrl, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(readMs),
+      })
+      if (response.status === 404) value = "wildcard"
+      else if (!response.ok) return false
+      else
+        value =
+          ((await response.json()) as RelayVersion).layout === "wildcard" ? "wildcard" : "single"
+    } catch {
+      return false
+    }
+    // The person may have changed the relay meanwhile.
+    if (this.relayOf(this.options.records.get() ?? record) === relay) this.layout = { relay, value }
+    return this.layoutOf(relay) !== undefined
   }
 
   /** Off, forgotten or closing: every connection ends and nothing reconnects. */
@@ -381,10 +471,17 @@ export class Tunnel {
     const record = this.options.records.get()
     if (this.closed || record?.enabled !== true) return
     if (!this.allowed()) return this.later(pausedStateMs, () => void this.connect())
-    const place = this.place(record)
-    if (place === undefined) {
+    if (slotPlace(this.relayOf(record), this.slot(record)) === undefined) {
       this.problem = "The relay's address isn't one Novadeck can use."
       return
+    }
+    const known = await this.resolveLayout(record)
+    if (run !== this.run) return
+    const place = known ? this.place(record) : undefined
+    if (place === undefined) {
+      this.relayState = "unknown"
+      this.problem = "Novadeck can't reach the relay."
+      return this.later(backoff(this.attempt++), () => void this.connect())
     }
     await this.readVersion(place)
     if (run !== this.run) return
@@ -423,6 +520,10 @@ export class Tunnel {
       instance: this.instance,
       minute: Math.floor((this.now() + this.offset) / 60_000),
       ...(secret !== undefined && { secret }),
+      // A rebind asked: from this computer's earlier slot, or whichever the relay serves now.
+      ...(record.rebind !== null && {
+        rebind: { expected: record.rebind.from ?? this.boundSlot ?? null },
+      }),
     })
     const socket = this.socket(place.hostUrl, { "Novadeck-Tunnel-Admit": header })
     this.opening.add(socket)
@@ -511,7 +612,20 @@ export class Tunnel {
       // The relay takes no new computers for now (contract 1, §1.11): an hour, and say so.
       this.problem = "The relay takes no new computers for now. Retrying in an hour."
       return this.later(hourMs, () => void (current ? this.admit() : this.connect()))
-    } else if (reason === "not-this-relay") this.problem = "This relay serves another computer."
+    } else if (reason === "not-this-relay") {
+      // Bound to another computer: the person may take it over (`rebind`); checked again on the
+      // state's schedule meanwhile.
+      this.binding = "other"
+      this.problem = "This relay serves another computer."
+      return this.later(stateMs, () => void this.connect())
+    } else if (status === 409 && reason === "conflict") {
+      // A rebind from a slot the relay no longer serves: another computer moved it first. The
+      // rebind is dropped; the person may ask again.
+      this.options.records.set({ rebind: null })
+      this.binding = "other"
+      this.problem = "Another computer took this relay first."
+      return this.later(resetWait(), () => void this.connect())
+    }
     // A relay's own reason word, cut to what status can say.
     else
       this.problem = `The relay refused this computer (${reason || status}).`.slice(0, maxProblem)
@@ -550,6 +664,18 @@ export class Tunnel {
     this.log.info("tunnel.admitted", "The relay admitted this computer.", {
       data: { slot: this.slot(record) },
     })
+    // A rebind is done once admitted; the relay serves this slot now.
+    if (this.options.records.get()?.rebind != null) this.options.records.set({ rebind: null })
+    if (this.layoutOf(this.relayOf(record)) === "single") {
+      this.boundSlot = this.slot(record)
+      this.binding = "this"
+    }
+    // The relay changed: the old one's phones go, now that this one admits this computer.
+    const left = this.options.devices.revokeKeys(place.origin)
+    if (left > 0)
+      this.log.info("tunnel.left", "The old relay's phones were signed out.", {
+        data: { phones: left },
+      })
     if (this.hostFor !== place.origin) {
       this.host?.closeAll(1001, "moved")
       this.host = this.makeHost(record, place, link)
@@ -599,6 +725,12 @@ export class Tunnel {
       return void this.admit()
     }
     if (code === 4003 && word === "secret") return void this.admit()
+    if (code === 4003 && (word === "rebound" || word === "not-this-relay")) {
+      // Another computer took the relay over (contract 1, §1.9).
+      this.binding = "other"
+      this.problem = "Another computer took this relay over."
+      return this.later(stateMs, () => void this.connect())
+    }
     if (code === 4003 && word === "unconfigured") {
       this.relayState = "unconfigured"
       this.problem = "Finish setting up the relay."
@@ -633,6 +765,16 @@ export class Tunnel {
     }
     this.mode = version.mode === "open" ? "open" : version.mode === "owner" ? "owner" : null
     this.channels = Array.isArray(version.channels) ? version.channels : undefined
+    if (version.layout === "single") {
+      this.boundSlot = typeof version.slot === "string" ? version.slot : null
+      const record = this.options.records.get()
+      this.binding =
+        this.boundSlot === null
+          ? "none"
+          : record !== undefined && this.boundSlot === this.slot(record)
+            ? "this"
+            : "other"
+    }
     this.settleState(version)
   }
 
