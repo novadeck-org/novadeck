@@ -1223,6 +1223,21 @@ describe("workspace commands", () => {
       expect(app.state().selected).toBe("")
     })
 
+    it("closes the drawer on a session picked in it, the open one too", () => {
+      const app = openCommands({
+        desktop: false,
+        workspace: workspaceFixture({ terminals: 2, sessions: ["initial", "other"] }),
+      })
+      app.commands.toggleSidebar("sessions")
+      expect(app.shell().sidebar).toBe(true)
+      app.commands.switchSession("initial")
+      expect(app.shell().sidebar).toBe(false)
+      app.commands.toggleSidebar("sessions")
+      app.commands.switchSession("other")
+      expect(app.shell().sidebar).toBe(false)
+      expect(app.workspace.getSnapshot().projects[0]!.activeSessionId).toBe("other")
+    })
+
     it("tags keyboard focus with Focus, the view on screen", () => {
       const app = openCommands({
         desktop: false,

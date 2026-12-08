@@ -472,8 +472,10 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
     select,
     switchSession: (id) => {
       const project = activeProject(workspace.getSnapshot())!
-      if (id === project.activeSessionId) return
       if (!project.history.some((session) => session.id === id)) return
+      // A phone's drawer closes on the session, as on a terminal picked in it, the open one too.
+      set("sidebar", false)
+      if (id === project.activeSessionId) return
       navigateWorkspace([
         {
           type: "session/select",

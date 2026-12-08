@@ -193,6 +193,9 @@ describe("the visitor build", () => {
       await openEmbedded()
       await page.viewport(390, 800)
       await expectStaysAbsent(panel())
+      // A phone's layout shows its home, the sidebar, and the terminal one tap away.
+      await expect.element(sidebar()).toBeVisible()
+      await sidebarPanel("Terminals").click()
       await expect.element(focusView()).toBeVisible()
     })
 

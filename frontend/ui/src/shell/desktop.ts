@@ -7,9 +7,8 @@ import { useSyncExternalStore } from "react"
 // apart is the device's own screen, whose shorter side is 360–480px on a phone and 600px or more
 // on the smallest tablets, not the page, so a short window on a computer stays the desktop too.
 // The page's root carries the phone's layout (`data-layout="phone"`, `markLayout`) for the CSS
-// that places the phone's drawer (shell/panels.css), which opens outside the workspace, and
-// gives the terminal its tighter padding (terminals/window.css), as media queries can't ask the
-// device's screen.
+// that gives the terminal its tighter padding (terminals/window.css) and Preferences the whole
+// screen, as media queries can't ask the device's screen.
 const wideQuery = "(width > 700px)"
 const touchQuery = "(pointer: coarse)"
 
@@ -36,7 +35,7 @@ export const subscribeDesktop = (notify: () => void): (() => void) => {
   }
 }
 
-// Roomy enough for the resizable sidebar instead of the phone drawer.
+// Roomy enough for the resizable sidebar beside the workspace, not in its place.
 export const isDesktop = (): boolean =>
   window.matchMedia(wideQuery).matches &&
   !(window.matchMedia(touchQuery).matches && phoneScreen(window.screen))

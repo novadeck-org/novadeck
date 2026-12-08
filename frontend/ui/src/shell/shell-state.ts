@@ -31,7 +31,7 @@ export type FocusPreview = { readonly context: string; readonly id: string }
 // Presentation state around the workspace: sidebar, Zen, navigation pulses and focus
 // requests. Only `sidebarCollapsed` outlives a reload.
 export type ShellState = {
-  // The phone drawer is open.
+  // A phone shows the sidebar's panel, its home there, in place of what it opened.
   readonly sidebar: boolean
   // The desktop sidebar is collapsed.
   readonly sidebarCollapsed: boolean
@@ -54,7 +54,7 @@ export type ShellState = {
   readonly navigation: ShellNavigation
   // The terminal Focus keeps showing after the selection is cleared.
   readonly focusPreview: FocusPreview | null
-  // A session created from the sidebar, which opens the phone drawer once it shows.
+  // A session created from the sidebar, which shows a phone's sidebar once it shows.
   readonly freshSession: string | null
   // Keys move around the workspace instead of reaching a terminal, from Shift+Esc until
   // the person goes back into one.
@@ -168,11 +168,17 @@ export const bumpNavigation = (shell: ShellState, move: NavigationMove = "center
 })
 
 // A new session, or Back/Forward to another view or selection, starts its
-// presentation over: views recentre, Canvas does not reveal, and the phone drawer
-// opens only for the session just created from it.
-export const resetPresentation = (shell: ShellState, workspaceSessionId: string): ShellState => ({
+// presentation over: views recentre and Canvas does not reveal. A phone's sidebar, its home,
+// shows for a session just created from it; otherwise it stays as it was at a new session
+// (`keepSidebar`), as a session opened from it hides it itself, and gives way to what
+// Back/Forward goes to.
+export const resetPresentation = (
+  shell: ShellState,
+  workspaceSessionId: string,
+  keepSidebar = false,
+): ShellState => ({
   ...bumpNavigation(shell),
   revealCanvas: false,
-  sidebar: shell.freshSession === workspaceSessionId,
+  sidebar: shell.freshSession === workspaceSessionId || (keepSidebar && shell.sidebar),
   freshSession: null,
 })

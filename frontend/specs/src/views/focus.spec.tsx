@@ -9,6 +9,7 @@ import {
   focusStage,
   openWorkspace,
   press,
+  sidebarPanel,
   terminal,
   terminalTab,
   view,
@@ -108,6 +109,8 @@ describe("Focus view", () => {
       onTestFinished(() => page.viewport(1440, 900))
 
       await page.viewport(390, 800)
+      // The phone's home, the sidebar, makes way for the view.
+      await sidebarPanel("Terminals").click()
 
       await expect.element(focusView()).toBeVisible()
       await expect.element(gridView()).not.toBeInTheDocument()

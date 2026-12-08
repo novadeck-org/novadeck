@@ -20,7 +20,6 @@ import {
 } from "react"
 import { HashRouter, MemoryRouter } from "react-router"
 
-import { sidebarToggle } from "../interaction/dom"
 import { dictationKeys } from "../interaction/shortcuts"
 import { cancelTerminalTransition } from "../layouts/transition"
 import { elsewhereSessionsText } from "../projects/session-marks"
@@ -31,7 +30,6 @@ import { readSidebarOrder, sidebarOrder, writeSidebarOrder } from "../shell/shel
 import { SidebarRail } from "../shell/SidebarRail"
 import { WorkspacePanels } from "../shell/WorkspacePanels"
 import { ZenDock } from "../shell/ZenDock"
-import { panelLabels } from "../sidebar/panel-labels"
 import { createTabListStore, TabListContext, type TabListStore } from "../terminals/tab-list"
 import { TeamWire } from "../terminals/TeamWire"
 import { DictationOverlay } from "../voice/DictationOverlay"
@@ -338,9 +336,9 @@ const ZenDockWithBadge = (
 export const WorkspaceApp = ({ panel }: Pick<AppProps, "panel"> = {}): React.JSX.Element => {
   const services = useWorkspaceServices()
   const { commands, canvas } = services
-  const { hideSidebar, toggleSidebar, exitZen, changeView, add } = commands
+  const { hideSidebar, showPhoneSidebar, toggleSidebar, exitZen, changeView, add } = commands
   const desktop = useDesktop()
-  // Before the page paints, so the phone's drawer and padding come with its layout.
+  // Before the page paints, so the phone's padding comes with its layout.
   useLayoutEffect(() => markLayout(document.documentElement, desktop), [desktop])
   const shell = useUiState((state) => {
     const { zen, sidebar, sidebarCollapsed } = state.shell
@@ -362,6 +360,11 @@ export const WorkspaceApp = ({ panel }: Pick<AppProps, "panel"> = {}): React.JSX
   useEffect(() => {
     if (!desktop && zen) exitZen()
   }, [desktop, zen, exitZen])
+  // A phone's home is the sidebar: the app opens on it there, and a window that narrows to the
+  // phone's layout shows it in place of what it showed.
+  useLayoutEffect(() => {
+    if (!desktop) showPhoneSidebar()
+  }, [desktop, showPhoneSidebar])
   const view = useShownView()
   // The Terminals list on screen, which the team wire draws beside.
   const [tabList] = useState(createTabListStore)
@@ -380,8 +383,7 @@ export const WorkspaceApp = ({ panel }: Pick<AppProps, "panel"> = {}): React.JSX
   useEffect(() => {
     backend.setFont({ size: fontSize, ...(fontFamily && { family: fontFamily }) })
   }, [backend, fontSize, fontFamily])
-  // The order the person left the rail's toggles in, kept for their next visit; one order
-  // for both rails, the drawer's on a phone and the window's.
+  // The order the person left the rail's toggles in, kept for their next visit.
   // The person's, so it follows another device's change (core's person.ts).
   const [railOrder, setRailOrder] = useState(readSidebarOrder)
   useEffect(
@@ -391,9 +393,8 @@ export const WorkspaceApp = ({ panel }: Pick<AppProps, "panel"> = {}): React.JSX
       }),
     [],
   )
-  const sidebarRail = (mobile = false): React.JSX.Element => (
+  const sidebarRail = (): React.JSX.Element => (
     <RailWithBadge
-      mobile={mobile}
       sidebarVisible={shell.sidebarVisible}
       sidebarPanel={sidebarPanel}
       sidebarBack={shell.sidebarBack}
@@ -435,8 +436,8 @@ export const WorkspaceApp = ({ panel }: Pick<AppProps, "panel"> = {}): React.JSX
                   <div
                     className="workspace-body relative flex min-h-0 flex-1"
                     data-titlebar={besideSidebar || undefined}
-                    // Open only where the sidebar sits beside the rail: on a narrow screen it
-                    // is a drawer over the page, and the header keeps clear of the buttons.
+                    // Open only where the sidebar sits beside the workspace: on a phone it takes
+                    // the workspace's place, and the header keeps clear of the buttons.
                     data-sidebar={desktop && !zen && !sidebarCollapsed ? "open" : "closed"}
                   >
                     {sidebarRail()}
@@ -475,10 +476,6 @@ export const WorkspaceApp = ({ panel }: Pick<AppProps, "panel"> = {}): React.JSX
                       onMobileOpenChange={(open) => {
                         if (!open) hideSidebar()
                       }}
-                      mobileRail={sidebarRail(true)}
-                      mobileLabel={panelLabels[sidebarPanel]}
-                      mobileWide={sidebarPanel === "inbox"}
-                      mobileFinalFocusEl={() => sidebarToggle(sidebarPanel)}
                       sidebar={<SidebarSection />}
                       titlebar={besideSidebar}
                     >

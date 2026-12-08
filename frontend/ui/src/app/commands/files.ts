@@ -3,6 +3,7 @@ import type { Workspace, WorkspaceState, WorkspaceTarget } from "@novadeck/core/
 
 import { currentContext, currentTarget } from "../selectors"
 import type { CommandContext } from "./context"
+import { shellEdits } from "./shell"
 
 export type FileCommands = {
   // Opens a folder of the active project, by its path from the project's root, in the pane of the
@@ -61,6 +62,8 @@ export const createFileCommands = (
       state?.roster.terminals[0]
     if (!terminal) throw new Error("There is no terminal to show the folder beside")
     await attach(target, terminal.id, absolutePath(activeProject(before)!.directory, path))
+    // A phone's drawer closes on what it opened, as on a terminal picked in it.
+    shellEdits({ ui }).set("sidebar", false)
     // The item opens on the terminal's bar as the backend reports it; the person sees it there.
     if (state?.selected !== terminal.id)
       navigation.navigateWorkspace([{ type: "terminal/select", target, terminalId: terminal.id }])
@@ -137,7 +140,9 @@ export const createFileCommands = (
     }
     // A new window goes where an undocked one would: beside the selected tile, compactly.
     if (made) markCreated({ context: currentContext(snapshot), id: window.id })
-    // The person stays in the panel they opened it from.
+    // The person stays in the panel they opened it from; a phone's drawer closes on the file, as
+    // on a terminal picked in it.
+    shellEdits({ ui }).set("sidebar", false)
     navigation.navigateWorkspace([
       {
         type: "project/open",

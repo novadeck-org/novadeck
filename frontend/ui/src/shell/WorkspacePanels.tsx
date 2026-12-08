@@ -1,4 +1,3 @@
-import { Dialog } from "@novadeck/toolkit/Dialog"
 import { Allotment, LayoutPriority, type AllotmentHandle } from "allotment"
 import { useRef, useState, type ReactNode } from "react"
 
@@ -25,10 +24,6 @@ export const WorkspacePanels = ({
   collapsed,
   mobileOpen,
   onMobileOpenChange,
-  mobileRail,
-  mobileLabel,
-  mobileWide = false,
-  mobileFinalFocusEl,
   titlebar = false,
   children,
 }: {
@@ -36,11 +31,6 @@ export const WorkspacePanels = ({
   collapsed: boolean
   mobileOpen: boolean
   onMobileOpenChange: (open: boolean) => void
-  mobileRail: ReactNode
-  mobileLabel: string
-  // The drawer takes the whole width, as the Inbox's list does on a phone.
-  mobileWide?: boolean
-  mobileFinalFocusEl: () => HTMLElement | null
   // The sidebar runs to the window's top, its top a strip of the window's title bar that
   // macOS's buttons sit on.
   titlebar?: boolean
@@ -67,30 +57,35 @@ export const WorkspacePanels = ({
     remember(next)
   }
 
+  // A phone's screen holds one thing at a time below the header, beside the rail: the
+  // sidebar's panel, the app's home there, or what was opened from it, which the panel
+  // makes way for. What it makes way for stays laid out behind it, unseen, so terminals
+  // keep their size.
   if (!desktop || !sidebar) {
+    const shown = Boolean(sidebar) && mobileOpen
     return (
-      <>
+      <div className="workspace-panels phone-panels relative flex min-h-0 min-w-0 flex-1">
+        <div
+          className={`flex min-h-0 min-w-0 flex-1 ${shown ? "invisible" : ""}`}
+          aria-hidden={shown || undefined}
+          inert={shown}
+        >
+          {children}
+        </div>
         {sidebar && (
-          <Dialog
-            open={mobileOpen}
-            onOpenChange={onMobileOpenChange}
-            label={mobileLabel}
-            className={`sidebar-drawer fixed top-(--sidebar-drawer-top) bottom-[calc(var(--sidebar-drawer-bottom)+var(--visible-below,0px))] left-0 flex max-w-full ${mobileWide ? "w-full" : "w-[272px]"}`}
-            backdropClassName="overlay sidebar-scrim"
-            positionerClassName="sidebar-positioner"
-            initialFocusEl={() =>
-              document.querySelector<HTMLButtonElement>(
-                '.sidebar-drawer [data-active="true"] .sidebar-close',
-              )
-            }
-            finalFocusEl={mobileFinalFocusEl}
+          <div
+            className="phone-sidebar absolute inset-0 flex"
+            hidden={!shown}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || event.defaultPrevented) return
+              event.preventDefault()
+              onMobileOpenChange(false)
+            }}
           >
-            {mobileRail}
             {sidebar}
-          </Dialog>
+          </div>
         )}
-        {children}
-      </>
+      </div>
     )
   }
 

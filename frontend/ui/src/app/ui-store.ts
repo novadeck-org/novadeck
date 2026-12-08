@@ -297,7 +297,7 @@ export const watchPresentation = (workspace: Store<Workspace>, ui: UiStore): (()
     if (next === context) return
     context = next
     const workspaceSessionId = activeProject(snapshot)!.activeSessionId
-    updateShell(ui, (shell) => resetPresentation(shell, workspaceSessionId))
+    updateShell(ui, (shell) => resetPresentation(shell, workspaceSessionId, true))
   })
 }
 

@@ -142,9 +142,8 @@ describe("the rail's History dot", () => {
 })
 
 describe("the rail's Worktrees dot", () => {
-  const worktreesRail = (count: number, open = false, mobile = false, projectId = "p") =>
+  const worktreesRail = (count: number, open = false, projectId = "p") =>
     createElement(SidebarRail, {
-      mobile,
       sidebarVisible: open,
       sidebarPanel: open ? "worktrees" : "terminals",
       zen: false,
@@ -176,7 +175,7 @@ describe("the rail's Worktrees dot", () => {
     const { container, rerender, unmount } = render(worktreesRail(1))
     unmounts.push(unmount)
     const dot = () => container.querySelector("#worktrees-toggle .flare-dot")
-    rerender(worktreesRail(4, false, false, "q"))
+    rerender(worktreesRail(4, false, "q"))
     expect(dot()).toBeNull()
     rerender(worktreesRail(1))
     expect(dot()).toBeNull()
@@ -184,14 +183,14 @@ describe("the rail's Worktrees dot", () => {
     expect(dot()).not.toBeNull()
   })
 
-  it("flares afresh for a worktree made while another plays, on the phone's rail too", () => {
-    const { container, rerender, unmount } = render(worktreesRail(0, false, true))
+  it("flares afresh for a worktree made while another plays", () => {
+    const { container, rerender, unmount } = render(worktreesRail(0))
     unmounts.push(unmount)
-    const dot = () => container.querySelector("#mobile-worktrees-toggle .flare-dot")
-    rerender(worktreesRail(1, false, true))
+    const dot = () => container.querySelector("#worktrees-toggle .flare-dot")
+    rerender(worktreesRail(1))
     const first = dot()
     expect(first).not.toBeNull()
-    rerender(worktreesRail(2, false, true))
+    rerender(worktreesRail(2))
     expect(dot()).not.toBe(first)
   })
 })

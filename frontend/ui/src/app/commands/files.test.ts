@@ -22,7 +22,7 @@ const windowOf = (id: string, name: string): CompanionWindowMeta => ({
 })
 
 // A backend whose project window holds one file, and what it was asked to open.
-const open = (openInProject?: Companions["openInProject"], url?: string) => {
+const open = (openInProject?: Companions["openInProject"], url?: string, desktop = true) => {
   const asked: { path: string; windowId: string }[] = []
   const companions: Companions = {
     ...emptyCompanions(),
@@ -33,7 +33,7 @@ const open = (openInProject?: Companions["openInProject"], url?: string) => {
       ),
     }),
   }
-  const app = openCommands({ companions, ...(url ? { url } : {}) })
+  const app = openCommands({ companions, desktop, ...(url ? { url } : {}) })
   return { ...app, asked }
 }
 
@@ -76,6 +76,15 @@ describe("files commands", () => {
   })
 
   context("when opening a file", () => {
+    it("closes a phone's drawer on it, as on a terminal picked there", async () => {
+      const app = open(reply, undefined, false)
+      app.commands.toggleSidebar("files")
+      expect(app.shell().sidebar).toBe(true)
+      await app.commands.openProjectFile("README.md")
+      expect(app.shell().sidebar).toBe(false)
+      expect(app.state().selected).toBe("session-1")
+    })
+
     it("opens it in a new project window by its absolute path, selected", async () => {
       const app = open(reply)
       await app.commands.openProjectFile("README.md")

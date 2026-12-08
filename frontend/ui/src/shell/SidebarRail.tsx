@@ -104,7 +104,6 @@ const noneMadeIn: WorksMadeIn = { count: 0, projectId: "" }
 // along the rail, or with Alt and the up and down arrows, a toggle moves among the others,
 // and `onOrder` tells the new order, which is the caller's to keep.
 export const SidebarRail = ({
-  mobile = false,
   sidebarVisible,
   sidebarPanel,
   sidebarBack = null,
@@ -123,7 +122,6 @@ export const SidebarRail = ({
   onOrder,
   toggleSidebar,
 }: {
-  mobile?: boolean
   sidebarVisible: boolean
   sidebarPanel: SidebarPanel
   // The panel shown before the open one, where the open panel's toggle goes back to.
@@ -162,7 +160,6 @@ export const SidebarRail = ({
       (hasHistory || id !== "history") &&
       (hasWorktrees || id !== "worktrees"),
   )
-  const toggleId = (id: SidebarPanel): string => `${mobile ? "mobile-" : ""}${id}-toggle`
   const [dragging, setDragging] = useState(false)
   // The toggle that takes the focus after a keyboard move or a drag, as moving its button
   // among the others loses the focus it had; a new object asks again.
@@ -201,7 +198,7 @@ export const SidebarRail = ({
         {shown.map((id, index) => (
           <RailToggle
             key={id}
-            id={toggleId(id)}
+            id={`${id}-toggle`}
             value={id}
             index={index}
             count={shown.length}
