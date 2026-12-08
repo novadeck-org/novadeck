@@ -62,7 +62,13 @@ const isImage = (head: Buffer): boolean =>
   (head.subarray(0, 4).toString("latin1") === "RIFF" &&
     head.subarray(8, 12).toString("latin1") === "WEBP")
 
-type Part = { name?: string | undefined; path?: string | undefined; data: string }
+type Part = {
+  name?: string | undefined
+  path?: string | undefined
+  data: string
+  /** Where a later part's first byte goes in the file; without, after what came before. */
+  at?: number | undefined
+}
 
 /**
  * Files pasted into terminals, each saved in a folder of its own under `folder`,
@@ -71,8 +77,12 @@ type Part = { name?: string | undefined; path?: string | undefined; data: string
  */
 export class Uploads {
   private root: Promise<string> | undefined
-  /** Files being received, by path: their size so far and when their last part came. */
-  private readonly receiving = new Map<string, { size: number; at: number }>()
+  /**
+   * Files being received, by path: the bytes their parts brought so far, how far into the file
+   * any of them reaches (where a part placed by its offset may leave a gap before it), and when
+   * their last part came.
+   */
+  private readonly receiving = new Map<string, { size: number; end: number; at: number }>()
 
   constructor(
     private readonly folder: string | undefined,
@@ -92,7 +102,7 @@ export class Uploads {
   /** Saves a part, starting a file with `name` or adding to the one at `path`; answers its path. */
   async save(part: Part): Promise<string> {
     const bytes = Buffer.from(part.data, "base64")
-    if (part.path !== undefined) return this.add(part.path, bytes)
+    if (part.path !== undefined) return this.add(part.path, bytes, part.at)
     if (bytes.length > maxUploadBytes) throw new DomainError("UPLOAD_TOO_LARGE")
     const root = await this.ready()
     await this.sweep(root)
@@ -105,7 +115,7 @@ export class Uploads {
       await rm(dirname(path), { recursive: true, force: true })
       throw error
     }
-    this.receiving.set(path, { size: bytes.length, at: this.now() })
+    this.receiving.set(path, { size: bytes.length, end: bytes.length, at: this.now() })
     return path
   }
 
@@ -163,20 +173,38 @@ export class Uploads {
     }
   }
 
-  private async add(path: string, bytes: Buffer): Promise<string> {
+  /**
+   * Adds a part to the file at `path`: at `at` where given, so parts a client sends at once land
+   * in place in whatever order they come; else after what came before.
+   */
+  private async add(path: string, bytes: Buffer, at: number | undefined): Promise<string> {
     const file = this.receiving.get(path)
     if (!file || this.now() - file.at > partMs) {
       this.receiving.delete(path)
       throw new DomainError("NOT_FOUND", "No upload is being received at that path.")
     }
     const size = file.size + bytes.length
-    if (size > maxUploadBytes) {
+    // Added after what came before, a part goes past the furthest any reached.
+    const end = Math.max(file.end, (at ?? file.end) + bytes.length)
+    if (size > maxUploadBytes || end > maxUploadBytes) {
       this.receiving.delete(path)
       await rm(dirname(path), { recursive: true, force: true })
       throw new DomainError("UPLOAD_TOO_LARGE")
     }
-    this.receiving.set(path, { size, at: this.now() })
-    await appendFile(path, bytes)
+    this.receiving.set(path, { size, end, at: this.now() })
+    if (at === undefined) await appendFile(path, bytes)
+    else {
+      // A part that grew past the limit meanwhile took the file away with it.
+      const handle = await open(path, "r+").catch((error: unknown) => {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
+        throw new DomainError("NOT_FOUND", "No upload is being received at that path.")
+      })
+      try {
+        await handle.write(bytes, 0, bytes.length, at)
+      } finally {
+        await handle.close()
+      }
+    }
     return path
   }
 

@@ -22,6 +22,8 @@ export const fakeRunner = async (
   options: {
     /** Who each handshake says the runner is, as asked at each; none where it says undefined. */
     readonly server?: () => { readonly id: string; readonly name: string } | undefined
+    /** The revision its handshake says, this build's where left out. */
+    readonly revision?: number
   } = {},
 ) => {
   const epoch = crypto.randomUUID()
@@ -32,7 +34,7 @@ export const fakeRunner = async (
         const server = options.server?.()
         return {
           epoch,
-          protocolVersion: compatibility.revision,
+          protocolVersion: options.revision ?? compatibility.revision,
           ...(server !== undefined && { server }),
         }
       }),

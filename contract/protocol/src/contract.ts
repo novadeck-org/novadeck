@@ -105,6 +105,7 @@ import {
   approval,
   approvalAnswer,
   maxPromptImages,
+  maxUploadBytes,
   maxUploadPartLength,
   startupCommand,
   terminalAttached,
@@ -479,7 +480,9 @@ export const contract = {
     // Saves a file pasted into a terminal in a folder of its own on the runner's machine,
     // for the terminal's programs to read at the absolute `path` it answers; uploads go a
     // week later. The file comes base64 in parts: one with `name`
-    // starts it, and one with the `path` an earlier part answered adds to it. A file past
+    // starts it, and one with the `path` an earlier part answered adds to it: at `at`, its first
+    // byte's place in the file, where it says (revision 45), so parts may come in any order and
+    // several at once; else after what came before. A file past
     // `maxUploadBytes` is UPLOAD_TOO_LARGE and goes, a `path` the runner isn't receiving
     // is NOT_FOUND, and a terminal it keeps nothing of TERMINAL_NOT_FOUND.
     upload: procedure
@@ -490,9 +493,13 @@ export const contract = {
             name: z.string().min(1).max(255).optional(),
             path: directory.optional(),
             data: z.base64().max(maxUploadPartLength),
+            at: z.number().int().min(0).max(maxUploadBytes).optional(),
           })
           .refine((part) => (part.name === undefined) !== (part.path === undefined), {
             message: "A part either starts a file by its name or adds to one by its path.",
+          })
+          .refine((part) => part.at === undefined || part.path !== undefined, {
+            message: "Only a part that adds to a file says where it goes.",
           }),
       )
       .output(z.strictObject({ path: directory })),

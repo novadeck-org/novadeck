@@ -13,6 +13,11 @@ export const maxUploadBytes = 32 * 1024 * 1024
  * `terminals.upload` call fits in `maxWebSocketMessageBytes`.
  */
 export const maxUploadPartLength = 196_608
+/**
+ * The revision from which a runner writes a later upload part where its `at` says, so a client
+ * may send several parts of a file at once; to an older runner it sends one at a time.
+ */
+export const uploadPartsAtSince = 45
 /** The most images one `agents.prompt` carries. */
 export const maxPromptImages = 8
 /**

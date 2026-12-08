@@ -134,7 +134,10 @@ export const compatibility: Compatibility = {
   // 44: the person picks the shell new terminals start in (settings' `shell`, which a runner before
   // it drops), of those the runner says it can start (`shells`); a UI offers the picker only where
   // the runner's settings report `shell`.
-  revision: 44,
+  // 45: a later part of an upload may say where in the file it goes (`terminals.upload`'s `at`),
+  // so a client sends several at once; a runner before it drops `at` and adds parts in the order
+  // they come, so a client sends it one part at a time.
+  revision: 45,
   oldestClient: 11,
   oldestRunner: 12,
 }

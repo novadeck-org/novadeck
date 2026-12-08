@@ -1,5 +1,5 @@
 {
-  "revision": 44,
+  "revision": 45,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -2922,7 +2922,8 @@
           "terminalId": {"type":"string","format":"uuid"},
           "name": {"type":"string","minLength":1,"maxLength":255},
           "path": {"type":"string","minLength":1,"maxLength":4096},
-          "data": {"type":"string","maxLength":196608,"format":"base64","contentEncoding":"base64"}
+          "data": {"type":"string","maxLength":196608,"format":"base64","contentEncoding":"base64"},
+          "at": {"type":"integer","minimum":0,"maximum":33554432}
         },
         "required": ["terminalId","data"],
         "additionalProperties": false
