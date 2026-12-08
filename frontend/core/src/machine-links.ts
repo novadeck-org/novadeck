@@ -111,13 +111,14 @@ export type TunnelReason =
   | "limits"
   | "refused"
 
-// How the tunnel stands, and what the person set: on or off; their relay's https origin (null
-// for Novadeck's), and the address of the relay in use either way, to name it by; whether an owner-mode secret is kept (never the secret); whether the relay
-// admits this computer now; the relay's state and mode; whom a one-computer relay serves (null
-// for a relay that serves many, or not read yet); whether this build can open the tunnel at all
-// (unknown from a runner at 46); why it isn't connected, as a kind and in the runner's words; the
-// phones paired on this slot (the number a relay change signs out); and the slot's origin, which
-// picks the tunnel's phones out of the device list (null before it was first on).
+// How the tunnel stands, and what the person set: on or off (as set); their relay's https origin
+// (null for Novadeck's), and the address of the relay in use either way, to name it by; whether
+// an owner-mode secret is kept (never the secret); whether the relay admits this computer now;
+// the relay's state and mode; whom a one-computer relay serves (null for a relay that serves
+// many, or not read yet); whether this build can open the tunnel at all (unknown from a runner at
+// 46); why it isn't connected, or what it lacks while it is, as a kind and in the runner's words;
+// the phones paired on this slot (the number a relay change signs out); and the slot's origin,
+// which picks the tunnel's phones out of the device list (null before it was first on).
 export type TunnelView = {
   readonly enabled: boolean
   readonly relay: string | null
@@ -144,8 +145,8 @@ export type TunnelChange = {
 }
 
 export type MachineTunnel = {
-  // How it stands: null until first read, `none` where this runner has no tunnel (it answers
-  // CONFLICT), live while followed.
+  // How it stands: null until first read, `none` where there's no tunnel to show (a runner
+  // without one answers CONFLICT, a connection not its owner's FORBIDDEN), live while followed.
   readonly view: Store<TunnelView | "none" | null>
   // Follows it while the answer isn't called (`tunnel.watch`; a runner at 46 is read every 2 s).
   // Several may follow at once; it stops with the last.
