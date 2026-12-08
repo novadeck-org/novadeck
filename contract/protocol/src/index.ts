@@ -344,6 +344,18 @@ export {
   type ListenerState,
 } from "./listener.js"
 export {
+  tunnelChange,
+  tunnelInvite,
+  tunnelRelayStates,
+  tunnelSettings,
+  tunnelStatus,
+  type TunnelChange,
+  type TunnelInvite,
+  type TunnelRelayState,
+  type TunnelSettings,
+  type TunnelStatus,
+} from "./tunnel.js"
+export {
   maxForgottenPreferences,
   maxStamp,
   maxPreferenceLength,

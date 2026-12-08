@@ -1633,6 +1633,23 @@ describe("voice input API", () => {
   })
 })
 
+describe("tunnel API", () => {
+  it("answers every call with CONFLICT on a runner that has no tunnel", async ({ resources }) => {
+    const app = await fixture(resources)
+    const { client } = await app.connect()
+
+    await Promise.all(
+      [
+        client.tunnel.get(),
+        client.tunnel.set({ enabled: true }),
+        client.tunnel.invite(),
+        client.tunnel.forget(),
+        client.tunnel.status(),
+      ].map((call) => expect(call).rejects.toMatchObject({ code: "CONFLICT" })),
+    )
+  })
+})
+
 describe("control of a terminal between clients", () => {
   type Control = { type: "control"; terminalId: string; holder: "you" | "other" | "none" }
   const control = (terminalId: string, holder: Control["holder"]): Control => ({

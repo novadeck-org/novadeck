@@ -9,6 +9,10 @@ import {
   type WorkMade,
   type ItemContent,
   type TerminalShells,
+  type TunnelChange,
+  type TunnelInvite,
+  type TunnelSettings,
+  type TunnelStatus,
   maxClientStateLength,
 } from "@novadeck/protocol"
 import { TerminalError } from "@novadeck/terminal"
@@ -218,6 +222,22 @@ const noLinkDevices: Pick<LinkDevices, "credential" | "device" | "names"> = {
   },
 }
 
+/** What the tunnel answers the owner's calls with (`tunnel.*`): tunnel/ serves it. */
+export type TunnelCalls = {
+  settings(): TunnelSettings
+  set(change: TunnelChange): TunnelSettings | Promise<TunnelSettings>
+  invite(): TunnelInvite | Promise<TunnelInvite>
+  /** Resolves how many phones were signed out. */
+  forget(): number | Promise<number>
+  status(): TunnelStatus
+}
+
+// The tunnel, or a CONFLICT for a runner that has none.
+const needTunnel = <T>(tunnel: T | undefined): T => {
+  if (tunnel === undefined) throw new DomainError("CONFLICT", "This runner has no tunnel.")
+  return tunnel
+}
+
 // A runner whose listener isn't set from here, as a server's: told as off, and never set.
 const serverListener = { settable: false, settings: null, state: "off" } as const
 const serverListenerSet =
@@ -313,6 +333,8 @@ export const createRouter = (options: {
    * the listener is set where the runner runs and told as off.
    */
   listening?: Listening
+  /** The tunnel (`tunnel.*`, revision 46); without it, every call is a CONFLICT. */
+  tunnel?: TunnelCalls
   /**
    * What the app that started the runner hands it and follows of it (`host.*`); without it,
    * no agent ever works, nothing is found, and neither a key nor an end is taken.
@@ -812,6 +834,19 @@ export const createRouter = (options: {
         await listening.set(input.settings)
         return listening.state(true)
       }),
+    },
+    // The tunnel (revision 46). The owner's alone (permits.ts, by scope).
+    tunnel: {
+      get: api.tunnel.get.handler(() => needTunnel(options.tunnel).settings()),
+      set: api.tunnel.set.handler(({ input }) => {
+        if (options.closing()) throw new DomainError("CLOSING")
+        return needTunnel(options.tunnel).set(input)
+      }),
+      invite: api.tunnel.invite.handler(() => needTunnel(options.tunnel).invite()),
+      forget: api.tunnel.forget.handler(async () => ({
+        phones: await needTunnel(options.tunnel).forget(),
+      })),
+      status: api.tunnel.status.handler(() => needTunnel(options.tunnel).status()),
     },
     machines: {
       list: api.machines.list.handler(() => links.list()),
