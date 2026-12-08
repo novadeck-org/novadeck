@@ -825,7 +825,10 @@ App:
   crash screen that stands in for the app, whose Reload boots the demo again; "Views fail to
   load" fails every pane view whose code loads lazily (Markdown, plan, data, web page, folder, 3D model,
   PDF), as a chunk that couldn't be fetched: each one open, or opened next, says "Couldn't load
-  this view" in its pane, with a Retry that loads it, and the rest of the app carries on.
+  this view" in its pane, with a Retry that loads it, and the rest of the app carries on;
+  "Relay without the viewer frame" stands in for a relay too old to serve this release's frame
+  over the tunnel: each PDF, 3D model and web page pane opened next says "This relay needs an
+  update" with a Download of its file, until a reload.
 - **Agent Chat offer:** where the backend reads conversations (the showcase and agents demos). "Offer Agent Chat" turns Agent Chat off in the saved preferences, clears
   `novadeck.agent-chat-offer-answered` and boots the demo again, as for someone who updated past
   the welcome dialog: a card, Agent Chat, with Turn on and No thanks, rises over the footer's right
@@ -1100,7 +1103,13 @@ App:
   switch left on; "next turn-on fails" makes the next turn-on or Save end in that failure.
 - **Sign-in page:** what a runner's page shows a browser before the app (`frontend/ui/src/page`),
   by its states: Needs sign-in, Signing in, Code refused, Signed out here, Can't reach, and
-  Sign-in closed (Machines off there, or full), which offers Try again. In the
+  Sign-in closed (Machines off there, or full), which offers Try again; and a phone's page over
+  the tunnel ("Phone: …"): pair (Scan a QR code signs in), signed out while the computer couldn't be told,
+  signed in (the app, whose Preferences > About has This phone with Sign out this phone, which pairs
+  again), pairing, code refused, waiting for its computer, signed out,
+  can't reach (with Sign out this phone, for a computer gone for good, which pairs again saying
+  the computer wasn't told), full, "This relay needs an update" and "Your computer needs an update", whose
+  Reloads sign in. In the
   previews the page's gate shows it in place of the demo and its panel: type any code to come
   back (one with "wrong" in it is refused), or reload.
 - **Guides:** "Toggle icon guides" draws a dashed box over every icon (`svg.lucide`) and a

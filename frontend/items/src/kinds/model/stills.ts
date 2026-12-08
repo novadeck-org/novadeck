@@ -1,5 +1,6 @@
 import { modelStills, type ModelContent, type ModelStills } from "@novadeck/viewers/model"
 
+import { frameServed } from "../viewer-frame"
 import { modelFrame } from "./assets"
 
 // Stills of models, for their peeks and a folder's grid, drawn by one frame out of sight that
@@ -37,8 +38,9 @@ export const stillBlob = (
   signal: AbortSignal,
   queued?: () => () => void,
 ): Promise<Blob | null> =>
-  frame()
-    .still(model, size, signal, queued)
+  // No still where the relay has no frame to draw it (an old one, over the tunnel).
+  frameServed()
+    .then((served) => (served ? frame().still(model, size, signal, queued) : null))
     .catch(() => null)
 
 /**
@@ -49,8 +51,8 @@ export const stillOf = (key: string, model: ModelContent, size: number): Promise
   const at = `${key}@${size}`
   const known = made.get(at)
   if (known) return known
-  const still = frame()
-    .still(model, size)
+  const still = frameServed()
+    .then((served) => (served ? frame().still(model, size) : null))
     .then((blob) => (blob ? URL.createObjectURL(blob) : null))
     .catch(() => null)
     .then((url) => {
