@@ -91,8 +91,8 @@ const HandedPlaces = (): null => {
 
 // Gives the app below it the backend's Inbox: its list, and the sheets that open beside
 // it, which read the context of an entry's agent from the backend's conversations and
-// messages. The list is a sidebar panel (`shell/WorkspaceSidebar.tsx`); on a phone it and
-// a sheet take the screen in turn, so the sidebar's drawer is shut while a sheet is open.
+// messages. The list is a sidebar panel (`shell/WorkspaceSidebar.tsx`); on a phone the open row
+// holds its sheet, taking the list whole.
 export const InboxHost = ({
   active,
   children,
@@ -108,11 +108,12 @@ export const InboxHost = ({
   const working = useWorkspaceState((state) => anyAgentWorking(state.projects))
   // Whether the person looks at the page, for an update's entry in sight to count as seen.
   const looking = useUiState((state) => state.pageFocused && !modalOpen(state))
-  const { hideSidebar, reveal, select, showInbox, peekInbox } = commands
-  const phone = useMemo(
-    () => (desktop ? undefined : { hideList: hideSidebar, showList: showInbox }),
-    [desktop, hideSidebar, showInbox],
+  // A phone's sidebar showing another panel than the Inbox, whose open row it puts away.
+  const elsewhere = useUiState(
+    (state) => !desktop && state.shell.sidebar && state.location.route.panel !== "inbox",
   )
+  const { reveal, select, showInbox, peekInbox } = commands
+  const phone = useMemo(() => (desktop ? undefined : { showList: showInbox }), [desktop, showInbox])
   // Only a backend that shows notices has a ping to take an entry held as the person leaves.
   const pings = backend.notices !== undefined
   const follow = useCallback(
@@ -184,11 +185,12 @@ export const InboxHost = ({
         active={active}
         looking={looking}
       >
-        {children}
-        <NoticeClicks />
-        <HandedPlaces />
+        {/* A plan's text, for its sheet and, on a phone, for the list's row that holds it. */}
         <PlanTextProvider workspace={workspace} companions={backend.companions}>
-          <InboxSheet active={active} />
+          {children}
+          <NoticeClicks />
+          <HandedPlaces />
+          <InboxSheet active={active} elsewhere={elsewhere} />
         </PlanTextProvider>
         <InboxToasts
           follow={follow}

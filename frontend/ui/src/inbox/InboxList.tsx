@@ -20,13 +20,23 @@ import {
 } from "@novadeck/toolkit/SidebarItem"
 import { Tooltip } from "@novadeck/toolkit/Tooltip"
 import { Bell, BellOff, CheckCheck, LoaderCircle, X } from "lucide-react"
-import { useCallback, useMemo, useState, memo, type CSSProperties } from "react"
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  memo,
+  type CSSProperties,
+} from "react"
 
 import { focusSheet, focusSheetSoon, nextRowButton, rowOf } from "./inbox-dom"
 import { iconKey, icons, tintOf, typeWords } from "./inbox-icons"
 import { asks as asking, needing, readable } from "./inbox-state"
 import { endedWords, readLabel, resumesLabel, subjectOf, waitLabel } from "./inbox-text"
 import { started, useInboxContext } from "./InboxProvider"
+import { InboxFold } from "./InboxSheet"
+import { focusIn, focusOn, focusOut } from "./phone-motion"
 import { useSight } from "./read-on-leaving"
 import { Text } from "./sheet-parts"
 
@@ -71,18 +81,24 @@ type Drag = { readonly index: number; readonly onStep: (by: -1 | 1) => void }
 // A row that asks drags among the others that do, into the person's order (`drag`), and can
 // be snoozed (S): it keeps its place, marked, its bell-off where its wait shows, and there its
 // unsnooze button instead of a dismiss button. Its buttons fade in over the wait under the
-// pointer or with focus, as a tab's Hide and Rename do over its handle.
+// pointer or with focus, as a tab's Hide and Rename do over its handle. On a phone the open row
+// takes the list whole: its lines are the sheet's head, which folds it back when pressed, and
+// the sheet's page fills the rest (`InboxFold`).
 const InboxRow = ({
   entry,
   place,
   asks,
   drag,
+  away = false,
 }: {
   readonly entry: InboxEntry
   // Its place in the list, which keeps a row that doesn't drag where it is.
   readonly place: number
   readonly asks: boolean
   readonly drag?: Drag | undefined
+  // Out of sight while another row takes a phone's list. Its own `flex` is a utility, which
+  // only a style of its own outranks.
+  readonly away?: boolean
 }): React.JSX.Element => {
   // One component whether it drags or not, so a row that starts or stops dragging (an answer
   // sent, an ask settled) keeps its element and the focus on it. The row's button is what
@@ -110,6 +126,7 @@ const InboxRow = ({
     looking,
     open,
     close,
+    phone,
     sighted,
     dismiss,
     snooze,
@@ -141,6 +158,7 @@ const InboxRow = ({
   const answering = pending || answered
   const Icon = pending ? LoaderCircle : icons[iconKey(entry)]
   const current = view.open === entry.id
+  const unfolded = current && phone
   const snoozable = snooze !== undefined && asking(entry) && !answering
   const snoozed = Boolean(entry.snoozed) && !answering
   // A snoozed row's unsnooze button has the dismiss button's place: it is brought back before
@@ -172,9 +190,10 @@ const InboxRow = ({
       ref={ref}
       role="listitem"
       className={`${sidebarRowClasses} min-h-17 inbox-row`}
-      style={
-        buttons ? ({ "--_sidebar-actions-space": `${buttons * 26}px` } as CSSProperties) : undefined
-      }
+      style={{
+        ...(buttons ? ({ "--_sidebar-actions-space": `${buttons * 26}px` } as CSSProperties) : {}),
+        ...(away ? { display: "none" } : {}),
+      }}
       data-inbox-row={entry.id}
       data-tour="inbox-card"
       data-type={type}
@@ -187,6 +206,7 @@ const InboxRow = ({
       data-snoozed={snoozed || undefined}
       data-arrived={view.arrived.includes(entry.id)}
       data-selected={current}
+      data-unfolded={unfolded || undefined}
       data-dragging={dragging || undefined}
     >
       <Tooltip content={`${subject}\n${entry.source.projectName}`} placement="right-start">
@@ -200,6 +220,9 @@ const InboxRow = ({
           }
           aria-label={label}
           aria-current={current ? "true" : undefined}
+          // Open, its lines keep their height in the column the row becomes: their `flex-1`, a
+          // utility for the row's width, would grow them down it too.
+          style={unfolded ? { flex: "none" } : undefined}
           onClick={(event) => {
             // Pressed again, the open row closes its sheet.
             if (current) return close()
@@ -247,7 +270,9 @@ const InboxRow = ({
               event.preventDefault()
               const next = nextRowButton(entry.id)
               dismiss(entry.id)
-              next?.focus()
+              // On a phone the next row shows only once the open one has gone.
+              if (phone) requestAnimationFrame(() => next?.focus())
+              else next?.focus()
               return
             }
             if (!current || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return
@@ -348,6 +373,7 @@ const InboxRow = ({
           </div>
         </div>
       )}
+      {unfolded && <InboxFold key={entryKey(entry)} entry={entry} />}
     </div>
   )
 }
@@ -433,7 +459,7 @@ const needsBefore = (before: InboxEntry | undefined): boolean =>
   before !== undefined && asking(before)
 
 const InboxListView = (): React.JSX.Element => {
-  const { shown, view, working, state, ghosts, arrange } = useInboxContext()
+  const { shown, view, working, state, ghosts, arrange, phone } = useInboxContext()
   const placements = shown.map((entry) => ({
     entry,
     asks: asking(entry) && !answeredIn(entry, state, ghosts),
@@ -484,6 +510,19 @@ const InboxListView = (): React.JSX.Element => {
   const [drags, setDrags] = useState(0)
   // Where a row went, for assistive technology, which dnd-kit's own markup would have said.
   const [moved, setMoved] = useState("")
+  // On a phone the open row takes the list whole, and gives it back where it was scrolled to.
+  const opened =
+    phone && view.open !== null && shown.some(({ id }) => id === view.open) ? view.open : null
+  const scrolled = useRef(0)
+  const wasFocused = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const before = wasFocused.current
+    wasFocused.current = opened
+    if (!list || before === opened) return
+    if (before === null && opened !== null) focusIn(list, opened, scrolled.current)
+    else if (opened === null && before !== null) focusOut(list, before, scrolled.current)
+    else if (opened !== null) focusOn(list, opened)
+  }, [list, opened])
   return (
     <div
       className="inbox-panel flex min-h-0 min-w-0 w-full flex-1 flex-col"
@@ -505,6 +544,10 @@ const InboxListView = (): React.JSX.Element => {
           className={`inbox-list ${sidebarListClasses}`}
           role="list"
           aria-label="Messages from your agents"
+          data-focused={opened !== null || undefined}
+          onScroll={(event) => {
+            if (opened === null) scrolled.current = event.currentTarget.scrollTop
+          }}
         >
           <DragDropProvider
             key={drags}
@@ -539,8 +582,10 @@ const InboxListView = (): React.JSX.Element => {
                   entry={entry}
                   place={index}
                   asks={asks}
+                  away={opened !== null && opened !== entry.id}
+                  // The open row of a phone's list stays where it is: its lines fold it.
                   drag={
-                    place < 0
+                    place < 0 || opened === entry.id
                       ? undefined
                       : {
                           index: place,

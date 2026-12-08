@@ -99,7 +99,7 @@
   .app-header
   :is(a, button, input, select, textarea, label, [role], [tabindex], [data-part]),
 :root[data-window-controls] :is(a, button, input, select, textarea, [contenteditable]),
-:root[data-window-controls] :is(body > :not(#root), .inbox-fullscreen) {
+:root[data-window-controls] body > :not(#root) {
   -webkit-app-region: no-drag;
 }
 :root[data-window-controls="start"] .header-workspace {
