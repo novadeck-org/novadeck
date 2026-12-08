@@ -11,7 +11,9 @@ import { usePaneNote } from "../../pane-row"
 import { loadParts } from "../../parts/load"
 import { useRevealed } from "../../store/use-item-store"
 import { useViewerSlot } from "../../ViewerSlot"
+import { FrameMissing } from "../FrameMissing"
 import { loadingText } from "../video/format"
+import { useFrameServed } from "../viewer-frame"
 import { pdfAssets, pdfFrame } from "./assets"
 
 // The PDFs read for panes, by item and stamp, up to 256 MB in all: a pane that goes and comes
@@ -125,6 +127,7 @@ const Pages = ({ id, name, bytes }: { id: string; name: string; bytes: Blob }) =
 export const PdfViewer = (props: ArtifactBodyProps<"pdf">): React.JSX.Element => {
   const { item, content, itemStore } = props
   const { bytes, loaded, problem } = useSource(props)
+  const served = useFrameServed()
   usePaneNote([`PDF · ${bytesText(content.size)}`])
   if (problem === "here" || problem === "failed")
     return (
@@ -145,9 +148,12 @@ export const PdfViewer = (props: ArtifactBodyProps<"pdf">): React.JSX.Element =>
     )
   return (
     <div className="pdf-pane" aria-busy={bytes === undefined}>
-      {bytes !== undefined && (
-        <Pages id={`${item.id}\n${item.path}`} name={item.name} bytes={bytes} />
-      )}
+      {bytes !== undefined &&
+        (served === false ? (
+          <FrameMissing name={item.name} files={[{ name: item.name, bytes: bytes }]} />
+        ) : (
+          served && <Pages id={`${item.id}\n${item.path}`} name={item.name} bytes={bytes} />
+        ))}
       {loaded !== null && (
         <div className="pdf-loading" data-over={bytes !== undefined || undefined} role="status">
           <p>{loadingText(loaded, content.size)}</p>

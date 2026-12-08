@@ -4,8 +4,10 @@ import { createWorkspaceStore } from "@novadeck/core/store"
 import { itemFixture, workspaceFixture } from "@novadeck/core/testing"
 import { render } from "@novadeck/test-kit/render"
 import type { PdfContent } from "@novadeck/viewers/pdf"
+import { http, HttpResponse } from "msw"
+import { setupServer } from "msw/node"
 import { act, createElement } from "react"
-import { afterEach, vi } from "vitest"
+import { afterAll, afterEach, beforeAll, vi } from "vitest"
 
 import { createItemStore } from "../../store/item-store"
 import { context, describe, expect, it } from "../../test"
@@ -205,6 +207,51 @@ describe("a PDF in the pane", () => {
       await expect
         .poll(() => container.textContent)
         .toContain("Novadeck previews PDFs up to 128 MB.")
+    })
+  })
+
+  context("over the tunnel, from a relay without this release's frame", () => {
+    const frame = `/loader/viewer-frame/${"b".repeat(64)}.html`
+    const relay = setupServer(http.head(`*${frame}`, () => new HttpResponse(null, { status: 404 })))
+    beforeAll(() => relay.listen({ onUnhandledFrame: "error" }))
+    afterAll(() => relay.close())
+
+    it("says the relay needs an update, and offers the PDF as it is, by its name", async () => {
+      const meta = document.createElement("meta")
+      meta.name = "novadeck-viewer-frame"
+      meta.content = frame
+      document.head.append(meta)
+      const made: Blob[] = []
+      const createObjectURL = vi
+        .spyOn(URL, "createObjectURL")
+        .mockImplementation((blob) => (made.push(blob as Blob), "blob:report"))
+      const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+      const saved: string[] = []
+      const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+        this: HTMLAnchorElement,
+      ) {
+        saved.push(this.download)
+      })
+      try {
+        const { container } = await shown()
+        await expect
+          .poll(() => container.querySelector(".artifact-unavailable")?.textContent)
+          .toContain("This relay needs an update to show report.pdf here.")
+        act(() =>
+          [...container.querySelectorAll("button")]
+            .find((each) => each.textContent === "Download")!
+            .click(),
+        )
+        expect(saved).toEqual(["report.pdf"])
+        expect(await text(made.at(-1)!)).toBe("%PDF-1.4 report")
+        // No frame was started for it.
+        expect(drawn).toEqual([])
+      } finally {
+        meta.remove()
+        createObjectURL.mockRestore()
+        revokeObjectURL.mockRestore()
+        click.mockRestore()
+      }
     })
   })
 })

@@ -46,6 +46,9 @@ export type DemoActionContext = {
   // Fails every pane view whose code loads lazily, as a chunk that couldn't be fetched: each
   // says so in its pane, with a Retry.
   readonly failViewLoads: () => void
+  // Has the viewers' frame missing, as a relay too old to serve this release's over the tunnel:
+  // each PDF, 3D model and web page opened next says so, with its file to download.
+  readonly missViewerFrame: () => void
 }
 
 export type DemoAction = {

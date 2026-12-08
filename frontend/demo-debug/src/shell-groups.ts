@@ -186,6 +186,11 @@ export const shellGroups = ({
           hint: "Each Markdown, plan, data, folder, 3D model and PDF pane, open or opened next, says Couldn't load this view, with Retry, which loads it",
           run: (context) => context.failViewLoads(),
         },
+        {
+          label: "Relay without the viewer frame",
+          hint: "Over the tunnel, a relay too old for this release's viewer frame: each PDF, 3D model and web page pane opened next says This relay needs an update, with Download. Reload to come back",
+          run: (context) => context.missViewerFrame(),
+        },
       ],
     },
     {
