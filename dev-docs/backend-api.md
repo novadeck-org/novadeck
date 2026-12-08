@@ -1132,6 +1132,10 @@ to a runner at 46 whose `tunnel.get` answers.
 - `tunnel.set` changes it: each field left out stays, and a secret of null forgets it.
   - Turning the tunnel on the first time makes its host keys.
   - A relay address that isn't one is a CONFLICT.
+  - A secret is kept with the relay it was set for, and sent to that relay only. A change of
+    relay forgets it, unless the same call sets the new relay's; so does a start on another
+    relay, such as a server's after its `NOVADECK_TUNNEL_URL` changed. (A secret kept before
+    schema 33 stays only where the tunnel named its relay.)
   - `rebind: true` is "Use this relay for this computer": it takes an owner-mode relay that
     serves one computer at a time over from the one it serves.
   - It answers the settings as they then are.
