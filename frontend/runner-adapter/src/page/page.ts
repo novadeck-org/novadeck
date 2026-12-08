@@ -210,6 +210,9 @@ export const pageSession = (options: PageOptions): PageSession => {
       .catch(() => {})
   }
 
+  // While this phone signs itself out (from Can't reach too): the page stops reaching its computer.
+  let signingOut = false
+
   const schedule = (): void => {
     clearTimeout(timer)
     timer = setTimeout(() => void reach(), retryMs(attempt))
@@ -247,7 +250,7 @@ export const pageSession = (options: PageOptions): PageSession => {
   const reach = async (): Promise<void> => {
     clearTimeout(timer)
     const now = state.getSnapshot()
-    if (closed || (now !== "unreachable" && now !== "sign-in-closed")) return
+    if (closed || signingOut || (now !== "unreachable" && now !== "sign-in-closed")) return
     if (pending !== undefined) await trade(pending)
     else {
       set("checking")
@@ -363,13 +366,19 @@ export const pageSession = (options: PageOptions): PageSession => {
       // Its own refusal, as the revoke ends the connection, is this sign-out's, not news.
       stopEnd?.()
       stopEnd = undefined
+      signingOut = true
+      clearTimeout(timer)
       let answer: Awaited<ReturnType<PageOptions["signOut"]>>
       try {
         answer = await options.signOut()
       } catch (error) {
-        // Not signed out: the app runs on as it was, and the person is told.
+        // Not signed out: the app runs on as it was, or the page goes on reaching its computer,
+        // and the person is told.
         if (current) watchEnd(current)
+        if (state.getSnapshot() === "unreachable") schedule()
         throw error
+      } finally {
+        signingOut = false
       }
       unheard.update(() => answer?.told === false)
       pending = undefined

@@ -1104,7 +1104,8 @@ App:
   the tunnel ("Phone: …"): pair (Scan a QR code signs in), signed out while the computer couldn't be told,
   signed in (the app, whose Preferences > About has This phone with Sign out this phone, which pairs
   again), pairing, code refused, waiting for its computer, signed out,
-  can't reach, full, "This relay needs an update" and "Your computer needs an update", whose
+  can't reach (with Sign out this phone, for a computer gone for good, which pairs again saying
+  the computer wasn't told), full, "This relay needs an update" and "Your computer needs an update", whose
   Reloads sign in. In the
   previews the page's gate shows it in place of the demo and its panel: type any code to come
   back (one with "wrong" in it is refused), or reload.

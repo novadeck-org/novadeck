@@ -135,7 +135,7 @@ const signInStates: readonly {
     state: "unreachable",
     tunnel: true,
     label: "Phone: can't reach",
-    hint: "Over the tunnel: Can't reach your computer, with Try now",
+    hint: "Over the tunnel: Can't reach your computer, with Try now and Sign out this phone",
   },
   {
     state: "sign-in-closed",
