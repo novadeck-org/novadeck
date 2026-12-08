@@ -352,9 +352,22 @@ export const tunnelSignIn =
 /**
  * Signs this phone out: the computer is told where it can be, and the phone's key goes either way
  * (client/API.md's `signOut`). `told` says whether the computer heard it.
+ *
+ * The computer is waited for `waitMs` (15 s): away, the relay would hold the sign-out until its
+ * own 10-minute deadline, and signOut takes the abort as not told, the key going all the same.
+ * signOut can reject after the key went (its pending device's delete failing, or after the
+ * computer heard it): with no device left here this phone is signed out, and its computer, maybe
+ * not told, may still list it.
  */
 export const tunnelSignOut =
-  (guest: () => Promise<TunnelGuest>) => async (): Promise<{ readonly told: boolean }> => {
-    const { told } = await (await guest()).signOut()
-    return { told }
+  (guest: () => Promise<TunnelGuest>, waitMs = 15_000) =>
+  async (): Promise<{ readonly told: boolean }> => {
+    const link = await guest()
+    try {
+      const { told } = await link.signOut({ signal: AbortSignal.timeout(waitMs) })
+      return { told }
+    } catch (error) {
+      if ((await link.device().catch(() => undefined)) === null) return { told: false }
+      throw error
+    }
   }
