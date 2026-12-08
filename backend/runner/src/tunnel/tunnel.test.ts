@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events"
 import { afterEach, beforeEach, vi } from "vitest"
 
 import type { DeviceEnd } from "../devices/devices.js"
+import type { SignIns } from "../devices/sign-in.js"
 import { describe, expect, it } from "../test.js"
 import type { Link, LinkHost, LinkHostOptions } from "./link.js"
 import type { TunnelRecord, TunnelRecords } from "./records.js"
@@ -112,13 +113,20 @@ const scripted = () => {
     reads: [] as string[],
     layout: "wildcard" as "wildcard" | "single",
     bound: null as string | null,
+    // A 404 from something that isn't the relay (a Worker not deployed yet): no reason word.
+    plain404: false,
   }
   const fetcher = (async (url: string) => {
     const { hostname, pathname } = new URL(url)
     relay.reads.push(pathname)
     const slotted = /^[a-z2-7]{26}\./.test(hostname)
     if (slotted !== (relay.layout === "wildcard"))
-      return Response.json({ error: "not-a-slot" }, { status: 404 })
+      return relay.plain404
+        ? new Response("Not found", { status: 404 })
+        : new Response("not-a-slot", {
+            status: 404,
+            headers: { "Novadeck-Tunnel-Reason": "not-a-slot" },
+          })
     const answer = pathname === "/version" ? relay.version : relay.state
     if (answer === "down") throw new Error("unreachable")
     return Response.json({
@@ -158,6 +166,8 @@ const scripted = () => {
   const people = {
     signIn: { refused: "code" } as unknown,
     signedOut: [] as string[],
+    // The unspent links the last sign-in was checked against.
+    codes: undefined as SignIns | undefined,
     // Each revokeKeys: the origin it kept, or null for every key.
     revoked: [] as (string | null)[],
     ended: undefined as ((device: string, why: DeviceEnd) => void) | undefined,
@@ -165,7 +175,10 @@ const scripted = () => {
   const devices = {
     keyOf: () => undefined,
     admitKey: () => false,
-    signInKey: () => people.signIn,
+    signInKey: (_request: unknown, _origin: string, codes: SignIns) => (
+      (people.codes = codes),
+      people.signIn
+    ),
     signOutKey: (device: string) => (people.signedOut.push(device), true),
     revokeKeys: (keep?: string) => (people.revoked.push(keep ?? null), 2),
     onEnded: (listener: (device: string, why: DeviceEnd) => void) => {
@@ -645,12 +658,15 @@ describe("the tunnel against its relay", () => {
   })
 
   it("forgets every phone: new keys and slot, every key signed out, links spent", async () => {
-    const { tunnel, controls, people } = scripted()
+    const { tunnel, controls, people, hosts } = scripted()
     tunnel.set({ enabled: true })
     await settle()
     controls()[0]!.admit()
     const before = tunnel.status()
-    await tunnel.invite()
+    const code = (await tunnel.invite()).url.split(".").at(-1)!
+    const request = { code, name: "Pixel", deviceId: "k".repeat(22), publicKey: new Uint8Array(65) }
+    await hosts[0]!.bootstrap.signIn(request)
+    expect(people.codes!.find(code)).toBeDefined()
     expect(tunnel.forget()).toBe(2)
     expect(people.revoked.at(-1)).toBeNull()
     const after = tunnel.status()
@@ -661,6 +677,10 @@ describe("the tunnel against its relay", () => {
     await settle()
     expect(controls()).toHaveLength(2)
     expect(controls()[1]!.url).toContain(after.slot)
+    // The link made before is spent.
+    controls()[1]!.admit()
+    await hosts.at(-1)!.bootstrap.signIn(request)
+    expect(people.codes!.find(code)).toBeUndefined()
     tunnel.close()
   })
 
@@ -776,11 +796,92 @@ describe("the tunnel against its relay", () => {
       tunnel.forget()
       expect(records.get()!.rebind).toEqual({ from: old })
       await settle()
+      // The relay serves the old slot still: this computer's, under its old key.
+      expect(tunnel.status().binding).toBe("this")
       expect(controls()[1]!.rebind).toEqual({ expected: old })
       controls()[1]!.admit()
       expect(records.get()!.rebind).toBeNull()
       tunnel.close()
     })
+
+    it("keeps the first slot to move from across two Forgets before the relay admits", async () => {
+      const { tunnel, controls, relay, records } = scripted()
+      relay.layout = "single"
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.admit()
+      const old = tunnel.status().slot
+      relay.bound = old
+      tunnel.set({ enabled: false })
+      tunnel.forget()
+      tunnel.forget()
+      expect(records.get()!.rebind).toEqual({ from: old })
+      tunnel.set({ enabled: true })
+      await settle()
+      expect(controls()[1]!.rebind).toEqual({ expected: old })
+      tunnel.close()
+    })
+
+    it("binds a relay that serves none after Forget plainly, with nothing to take over", async () => {
+      const { tunnel, controls, relay, records } = scripted()
+      relay.layout = "single"
+      relay.version = "down"
+      tunnel.set({ enabled: true })
+      await settle()
+      tunnel.forget()
+      expect(records.get()!.rebind).not.toBeNull()
+      relay.version = {}
+      await vi.advanceTimersByTimeAsync(60_000)
+      await settle()
+      expect(records.get()!.rebind).toBeNull()
+      expect(controls().at(-1)!.rebind).toBeUndefined()
+      tunnel.close()
+    })
+
+    it("never carries a takeover asked of one relay to another", async () => {
+      const { tunnel, controls, relay, records } = scripted()
+      relay.layout = "single"
+      relay.bound = "b".repeat(26)
+      tunnel.set({ enabled: true, rebind: true })
+      await settle()
+      controls()[0]!.refuse(403, "secret")
+      // Another relay, serving another computer: asked nothing of.
+      relay.bound = "c".repeat(26)
+      tunnel.set({ relay: "http://localhost:9797" })
+      expect(records.get()!.rebind).toBeNull()
+      await settle()
+      expect(controls().at(-1)!.url).toBe("ws://localhost:9797/r1/host")
+      expect(controls().at(-1)!.rebind).toBeUndefined()
+      expect(tunnel.status().binding).toBe("other")
+      tunnel.close()
+    })
+
+    it("tries no new secret before it has read the relay's layout", async () => {
+      const { tunnel, controls, relay } = scripted()
+      relay.layout = "single"
+      relay.version = "down"
+      tunnel.set({ enabled: true })
+      await settle()
+      tunnel.set({ secret: "s".repeat(32) })
+      await settle()
+      expect(controls()).toHaveLength(0)
+      tunnel.close()
+    })
+  })
+
+  it("reads a relay as one with an address per computer only by its own word", async () => {
+    const { tunnel, controls, relay } = scripted()
+    relay.plain404 = true
+    tunnel.set({ enabled: true })
+    await settle()
+    expect(controls()).toHaveLength(0)
+    expect(tunnel.status()).toMatchObject({ relayState: "unknown", origin: null })
+    relay.plain404 = false
+    await vi.advanceTimersByTimeAsync(60_000)
+    await settle()
+    expect(controls()).toHaveLength(1)
+    expect(controls()[0]!.url).toMatch(/^ws:\/\/[a-z2-7]{26}\.localhost:8787\/r1\/host$/)
+    tunnel.close()
   })
 
   it("takes nothing over on a relay that gives each computer its own address, nor while off", async () => {
