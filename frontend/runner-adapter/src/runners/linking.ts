@@ -34,6 +34,16 @@ export type Linking = MachineLinking & { readonly stop: () => void }
 const why = (error: unknown): string =>
   error instanceof Error && error.message ? error.message : "Something went wrong."
 
+// A remove of a link one runner still kept: done too where it's gone already (NOT_FOUND), as
+// when the other runner, having removed it, told this one to forget it meanwhile.
+const gone = (removing: Promise<unknown>): Promise<void> =>
+  removing.then(
+    () => {},
+    (error: unknown) => {
+      if (!hasCode(error, "NOT_FOUND")) throw error
+    },
+  )
+
 // Links two runners: an invite on one, a join on the other. The other way round is tried where
 // the first makes no invite (it has no address others reach it at) or its join fails (the other
 // can't reach that address); what the join said is told before what the invite did.
@@ -154,8 +164,8 @@ export const machineLinking = (options: LinkingOptions): Linking => {
       if (kept && keptThere) continue
       try {
         /* eslint-disable no-await-in-loop -- One pair at a time, as each runner joins in turn. */
-        if (kept) await party.runner.machines.remove(other.id)
-        if (keptThere) await other.runner.machines.remove(party.id)
+        if (kept) await gone(party.runner.machines.remove(other.id))
+        if (keptThere) await gone(other.runner.machines.remove(party.id))
         await pair(party, other)
         /* eslint-enable no-await-in-loop */
         linked.push(wordOf(other.id))
