@@ -98,6 +98,9 @@ export type SignedInBrowser = {
   readonly connected: boolean
   // Whether it is this browser.
   readonly thisOne: boolean
+  // The page it signed in from (`https://host`), as its machine lists it; null or absent where
+  // that isn't told. A phone paired over the tunnel signed in from the tunnel's origin.
+  readonly origin?: string | null
   readonly rename: (name: string) => Promise<void>
   // Signs it out on the machine it came through, which ends it everywhere. On `thisOne` it is the
   // page's own sign-out (`Page.signOut`): the cookie is cleared too, and every tab asks for a link.

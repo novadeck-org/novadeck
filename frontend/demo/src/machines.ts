@@ -10,6 +10,9 @@ import type { Browsers, Door, SignedInBrowser } from "@novadeck/core/page"
 import { createStore, type MutableStore } from "@novadeck/core/store"
 
 import { demoPage } from "./page"
+import { createDemoTunnel, demoTunnelOn, type DemoTunnel } from "./tunnel"
+
+export { demoTunnelOff, demoTunnelOn, type DemoTunnel } from "./tunnel"
 
 // The demo's machines (machines.ts in core), by their runners' ids: none, as on every runner yet,
 // until the debug panel's Machines group lists some. This computer is "laptop"; vps is the
@@ -52,6 +55,18 @@ export const demoBrowsers: readonly DemoBrowser[] = [
     thisOne: false,
   },
 ]
+
+// A phone paired with this computer over its tunnel, seen an hour ago.
+export const demoPhone: DemoBrowser = {
+  id: "f".repeat(22),
+  name: "Safari on iPhone",
+  through: "0b9d6c43-6d2e-4b8a-9f51-3c2a7e1d5f60",
+  lastSeenAt: Date.UTC(2026, 11, 8, 16, 0),
+  connected: false,
+  thisOne: false,
+  // The tunnel's address on Novadeck's relay, which marks it a phone.
+  origin: demoTunnelOn.origin,
+}
 
 // This computer is a desktop app, which a browser can't open; vps has a page at its address.
 export const demoDoors: Readonly<Record<string, Door>> = {
@@ -189,6 +204,8 @@ export type DemoMachineLinks = MachineLinks & {
   readonly setListener: (view: ListenerView) => void
   // Makes the next turn-on fail with `failure`, as a port taken does; null lets it listen.
   readonly setListenFailure: (failure: string | null) => void
+  // This computer's tunnel: off until turned on (tunnel.ts).
+  readonly tunnel: DemoTunnel
 }
 
 // The listener's stand-in. It takes an address as the runner does, by a short version of its
@@ -294,6 +311,7 @@ export const createDemoMachineLinks = (
     list,
     set: (next) => list.update(() => next),
     ...demoListener(door),
+    tunnel: createDemoTunnel(),
     invite: async () => ({
       code: "wss://laptop.example/api/link#ndi_demo",
       runnerName: "laptop",

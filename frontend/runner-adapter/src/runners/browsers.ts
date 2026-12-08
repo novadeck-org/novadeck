@@ -94,6 +94,7 @@ export const machineBrowsers = (
       lastSeenAt: row.lastSeenAt,
       connected: row.connected,
       thisOne: self,
+      origin: row.origin ?? null,
       rename: async (name) => {
         await calls(machine).rename(row.id, name)
         await readAgain()
