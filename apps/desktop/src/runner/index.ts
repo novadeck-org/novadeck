@@ -29,6 +29,7 @@ import {
 } from "../bridge.js"
 import { openProcessLog, parseLogSetup } from "../logging.js"
 import { watchMainProcess } from "./main-watch.js"
+import { tunnelOverrides } from "./tunnel.js"
 
 const argument = (prefix: string): string | undefined =>
   process.argv.find((value) => value.startsWith(prefix))?.slice(prefix.length)
@@ -150,6 +151,8 @@ const runner = created({
   // Off until the person lets other devices reach this computer (Preferences > Machines): then
   // it listens on 127.0.0.1 beside the window's port, and serves the app's web build to them.
   listen: { web },
+  // The tunnel's relay and channel library, only where a dev or test run sets them.
+  tunnel: tunnelOverrides(process.env),
   transcriptKey,
   ...(version !== undefined && { version }),
   // The main process hands it the key and ends it over its own connection (`host.*`), where it

@@ -117,6 +117,8 @@ export type LinkHost = {
 /** The library's host role, as the tunnel uses it. */
 export type Link = {
   readonly channelVersions: readonly number[]
+  /** The oldest channel version the host still accepts from a phone. */
+  readonly oldestSafeVersion: number
   admissionHeader(options: {
     readonly slotKey: Uint8Array | LinkKeyPair
     readonly hostPublicKey: Uint8Array

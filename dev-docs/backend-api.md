@@ -1121,7 +1121,7 @@ connection comes up, before the window's.
 ### Tunnel
 
 A phone reaches this computer from anywhere through a blind relay, end to end encrypted
-(`architecture/tunnel-design.md`). The calls are `tunnel.*` (revision 46), scoped to the owner:
+(`architecture/tunnel-design.md`). The calls are `tunnel.*` (revisions 46 and 47), scoped to the owner:
 a device is FORBIDDEN, and a linked runner or an invite may not call them. A runner with no
 tunnel answers each with CONFLICT ("This runner has no tunnel."), so a UI offers the tunnel only
 to a runner at 46 whose `tunnel.get` answers.
@@ -1151,8 +1151,18 @@ to a runner at 46 whose `tunnel.get` answers.
   - `connected`;
   - `relayState`: `ok`, `paused`, `unconfigured` or `unknown`;
   - `binding`: for a relay that serves one computer at a time, `this`, `other` or `none`;
-  - `problem`, in words, where something is wrong;
-  - `phones`, the phones paired on this slot.
+  - `problem`, in words, where something is wrong: only while it's on, except Machines off and
+    a build with no channel library, which it says while off too;
+  - `phones`, the phones paired on this slot: the number a relay change signs out;
+  - from revision 47, `library`: `present` or `missing`, whether this build has the channel
+    library at all, known with the tunnel off;
+  - from revision 47, `reason`: `problem`'s kind, for a UI's own words. The kinds are
+    `machines-off`, `no-library`, `bad-address`, `unreachable`, `reconnecting`, `clock`,
+    `unconfigured`, `secret`, `paused`, `full`, `other-computer`, `replaced`, `update-novadeck`,
+    `update-relay`, `limits`, and `refused` (which a UI also reads a kind it doesn't know as).
+- `tunnel.watch` (revision 47) answers the status now, then again on each change, gathered for
+  100 ms, and never the same twice in a row. It ends with the connection. A UI follows it while
+  the setting shows, and reads a runner at 46's `tunnel.status` every few seconds instead.
 
 ### Wire contract
 
