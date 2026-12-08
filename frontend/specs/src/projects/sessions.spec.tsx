@@ -4,6 +4,7 @@ import { page, userEvent, type Locator } from "vitest/browser"
 import { escapeFrom, pressShortcut, newTerminalName } from "../support/keyboard"
 import { expectStaysTrue } from "../support/layouts"
 import {
+  pickSession,
   currentSessionName,
   emptyWorkspace,
   expectCurrentSession,
@@ -368,8 +369,10 @@ describe("sessions sidebar", () => {
       await expect.element(emptyWorkspace()).toBeVisible()
       await sidebarPanel("Sessions").click()
 
-      await savedSession(original).click()
+      await pickSession(original)
 
+      // The sidebar turns to the session's terminals, to pick one from.
+      await expect.element(sidebar()).toHaveAccessibleName("Terminals")
       await expect.element(terminal("Checkout review")).toBeVisible()
       await expect.poll(() => draftOf("Checkout review")).toBe("echo unfinished")
       await expect.poll(() => terminalsShow("saved output")).toBe(true)
@@ -388,14 +391,15 @@ describe("sessions sidebar", () => {
 
       await sidebarPanel("Sessions").click()
       const fresh = await newSessionName(original)
-      await savedSession(original).click()
+      await pickSession(original)
       await expect.element(terminal("Checkout implementation")).toBeVisible()
       await expectStaysAbsent(terminal(newTerminalName))
+      await sidebarPanel("Sessions").click()
       await expect
         .element(savedSession(fresh).getByText("1 terminal", { exact: true }))
         .toBeVisible()
 
-      await savedSession(fresh).click()
+      await pickSession(fresh)
       await expect.poll(() => draftOf(newTerminalName)).toBe("new draft")
     })
 
@@ -411,14 +415,14 @@ describe("sessions sidebar", () => {
       const fresh = await newSessionName(original)
       await chooseView("Canvas")
 
-      await savedSession(original).click()
+      await pickSession(original)
 
       await expect.element(view("Grid")).toBeChecked()
-      await sidebarPanel("Terminals").click()
+      await expect.element(sidebar()).toHaveAccessibleName("Terminals")
       await expectSelected("Tests")
 
       await sidebarPanel("Sessions").click()
-      await savedSession(fresh).click()
+      await pickSession(fresh)
 
       await expect.element(view("Canvas")).toBeChecked()
       await expect.element(emptyWorkspace()).toBeVisible()
@@ -709,6 +713,13 @@ describe("narrow screens", () => {
       await expect.poll(() => savedSessions().getByRole("listitem").elements()).toHaveLength(2)
       await expect
         .element(savedSession(fresh).getByText("0 terminals", { exact: true }))
+        .toBeVisible()
+
+      // A session picked there turns the sidebar, still on screen, to its terminals.
+      await pickSession(original)
+      await expect.element(sidebar()).toHaveAccessibleName("Terminals")
+      await expect
+        .element(sidebar().getByRole("button", { name: labelled("Select ", "Runtime") }))
         .toBeVisible()
     })
   })

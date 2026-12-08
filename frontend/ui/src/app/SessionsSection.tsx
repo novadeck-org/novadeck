@@ -52,7 +52,14 @@ export const SessionsSection = memo(
     readonly historyKept: boolean
   }): React.JSX.Element => {
     const { commands } = useWorkspaceServices()
-    const { switchSession, startFresh, renameSession, moveSession, removeSession } = commands
+    const {
+      switchSession,
+      showSessionTerminals,
+      startFresh,
+      renameSession,
+      moveSession,
+      removeSession,
+    } = commands
     const rows = useWorkspaceState(
       (workspace) => activeProject(workspace)!.history.map(rowOf),
       sameRows,
@@ -73,6 +80,7 @@ export const SessionsSection = memo(
         sessions={sessions}
         activeId={workspaceSessionId}
         onSelect={switchSession}
+        onPicked={showSessionTerminals}
         onFresh={startFresh}
         onRename={renameSession}
         onMove={moveSession}

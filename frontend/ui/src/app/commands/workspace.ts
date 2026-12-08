@@ -91,6 +91,9 @@ export type WorkspaceCommands = ShellCommands &
   LayoutCommands &
   ProjectWindowCommands & {
     readonly switchSession: (id: string) => void
+    // Turns the sidebar to the open session's terminals, as a session picked from the Sessions
+    // panel does once the pick settles, in the step the pick made.
+    readonly showSessionTerminals: () => void
     readonly startFresh: () => void
     // Renames a session of the open project; a blank name keeps the old one.
     readonly renameSession: (id: string, name: string) => void
@@ -473,8 +476,6 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
     switchSession: (id) => {
       const project = activeProject(workspace.getSnapshot())!
       if (!project.history.some((session) => session.id === id)) return
-      // A phone's drawer closes on the session, as on a terminal picked in it, the open one too.
-      set("sidebar", false)
       if (id === project.activeSessionId) return
       navigateWorkspace([
         {
@@ -486,6 +487,8 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
         },
       ])
     },
+    // On a phone as well, where the sidebar stays on screen to pick a terminal from.
+    showSessionTerminals: () => go({ panel: "terminals" }, true),
     renameSession: (id, name) => {
       const project = activeProject(workspace.getSnapshot())!
       workspace.dispatch({
