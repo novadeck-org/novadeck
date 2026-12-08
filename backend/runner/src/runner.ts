@@ -55,6 +55,8 @@ import { createTranscriptSealer, transcriptsAvailable } from "./terminals/sealin
 import { SeenTerminals } from "./terminals/seen.js"
 import { Uploads } from "./terminals/uploads.js"
 import { watchWorking } from "./terminals/working.js"
+import { loadLink, type Link } from "./tunnel/link.js"
+import { Tunnel } from "./tunnel/tunnel.js"
 import { Voice } from "./voice/service.js"
 import { Works } from "./works/works.js"
 import { keptPreferences } from "./workspaces/preferences.js"
@@ -107,6 +109,12 @@ export type RunnerOptions = {
    * listener is set where it runs (`listener`, `publicUrl`).
    */
   listen?: { readonly web?: string | undefined }
+  /**
+   * The tunnel (tunnel/): the relay used where the person names none (`relay`; Novadeck's by
+   * default), and a built copy of the channel library (`link`), where none is installed. It
+   * stays off until its owner turns it on (`tunnel.set`).
+   */
+  tunnel?: { readonly relay?: string; readonly link?: string }
   /**
    * The 32-byte key saved transcripts are encrypted with, or null where none can be kept
    * safe, as the desktop app's main process unwraps it from the system's keychain and a
@@ -1127,6 +1135,18 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
       : options.listener !== undefined && { listener: options.listener }),
     ...(noAddress !== undefined && { noAddress }),
   })
+  // The tunnel: a phone reaches this computer through a relay. A desktop app's waits for the
+  // person's Machines switch; a server's runs as its owner set it.
+  let linkLoaded: Promise<Link | undefined> | undefined
+  const tunnel = new Tunnel({
+    records: store.tunnel,
+    devices,
+    sessions: () => served?.sessions,
+    link: () => (linkLoaded ??= loadLink(options.tunnel?.link)),
+    ...(options.tunnel?.relay !== undefined && { defaultRelay: options.tunnel.relay }),
+    snapshotBytes: options.terminals?.snapshotBytes ?? 32 * 1024 * 1024,
+    ...(listen !== undefined && { allowed: machinesOn }),
+  })
   const links = new Links({
     records: store.links,
     self: identity,
@@ -1210,6 +1230,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
       linkDevices,
       preferences,
       ...(listening !== undefined && { listening }),
+      tunnel,
     }),
     // What each principal may call: the owner everything, a device all but adding one, a
     // linked runner only what links call, once its hello passed, and an invite only pairing.
@@ -1248,10 +1269,14 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
   })
   devices.serve(sessions)
   links.serve(sessions)
-  // The listener follows the person's Machines switch: it stops while that is off.
+  // The listener follows the person's Machines switch: it stops while that is off, and so does
+  // a desktop app's tunnel.
   if (listening !== undefined)
     preferences.onChange((key) => {
-      if (key === "machines") void listening.sync().catch(() => {})
+      if (key !== "machines") return
+      void listening.sync().catch(() => {})
+      if (machinesOn()) tunnel.start()
+      else tunnel.suspend()
     })
   served = {
     sessions,
@@ -1275,6 +1300,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
             listening.close(),
             new Promise((resolve) => setTimeout(resolve, 2_000).unref()),
           ])
+        tunnel.close()
         linkMessages.close()
         linkDevices.close()
         links.close()
@@ -1308,5 +1334,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
   }
   // Listens where the person last set it, once there is a runner to serve.
   if (listening !== undefined) void listening.sync().catch(() => {})
+  // The tunnel comes up where the person left it on.
+  tunnel.start()
   return served
 }

@@ -1634,19 +1634,26 @@ describe("voice input API", () => {
 })
 
 describe("tunnel API", () => {
-  it("answers every call with CONFLICT on a runner that has no tunnel", async ({ resources }) => {
+  it("is off until its owner turns it on, and makes no pairing link while off", async ({
+    resources,
+  }) => {
     const app = await fixture(resources)
     const { client } = await app.connect()
 
-    await Promise.all(
-      [
-        client.tunnel.get(),
-        client.tunnel.set({ enabled: true }),
-        client.tunnel.invite(),
-        client.tunnel.forget(),
-        client.tunnel.status(),
-      ].map((call) => expect(call).rejects.toMatchObject({ code: "CONFLICT" })),
-    )
+    expect(await client.tunnel.get()).toEqual({ relay: null, enabled: false, secret: false })
+    expect(await client.tunnel.status()).toMatchObject({
+      enabled: false,
+      slot: null,
+      origin: null,
+      connected: false,
+      phones: 0,
+    })
+    await expect(client.tunnel.invite()).rejects.toMatchObject({ code: "CONFLICT" })
+    // A relay address that isn't one is refused before anything is kept.
+    await expect(client.tunnel.set({ relay: "ftp://relay.example.com" })).rejects.toMatchObject({
+      code: "CONFLICT",
+    })
+    expect(await client.tunnel.get()).toEqual({ relay: null, enabled: false, secret: false })
   })
 })
 

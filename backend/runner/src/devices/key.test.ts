@@ -229,6 +229,35 @@ describe("a phone's key on the tunnel", () => {
     expect(devices.keyOf(one.id)).toBeDefined()
   })
 
+  it("signs itself out over its own connection, a key's device only, once", () => {
+    const { devices, signIn, store } = setUp()
+    const one = signIn()
+    expect(devices.signOutKey(one.id)).toBe(true)
+    expect(devices.admitKey(one.id, slot)).toEqual({ refused: "revoked" })
+    expect(devices.signOutKey(one.id)).toBe(false)
+    // A credential's device isn't signed out this way.
+    store.devices.add({
+      id: "c".repeat(22),
+      name: "Laptop",
+      secretHash: new Uint8Array(32),
+      createdAt: 1,
+    })
+    expect(devices.signOutKey("c".repeat(22))).toBe(false)
+    expect(devices.signOutKey("u".repeat(22))).toBe(false)
+  })
+
+  it("tells the tunnel of every device revoked, by any path, until it stops listening", () => {
+    const { devices, signIn } = setUp()
+    const ended: string[] = []
+    const stop = devices.onEnded((device) => void ended.push(device))
+    const [one, two, three] = [signIn(), signIn(), signIn()]
+    devices.revoke(one.id, owner)
+    devices.signOutKey(two.id)
+    stop()
+    devices.revoke(three.id, owner)
+    expect(ended).toEqual([one.id, two.id])
+  })
+
   it("can't invite another device from a phone on the tunnel", () => {
     const { devices, signIn } = setUp()
     const { id } = signIn()

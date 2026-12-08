@@ -133,6 +133,7 @@ export class Devices {
   private readonly listener: () => Listener | undefined
   private readonly noAddress: string
   private readonly told = new Set<(signIns: DeviceSignIn[]) => void>()
+  private readonly ends = new Set<(device: string) => void>()
 
   constructor(
     private readonly records: DeviceRecords,
@@ -423,6 +424,22 @@ export class Devices {
   }
 
   /**
+   * Signs out the key device `device` itself, over its own bootstrap connection; whether it was
+   * one not revoked.
+   */
+  signOutKey(device: string): boolean {
+    const record = this.records.find(device)
+    if (record?.publicKey == null || record.revokedAt !== null) return false
+    return this.revoked(record.id, record.id)
+  }
+
+  /** Calls `listener` with every device revoked, by any path, until it is undone. */
+  onEnded(listener: (device: string) => void): () => void {
+    this.ends.add(listener)
+    return () => this.ends.delete(listener)
+  }
+
+  /**
    * The one sign-in both ways in share (architecture/tunnel-design.md, "Sign-in over the
    * tunnel"), checked in this order, so no refusal spends the code: a key's shape (`bad-proof`); a
    * key the runner already has a device for, revoked or not (`known-key`); the earlier device it
@@ -709,6 +726,7 @@ export class Devices {
     })
     this.sessions?.revoke(id)
     this.tickets.drop(id)
+    for (const listener of this.ends) listener(id)
     if (this.records.readSignIns({ device: id }) > 0) this.tellSignIns()
     const record = this.records.find(id)
     if (record !== undefined && record.via === null)
