@@ -613,4 +613,31 @@ describe("the page over the tunnel", () => {
     await session.signOut()
     expect(session.tunnel?.unheard.getSnapshot()).toBe(false)
   })
+
+  it("stays signed in where the phone couldn't sign out", async () => {
+    const failed = new Error("Storage is blocked.")
+    const { session } = page({
+      cookie: true,
+      signOut: async () => Promise.reject(failed),
+      tunnel: over(),
+    })
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+    await expect(session.signOut()).rejects.toBe(failed)
+    expect(session.state.getSnapshot()).toBe("signed-in")
+    expect(session.tunnel?.unheard.getSnapshot()).toBe(false)
+  })
+
+  it("forgets an unheard sign-out once another tab pairs the phone again", async () => {
+    const { session, tabs: other } = page({
+      cookie: true,
+      signOut: async () => ({ told: false }),
+      tunnel: over(),
+    })
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+    await session.signOut()
+    expect(session.tunnel?.unheard.getSnapshot()).toBe(true)
+    other.hear("signed-in")
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+    expect(session.tunnel?.unheard.getSnapshot()).toBe(false)
+  })
 })

@@ -208,8 +208,8 @@ const Side = ({
           </p>
           {unheard && state !== "signing-in" && (
             <p className="modal-description m-0 -mt-1 mb-1 text-body">
-              Your computer couldn't be told you signed out, so it still lists this phone until you
-              sign it out there.
+              Your computer didn't hear you sign out. It lists this phone until you sign it out
+              there.
             </p>
           )}
           <CodeForm page={page} state={state} code={code} setCode={setCode} />

@@ -119,6 +119,8 @@ export const pageSession = (options: PageOptions): PageSession => {
   }
   // A sign-in became current: the app starts again on it.
   const begin = (): void => {
+    // Signed in, here or by another tab: an earlier sign-out's unheard is old news.
+    unheard.update(() => false)
     set("signed-in")
     session.update((count) => count + 1)
   }

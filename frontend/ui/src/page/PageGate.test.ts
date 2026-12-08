@@ -177,7 +177,7 @@ describe("the page's gate", () => {
       )
       expect(text()).toContain("Pair this phone")
       expect(text()).toContain(
-        "Your computer couldn't be told you signed out, so it still lists this phone until you sign it out there.",
+        "Your computer didn't hear you sign out. It lists this phone until you sign it out there.",
       )
     })
 

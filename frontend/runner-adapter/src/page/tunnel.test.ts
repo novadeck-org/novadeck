@@ -463,6 +463,18 @@ describe("the page over the tunnel", () => {
     expect(await signOut()).toEqual({ told: false })
   })
 
+  it("takes a rejection with only a pending device left as signed out too", async () => {
+    const signOut = tunnelSignOut(() =>
+      Promise.resolve(
+        guestOf({
+          signOut: async () => Promise.reject(linkError("storage")),
+          device: async () => ({ id: "p".repeat(22), state: "pending" }),
+        }),
+      ),
+    )
+    expect(await signOut()).toEqual({ told: false })
+  })
+
   it("rejects when the key is still here, so the person can try again", async () => {
     const failed = linkError("storage")
     for (const device of [

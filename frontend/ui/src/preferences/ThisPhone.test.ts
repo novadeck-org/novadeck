@@ -50,7 +50,7 @@ describe("This phone", () => {
     await act(async () => done())
   })
 
-  it("says so where the phone couldn't forget its key, and takes another try", async () => {
+  it("says so where the phone couldn't sign out, and takes another try", async () => {
     const signOut = vi
       .fn<() => Promise<void>>()
       .mockRejectedValueOnce(new Error("Storage is blocked."))
@@ -58,9 +58,7 @@ describe("This phone", () => {
     show({ signOut })
     act(() => button().click())
     await eventually(() =>
-      expect(text()).toContain(
-        "Couldn't sign out: this phone couldn't forget its key. Storage is blocked. Try again.",
-      ),
+      expect(text()).toContain("Couldn't sign out this phone. Storage is blocked. Try again."),
     )
     expect(button().disabled).toBe(false)
     act(() => button().click())
