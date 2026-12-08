@@ -577,4 +577,11 @@ describe("the page over the tunnel", () => {
     session.signIn("K7QM-2D9X-PR4T-HV8N")
     await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("relay-outdated"))
   })
+
+  it("stays on the outdated relay when another tab signs out", async () => {
+    const { session, tabs: other } = page({ cookie: true, first: outdated(), tunnel: over() })
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("relay-outdated"))
+    other.hear("signed-out")
+    expect(session.state.getSnapshot()).toBe("relay-outdated")
+  })
 })

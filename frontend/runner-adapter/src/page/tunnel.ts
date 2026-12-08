@@ -67,6 +67,23 @@ const kindOf = (error: unknown): string | undefined =>
     ? error.kind
     : undefined
 
+/** How a connection ended, where a `LinkError` of kind `ended` says (client/API.md's `Ending`). */
+const endingOf = (
+  error: unknown,
+): { readonly advice: string; readonly reason: string } | undefined => {
+  if (kindOf(error) !== "ended") return undefined
+  const ending = (error as { readonly ending?: unknown }).ending
+  return typeof ending === "object" &&
+    ending !== null &&
+    "advice" in ending &&
+    typeof ending.advice === "string"
+    ? {
+        advice: ending.advice,
+        reason: "reason" in ending && typeof ending.reason === "string" ? ending.reason : "",
+      }
+    : undefined
+}
+
 /** Whether the guest couldn't open for want of any computer pinned here (`openGuest`'s `unpaired`). */
 export const guestUnpaired = (error: unknown): boolean => kindOf(error) === "unpaired"
 
@@ -79,7 +96,9 @@ export const slotOfHost = (hostname: string): string | undefined => {
 /**
  * The guest for this page's slot: `/client.js` imported from the relay, checked for an API
  * version this app speaks, and opened for the slot its hostname names, or, on a single-origin
- * relay, the one its `/version` says it's bound to.
+ * relay, the one its `/version` says it's bound to. `RelayOutdated` where the relay answers but
+ * its client can't be used; any other failure (the relay or the phone offline, no computer bound
+ * yet) may pass.
  */
 export const openTunnelGuest = async (
   page: Pick<Window, "location"> = window,
@@ -90,8 +109,14 @@ export const openTunnelGuest = async (
   let client: ClientModule
   try {
     client = (await load()) as ClientModule
-  } catch {
-    throw new RelayOutdated("The relay's client couldn't be loaded.")
+  } catch (error) {
+    // Only a relay that answers, yet serves no client, is too old: one that doesn't answer is
+    // away, or this phone is offline, which passes.
+    const answers = await fetcher(new URL("/version", page.location.href), { cache: "no-store" })
+      .then((response) => response.ok)
+      .catch(() => false)
+    if (answers) throw new RelayOutdated("The relay's client couldn't be loaded.", { cause: error })
+    throw new Error("The relay can't be reached.", { cause: error })
   }
   if (!apiVersions.has(client.apiVersion) || typeof client.openGuest !== "function")
     throw new RelayOutdated(`The relay's client speaks API ${String(client.apiVersion)}.`)
@@ -102,8 +127,31 @@ export const openTunnelGuest = async (
     ).json()) as { readonly slot?: unknown }
     if (typeof version.slot === "string") slot = version.slot
   }
-  if (slot === undefined) throw new RelayOutdated("The relay names no computer for this page.")
+  if (slot === undefined) throw new Error("No computer uses this relay yet.")
   return client.openGuest({ slot })
+}
+
+/**
+ * The page's one guest (client/API.md: keep one per page), opened at first use. A failure that
+ * may pass (the relay away, storage blocked for now) is opened again at the next use; a relay too
+ * old stays so until the page loads again, and a phone with no computer pinned here is
+ * `unpaired` (an installed app's start), for the page to pair at the loader.
+ */
+export const tunnelGuest = (
+  open: () => Promise<TunnelGuest>,
+  unpaired: () => void = () => {},
+): (() => Promise<TunnelGuest>) => {
+  let current: Promise<TunnelGuest> | undefined
+  return () => {
+    if (current) return current
+    const opening = open()
+    current = opening
+    opening.catch((error: unknown) => {
+      if (guestUnpaired(error)) unpaired()
+      else if (!relayOutdated(error) && current === opening) current = undefined
+    })
+    return opening
+  }
 }
 
 /**
@@ -112,7 +160,7 @@ export const openTunnelGuest = async (
  * then connects in wire mode, whose token proves this phone's key over that connection. A phone
  * with no device here is refused as the wire refuses one, so the page asks to pair again.
  */
-export const tunnelSocket = (guest: Promise<TunnelGuest>): Transport => {
+export const tunnelSocket = (guest: () => Promise<TunnelGuest>): Transport => {
   let token: string | undefined
   let prepared: unknown
   return {
@@ -123,14 +171,14 @@ export const tunnelSocket = (guest: Promise<TunnelGuest>): Transport => {
       token = undefined
       prepared = undefined
       try {
-        prepared = await (await guest).prepare({ signal })
+        prepared = await (await guest()).prepare({ signal })
       } catch (error) {
         throw failure(error)
       }
     },
     async connect(signal) {
       try {
-        const connection = await (await guest).connect({ prepared, signal })
+        const connection = await (await guest()).connect({ prepared, signal })
         token = connection.token
         return connection.channel
       } catch (error) {
@@ -144,11 +192,21 @@ export const tunnelSocket = (guest: Promise<TunnelGuest>): Transport => {
 
 // What the wire is told of a guest's failure, the guest's own opening (`openGuest`) included.
 const failure = (error: unknown): WireError<RunnerErrorCode> => {
+  const ending = endingOf(error)
   // The relay's client can't be used: no connection ever will be, until the page loads again.
-  if (relayOutdated(error))
-    return new WireError("CLOSED", "This relay needs an update.", { cause: error })
-  if (kindOf(error) === "unpaired")
-    return new WireError("UNAUTHORIZED", "This phone isn't paired.", { cause: error })
+  // A computer that says this page is too old (4005 `update-page`) says the same of the relay's
+  // client, which the page is only a reload of.
+  if (relayOutdated(error) || ending?.advice === "update-page")
+    return new WireError("CLOSED", "This relay needs an update.", {
+      cause: relayOutdated(error) ? error : new RelayOutdated(ending?.reason, { cause: error }),
+    })
+  // No device here, or the computer revoked or doesn't know this one (4002): pair again, and say
+  // so where it was signed out.
+  if (kindOf(error) === "unpaired" || ending?.advice === "unpaired")
+    return new WireError("UNAUTHORIZED", "This phone isn't paired.", {
+      cause: error,
+      ...(ending?.reason.split(" ")[0] === "revoked" && { data: { reason: "revoked" } }),
+    })
   if (kindOf(error) === "pin-mismatch")
     return new WireError(
       "UNAUTHORIZED",
@@ -164,14 +222,14 @@ const failure = (error: unknown): WireError<RunnerErrorCode> => {
  * this key already used; `SignInClosed` where the computer takes no sign-in now (full).
  */
 export const tunnelSignIn =
-  (guest: Promise<TunnelGuest>) =>
+  (guest: () => Promise<TunnelGuest>) =>
   async (code: string, name: string): Promise<string | undefined> => {
     let answer: Awaited<ReturnType<TunnelGuest["signIn"]>>
     try {
-      answer = await (await guest).signIn({ code, name })
+      answer = await (await guest()).signIn({ code, name })
     } catch (error) {
       if (relayOutdated(error)) throw error
-      throw new WireError("DISCONNECTED", "Novadeck can't reach the computer.")
+      throw new WireError("DISCONNECTED", "Novadeck can't reach the computer.", { cause: error })
     }
     if (answer.ok) return answer.device.id
     if (answer.reason === "refused") throw new SignInClosed("full")
@@ -179,6 +237,6 @@ export const tunnelSignIn =
   }
 
 /** Signs this phone out of its computer, and forgets its key here even where it can't tell it. */
-export const tunnelSignOut = (guest: Promise<TunnelGuest>) => async (): Promise<void> => {
-  await (await guest).signOut()
+export const tunnelSignOut = (guest: () => Promise<TunnelGuest>) => async (): Promise<void> => {
+  await (await guest()).signOut()
 }

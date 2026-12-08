@@ -9,8 +9,8 @@ import { pageSession, type PageSession } from "./page/page"
 import { pageTabs } from "./page/tabs"
 import { pageRunnerUrl, ticketSocket } from "./page/transport"
 import {
-  guestUnpaired,
   openTunnelGuest,
+  tunnelGuest,
   tunnelSignIn,
   tunnelSignOut,
   tunnelSocket,
@@ -115,16 +115,16 @@ export const startPage = (page: Window = window): PageStart => {
  */
 export const startTunnelPage = (
   page: Window = window,
-  guest: Promise<TunnelGuest> = openTunnelGuest(page),
+  open: () => Promise<TunnelGuest> = () => openTunnelGuest(page),
 ): Omit<PageStart, "machines"> => {
   const tabs = pageTabs()
   // The relay's loader, at its root, pairs a phone from a QR code or a pasted link.
   const pair = (): void => page.location.assign(new URL("/", page.location.href).href)
   // A phone with no computer pinned here (as an installed app starts) can't take a code: it pairs
   // at the loader. Any other failure is the page's to say (`relay-outdated`, `unreachable`).
-  guest.catch((error: unknown) => {
-    if (guestUnpaired(error)) pair()
-  })
+  const guest = tunnelGuest(open, pair)
+  // Opened at once, so a phone with nothing pinned goes to pair before it shows anything.
+  void guest().catch(() => {})
   const session = pageSession({
     url: page.location.origin,
     name: deviceName(page.navigator.userAgent),

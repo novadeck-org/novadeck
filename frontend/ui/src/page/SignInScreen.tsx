@@ -287,8 +287,9 @@ const Side = ({
           <h1 className="welcome-heading m-0 text-[25px] leading-[1.2] font-medium">
             This relay needs an update
           </h1>
-          <p className="modal-description m-0 -mt-1.5 mb-1 text-body break-all" role="status">
-            {address} serves a client this Novadeck can't use. Once the relay is updated, reload.
+          <p className="modal-description m-0 -mt-1.5 mb-1 text-body" role="status">
+            Its phone page doesn't match your computer's Novadeck. Once the relay is updated,
+            reload.
           </p>
           <button type="button" className="button min-h-10 justify-center" onClick={page.retry}>
             Reload

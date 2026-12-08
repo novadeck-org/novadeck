@@ -1,4 +1,4 @@
-import { WireError, type Channel } from "@novadeck/wire"
+import { refusalOf, WireError, type Channel } from "@novadeck/wire"
 
 import { describe, expect, it } from "../test"
 import { CodeRefused, SignInClosed } from "./http"
@@ -7,6 +7,7 @@ import {
   guestUnpaired,
   openTunnelGuest,
   relayOutdated,
+  tunnelGuest,
   slotOfHost,
   tunnelSignIn,
   tunnelSocket,
@@ -77,7 +78,7 @@ describe("the page over the tunnel", () => {
 
   it("connects each time after the computer is there, with the key's proof as the token", async () => {
     const seen: unknown[] = []
-    const transport = tunnelSocket(
+    const transport = tunnelSocket(() =>
       Promise.resolve(
         guestOf({
           connect: async ({ prepared } = {}) => {
@@ -99,7 +100,7 @@ describe("the page over the tunnel", () => {
   })
 
   it("is refused as unauthorized when the phone isn't paired, so the page asks to pair", async () => {
-    const transport = tunnelSocket(
+    const transport = tunnelSocket(() =>
       Promise.resolve(
         guestOf({
           connect: () => Promise.reject(linkError("unpaired")),
@@ -113,7 +114,7 @@ describe("the page over the tunnel", () => {
 
   it("signs in with a fresh code as the HTTP page does, its refusals the same", async () => {
     const answer = (value: Awaited<ReturnType<TunnelGuest["signIn"]>>) =>
-      tunnelSignIn(Promise.resolve(guestOf({ signIn: async () => value })))("CODE", "Pixel")
+      tunnelSignIn(() => Promise.resolve(guestOf({ signIn: async () => value })))("CODE", "Pixel")
     await expect(answer({ ok: true, device: { id: "x".repeat(22) } })).resolves.toBe("x".repeat(22))
     await expect(answer({ ok: false, reason: "code" })).rejects.toThrow(CodeRefused)
     await expect(answer({ ok: false, reason: "known-key" })).rejects.toThrow(CodeRefused)
@@ -124,9 +125,7 @@ describe("the page over the tunnel", () => {
 
   it("tells the wire a guest that never opened as it tells a failed connection", async () => {
     const failed = async (error: unknown) => {
-      const opening = Promise.reject(error)
-      opening.catch(() => {})
-      const transport = tunnelSocket(opening)
+      const transport = tunnelSocket(() => Promise.reject(error))
       return transport.prepare!(new AbortController().signal).catch((e: unknown) => e)
     }
     const unpaired = (await failed(linkError("unpaired"))) as WireError
@@ -141,7 +140,7 @@ describe("the page over the tunnel", () => {
   })
 
   it("is refused as unauthorized where the link is for another computer than the one pinned", async () => {
-    const transport = tunnelSocket(
+    const transport = tunnelSocket(() =>
       Promise.resolve(guestOf({ connect: () => Promise.reject(linkError("pin-mismatch")) })),
     )
     const error = await transport.connect(new AbortController().signal).catch((e: unknown) => e)
@@ -155,9 +154,86 @@ describe("the page over the tunnel", () => {
   })
 
   it("says the relay needs an update where a code can't be traded through its client", async () => {
-    const signIn = tunnelSignIn(
+    const signIn = tunnelSignIn(() =>
       Promise.resolve(guestOf({ signIn: () => Promise.reject(new RelayOutdated("API 2")) })),
     )
     await expect(signIn("CODE", "Pixel")).rejects.toThrow(RelayOutdated)
+  })
+
+  it("opens its guest again after a failure that may pass, but not for an outdated relay", async () => {
+    const outcomes: (() => Promise<TunnelGuest>)[] = [
+      () => Promise.reject(linkError("storage")),
+      () => Promise.resolve(guestOf()),
+    ]
+    let opened = 0
+    const guest = tunnelGuest(() => outcomes[opened++]!())
+    await expect(guest()).rejects.toMatchObject({ kind: "storage" })
+    await expect(guest()).resolves.toBeDefined()
+    await guest()
+    expect(opened).toBe(2)
+
+    let tries = 0
+    const outdated = tunnelGuest(() => (tries++, Promise.reject(new RelayOutdated("API 2"))))
+    await expect(outdated()).rejects.toThrow(RelayOutdated)
+    await expect(outdated()).rejects.toThrow(RelayOutdated)
+    expect(tries).toBe(1)
+  })
+
+  it("sends a phone with no computer pinned to pair, once", async () => {
+    const unpaired: string[] = []
+    const guest = tunnelGuest(
+      () => Promise.reject(linkError("unpaired")),
+      () => unpaired.push("pair"),
+    )
+    await guest().catch(() => {})
+    await guest().catch(() => {})
+    expect(unpaired).toEqual(["pair"])
+  })
+
+  it("says the relay needs an update only where it answers but serves no client", async () => {
+    const page = { location: new URL(`https://${slot}.novadeck.link/app/`) } as unknown as Window
+    const missing = () =>
+      Promise.reject(new TypeError("Failed to fetch dynamically imported module"))
+    await expect(
+      openTunnelGuest(page, missing, async () => Response.json({ loader: "x" })),
+    ).rejects.toThrow(RelayOutdated)
+    // Offline, or the relay away: that passes, and isn't the relay's age.
+    const offline = await openTunnelGuest(page, missing, () =>
+      Promise.reject(new TypeError("offline")),
+    ).catch((error: unknown) => error)
+    expect(relayOutdated(offline)).toBe(false)
+  })
+
+  it("doesn't call a single-origin relay with no computer bound outdated", async () => {
+    const page = {
+      location: new URL("https://relay.example.workers.dev/app/"),
+    } as unknown as Window
+    const error = await openTunnelGuest(
+      page,
+      async () => ({ apiVersion: 1, openGuest: async () => guestOf() }),
+      async () => Response.json({ slot: null }),
+    ).catch((e: unknown) => e)
+    expect(relayOutdated(error)).toBe(false)
+  })
+
+  it("reads how a connection ended: revoked is signed out, a page too old is an outdated relay", async () => {
+    const ended = (advice: string, reason: string) =>
+      Object.assign(linkError("ended"), { ending: { code: 4002, reason, advice } })
+    const failed = (error: unknown) =>
+      tunnelSocket(() => Promise.resolve(guestOf({ connect: () => Promise.reject(error) })))
+        .connect(new AbortController().signal)
+        .then(
+          (): WireError => expect.unreachable("connected"),
+          (e: unknown) => e as WireError,
+        )
+    const revoked = await failed(ended("unpaired", "revoked"))
+    expect(revoked.code).toBe("UNAUTHORIZED")
+    expect(refusalOf(revoked)).toBe("revoked")
+    const unknown = await failed(ended("unpaired", "unknown-device"))
+    expect(refusalOf(unknown)).toBeUndefined()
+    const old = await failed(ended("update-page", "update-page"))
+    expect(old.code).toBe("CLOSED")
+    expect(relayOutdated(old)).toBe(true)
+    expect((await failed(ended("offline", ""))).code).toBe("DISCONNECTED")
   })
 })

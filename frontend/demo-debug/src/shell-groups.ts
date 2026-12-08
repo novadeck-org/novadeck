@@ -92,6 +92,18 @@ const signInStates: readonly {
     hint: "Over the tunnel: Pair this phone, the code field, and Scan a QR code, which signs in",
   },
   {
+    state: "signing-in",
+    tunnel: true,
+    label: "Phone: pairing",
+    hint: "Over the tunnel: Pairing, the code kept, a running line and nothing to press",
+  },
+  {
+    state: "code-refused",
+    tunnel: true,
+    label: "Phone: code refused",
+    hint: "Over the tunnel: says the code didn't work, under Pair this phone's field",
+  },
+  {
     state: "checking",
     tunnel: true,
     label: "Phone: waiting",

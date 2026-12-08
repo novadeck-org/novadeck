@@ -26,16 +26,17 @@ const phone = () => {
 describe("the page over the tunnel", () => {
   it("pairs at the relay's loader where no computer is pinned here, as an installed app starts", async () => {
     const { page, assign } = phone()
-    const unpaired = Promise.reject(Object.assign(new Error("unpaired"), { kind: "unpaired" }))
-    const started = startTunnelPage(page, unpaired as Promise<TunnelGuest>)
+    const unpaired = () =>
+      Promise.reject(Object.assign(new Error("unpaired"), { kind: "unpaired" }))
+    const started = startTunnelPage(page, () => unpaired() as Promise<TunnelGuest>)
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith(`https://${slot}.novadeck.link/`))
     started.close()
   })
 
   it("stays where its guest fails otherwise, for the page to say why", async () => {
     const { page, assign } = phone()
-    const failing = Promise.reject(Object.assign(new Error("storage"), { kind: "storage" }))
-    const started = startTunnelPage(page, failing as Promise<TunnelGuest>)
+    const failing = () => Promise.reject(Object.assign(new Error("storage"), { kind: "storage" }))
+    const started = startTunnelPage(page, () => failing() as Promise<TunnelGuest>)
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(assign).not.toHaveBeenCalled()
     expect(started.page.tunnel).toBeDefined()
@@ -45,8 +46,8 @@ describe("the page over the tunnel", () => {
   it("loads again from Reload once its relay's client can't be used", async () => {
     const { page, reload } = phone()
     const { RelayOutdated } = await import("./page/tunnel")
-    const outdated = Promise.reject(new RelayOutdated("API 2"))
-    const started = startTunnelPage(page, outdated as Promise<TunnelGuest>)
+    const outdated = () => Promise.reject(new RelayOutdated("API 2"))
+    const started = startTunnelPage(page, () => outdated() as Promise<TunnelGuest>)
     await vi.waitFor(() => expect(started.page.state.getSnapshot()).toBe("relay-outdated"))
     started.page.retry()
     expect(reload).toHaveBeenCalledOnce()

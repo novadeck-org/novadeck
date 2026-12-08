@@ -295,7 +295,7 @@ export const pageSession = (options: PageOptions): PageSession => {
       clearTimeout(timer)
       set("checking")
       void probe()
-    } else if (news === "signed-out" && now !== "needs-sign-in") {
+    } else if (news === "signed-out" && now !== "needs-sign-in" && now !== "relay-outdated") {
       pending = undefined
       signIns += 1
       device = undefined
