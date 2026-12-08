@@ -77,7 +77,8 @@ const reasons: ReadonlySet<string> = new Set(tunnelReasons)
 
 /** The tunnel's view: what the person set (`tunnel.get`) with how it stands (`tunnel.status`). */
 export const tunnelViewOf = (settings: TunnelSettings, status: TunnelStatus): TunnelView => ({
-  enabled: status.enabled,
+  // As set, so a switch never snaps back while the status catches up.
+  enabled: settings.enabled,
   relay: settings.relay,
   relayAddress: status.relay,
   secret: settings.secret,
@@ -95,14 +96,38 @@ export const tunnelViewOf = (settings: TunnelSettings, status: TunnelStatus): Tu
   origin: status.origin,
 })
 
-/** Whether a call failed as one to a runner with no tunnel (CONFLICT). */
-const noTunnel = (error: unknown): boolean =>
-  typeof error === "object" && error !== null && (error as { code?: unknown }).code === "CONFLICT"
+/**
+ * Whether a call failed as one with no tunnel to show: a runner without one (CONFLICT), or a
+ * connection that isn't its owner's, such as a device's (FORBIDDEN).
+ */
+const noTunnel = (error: unknown): boolean => {
+  const code = typeof error === "object" && error !== null && (error as { code?: unknown }).code
+  return code === "CONFLICT" || code === "FORBIDDEN"
+}
 
 /**
- * The tunnel: what the person set, read once and again after each change of the relay or made
- * here, with its status followed while anyone follows it (`tunnel.watch`, or a read every
- * `tunnelPollMs` from a runner at 46).
+ * Keeps only the newest of calls that may answer out of order: each answer is taken unless a
+ * later call's was taken first.
+ */
+const newestOf = () => {
+  let asked = 0
+  let taken = 0
+  return <T>(call: () => Promise<T>, then: (answer: T) => void): Promise<T> => {
+    const at = ++asked
+    return call().then((answer) => {
+      if (at > taken) {
+        taken = at
+        then(answer)
+      }
+      return answer
+    })
+  }
+}
+
+/**
+ * The tunnel: what the person set with its status, both read again on each change of the status
+ * while anyone follows it (`tunnel.watch`, or every `tunnelPollMs` from a runner at 46), and on
+ * each change made here.
  */
 export const runnerTunnel = (
   calls: Runner["tunnel"],
@@ -125,33 +150,42 @@ export const runnerTunnel = (
     shown = text
     view.update(() => next)
   }
+  let followers = 0
+  let end: (() => void) | undefined
+  // No tunnel to show: said so, and nothing more is asked until it's followed again. Any other
+  // failure (a reconnection) leaves the view as it was, for the next read to bring up to date.
   const none = (error: unknown): void => {
     if (!noTunnel(error)) return
     shown = ""
     view.update(() => "none")
+    end?.()
+    end = undefined
   }
+  const settingsRead = newestOf()
+  const statusRead = newestOf()
   const readSettings = (): Promise<void> =>
-    calls.get().then((read) => {
-      settings = read
-      show()
-    }, none)
+    settingsRead(
+      () => calls.get(),
+      (answer) => {
+        settings = answer
+        show()
+      },
+    ).then(() => {}, none)
+  // Each status read or told brings what the person set with it, as another window or the
+  // server's CLI may have changed it, and a read that failed is made again.
   const take = (next: TunnelStatus): void => {
-    // A relay changed elsewhere: what the person set is read again.
-    const moved = status !== undefined && status.relay !== next.relay
     status = next
     show()
-    if (moved) void readSettings()
-  }
-  const read = (): Promise<void> => calls.status().then(take, none)
-  let followers = 0
-  let end: (() => void) | undefined
-  const start = (): void => {
     void readSettings()
+  }
+  const read = (): Promise<void> => statusRead(() => calls.status(), take).then(() => {}, none)
+  const start = (): void => {
     if (!watches) {
       void read()
       end = every(() => void read(), tunnelPollMs)
       return
     }
+    void readSettings()
     const changes = calls.watch()
     let open = true
     void consume(changes, (next) => {
@@ -178,10 +212,15 @@ export const runnerTunnel = (
       }
     },
     set: async (change) => {
-      settings = await track(calls.set(change))
-      show()
-      // Read at once where nothing follows it, so the next look starts from it.
-      if (followers === 0) await read()
+      await settingsRead(
+        () => track(calls.set(change)),
+        (answer) => {
+          settings = answer
+          show()
+        },
+      )
+      // Read at once where no watch tells it, so the view doesn't wait for the next poll.
+      if (followers === 0 || !watches) await read()
     },
     invite: () => track(calls.invite()),
     forget: () => track(calls.forget()),

@@ -143,13 +143,18 @@ const status: TunnelStatus = {
 const tunnelCalls = () => {
   const watched = channel<TunnelStatus>()
   type Calls = Runner["tunnel"]
+  // What the runner keeps: a set changes what a later get reads, as on a runner.
+  let kept = settings
   const tunnel = {
-    get: vi.fn<Calls["get"]>(async () => settings),
-    set: vi.fn<Calls["set"]>(async (change) => ({
-      relay: change.relay === undefined ? settings.relay : change.relay,
-      enabled: change.enabled ?? settings.enabled,
-      secret: false,
-    })),
+    get: vi.fn<Calls["get"]>(async () => kept),
+    set: vi.fn<Calls["set"]>(async (change) => {
+      kept = {
+        relay: change.relay === undefined ? kept.relay : change.relay,
+        enabled: change.enabled ?? kept.enabled,
+        secret: kept.secret,
+      }
+      return kept
+    }),
     invite: vi.fn<Calls["invite"]>(async () => ({ url: "https://x/#t1.k.c", expiresAt: 1 })),
     forget: vi.fn<Calls["forget"]>(async () => ({ phones: 2 })),
     status: vi.fn<Calls["status"]>(async () => status),
@@ -206,19 +211,75 @@ describe("the runner's tunnel", () => {
     expect(watched.returned()).toBe(1)
   })
 
-  it("reads what the person set again when the relay changes elsewhere", async () => {
+  it("reads what the person set again with each status, as elsewhere may change it", async () => {
     const { tunnel, watched } = tunnelCalls()
     const tunnelView = runnerTunnel(tunnel, (work) => work, true)
     const stop = tunnelView.follow()
     watched.push(status)
     await vi.waitFor(() => expect(tunnelView.view.getSnapshot()).not.toBeNull())
-    expect(tunnel.get).toHaveBeenCalledTimes(1)
+    // The relay changed in another window.
     tunnel.get.mockResolvedValueOnce({ ...settings, relay: "https://relay.example" })
     watched.push({ ...status, relay: "https://relay.example" })
     await vi.waitFor(() =>
       expect(tunnelView.view.getSnapshot()).toMatchObject({ relay: "https://relay.example" }),
     )
-    expect(tunnel.get).toHaveBeenCalledTimes(2)
+    // The server's CLI set a secret, on the same relay.
+    tunnel.get.mockResolvedValueOnce({ ...settings, relay: "https://relay.example", secret: true })
+    watched.push({ ...status, relay: "https://relay.example", connected: true })
+    await vi.waitFor(() => expect(tunnelView.view.getSnapshot()).toMatchObject({ secret: true }))
+    stop()
+  })
+
+  it("comes through a failed read: the next status reads what the person set again", async () => {
+    const { tunnel, watched } = tunnelCalls()
+    tunnel.get.mockRejectedValueOnce(
+      Object.assign(new Error("Not connected."), { code: "DISCONNECTED" }),
+    )
+    const tunnelView = runnerTunnel(tunnel, (work) => work, true)
+    const stop = tunnelView.follow()
+    watched.push(status)
+    await vi.waitFor(() => expect(tunnelView.view.getSnapshot()).toMatchObject({ phones: 2 }))
+    stop()
+  })
+
+  it("shows none to a connection that isn't the owner's, and stops asking", async () => {
+    const { tunnel, watched } = tunnelCalls()
+    tunnel.get.mockRejectedValue(
+      Object.assign(new Error("Only the owner can do that."), { code: "FORBIDDEN" }),
+    )
+    const tunnelView = runnerTunnel(tunnel, (work) => work, true)
+    const stop = tunnelView.follow()
+    await vi.waitFor(() => expect(tunnelView.view.getSnapshot()).toBe("none"))
+    expect(watched.returned()).toBe(1)
+    stop()
+    expect(watched.returned()).toBe(1)
+  })
+
+  it("shows the switch as set at once, while the status catches up", async () => {
+    const { tunnel, watched } = tunnelCalls()
+    tunnel.get.mockResolvedValue({ ...settings, enabled: false })
+    const tunnelView = runnerTunnel(tunnel, (work) => work, true)
+    const stop = tunnelView.follow()
+    watched.push({ ...status, enabled: false })
+    await vi.waitFor(() => expect(tunnelView.view.getSnapshot()).toMatchObject({ enabled: false }))
+    await tunnelView.set({ enabled: true })
+    expect(tunnelView.view.getSnapshot()).toMatchObject({ enabled: true })
+    stop()
+  })
+
+  it("never lets an older read of what the person set replace a newer one", async () => {
+    const { tunnel, watched } = tunnelCalls()
+    let release: ((read: TunnelSettings) => void) | undefined
+    tunnel.get.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)))
+    const tunnelView = runnerTunnel(tunnel, (work) => work, true)
+    const stop = tunnelView.follow()
+    watched.push(status)
+    await tunnelView.set({ relay: "https://relay.example" })
+    expect(tunnelView.view.getSnapshot()).toMatchObject({ relay: "https://relay.example" })
+    // The first read, held until now, answers as things stood before the change.
+    release!(settings)
+    await Promise.resolve()
+    expect(tunnelView.view.getSnapshot()).toMatchObject({ relay: "https://relay.example" })
     stop()
   })
 
@@ -242,6 +303,12 @@ describe("the runner's tunnel", () => {
     tunnel.status.mockResolvedValueOnce({ ...status, phones: 3 })
     tick!()
     await vi.waitFor(() => expect(tunnelView.view.getSnapshot()).toMatchObject({ phones: 3 }))
+    // A change made here is read back at once, not at the next poll.
+    const reads = tunnel.status.mock.calls.length
+    tunnel.status.mockResolvedValueOnce({ ...status, connected: true })
+    await tunnelView.set({ enabled: true })
+    expect(tunnel.status).toHaveBeenCalledTimes(reads + 1)
+    expect(tunnelView.view.getSnapshot()).toMatchObject({ connected: true })
     stop()
     expect(cleared).toHaveBeenCalledTimes(1)
   })
