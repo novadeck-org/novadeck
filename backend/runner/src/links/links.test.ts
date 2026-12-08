@@ -7,6 +7,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { createServer, type LookupFunction } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { Readable } from "node:stream"
 
 import { compatibility, contract, type Machine } from "@novadeck/protocol"
 import { connectRunner, type Runner } from "@novadeck/runner-client"
@@ -929,42 +930,62 @@ describe("the runner's link commands", () => {
     expect(said.at(-1)).toMatch(link)
   })
 
-  it("runs the tunnel as its owner: status, on, invite, forget and off", async ({ resources }) => {
+  it("runs the tunnel as its owner: status, on, invite, forget, secret, take-over, off", async ({
+    resources,
+  }) => {
     // A relay on a closed port, never Novadeck's: nothing here reaches a real one.
     const a = await runner(resources, "vps", { tunnelUrl: "http://127.0.0.1:9" })
     const said: string[] = []
-    const ask = async (...args: string[]) => {
+    const ask = async (args: string[], input = Readable.from([])) => {
       said.length = 0
-      return runLinkCommand(["tunnel", ...args], { token, port: a.port }, (line) => said.push(line))
+      return runLinkCommand(
+        ["tunnel", ...args],
+        { token, port: a.port },
+        (line) => said.push(line),
+        input,
+      )
     }
-    expect(await ask()).toBe(0)
+    expect(await ask([])).toBe(0)
     expect(said).toEqual([
       "Tunnel: off",
       "Relay: http://127.0.0.1:9",
       "Connected: no; relay unknown",
       "Phones paired: 0",
     ])
-    expect(await ask("sideways")).toBe(1)
-    expect(said).toEqual(["Usage: tunnel on, off, status, invite or forget."])
-    // On, with no relay there: it says so rather than waiting the 10 s out.
-    expect(await ask("on")).toBe(0)
+    expect(await ask(["sideways"])).toBe(1)
+    expect(said[0]).toMatch(/^Usage: tunnel on, off, status, invite, forget, secret/)
+    expect(await ask(["off", "now"])).toBe(1)
+    expect(said[0]).toMatch(/^Usage: tunnel /)
+    // Nothing to do while it was never on.
+    expect(await ask(["off"])).toBe(0)
+    expect(said).toEqual(["The tunnel is off already."])
+    expect(await ask(["forget"])).toBe(0)
+    expect(said).toEqual(["Nothing to forget: the tunnel was never on."])
+    // On, with no relay there: it says why and fails, rather than waiting the 10 s out.
+    expect(await ask(["on"])).toBe(1)
     expect(said[0]).toBe("The tunnel is on.")
     expect(said).toContain("Novadeck can't reach the relay.")
     expect(said.some((line) => /^Slot: [a-z2-7]{26}$/.test(line))).toBe(true)
     // No link before the relay admits this computer.
-    expect(await ask("invite")).toBe(1)
+    expect(await ask(["invite"])).toBe(1)
     expect(said).toEqual(["Novadeck isn't connected to the relay yet."])
+    // The secret comes from the input, never the command line.
+    expect(await ask(["secret"], Readable.from(["s".repeat(32), "\nignored\n"]))).toBe(0)
+    expect(said).toEqual(["The relay's secret is set; it's tried at the next admission."])
+    expect(await ask(["secret"], Readable.from(["short\n"]))).toBe(1)
+    // A take-over is asked, and with no relay to admit it, fails with the reason.
+    expect(await ask(["take-over"])).toBe(1)
     const slotLine = () => said.find((line) => line.startsWith("Slot: "))
-    await ask("status")
+    await ask(["status"])
     const slot = slotLine()
-    expect(await ask("forget")).toBe(0)
+    expect(await ask(["forget"])).toBe(0)
     expect(said).toEqual(["Every phone was forgotten (0 signed out). The slot is new: pair again."])
-    await ask("status")
+    await ask(["status"])
     expect(slotLine()).toMatch(/^Slot: [a-z2-7]{26}$/)
     expect(slotLine()).not.toBe(slot)
-    expect(await ask("off")).toBe(0)
+    expect(await ask(["off"])).toBe(0)
     expect(said).toEqual(["The tunnel is off; every phone's connection ended."])
-    await ask("status")
+    await ask(["status"])
     expect(said[0]).toBe("Tunnel: off")
   })
 
