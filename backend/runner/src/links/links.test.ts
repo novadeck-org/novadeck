@@ -933,8 +933,12 @@ describe("the runner's link commands", () => {
   it("runs the tunnel as its owner: status, on, invite, forget, secret, take-over, off", async ({
     resources,
   }) => {
-    // A relay on a closed port, never Novadeck's: nothing here reaches a real one.
-    const a = await runner(resources, "vps", { tunnelUrl: "http://127.0.0.1:9" })
+    // A relay on a closed port, never Novadeck's: nothing here reaches a real one. And a library
+    // folder with none in it, so the runner has no channel library whatever is installed.
+    const a = await runner(resources, "vps", {
+      tunnelUrl: "http://127.0.0.1:9",
+      linkClient: join(tmpdir(), `novadeck-no-link-${randomUUID()}`),
+    })
     const said: string[] = []
     const ask = async (args: string[], input = Readable.from([])) => {
       said.length = 0

@@ -1181,18 +1181,33 @@ describe("what the UI follows (revision 47)", () => {
     await settle()
     newer.controls()[0]!.admit()
     expect(newer.tunnel.status()).toMatchObject({ connected: true, reason: "update-novadeck" })
+    // A pairing link is refused in the same words.
+    await expect(newer.tunnel.invite()).rejects.toThrow(
+      "Update Novadeck on this computer to pair phones through this relay.",
+    )
     newer.tunnel.close()
+    // A relay that offers no version at all is the one to update.
+    const none = scripted()
+    none.relay.version = { channels: [] }
+    none.tunnel.set({ enabled: true })
+    await settle()
+    none.controls()[0]!.admit()
+    expect(none.tunnel.status()).toMatchObject({ connected: true, reason: "update-relay" })
+    none.tunnel.close()
     const older = scripted()
     ;(older.link as { channelVersions: readonly number[] }).channelVersions = [2, 3]
     older.tunnel.set({ enabled: true })
     await settle()
     older.controls()[0]!.admit()
     expect(older.tunnel.status()).toMatchObject({ connected: true, reason: "update-relay" })
+    await expect(older.tunnel.invite()).rejects.toThrow(
+      "This relay needs an update before phones can pair through it.",
+    )
     older.tunnel.close()
   })
 
   it("tells its status, then each change once, and ends when the call does", async () => {
-    const { tunnel, controls, people } = scripted()
+    const { tunnel, controls, people, hosts } = scripted()
     await settle()
     const ending = new AbortController()
     const watching = tunnel.watch(ending.signal)
@@ -1207,7 +1222,7 @@ describe("what the UI follows (revision 47)", () => {
     controls()[0]!.admit()
     await vi.advanceTimersByTimeAsync(100)
     expect((await next).value).toMatchObject({ enabled: true, connected: true, relayState: "ok" })
-    // A change that leaves the status as it was tells nothing.
+    // ...and only that one, nor any for a change that leaves the status as it was.
     let told = false
     next = watching.next()
     void next.then(() => (told = true))
@@ -1216,7 +1231,13 @@ describe("what the UI follows (revision 47)", () => {
     expect(told).toBe(false)
     // A phone pairs, then is signed out.
     people.list = [{ id: "d1", origin: tunnel.status().origin }]
-    people.ended?.("other", "revoked")
+    people.signIn = { device: { id: "d1" } }
+    await hosts[0]!.bootstrap.signIn({
+      code: "c",
+      name: "Pixel",
+      deviceId: "d1",
+      publicKey: new Uint8Array(65),
+    })
     await vi.advanceTimersByTimeAsync(100)
     expect((await next).value).toMatchObject({ phones: 1 })
     next = watching.next()
@@ -1224,10 +1245,13 @@ describe("what the UI follows (revision 47)", () => {
     people.ended?.("d1", "revoked")
     await vi.advanceTimersByTimeAsync(100)
     expect((await next).value).toMatchObject({ phones: 0 })
+    // The runner closes: told at once how it stands then.
+    next = watching.next()
+    tunnel.close()
+    expect((await next).value).toMatchObject({ connected: false })
     next = watching.next()
     ending.abort()
     expect(await next).toEqual({ done: true, value: undefined })
-    tunnel.close()
   })
 })
 

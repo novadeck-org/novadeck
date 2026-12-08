@@ -124,6 +124,10 @@ const troubleWords: Readonly<Record<TunnelReason, string>> = {
   refused: "The relay refused this computer.",
 }
 
+// The newest of channel versions; below any for none.
+const newest = (versions: readonly number[]): number =>
+  versions.length === 0 ? -Infinity : Math.max(...versions)
+
 const trouble = (reason: TunnelReason, words = troubleWords[reason]): Trouble => ({
   reason,
   words: words.slice(0, maxProblem),
@@ -422,11 +426,9 @@ export class Tunnel {
       throw new DomainError("CONFLICT", "Finish setting up the relay first.")
     if (this.relayState === "unknown")
       throw new DomainError("CONFLICT", "Novadeck can't reach the relay right now.")
-    if (
-      this.channels !== undefined &&
-      !this.channels.some((version) => link.channelVersions.includes(version))
-    )
-      throw new DomainError("CONFLICT", "Update Novadeck on your computer to pair this phone.")
+    // No channel version shared: whichever of the two is older needs the update, as status says.
+    const unshared = this.unshared(link.channelVersions)
+    if (unshared !== undefined) throw new DomainError("CONFLICT", unshared.words)
     const { code, expiresAt } = this.codes.make(place.origin)
     this.log.info("tunnel.invited", "A pairing link was made.", {
       data: { slot: this.slot(record) },
@@ -481,7 +483,10 @@ export class Tunnel {
         ? trouble("no-library")
         : !enabled
           ? undefined
-          : (this.problem ?? this.unshared())
+          : (this.problem ??
+            (this.admitted && this.library != null
+              ? this.unshared(this.library.channelVersions)
+              : undefined))
     return {
       enabled,
       slot: record === undefined ? null : this.slot(record),
@@ -541,7 +546,7 @@ export class Tunnel {
 
   /** Tells `watch` that what `status` says may have changed, once per `watchMs`. */
   private changed(): void {
-    if (this.watchers.size === 0 || this.telling !== undefined) return
+    if (this.closed || this.watchers.size === 0 || this.telling !== undefined) return
     this.telling = setTimeout(() => {
       this.telling = undefined
       for (const watcher of this.watchers) watcher()
@@ -550,18 +555,16 @@ export class Tunnel {
   }
 
   /**
-   * A relay admitted, sharing no channel version with this build: phones can't pair until one of
-   * the two is updated, the older one.
+   * Where the relay (once its `/version` is read) shares no channel version with `ours`, the
+   * library's: phones can't pair until the older of the two is updated. One whose newest version
+   * is past all of ours is newer; one that offers none, or only older ones, needs the update.
    */
-  private unshared(): Trouble | undefined {
-    const ours = this.library?.channelVersions
-    const theirs = this.channels
-    if (!this.admitted || ours === undefined || theirs === undefined || theirs.length === 0)
-      return undefined
-    if (theirs.some((version) => ours.includes(version))) return undefined
-    return Math.max(...theirs) > Math.max(...ours)
-      ? trouble("update-novadeck")
-      : trouble("update-relay")
+  private unshared(ours: readonly number[]): Trouble | undefined {
+    const theirs = this.channels?.filter(
+      (version): version is number => typeof version === "number" && Number.isFinite(version),
+    )
+    if (theirs === undefined || theirs.some((version) => ours.includes(version))) return undefined
+    return newest(theirs) > newest(ours) ? trouble("update-novadeck") : trouble("update-relay")
   }
 
   /** Ends every connection while the tunnel may not run (Machines off); `start` brings it back. */
@@ -576,6 +579,9 @@ export class Tunnel {
     this.stop("closing")
     this.undo()
     clearTimeout(this.telling)
+    this.telling = undefined
+    // Watchers hear it as it last stands, now, as no change is told after this.
+    for (const watcher of this.watchers) watcher()
   }
 
   // ---- The control socket ---------------------------------------------------------------------
@@ -640,7 +646,11 @@ export class Tunnel {
       return false
     }
     // The person may have changed the relay meanwhile.
-    if (this.relayOf(this.options.records.get() ?? record) === relay) this.layout = { relay, value }
+    if (this.relayOf(this.options.records.get() ?? record) === relay) {
+      this.layout = { relay, value }
+      // The slot's origin and the binding status reads follow from it.
+      this.changed()
+    }
     return this.layoutOf(relay) !== undefined
   }
 
