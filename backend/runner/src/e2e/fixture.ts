@@ -1,4 +1,5 @@
-import { readdirSync, readFileSync, rmSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
+import { rm } from "node:fs/promises"
 import { join } from "node:path"
 
 import { agentName } from "@novadeck/protocol"
@@ -139,8 +140,11 @@ const fixture = (seed: Seed, setups: readonly AgentSetup[], handles?: DeckOption
         proxy: model.proxy,
         bins: installs.map((one) => one.bin).filter(Boolean),
       })
+      // Removed once its processes are reaped (the deferred below runs first). Windows lets go of
+      // a process's files a moment after it ends, longer under a busy runner's virus scan: EPERM
+      // or EBUSY until then, so the removal backs off for about 20 s, without blocking the loop.
       resources.defer(() =>
-        rmSync(sandbox.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
+        rm(sandbox.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }),
       )
       // No agent is given a folder outside the sandbox to write in.
       const added = watchAddedFolders(sandbox.root)
