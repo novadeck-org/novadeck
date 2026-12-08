@@ -115,6 +115,7 @@ export const HeaderSection = memo((): React.JSX.Element => {
       <WorkspaceHeader
         hidden={zen}
         onZen={enterZen}
+        zenable={desktop}
         view={view}
         enabledViews={shownViews(enabledViews, desktop)}
         projects={projects}

@@ -918,11 +918,15 @@ describe("the frame's hold on the focus", () => {
 })
 
 describe("the files a frame asks for", () => {
+  // The files read are kept for the whole page, retries included, so each attempt asks for
+  // names of its own: a retry asking for the last one's would find them read already.
+  let attempts = 0
   it("are read once each, and only a few a second", async () => {
+    const prefix = `Try${++attempts}Name`
     const flood = `function flood({ port }) {
       port.postMessage({ type: "ready" })
       for (let id = 1; id <= 100; id++)
-        port.postMessage({ type: "asset", id, kind: "cmap", name: "Name" + (id % 40) + ".bcmap" })
+        port.postMessage({ type: "asset", id, kind: "cmap", name: "${prefix}" + (id % 40) + ".bcmap" })
     }`
     const read: string[] = []
     const counting: PdfAssets = async (_, name) => {
@@ -931,6 +935,8 @@ describe("the files a frame asks for", () => {
     }
     const pane = paneIn()
     mountIsolated(pane, pdfOf(1), { viewer: flood, assets: counting })
+    // The frame opens first, as slowly as any here: the reads only start once it has.
+    await expect.poll(() => read.length, { timeout: openMs }).toBeGreaterThan(0)
     await expect.poll(() => read.length).toBe(16)
     await new Promise((settled) => setTimeout(settled, 300))
     expect(read).toHaveLength(16)

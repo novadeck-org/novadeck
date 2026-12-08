@@ -63,6 +63,7 @@ export const WorkspaceHeader = ({
   onSearch,
   onPreferences,
   onZen,
+  zenable = true,
 }: {
   hidden?: boolean
   view: ViewMode
@@ -94,6 +95,8 @@ export const WorkspaceHeader = ({
   onSearch: () => void
   onPreferences: () => void
   onZen: () => void
+  // Whether Zen is offered: not on a phone, whose screen is the terminal already.
+  zenable?: boolean
 }): React.JSX.Element => {
   const header = useRef<HTMLElement>(null)
   const iconOnly = useIconOnly(header)
@@ -107,7 +110,7 @@ export const WorkspaceHeader = ({
   // With one view left there's nothing to switch to: the switch goes, and Zen joins the
   // actions on the right.
   const switchable = enabledViews.length > 1
-  const zen = (
+  const zen = zenable && (
     <Tooltip content={`Zen · ${shortcutBindings().zen.display.join(" ")}`}>
       <button
         data-workspace-zen-enter

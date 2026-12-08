@@ -96,8 +96,7 @@ export const alertOpen = (ui: UiState, workspace: Workspace): boolean =>
 //
 // The welcome dialog is the backend's own state, not the UI store's, and the name offer is a
 // chip that blocks nothing, so neither counts. Nor can the project-removal confirmation (the
-// switcher's local state), the plan-close confirmation (the companion's) or the phone sidebar
-// drawer (the panels'): a toast there sits under the dialog, and its item stays in the Inbox.
+// switcher's local state) or the plan-close confirmation (the companion's): a toast there sits under the dialog, and its item stays in the Inbox.
 export const modalOpen = (ui: UiState): boolean =>
   ui.location.route.dialog !== null ||
   ui.closing !== null ||
@@ -143,7 +142,7 @@ export const shownElsewhere = (
 ): boolean => windows !== undefined && state.windows.elsewhere.includes(projectId)
 
 // The views a phone's layout shows: Focus alone. Grid's windows and Canvas's map have no room on
-// a phone's screen, and the sidebar's drawer lists every terminal and how it's doing.
+// a phone's screen, and a phone's sidebar lists every terminal and how it's doing.
 export const phoneViews: readonly ViewMode[] = ["focus"]
 
 // The view the page shows of the one the person chose: Focus on a phone's layout (shell/desktop.ts),

@@ -51,7 +51,7 @@ describe("the window's own controls over the page", () => {
       expect(switcherStart()).toBeGreaterThanOrEqual(buttonsEnd)
     })
 
-    it("on a narrow screen, where the sidebar is a drawer, keeps the header clear of the buttons", async () => {
+    it("on a narrow screen, where the sidebar is home, keeps the header clear of the buttons", async () => {
       await page.viewport(600, 800)
       await openWorkspace("/?controls=inset")
 

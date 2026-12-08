@@ -91,6 +91,10 @@ export type WorkspaceCommands = ShellCommands &
   LayoutCommands &
   ProjectWindowCommands & {
     readonly switchSession: (id: string) => void
+    // Turns the sidebar to the open session's terminals, as a session picked from the Sessions
+    // panel does once the pick settles, in the step the pick made. Only from Sessions: another
+    // panel picked meanwhile stays.
+    readonly showSessionTerminals: () => void
     readonly startFresh: () => void
     // Renames a session of the open project; a blank name keeps the old one.
     readonly renameSession: (id: string, name: string) => void
@@ -472,8 +476,8 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
     select,
     switchSession: (id) => {
       const project = activeProject(workspace.getSnapshot())!
-      if (id === project.activeSessionId) return
       if (!project.history.some((session) => session.id === id)) return
+      if (id === project.activeSessionId) return
       navigateWorkspace([
         {
           type: "session/select",
@@ -483,6 +487,13 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
           enabledViews: preferences().enabledViews,
         },
       ])
+    },
+    // On a phone as well, where the sidebar stays on screen to pick a terminal from.
+    showSessionTerminals: () => {
+      if (ui.getSnapshot().location.route.panel !== "sessions") return
+      go({ panel: "terminals" }, true)
+      // The session's row, left behind with Sessions, hands the keyboard to the Terminals toggle.
+      effects.afterFrame(() => effects.focusSidebarToggleStranded("terminals"))
     },
     renameSession: (id, name) => {
       const project = activeProject(workspace.getSnapshot())!

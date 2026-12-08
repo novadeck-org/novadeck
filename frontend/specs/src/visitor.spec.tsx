@@ -83,7 +83,7 @@ describe("the visitor build", () => {
         await page.getByRole("button", { name: "Workspace preferences" }).click()
         await expect.element(page.getByRole("dialog", { name: "Preferences" })).toBeVisible()
       },
-      "the sidebar, as a drawer": async () => {
+      "a sidebar panel": async () => {
         await sidebarPanel("Sessions").click()
         await expect.element(sidebar()).toBeVisible()
       },
@@ -193,6 +193,9 @@ describe("the visitor build", () => {
       await openEmbedded()
       await page.viewport(390, 800)
       await expectStaysAbsent(panel())
+      // A phone's layout shows its home, the sidebar, and the terminal one tap away.
+      await expect.element(sidebar()).toBeVisible()
+      await sidebarPanel("Terminals").click()
       await expect.element(focusView()).toBeVisible()
     })
 

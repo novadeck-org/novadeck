@@ -1,3 +1,4 @@
+import { onTestFinished } from "vitest"
 import { page, type Locator } from "vitest/browser"
 
 import { canvasBackground, clickBackground, settled } from "../support/canvas"
@@ -291,6 +292,37 @@ describe("Zen mode", () => {
 
       await expectOutOfZen()
       await expect.element(dock()).not.toBeInTheDocument()
+    })
+  })
+})
+
+describe("Zen on a phone", () => {
+  context("when the workspace opens on a phone", () => {
+    it("offers no Zen, and its shortcut does nothing", async () => {
+      onTestFinished(() => page.viewport(1440, 900))
+      await page.viewport(390, 800)
+      await openWorkspace()
+      await expect.element(page.getByRole("button", { name: "Find a terminal" })).toBeVisible()
+      await expect.element(enterZen()).not.toBeInTheDocument()
+
+      await pressShortcut("zen")
+      await expectStaysAbsent(dock())
+    })
+  })
+
+  context("when a window in Zen narrows to a phone's", () => {
+    it("leaves Zen, and brings it back as it widens only when asked", async () => {
+      onTestFinished(() => page.viewport(1440, 900))
+      await openWorkspace()
+      await enterZen().click()
+      await expectInZen()
+
+      await page.viewport(390, 800)
+      await expect.element(dock()).not.toBeInTheDocument()
+      await expect.element(page.getByRole("button", { name: "Find a terminal" })).toBeVisible()
+
+      await page.viewport(1440, 900)
+      await expectOutOfZen()
     })
   })
 })

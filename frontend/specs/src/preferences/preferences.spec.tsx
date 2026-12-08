@@ -1340,6 +1340,120 @@ describe("Preferences' menu at the narrow layout's edge", () => {
   })
 })
 
+describe("Preferences on a phone", () => {
+  // Every page in one scroll, each under its own title.
+  const pages = () =>
+    preferencesDialog().element().querySelector<HTMLElement>(".preferences-panels")!
+  const pageTop = (name: string): number => {
+    const heading = preferencesDialog().getByRole("heading", { name, exact: true }).element()
+    const section = heading.closest("section[aria-labelledby]")!
+    return section.getBoundingClientRect().top - pages().getBoundingClientRect().top
+  }
+
+  context("when Preferences opens on a page", () => {
+    it("takes the whole screen, its close button beside its title", async () => {
+      onTestFinished(() => page.viewport(1440, 900))
+      await page.viewport(390, 800)
+      await openWorkspace()
+      await openAppearance()
+      const box = preferencesDialog().element().getBoundingClientRect()
+      expect([box.left, box.top, box.width, box.height]).toEqual([0, 0, 390, 800])
+      const title = preferencesDialog().getByRole("heading", { name: "Preferences" }).element()
+      const close = preferencesDialog().getByRole("button", { name: "Close preferences" })
+      const { top, bottom } = title.getBoundingClientRect()
+      const middle = close.element().getBoundingClientRect()
+      expect(middle.top + middle.height / 2).toBeGreaterThan(top)
+      expect(middle.top + middle.height / 2).toBeLessThan(bottom)
+
+      await close.click()
+      await expect.element(preferencesDialog()).not.toBeInTheDocument()
+    })
+
+    it("shows every page in one scroll, scrolled to the page the address names", async () => {
+      onTestFinished(() => page.viewport(1440, 900))
+      await page.viewport(390, 800)
+      await openWorkspace(
+        "/projects/storefront/sessions/initial/focus?dialog=preferences&section=shortcuts",
+      )
+      await expect.element(tab("Shortcuts")).toHaveAttribute("aria-selected", "true")
+      await expect.poll(() => Math.abs(Math.round(pageTop("Shortcuts")))).toBe(0)
+      for (const name of ["Appearance", "Terminal", "Notifications"]) {
+        expect(
+          preferencesDialog().getByRole("heading", { name, exact: true }).query(),
+        ).not.toBeNull()
+      }
+      // Each tab controls its page in the scroll.
+      const controlled = tab("Terminal").element().getAttribute("aria-controls")!
+      expect(
+        document
+          .getElementById(controlled)
+          ?.contains(
+            preferencesDialog().getByRole("heading", { name: "Terminal", exact: true }).element(),
+          ),
+      ).toBe(true)
+    })
+  })
+
+  context("when the person jumps to a setting from search", () => {
+    it("marks the page the setting is on, though the setting stops below its top", async () => {
+      onTestFinished(() => page.viewport(1440, 900))
+      await page.viewport(390, 800)
+      await openWorkspace()
+      await openPreferences()
+      await preferencesDialog().getByRole("searchbox", { name: "Search preferences" }).fill("Theme")
+      await preferencesDialog()
+        .getByRole("button", { name: /^Theme/ })
+        .first()
+        .click()
+      await expect
+        .element(preferencesDialog().getByRole("combobox", { name: "Theme" }))
+        .toBeVisible()
+      await expectStaysTrue(
+        () => tab("Appearance").element().getAttribute("aria-selected") === "true",
+        "Appearance stays marked once the scroll to Theme ends",
+        { ms: 600 },
+      )
+    })
+  })
+
+  context("when the person scrolls the pages", () => {
+    it("marks the page scrolled to in the menu", async () => {
+      onTestFinished(() => page.viewport(1440, 900))
+      await page.viewport(390, 800)
+      await openWorkspace()
+      await openAppearance()
+      await expect.poll(() => Math.abs(Math.round(pageTop("Appearance")))).toBe(0)
+      // The person's own scroll, by a wheel, as a finger or the keys would.
+      pages().dispatchEvent(new WheelEvent("wheel", { deltaY: 100, bubbles: true }))
+      pages().scrollBy({ top: pageTop("Terminal") + 10 })
+      await expect.element(tab("Terminal")).toHaveAttribute("aria-selected", "true")
+      await expect.element(tab("Appearance")).toHaveAttribute("aria-selected", "false")
+    })
+  })
+
+  context("when the person picks a page in the menu", () => {
+    it("scrolls to that page", async () => {
+      onTestFinished(() => page.viewport(1440, 900))
+      await page.viewport(390, 800)
+      await openWorkspace()
+      await openAppearance()
+      await tab("Notifications").click()
+      await expect.poll(() => Math.abs(Math.round(pageTop("Notifications")))).toBe(0)
+      await expect.element(tab("Notifications")).toHaveAttribute("aria-selected", "true")
+    })
+  })
+
+  context("on a computer's window", () => {
+    it("shows one page at a time", async () => {
+      await openWorkspace()
+      await openAppearance()
+      expect(
+        preferencesDialog().getByRole("heading", { name: "Terminal", exact: true }).query(),
+      ).toBeNull()
+    })
+  })
+})
+
 describe("Scale preference", () => {
   const scaleSelect = () => preferencesDialog().getByRole("combobox", { name: "Scale" })
 

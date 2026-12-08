@@ -19,7 +19,7 @@ import {
   type ReactNode,
 } from "react"
 
-import { focusSheetSoon, rowOf } from "./inbox-dom"
+import { focusRowSoon, focusSheetSoon, rowOf } from "./inbox-dom"
 import {
   clearArrived,
   closeSheet,
@@ -81,7 +81,8 @@ export type InboxContextValue = {
   // Entries answered and dropped by the backend that keep their entry, answered, until the
   // sheet closes (the backend lists most as resolved instead).
   readonly ghosts: Readonly<Record<string, InboxEntry>>
-  // Whether the Inbox is on a screen of its own, where the list and a sheet each take it.
+  // Whether the Inbox is on a screen of its own: a row opens in the list there, which it takes
+  // whole while it is open.
   readonly phone: boolean
   // Whether any agent in the workspace is at work, which the empty list says.
   readonly working: boolean
@@ -96,6 +97,9 @@ export type InboxContextValue = {
   // Opens an entry's sheet; with `once`, for that entry alone (see `OpenOptions`).
   readonly open: (id: string, options?: OpenOptions) => void
   readonly close: () => void
+  // Closes the sheet where something else took its place, as on a phone another sidebar panel
+  // showing: the Inbox's list doesn't come back for it.
+  readonly putAway: () => void
   readonly showHeld: () => void
   readonly setDraft: (key: string, patch: Partial<Draft>) => void
   readonly submit: (entry: InboxEntry, answer: InboxAnswer, note: string) => void
@@ -168,8 +172,7 @@ const editable = (target: EventTarget | null): boolean =>
   Boolean(target.closest("input, textarea, select, [contenteditable='true']"))
 
 type Phone = {
-  // Takes the list off the screen for a sheet, and brings it back.
-  readonly hideList: () => void
+  // Brings the list to the screen, where a row opens.
   readonly showList: () => void
 }
 
@@ -300,13 +303,14 @@ export const InboxProvider = ({
       // Opening an update reads it: it stays, resolved, as history.
       if (found?.kind === "update" && !found.settled)
         inbox.answer(id, { kind: "update", action: "read" })
-      if (before.open === null) screen?.hideList()
+      // On a phone it opens in the list, which comes to the screen for it.
+      screen?.showList()
     },
     [inbox, routeAway],
   )
 
   // Closing forgets every answer the sheet moved on from: their entries go with it.
-  const close = useCallback((): void => {
+  const shut = useCallback((backToList: boolean): void => {
     const { state: snapshot, view: before, phone: screen } = latest.current
     if (before.open === null) return
     const once = oneOff.current
@@ -315,12 +319,14 @@ export const InboxProvider = ({
     setReceipt(null)
     movedOn.current.clear()
     setView(closeSheet(before, snapshot.items))
-    screen?.showList()
+    if (backToList) screen?.showList()
     // A one-off whose entry resolved while it was open, as an ask replied to in its terminal, is
     // done with as well.
     const settledOpen = snapshot.items.find(({ id }) => id === before.open)?.settled
     if (once?.id === before.open && settledOpen) once.after()
   }, [])
+  const close = useCallback((): void => shut(true), [shut])
+  const putAway = useCallback((): void => shut(false), [shut])
 
   const showHeld = useCallback((): void => {
     const { state: snapshot, view: before, arranged: order } = latest.current
@@ -508,24 +514,29 @@ export const InboxProvider = ({
         target === document ||
         target === document.body ||
         target === document.documentElement ||
-        (target instanceof Element &&
-          target.closest(".inbox-sheet, #inbox-panel, .inbox-fullscreen") !== null)
+        (target instanceof Element && target.closest(".inbox-sheet, #inbox-panel") !== null)
       if (!ours) return
       const { view: live, state: snapshot, ghosts: dropped, arranged: order } = latest.current
       if (event.key === "Escape") {
         if (live.open === null) return
         if (editable(target) && target instanceof HTMLElement) {
           if (target.closest("[data-cancels]")) return
+          // Taken: leaving the field is all it does, as a phone's panel would hide for it.
+          event.preventDefault()
           target.blur()
           return
         }
         event.preventDefault()
         close()
+        // On a phone the row it closed is where the keyboard was, out of the page that went.
+        if (latest.current.phone) focusRowSoon(live.open)
         return
       }
       if (editable(target)) return
-      const inSheet = target instanceof Element && target.closest(".inbox-sheet, .inbox-fullscreen")
-      const inList = target instanceof Element && target.closest("#inbox-panel") !== null
+      const inSheet = target instanceof Element && target.closest(".inbox-sheet") !== null
+      // A phone's open row holds its sheet in the list, where its page is the sheet's.
+      const inList =
+        target instanceof Element && target.closest("#inbox-panel") !== null && !inSheet
       if (live.open === null && !inList) return
       if (!inSheet && !inList && target !== document.body && target !== document) return
       if (arrow && (live.open === null || inList)) return
@@ -552,8 +563,9 @@ export const InboxProvider = ({
       if (to.id !== live.open) open(to.id)
       // The keyboard goes with it: to the next sheet, after an arrow, so the next goes on from
       // there; else to the row, so the row it is on is the one that shows it.
+      // On a phone the row shows once it is open, after this.
       if (arrow) focusSheetSoon()
-      else rowOf(to.id)?.querySelector<HTMLElement>(".inbox-row-select")?.focus()
+      else focusRowSoon(to.id)
     }
     // In capture, ahead of the sheet's own layer, which takes Escape's default for itself.
     document.addEventListener("keydown", onKey, true)
@@ -580,6 +592,7 @@ export const InboxProvider = ({
       readAll,
       open,
       close,
+      putAway,
       showHeld,
       setDraft,
       submit,
@@ -608,6 +621,7 @@ export const InboxProvider = ({
       readAll,
       open,
       close,
+      putAway,
       showHeld,
       setDraft,
       submit,

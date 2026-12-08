@@ -1,10 +1,10 @@
 import { boxOf, dragBackground, sameBox, scrollCanvas, settled } from "../support/canvas"
 import {
+  pickSession,
   currentSessionName,
   emptyWorkspace,
   expectCurrentSession,
   pressNewSession,
-  savedSession,
 } from "../support/sessions"
 import {
   chooseView,
@@ -37,7 +37,7 @@ describe("Canvas across workspace sessions", () => {
       await pressNewSession()
       await expect.element(emptyWorkspace()).toBeVisible()
       await sidebarPanel("Sessions").click()
-      await savedSession(original).click()
+      await pickSession(original)
 
       await expectCurrentSession(original)
       await expect.element(terminal(name)).toBeVisible()

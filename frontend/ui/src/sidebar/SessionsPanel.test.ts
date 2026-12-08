@@ -1,6 +1,6 @@
 import { render } from "@novadeck/test-kit/render"
 import { createElement } from "react"
-import { afterEach } from "vitest"
+import { afterEach, vi } from "vitest"
 
 import { describe, expect, it } from "../test"
 import { SessionsPanel, type SessionGlance } from "./SessionsPanel"
@@ -16,7 +16,7 @@ const mark = (extra: Partial<SessionGlance>): SessionGlance => ({
   ...extra,
 })
 
-const panel = () => {
+const panel = (extra: Partial<Parameters<typeof SessionsPanel>[0]> = {}) => {
   const view = render(
     createElement(SessionsPanel, {
       sessions: [
@@ -53,6 +53,7 @@ const panel = () => {
       activeId: "a",
       onSelect: () => {},
       onFresh: () => {},
+      ...extra,
     }),
   )
   unmounts.push(view.unmount)
@@ -118,5 +119,56 @@ describe("The Sessions panel's marks", () => {
   it("names those terminals in the row's description before the terminal list", () => {
     const description = heard(panel(), "a")
     expect(description).toContain("Needs you: @glint · Polish. 2 terminals: One, Two")
+  })
+})
+
+describe("The Sessions panel's picks", () => {
+  const picking = () => {
+    const picked: string[] = []
+    const selected: string[] = []
+    const container = panel({
+      onSelect: (id) => selected.push(id),
+      onPicked: () => picked.push("terminals"),
+      onRename: () => {},
+    })
+    const select = row(container, "b").querySelector<HTMLElement>(".sidebar-item-select")!
+    const click = (detail: number): boolean =>
+      select.dispatchEvent(new MouseEvent("click", { bubbles: true, detail }))
+    return { select, click, picked, selected }
+  }
+
+  it("opens the session at once, and turns to its terminals once a double-click has had its time", () => {
+    vi.useFakeTimers()
+    try {
+      const { click, picked, selected } = picking()
+      click(1)
+      expect(selected).toEqual(["b"])
+      expect(picked).toEqual([])
+      vi.advanceTimersByTime(300)
+      expect(picked).toEqual(["terminals"])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("turns to its terminals at once when picked from the keyboard", () => {
+    const { click, picked } = picking()
+    click(0)
+    expect(picked).toEqual(["terminals"])
+  })
+
+  it("stays on the sessions when a double-click renames it", () => {
+    vi.useFakeTimers()
+    try {
+      const { select, click, picked } = picking()
+      click(1)
+      click(2)
+      select.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, detail: 2 }))
+      vi.advanceTimersByTime(1000)
+      // The double-click begins the rename, which keeps the pick from settling.
+      expect(picked).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

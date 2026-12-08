@@ -250,6 +250,55 @@ describe("linking the machines a page follows", () => {
     linking.stop()
   })
 
+  it("finishes it all the same where the side that kept the link forgot it meanwhile", async () => {
+    const desk = fake("desk", false)
+    const vps = fake("vps", true)
+    const nas = fake("nas", true)
+    desk.set(["vps", "nas"])
+    vps.set(["desk", "nas"])
+    nas.set(["desk"])
+    const linking = machineLinking({
+      own: desk.party,
+      reached: () => [vps.party, nas.party],
+      machines: page(["desk", "vps", "nas"]),
+    })
+    await vi.waitFor(() => expect(linking.unlinked.getSnapshot()[ids.vps]).toEqual([ids.nas]))
+    // nas removed vps and told it to forget the link; vps did, before it says so.
+    vps.machines.remove = async (id: string) => {
+      vps.asked.push(`remove ${id}`)
+      throw new WireError("NOT_FOUND", "This runner isn't linked to that machine.")
+    }
+    expect(await linking.finish(ids.vps)).toEqual({ word: "vps", linked: ["nas"], failed: [] })
+    expect(vps.asked).toEqual([`remove ${ids.nas}`, "invite"])
+    expect(nas.asked).toEqual(["join ndi_vps"])
+    linking.stop()
+  })
+
+  it("finishes it all the same where the other side, told to forget it, did so meanwhile", async () => {
+    const desk = fake("desk", false)
+    const vps = fake("vps", true)
+    const nas = fake("nas", true)
+    desk.set(["vps", "nas"])
+    // vps removed nas and is telling it to forget the link: nas still lists vps, as the page
+    // last heard, but has forgotten it by the time Finish asks it to remove it.
+    vps.set(["desk"])
+    nas.set(["desk", "vps"])
+    const linking = machineLinking({
+      own: desk.party,
+      reached: () => [vps.party, nas.party],
+      machines: page(["desk", "vps", "nas"]),
+    })
+    await vi.waitFor(() => expect(linking.unlinked.getSnapshot()[ids.vps]).toEqual([ids.nas]))
+    nas.machines.remove = async (id: string) => {
+      nas.asked.push(`remove ${id}`)
+      throw new WireError("NOT_FOUND", "This runner isn't linked to that machine.")
+    }
+    expect(await linking.finish(ids.vps)).toEqual({ word: "vps", linked: ["nas"], failed: [] })
+    expect(nas.asked).toEqual([`remove ${ids.vps}`, "join ndi_vps"])
+    expect(vps.asked).toEqual(["invite"])
+    linking.stop()
+  })
+
   it("tries the other way round where a join can't reach the address", async () => {
     const desk = fake("desk", false)
     const vps = fake("vps", true)

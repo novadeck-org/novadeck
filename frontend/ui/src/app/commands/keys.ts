@@ -182,6 +182,8 @@ export const createKeyCommands = (
       run: () => (effects.focusTerminalInput(state().selected) ? "through" : "next"),
     },
     "zen.toggle": {
+      // A phone has no Zen, so the keys go on to the terminal.
+      available: () => effects.desktop() || Boolean(ui.getSnapshot().shell.zen),
       run: handled(() => {
         if (ui.getSnapshot().shell.zen) commands.exitZen()
         else commands.enterZen()

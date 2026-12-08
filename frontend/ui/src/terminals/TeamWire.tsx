@@ -227,8 +227,8 @@ export const TeamWire = ({
   selected: string
   // Whether the list is on screen.
   shown: boolean
-  // The list's element, as the Terminals list's, a new one in each session and in each of the
-  // drawer and the side pane.
+  // The list's element, as the Terminals list's, a new one in each session and in each of a
+  // phone's sidebar and the side pane.
   list: HTMLElement | null
   // The leads whose teams the person folded out of the list, and the one they just unfolded,
   // whose wire fades back in as its tabs unroll.

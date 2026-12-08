@@ -32,6 +32,8 @@ export type ShellCommands = {
   readonly peek: (panel: SidebarPanel) => (() => void) | undefined
   readonly peekInbox: () => (() => void) | undefined
   readonly hideSidebar: () => void
+  // Shows a phone's sidebar on the panel it has, its home screen there; no step for Back.
+  readonly showPhoneSidebar: () => void
   // Shows the panel, leaving Zen; when it already shows, goes back to the panel shown just
   // before it, or hides the sidebar when there is none.
   readonly toggleSidebar: (panel: SidebarPanel) => void
@@ -72,7 +74,7 @@ export const createShellCommands = (ctx: CommandContext): ShellCommands => {
   let canvasFocusRequest = 0
   const hide = (): void => {
     change(hideSidebar)
-    if (effects.desktop()) effects.focusSidebarToggle(panel())
+    effects.focusSidebarToggle(panel())
   }
   const show = (next: SidebarPanel, replace = false): void => {
     const { shell: before } = ui.getSnapshot()
@@ -121,6 +123,7 @@ export const createShellCommands = (ctx: CommandContext): ShellCommands => {
     peek,
     peekInbox: () => peek("inbox"),
     hideSidebar: hide,
+    showPhoneSidebar: () => set("sidebar", true),
     toggleSidebar: (next) => {
       // Visibility before this command: a panel hidden by Zen shows instead of hiding.
       const { shell } = ui.getSnapshot()
@@ -136,7 +139,8 @@ export const createShellCommands = (ctx: CommandContext): ShellCommands => {
       } else hide()
     },
     enterZen: () => {
-      if (ui.getSnapshot().shell.zen) return
+      // A phone has no Zen: its screen is the terminal already.
+      if (ui.getSnapshot().shell.zen || !effects.desktop()) return
       change((shell) => enterZen(shell, panel()))
       effects.afterFrame(effects.focusZenCreate)
     },

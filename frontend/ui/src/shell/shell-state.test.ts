@@ -15,7 +15,7 @@ import {
 
 describe("shell state", () => {
   context("when deciding whether the sidebar shows", () => {
-    it("follows the collapse on desktop, the drawer on a phone, and hides in Zen", () => {
+    it("follows the collapse on desktop, the panel shown on a phone, and hides in Zen", () => {
       const shell = { ...initialShell(false), sidebar: false }
       expect(sidebarVisible(shell, true)).toBe(true)
       expect(sidebarVisible(shell, false)).toBe(false)
@@ -45,7 +45,7 @@ describe("shell state", () => {
   })
 
   context("when the presentation starts over", () => {
-    it("pulses navigation and opens the drawer only for the session just created", () => {
+    it("pulses navigation, showing a phone's sidebar for the session just created", () => {
       const shell = { ...bumpNavigation(initialShell(false), "fit"), freshSession: "new" }
       expect(shell.navigation).toEqual({ count: 2, move: "fit" })
       const created = resetPresentation({ ...shell, revealCanvas: true }, "new")
@@ -55,7 +55,10 @@ describe("shell state", () => {
         sidebar: true,
         freshSession: null,
       })
-      expect(resetPresentation(shell, "other").sidebar).toBe(false)
+      // Back/Forward shows what it went to; a new session keeps the sidebar as it was.
+      expect(resetPresentation({ ...shell, sidebar: true }, "other").sidebar).toBe(false)
+      expect(resetPresentation({ ...shell, sidebar: true }, "other", true).sidebar).toBe(true)
+      expect(resetPresentation(shell, "other", true).sidebar).toBe(false)
     })
   })
 })

@@ -6,7 +6,8 @@
    the person searches, `.preferences-result`s stand in for the pages.
    `.preferences-main`: the open page beside it, behind the divider: `.preferences-heading`, the
    page's title (a `.modal-header`), over `.preferences-panels`, the settings ground the
-   sections sit on; each `.preferences-panel` (a page) shows its focus inside its edge.
+   sections sit on; each `.preferences-panel` (a page) shows its focus inside its edge. On a
+   phone every page stands in one scroll, each a `.preferences-page` under a hairline.
    `.settings-badge`: the Experimental mark beside a setting's name (the badge recipe).
    A section's title is a `.section-label` (the label recipe).
    `.settings-description`: the muted text under a title or beside a setting.
@@ -439,7 +440,23 @@
     padding-left: 0;
   }
 }
-
+/* Taking the whole screen, on a phone or under 640px, Preferences draws no card around it. */
+@media (width < 640px) {
+  .modal.preferences-dialog {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+:where([data-layout="phone"]) .modal.preferences-dialog {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+/* In the one scroll, a hairline parts each page from the one before it. */
+.preferences-page + .preferences-page {
+  border-top: var(--border-width) solid var(--separator-bg, var(--color-line));
+}
 /* Preferences > Machines > From anywhere: a pairing code as a QR, dark on white in every theme so
    a phone's camera reads it, beside the promise; a spent code keeps its place with words. */
 .tunnel-pairing {

@@ -89,7 +89,7 @@ const plugins: ComponentProps<typeof DragDropProvider>["plugins"] = (defaults) =
   Feedback.configure({ dropAnimation: transition }),
   Cursor.configure({ cursor: "grabbing" }),
 ]
-// The rail the dragged toggle is on, of the two a phone's drawer can show.
+// The rail the dragged toggle is on, which it stays on.
 const modifiers = [
   RestrictToElement.configure({
     element: (operation) => operation.source?.element?.closest(".sidebar-tools") ?? null,
@@ -104,7 +104,6 @@ const noneMadeIn: WorksMadeIn = { count: 0, projectId: "" }
 // along the rail, or with Alt and the up and down arrows, a toggle moves among the others,
 // and `onOrder` tells the new order, which is the caller's to keep.
 export const SidebarRail = ({
-  mobile = false,
   sidebarVisible,
   sidebarPanel,
   sidebarBack = null,
@@ -123,7 +122,6 @@ export const SidebarRail = ({
   onOrder,
   toggleSidebar,
 }: {
-  mobile?: boolean
   sidebarVisible: boolean
   sidebarPanel: SidebarPanel
   // The panel shown before the open one, where the open panel's toggle goes back to.
@@ -162,7 +160,6 @@ export const SidebarRail = ({
       (hasHistory || id !== "history") &&
       (hasWorktrees || id !== "worktrees"),
   )
-  const toggleId = (id: SidebarPanel): string => `${mobile ? "mobile-" : ""}${id}-toggle`
   const [dragging, setDragging] = useState(false)
   // The toggle that takes the focus after a keyboard move or a drag, as moving its button
   // among the others loses the focus it had; a new object asks again.
@@ -201,7 +198,7 @@ export const SidebarRail = ({
         {shown.map((id, index) => (
           <RailToggle
             key={id}
-            id={toggleId(id)}
+            id={`${id}-toggle`}
             value={id}
             index={index}
             count={shown.length}
@@ -276,8 +273,8 @@ const RailToggle = ({
 }): React.JSX.Element => {
   const { ref, isDragSource } = useSortable({ id: value, index, transition })
   const button = useRef<HTMLButtonElement | null>(null)
-  // A dragged toggle has settled once its drop has played out. A dialog's focus trap, as
-  // around a phone's drawer, sees the moved button leave and sends the focus to its first
+  // A dragged toggle has settled once its drop has played out. A focus trap around it, as
+  // a dialog's, sees the moved button leave and sends the focus to its first
   // control just after, so the toggle takes it again a frame later.
   useLayoutEffect(() => {
     if (focusRequest?.id !== value || isDragSource) return undefined

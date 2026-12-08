@@ -882,33 +882,171 @@ describe("The Inbox on a phone", () => {
     await page.viewport(1440, 900)
   })
 
-  it("gives the screen to a sheet, with focus in it, and back to the list", async () => {
+  // The open row, which takes the list whole, its page's foot with Show terminal.
+  const unfolded = () => rows().filter({ has: page.getByRole("button", { name: "Show terminal" }) })
+  const listBox = (): DOMRect => document.querySelector(".inbox-list")!.getBoundingClientRect()
+
+  it("opens a row to take the list, its lines the sheet's head, which fold it back", async () => {
     await page.viewport(400, 800)
     await openInbox()
     await row("Run pnpm add").click()
-    const screen = page.getByRole("dialog", { name: "Checkout review" })
 
-    await expect.element(screen).toBeVisible()
+    await expect.element(unfolded()).toBeVisible()
+    await expect.element(unfolded().getByRole("button", { name: "Yes, proceed" })).toBeVisible()
+    await expect.element(unfolded().getByRole("button", { name: "Show terminal" })).toBeVisible()
+    // The other rows step away, and no sheet takes the workspace's place.
+    await expect.element(row("Edit src/cart")).not.toBeInTheDocument()
+    await expectStaysAbsent(sheet("Checkout review"))
     await expect
-      .poll(() => document.activeElement?.closest(".inbox-fullscreen") !== null)
-      .toBe(true)
-    await screen.getByRole("button", { name: "Back to the Inbox" }).click()
-    await expect.element(screen).not.toBeInTheDocument()
+      .poll(() => Math.round(unfolded().element().getBoundingClientRect().top))
+      .toBe(Math.round(listBox().top))
+
+    // Nothing but its lines to fold it with.
+    await expectStaysAbsent(unfolded().getByRole("button", { name: "Close" }))
+    await row("Run pnpm add").click()
+    await expect.element(unfolded()).not.toBeInTheDocument()
     await expect.element(row("Run pnpm add")).toBeVisible()
+    await expect.element(row("Edit src/cart")).toBeVisible()
   })
 
-  it("closes both the sheet and the list on Show terminal", async () => {
+  it("keeps a long ask within the list, scrolling on its own", async () => {
+    await page.viewport(400, 420)
+    await openInbox()
+    await row("Run pnpm add").click()
+    await expect.element(unfolded()).toBeVisible()
+
+    await expect
+      .poll(() => Math.round(unfolded().element().getBoundingClientRect().bottom))
+      .toBeLessThanOrEqual(Math.round(listBox().bottom))
+    const scroller = unfolded().element().querySelector<HTMLElement>(".inbox-sheet-scroll")!
+    expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight)
+    await expect.element(unfolded().getByRole("button", { name: "Show terminal" })).toBeVisible()
+  })
+
+  it("moves on to what asks next once it is answered, saying what went", async () => {
     await page.viewport(400, 800)
     await openInbox()
     await row("Run pnpm add").click()
+    await expect.element(unfolded()).toBeVisible()
+    await cardStill()
+    await unfolded().getByRole("button", { name: "Yes, proceed" }).click()
+
+    // Its row, out of sight behind the open one, resolved.
+    const answered = (): HTMLElement | undefined =>
+      Array.from(document.querySelectorAll<HTMLElement>("[data-inbox-row]")).find((each) =>
+        each.textContent?.includes("Run pnpm add"),
+      )
+    await expect.poll(() => answered()?.dataset.settled).toBeDefined()
+    await expect.element(unfolded()).toBeVisible()
+    await expect.element(unfolded()).not.toHaveTextContent("Run pnpm add")
+    await expect.element(unfolded().getByRole("status")).toBeVisible()
+  })
+
+  it("gives way to a terminal picked from another panel", async () => {
+    await page.viewport(400, 420)
+    await openInbox()
+    await row("Run pnpm add").click()
+    await expect.element(unfolded()).toBeVisible()
+
+    await sidebarPanel("Terminals").click()
     await page
-      .getByRole("dialog", { name: "Checkout review" })
-      .getByRole("button", { name: "Show terminal" })
+      .getByRole("complementary")
+      .getByRole("button", { name: /^Select Checkout review/ })
       .click()
 
+    await expect.element(terminal("Checkout review")).toBeVisible()
+    await sidebarPanel("Inbox").click()
+    await expect.element(row("Run pnpm add")).toBeVisible()
+    await expect.element(unfolded()).not.toBeInTheDocument()
+  })
+
+  it("leaves a field on Esc, the list staying, and folds the row on the next with the keyboard on it", async () => {
+    await page.viewport(400, 800)
+    await openInbox()
+    await row("Which date library").click()
+    const field = unfolded().getByRole("textbox", { name: /^Other: / })
+    await expect.element(field).toBeInTheDocument()
+    field.element().focus()
+    await expect.element(field).toHaveFocus()
+
+    await userEvent.keyboard("{Escape}")
+    await expect.element(field).not.toHaveFocus()
+    await expectStaysAbsent(row("Edit src/cart"))
+    await expect.element(unfolded()).toBeVisible()
+
+    await userEvent.keyboard("{Escape}")
+    await expect.element(unfolded()).not.toBeInTheDocument()
     await expect
-      .element(page.getByRole("dialog", { name: "Checkout review" }))
-      .not.toBeInTheDocument()
+      .poll(() => document.activeElement?.closest("[data-inbox-row]")?.textContent ?? "")
+      .toContain("Which date library")
+  })
+
+  it("steps on with j, the keyboard on the row it opens", async () => {
+    await page.viewport(400, 800)
+    await openInbox()
+    await row("Run pnpm add").click()
+    await expect.element(unfolded()).toBeVisible()
+
+    await userEvent.keyboard("j")
+    await expect.element(unfolded()).not.toHaveTextContent("Run pnpm add")
+    await expect.poll(() => document.activeElement?.closest("[data-unfolded]") !== null).toBe(true)
+  })
+
+  it("takes the keyboard from a row into its page, and Tab on to the card", async () => {
+    await page.viewport(400, 800)
+    await openInbox()
+    row("Run pnpm add").element().focus()
+    await userEvent.keyboard("{Enter}")
+    await expect.element(unfolded()).toBeVisible()
+    await expect.poll(() => document.activeElement?.classList.contains("inbox-row-fold")).toBe(true)
+
+    await userEvent.tab()
+    expect(document.activeElement?.closest(".request-card")).not.toBeNull()
+  })
+
+  it("keeps the list's scroll for the row to fold back into, from its lines or another panel", async () => {
+    await page.viewport(400, 420)
+    await openInbox()
+    const list = document.querySelector<HTMLElement>(".inbox-list")!
+    list.scrollTop = list.scrollHeight
+    await expect.poll(() => list.scrollTop).toBeGreaterThan(40)
+    const scrolled = list.scrollTop
+    // The list hears its scroll at the next frame, as it would a person's.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const last = Array.from(list.querySelectorAll<HTMLElement>(".inbox-row-select")).at(-1)!
+    last.click()
+    await expect.element(unfolded()).toBeVisible()
+
+    last.click()
+    await expect.element(unfolded()).not.toBeInTheDocument()
+    await expect.poll(() => list.scrollTop).toBe(scrolled)
+
+    last.click()
+    await expect.element(unfolded()).toBeVisible()
+    await sidebarPanel("Terminals").click()
+    await sidebarPanel("Inbox").click()
+    await expect.element(unfolded()).not.toBeInTheDocument()
+    await expect.poll(() => list.scrollTop).toBe(scrolled)
+  })
+
+  it("keeps a row dismissed with Delete open, saying so, with the keyboard on it", async () => {
+    await page.viewport(400, 800)
+    await openInbox()
+    await row("webhooks").click()
+    await expect.element(unfolded()).toBeVisible()
+    row("webhooks").element().focus()
+
+    await userEvent.keyboard("{Delete}")
+    await expect.element(unfolded()).toMatchTextContent("You dismissed this entry")
+    await expect.element(row("webhooks")).toHaveFocus()
+  })
+
+  it("closes both the row and the list on Show terminal", async () => {
+    await page.viewport(400, 800)
+    await openInbox()
+    await row("Run pnpm add").click()
+    await unfolded().getByRole("button", { name: "Show terminal" }).click()
+
     await expect.element(row("Run pnpm add")).not.toBeInTheDocument()
     await expect.element(terminal("Checkout review")).toBeVisible()
   })
