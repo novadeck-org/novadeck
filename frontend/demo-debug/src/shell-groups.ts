@@ -47,6 +47,11 @@ const signInStates: readonly {
     hint: "The code field and Sign in, and two ways to get a code",
   },
   {
+    state: "checking",
+    label: "Checking",
+    hint: "Connecting, as at start or after a reconnect: a running line and no code field",
+  },
+  {
     state: "signing-in",
     label: "Signing in",
     hint: "Signing in, the code kept, a running line and nothing to press",

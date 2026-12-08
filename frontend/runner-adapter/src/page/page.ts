@@ -65,6 +65,9 @@ const backoff = (attempt: number): number => Math.min(30_000, 1_000 * 2 ** Math.
 const unauthorized = (error: unknown): error is WireError =>
   error instanceof WireError && hasCode(error, "UNAUTHORIZED")
 
+// The page is waiting on its runner: checking a sign-in it holds, or trading a code.
+const asking = (state: PageState): boolean => state === "checking" || state === "signing-in"
+
 const asked = (state: PageState): boolean =>
   state === "needs-sign-in" ||
   state === "code-refused" ||
@@ -76,8 +79,8 @@ export const pageSession = (options: PageOptions): PageSession => {
   const connect = options.connect ?? ((each, { signal }) => connectRunner(each, { signal }))
   const retryMs = options.retryMs ?? backoff
   const awayMs = options.awayMs ?? 10_000
-  // Until the runner answers, the page is signing in by the cookie it may hold.
-  const state = createStore<PageState>("signing-in")
+  // Until the runner answers, the page checks the sign-in it may hold (a cookie, a phone's key).
+  const state = createStore<PageState>("checking")
   const closedWhy = createStore<Closed | null>(null)
   const session = createStore(0)
   const reassigned = createStore(0)
@@ -167,7 +170,7 @@ export const pageSession = (options: PageOptions): PageSession => {
         if (refusalOf(status.error) !== "revoked") refused(refusalOf(status.error))
         else {
           release()
-          set("signing-in")
+          set("checking")
           void probe()
         }
         return
@@ -204,7 +207,7 @@ export const pageSession = (options: PageOptions): PageSession => {
   const probe = async (as?: PageState): Promise<void> => {
     try {
       const runner = await connect(cookieSocket(url), { signal: reaching.signal })
-      if (closed || state.getSnapshot() !== "signing-in") {
+      if (closed || !asking(state.getSnapshot())) {
         void runner.close().catch(() => {})
         return
       }
@@ -213,8 +216,7 @@ export const pageSession = (options: PageOptions): PageSession => {
       learn(runner)
       begin()
     } catch (error) {
-      if (closed || (state.getSnapshot() !== "signing-in" && state.getSnapshot() !== "unreachable"))
-        return
+      if (closed || (!asking(state.getSnapshot()) && state.getSnapshot() !== "unreachable")) return
       if (unauthorized(error)) refused(refusalOf(error), as)
       else {
         set("unreachable")
@@ -231,7 +233,7 @@ export const pageSession = (options: PageOptions): PageSession => {
     if (closed || (now !== "unreachable" && now !== "sign-in-closed")) return
     if (pending !== undefined) await trade(pending)
     else {
-      set("signing-in")
+      set("checking")
       await probe()
     }
   }
@@ -276,7 +278,7 @@ export const pageSession = (options: PageOptions): PageSession => {
       pending = undefined
       attempt = 0
       clearTimeout(timer)
-      set("signing-in")
+      set("checking")
       void probe()
     } else if (news === "signed-out" && now !== "needs-sign-in") {
       pending = undefined
@@ -301,8 +303,9 @@ export const pageSession = (options: PageOptions): PageSession => {
     const code = readSignInCode(linked)
     if (code) void trade(code)
     else {
-      // No code in it: refused, unless the cookie already signs this browser in.
-      set("signing-in")
+      // No code in it: refused, unless the cookie already signs this browser in, which is
+      // checked without the code form.
+      set("checking")
       void probe("code-refused")
     }
     return true
@@ -315,7 +318,7 @@ export const pageSession = (options: PageOptions): PageSession => {
     closed: closedWhy,
     session,
     signIn: (text) => {
-      if (state.getSnapshot() === "signing-in") return
+      if (asking(state.getSnapshot())) return
       const code = readSignInCode(text)
       if (code) void trade(code)
       else set("code-refused")

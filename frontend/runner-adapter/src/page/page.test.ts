@@ -132,7 +132,7 @@ const page = (options: Partial<PageOptions> & { cookie?: boolean; first?: WireEr
 describe("the page", () => {
   it("signs in by its cookie as it opens, and hands the app the runner it reached", async () => {
     const { session, connect, reached } = page({ cookie: true })
-    expect(session.state.getSnapshot()).toBe("signing-in")
+    expect(session.state.getSnapshot()).toBe("checking")
     await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
     expect(session.session.getSnapshot()).toBe(1)
     expect(connect.mock.calls[0]![0].token).toBeUndefined()
@@ -192,6 +192,16 @@ describe("the page", () => {
         fragment: { read: () => "#sign-in=K7QM-2D9X-PR4T-HV8N", strip: () => {} },
       })
       await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+    })
+
+    it("checks a link without a code by its cookie, never showing the code form", async () => {
+      const { session, signIn } = page({
+        cookie: true,
+        fragment: { read: () => "#sign-in=", strip: () => {} },
+      })
+      expect(session.state.getSnapshot()).toBe("checking")
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+      expect(signIn).not.toHaveBeenCalled()
     })
 
     it("says the link was refused where no cookie signs it in", async () => {
@@ -377,6 +387,31 @@ describe("the page", () => {
       await vi.waitFor(() => expect(reached.me).toHaveBeenCalledTimes(asked + 1))
       await Promise.resolve()
       expect(session.reassigned.getSnapshot()).toBe(1)
+    })
+
+    it("never shows the code form while it can't reach its runner with a sign-in held", async () => {
+      const { session, reached, connect } = page({ cookie: true, awayMs: 20, retryMs: () => 10 })
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+      await session.connect(new AbortController().signal)
+      const seen: string[] = []
+      session.state.subscribe(() => seen.push(session.state.getSnapshot()))
+      for (let i = 0; i < 3; i += 1)
+        connect.mockRejectedValueOnce(new WireError("DISCONNECTED", "Gone."))
+      reached.move({ state: "reconnecting" } as WireStatus)
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("unreachable"))
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+      expect(connect).toHaveBeenCalledTimes(5)
+      // Away, checked again three times, back: no state that asks for a code.
+      expect(new Set(seen)).toEqual(new Set(["unreachable", "checking", "signed-in"]))
+    })
+
+    it("asks for a code where a reconnect's key or cookie is refused", async () => {
+      const { session, reached, setCookie } = page({ cookie: true, awayMs: 20, retryMs: () => 10 })
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+      await session.connect(new AbortController().signal)
+      setCookie(false)
+      reached.move({ state: "reconnecting" } as WireStatus)
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("needs-sign-in"))
     })
 
     it("says it can't reach its runner once away a while, and starts again once it answers", async () => {
