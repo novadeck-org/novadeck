@@ -1118,6 +1118,38 @@ start; any other from the first to ask, a watcher or a callback (`RunnerOptions.
 it may make these calls as main does; the first key settles it, and main hands it over as its
 connection comes up, before the window's.
 
+### Tunnel
+
+A phone reaches this computer from anywhere through a blind relay, end to end encrypted
+(`architecture/tunnel-design.md`). The calls are `tunnel.*` (revision 46), scoped to the owner:
+a device is FORBIDDEN, and a linked runner or an invite may not call them. A runner with no
+tunnel answers each with CONFLICT ("This runner has no tunnel."), so a UI offers the tunnel only
+to a runner at 46 whose `tunnel.get` answers.
+
+- `tunnel.get` answers what the person set: `{ relay, enabled, secret }`. `relay` is null for
+  Novadeck's own. `secret` says whether an owner-mode admission secret is kept, never the
+  secret itself.
+- `tunnel.set` changes it: each field left out stays, and a secret of null forgets it.
+  - Turning the tunnel on the first time makes its host keys.
+  - A relay address that isn't one is a CONFLICT.
+  - `rebind: true` is "Use this relay for this computer": it takes an owner-mode relay that
+    serves one computer at a time over from the one it serves.
+  - It answers the settings as they then are.
+- `tunnel.invite` makes a pairing link, `{ url, expiresAt }`: one use, ten minutes, this slot
+  and relay. It is a CONFLICT while the tunnel is off, the relay is paused or unreached, or the
+  relay shares no channel version with this runner.
+- `tunnel.forget` is "Forget every phone". It makes new host keys, and so a new slot. Every
+  phone of the old slot is signed out and its connections end, and unspent links stop working.
+  It answers `{ phones }`, how many were signed out.
+- `tunnel.status` answers how it stands:
+  - `slot` and `origin`, null before it was first turned on;
+  - `relay`, and its `mode` (`open` or `owner`);
+  - `connected`;
+  - `relayState`: `ok`, `paused`, `unconfigured` or `unknown`;
+  - `binding`: for a relay that serves one computer at a time, `this`, `other` or `none`;
+  - `problem`, in words, where something is wrong;
+  - `phones`, the phones paired on this slot.
+
 ### Wire contract
 
 `@novadeck/protocol` contains runtime-validated Zod schemas, the oRPC contract, and

@@ -41,6 +41,8 @@ import type { ClientWindows } from "./terminals/client-windows.js"
 import type { Terminals } from "./terminals/index.js"
 import type { SeenTerminals } from "./terminals/seen.js"
 import type { Uploads } from "./terminals/uploads.js"
+import type { TunnelCalls } from "./tunnel/calls.js"
+import { noTunnel } from "./tunnel/calls.js"
 import type { Voice } from "./voice/service.js"
 import type { Works } from "./works/works.js"
 import { listFolder } from "./workspaces/folder.js"
@@ -313,6 +315,8 @@ export const createRouter = (options: {
    * the listener is set where the runner runs and told as off.
    */
   listening?: Listening
+  /** The tunnel (`tunnel.*`, revision 46); without it, every call is a CONFLICT (`noTunnel`). */
+  tunnel?: TunnelCalls
   /**
    * What the app that started the runner hands it and follows of it (`host.*`); without it,
    * no agent ever works, nothing is found, and neither a key nor an end is taken.
@@ -328,6 +332,7 @@ export const createRouter = (options: {
   const tour: Pick<Tour, "prepare" | "brief" | "nudge" | "artist" | "keep"> = options.tour ?? noTour
   const devices: RoutedDevices = options.devices ?? noDevices
   const links = options.links ?? noLinks
+  const tunnel = options.tunnel ?? noTunnel
   const linkMessages = options.linkMessages ?? noLinkMessages
   const host = options.host ?? idleHost()
   const linkDevices = options.linkDevices ?? noLinkDevices
@@ -812,6 +817,17 @@ export const createRouter = (options: {
         await listening.set(input.settings)
         return listening.state(true)
       }),
+    },
+    // The tunnel (revision 46). The owner's alone (permits.ts, by scope).
+    tunnel: {
+      get: api.tunnel.get.handler(() => tunnel.settings()),
+      set: api.tunnel.set.handler(({ input }) => {
+        if (options.closing()) throw new DomainError("CLOSING")
+        return tunnel.set(input)
+      }),
+      invite: api.tunnel.invite.handler(() => tunnel.invite()),
+      forget: api.tunnel.forget.handler(async () => ({ phones: await tunnel.forget() })),
+      status: api.tunnel.status.handler(() => tunnel.status()),
     },
     machines: {
       list: api.machines.list.handler(() => links.list()),

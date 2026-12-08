@@ -31,6 +31,15 @@ const host = (answer: Permission): Record<string, Permission> => ({
   "host.launch": answer,
 })
 
+// The tunnel's calls (`tunnel.*`), the owner's alone, each answered `answer`.
+const tunnel = (answer: Permission): Record<string, Permission> => ({
+  "tunnel.get": answer,
+  "tunnel.set": answer,
+  "tunnel.invite": answer,
+  "tunnel.forget": answer,
+  "tunnel.status": answer,
+})
+
 // What each principal is answered: `served` for every procedure but those `except` names. A new
 // principal, or a rule, is one more row.
 const rules: Record<
@@ -46,6 +55,7 @@ const rules: Record<
       // Who reaches this computer is its own app's to say.
       "listener.set": { forbidden: "Only Novadeck on this computer can change who reaches it." },
       ...host({ forbidden: hostForbidden }),
+      ...tunnel({ forbidden: hostForbidden }),
       ...links(false),
     },
   },

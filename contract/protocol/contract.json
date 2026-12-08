@@ -1,5 +1,5 @@
 {
-  "revision": 45,
+  "revision": 46,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -9762,6 +9762,121 @@
           "failure": {"type":"string","maxLength":512}
         },
         "required": ["settable","settings","state"],
+        "additionalProperties": false
+      }
+    },
+    "tunnel.get": {
+      "since": 46,
+      "scope": "owner",
+      "input": {"x-optional":true},
+      "output": {
+        "type": "object",
+        "properties": {
+          "relay": {"anyOf":[{"type":"string","minLength":1,"maxLength":2048},{"type":"null"}]},
+          "enabled": {"type":"boolean"},
+          "secret": {"type":"boolean"}
+        },
+        "required": ["relay","enabled","secret"],
+        "additionalProperties": false
+      }
+    },
+    "tunnel.set": {
+      "since": 46,
+      "scope": "owner",
+      "input": {
+        "type": "object",
+        "properties": {
+          "relay": {"anyOf":[{"type":"string","minLength":1,"maxLength":2048},{"type":"null"}]},
+          "enabled": {"type":"boolean"},
+          "secret": {"anyOf":[{"type":"string","maxLength":256},{"type":"null"}]},
+          "rebind": {"type":"boolean","const":true}
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "relay": {"anyOf":[{"type":"string","minLength":1,"maxLength":2048},{"type":"null"}]},
+          "enabled": {"type":"boolean"},
+          "secret": {"type":"boolean"}
+        },
+        "required": ["relay","enabled","secret"],
+        "additionalProperties": false
+      }
+    },
+    "tunnel.invite": {
+      "since": 46,
+      "scope": "owner",
+      "input": {"x-optional":true},
+      "output": {
+        "type": "object",
+        "properties": {"url":{"type":"string","maxLength":4096},"expiresAt":{"type":"number"}},
+        "required": ["url","expiresAt"],
+        "additionalProperties": false
+      }
+    },
+    "tunnel.forget": {
+      "since": 46,
+      "scope": "owner",
+      "input": {"x-optional":true},
+      "output": {
+        "type": "object",
+        "properties": {"phones":{"type":"integer","minimum":0,"maximum":9007199254740991}},
+        "required": ["phones"],
+        "additionalProperties": false
+      }
+    },
+    "tunnel.status": {
+      "since": 46,
+      "scope": "owner",
+      "input": {"x-optional":true},
+      "output": {
+        "type": "object",
+        "properties": {
+          "enabled": {"type":"boolean"},
+          "slot": {"anyOf":[{"type":"string","minLength":26,"maxLength":26},{"type":"null"}]},
+          "origin": {"anyOf":[{"type":"string","maxLength":2048},{"type":"null"}]},
+          "relay": {"type":"string","maxLength":2048},
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["open","owner"],
+                "x-open": {"since":46,"unknown":{"fallback":"owner"}}
+              },
+              {"type":"null"}
+            ]
+          },
+          "connected": {"type":"boolean"},
+          "relayState": {
+            "type": "string",
+            "enum": ["ok","paused","unconfigured","unknown"],
+            "x-open": {"since":46,"unknown":{"fallback":"unknown"}}
+          },
+          "binding": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["this","other","none"],
+                "x-open": {"since":46,"unknown":{"fallback":"this"}}
+              },
+              {"type":"null"}
+            ]
+          },
+          "problem": {"type":"string","maxLength":512},
+          "phones": {"type":"integer","minimum":0,"maximum":9007199254740991}
+        },
+        "required": [
+          "enabled",
+          "slot",
+          "origin",
+          "relay",
+          "mode",
+          "connected",
+          "relayState",
+          "binding",
+          "phones"
+        ],
         "additionalProperties": false
       }
     },

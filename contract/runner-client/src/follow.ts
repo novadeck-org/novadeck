@@ -1,5 +1,5 @@
 import type { contract, WireClient } from "@novadeck/protocol"
-import { follow, type Wire } from "@novadeck/wire/client"
+import { follow, type Following, type Wire } from "@novadeck/wire/client"
 
 import { hasCode } from "./errors.js"
 
@@ -16,7 +16,11 @@ type Open<T> = (client: WireClient, signal: AbortSignal) => Promise<AsyncIterabl
  * item) is no longer found. A stream opened again starts over; `reset`, where given, says so
  * first.
  */
-export const followRestarting = <T>(connection: RunnerWire, open: Open<T>, reset?: T) =>
+export const followRestarting = <T>(
+  connection: RunnerWire,
+  open: Open<T>,
+  reset?: T,
+): Following<typeof contract, T> =>
   follow(connection, {
     open: (client, { signal }) => open(client, signal),
     resume: reset === undefined ? { restart: true } : { restart: true, reset, holdReset: true },
@@ -29,7 +33,10 @@ export const followRestarting = <T>(connection: RunnerWire, open: Open<T>, reset
  * ends one only as it goes (while it shuts down, say), so an ended stream waits for the next
  * session instead of opening again on this one.
  */
-export const followSession = <T>(connection: RunnerWire, open: Open<T>) =>
+export const followSession = <T>(
+  connection: RunnerWire,
+  open: Open<T>,
+): Following<typeof contract, T> =>
   follow(connection, {
     open: (client, { signal }) => open(client, signal),
     resume: { restart: true },
@@ -39,7 +46,10 @@ export const followSession = <T>(connection: RunnerWire, open: Open<T>) =>
  * `terminals.watch()` and `companions.watch()`, which follow all of a kind on the runner: one
  * stream per connection, opened again after each reconnection, each opening with `reset`.
  */
-export const followAll = <Change>(connection: RunnerWire, open: Open<Change>) =>
+export const followAll = <Change>(
+  connection: RunnerWire,
+  open: Open<Change>,
+): Following<typeof contract, Change | Reset> =>
   follow<typeof contract, Change | Reset>(connection, {
     open: (client, { signal }) => open(client, signal),
     resume: { restart: true, reset: { type: "reset" } },
