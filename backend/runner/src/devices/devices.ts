@@ -726,7 +726,13 @@ export class Devices {
     })
     this.sessions?.revoke(id)
     this.tickets.drop(id)
-    for (const listener of this.ends) listener(id)
+    // A listener that throws leaves the rest of the revocation to run.
+    for (const listener of this.ends)
+      try {
+        listener(id)
+      } catch (error) {
+        this.log.warn("device.ended", "A listener of revoked devices failed.", { err: error })
+      }
     if (this.records.readSignIns({ device: id }) > 0) this.tellSignIns()
     const record = this.records.find(id)
     if (record !== undefined && record.via === null)

@@ -47,7 +47,7 @@ export type LinkSignInRequest = {
   readonly publicKey: Uint8Array
   readonly replaces?: {
     readonly deviceId: string
-    readonly publicKey?: Uint8Array
+    readonly publicKey: Uint8Array
     readonly checkReplaces: (oldPublicKey: Uint8Array) => boolean
   }
 }
@@ -81,11 +81,12 @@ export type LinkHostEvent =
   | { type: "bound"; id: number; deviceId: string }
   | { type: "closed"; id: number; code: number; reason: string; by: "host" | "guest" | "relay" }
   | { type: "relay-limits"; cap: number; rate: number; burst: number }
-  | { type: "dial-failed"; status?: number }
+  | { type: "dial-failed"; id: number }
 
 /** The WebSocket members the library dials data sockets with. */
 export type LinkWebSocket = {
   readonly readyState: number
+  readonly bufferedAmount: number
   binaryType: string
   send(data: string | Uint8Array<ArrayBuffer>): void
   close(code?: number, reason?: string): void

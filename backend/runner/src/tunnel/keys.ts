@@ -79,11 +79,19 @@ export type SlotPlace = {
   readonly stateUrl: string
 }
 
+// A relay on this computer, which plain http may reach: the admission header carries an owner's
+// secret, never sent in the clear across a network.
+const local = (hostname: string): boolean =>
+  hostname === "localhost" ||
+  hostname.endsWith(".localhost") ||
+  hostname === "127.0.0.1" ||
+  hostname === "[::1]"
+
 /**
  * Where `slot` lives on the relay at `relay` (its address, such as `https://novadeck.link`): the
  * slot's own hostname under the relay's (`<slot>.<host>`), over https where the relay's address
- * is https or wss, else http, with the address's port where it isn't the scheme's own. Undefined
- * for an address that isn't one.
+ * is https or wss, else http (a relay on this computer only), with the address's port where it
+ * isn't the scheme's own. Undefined for an address that isn't one.
  */
 export const slotPlace = (relay: string, slot: string): SlotPlace | undefined => {
   let url: URL
@@ -94,6 +102,7 @@ export const slotPlace = (relay: string, slot: string): SlotPlace | undefined =>
   }
   const secure = url.protocol === "https:" || url.protocol === "wss:"
   if (!secure && url.protocol !== "http:" && url.protocol !== "ws:") return undefined
+  if (!secure && !local(url.hostname.toLowerCase())) return undefined
   const port = url.port === "" || url.port === (secure ? "443" : "80") ? "" : `:${url.port}`
   const host = `${slot}.${url.hostname.toLowerCase()}${port}`
   const origin = `${secure ? "https" : "http"}://${host}`
