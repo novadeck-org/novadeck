@@ -112,7 +112,7 @@ export type TunnelReason =
   | "refused"
 
 // How the tunnel stands, and what the person set: on or off; their relay's https origin (null
-// for Novadeck's); whether an owner-mode secret is kept (never the secret); whether the relay
+// for Novadeck's), and the address of the relay in use either way, to name it by; whether an owner-mode secret is kept (never the secret); whether the relay
 // admits this computer now; the relay's state and mode; whom a one-computer relay serves (null
 // for a relay that serves many, or not read yet); whether this build can open the tunnel at all
 // (unknown from a runner at 46); why it isn't connected, as a kind and in the runner's words; the
@@ -121,6 +121,7 @@ export type TunnelReason =
 export type TunnelView = {
   readonly enabled: boolean
   readonly relay: string | null
+  readonly relayAddress: string
   readonly secret: boolean
   readonly connected: boolean
   readonly relayState: "ok" | "paused" | "unconfigured" | "unknown"

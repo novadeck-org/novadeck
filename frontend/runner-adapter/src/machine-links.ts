@@ -79,6 +79,7 @@ const reasons: ReadonlySet<string> = new Set(tunnelReasons)
 export const tunnelViewOf = (settings: TunnelSettings, status: TunnelStatus): TunnelView => ({
   enabled: status.enabled,
   relay: settings.relay,
+  relayAddress: status.relay,
   secret: settings.secret,
   connected: status.connected,
   relayState: status.relayState,

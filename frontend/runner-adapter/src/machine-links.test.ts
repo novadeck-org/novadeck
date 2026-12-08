@@ -165,6 +165,7 @@ describe("the runner's tunnel", () => {
     expect(tunnelViewOf(settings, status)).toEqual({
       enabled: true,
       relay: null,
+      relayAddress: "https://novadeck.link",
       secret: false,
       connected: false,
       relayState: "unknown",
