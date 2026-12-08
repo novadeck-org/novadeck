@@ -140,8 +140,13 @@ export const leftText = (ms: number): string => {
 export const relayChangeQuestion = (phones: number, to: string): string =>
   `Your ${phonesText(phones)} ${phones === 1 ? "is" : "are"} signed out once ${to} takes this computer. Pair ${phones === 1 ? "it" : "them"} again after.`
 
-export const forgetDescription = (phones: number): string =>
-  `This computer starts over on the relay with new keys and a new address. ${
+// A relay that gives each computer its own address (no binding) gives a new one too, so a page
+// a phone saved stops working; a one-computer relay keeps its own address.
+export const forgetRowText = (newAddress: boolean): string =>
+  `${newAddress ? "New keys and a new address" : "New keys"} on the relay, every phone signed out. For a phone or a code in the wrong hands.`
+
+export const forgetDescription = (phones: number, newAddress = true): string =>
+  `This computer starts over on the relay with new keys${newAddress ? " and a new address" : ""}. ${
     phones === 0
       ? "No phone is paired now"
       : phones === 1

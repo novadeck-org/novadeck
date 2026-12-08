@@ -9,6 +9,7 @@ import { Tunnel, useTunnel } from "./Tunnel"
 import {
   canPair,
   forgetDescription,
+  forgetRowText,
   promiseText,
   leftText,
   relayChangeQuestion,
@@ -240,6 +241,10 @@ describe("From anywhere: its words", () => {
     expect(forgetDescription(1)).toContain("Your phone is signed out")
     expect(forgetDescription(4)).toContain("All 4 phones are signed out")
     expect(forgetDescription(4)).toContain("new keys and a new address")
+    // A one-computer relay keeps its own address.
+    expect(forgetDescription(4, false)).toContain("with new keys. All 4 phones")
+    expect(forgetRowText(true)).toMatch(/^New keys and a new address on the relay/)
+    expect(forgetRowText(false)).toMatch(/^New keys on the relay/)
   })
 
   it("checks a relay's address and secret as the relay takes them", () => {

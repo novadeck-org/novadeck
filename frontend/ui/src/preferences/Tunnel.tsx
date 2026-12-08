@@ -12,6 +12,7 @@ import { settingsCardClasses } from "./settings"
 import {
   canPair,
   forgetDescription,
+  forgetRowText,
   forgotText,
   leftText,
   phonesText,
@@ -410,10 +411,7 @@ export const Tunnel = ({
         <div className={addonRowClasses}>
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="settings-label">Forget every phone</span>
-            <span className={addonNoteClasses}>
-              New keys and a new address on the relay, every phone signed out. For a phone or a code
-              in the wrong hands.
-            </span>
+            <span className={addonNoteClasses}>{forgetRowText(view.binding === null)}</span>
           </span>
           <button
             type="button"
@@ -451,7 +449,7 @@ export const Tunnel = ({
           shown.kind === "relay"
             ? relayChangeQuestion(shown.phones, shown.to)
             : shown.kind === "forget"
-              ? forgetDescription(shown.phones)
+              ? forgetDescription(shown.phones, view.binding === null)
               : takeOverDescription
         }
         confirmLabel={
