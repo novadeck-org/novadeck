@@ -201,6 +201,14 @@ describe.runIf(process.platform === "linux")("novadeck-server", () => {
       )
     })
 
+    it("hands the tunnel's commands to the runner", () => {
+      const { server, run } = installed()
+
+      expect(run(["tunnel", "invite"]).stdout).toContain(
+        `args=${join(server, "current")}/lib/cli.js tunnel invite\n`,
+      )
+    })
+
     it("updates and uninstalls through the release's own installer", () => {
       const { run } = installed()
 

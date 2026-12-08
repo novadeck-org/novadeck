@@ -46,6 +46,7 @@
     "@orpc/server": "catalog:",
     "hono": "^4.13.17",
     "node-pty": "catalog:",
+    "uqr": "0.1.3",
     "ws": "catalog:",
     "zod": "catalog:"
   },

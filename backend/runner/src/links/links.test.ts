@@ -929,6 +929,45 @@ describe("the runner's link commands", () => {
     expect(said.at(-1)).toMatch(link)
   })
 
+  it("runs the tunnel as its owner: status, on, invite, forget and off", async ({ resources }) => {
+    // A relay on a closed port, never Novadeck's: nothing here reaches a real one.
+    const a = await runner(resources, "vps", { tunnelUrl: "http://127.0.0.1:9" })
+    const said: string[] = []
+    const ask = async (...args: string[]) => {
+      said.length = 0
+      return runLinkCommand(["tunnel", ...args], { token, port: a.port }, (line) => said.push(line))
+    }
+    expect(await ask()).toBe(0)
+    expect(said).toEqual([
+      "Tunnel: off",
+      "Relay: http://127.0.0.1:9",
+      "Connected: no; relay unknown",
+      "Phones paired: 0",
+    ])
+    expect(await ask("sideways")).toBe(1)
+    expect(said).toEqual(["Usage: tunnel on, off, status, invite or forget."])
+    // On, with no relay there: it says so rather than waiting the 10 s out.
+    expect(await ask("on")).toBe(0)
+    expect(said[0]).toBe("The tunnel is on.")
+    expect(said).toContain("Novadeck can't reach the relay.")
+    expect(said.some((line) => /^Slot: [a-z2-7]{26}$/.test(line))).toBe(true)
+    // No link before the relay admits this computer.
+    expect(await ask("invite")).toBe(1)
+    expect(said).toEqual(["Novadeck isn't connected to the relay yet."])
+    const slotLine = () => said.find((line) => line.startsWith("Slot: "))
+    await ask("status")
+    const slot = slotLine()
+    expect(await ask("forget")).toBe(0)
+    expect(said).toEqual(["Every phone was forgotten (0 signed out). The slot is new: pair again."])
+    await ask("status")
+    expect(slotLine()).toMatch(/^Slot: [a-z2-7]{26}$/)
+    expect(slotLine()).not.toBe(slot)
+    expect(await ask("off")).toBe(0)
+    expect(said).toEqual(["The tunnel is off; every phone's connection ended."])
+    await ask("status")
+    expect(said[0]).toBe("Tunnel: off")
+  })
+
   it("says what is wrong rather than linking", async ({ resources }) => {
     const b = await runner(resources, "vps")
     const said: string[] = []
