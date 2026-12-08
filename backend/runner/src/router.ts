@@ -41,8 +41,8 @@ import type { ClientWindows } from "./terminals/client-windows.js"
 import type { Terminals } from "./terminals/index.js"
 import type { SeenTerminals } from "./terminals/seen.js"
 import type { Uploads } from "./terminals/uploads.js"
-import type { TunnelCalls } from "./tunnel/calls.js"
 import { noTunnel } from "./tunnel/calls.js"
+import type { Tunnel } from "./tunnel/tunnel.js"
 import type { Voice } from "./voice/service.js"
 import type { Works } from "./works/works.js"
 import { listFolder } from "./workspaces/folder.js"
@@ -316,7 +316,7 @@ export const createRouter = (options: {
    */
   listening?: Listening
   /** The tunnel (`tunnel.*`, revision 46); without it, every call is a CONFLICT (`noTunnel`). */
-  tunnel?: TunnelCalls
+  tunnel?: Tunnel
   /**
    * What the app that started the runner hands it and follows of it (`host.*`); without it,
    * no agent ever works, nothing is found, and neither a key nor an end is taken.

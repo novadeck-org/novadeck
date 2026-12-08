@@ -162,12 +162,15 @@ describe("a phone's key on the tunnel", () => {
 
   it("retires the earlier device it replaces, once kept, ending its connections", () => {
     const { devices, signIn, revoked } = setUp()
+    const ended: string[] = []
+    devices.onEnded((device, why) => void ended.push(`${device} ${why}`))
     const first = signIn()
     const second = signIn(newKey(), { replaces: first.id })
     expect(second.answer).toEqual({ device: second.id })
     expect(devices.admitKey(first.id, slot)).toEqual({ refused: "revoked" })
     expect(revoked).toEqual([first.id])
     expect(devices.admitKey(second.id, slot)).toEqual({ device: { id: second.id, name: "Pixel" } })
+    expect(ended).toEqual([`${first.id} replaced`])
   })
 
   it("answers a retried sign-in that replaced a device as known-key, not as bad-proof", () => {
@@ -227,6 +230,35 @@ describe("a phone's key on the tunnel", () => {
     expect(devices.admitKey(one.id, slot)).toEqual({ refused: "revoked" })
     // A proof by it is refused as revoked, not as unknown.
     expect(devices.keyOf(one.id)).toBeDefined()
+  })
+
+  it("signs itself out over its own connection, a key's device only, once", () => {
+    const { devices, signIn, store } = setUp()
+    const one = signIn()
+    expect(devices.signOutKey(one.id)).toBe(true)
+    expect(devices.admitKey(one.id, slot)).toEqual({ refused: "revoked" })
+    expect(devices.signOutKey(one.id)).toBe(false)
+    // A credential's device isn't signed out this way.
+    store.devices.add({
+      id: "c".repeat(22),
+      name: "Laptop",
+      secretHash: new Uint8Array(32),
+      createdAt: 1,
+    })
+    expect(devices.signOutKey("c".repeat(22))).toBe(false)
+    expect(devices.signOutKey("u".repeat(22))).toBe(false)
+  })
+
+  it("tells the tunnel of every device revoked, by any path, until it stops listening", () => {
+    const { devices, signIn } = setUp()
+    const ended: string[] = []
+    const stop = devices.onEnded((device, why) => void ended.push(`${device} ${why}`))
+    const [one, two, three] = [signIn(), signIn(), signIn()]
+    devices.revoke(one.id, owner)
+    devices.signOutKey(two.id)
+    stop()
+    devices.revoke(three.id, owner)
+    expect(ended).toEqual([`${one.id} revoked`, `${two.id} signed-out`])
   })
 
   it("can't invite another device from a phone on the tunnel", () => {

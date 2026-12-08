@@ -259,7 +259,7 @@ describe("workspace metadata", () => {
     expect(first.id).toMatch(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(31)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(32)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       expect(() =>
         database
@@ -496,13 +496,13 @@ describe("workspace metadata", () => {
     const path = join(directory(), "workspace.sqlite")
     const future = new DatabaseSync(path)
     future.exec(
-      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 32",
+      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 33",
     )
     future.close()
     expect(() => new WorkspaceStore(path)).toThrow(/newer/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(32)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(33)
       expect(database.prepare("SELECT value FROM future_data").get()?.value).toBe("saved")
     } finally {
       database.close()
@@ -554,7 +554,7 @@ describe("workspace metadata", () => {
     new WorkspaceStore(path).close()
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(31)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(32)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       // Every old table is gone, and so are the old names.
       expect(Object.keys(rowsOf(database)).toSorted()).toEqual(
@@ -575,6 +575,7 @@ describe("workspace metadata", () => {
           "sessions",
           "settings",
           "terminals",
+          "tunnel",
           "worktrees",
         ].toSorted(),
       )
@@ -1967,8 +1968,8 @@ describe("workspace metadata", () => {
       // and adds a step in store.ts's migrations, from schemas/<version before>.sql, which
       // is added for it. Then record the new digest here.
       expect({ version, digest }).toEqual({
-        version: 31,
-        digest: "096ecbd33e40ba208b1305edeb6ef8799018f459f151c7bde6b7392ebd36e602",
+        version: 32,
+        digest: "ef1940d68f5853ea8f579dc41009077ec95e5edb8a82687aed4dbbf37ed6888e",
       })
     } finally {
       database.close()
@@ -2655,6 +2656,83 @@ main...feature', 'changes', '/p',
     expect(migrated.devices.readSignIns({ device: "p".repeat(22) })).toBe(2)
     expect(migrated.devices.signIns().every(({ read }) => read)).toBe(true)
     migrated.close()
+    const fresh = join(directory(), "fresh.sqlite")
+    new WorkspaceStore(fresh).close()
+    const [carried, created] = [path, fresh].map((file) => {
+      const database = new DatabaseSync(file)
+      try {
+        return normalisedSchemaOf(database)
+      } finally {
+        database.close()
+      }
+    })
+    expect(carried).toEqual(created)
+  })
+
+  it("carries a version 31 database forward, its devices as they were and the tunnel unset", ({
+    directory,
+  }) => {
+    const path = join(directory(), "workspace.sqlite")
+    const old = new DatabaseSync(path)
+    // A version 31 runner's devices: a credential's and a phone's key.
+    old.exec(`${readFileSync(new URL("schemas/31.sql", import.meta.url), "utf8")}
+      PRAGMA user_version = 31;
+      INSERT INTO devices (id, name, secret_hash, created_at)
+        VALUES ('${"m".repeat(22)}', 'Laptop', randomblob(32), 1);
+      INSERT INTO devices (id, name, public_key, created_at, origin)
+        VALUES ('${"k".repeat(22)}', 'Pixel', zeroblob(65), 2, 'https://slot.novadeck.link');`)
+    const before = old.prepare("SELECT * FROM devices ORDER BY rowid").all()
+    old.close()
+    const migrated = new WorkspaceStore(path)
+    // Off and keyless until its owner first turns it on.
+    expect(migrated.tunnel.get()).toBeUndefined()
+    const keys = { slotKey: new Uint8Array(32).fill(1), hostKey: new Uint8Array(32).fill(2) }
+    migrated.tunnel.keys(keys, 5)
+    expect(migrated.tunnel.get()).toEqual({
+      ...keys,
+      relay: null,
+      secret: null,
+      enabled: false,
+      rebind: null,
+      createdAt: 5,
+    })
+    // A rebind asked is kept until it's done: from a slot, or from whichever the relay serves.
+    migrated.tunnel.set({ rebind: { from: "a".repeat(26) } })
+    expect(migrated.tunnel.get()?.rebind).toEqual({ from: "a".repeat(26) })
+    migrated.tunnel.set({ rebind: { from: null } })
+    expect(migrated.tunnel.get()?.rebind).toEqual({ from: null })
+    migrated.tunnel.set({ rebind: null })
+    expect(migrated.tunnel.get()?.rebind).toBeNull()
+    migrated.tunnel.set({
+      enabled: true,
+      relay: "https://relay.example.com",
+      secret: "s".repeat(32),
+    })
+    // New keys keep the relay, its secret and the switch.
+    migrated.tunnel.keys(
+      { slotKey: new Uint8Array(32).fill(3), hostKey: new Uint8Array(32).fill(4) },
+      6,
+    )
+    expect(migrated.tunnel.get()).toMatchObject({
+      relay: "https://relay.example.com",
+      secret: "s".repeat(32),
+      enabled: true,
+      createdAt: 6,
+    })
+    migrated.close()
+    const after = new DatabaseSync(path)
+    try {
+      expect(after.prepare("SELECT * FROM devices ORDER BY rowid").all()).toEqual(before)
+      // One row only, and keys of 32 bytes.
+      expect(() =>
+        after.exec(`INSERT INTO tunnel (id, slot_key, host_key, created_at)
+          VALUES (2, zeroblob(32), zeroblob(32), 1)`),
+      ).toThrow(/CHECK/)
+      expect(() => after.exec("UPDATE tunnel SET host_key = zeroblob(31)")).toThrow(/CHECK/)
+      expect(() => after.exec("UPDATE tunnel SET rebind_from = 'short'")).toThrow(/CHECK/)
+    } finally {
+      after.close()
+    }
     const fresh = join(directory(), "fresh.sqlite")
     new WorkspaceStore(fresh).close()
     const [carried, created] = [path, fresh].map((file) => {

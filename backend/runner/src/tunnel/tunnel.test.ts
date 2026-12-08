@@ -1,0 +1,827 @@
+import { EventEmitter } from "node:events"
+
+import { afterEach, beforeEach, vi } from "vitest"
+
+import type { DeviceEnd } from "../devices/devices.js"
+import { describe, expect, it } from "../test.js"
+import type { Link, LinkHost, LinkHostOptions } from "./link.js"
+import type { TunnelRecord, TunnelRecords } from "./records.js"
+import { keyVerdict, Tunnel, type TunnelOptions, type TunnelSocket } from "./tunnel.js"
+
+// The tunnel against a scripted relay (architecture/tunnel-design.md, §8 "Host tests"): its
+// control sockets, `/version` and `/r1/state` answers, and the library's host role, all fakes.
+
+const relayUrl = "http://localhost:8787"
+
+/** A control socket as `ws` gives one, driven by the test. */
+class FakeSocket extends EventEmitter {
+  readyState = 0
+  readonly sent: string[] = []
+  closedWith: [number | undefined, string | undefined] | undefined
+  terminated = false
+  // Whether the relay answers its pings.
+  answers = true
+  constructor(
+    readonly url: string,
+    readonly headers: Record<string, string>,
+  ) {
+    super()
+  }
+  send(text: string): void {
+    this.sent.push(text)
+    if (text === "ping" && this.answers) this.emit("message", Buffer.from("pong"), false)
+  }
+  close(code?: number, reason?: string): void {
+    this.closedWith = [code, reason]
+    this.readyState = 3
+  }
+  terminate(): void {
+    this.terminated = true
+    this.readyState = 3
+  }
+  // The relay's sides of it.
+  admit(): void {
+    this.readyState = 1
+    this.emit("open")
+  }
+  refuse(status: number, reason: string, time?: number): void {
+    this.emit(
+      "unexpected-response",
+      {},
+      {
+        statusCode: status,
+        headers: {
+          "novadeck-tunnel-reason": reason,
+          ...(time !== undefined && { "novadeck-tunnel-time": String(time) }),
+        },
+        resume: () => {},
+      },
+    )
+  }
+  lose(code: number, reason = ""): void {
+    this.readyState = 3
+    this.emit("close", code, Buffer.from(reason))
+  }
+  /** The secret its admission header carried (the fake library writes it in the clear). */
+  get secret(): string | undefined {
+    return (JSON.parse(this.headers["Novadeck-Tunnel-Admit"]!) as { secret?: string }).secret
+  }
+}
+
+type RelayAnswer = { configured?: boolean; drained?: boolean; time?: number } | "down"
+
+const scripted = () => {
+  let record: TunnelRecord | undefined
+  const records = {
+    get: () => record,
+    keys: (keys: { slotKey: Uint8Array; hostKey: Uint8Array }, at: number) => {
+      record = {
+        relay: null,
+        secret: null,
+        enabled: false,
+        rebind: null,
+        ...record,
+        ...keys,
+        createdAt: at,
+      }
+    },
+    set: (change: Partial<TunnelRecord>) => {
+      record = { ...record!, ...change }
+    },
+  } as unknown as TunnelRecords
+  const sockets: FakeSocket[] = []
+  const controls = () => sockets.filter((socket) => socket.url.endsWith("/r1/host"))
+  const socket: TunnelSocket = (url, headers) => {
+    const made = new FakeSocket(url, headers)
+    sockets.push(made)
+    return made as never
+  }
+  // What `/version` and `/r1/state` answer, and what was read.
+  const relay = { version: {} as RelayAnswer, state: {} as RelayAnswer, reads: [] as string[] }
+  const fetcher = (async (url: string) => {
+    relay.reads.push(new URL(url).pathname)
+    const answer = new URL(url).pathname === "/version" ? relay.version : relay.state
+    if (answer === "down") throw new Error("unreachable")
+    return Response.json({ mode: "open", channels: [1], time: Date.now(), ...answer })
+  }) as typeof fetch
+  const opened: string[] = []
+  const hosts: LinkHostOptions[] = []
+  // What the library's host did: the devices it closed, and each closeAll.
+  const closed = {
+    devices: [] as [string, number | undefined, string | undefined][],
+    all: [] as [number | undefined, string | undefined][],
+  }
+  let answer: "dialing" | "busy" = "dialing"
+  const host: LinkHost = {
+    open: (token) => (opened.push(token), answer),
+    count: { wire: 0, bootstrap: 0, pending: 0 },
+    closeDevice: (device, code, reason) => void closed.devices.push([device, code, reason]),
+    closeAll: (code, reason) => void closed.all.push([code, reason]),
+  }
+  const link: Link = {
+    channelVersions: [1],
+    admissionHeader: (options) =>
+      JSON.stringify({
+        minute: options.minute,
+        ...(options.secret !== undefined && { secret: String(options.secret) }),
+      }),
+    createHost: (options) => (hosts.push(options), host),
+  }
+  // The devices: what a sign-in answers, the devices signed out, and the revocation listener.
+  const people = {
+    signIn: { refused: "code" } as unknown,
+    signedOut: [] as string[],
+    ended: undefined as ((device: string, why: DeviceEnd) => void) | undefined,
+  }
+  const devices = {
+    keyOf: () => undefined,
+    admitKey: () => false,
+    signInKey: () => people.signIn,
+    signOutKey: (device: string) => (people.signedOut.push(device), true),
+    onEnded: (listener: (device: string, why: DeviceEnd) => void) => {
+      people.ended = listener
+      return () => (people.ended = undefined)
+    },
+    list: () => [],
+  } as unknown as TunnelOptions["devices"]
+  // Whether the tunnel may run now (the Machines switch).
+  const machines = { on: true }
+  const tunnel = new Tunnel({
+    records,
+    devices,
+    sessions: () => undefined,
+    link: async () => link,
+    allowed: () => machines.on,
+    defaultRelay: relayUrl,
+    snapshotBytes: 1024,
+    socket,
+    fetch: fetcher,
+    log: { info: () => {}, warn: () => {}, error: () => {} } as never,
+  })
+  return {
+    tunnel,
+    relay,
+    sockets,
+    controls,
+    opened,
+    hosts,
+    records,
+    closed,
+    people,
+    machines,
+    busy: () => void (answer = "busy"),
+  }
+}
+
+// Lets the tunnel's awaited reads settle.
+const settle = async (): Promise<void> => {
+  // eslint-disable-next-line no-await-in-loop -- Each turn lets the next await go on.
+  for (let i = 0; i < 10; i += 1) await vi.advanceTimersByTimeAsync(0)
+}
+
+describe("the tunnel against its relay", () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("is admitted, says so, and dials on `open` or answers busy", async () => {
+    const { tunnel, controls, opened, hosts } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    expect(controls()).toHaveLength(1)
+    const control = controls()[0]!
+    expect(control.url).toMatch(/^ws:\/\/[a-z2-7]{26}\.localhost:8787\/r1\/host$/)
+    control.admit()
+    expect(tunnel.status()).toMatchObject({ connected: true, relayState: "ok", mode: "open" })
+    expect(hosts[0]!.dataUrl).toBe(control.url.replace("/r1/host", "/r1/data"))
+    control.emit("message", Buffer.from("open abc"), false)
+    expect(opened).toEqual(["abc"])
+    // Pings every 30 s.
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(control.sent).toContain("ping")
+    tunnel.close()
+  })
+
+  it("follows /r1/state through ok, paused, unconfigured and unknown", async () => {
+    const { tunnel, relay, controls } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    expect(tunnel.status().relayState).toBe("ok")
+    relay.state = { drained: true }
+    await tunnel.checkRelay()
+    expect(tunnel.status()).toMatchObject({ relayState: "paused", problem: "The relay is paused." })
+    relay.state = { configured: false }
+    await tunnel.checkRelay()
+    expect(tunnel.status().relayState).toBe("unconfigured")
+    relay.state = "down"
+    await tunnel.checkRelay()
+    expect(tunnel.status().relayState).toBe("unknown")
+    relay.state = {}
+    await tunnel.checkRelay()
+    expect(tunnel.status()).toMatchObject({ relayState: "ok", connected: true })
+    expect(tunnel.status().problem).toBeUndefined()
+    tunnel.close()
+  })
+
+  it("checks the relay every 10 minutes, and every minute while paused", async () => {
+    const { tunnel, relay, controls } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    const states = () => relay.reads.filter((path) => path === "/r1/state").length
+    await vi.advanceTimersByTimeAsync(9 * 60_000)
+    expect(states()).toBe(0)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(states()).toBe(1)
+    relay.state = { drained: true }
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(states()).toBe(2)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(states()).toBe(3)
+    tunnel.close()
+  })
+
+  it("only checks on a pair closing 4007 while healthy, and pauses on a real drain", async () => {
+    const { tunnel, relay, controls, hosts } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    const control = controls()[0]!
+    control.admit()
+    // The far side closed its pair with 4007: the relay is fine, so nothing changes.
+    hosts[0]!.onEvent!({ type: "closed", id: 1, code: 4007, reason: "", by: "guest" })
+    await settle()
+    expect(relay.reads.filter((path) => path === "/r1/state")).toHaveLength(1)
+    expect(tunnel.status()).toMatchObject({ relayState: "ok", connected: true })
+    expect(controls()).toHaveLength(1)
+    // A real drain: the relay closes the control socket 4007.
+    relay.state = { drained: true }
+    relay.version = { drained: true }
+    control.lose(4007, "drained")
+    expect(tunnel.status()).toMatchObject({ relayState: "paused", connected: false })
+    tunnel.close()
+  })
+
+  it("is admitted again once the relay is undrained", async () => {
+    const { tunnel, relay, controls } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    controls()[0]!.lose(4007, "drained")
+    relay.state = { drained: true }
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(controls()).toHaveLength(1)
+    relay.state = {}
+    // The next minute's check finds it back, and readmits at once, not after the 5-minute retry.
+    await vi.advanceTimersByTimeAsync(60_000)
+    await settle()
+    expect(controls()).toHaveLength(2)
+    controls()[1]!.admit()
+    expect(tunnel.status()).toMatchObject({ relayState: "ok", connected: true })
+    tunnel.close()
+  })
+
+  it("readmits at once on 4003 secret, and on its newest socket superseded", async () => {
+    const { tunnel, controls } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    controls()[0]!.lose(4003, "secret")
+    await settle()
+    expect(controls()).toHaveLength(2)
+    controls()[1]!.admit()
+    controls()[1]!.lose(1000, "superseded")
+    await settle()
+    expect(controls()).toHaveLength(3)
+    tunnel.close()
+  })
+
+  it("waits as the relay's 4006 says, 5 s where it names none", async () => {
+    const { tunnel, controls } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    controls()[0]!.lose(4006, "size retry=12")
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect(controls()).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1_000)
+    await settle()
+    expect(controls()).toHaveLength(2)
+    controls()[1]!.admit()
+    controls()[1]!.lose(4006, "binary")
+    await vi.advanceTimersByTimeAsync(5_000)
+    await settle()
+    expect(controls()).toHaveLength(3)
+    tunnel.close()
+  })
+
+  it("tries a replayed admission again in the next minute", async () => {
+    const { tunnel, controls } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.refuse(409, "replay")
+    await settle()
+    expect(controls()).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(63_000)
+    await settle()
+    expect(controls()).toHaveLength(2)
+    tunnel.close()
+  })
+
+  it("backs off an hour when another copy replaced it", async () => {
+    const { tunnel, controls } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    controls()[0]!.lose(4004, "replaced")
+    expect(tunnel.status().problem).toMatch(/Another copy/)
+    await vi.advanceTimersByTimeAsync(59 * 60_000)
+    expect(controls()).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(60_000)
+    await settle()
+    expect(controls()).toHaveLength(2)
+    tunnel.close()
+  })
+
+  it("backs off an hour while the relay takes no new computers, and says so", async () => {
+    const { tunnel, controls } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.refuse(503, "new-slots")
+    await settle()
+    expect(tunnel.status().problem).toMatch(/no new computers/)
+    await vi.advanceTimersByTimeAsync(59 * 60_000)
+    expect(controls()).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(60_000)
+    await settle()
+    expect(controls()).toHaveLength(2)
+    tunnel.close()
+  })
+
+  it("says a relay's own refusal within what status can carry", async () => {
+    const { tunnel, controls } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.refuse(403, "x".repeat(2_000))
+    await settle()
+    expect(tunnel.status().problem).toHaveLength(512)
+    tunnel.close()
+  })
+
+  it("takes no relay over yet", () => {
+    const { tunnel } = scripted()
+    expect(() => tunnel.set({ rebind: true })).toThrow(/can't take a relay over/)
+  })
+
+  it("corrects its clock and retries once on a clock refusal", async () => {
+    const { tunnel, controls } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    const ahead = Date.now() + 10 * 60_000
+    controls()[0]!.refuse(401, "clock", ahead)
+    await settle()
+    expect(controls()).toHaveLength(2)
+    const minute = (socket: FakeSocket) =>
+      (JSON.parse(socket.headers["Novadeck-Tunnel-Admit"]!) as { minute: number }).minute
+    expect(minute(controls()[1]!)).toBe(Math.floor(ahead / 60_000))
+    // Refused again: no third try at once.
+    controls()[1]!.refuse(401, "clock", ahead)
+    await settle()
+    expect(controls()).toHaveLength(2)
+    expect(tunnel.status().problem).toMatch(/clock/)
+    tunnel.close()
+  })
+
+  it("retries a refused secret from 30 s, and at once after the person edits it", async () => {
+    const { tunnel, controls } = scripted()
+    tunnel.set({ enabled: true, secret: "a".repeat(32) })
+    await settle()
+    controls()[0]!.refuse(401, "secret")
+    await settle()
+    expect(tunnel.status().problem).toMatch(/secret/)
+    await vi.advanceTimersByTimeAsync(29_000)
+    expect(controls()).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1_000)
+    await settle()
+    expect(controls()).toHaveLength(2)
+    controls()[1]!.refuse(401, "secret")
+    await settle()
+    // The person fixes it: tried at once, the new secret first.
+    tunnel.set({ secret: "b".repeat(32) })
+    await settle()
+    expect(controls()).toHaveLength(3)
+    expect(controls()[2]!.secret).toBe("b".repeat(32))
+    controls()[2]!.admit()
+    expect(tunnel.status()).toMatchObject({ connected: true })
+    tunnel.close()
+  })
+
+  it("keeps its connection while a new secret is tried beside it, until the relay takes it", async () => {
+    const { tunnel, controls } = scripted()
+    tunnel.set({ enabled: true, secret: "a".repeat(32) })
+    await settle()
+    controls()[0]!.admit()
+    tunnel.set({ secret: "b".repeat(32) })
+    await settle()
+    expect(controls()).toHaveLength(2)
+    expect(controls()[1]!.secret).toBe("b".repeat(32))
+    // The relay doesn't take it yet: the current socket stays, and the old secret isn't redialled.
+    controls()[1]!.refuse(401, "secret")
+    await settle()
+    expect(controls()).toHaveLength(2)
+    expect(controls()[0]!.closedWith).toBeUndefined()
+    expect(tunnel.status()).toMatchObject({
+      connected: true,
+      problem: "The relay doesn't accept the new secret yet.",
+    })
+    // Tried again on the secret's schedule; once the relay takes it, it replaces the old socket.
+    await vi.advanceTimersByTimeAsync(30_000)
+    await settle()
+    expect(controls()[2]!.secret).toBe("b".repeat(32))
+    controls()[2]!.admit()
+    expect(controls()[0]!.closedWith).toEqual([1000, "superseded"])
+    expect(tunnel.status().problem).toBeUndefined()
+    // An old socket closing after it's replaced changes nothing.
+    controls()[0]!.lose(1000, "superseded")
+    await settle()
+    expect(controls()).toHaveLength(3)
+    expect(tunnel.status().connected).toBe(true)
+    tunnel.close()
+  })
+
+  it("comes back on the secret that works after a typo, and says the new one isn't taken", async () => {
+    const { tunnel, controls } = scripted()
+    tunnel.set({ enabled: true, secret: "a".repeat(32) })
+    await settle()
+    controls()[0]!.admit()
+    tunnel.set({ secret: "b".repeat(32) })
+    await settle()
+    controls()[1]!.refuse(401, "secret")
+    // A second edit keeps the secret the relay last admitted, not the one before it.
+    tunnel.set({ secret: "c".repeat(32) })
+    await settle()
+    controls()[2]!.refuse(401, "secret")
+    await settle()
+    // The connection drops: the newest secret first, then the one the relay admitted.
+    controls()[0]!.lose(1006)
+    await vi.advanceTimersByTimeAsync(3_000)
+    await settle()
+    expect(controls()[3]!.secret).toBe("c".repeat(32))
+    controls()[3]!.refuse(401, "secret")
+    await settle()
+    expect(controls()[4]!.secret).toBe("a".repeat(32))
+    controls()[4]!.admit()
+    expect(tunnel.status()).toMatchObject({
+      connected: true,
+      problem: "The relay doesn't accept the new secret yet.",
+    })
+    // Tried again on the secret's schedule, which grew with each refusal (5 minutes at most).
+    await vi.advanceTimersByTimeAsync(300_000)
+    await settle()
+    expect(controls()[5]!.secret).toBe("c".repeat(32))
+    tunnel.close()
+  })
+
+  it("never sends one relay's secret to another", async () => {
+    const { tunnel, controls } = scripted()
+    tunnel.set({ enabled: true, secret: "a".repeat(32) })
+    await settle()
+    controls()[0]!.admit()
+    tunnel.set({ relay: "http://localhost:9797", secret: null })
+    await settle()
+    expect(controls()[1]!.secret).toBeUndefined()
+    tunnel.close()
+  })
+
+  it("makes no pairing link while the relay is paused", async () => {
+    const { tunnel, relay, controls } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    const link = await tunnel.invite()
+    expect(link.url).toMatch(/^http:\/\/[a-z2-7]{26}\.localhost:8787\/#t1\.[\w-]{43}\.\S+$/)
+    relay.version = { drained: true }
+    await expect(tunnel.invite()).rejects.toThrow(/paused/)
+    tunnel.close()
+  })
+  it("answers busy on the control socket when the library can't take an open", async () => {
+    const { tunnel, controls, busy } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    const control = controls()[0]!
+    control.admit()
+    busy()
+    control.emit("message", Buffer.from("open abc"), false)
+    expect(control.sent).toContain("busy abc")
+    // Not an open, or a token too long to be one: nothing.
+    control.emit("message", Buffer.from(`open ${"x".repeat(65)}`), false)
+    control.emit("message", Buffer.from("hello abc"), false)
+    expect(control.sent.filter((text) => text.startsWith("busy"))).toHaveLength(1)
+    tunnel.close()
+  })
+
+  it("turned off, closes its control socket and every connection, and stays off", async () => {
+    const { tunnel, controls, closed } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    tunnel.set({ enabled: false })
+    expect(controls()[0]!.closedWith).toEqual([1000, "off"])
+    expect(closed.all).toHaveLength(1)
+    expect(tunnel.status()).toMatchObject({ enabled: false, connected: false })
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(controls()).toHaveLength(1)
+    tunnel.close()
+  })
+
+  it("stops while Machines is off, and comes back when it's on", async () => {
+    const { tunnel, controls, closed, machines } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    machines.on = false
+    tunnel.suspend()
+    expect(controls()[0]!.closedWith?.[0]).toBe(1000)
+    expect(closed.all).toHaveLength(1)
+    expect(tunnel.status()).toMatchObject({
+      connected: false,
+      problem: "Turn on Machines in Preferences > Experimental.",
+    })
+    // Started while it's still off: nothing dials.
+    tunnel.start()
+    await settle()
+    expect(controls()).toHaveLength(1)
+    machines.on = true
+    tunnel.start()
+    await settle()
+    expect(controls()).toHaveLength(2)
+    tunnel.close()
+  })
+
+  it("ends a device's connections when it's revoked, by any path", async () => {
+    const { tunnel, controls, closed, people } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    people.ended!("d".repeat(22), "revoked")
+    people.ended!("s".repeat(22), "signed-out")
+    // A re-pair's earlier device: its other tabs read replaced, not revoked.
+    people.ended!("r".repeat(22), "replaced")
+    expect(closed.devices).toEqual([
+      ["d".repeat(22), 4002, "revoked"],
+      ["s".repeat(22), 4002, "signed-out"],
+      ["r".repeat(22), 4008, "replaced"],
+    ])
+    tunnel.close()
+    expect(people.ended).toBeUndefined()
+  })
+
+  it("signs a phone in by the one core, and says in words why a full computer refuses", async () => {
+    const { tunnel, controls, hosts, people } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    const { bootstrap } = hosts[0]!
+    const request = {
+      code: "c",
+      name: "Pixel",
+      deviceId: "k".repeat(22),
+      publicKey: new Uint8Array(65),
+    }
+    people.signIn = { device: { id: "k".repeat(22) } }
+    expect(await bootstrap.signIn(request)).toEqual({ ok: true })
+    people.signIn = { refused: "known-key" }
+    expect(await bootstrap.signIn(request)).toEqual({ refused: "known-key" })
+    people.signIn = { refused: "full" }
+    expect(await bootstrap.signIn(request)).toMatchObject({
+      refused: "refused",
+      words: expect.stringMatching(/devices; sign one out first/),
+    })
+    // A device unknown to this computer, and one signing itself out.
+    expect(await bootstrap.device("u".repeat(22))).toEqual({ refused: "unknown" })
+    await bootstrap.signOut("k".repeat(22))
+    expect(people.signedOut).toEqual(["k".repeat(22)])
+    tunnel.close()
+  })
+
+  it("closes a wire connection that comes before the runner has sessions", async () => {
+    const { tunnel, controls, hosts } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    const close = vi.fn<(code?: number, reason?: string) => void>()
+    hosts[0]!.wire({ close } as never)
+    // 4001, never 1001: the phone backs off and comes back once the runner is up.
+    expect(close).toHaveBeenCalledWith(4001, "starting")
+    tunnel.close()
+  })
+
+  it("can't forget phones yet", () => {
+    const { tunnel } = scripted()
+    expect(() => tunnel.forget()).toThrow(/can't forget/)
+  })
+  describe("stopped while an admission is under way", () => {
+    it("lets go of a socket admitted after it was turned off", async () => {
+      const { tunnel, controls, hosts } = scripted()
+      tunnel.set({ enabled: true })
+      await settle()
+      tunnel.set({ enabled: false })
+      expect(controls()[0]!.terminated).toBe(true)
+      controls()[0]!.admit()
+      expect(controls()[0]!.closedWith).toEqual([1000, "off"])
+      expect(tunnel.status()).toMatchObject({ enabled: false, connected: false })
+      expect(hosts).toHaveLength(0)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(controls()[0]!.sent).toEqual([])
+    })
+
+    it("lets go of it when Machines goes off, or the runner closes", async () => {
+      for (const end of ["suspend", "close"] as const) {
+        const { tunnel, controls, hosts, machines } = scripted()
+        tunnel.set({ enabled: true })
+        // eslint-disable-next-line no-await-in-loop -- One case at a time.
+        await settle()
+        machines.on = false
+        tunnel[end]()
+        controls()[0]!.admit()
+        expect(tunnel.status().connected).toBe(false)
+        expect(hosts).toHaveLength(0)
+        tunnel.close()
+      }
+    })
+
+    it("dials nothing when Machines goes off while it reads the relay", async () => {
+      const { tunnel, controls, machines } = scripted()
+      tunnel.set({ enabled: true })
+      machines.on = false
+      tunnel.suspend()
+      await settle()
+      expect(controls()).toHaveLength(0)
+      tunnel.close()
+    })
+
+    it("keeps one control socket when the relay changes under a pending admission", async () => {
+      const { tunnel, controls } = scripted()
+      tunnel.set({ enabled: true })
+      await settle()
+      tunnel.set({ relay: "http://localhost:9797" })
+      await settle()
+      controls()[1]!.admit()
+      // The first relay's late answer is let go, not made the control socket.
+      controls()[0]!.admit()
+      expect(controls()[0]!.closedWith).toEqual([1000, "off"])
+      expect(controls()[1]!.closedWith).toBeUndefined()
+      expect(tunnel.status().origin).toMatch(/:9797$/)
+      tunnel.close()
+    })
+  })
+
+  it("is admitted again once an unconfigured relay is set up, though a check failed between", async () => {
+    const { tunnel, relay, controls } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.refuse(503, "unconfigured")
+    await settle()
+    relay.state = "down"
+    await tunnel.checkRelay()
+    expect(tunnel.status().relayState).toBe("unknown")
+    relay.state = {}
+    await tunnel.checkRelay()
+    await settle()
+    expect(controls()).toHaveLength(2)
+    tunnel.close()
+  })
+
+  it("reconnects when the relay stops answering its pings", async () => {
+    const { tunnel, controls } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    controls()[0]!.answers = false
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(controls()).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(controls()[0]!.terminated).toBe(true)
+    await vi.advanceTimersByTimeAsync(3_000)
+    await settle()
+    expect(controls()).toHaveLength(2)
+    tunnel.close()
+  })
+
+  it("backs off further each time a relay closes it soon after admitting it", async () => {
+    const { tunnel, controls } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    for (let i = 0; i < 6; i += 1) {
+      controls()[i]!.admit()
+      controls()[i]!.lose(1011)
+      // eslint-disable-next-line no-await-in-loop -- Each failure waits its own backoff.
+      await vi.advanceTimersByTimeAsync(50_000)
+      // eslint-disable-next-line no-await-in-loop -- As above.
+      await settle()
+    }
+    controls()[6]!.admit()
+    controls()[6]!.lose(1011)
+    // The seventh waits 8 s at least (250 ms doubled six times, less half).
+    await vi.advanceTimersByTimeAsync(7_500)
+    await settle()
+    expect(controls()).toHaveLength(7)
+    tunnel.close()
+  })
+
+  it("takes plain http only for a relay on this computer", () => {
+    const { tunnel } = scripted()
+    expect(() => tunnel.set({ relay: "http://relay.example.com" })).toThrow(/https/)
+    expect(() => tunnel.set({ relay: "http://127.0.0.1:8787" })).not.toThrow()
+  })
+
+  it("makes no pairing link before the relay admits it, nor while Machines is off", async () => {
+    const { tunnel, controls, machines } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    await expect(tunnel.invite()).rejects.toThrow(/isn't connected/)
+    controls()[0]!.admit()
+    machines.on = false
+    await expect(tunnel.invite()).rejects.toThrow(/Machines/)
+    tunnel.close()
+  })
+
+  it("closes phones as offline, never 1001, when it stops, restarts or the runner closes", async () => {
+    const { tunnel, controls, closed } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    // A restart (a new secret's relay, Machines back on) and the runner's close.
+    tunnel.start()
+    await settle()
+    controls()[1]!.admit()
+    tunnel.close()
+    expect(closed.all).toEqual([
+      [4000, "restart"],
+      [4000, "closing"],
+    ])
+  })
+
+  it("closes phones on purpose (1001) only when the person turns it off", async () => {
+    const { tunnel, controls, closed, machines } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    machines.on = false
+    tunnel.suspend()
+    machines.on = true
+    tunnel.start()
+    await settle()
+    controls()[1]!.admit()
+    tunnel.set({ enabled: false })
+    expect(closed.all).toEqual([
+      [1001, "off"],
+      [1001, "off"],
+    ])
+    tunnel.close()
+  })
+})
+
+describe("a wire connection's key proof", () => {
+  const device = { id: "k".repeat(22), name: "Pixel" }
+  const proof = { deviceId: device.id, publicKey: new Uint8Array(65) }
+  const devicesAnswering = (verdict: unknown) => ({
+    keyOf: () => new Uint8Array(65),
+    admitKey: vi.fn<() => never>(() => verdict as never),
+  })
+  const connection = (checked: typeof proof | null, bound = true) => ({
+    checkToken: () => checked,
+    bind: vi.fn<() => boolean>(() => bound),
+  })
+  const origin = "https://slot.novadeck.link"
+
+  it("admits a key device proved on the channel, bound to the connection", () => {
+    const devices = devicesAnswering({ device })
+    const wire = connection(proof)
+    expect(keyVerdict(devices, wire, origin, "k1.token")).toEqual({ device })
+    expect(devices.admitKey).toHaveBeenCalledWith(device.id, origin)
+    expect(wire.bind).toHaveBeenCalledWith(proof)
+  })
+
+  it("refuses no token, a proof that fails, and never answers the owner", () => {
+    expect(keyVerdict(devicesAnswering({ device }), connection(proof), origin, undefined)).toBe(
+      false,
+    )
+    expect(keyVerdict(devicesAnswering({ device }), connection(null), origin, "k1.bad")).toBe(false)
+    expect(keyVerdict(devicesAnswering(true), connection(proof), origin, "k1.token")).not.toBe(true)
+  })
+
+  it("passes on the device's refusal, and refuses one the library won't bind", () => {
+    const refused = { refused: "revoked" }
+    const wire = connection(proof)
+    expect(keyVerdict(devicesAnswering(refused), wire, origin, "k1.token")).toEqual(refused)
+    expect(wire.bind).not.toHaveBeenCalled()
+    expect(keyVerdict(devicesAnswering(false), connection(proof), origin, "k1.token")).toBe(false)
+    expect(
+      keyVerdict(devicesAnswering({ device }), connection(proof, false), origin, "k1.token"),
+    ).toEqual({ refused: "device-limit" })
+  })
+})

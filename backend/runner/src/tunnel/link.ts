@@ -1,0 +1,148 @@
+// What the runner uses of the channel library's host role (`@novadeck/link-client/host`,
+// client/API.md, version 1), typed here so the tunnel compiles and is tested without it: the
+// runner loads the library itself (`loadLink`) and hands it in. Its shapes follow API.md.
+import { join } from "node:path"
+import { pathToFileURL } from "node:url"
+
+/** A key pair as raw bytes. */
+export type LinkKeyPair = { readonly secretKey: Uint8Array; readonly publicKey: Uint8Array }
+
+/** `@novadeck/wire`'s Channel shape, as a wire connection gives it. */
+export type LinkChannel = {
+  readonly open: boolean
+  send(message: string | Uint8Array<ArrayBuffer>): void
+  listen(receive: (data: unknown) => void): void
+  readonly closed: Promise<void>
+  close(): void
+}
+
+export type LinkKeyProof = {
+  readonly deviceId: string
+  readonly publicKey: Uint8Array
+  readonly replaces?: Uint8Array
+}
+
+/** A wire connection, Noise done and its mode read. */
+export type LinkWireConnection = {
+  readonly channel: LinkChannel
+  readonly handshakeHash: Uint8Array
+  readonly version: number
+  checkToken(
+    token: string,
+    publicKeyFor: (deviceId: string) => Uint8Array | undefined,
+  ): LinkKeyProof | null
+  bind(proof: LinkKeyProof): boolean
+  close(code?: number, reason?: string): void
+}
+
+export type LinkDeviceAnswer =
+  | { readonly publicKey: Uint8Array }
+  | { readonly refused: "unknown" }
+  | { readonly refused: "refused"; readonly words: string }
+
+export type LinkSignInRequest = {
+  readonly code: string
+  readonly name: string
+  readonly deviceId: string
+  readonly publicKey: Uint8Array
+  readonly replaces?: {
+    readonly deviceId: string
+    readonly publicKey: Uint8Array
+    readonly checkReplaces: (oldPublicKey: Uint8Array) => boolean
+  }
+}
+
+export type LinkSignInAnswer =
+  | { readonly ok: true }
+  | { readonly refused: "known-key" | "code" | "bad-proof" }
+  | { readonly refused: "refused"; readonly words: string }
+
+export type LinkManifest = {
+  readonly build: string
+  readonly files: readonly {
+    readonly path: string
+    readonly size: number
+    readonly sha256: string
+    readonly headers: Readonly<Record<string, string>>
+  }[]
+  readonly viewerFrame?: string
+}
+
+export type LinkBootstrapHandlers = {
+  device(deviceId: string): LinkDeviceAnswer | Promise<LinkDeviceAnswer>
+  signIn(request: LinkSignInRequest): LinkSignInAnswer | Promise<LinkSignInAnswer>
+  manifest(deviceId: string): LinkManifest | Promise<LinkManifest>
+  file(deviceId: string, path: string): Uint8Array | undefined | Promise<Uint8Array | undefined>
+  signOut(deviceId: string): void | Promise<void>
+}
+
+export type LinkHostEvent =
+  | { type: "opened"; id: number; mode: "wire" | "bootstrap"; version: number }
+  | { type: "bound"; id: number; deviceId: string }
+  | { type: "closed"; id: number; code: number; reason: string; by: "host" | "guest" | "relay" }
+  | { type: "relay-limits"; cap: number; rate: number; burst: number }
+  | { type: "dial-failed"; id: number }
+
+/** The WebSocket members the library dials data sockets with. */
+export type LinkWebSocket = {
+  readonly readyState: number
+  readonly bufferedAmount: number
+  binaryType: string
+  send(data: string | Uint8Array<ArrayBuffer>): void
+  close(code?: number, reason?: string): void
+  addEventListener(type: string, listener: (event: never) => void): void
+}
+
+export type LinkHostOptions = {
+  readonly hostKey: LinkKeyPair
+  readonly slot: string
+  readonly origin: string
+  readonly dataUrl: string
+  readonly maxSend: number
+  readonly aggregateBudget?: number
+  readonly maxConnections?: number
+  readonly dial?: (url: string, headers: Record<string, string>) => LinkWebSocket
+  readonly wire: (connection: LinkWireConnection) => void
+  readonly bootstrap: LinkBootstrapHandlers
+  readonly onEvent?: (event: LinkHostEvent) => void
+}
+
+export type LinkHost = {
+  open(pairToken: string): "dialing" | "busy"
+  readonly count: { readonly wire: number; readonly bootstrap: number; readonly pending: number }
+  closeDevice(deviceId: string, code?: number, reason?: string): void
+  closeAll(code?: number, reason?: string): void
+}
+
+/** The library's host role, as the tunnel uses it. */
+export type Link = {
+  readonly channelVersions: readonly number[]
+  admissionHeader(options: {
+    readonly slotKey: Uint8Array | LinkKeyPair
+    readonly hostPublicKey: Uint8Array
+    readonly origin: string
+    readonly instance: Uint8Array
+    readonly minute: number
+    readonly secret?: Uint8Array | string
+    readonly rebind?: { readonly expected: string | null }
+    readonly nonce?: Uint8Array
+  }): string
+  createHost(options: LinkHostOptions): LinkHost
+}
+
+/**
+ * The library, loaded where the runner has it: from `folder` (a built copy, as the slice vendors
+ * it; NOVADECK_LINK_CLIENT), else as an installed package; none where neither is.
+ */
+export const loadLink = async (folder?: string): Promise<Link | undefined> => {
+  try {
+    const name =
+      folder === undefined
+        ? "@novadeck/link-client/host"
+        : pathToFileURL(join(folder, "dist", "host", "index.js")).href
+    // The host role carries the channel versions it speaks.
+    return (await import(name)) as Link
+  } catch {
+    return undefined
+  }
+}
