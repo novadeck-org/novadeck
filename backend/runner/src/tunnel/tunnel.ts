@@ -124,10 +124,6 @@ const troubleWords: Readonly<Record<TunnelReason, string>> = {
   refused: "The relay refused this computer.",
 }
 
-// The newest of channel versions; below any for none.
-const newest = (versions: readonly number[]): number =>
-  versions.length === 0 ? -Infinity : Math.max(...versions)
-
 const trouble = (reason: TunnelReason, words = troubleWords[reason]): Trouble => ({
   reason,
   words: words.slice(0, maxProblem),
@@ -427,7 +423,7 @@ export class Tunnel {
     if (this.relayState === "unknown")
       throw new DomainError("CONFLICT", "Novadeck can't reach the relay right now.")
     // No channel version shared: whichever of the two is older needs the update, as status says.
-    const unshared = this.unshared(link.channelVersions)
+    const unshared = this.unshared(link)
     if (unshared !== undefined) throw new DomainError("CONFLICT", unshared.words)
     const { code, expiresAt } = this.codes.make(place.origin)
     this.log.info("tunnel.invited", "A pairing link was made.", {
@@ -484,9 +480,7 @@ export class Tunnel {
         : !enabled
           ? undefined
           : (this.problem ??
-            (this.admitted && this.library != null
-              ? this.unshared(this.library.channelVersions)
-              : undefined))
+            (this.admitted && this.library != null ? this.unshared(this.library) : undefined))
     return {
       enabled,
       slot: record === undefined ? null : this.slot(record),
@@ -555,16 +549,23 @@ export class Tunnel {
   }
 
   /**
-   * Where the relay (once its `/version` is read) shares no channel version with `ours`, the
-   * library's: phones can't pair until the older of the two is updated. One whose newest version
-   * is past all of ours is newer; one that offers none, or only older ones, needs the update.
+   * Where the relay (once its `/version` is read) shares no channel version with the library that
+   * it still accepts, phones can't pair until one of the two is updated. Which one follows the
+   * library's own rule for an offer with no overlap (contract 2, "No overlap"): a relay whose every
+   * version is older than the oldest it accepts, or that offers none, is the one to update
+   * (`update-page`); otherwise this build is (`update-host`).
    */
-  private unshared(ours: readonly number[]): Trouble | undefined {
+  private unshared(link: Link): Trouble | undefined {
     const theirs = this.channels?.filter(
       (version): version is number => typeof version === "number" && Number.isFinite(version),
     )
-    if (theirs === undefined || theirs.some((version) => ours.includes(version))) return undefined
-    return newest(theirs) > newest(ours) ? trouble("update-novadeck") : trouble("update-relay")
+    if (theirs === undefined) return undefined
+    const safe = (version: number) => version >= link.oldestSafeVersion
+    if (theirs.some((version) => safe(version) && link.channelVersions.includes(version)))
+      return undefined
+    return theirs.every((version) => !safe(version))
+      ? trouble("update-relay")
+      : trouble("update-novadeck")
   }
 
   /** Ends every connection while the tunnel may not run (Machines off); `start` brings it back. */

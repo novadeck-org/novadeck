@@ -159,6 +159,7 @@ const scripted = (web?: string, build: { readonly library?: boolean } = {}) => {
   }
   const link: Link = {
     channelVersions: [1],
+    oldestSafeVersion: 1,
     admissionHeader: (options) =>
       JSON.stringify({
         minute: options.minute,
@@ -1194,8 +1195,19 @@ describe("what the UI follows (revision 47)", () => {
     none.controls()[0]!.admit()
     expect(none.tunnel.status()).toMatchObject({ connected: true, reason: "update-relay" })
     none.tunnel.close()
+    // Versions that interleave: the library calls it this build's to update (`update-host`), and
+    // so does the status.
+    const mixed = scripted()
+    mixed.relay.version = { channels: [2] }
+    Object.assign(mixed.link, { channelVersions: [1, 3] })
+    mixed.tunnel.set({ enabled: true })
+    await settle()
+    mixed.controls()[0]!.admit()
+    expect(mixed.tunnel.status()).toMatchObject({ reason: "update-novadeck" })
+    mixed.tunnel.close()
     const older = scripted()
-    ;(older.link as { channelVersions: readonly number[] }).channelVersions = [2, 3]
+    // This build speaks 2 and 3 and accepts nothing older; the relay's loader speaks 1.
+    Object.assign(older.link, { channelVersions: [2, 3], oldestSafeVersion: 2 })
     older.tunnel.set({ enabled: true })
     await settle()
     older.controls()[0]!.admit()
