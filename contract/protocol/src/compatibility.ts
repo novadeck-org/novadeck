@@ -138,7 +138,8 @@ export const compatibility: Compatibility = {
   // so a client sends several at once; a runner before it drops `at` and adds parts in the order
   // they come, so a client sends it one part at a time.
   // 46: the tunnel, a phone reaching this computer through a blind relay (`tunnel.*`, the owner's
-  // only). A UI offers it only of a runner at 46.
+  // only). A UI offers it only of a runner at 46 whose `tunnel.get` doesn't answer CONFLICT, as
+  // one with no tunnel does.
   revision: 46,
   oldestClient: 11,
   oldestRunner: 12,

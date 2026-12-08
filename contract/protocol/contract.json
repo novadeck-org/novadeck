@@ -9788,7 +9788,8 @@
         "properties": {
           "relay": {"anyOf":[{"type":"string","minLength":1,"maxLength":2048},{"type":"null"}]},
           "enabled": {"type":"boolean"},
-          "secret": {"anyOf":[{"type":"string","minLength":32,"maxLength":256},{"type":"null"}]}
+          "secret": {"anyOf":[{"type":"string","maxLength":256},{"type":"null"}]},
+          "rebind": {"type":"boolean","const":true}
         },
         "additionalProperties": false
       },
@@ -9852,10 +9853,30 @@
             "enum": ["ok","paused","unconfigured","unknown"],
             "x-open": {"since":46,"unknown":{"fallback":"unknown"}}
           },
+          "binding": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["this","other","none"],
+                "x-open": {"since":46,"unknown":{"fallback":"this"}}
+              },
+              {"type":"null"}
+            ]
+          },
           "problem": {"type":"string","maxLength":512},
           "phones": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
-        "required": ["enabled","slot","origin","relay","mode","connected","relayState","phones"],
+        "required": [
+          "enabled",
+          "slot",
+          "origin",
+          "relay",
+          "mode",
+          "connected",
+          "relayState",
+          "binding",
+          "phones"
+        ],
         "additionalProperties": false
       }
     },

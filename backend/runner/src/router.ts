@@ -9,10 +9,6 @@ import {
   type WorkMade,
   type ItemContent,
   type TerminalShells,
-  type TunnelChange,
-  type TunnelInvite,
-  type TunnelSettings,
-  type TunnelStatus,
   maxClientStateLength,
 } from "@novadeck/protocol"
 import { TerminalError } from "@novadeck/terminal"
@@ -45,6 +41,8 @@ import type { ClientWindows } from "./terminals/client-windows.js"
 import type { Terminals } from "./terminals/index.js"
 import type { SeenTerminals } from "./terminals/seen.js"
 import type { Uploads } from "./terminals/uploads.js"
+import type { TunnelCalls } from "./tunnel/calls.js"
+import { noTunnel } from "./tunnel/calls.js"
 import type { Voice } from "./voice/service.js"
 import type { Works } from "./works/works.js"
 import { listFolder } from "./workspaces/folder.js"
@@ -222,22 +220,6 @@ const noLinkDevices: Pick<LinkDevices, "credential" | "device" | "names"> = {
   },
 }
 
-/** What the tunnel answers the owner's calls with (`tunnel.*`): tunnel/ serves it. */
-export type TunnelCalls = {
-  settings(): TunnelSettings
-  set(change: TunnelChange): TunnelSettings | Promise<TunnelSettings>
-  invite(): TunnelInvite | Promise<TunnelInvite>
-  /** Resolves how many phones were signed out. */
-  forget(): number | Promise<number>
-  status(): TunnelStatus
-}
-
-// The tunnel, or a CONFLICT for a runner that has none.
-const needTunnel = <T>(tunnel: T | undefined): T => {
-  if (tunnel === undefined) throw new DomainError("CONFLICT", "This runner has no tunnel.")
-  return tunnel
-}
-
 // A runner whose listener isn't set from here, as a server's: told as off, and never set.
 const serverListener = { settable: false, settings: null, state: "off" } as const
 const serverListenerSet =
@@ -333,7 +315,7 @@ export const createRouter = (options: {
    * the listener is set where the runner runs and told as off.
    */
   listening?: Listening
-  /** The tunnel (`tunnel.*`, revision 46); without it, every call is a CONFLICT. */
+  /** The tunnel (`tunnel.*`, revision 46); without it, every call is a CONFLICT (`noTunnel`). */
   tunnel?: TunnelCalls
   /**
    * What the app that started the runner hands it and follows of it (`host.*`); without it,
@@ -350,6 +332,7 @@ export const createRouter = (options: {
   const tour: Pick<Tour, "prepare" | "brief" | "nudge" | "artist" | "keep"> = options.tour ?? noTour
   const devices: RoutedDevices = options.devices ?? noDevices
   const links = options.links ?? noLinks
+  const tunnel = options.tunnel ?? noTunnel
   const linkMessages = options.linkMessages ?? noLinkMessages
   const host = options.host ?? idleHost()
   const linkDevices = options.linkDevices ?? noLinkDevices
@@ -837,16 +820,14 @@ export const createRouter = (options: {
     },
     // The tunnel (revision 46). The owner's alone (permits.ts, by scope).
     tunnel: {
-      get: api.tunnel.get.handler(() => needTunnel(options.tunnel).settings()),
+      get: api.tunnel.get.handler(() => tunnel.settings()),
       set: api.tunnel.set.handler(({ input }) => {
         if (options.closing()) throw new DomainError("CLOSING")
-        return needTunnel(options.tunnel).set(input)
+        return tunnel.set(input)
       }),
-      invite: api.tunnel.invite.handler(() => needTunnel(options.tunnel).invite()),
-      forget: api.tunnel.forget.handler(async () => ({
-        phones: await needTunnel(options.tunnel).forget(),
-      })),
-      status: api.tunnel.status.handler(() => needTunnel(options.tunnel).status()),
+      invite: api.tunnel.invite.handler(() => tunnel.invite()),
+      forget: api.tunnel.forget.handler(async () => ({ phones: await tunnel.forget() })),
+      status: api.tunnel.status.handler(() => tunnel.status()),
     },
     machines: {
       list: api.machines.list.handler(() => links.list()),

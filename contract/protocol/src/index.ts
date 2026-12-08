@@ -344,11 +344,13 @@ export {
   type ListenerState,
 } from "./listener.js"
 export {
+  tunnelBindings,
   tunnelChange,
   tunnelInvite,
   tunnelRelayStates,
   tunnelSettings,
   tunnelStatus,
+  type TunnelBinding,
   type TunnelChange,
   type TunnelInvite,
   type TunnelRelayState,

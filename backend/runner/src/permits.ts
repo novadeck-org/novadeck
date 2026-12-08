@@ -27,7 +27,7 @@ const scoped = (wanted: string): ReadonlySet<string> =>
 /** The procedures only a linked runner may call, by dotted path: those scoped to links. */
 export const linkScoped: ReadonlySet<string> = scoped("link")
 
-/** What a device that calls a procedure scoped to the owner (`host.*`) is told. */
+/** What a device that calls a procedure scoped to the owner (`host.*`, `tunnel.*`) is told. */
 export const hostForbidden = "Only the app that started this runner, or its owner, can do this."
 
 // The only call an invite may make, and the first a link must make on each connection.
@@ -51,8 +51,8 @@ const ownersOnly: ReadonlyMap<string, string> = new Map([
  * the rest, but never `link.pair`, which is an invite's, its only call. The owner may call
  * everything else. A device may call everything else but what only the owner may
  * (`ownersOnly`): it adds no device, doesn't set the listener, and calls none of the procedures
- * scoped to the owner (`host.*`). Which devices it may revoke turns on the id it gives, so
- * that rule stays `Devices.revoke`'s own. A principal no rule names is refused.
+ * scoped to the owner (`host.*`, `tunnel.*`). Which devices it may revoke turns on the id it
+ * gives, so that rule stays `Devices.revoke`'s own. A principal no rule names is refused.
  */
 export const permits = (
   session: ProvenSession,

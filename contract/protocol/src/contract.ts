@@ -1262,7 +1262,8 @@ export const contract = {
     // What the person set: the relay, on or off, and whether a secret is kept.
     get: procedure.meta({ since: 46, scope: "owner" }).input(z.void()).output(tunnelSettings),
     // Changes what the person sets; turning it on the first time makes its host keys. A relay
-    // address that isn't one is a CONFLICT. Answers the settings as they then are.
+    // address that isn't one is a CONFLICT, and so is `rebind` while the tunnel is off. Answers
+    // the settings as they then are.
     set: procedure.meta({ since: 46, scope: "owner" }).input(tunnelChange).output(tunnelSettings),
     // A pairing link for a phone: one use, ten minutes, this slot and relay. A CONFLICT while the
     // tunnel is off, the relay is paused or unreached, or shares no channel version with this
