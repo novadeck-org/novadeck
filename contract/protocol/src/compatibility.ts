@@ -140,7 +140,10 @@ export const compatibility: Compatibility = {
   // 46: the tunnel, a phone reaching this computer through a blind relay (`tunnel.*`, the owner's
   // only). A UI offers it only of a runner at 46 whose `tunnel.get` doesn't answer CONFLICT, as
   // one with no tunnel does.
-  revision: 46,
+  // 47: the tunnel's status follows its changes (`tunnel.watch`), and says whether this build has
+  // the channel library (`library`) and why it isn't connected as a kind (`reason`). A UI reads a
+  // runner at 46's status every few seconds, and its library as unknown.
+  revision: 47,
   oldestClient: 11,
   oldestRunner: 12,
 }

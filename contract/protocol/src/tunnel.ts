@@ -17,6 +17,38 @@ export const tunnelRelayStates = ["ok", "paused", "unconfigured", "unknown"] as 
  */
 export const tunnelBindings = ["this", "other", "none"] as const
 
+/** Whether this build has the channel library that opens the tunnel (revision 47). */
+export const tunnelLibraries = ["present", "missing"] as const
+
+/**
+ * Why the tunnel isn't connected, or what it lacks, as a kind a UI says in its own words
+ * (revision 47), beside `problem`'s: Machines off here; no channel library in this build; a relay
+ * address it can't use; the relay unreached, or the control socket lost and retried; this
+ * computer's clock off from the relay's; an owner-mode relay not set up, or not taking the secret
+ * (yet); the relay paused (no new phones) or taking no new computers; a one-computer relay serving
+ * another (`binding: "other"`), or another copy of this computer holding the slot; no channel
+ * version shared, where this build or the relay is the older; the relay's limits too tight; any
+ * other refusal.
+ */
+export const tunnelReasons = [
+  "machines-off",
+  "no-library",
+  "bad-address",
+  "unreachable",
+  "reconnecting",
+  "clock",
+  "unconfigured",
+  "secret",
+  "paused",
+  "full",
+  "other-computer",
+  "replaced",
+  "update-novadeck",
+  "update-relay",
+  "limits",
+  "refused",
+] as const
+
 /** What the person sets: the relay's address (null for Novadeck's), on or off, an owner-mode secret. */
 export const tunnelSettings = z.strictObject({
   relay: z.string().min(1).max(2048).nullable(),
@@ -66,10 +98,18 @@ export const tunnelStatus = z.strictObject({
   relayState: openEnum(tunnelRelayStates, { since: 46, unknown: { fallback: "unknown" } }),
   // An unknown kind is read as this computer's, which offers nothing to do.
   binding: openEnum(tunnelBindings, { since: 46, unknown: { fallback: "this" } }).nullable(),
-  /** Why it isn't connected, in words for the person, where it isn't. */
+  /**
+   * Why it isn't connected, in words for the person, where it isn't; or what it lacks while it is
+   * (a new secret the relay doesn't take yet, no channel version shared). While it's off, only
+   * Machines off and a build with no library.
+   */
   problem: z.string().max(512).optional(),
   /** The phones paired on this slot, not revoked. */
   phones: z.number().int().min(0),
+  // From revision 47: whether this build can open the tunnel at all, known with it off too.
+  library: openEnum(tunnelLibraries, { since: 47, unknown: { fallback: "present" } }).optional(),
+  // From revision 47: `problem`'s kind, set wherever it is.
+  reason: openEnum(tunnelReasons, { since: 47, unknown: { fallback: "refused" } }).optional(),
 })
 
 /** A pairing link: one use, good for ten minutes, bound to this slot and relay. */
@@ -84,3 +124,5 @@ export type TunnelStatus = z.infer<typeof tunnelStatus>
 export type TunnelInvite = z.infer<typeof tunnelInvite>
 export type TunnelRelayState = (typeof tunnelRelayStates)[number]
 export type TunnelBinding = (typeof tunnelBindings)[number]
+export type TunnelLibrary = (typeof tunnelLibraries)[number]
+export type TunnelReason = (typeof tunnelReasons)[number]

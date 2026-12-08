@@ -12,6 +12,7 @@ import {
   maxPreferences,
   type contract,
   type TerminalEvent,
+  type TunnelStatus,
   type WireClient,
 } from "@novadeck/protocol"
 import { command, ptyTrace } from "@novadeck/terminal/testing"
@@ -1656,6 +1657,29 @@ describe("tunnel API", () => {
       code: "CONFLICT",
     })
     expect(await client.tunnel.get()).toEqual({ relay: null, enabled: false, secret: false })
+  })
+
+  it("tells its owner how it stands, then each change (revision 47)", async ({ resources }) => {
+    const app = await fixture(resources)
+    const { client } = await app.connect()
+    const changes = await client.tunnel.watch()
+    // The statuses told until one is as `wanted` says (the library's load may be told between).
+    const told = async (wanted: (status: TunnelStatus) => boolean): Promise<TunnelStatus> => {
+      for (;;) {
+        // eslint-disable-next-line no-await-in-loop -- Each status in turn.
+        const { value, done } = await changes.next()
+        if (done === true) throw new Error("The watch ended.")
+        if (wanted(value)) return value
+      }
+    }
+    expect(await told(() => true)).toMatchObject({ enabled: false, connected: false })
+    // On, at a relay nothing answers at: told as on, and not connected.
+    await client.tunnel.set({ relay: "http://127.0.0.1:9", enabled: true })
+    expect(await told((status) => status.enabled)).toMatchObject({
+      relay: "http://127.0.0.1:9",
+      connected: false,
+    })
+    await client.tunnel.set({ enabled: false })
   })
 })
 

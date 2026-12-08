@@ -80,9 +80,11 @@ class FakeSocket extends EventEmitter {
   }
 }
 
-type RelayAnswer = { configured?: boolean; drained?: boolean; time?: number } | "down"
+type RelayAnswer =
+  | { configured?: boolean; drained?: boolean; time?: number; channels?: number[] }
+  | "down"
 
-const scripted = (web?: string) => {
+const scripted = (web?: string, build: { readonly library?: boolean } = {}) => {
   let record: TunnelRecord | undefined
   const records = {
     get: () => record,
@@ -174,6 +176,8 @@ const scripted = (web?: string) => {
     // Each revokeKeys: the origin it kept, or null for every key.
     revoked: [] as (string | null)[],
     ended: undefined as ((device: string, why: DeviceEnd) => void) | undefined,
+    // What `devices.list` answers.
+    list: [] as { id: string; origin: string | null }[],
   }
   const devices = {
     keyOf: () => undefined,
@@ -188,7 +192,7 @@ const scripted = (web?: string) => {
       people.ended = listener
       return () => (people.ended = undefined)
     },
-    list: () => [],
+    list: () => people.list,
   } as unknown as TunnelOptions["devices"]
   // Whether the tunnel may run now (the Machines switch).
   const machines = { on: true }
@@ -196,7 +200,7 @@ const scripted = (web?: string) => {
     records,
     devices,
     sessions: () => undefined,
-    link: async () => link,
+    link: async () => (build.library === false ? undefined : link),
     allowed: () => machines.on,
     ...(web !== undefined && { web }),
     defaultRelay: relayUrl,
@@ -216,6 +220,7 @@ const scripted = (web?: string) => {
     closed,
     people,
     machines,
+    link,
     busy: () => void (answer = "busy"),
   }
 }
@@ -1086,6 +1091,142 @@ describe("the tunnel against its relay", () => {
       [1001, "off"],
       [1001, "off"],
     ])
+    tunnel.close()
+  })
+})
+
+describe("what the UI follows (revision 47)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("says whether this build can open the tunnel, with it off too", async () => {
+    const without = scripted(undefined, { library: false })
+    await settle()
+    expect(without.tunnel.status()).toMatchObject({
+      enabled: false,
+      library: "missing",
+      reason: "no-library",
+      problem: "This build of Novadeck can't reach a relay.",
+    })
+    // On, it still says the library, before anything the relay answers.
+    without.tunnel.set({ enabled: true })
+    await settle()
+    expect(without.tunnel.status()).toMatchObject({ library: "missing", reason: "no-library" })
+    without.tunnel.close()
+    const { tunnel } = scripted()
+    await settle()
+    const status = tunnel.status()
+    expect(status.library).toBe("present")
+    expect(status.reason).toBeUndefined()
+    expect(status.problem).toBeUndefined()
+    tunnel.close()
+  })
+
+  it("says Machines off as its reason, whether the tunnel is on or off", async () => {
+    const { tunnel, machines } = scripted()
+    await settle()
+    machines.on = false
+    tunnel.suspend()
+    expect(tunnel.status()).toMatchObject({ enabled: false, reason: "machines-off" })
+    tunnel.set({ enabled: true })
+    expect(tunnel.status()).toMatchObject({
+      enabled: true,
+      connected: false,
+      reason: "machines-off",
+      problem: "Turn on Machines in Preferences > Experimental.",
+    })
+    tunnel.close()
+  })
+
+  it("gives each problem its kind beside its words", async () => {
+    const { tunnel, relay, controls } = scripted()
+    relay.version = "down"
+    tunnel.set({ enabled: true })
+    await settle()
+    expect(tunnel.status()).toMatchObject({
+      reason: "unreachable",
+      problem: "Novadeck can't reach the relay.",
+    })
+    relay.version = {}
+    await vi.advanceTimersByTimeAsync(60_000)
+    await settle()
+    controls().at(-1)!.refuse(403, "strange")
+    expect(tunnel.status()).toMatchObject({
+      reason: "refused",
+      problem: "The relay refused this computer (strange).",
+    })
+    tunnel.set({ enabled: false })
+    tunnel.set({ enabled: true })
+    await settle()
+    controls().at(-1)!.admit()
+    expect(tunnel.status().reason).toBeUndefined()
+    controls().at(-1)!.lose(4004, "replaced")
+    expect(tunnel.status()).toMatchObject({ connected: false, reason: "replaced" })
+    tunnel.set({ enabled: false })
+    relay.version = { drained: true }
+    tunnel.set({ enabled: true })
+    await settle()
+    expect(tunnel.status()).toMatchObject({ reason: "paused", problem: "The relay is paused." })
+    tunnel.close()
+  })
+
+  it("says which side needs an update where the relay shares no channel version", async () => {
+    const newer = scripted()
+    newer.relay.version = { channels: [2] }
+    newer.tunnel.set({ enabled: true })
+    await settle()
+    newer.controls()[0]!.admit()
+    expect(newer.tunnel.status()).toMatchObject({ connected: true, reason: "update-novadeck" })
+    newer.tunnel.close()
+    const older = scripted()
+    ;(older.link as { channelVersions: readonly number[] }).channelVersions = [2, 3]
+    older.tunnel.set({ enabled: true })
+    await settle()
+    older.controls()[0]!.admit()
+    expect(older.tunnel.status()).toMatchObject({ connected: true, reason: "update-relay" })
+    older.tunnel.close()
+  })
+
+  it("tells its status, then each change once, and ends when the call does", async () => {
+    const { tunnel, controls, people } = scripted()
+    await settle()
+    const ending = new AbortController()
+    const watching = tunnel.watch(ending.signal)
+    expect((await watching.next()).value).toMatchObject({ enabled: false, connected: false })
+    let next = watching.next()
+    tunnel.set({ enabled: true })
+    await settle()
+    await vi.advanceTimersByTimeAsync(100)
+    expect((await next).value).toMatchObject({ enabled: true })
+    // Admitted: one status for the changes made together.
+    next = watching.next()
+    controls()[0]!.admit()
+    await vi.advanceTimersByTimeAsync(100)
+    expect((await next).value).toMatchObject({ enabled: true, connected: true, relayState: "ok" })
+    // A change that leaves the status as it was tells nothing.
+    let told = false
+    next = watching.next()
+    void next.then(() => (told = true))
+    tunnel.set({})
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(told).toBe(false)
+    // A phone pairs, then is signed out.
+    people.list = [{ id: "d1", origin: tunnel.status().origin }]
+    people.ended?.("other", "revoked")
+    await vi.advanceTimersByTimeAsync(100)
+    expect((await next).value).toMatchObject({ phones: 1 })
+    next = watching.next()
+    people.list = []
+    people.ended?.("d1", "revoked")
+    await vi.advanceTimersByTimeAsync(100)
+    expect((await next).value).toMatchObject({ phones: 0 })
+    next = watching.next()
+    ending.abort()
+    expect(await next).toEqual({ done: true, value: undefined })
     tunnel.close()
   })
 })

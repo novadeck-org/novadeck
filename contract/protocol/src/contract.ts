@@ -1278,6 +1278,13 @@ export const contract = {
       .output(z.strictObject({ phones: z.number().int().min(0) })),
     // How it stands now.
     status: procedure.meta({ since: 46, scope: "owner" }).input(z.void()).output(tunnelStatus),
+    // How it stands now, then again on each change (on or off, connected, the relay's state, a
+    // problem, the binding, the phones, the slot), at most one each 100 ms. Ends with the
+    // connection.
+    watch: procedure
+      .meta({ since: 47, scope: "owner" })
+      .input(z.void())
+      .output(eventIterator(tunnelStatus)),
   },
   // Other runners this one is linked to (dev-docs/backend-api.md, "Machines"). The owner's
   // and a device's: a device may already run any command here.

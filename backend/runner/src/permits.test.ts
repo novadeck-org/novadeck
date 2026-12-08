@@ -38,6 +38,7 @@ const tunnel = (answer: Permission): Record<string, Permission> => ({
   "tunnel.invite": answer,
   "tunnel.forget": answer,
   "tunnel.status": answer,
+  "tunnel.watch": answer,
 })
 
 // What each principal is answered: `served` for every procedure but those `except` names. A new

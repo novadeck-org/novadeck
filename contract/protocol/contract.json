@@ -1,5 +1,5 @@
 {
-  "revision": 46,
+  "revision": 47,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -9864,7 +9864,115 @@
             ]
           },
           "problem": {"type":"string","maxLength":512},
-          "phones": {"type":"integer","minimum":0,"maximum":9007199254740991}
+          "phones": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "library": {
+            "type": "string",
+            "enum": ["present","missing"],
+            "x-open": {"since":47,"unknown":{"fallback":"present"}}
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "machines-off",
+              "no-library",
+              "bad-address",
+              "unreachable",
+              "reconnecting",
+              "clock",
+              "unconfigured",
+              "secret",
+              "paused",
+              "full",
+              "other-computer",
+              "replaced",
+              "update-novadeck",
+              "update-relay",
+              "limits",
+              "refused"
+            ],
+            "x-open": {"since":47,"unknown":{"fallback":"refused"}}
+          }
+        },
+        "required": [
+          "enabled",
+          "slot",
+          "origin",
+          "relay",
+          "mode",
+          "connected",
+          "relayState",
+          "binding",
+          "phones"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "tunnel.watch": {
+      "since": 47,
+      "scope": "owner",
+      "input": {"x-optional":true},
+      "yields": {
+        "type": "object",
+        "properties": {
+          "enabled": {"type":"boolean"},
+          "slot": {"anyOf":[{"type":"string","minLength":26,"maxLength":26},{"type":"null"}]},
+          "origin": {"anyOf":[{"type":"string","maxLength":2048},{"type":"null"}]},
+          "relay": {"type":"string","maxLength":2048},
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["open","owner"],
+                "x-open": {"since":46,"unknown":{"fallback":"owner"}}
+              },
+              {"type":"null"}
+            ]
+          },
+          "connected": {"type":"boolean"},
+          "relayState": {
+            "type": "string",
+            "enum": ["ok","paused","unconfigured","unknown"],
+            "x-open": {"since":46,"unknown":{"fallback":"unknown"}}
+          },
+          "binding": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["this","other","none"],
+                "x-open": {"since":46,"unknown":{"fallback":"this"}}
+              },
+              {"type":"null"}
+            ]
+          },
+          "problem": {"type":"string","maxLength":512},
+          "phones": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "library": {
+            "type": "string",
+            "enum": ["present","missing"],
+            "x-open": {"since":47,"unknown":{"fallback":"present"}}
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "machines-off",
+              "no-library",
+              "bad-address",
+              "unreachable",
+              "reconnecting",
+              "clock",
+              "unconfigured",
+              "secret",
+              "paused",
+              "full",
+              "other-computer",
+              "replaced",
+              "update-novadeck",
+              "update-relay",
+              "limits",
+              "refused"
+            ],
+            "x-open": {"since":47,"unknown":{"fallback":"refused"}}
+          }
         },
         "required": [
           "enabled",

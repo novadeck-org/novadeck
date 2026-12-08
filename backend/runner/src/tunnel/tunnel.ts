@@ -16,6 +16,8 @@ import {
   type TunnelBinding,
   type TunnelChange,
   type TunnelInvite,
+  type TunnelLibrary,
+  type TunnelReason,
   type TunnelRelayState,
   type TunnelSettings,
   type TunnelStatus,
@@ -96,6 +98,36 @@ const pausedRetryMs = 5 * 60_000
 const hourMs = 60 * 60_000
 // The longest problem `tunnel.status` says, in characters.
 const maxProblem = 512
+// How long `watch` gathers changes before it tells them.
+const watchMs = 100
+
+/** Why the tunnel isn't connected (or what it lacks), and how `problem` says it. */
+type Trouble = { readonly reason: TunnelReason; readonly words: string }
+
+// The words of each kind, where nothing more particular is said.
+const troubleWords: Readonly<Record<TunnelReason, string>> = {
+  "machines-off": "Turn on Machines in Preferences > Experimental.",
+  "no-library": "This build of Novadeck can't reach a relay.",
+  "bad-address": "The relay's address isn't one Novadeck can use.",
+  unreachable: "Novadeck can't reach the relay.",
+  reconnecting: "Reconnecting to the relay.",
+  clock: "This computer's clock is off from the relay's.",
+  unconfigured: "Finish setting up the relay.",
+  secret: "The relay refused this computer's secret. Check it in Preferences.",
+  paused: "The relay is paused.",
+  full: "The relay takes no new computers for now. Retrying in an hour.",
+  "other-computer": "This relay serves another computer.",
+  replaced: "Another copy of this computer took its place on the relay. Retrying in an hour.",
+  "update-novadeck": "Update Novadeck on this computer to pair phones through this relay.",
+  "update-relay": "This relay needs an update before phones can pair through it.",
+  limits: "This relay's limits are too tight for Novadeck.",
+  refused: "The relay refused this computer.",
+}
+
+const trouble = (reason: TunnelReason, words = troubleWords[reason]): Trouble => ({
+  reason,
+  words: words.slice(0, maxProblem),
+})
 // A refused secret: retry from 30 s, doubling to 5 minutes.
 const secretRetryMs = [30_000, 60_000, 120_000, 240_000, 300_000] as const
 // The smallest unacked cap a relay may name (contract 1, §1.7).
@@ -164,19 +196,30 @@ export class Tunnel {
   // Unspent pairing codes: this slot's and relay's only, cleared by Forget and a relay change.
   private codes: SignIns
   private control: WebSocket | undefined
-  private admitted = false
+  // What `status` reads of the relay and the control socket, each set through its accessor
+  // below, which tells `watch` of the change.
+  private readonly shown: {
+    admitted: boolean
+    relayState: TunnelRelayState
+    mode: "open" | "owner" | null
+    problem: Trouble | undefined
+    channels: readonly number[] | undefined
+    binding: TunnelBinding | null
+  } = {
+    admitted: false,
+    relayState: "unknown",
+    mode: null,
+    problem: undefined,
+    channels: undefined,
+    binding: null,
+  }
   private host: LinkHost | undefined
   private hostFor: string | undefined
-  private relayState: TunnelRelayState = "unknown"
-  private mode: "open" | "owner" | null = null
-  private problem: string | undefined
-  private channels: readonly number[] | undefined
   // How the relay the person set lays out its slots, once read: Novadeck's is known.
   private layout: { readonly relay: string; readonly value: RelayLayout } | undefined
   // In the single layout: the slot the relay last said it's bound to (null for none), and whom
   // that makes it bound to.
   private boundSlot: string | null | undefined
-  private binding: TunnelBinding | null = null
   // The relay's clock less this computer's, in ms.
   private offset = 0
   private attempt = 0
@@ -198,6 +241,54 @@ export class Tunnel {
   private closed = false
   private readonly undo: () => void
   private readonly page: TunnelPage
+  // The channel library, once loaded: null where this build has none.
+  private library: Link | null | undefined
+  // Told on each change of what `status` says, gathered for `watchMs` (`watch`).
+  private readonly watchers = new Set<() => void>()
+  private telling: NodeJS.Timeout | undefined
+
+  private get admitted(): boolean {
+    return this.shown.admitted
+  }
+  private set admitted(value: boolean) {
+    this.shown.admitted = value
+    this.changed()
+  }
+  private get relayState(): TunnelRelayState {
+    return this.shown.relayState
+  }
+  private set relayState(value: TunnelRelayState) {
+    this.shown.relayState = value
+    this.changed()
+  }
+  private get mode(): "open" | "owner" | null {
+    return this.shown.mode
+  }
+  private set mode(value: "open" | "owner" | null) {
+    this.shown.mode = value
+    this.changed()
+  }
+  private get problem(): Trouble | undefined {
+    return this.shown.problem
+  }
+  private set problem(value: Trouble | undefined) {
+    this.shown.problem = value
+    this.changed()
+  }
+  private get channels(): readonly number[] | undefined {
+    return this.shown.channels
+  }
+  private set channels(value: readonly number[] | undefined) {
+    this.shown.channels = value
+    this.changed()
+  }
+  private get binding(): TunnelBinding | null {
+    return this.shown.binding
+  }
+  private set binding(value: TunnelBinding | null) {
+    this.shown.binding = value
+    this.changed()
+  }
 
   constructor(private readonly options: TunnelOptions) {
     this.log = options.log ?? logs.for("tunnel")
@@ -209,8 +300,21 @@ export class Tunnel {
     // Revoking a device, by any path, ends its tunnel connections.
     // A replaced device's other tabs read 4008 replaced, as the library closes the one its new
     // key named (client/API.md); the rest 4002, revoked or signed out.
-    this.undo = options.devices.onEnded((device, why) =>
-      this.host?.closeDevice(device, why === "replaced" ? 4008 : 4002, why),
+    this.undo = options.devices.onEnded((device, why) => {
+      this.host?.closeDevice(device, why === "replaced" ? 4008 : 4002, why)
+      // One fewer phone.
+      this.changed()
+    })
+    // Loaded at once, so whether this build can open the tunnel is known with it off.
+    void options.link().then(
+      (link) => {
+        this.library = link ?? null
+        this.changed()
+      },
+      () => {
+        this.library = null
+        this.changed()
+      },
     )
   }
 
@@ -272,12 +376,14 @@ export class Tunnel {
     else if (relayChanged || !before.enabled || change.rebind === true) this.restart()
     // A new secret readmits beside the current connection, which stays until it is admitted.
     else if (change.secret !== undefined && change.secret !== before.secret) void this.admit()
+    this.changed()
     return this.settings()
   }
 
   /** Starts the tunnel where the person left it on. */
   start(): void {
     if (this.options.records.get()?.enabled === true) this.restart()
+    this.changed()
   }
 
   // ---- Pairing ----------------------------------------------------------------------------------
@@ -351,6 +457,8 @@ export class Tunnel {
     })
     if (records.get()!.enabled) this.restart()
     else this.stop("forgotten")
+    // A new slot, and no phones.
+    this.changed()
     return phones
   }
 
@@ -362,11 +470,20 @@ export class Tunnel {
       place === undefined
         ? 0
         : this.options.devices.list().filter((device) => device.origin === place.origin).length
-    const problem = this.allowed()
-      ? this.problem
-      : "Turn on Machines in Preferences > Experimental."
+    const enabled = record?.enabled ?? false
+    const library: TunnelLibrary | undefined =
+      this.library === undefined ? undefined : this.library === null ? "missing" : "present"
+    // Machines off and a build with no library are said with it off too: the person reads
+    // them before turning it on. The rest only while it's on.
+    const problem = !this.allowed()
+      ? trouble("machines-off")
+      : library === "missing"
+        ? trouble("no-library")
+        : !enabled
+          ? undefined
+          : (this.problem ?? this.unshared())
     return {
-      enabled: record?.enabled ?? false,
+      enabled,
       slot: record === undefined ? null : this.slot(record),
       origin: place?.origin ?? null,
       relay: record?.relay ?? this.defaultRelay,
@@ -377,14 +494,80 @@ export class Tunnel {
         place !== undefined && this.layoutOf(this.relayOf(record!)) === "single"
           ? this.binding
           : null,
-      ...(problem !== undefined && record?.enabled === true && { problem }),
+      ...(problem !== undefined && { problem: problem.words, reason: problem.reason }),
       phones,
+      ...(library !== undefined && { library }),
     }
+  }
+
+  /**
+   * How it stands now, then again on each change, gathered for `watchMs`, until `signal` aborts.
+   * A change that leaves the status as it was isn't told.
+   */
+  async *watch(signal: AbortSignal): AsyncGenerator<TunnelStatus> {
+    let told = ""
+    let wake: (() => void) | undefined
+    let due = true
+    const watcher = () => {
+      due = true
+      wake?.()
+    }
+    const aborted = () => wake?.()
+    this.watchers.add(watcher)
+    signal.addEventListener("abort", aborted)
+    try {
+      while (!signal.aborted) {
+        if (due) {
+          due = false
+          const status = this.status()
+          const text = JSON.stringify(status)
+          if (text !== told) {
+            told = text
+            yield status
+          }
+          continue
+        }
+        // eslint-disable-next-line no-await-in-loop -- Waits for the next change, in turn.
+        await new Promise<void>((resolve) => {
+          wake = resolve
+        })
+        wake = undefined
+      }
+    } finally {
+      this.watchers.delete(watcher)
+      signal.removeEventListener("abort", aborted)
+    }
+  }
+
+  /** Tells `watch` that what `status` says may have changed, once per `watchMs`. */
+  private changed(): void {
+    if (this.watchers.size === 0 || this.telling !== undefined) return
+    this.telling = setTimeout(() => {
+      this.telling = undefined
+      for (const watcher of this.watchers) watcher()
+    }, watchMs)
+    this.telling.unref()
+  }
+
+  /**
+   * A relay admitted, sharing no channel version with this build: phones can't pair until one of
+   * the two is updated, the older one.
+   */
+  private unshared(): Trouble | undefined {
+    const ours = this.library?.channelVersions
+    const theirs = this.channels
+    if (!this.admitted || ours === undefined || theirs === undefined || theirs.length === 0)
+      return undefined
+    if (theirs.some((version) => ours.includes(version))) return undefined
+    return Math.max(...theirs) > Math.max(...ours)
+      ? trouble("update-novadeck")
+      : trouble("update-relay")
   }
 
   /** Ends every connection while the tunnel may not run (Machines off); `start` brings it back. */
   suspend(): void {
     this.stop("off")
+    this.changed()
   }
 
   /** Ends the tunnel as the runner closes. */
@@ -392,6 +575,7 @@ export class Tunnel {
     this.closed = true
     this.stop("closing")
     this.undo()
+    clearTimeout(this.telling)
   }
 
   // ---- The control socket ---------------------------------------------------------------------
@@ -509,7 +693,7 @@ export class Tunnel {
     if (this.closed || record?.enabled !== true) return
     if (!this.allowed()) return this.later(pausedStateMs, () => void this.connect())
     if (slotPlace(this.relayOf(record), this.slot(record)) === undefined) {
-      this.problem = "The relay's address isn't one Novadeck can use."
+      this.problem = trouble("bad-address")
       return
     }
     const known = await this.resolveLayout(record)
@@ -517,13 +701,13 @@ export class Tunnel {
     const place = known ? this.place(record) : undefined
     if (place === undefined) {
       this.relayState = "unknown"
-      this.problem = "Novadeck can't reach the relay."
+      this.problem = trouble("unreachable")
       return this.later(backoff(this.attempt++), () => void this.connect())
     }
     await this.readVersion(place)
     if (run !== this.run) return
     if (this.relayState === "unknown") {
-      this.problem = "Novadeck can't reach the relay."
+      this.problem = trouble("unreachable")
       return this.later(backoff(this.attempt++), () => void this.connect())
     }
     if (this.relayState === "paused" || this.relayState === "unconfigured") return this.park()
@@ -542,7 +726,7 @@ export class Tunnel {
     const link = await this.options.link()
     if (run !== this.run) return
     if (link === undefined) {
-      this.problem = "This build of Novadeck can't reach a relay."
+      this.problem = trouble("no-library")
       return
     }
     // A layout not read yet (the relay unreachable): the connect loop reads it and admits.
@@ -602,7 +786,7 @@ export class Tunnel {
       this.log.info("tunnel.unreached", "Novadeck couldn't reach the relay.", { err: error })
       if (this.control === undefined) {
         this.relayState = "unknown"
-        this.problem = "Novadeck can't reach the relay."
+        this.problem = trouble("unreachable")
         this.later(backoff(this.attempt++), () => void this.connect())
       }
     })
@@ -630,14 +814,14 @@ export class Tunnel {
     // The secret admitted before is tried only where no socket is up: one that is stays.
     if (reason === "secret" && secretIndex + 1 < secrets && !current)
       return void this.admit(clockRetried, secretIndex + 1)
-    if (reason === "clock") this.problem = "This computer's clock is off from the relay's."
+    if (reason === "clock") this.problem = trouble("clock")
     else if (reason === "secret")
       this.problem = current
-        ? "The relay doesn't accept the new secret yet."
-        : "The relay refused this computer's secret. Check it in Preferences."
+        ? trouble("secret", "The relay doesn't accept the new secret yet.")
+        : trouble("secret")
     else if (reason === "unconfigured") {
       this.relayState = "unconfigured"
-      this.problem = "Finish setting up the relay."
+      this.problem = trouble("unconfigured")
       return this.park()
     } else if (reason === "replay") {
       // A header at or before what the relay last took (contract 1 draft 2): the next minute's
@@ -649,25 +833,24 @@ export class Tunnel {
       )
     } else if (status === 503 && reason === "new-slots") {
       // The relay takes no new computers for now (contract 1, §1.11): an hour, and say so.
-      this.problem = "The relay takes no new computers for now. Retrying in an hour."
+      this.problem = trouble("full")
       return this.later(hourMs, () => void (current ? this.admit() : this.connect()))
     } else if (reason === "not-this-relay") {
       // Bound to another computer: the person may take it over (`rebind`); checked again on the
       // state's schedule meanwhile.
       this.binding = "other"
-      this.problem = "This relay serves another computer."
+      this.problem = trouble("other-computer")
       return this.later(stateMs, () => void this.connect())
     } else if (status === 409 && reason === "conflict") {
       // A rebind from a slot the relay no longer serves: another computer moved it first. The
       // rebind is dropped; the person may ask again.
       this.options.records.set({ rebind: null })
       this.binding = "other"
-      this.problem = "Another computer took this relay first."
+      this.problem = trouble("other-computer", "Another computer took this relay first.")
       return this.later(resetWait(), () => void this.connect())
     }
     // A relay's own reason word, cut to what status can say.
-    else
-      this.problem = `The relay refused this computer (${reason || status}).`.slice(0, maxProblem)
+    else this.problem = trouble("refused", `The relay refused this computer (${reason || status}).`)
     const wait =
       reason === "secret"
         ? secretRetryMs[Math.min(this.secretAttempt++, secretRetryMs.length - 1)]!
@@ -696,7 +879,7 @@ export class Tunnel {
     if (secret === (record.secret ?? undefined)) this.secretAttempt = 0
     else {
       // Admitted by the secret before the person's edit: the new one is tried again beside it.
-      this.problem = "The relay doesn't accept the new secret yet."
+      this.problem = trouble("secret", "The relay doesn't accept the new secret yet.")
       const wait = secretRetryMs[Math.min(this.secretAttempt++, secretRetryMs.length - 1)]!
       this.later(wait, () => void this.admit())
     }
@@ -754,8 +937,7 @@ export class Tunnel {
     // A connection that held starts the backoff over; one closed soon after keeps it growing.
     if (this.now() - this.admittedAt >= steadyMs) this.attempt = 0
     if (code === 4004) {
-      this.problem =
-        "Another copy of this computer took its place on the relay. Retrying in an hour."
+      this.problem = trouble("replaced")
       return this.later(hourMs, () => void this.connect())
     }
     // Superseded while it was the newest: a race at the relay, not another copy (contract 1,
@@ -768,21 +950,21 @@ export class Tunnel {
     if (code === 4003 && (word === "rebound" || word === "not-this-relay")) {
       // Another computer took the relay over (contract 1, §1.9).
       this.binding = "other"
-      this.problem = "Another computer took this relay over."
+      this.problem = trouble("other-computer", "Another computer took this relay over.")
       return this.later(stateMs, () => void this.connect())
     }
     if (code === 4003 && word === "unconfigured") {
       this.relayState = "unconfigured"
-      this.problem = "Finish setting up the relay."
+      this.problem = trouble("unconfigured")
       return this.park()
     }
     if (code === 4007) {
       this.relayState = "paused"
-      this.problem = "The relay is paused."
+      this.problem = trouble("paused")
       this.park()
       return this.later(pausedRetryMs * (0.5 + Math.random()), () => void this.connect())
     }
-    this.problem = "Reconnecting to the relay."
+    this.problem = trouble("reconnecting")
     // The relay's 4006 names its wait (`retry=<s>`); one without says 5 s (contract 1 draft 2).
     const retry = /(?:^| )retry=(\d{1,5})(?: |$)/.exec(reason)?.[1]
     const wait =
@@ -829,8 +1011,8 @@ export class Tunnel {
     if (typeof state.time === "number") this.offset = state.time - this.now()
     this.relayState =
       state.configured === false ? "unconfigured" : state.drained === true ? "paused" : "ok"
-    if (this.relayState === "paused") this.problem = "The relay is paused."
-    if (this.relayState === "unconfigured") this.problem = "Finish setting up the relay."
+    if (this.relayState === "paused") this.problem = trouble("paused")
+    if (this.relayState === "unconfigured") this.problem = trouble("unconfigured")
   }
 
   private async read<T>(url: string): Promise<T | undefined> {
@@ -920,7 +1102,11 @@ export class Tunnel {
         },
         signIn: (request) => {
           const answer = devices.signInKey(request, origin, this.codes)
-          if ("device" in answer) return { ok: true }
+          if ("device" in answer) {
+            // One more phone.
+            this.changed()
+            return { ok: true }
+          }
           // The library's answer has no word of its own for a full runner: the person reads why.
           return answer.refused === "full"
             ? {
@@ -975,8 +1161,7 @@ export class Tunnel {
       })
     if (event.type === "dial-failed")
       this.log.info("tunnel.dial-failed", "A data socket to the relay failed.", { data: event })
-    if (event.type === "relay-limits")
-      this.problem = "This relay's limits are too tight for Novadeck."
+    if (event.type === "relay-limits") this.problem = trouble("limits")
     if (event.type === "relay-limits" && event.cap < minCap)
       this.log.warn("tunnel.limits", "The relay's limits are too tight.", { data: event })
     // A pair closed with 4007 says nothing of the relay by itself (the far side may have sent
