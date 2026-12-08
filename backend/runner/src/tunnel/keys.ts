@@ -88,12 +88,24 @@ const local = (hostname: string): boolean =>
   hostname === "[::1]"
 
 /**
- * Where `slot` lives on the relay at `relay` (its address, such as `https://novadeck.link`): the
- * slot's own hostname under the relay's (`<slot>.<host>`), over https where the relay's address
- * is https or wss, else http (a relay on this computer only), with the address's port where it
- * isn't the scheme's own. Undefined for an address that isn't one.
+ * How a relay lays out its slots (contract 1, §1.2): each on its own hostname under the relay's
+ * (`wildcard`, as Novadeck's), or the one slot it's bound to on its own (`single`, an owner's
+ * relay that serves one computer at a time).
  */
-export const slotPlace = (relay: string, slot: string): SlotPlace | undefined => {
+export type RelayLayout = "wildcard" | "single"
+
+/**
+ * Where `slot` lives on the relay at `relay` (its address, such as `https://novadeck.link`): the
+ * slot's own hostname under the relay's (`<slot>.<host>`), or in the single layout the relay's
+ * own, over https where the relay's address is https or wss, else http (a relay on this computer
+ * only), with the address's port where it isn't the scheme's own. Undefined for an address that
+ * isn't one.
+ */
+export const slotPlace = (
+  relay: string,
+  slot: string,
+  layout: RelayLayout = "wildcard",
+): SlotPlace | undefined => {
   let url: URL
   try {
     url = new URL(relay)
@@ -104,7 +116,7 @@ export const slotPlace = (relay: string, slot: string): SlotPlace | undefined =>
   if (!secure && url.protocol !== "http:" && url.protocol !== "ws:") return undefined
   if (!secure && !local(url.hostname.toLowerCase())) return undefined
   const port = url.port === "" || url.port === (secure ? "443" : "80") ? "" : `:${url.port}`
-  const host = `${slot}.${url.hostname.toLowerCase()}${port}`
+  const host = `${layout === "single" ? "" : `${slot}.`}${url.hostname.toLowerCase()}${port}`
   const origin = `${secure ? "https" : "http"}://${host}`
   const sockets = `${secure ? "wss" : "ws"}://${host}`
   return {

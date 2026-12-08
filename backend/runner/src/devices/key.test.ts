@@ -261,6 +261,26 @@ describe("a phone's key on the tunnel", () => {
     expect(ended).toEqual([`${one.id} revoked`, `${two.id} signed-out`])
   })
 
+  it("signs out every phone's key, or those of any origin but one, never a credential's", () => {
+    const { devices, signIn, store } = setUp()
+    const here = signIn()
+    const elsewhere = signIn(newKey(), { origin: "https://other.novadeck.link" })
+    store.devices.add({
+      id: "c".repeat(22),
+      name: "Laptop",
+      secretHash: new Uint8Array(32),
+      createdAt: 1,
+    })
+    expect(devices.revokeKeys(slot)).toBe(1)
+    expect(devices.admitKey(elsewhere.id, "https://other.novadeck.link")).toEqual({
+      refused: "revoked",
+    })
+    expect(devices.admitKey(here.id, slot)).toMatchObject({ device: { id: here.id } })
+    expect(devices.revokeKeys()).toBe(1)
+    expect(devices.admitKey(here.id, slot)).toEqual({ refused: "revoked" })
+    expect(store.devices.find("c".repeat(22))?.revokedAt).toBeNull()
+  })
+
   it("can't invite another device from a phone on the tunnel", () => {
     const { devices, signIn } = setUp()
     const { id } = signIn()

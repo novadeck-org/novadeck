@@ -1649,6 +1649,8 @@ describe("tunnel API", () => {
       phones: 0,
     })
     await expect(client.tunnel.invite()).rejects.toMatchObject({ code: "CONFLICT" })
+    // Never turned on: nothing to forget.
+    expect(await client.tunnel.forget()).toEqual({ phones: 0 })
     // A relay address that isn't one is refused before anything is kept.
     await expect(client.tunnel.set({ relay: "ftp://relay.example.com" })).rejects.toMatchObject({
       code: "CONFLICT",

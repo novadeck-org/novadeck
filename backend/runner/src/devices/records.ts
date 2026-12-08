@@ -79,6 +79,16 @@ export class DeviceRecords {
         ${device.origin ?? null})`
   }
 
+  /** The key devices not revoked, by id, with the slot origin each is bound to. */
+  keys(): { readonly id: string; readonly origin: string | null }[] {
+    return this.queries.all`
+      SELECT id, origin FROM devices
+      WHERE public_key IS NOT NULL AND revoked_at IS NULL ORDER BY rowid` as {
+      id: string
+      origin: string | null
+    }[]
+  }
+
   /** The device with `id`, revoked or not. */
   find(id: string): DeviceRecord | undefined {
     const row = this.queries.get`
