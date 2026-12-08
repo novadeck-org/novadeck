@@ -49,11 +49,17 @@ export const TabList = ({
   </ArkTabs.List>
 )
 
+// `controls` names what the tab controls where it isn't the tab's own panel.
 export const Tab = ({
   className,
+  controls,
   ...props
-}: PartProps & { readonly value: string }): React.JSX.Element => (
-  <ArkTabs.Trigger {...props} className={cn("tab", className)} />
+}: PartProps & { readonly value: string; readonly controls?: string }): React.JSX.Element => (
+  <ArkTabs.Trigger
+    {...props}
+    {...(controls ? { "aria-controls": controls } : {})}
+    className={cn("tab", className)}
+  />
 )
 
 export const TabPanel = ({

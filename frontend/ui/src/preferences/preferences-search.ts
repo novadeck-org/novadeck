@@ -70,8 +70,10 @@ export const rowsOf = (
   root: HTMLElement,
   pageOf: (id: string) => string | undefined,
 ): PreferenceRow<{ readonly page: string; readonly row: HTMLElement }>[] =>
-  [...root.querySelectorAll<HTMLElement>('[role="tabpanel"]')].flatMap((panel) => {
-    const id = panel.id.slice(panel.id.lastIndexOf("content-") + "content-".length)
+  // A tab's panel, or a page in the one scroll (data-page).
+  [...root.querySelectorAll<HTMLElement>('[role="tabpanel"], [data-page]')].flatMap((panel) => {
+    const id =
+      panel.dataset.page ?? panel.id.slice(panel.id.lastIndexOf("content-") + "content-".length)
     const page = pageOf(id)
     if (page === undefined) return []
     return [...panel.querySelectorAll<HTMLElement>(".settings-row, .settings-fieldset")].flatMap(
