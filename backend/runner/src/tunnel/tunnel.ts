@@ -259,7 +259,10 @@ export class Tunnel {
     }
     records.set({
       ...(change.relay !== undefined && { relay: change.relay }),
-      ...(change.secret !== undefined && { secret: change.secret }),
+      // A relay's secret is its own: a change of relay forgets it, unless it sets the new one's.
+      ...(change.secret !== undefined
+        ? { secret: change.secret }
+        : relayChanged && before.secret !== null && { secret: null }),
       ...(change.enabled !== undefined && { enabled: change.enabled }),
       // Asked for: kept until the relay admits it, whichever it then serves. A takeover asked of
       // one relay is never carried to another.

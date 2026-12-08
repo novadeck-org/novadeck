@@ -1132,6 +1132,8 @@ to a runner at 46 whose `tunnel.get` answers.
 - `tunnel.set` changes it: each field left out stays, and a secret of null forgets it.
   - Turning the tunnel on the first time makes its host keys.
   - A relay address that isn't one is a CONFLICT.
+  - A change of relay forgets the kept secret, unless the same call sets the new relay's: one
+    relay's secret is never sent to another.
   - `rebind: true` is "Use this relay for this computer": it takes an owner-mode relay that
     serves one computer at a time over from the one it serves.
   - It answers the settings as they then are.

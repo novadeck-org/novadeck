@@ -532,9 +532,22 @@ describe("the tunnel against its relay", () => {
     tunnel.set({ enabled: true, secret: "a".repeat(32) })
     await settle()
     controls()[0]!.admit()
-    tunnel.set({ relay: "http://localhost:9797", secret: null })
+    // A change of relay alone forgets the kept secret, as well as the one admitted.
+    expect(tunnel.set({ relay: "http://localhost:9797" })).toMatchObject({ secret: false })
     await settle()
     expect(controls()[1]!.secret).toBeUndefined()
+    // Nor is it back on returning to the first relay.
+    expect(tunnel.set({ relay: null })).toMatchObject({ secret: false })
+    await settle()
+    expect(controls()[2]!.secret).toBeUndefined()
+    // A change that names the new relay's secret keeps that one.
+    expect(tunnel.set({ relay: "http://localhost:9797", secret: "b".repeat(32) })).toMatchObject({
+      secret: true,
+    })
+    await settle()
+    expect(controls()[3]!.secret).toBe("b".repeat(32))
+    // A change that leaves the relay as it is keeps the secret.
+    expect(tunnel.set({ relay: "http://localhost:9797" })).toMatchObject({ secret: true })
     tunnel.close()
   })
 
