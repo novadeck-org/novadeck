@@ -600,6 +600,8 @@ describe("narrow screens", () => {
 
       await expect.element(sidebar()).toHaveAccessibleName("Terminals")
       await expect.element(sidebarPanel("Terminals")).toBeChecked()
+      // It is the home there, with no × to hide it.
+      expect(sidebar().getByRole("button", { name: "Hide terminals" }).query()).toBeNull()
       // Nothing dims or covers the header: the panel runs from the rail to the screen's edge.
       const rail = page.getByRole("radiogroup", { name: "Sidebar actions" }).element()
       const panel = sidebar().element().getBoundingClientRect()

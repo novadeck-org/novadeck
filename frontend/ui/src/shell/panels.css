@@ -17,6 +17,11 @@
 .workspace-panels .main-area {
   @apply h-full;
 }
+/* A phone's sidebar is its home: its panels have no × to hide it. What it opens hides it, and
+   the rail brings it back (`data-layout="phone"`, shell/desktop.ts). */
+:where([data-layout="phone"]) .sidebar-close {
+  display: none;
+}
 .sidebar-keyboard-resize:focus-visible {
   outline: none;
   /* The sash's own colour under the pointer (the separator recipe's token). */
