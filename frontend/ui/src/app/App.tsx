@@ -5,6 +5,7 @@ import { activeProject } from "@novadeck/core/state"
 import { createStore } from "@novadeck/core/store"
 import type { WorksMade } from "@novadeck/core/works"
 import { failViewLoads } from "@novadeck/items/lazy-view"
+import { missViewerFrame } from "@novadeck/items/viewer-frame"
 import { guardFileDrops } from "@novadeck/toolkit/file-drops"
 import {
   useCallback,
@@ -88,6 +89,9 @@ export type WorkspacePanel = ComponentType<{
   // Fails every pane view whose code loads lazily, as if it couldn't be fetched: each says so
   // in its pane, with a Retry.
   readonly failViewLoads: () => void
+  // Has the viewers' frame missing, as on a relay too old to serve this release's: each viewer
+  // opened next says the relay needs an update, with its file to download.
+  readonly missViewerFrame: () => void
 }>
 
 export type AppProps = (
@@ -170,6 +174,7 @@ const PanelSection = ({ panel }: Pick<AppProps, "panel">): React.JSX.Element | n
       }}
       select={({ terminalId }) => commands.select(terminalId)}
       failViewLoads={failViewLoads}
+      missViewerFrame={() => missViewerFrame()}
     />
   )
 }

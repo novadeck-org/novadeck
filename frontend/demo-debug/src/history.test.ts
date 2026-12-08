@@ -21,6 +21,7 @@ const context = (selected: DemoActionContext["selected"]): DemoActionContext => 
   note: () => undefined,
   crash: () => undefined,
   failViewLoads: () => undefined,
+  missViewerFrame: () => undefined,
 })
 
 describe("the debug panel's History group", () => {
