@@ -1,4 +1,7 @@
 import { EventEmitter } from "node:events"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
 import { afterEach, beforeEach, vi } from "vitest"
 
@@ -77,7 +80,7 @@ class FakeSocket extends EventEmitter {
 
 type RelayAnswer = { configured?: boolean; drained?: boolean; time?: number } | "down"
 
-const scripted = () => {
+const scripted = (web?: string) => {
   let record: TunnelRecord | undefined
   const records = {
     get: () => record,
@@ -178,6 +181,7 @@ const scripted = () => {
     sessions: () => undefined,
     link: async () => link,
     allowed: () => machines.on,
+    ...(web !== undefined && { web }),
     defaultRelay: relayUrl,
     snapshotBytes: 1024,
     socket,
@@ -903,6 +907,37 @@ describe("the tunnel against its relay", () => {
     controls()[0]!.admit()
     machines.on = false
     await expect(tunnel.invite()).rejects.toThrow(/Machines/)
+    tunnel.close()
+  })
+
+  it("gives a phone this runner's web build for its slot, and says so where there's none", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "novadeck-tunnel-web-"))
+    try {
+      writeFileSync(
+        join(folder, "index.html"),
+        `<html><head><meta http-equiv="Content-Security-Policy" content="default-src 'self'" /></head></html>`,
+      )
+      const { tunnel, controls, hosts } = scripted(folder)
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.admit()
+      const { bootstrap, origin } = hosts[0]!
+      const manifest = await bootstrap.manifest("k".repeat(22))
+      expect(manifest.files.map((file) => file.path)).toEqual(["index.html"])
+      const index = Buffer.from((await bootstrap.file("k".repeat(22), "index.html"))!).toString()
+      expect(index).toContain(`connect-src ${origin} `)
+      expect(await bootstrap.file("k".repeat(22), "missing.js")).toBeUndefined()
+      tunnel.close()
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
+    const { tunnel, controls, hosts } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    await expect(
+      Promise.resolve().then(() => hosts[0]!.bootstrap.manifest("k".repeat(22))),
+    ).rejects.toThrow(/no app/)
     tunnel.close()
   })
 })

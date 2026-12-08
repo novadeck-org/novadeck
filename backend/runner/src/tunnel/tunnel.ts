@@ -3,8 +3,8 @@
 // relay (`/r1/host`), admitted in its upgrade request by a header its slot key signs; on each
 // `open` the channel library dials a data socket and runs the Noise responder, and hands back a
 // wire connection, which is served as every client is (`serveChannel`), with the device's key
-// proof checked in `verify`, or a bootstrap connection, which signs a phone in (the app it loads
-// there isn't served yet). Contract 1 (the relay protocol) is novadeck-link's PROTOCOL.md; the library's API is its
+// proof checked in `verify`, or a bootstrap connection, which signs a phone in and gives it the
+// app. Contract 1 (the relay protocol) is novadeck-link's PROTOCOL.md; the library's API is its
 // client/API.md.
 import { randomBytes } from "node:crypto"
 import type { ClientRequestArgs } from "node:http"
@@ -40,6 +40,7 @@ import {
   type SlotPlace,
 } from "./keys.js"
 import type { Link, LinkHost, LinkHostEvent, LinkWebSocket, LinkWireConnection } from "./link.js"
+import { TunnelPage } from "./page.js"
 import type { TunnelRecord, TunnelRecords } from "./records.js"
 
 /** How the runner dials the relay: a `ws` socket with these request headers. */
@@ -67,6 +68,8 @@ export type TunnelOptions = {
   readonly sessions: () => Sessions | undefined
   /** The channel library's host role; none where the runner doesn't have it. */
   readonly link: () => Promise<Link | undefined>
+  /** The web build phones load over the tunnel (`page.manifest`, `page.file`); none serves none. */
+  readonly web?: string
   /** The relay used where the person names none (NOVADECK_TUNNEL_URL, else Novadeck's). */
   readonly defaultRelay?: string
   /** The largest initial snapshot: a connection's send budget is it plus 8 MiB. */
@@ -188,6 +191,7 @@ export class Tunnel {
   private checking: Promise<void> | undefined
   private closed = false
   private readonly undo: () => void
+  private readonly page: TunnelPage
 
   constructor(private readonly options: TunnelOptions) {
     this.log = options.log ?? logs.for("tunnel")
@@ -195,6 +199,7 @@ export class Tunnel {
     this.socket = options.socket ?? relaySocket
     this.fetch = options.fetch ?? fetch
     this.codes = new SignIns(this.now)
+    this.page = new TunnelPage(options.web)
     // Revoking a device, by any path, ends its tunnel connections.
     this.undo = options.devices.onEnded((device) => this.host?.closeDevice(device))
   }
@@ -882,11 +887,13 @@ export class Tunnel {
               }
             : { refused: answer.refused }
         },
-        // The app a phone loads isn't served over the tunnel yet.
-        manifest: () => {
-          throw new Error("This computer has no app to serve.")
+        // The app a phone loads: this runner's own web build, in its tunnel form for this origin.
+        manifest: async () => {
+          const manifest = await this.page.manifest(origin)
+          if (manifest === undefined) throw new Error("This computer has no app to serve.")
+          return manifest
         },
-        file: () => undefined,
+        file: (_device, path) => this.page.file(origin, path),
         signOut: (id) => void devices.signOutKey(id),
       },
       onEvent: (event) => this.event(event),
