@@ -20,13 +20,36 @@ const owner = (): BackendSelection => ({
   },
 })
 
+// A phone's page over the tunnel (architecture/tunnel-design.md, §6), served from the relay's
+// cache under `/app/`: it reaches its one computer through the relay's `/client.js`, and follows
+// and links no other machines.
+const tunnelled = (pages: typeof import("@novadeck/runner-adapter/page")): void => {
+  const { servedUpdates, startTunnelPage } = pages
+  const { page } = startTunnelPage()
+  const selection: BackendSelection = {
+    connect: async (signal, progress) => {
+      const { connectRunnerBackend } = await import("@novadeck/runner-adapter")
+      return connectRunnerBackend(signal, progress, {
+        connect: page.connect,
+        theme: pageTheme,
+        updates: servedUpdates,
+        oneComputer: true,
+      })
+    },
+  }
+  start(<PageGate page={page} session={page.session} app={() => <App selection={selection} />} />)
+}
+
 const served = async (): Promise<void> => {
+  const pages = await import("@novadeck/runner-adapter/page")
+  // The tunnel form of this page says so in a meta tag (the runner's tunnel/page.ts).
+  if (pages.tunnelMode()) return tunnelled(pages)
   // A runner serves this page only while the person's Machines switch is on, which their runner's
   // preferences then say. A browser that hasn't heard it yet starts with it on, so the app follows
   // the machines from the start rather than stop and start again once it hears.
   const kept = readPreferences()
   if (!kept.machines) writePreferences({ ...kept, machines: true })
-  const { servedUpdates, startPage } = await import("@novadeck/runner-adapter/page")
+  const { servedUpdates, startPage } = pages
   const { page, machines } = startPage()
   const selection: BackendSelection = {
     connect: async (signal, progress) => {

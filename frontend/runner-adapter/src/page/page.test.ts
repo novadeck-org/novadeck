@@ -7,6 +7,7 @@ import { context, describe, expect, it } from "../test"
 import { CodeRefused, SignInClosed } from "./http"
 import { pageSession, type PageOptions } from "./page"
 import type { PageTabs, TabNews } from "./tabs"
+import { ComputerOutdated, RelayOutdated } from "./tunnel"
 
 // The page a runner serves to a browser: how it stands before the app shows, signing in by a
 // code or a link for the cookie its runner answers, and being signed out.
@@ -533,5 +534,67 @@ describe("the page", () => {
       expect(session.state.getSnapshot()).toBe("needs-sign-in")
       expect(reached.runner.close).toHaveBeenCalled()
     })
+  })
+})
+
+describe("the page over the tunnel", () => {
+  const outdated = () =>
+    new WireError("CLOSED", "This relay needs an update.", {
+      cause: new RelayOutdated("The relay's client speaks API 2."),
+    })
+  const over = () => ({ pair: vi.fn<() => void>(), reload: vi.fn<() => void>() })
+
+  it("reaches its runner by the transport it's given, and offers to pair at the loader", async () => {
+    const transport: Transport = { connect: async () => ({}) as never }
+    const tunnel = over()
+    const { session, connect } = page({ cookie: true, transport: () => transport, tunnel })
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+    expect(connect.mock.calls[0]![0]).toBe(transport)
+    session.tunnel?.pair()
+    expect(tunnel.pair).toHaveBeenCalledOnce()
+  })
+
+  it("offers no pairing where it isn't over the tunnel", () => {
+    expect(page().session.tunnel).toBeUndefined()
+  })
+
+  it("says the relay needs an update where its client can't be used, and tries no more", async () => {
+    const tunnel = over()
+    const { session, connect } = page({ cookie: true, first: outdated(), tunnel })
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("relay-outdated"))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(connect).toHaveBeenCalledOnce()
+    // Only an update of the relay mends it: Retry loads the page again, for the client it serves.
+    session.retry()
+    expect(tunnel.reload).toHaveBeenCalledOnce()
+    expect(connect).toHaveBeenCalledOnce()
+  })
+
+  it("says the relay needs an update where a code can't be traded through it", async () => {
+    const { session, signIn } = page({ tunnel: over() })
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("needs-sign-in"))
+    signIn.mockRejectedValueOnce(new RelayOutdated("The relay's client couldn't be loaded."))
+    session.signIn("K7QM-2D9X-PR4T-HV8N")
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("relay-outdated"))
+  })
+
+  it("stays on the outdated relay when another tab signs out", async () => {
+    const { session, tabs: other } = page({ cookie: true, first: outdated(), tunnel: over() })
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("relay-outdated"))
+    other.hear("signed-out")
+    expect(session.state.getSnapshot()).toBe("relay-outdated")
+  })
+
+  it("says the computer needs an update where its Novadeck is too old, and tries no more", async () => {
+    const tunnel = over()
+    const old = new WireError("CLOSED", "Novadeck on the computer needs an update.", {
+      cause: new ComputerOutdated("update-host"),
+    })
+    const { session, connect } = page({ cookie: true, first: old, tunnel })
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("computer-outdated"))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(connect).toHaveBeenCalledOnce()
+    session.retry()
+    expect(tunnel.reload).toHaveBeenCalledOnce()
   })
 })

@@ -276,6 +276,7 @@ export const connectRunnerBackend = async (
     theme,
     machines,
     updates,
+    oneComputer,
   }: {
     readonly transport?: () => Transport
     // The own runner, connected by the caller, as a page signed in as a device connects it.
@@ -285,6 +286,8 @@ export const connectRunnerBackend = async (
     readonly machines?: MachinesOptions | undefined
     // The app's updates where the page isn't the desktop app's, as a page a runner serves.
     readonly updates?: Backend["updates"]
+    // A page that reaches its one computer only, as over the tunnel: it links no machines.
+    readonly oneComputer?: boolean
   },
 ): Promise<BackendConnection> => {
   const app = desktopApp()
@@ -351,7 +354,13 @@ export const connectRunnerBackend = async (
     let followingOn = false
     return {
       createBackend: () => {
-        const ownOptions: RunnerBackendOptions = { newId, theme, ...appOptions, ...ownSettings }
+        const ownOptions: RunnerBackendOptions = {
+          newId,
+          theme,
+          ...appOptions,
+          ...ownSettings,
+          ...(oneComputer && { machineLinks: false }),
+        }
         // Another machine's slice: its own settings, none of the app's that are this computer's
         // alone (the folder picker), and the machine's word for what only works here.
         const sliceOf = (reached: Reached<Loaded>, late: boolean): RunnerSlice => {
