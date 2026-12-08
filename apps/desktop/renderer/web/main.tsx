@@ -25,7 +25,7 @@ const owner = (): BackendSelection => ({
 // and links no other machines.
 const tunnelled = (pages: typeof import("@novadeck/runner-adapter/page")): void => {
   const { servedUpdates, startTunnelPage } = pages
-  const { page } = startTunnelPage()
+  const { page, name } = startTunnelPage()
   const selection: BackendSelection = {
     connect: async (signal, progress) => {
       const { connectRunnerBackend } = await import("@novadeck/runner-adapter")
@@ -34,6 +34,7 @@ const tunnelled = (pages: typeof import("@novadeck/runner-adapter/page")): void 
         theme: pageTheme,
         updates: servedUpdates,
         oneComputer: true,
+        phone: { name, signOut: page.signOut },
       })
     },
   }

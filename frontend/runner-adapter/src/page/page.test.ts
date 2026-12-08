@@ -597,4 +597,88 @@ describe("the page over the tunnel", () => {
     session.retry()
     expect(tunnel.reload).toHaveBeenCalledOnce()
   })
+
+  it("signs the phone out, and says so where its computer couldn't be told, until it pairs again", async () => {
+    const told = vi.fn<() => Promise<{ told: boolean }>>(async () => ({ told: false }))
+    const { session } = page({ cookie: true, signOut: told, tunnel: over() })
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+    await session.signOut()
+    expect(session.state.getSnapshot()).toBe("needs-sign-in")
+    expect(session.tunnel?.unheard.getSnapshot()).toBe(true)
+    // Paired again with a fresh code: nothing left unheard.
+    session.signIn("K7QM-2D9X-PR4T-HV8N")
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+    expect(session.tunnel?.unheard.getSnapshot()).toBe(false)
+    told.mockResolvedValueOnce({ told: true })
+    await session.signOut()
+    expect(session.tunnel?.unheard.getSnapshot()).toBe(false)
+  })
+
+  it("signs out from Can't reach, and stops reaching its computer meanwhile", async () => {
+    let answer: (told: { told: boolean }) => void = () => {}
+    const signOut = vi.fn<() => Promise<{ told: boolean }>>(
+      () => new Promise((resolve) => (answer = resolve)),
+    )
+    const { session, connect } = page({
+      cookie: true,
+      first: new WireError("DISCONNECTED", "Gone."),
+      // Not again before the sign-out: what reaches the computer meanwhile is the sign-out's.
+      retryMs: () => 10_000,
+      signOut,
+      tunnel: over(),
+    })
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("unreachable"))
+    const tries = connect.mock.calls.length
+    const out = session.signOut()
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    expect(connect).toHaveBeenCalledTimes(tries)
+    answer({ told: false })
+    await out
+    expect(session.state.getSnapshot()).toBe("needs-sign-in")
+    expect(session.tunnel?.unheard.getSnapshot()).toBe(true)
+  })
+
+  it("goes on reaching its computer where Can't reach's sign-out failed", async () => {
+    const failed = new Error("Storage is blocked.")
+    let wait = 10_000
+    const { session } = page({
+      cookie: true,
+      first: new WireError("DISCONNECTED", "Gone."),
+      retryMs: () => wait,
+      signOut: async () => Promise.reject(failed),
+      tunnel: over(),
+    })
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("unreachable"))
+    wait = 10
+    await expect(session.signOut()).rejects.toBe(failed)
+    expect(session.state.getSnapshot()).toBe("unreachable")
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+  })
+
+  it("stays signed in where the phone couldn't sign out", async () => {
+    const failed = new Error("Storage is blocked.")
+    const { session } = page({
+      cookie: true,
+      signOut: async () => Promise.reject(failed),
+      tunnel: over(),
+    })
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+    await expect(session.signOut()).rejects.toBe(failed)
+    expect(session.state.getSnapshot()).toBe("signed-in")
+    expect(session.tunnel?.unheard.getSnapshot()).toBe(false)
+  })
+
+  it("forgets an unheard sign-out once another tab pairs the phone again", async () => {
+    const { session, tabs: other } = page({
+      cookie: true,
+      signOut: async () => ({ told: false }),
+      tunnel: over(),
+    })
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+    await session.signOut()
+    expect(session.tunnel?.unheard.getSnapshot()).toBe(true)
+    other.hear("signed-in")
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+    expect(session.tunnel?.unheard.getSnapshot()).toBe(false)
+  })
 })

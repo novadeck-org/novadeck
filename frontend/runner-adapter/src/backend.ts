@@ -201,6 +201,8 @@ export type RunnerBackendOptions = {
   readonly updates?: Backend["updates"]
   readonly version?: Backend["version"]
   readonly openLogs?: Backend["openLogs"]
+  // The phone this page runs on, over the tunnel.
+  readonly thisPhone?: Backend["thisPhone"]
   // Where the app sends the person's feedback notes.
   readonly feedback?: Backend["feedback"]
   readonly sandbox?: Backend["sandbox"]
@@ -2676,6 +2678,7 @@ export const runnerSlice = (
     ...(options.updates ? { updates: options.updates } : {}),
     ...(options.version ? { version: options.version } : {}),
     ...(options.openLogs ? { openLogs: options.openLogs } : {}),
+    ...(options.thisPhone ? { thisPhone: options.thisPhone } : {}),
     // The app's sender with the runner's routes: asking and the drafts exist only where a
     // draft could then be sent.
     ...(options.feedback

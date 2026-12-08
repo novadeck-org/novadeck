@@ -807,6 +807,7 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
           {...(uninstall ? { uninstall } : {})}
           {...(backend.machineLinks ? { machineLinks: backend.machineLinks } : {})}
           {...(backend.machines ? { machines: backend.machines } : {})}
+          {...(backend.thisPhone ? { thisPhone: backend.thisPhone } : {})}
           {...(backend.forges
             ? {
                 forges: {

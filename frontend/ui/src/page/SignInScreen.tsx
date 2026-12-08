@@ -1,9 +1,12 @@
 import type { Page, PageState, SignInClosed } from "@novadeck/core/page"
 import { brandName, NovaMark, NovaPattern, Wordmark } from "@novadeck/toolkit/NovaLogo"
 import { ArrowRight, Laptop, QrCode, Server, SquareTerminal } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 import { formatCode, isComplete } from "./sign-in-code"
+
+// A store that never changes, for a page not over the tunnel, so the hooks keep their order.
+const never = { subscribe: () => () => {}, getSnapshot: () => false }
 
 // What a browser's page shows before the app (architecture/multi-runner-3b-ui.md, "Signing in a
 // phone or browser"), in the welcome dialog's look (welcome.css, sign-in.css): the left side says
@@ -91,6 +94,80 @@ const Go = ({
   </button>
 )
 
+// The runner doesn't answer. Over the tunnel, a phone whose computer is gone for good (a dead
+// laptop, a wiped install) can still sign itself out here, to pair elsewhere: the page's sign-out,
+// which waits for the computer only so long, then shows the pairing screen saying it wasn't told.
+const Unreachable = ({
+  page,
+  address,
+}: {
+  readonly page: Page
+  readonly address: string
+}): React.JSX.Element => {
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
+  const tunnel = page.tunnel
+  const signOut = (): void => {
+    setBusy(true)
+    setFailure(null)
+    page.signOut().then(
+      // The page leaves for its pairing screen: nothing here to undo.
+      () => {},
+      (error: unknown) => {
+        const reason =
+          error instanceof Error && error.message.trim() ? ` ${error.message.trim()}` : ""
+        setFailure(`Couldn't sign out this phone.${reason} Try again.`)
+        setBusy(false)
+      },
+    )
+  }
+  return (
+    <>
+      {/* An address breaks anywhere; "your computer" only between its words. */}
+      <h1
+        className={`welcome-heading m-0 text-[25px] leading-[1.2] font-medium ${tunnel ? "" : "break-all"}`}
+      >
+        Can't reach {tunnel ? "your computer" : address}
+      </h1>
+      <p className="modal-description m-0 -mt-1.5 mb-1 text-body" role="status">
+        {busy ? "Signing this phone out." : "It isn't answering. Novadeck keeps trying."}
+      </p>
+      <button
+        type="button"
+        className="button min-h-10 justify-center"
+        disabled={busy}
+        onClick={page.retry}
+      >
+        Try now
+      </button>
+      <p className="modal-description m-0 text-control">
+        {tunnel
+          ? "If it's asleep, wake it. Novadeck has to be running on it."
+          : "If it just restarted, give it a moment."}
+      </p>
+      {tunnel && (
+        <p className="modal-description m-0 text-control">
+          Computer gone for good?{" "}
+          <button
+            type="button"
+            className="button link sign-in-quiet"
+            disabled={busy}
+            onClick={signOut}
+          >
+            {busy ? "Signing out…" : "Sign out this phone"}
+          </button>{" "}
+          to pair it elsewhere. Your computer lists it until you sign it out there.
+        </p>
+      )}
+      {failure && (
+        <p className="modal-description m-0 text-control" data-tone="danger" role="alert">
+          {failure}
+        </p>
+      )}
+    </>
+  )
+}
+
 // The code and Sign in: while it asks for a code, while one is checked, and after one is refused.
 // The code is the screen's, so it outlives the form between states; a refused one takes the focus
 // back to the field, as Sign in went while it was checked.
@@ -174,6 +251,10 @@ const Side = ({
   readonly setCode: (code: string) => void
 }): React.JSX.Element => {
   const tunnel = page.tunnel
+  const unheard = useSyncExternalStore(
+    (tunnel?.unheard ?? never).subscribe,
+    (tunnel?.unheard ?? never).getSnapshot,
+  )
   const ways = tunnel ? <Pair pair={tunnel.pair} /> : <Ways />
   switch (state) {
     case "needs-sign-in":
@@ -199,6 +280,12 @@ const Side = ({
                 ? "Type the code that came with your computer's new QR code."
                 : "Type the code you made, or open the link that came with it."}
           </p>
+          {unheard && state !== "signing-in" && (
+            <p className="modal-description m-0 -mt-1 mb-1 text-body">
+              Your computer didn't hear you sign out. It lists this phone until you sign it out
+              there.
+            </p>
+          )}
           <CodeForm page={page} state={state} code={code} setCode={setCode} />
           {state !== "signing-in" && ways}
         </>
@@ -230,24 +317,7 @@ const Side = ({
         </>
       )
     case "unreachable":
-      return (
-        <>
-          <h1 className="welcome-heading m-0 text-[25px] leading-[1.2] font-medium break-all">
-            Can't reach {tunnel ? "your computer" : address}
-          </h1>
-          <p className="modal-description m-0 -mt-1.5 mb-1 text-body" role="status">
-            It isn't answering. Novadeck keeps trying.
-          </p>
-          <button type="button" className="button min-h-10 justify-center" onClick={page.retry}>
-            Try now
-          </button>
-          <p className="modal-description m-0 text-control">
-            {tunnel
-              ? "If it's asleep, wake it. Novadeck has to be running on it."
-              : "If it just restarted, give it a moment."}
-          </p>
-        </>
-      )
+      return <Unreachable page={page} address={address} />
     case "sign-in-closed":
       return (
         <>

@@ -23,7 +23,7 @@ const fakePage = (initial: PageState, why: SignInClosed = "full", tunnel = false
     signInAgain: vi.fn<() => void>(),
     retry: vi.fn<() => void>(),
     signOut: vi.fn<() => Promise<void>>(async () => {}),
-    ...(tunnel && { tunnel: { pair: vi.fn<() => void>() } }),
+    ...(tunnel && { tunnel: { pair: vi.fn<() => void>(), unheard: createStore(false) } }),
   }
   return { page, state, session }
 }
@@ -115,6 +115,8 @@ describe("the page's gate", () => {
   it("offers to try again where the runner can't be reached", () => {
     const { page } = show("unreachable")
     expect(text()).toContain("Can't reach")
+    // A server's page signs out from the app's Machines page, not here.
+    expect(button("Sign out this phone")).toBeUndefined()
     act(() => button("Try now")!.click())
     expect(page.retry).toHaveBeenCalled()
   })
@@ -161,12 +163,41 @@ describe("the page's gate", () => {
       expect(text()).toContain("If it's asleep, wake it.")
     })
 
+    it("lets a phone whose computer is gone sign itself out from Can't reach", async () => {
+      const { page } = show("unreachable", undefined, true)
+      let fail: (error: Error) => void = () => {}
+      vi.mocked(page.signOut).mockImplementationOnce(
+        () => new Promise((_, reject) => (fail = reject)),
+      )
+      expect(text()).toContain("Computer gone for good?")
+      expect(text()).toContain("Your computer lists it until you sign it out there.")
+      act(() => button("Sign out this phone")!.click())
+      expect(page.signOut).toHaveBeenCalledOnce()
+      expect(button("Signing out…")?.disabled).toBe(true)
+      expect(button("Try now")?.disabled).toBe(true)
+      await act(async () => fail(new Error("Storage is blocked.")))
+      expect(text()).toContain("Couldn't sign out this phone. Storage is blocked. Try again.")
+      expect(button("Sign out this phone")?.disabled).toBe(false)
+    })
+
     it("says the relay needs an update, and loads the page again from Reload", () => {
       const { page } = show("relay-outdated", undefined, true)
       expect(text()).toContain("This relay needs an update")
       expect(field()).toBeNull()
       act(() => button("Reload")!.click())
       expect(page.retry).toHaveBeenCalledOnce()
+    })
+
+    it("says the computer still lists a phone that signed out while it couldn't be told", () => {
+      const { page } = show("needs-sign-in", undefined, true)
+      expect(text()).not.toContain("still lists this phone")
+      act(() =>
+        (page.tunnel!.unheard as ReturnType<typeof createStore<boolean>>).update(() => true),
+      )
+      expect(text()).toContain("Pair this phone")
+      expect(text()).toContain(
+        "Your computer didn't hear you sign out. It lists this phone until you sign it out there.",
+      )
     })
 
     it("says the computer needs an update, and loads the page again from Reload", () => {

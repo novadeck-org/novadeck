@@ -3,7 +3,7 @@ import type { ForgeName } from "@novadeck/core/forges"
 import type { AgentName } from "@novadeck/core/harnesses"
 import type { MachineLinks, MachineListener } from "@novadeck/core/machine-links"
 import type { Machines } from "@novadeck/core/machines"
-import type { AgentMode } from "@novadeck/core/port"
+import type { AgentMode, ThisPhone as ThisPhoneValue } from "@novadeck/core/port"
 import {
   shellChoices,
   shellDescription,
@@ -94,6 +94,7 @@ import { TerminalSample } from "./SettingsSamples"
 import { SizeStepper } from "./SizeStepper"
 import { useThemeMonoFamily } from "./theme-font"
 import { ThisComputer, useListener } from "./ThisComputer"
+import { ThisPhone } from "./ThisPhone"
 import { UninstallApp, type UninstallValue } from "./UninstallApp"
 import { useInstalledFonts } from "./useInstalledFonts"
 import { VoiceInput, type VoiceAddon } from "./VoiceInput"
@@ -549,6 +550,7 @@ export const Preferences = ({
   chat = false,
   machineLinks,
   machines,
+  thisPhone,
   reload = reloadWindow,
 }: {
   open: boolean
@@ -690,6 +692,8 @@ export const Preferences = ({
   machines?: Machines
   // Starts this window again, as Machines turned on after it opened asks (the page's reload).
   reload?: () => void
+  // The phone this page runs on, over the tunnel: About's "This phone", its own way out.
+  thisPhone?: ThisPhoneValue
 }): React.JSX.Element => {
   const dialog = useRef<HTMLDivElement>(null)
   const hasAgents = agents !== undefined
@@ -817,7 +821,8 @@ export const Preferences = ({
   const hasAddons = voice !== undefined || murmur !== undefined
   // About is the app itself: its version, updates, logs and removal; a backend with none of
   // them has no page for it.
-  const hasAbout = version !== undefined || experimental !== undefined || !!logs || !!uninstall
+  const hasAbout =
+    version !== undefined || experimental !== undefined || !!logs || !!uninstall || !!thisPhone
   // The Experimental page, and every Experimental row on the other pages, are there only while
   // its switch is on.
   const hasExperimental = experimental?.on === true
@@ -1859,6 +1864,11 @@ export const Preferences = ({
                         </div>
                       )}
                     </div>
+                  </Section>
+                )}
+                {thisPhone && (
+                  <Section title="This phone">
+                    <ThisPhone phone={thisPhone} />
                   </Section>
                 )}
                 {uninstall && (

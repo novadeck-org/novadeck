@@ -116,8 +116,9 @@ export const startPage = (page: Window = window): PageStart => {
 export const startTunnelPage = (
   page: Window = window,
   open: () => Promise<TunnelGuest> = () => openTunnelGuest(page),
-): Omit<PageStart, "machines"> => {
+): Omit<PageStart, "machines"> & { readonly name: string } => {
   const tabs = pageTabs()
+  const name = deviceName(page.navigator.userAgent)
   // The relay's loader, at its root, pairs a phone from a QR code or a pasted link.
   const pair = (): void => page.location.assign(new URL("/", page.location.href).href)
   // A phone with no computer pinned here (as an installed app starts) can't take a code: it pairs
@@ -127,7 +128,7 @@ export const startTunnelPage = (
   void guest().catch(() => {})
   const session = pageSession({
     url: page.location.origin,
-    name: deviceName(page.navigator.userAgent),
+    name,
     transport: () => tunnelSocket(guest),
     signIn: tunnelSignIn(guest),
     signOut: tunnelSignOut(guest),
@@ -136,6 +137,7 @@ export const startTunnelPage = (
   })
   return {
     page: session,
+    name,
     close: () => {
       session.close()
       tabs.close()

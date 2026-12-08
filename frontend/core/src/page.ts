@@ -57,7 +57,14 @@ export type Page = {
   // A phone's page over the tunnel (architecture/tunnel-design.md, §6), absent elsewhere: it
   // reaches one computer, and pairs again at the relay's loader (`pair`, which leaves the page),
   // from a new QR code or link, or with a fresh code typed here.
-  readonly tunnel?: { readonly pair: () => void } | undefined
+  readonly tunnel?:
+    | {
+        readonly pair: () => void
+        // Whether this phone signed out while its computer couldn't be told: its key is gone
+        // here, but the computer lists it until it's signed out there. Until it pairs again.
+        readonly unheard: Store<boolean>
+      }
+    | undefined
 }
 
 // A sign-in link a machine made: one use, good for ten minutes. `url` is the machine's own

@@ -570,6 +570,21 @@ describe("the About tab", () => {
   })
 })
 
+describe("This phone, over the tunnel", () => {
+  it("brings About, with the phone's name and its sign-out", async () => {
+    await show({
+      tab: "about",
+      thisPhone: { name: "Safari on iPhone", computer: "studio-mac", signOut: async () => {} },
+    })
+
+    expect(selected()).toBe("About")
+    const panel = document.querySelector('[role="tabpanel"][aria-labelledby$="about"]')
+    expect(panel?.textContent).toContain("Safari on iPhone")
+    expect(panel?.textContent).toContain("won't reach studio-mac until you pair it again")
+    expect(panel?.textContent).toContain("Sign out this phone")
+  })
+})
+
 describe("the hidden Experimental switch", () => {
   const panel = (): Element | null =>
     document.querySelector('[role="tabpanel"][aria-labelledby$="about"]')

@@ -12,6 +12,7 @@ import {
   tunnelGuest,
   slotOfHost,
   tunnelSignIn,
+  tunnelSignOut,
   tunnelSocket,
   type TunnelGuest,
 } from "./tunnel"
@@ -421,5 +422,70 @@ describe("the page over the tunnel", () => {
     await transport.prepare!(signal)
     await transport.prepare!(signal)
     expect(listening).toBe(1)
+  })
+
+  it("signs out through the guest, saying whether the computer heard it", async () => {
+    const signOut = tunnelSignOut(() =>
+      Promise.resolve(guestOf({ signOut: async () => ({ told: false }) })),
+    )
+    expect(await signOut()).toEqual({ told: false })
+  })
+
+  it("waits for the computer only so long: the sign-out's signal times out", async () => {
+    let given: AbortSignal | undefined
+    const signOut = tunnelSignOut(
+      () =>
+        Promise.resolve(
+          guestOf({
+            // As the library does: an abort while the relay holds it is not told, key gone.
+            signOut: (options) =>
+              new Promise((resolve) => {
+                given = options?.signal
+                options?.signal?.addEventListener("abort", () => resolve({ told: false }))
+              }),
+          }),
+        ),
+      20,
+    )
+    expect(await signOut()).toEqual({ told: false })
+    expect(given?.aborted).toBe(true)
+  })
+
+  it("takes a rejection after the key went as signed out, not told", async () => {
+    const signOut = tunnelSignOut(() =>
+      Promise.resolve(
+        guestOf({
+          signOut: async () => Promise.reject(linkError("storage")),
+          device: async () => null,
+        }),
+      ),
+    )
+    expect(await signOut()).toEqual({ told: false })
+  })
+
+  it("takes a rejection with only a pending device left as signed out too", async () => {
+    const signOut = tunnelSignOut(() =>
+      Promise.resolve(
+        guestOf({
+          signOut: async () => Promise.reject(linkError("storage")),
+          device: async () => ({ id: "p".repeat(22), state: "pending" }),
+        }),
+      ),
+    )
+    expect(await signOut()).toEqual({ told: false })
+  })
+
+  it("rejects when the key is still here, so the person can try again", async () => {
+    const failed = linkError("storage")
+    for (const device of [
+      async () => ({ id: "d".repeat(22), state: "active" as const }),
+      async () => Promise.reject(linkError("storage")),
+    ]) {
+      const signOut = tunnelSignOut(() =>
+        Promise.resolve(guestOf({ signOut: async () => Promise.reject(failed), device })),
+      )
+      // oxlint-disable-next-line no-await-in-loop -- two cases, one after the other
+      await expect(signOut()).rejects.toBe(failed)
+    }
   })
 })
