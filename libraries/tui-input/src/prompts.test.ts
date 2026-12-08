@@ -952,6 +952,28 @@ describe("shell commands", () => {
     expect(written).toEqual(["!", `${bang}echo hi${end}`, "\r"])
   })
 
+  it("wait, after a command's Enter, for the echo of a program that drops one entered while its turn works", async () => {
+    // The command's own turn runs for a moment after its Enter, its box already empty: a
+    // second command typed then is dropped (opencode, Windows CI).
+    const { host } = terminal({ shell: true })
+    let looks = 0
+    const echoing = (drops: boolean): PromptHost => ({
+      ...host,
+      admit: (id) => {
+        const profile = host.admit(id)
+        return {
+          ...profile,
+          shell: { ...profile.shell, midTurn: drops ? "drops" : "queues" },
+          echoed: () => (looks += 1) >= 4,
+        }
+      },
+    })
+    await new Prompts(echoing(false), host.queue, fast).prompt("t", "!echo hi")
+    expect(looks).toBe(0)
+    await new Prompts(echoing(true), host.queue, fast).prompt("t", "!echo hi")
+    expect(looks).toBeGreaterThanOrEqual(4)
+  })
+
   it("wait, after the Enter, for a program that loses early keys to show the prompt as taken", async () => {
     const { host, written } = terminal()
     let looks = 0
