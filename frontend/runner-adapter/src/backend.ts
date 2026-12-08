@@ -131,7 +131,7 @@ export type RunnerApi = Pick<
   | "works"
 > &
   // Not every runner has them (an older one doesn't): none are offered without.
-  Partial<Pick<Runner, "forges" | "tour" | "preferences" | "machines" | "listener">>
+  Partial<Pick<Runner, "forges" | "tour" | "preferences" | "machines" | "listener" | "tunnel">>
 
 // What a terminal says while another window controls it and this one waits its turn.
 const openElsewhere: TerminalStatus = { state: "failed", message: "Open in another window" }
@@ -1861,7 +1861,13 @@ export const runnerSlice = (
   // The runner's settings and the person's preferences as another client changes them, where
   // the runner tells (`settings.watch`, `preferences.watch`).
   const has = (
-    path: "settings.watch" | "preferences.get" | "machines.list" | "listener.get",
+    path:
+      | "settings.watch"
+      | "preferences.get"
+      | "machines.list"
+      | "listener.get"
+      | "tunnel.get"
+      | "tunnel.watch",
   ): boolean =>
     typeof (runner as Partial<typeof runner>).supports === "function" && runner.supports(path)
   let settingsStream: AsyncIterableIterator<unknown> | undefined
@@ -1891,6 +1897,9 @@ export const runnerSlice = (
           runner.machines,
           track,
           runner.listener && has("listener.get") ? runner.listener : undefined,
+          runner.tunnel && has("tunnel.get")
+            ? { calls: runner.tunnel, watches: has("tunnel.watch") }
+            : undefined,
         )
       : undefined
   const person =

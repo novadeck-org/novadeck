@@ -3,9 +3,20 @@ import type {
   MachineLink,
   MachineLinks,
   MachineListener,
+  MachineTunnel,
+  TunnelReason,
+  TunnelView,
 } from "@novadeck/core/machine-links"
 import { createStore } from "@novadeck/core/store"
-import { inviteCode, readInviteCode, type Listener, type Machine } from "@novadeck/protocol"
+import {
+  inviteCode,
+  readInviteCode,
+  tunnelReasons,
+  type Listener,
+  type Machine,
+  type TunnelSettings,
+  type TunnelStatus,
+} from "@novadeck/protocol"
 import type { Runner } from "@novadeck/runner-client"
 
 import { consume } from "./streams"
@@ -13,7 +24,8 @@ import { consume } from "./streams"
 // The runner's linked machines: `machines.watch` followed into a store, and the calls that make
 // and end links, an invite read and written as one line (`inviteCode`). Beside them, where the
 // runner has one (revision 42), this computer's listener for other devices: read as the links
-// are followed, and again after each change made here.
+// are followed, and again after each change made here. And where the runner knows of it
+// (revision 46), the tunnel: followed while its setting shows.
 
 export type RunnerMachineLinks = {
   readonly links: MachineLinks
@@ -58,15 +70,176 @@ const runnerListener = (
   }
 }
 
+// How often a runner at 46, which has no `tunnel.watch`, is read while the tunnel is followed.
+export const tunnelPollMs = 2_000
+
+const reasons: ReadonlySet<string> = new Set(tunnelReasons)
+
+/** The tunnel's view: what the person set (`tunnel.get`) with how it stands (`tunnel.status`). */
+export const tunnelViewOf = (settings: TunnelSettings, status: TunnelStatus): TunnelView => ({
+  // As set, so a switch never snaps back while the status catches up.
+  enabled: settings.enabled,
+  relay: settings.relay,
+  relayAddress: status.relay,
+  secret: settings.secret,
+  connected: status.connected,
+  relayState: status.relayState,
+  mode: status.mode,
+  binding: status.binding,
+  library: status.library ?? "unknown",
+  ...(status.reason !== undefined && {
+    // A kind a later runner adds reads as a refusal, as the contract's fallback says.
+    reason: reasons.has(status.reason) ? status.reason : ("refused" satisfies TunnelReason),
+  }),
+  ...(status.problem !== undefined && { problem: status.problem }),
+  phones: status.phones,
+  origin: status.origin,
+})
+
+/**
+ * Whether a call failed as one with no tunnel to show: a runner without one (CONFLICT), or a
+ * connection that isn't its owner's, such as a device's (FORBIDDEN).
+ */
+const noTunnel = (error: unknown): boolean => {
+  const code = typeof error === "object" && error !== null && (error as { code?: unknown }).code
+  return code === "CONFLICT" || code === "FORBIDDEN"
+}
+
+/**
+ * Keeps only the newest of calls that may answer out of order: each answer is taken unless a
+ * later call's was taken first.
+ */
+const newestOf = () => {
+  let asked = 0
+  let taken = 0
+  return <T>(call: () => Promise<T>, then: (answer: T) => void): Promise<T> => {
+    const at = ++asked
+    return call().then((answer) => {
+      if (at > taken) {
+        taken = at
+        then(answer)
+      }
+      return answer
+    })
+  }
+}
+
+/**
+ * The tunnel: what the person set with its status, both read again on each change of the status
+ * while anyone follows it (`tunnel.watch`, or every `tunnelPollMs` from a runner at 46), and on
+ * each change made here.
+ */
+export const runnerTunnel = (
+  calls: Runner["tunnel"],
+  track: <T>(work: Promise<T>) => Promise<T>,
+  watches: boolean,
+  every: (then: () => void, ms: number) => () => void = (then, ms) => {
+    const timer = setInterval(then, ms)
+    return () => clearInterval(timer)
+  },
+): MachineTunnel => {
+  const view = createStore<TunnelView | "none" | null>(null)
+  let settings: TunnelSettings | undefined
+  let status: TunnelStatus | undefined
+  let shown = ""
+  const show = (): void => {
+    if (settings === undefined || status === undefined) return
+    const next = tunnelViewOf(settings, status)
+    const text = JSON.stringify(next)
+    if (text === shown) return
+    shown = text
+    view.update(() => next)
+  }
+  let followers = 0
+  let end: (() => void) | undefined
+  // No tunnel to show: said so, and nothing more is asked until it's followed again. Any other
+  // failure (a reconnection) leaves the view as it was, for the next read to bring up to date.
+  const none = (error: unknown): void => {
+    if (!noTunnel(error)) return
+    shown = ""
+    view.update(() => "none")
+    end?.()
+    end = undefined
+  }
+  const settingsRead = newestOf()
+  const statusRead = newestOf()
+  const readSettings = (): Promise<void> =>
+    settingsRead(
+      () => calls.get(),
+      (answer) => {
+        settings = answer
+        show()
+      },
+    ).then(() => {}, none)
+  // Each status read or told brings what the person set with it, as another window or the
+  // server's CLI may have changed it, and a read that failed is made again.
+  const take = (next: TunnelStatus): void => {
+    status = next
+    show()
+    void readSettings()
+  }
+  const read = (): Promise<void> => statusRead(() => calls.status(), take).then(() => {}, none)
+  const start = (): void => {
+    if (!watches) {
+      void read()
+      end = every(() => void read(), tunnelPollMs)
+      return
+    }
+    void readSettings()
+    const changes = calls.watch()
+    let open = true
+    void consume(changes, (next) => {
+      if (open) take(next)
+    })
+    end = () => {
+      open = false
+      void changes.return?.()?.catch(() => {})
+    }
+  }
+  return {
+    view,
+    follow: () => {
+      followers += 1
+      if (followers === 1) start()
+      let followed = true
+      return () => {
+        if (!followed) return
+        followed = false
+        followers -= 1
+        if (followers > 0) return
+        end?.()
+        end = undefined
+      }
+    },
+    set: async (change) => {
+      await settingsRead(
+        () => track(calls.set(change)),
+        (answer) => {
+          settings = answer
+          show()
+        },
+      )
+      // Read at once where no watch tells it, so the view doesn't wait for the next poll.
+      if (followers === 0 || !watches) await read()
+    },
+    invite: () => track(calls.invite()),
+    forget: () => track(calls.forget()),
+  }
+}
+
 export const createRunnerMachineLinks = (
   calls: Runner["machines"],
   // Keeps a call the backend waits for before it stops, as its other calls are.
   track: <T>(work: Promise<T>) => Promise<T> = (work) => work,
   // This computer's listener, where the runner has one (revision 42).
   listenerCalls?: Runner["listener"],
+  // The tunnel, where the runner knows of it (revision 46), and whether it tells its changes
+  // (`tunnel.watch`, revision 47).
+  tunnelCalls?: { readonly calls: Runner["tunnel"]; readonly watches: boolean },
 ): RunnerMachineLinks => {
   const list = createStore<readonly MachineLink[]>([])
   const listener = listenerCalls && runnerListener(listenerCalls, track)
+  const tunnel = tunnelCalls && runnerTunnel(tunnelCalls.calls, track, tunnelCalls.watches)
   let stream: AsyncIterableIterator<Machine[], undefined> | undefined
   return {
     follow: () => {
@@ -101,6 +274,7 @@ export const createRunnerMachineLinks = (
       remove: (id) => track(calls.remove(id)),
       rename: async (id, word) => linkOf(await track(calls.rename(id, word))),
       ...(listener && { listener }),
+      ...(tunnel && { tunnel }),
     },
   }
 }

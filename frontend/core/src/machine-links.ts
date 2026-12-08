@@ -53,6 +53,9 @@ export type MachineLinks = {
   // This computer's listener for other devices, where its runner has one to set (a desktop
   // app's, from revision 40); absent otherwise.
   readonly listener?: MachineListener
+  // The tunnel, a phone reaching this computer from anywhere through a relay, where the runner
+  // knows of it (revision 46); absent otherwise.
+  readonly tunnel?: MachineTunnel
 }
 
 // Where the person lets other devices reach this computer: the address they open (https through
@@ -80,6 +83,80 @@ export type MachineListener = {
   // Turns it on at `settings`, or off for null, and answers how it then stands; rejects with
   // what to tell the person, as an address it won't take.
   readonly set: (settings: ListenerSettings | null) => Promise<ListenerView>
+}
+
+// Why the tunnel isn't connected, or what it lacks, as the runner tells it (revision 47; none
+// from a runner at 46, which only says `problem`): Machines off here; no channel library in this
+// build; a relay address it can't use; the relay unreached, or reconnecting; this computer's
+// clock off from the relay's; an owner-mode relay not set up, or not taking the secret (yet); the
+// relay paused (no new phones) or taking no new computers; a one-computer relay serving another
+// computer, or another copy of this computer holding its place; no channel version shared, where
+// this build or the relay needs the update; the relay's limits too tight; any other refusal (and
+// a kind this UI doesn't know).
+export type TunnelReason =
+  | "machines-off"
+  | "no-library"
+  | "bad-address"
+  | "unreachable"
+  | "reconnecting"
+  | "clock"
+  | "unconfigured"
+  | "secret"
+  | "paused"
+  | "full"
+  | "other-computer"
+  | "replaced"
+  | "update-novadeck"
+  | "update-relay"
+  | "limits"
+  | "refused"
+
+// How the tunnel stands, and what the person set: on or off (as set); their relay's https origin
+// (null for Novadeck's), and the address of the relay in use either way, to name it by; whether
+// an owner-mode secret is kept (never the secret); whether the relay admits this computer now;
+// the relay's state and mode; whom a one-computer relay serves (null for a relay that serves
+// many, or not read yet); whether this build can open the tunnel at all (unknown from a runner at
+// 46); why it isn't connected, or what it lacks while it is, as a kind and in the runner's words;
+// the phones paired on this slot (the number a relay change signs out); and the slot's origin,
+// which picks the tunnel's phones out of the device list (null before it was first on).
+export type TunnelView = {
+  readonly enabled: boolean
+  readonly relay: string | null
+  readonly relayAddress: string
+  readonly secret: boolean
+  readonly connected: boolean
+  readonly relayState: "ok" | "paused" | "unconfigured" | "unknown"
+  readonly mode: "open" | "owner" | null
+  readonly binding: "this" | "other" | "none" | null
+  readonly library: "present" | "missing" | "unknown"
+  readonly reason?: TunnelReason
+  readonly problem?: string
+  readonly phones: number
+  readonly origin: string | null
+}
+
+// A change the person makes: each left out stays. A secret of null forgets it; `rebind` takes a
+// one-computer relay over from the computer it serves.
+export type TunnelChange = {
+  readonly enabled?: boolean
+  readonly relay?: string | null
+  readonly secret?: string | null
+  readonly rebind?: true
+}
+
+export type MachineTunnel = {
+  // How it stands: null until first read, `none` where there's no tunnel to show (a runner
+  // without one answers CONFLICT, a connection not its owner's FORBIDDEN), live while followed.
+  readonly view: Store<TunnelView | "none" | null>
+  // Follows it while the answer isn't called (`tunnel.watch`; a runner at 46 is read every 2 s).
+  // Several may follow at once; it stops with the last.
+  readonly follow: () => () => void
+  // Each rejects with the words to show the person.
+  readonly set: (change: TunnelChange) => Promise<void>
+  // A pairing link for a phone: one use, until `expiresAt` (ten minutes).
+  readonly invite: () => Promise<{ readonly url: string; readonly expiresAt: number }>
+  // "Forget every phone": answers how many were signed out.
+  readonly forget: () => Promise<{ readonly phones: number }>
 }
 
 // What a link's state says to the person.
