@@ -111,10 +111,11 @@ export type RunnerOptions = {
   listen?: { readonly web?: string | undefined }
   /**
    * The tunnel (tunnel/): the relay used where the person names none (`relay`; Novadeck's by
-   * default), and a built copy of the channel library (`link`), where none is installed. It
-   * stays off until its owner turns it on (`tunnel.set`).
+   * default), a built copy of the channel library (`link`), where none is installed, and the web
+   * build phones load over it (`web`; `listen.web` by default). It stays off until its owner
+   * turns it on (`tunnel.set`).
    */
-  tunnel?: { readonly relay?: string; readonly link?: string }
+  tunnel?: { readonly relay?: string; readonly link?: string; readonly web?: string }
   /**
    * The 32-byte key saved transcripts are encrypted with, or null where none can be kept
    * safe, as the desktop app's main process unwraps it from the system's keychain and a
@@ -1144,6 +1145,9 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     sessions: () => served?.sessions,
     link: () => (linkLoaded ??= loadLink(options.tunnel?.link)),
     ...(options.tunnel?.relay !== undefined && { defaultRelay: options.tunnel.relay }),
+    ...((options.tunnel?.web ?? listen?.web) !== undefined && {
+      web: (options.tunnel?.web ?? listen?.web)!,
+    }),
     snapshotBytes: options.terminals?.snapshotBytes ?? 32 * 1024 * 1024,
     ...(listen !== undefined && { allowed: machinesOn }),
   })
