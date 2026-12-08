@@ -16,7 +16,9 @@ import { usePaneNote } from "../../pane-row"
 import { loadParts } from "../../parts/load"
 import { useRevealed } from "../../store/use-item-store"
 import { useViewerSlot } from "../../ViewerSlot"
+import { FrameMissing } from "../FrameMissing"
 import { loadingText } from "../video/format"
+import { useFrameServed } from "../viewer-frame"
 import { modelFrame } from "./assets"
 import { formatNames, totalOf } from "./ModelBadge"
 
@@ -207,6 +209,7 @@ const Drawn = ({ id, name, model }: { id: string; name: string; model: ModelByte
 export const ModelViewer = (props: ArtifactBodyProps<"model">): React.JSX.Element => {
   const { item, content, itemStore } = props
   const { model, loaded, problem } = useSource(props)
+  const served = useFrameServed()
   const total = totalOf(content)
   usePaneNote([`${formatNames[content.format]} · ${bytesText(total)}`])
   if (problem === "here" || problem === "failed")
@@ -228,11 +231,17 @@ export const ModelViewer = (props: ArtifactBodyProps<"model">): React.JSX.Elemen
     )
   return (
     <div className="model-pane" aria-busy={model === undefined}>
-      {model !== undefined && (
-        // Its camera is kept by the file as well as the item, so a model stepped onto in its
-        // folder opens at its own start, not where the last one was turned to.
-        <Drawn id={`${item.id}\n${item.path}`} name={item.name} model={model} />
-      )}
+      {model !== undefined &&
+        (served === false ? (
+          <FrameMissing
+            name={item.name}
+            files={[{ name: item.name, bytes: model.bytes }, ...model.files]}
+          />
+        ) : (
+          // Its camera is kept by the file as well as the item, so a model stepped onto in its
+          // folder opens at its own start, not where the last one was turned to.
+          served && <Drawn id={`${item.id}\n${item.path}`} name={item.name} model={model} />
+        ))}
       {loaded !== null && (
         <div className="model-loading" data-over={model !== undefined || undefined} role="status">
           <p>{loadingText(loaded, total)}</p>

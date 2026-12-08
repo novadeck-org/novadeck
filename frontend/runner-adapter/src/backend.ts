@@ -201,6 +201,8 @@ export type RunnerBackendOptions = {
   readonly updates?: Backend["updates"]
   readonly version?: Backend["version"]
   readonly openLogs?: Backend["openLogs"]
+  // The phone this page runs on, over the tunnel.
+  readonly thisPhone?: Backend["thisPhone"]
   // Where the app sends the person's feedback notes.
   readonly feedback?: Backend["feedback"]
   readonly sandbox?: Backend["sandbox"]
@@ -219,6 +221,10 @@ export type RunnerBackendOptions = {
   readonly pagePhone?: NonNullable<Backend["companions"]>["phone"]
   readonly pageZoom?: NonNullable<Backend["companions"]>["zoom"]
   readonly now?: () => number
+  // Whether the app may link this computer to others (Preferences > Machines): not over the
+  // tunnel, where a page reaches its one computer only (architecture/tunnel-design.md, §6).
+  // Offered when absent, where the runner links.
+  readonly machineLinks?: boolean
   // Whether the runner keeps transcripts, as it said at startup; unknown when absent.
   readonly transcripts?: boolean
   // Whether it can keep them at all, as it said at startup: they are saved only
@@ -1880,7 +1886,7 @@ export const runnerSlice = (
   }
   // The runners this one is linked to, from revision 35.
   const machineLinks =
-    runner.machines && has("machines.list")
+    options.machineLinks !== false && runner.machines && has("machines.list")
       ? createRunnerMachineLinks(
           runner.machines,
           track,
@@ -2672,6 +2678,7 @@ export const runnerSlice = (
     ...(options.updates ? { updates: options.updates } : {}),
     ...(options.version ? { version: options.version } : {}),
     ...(options.openLogs ? { openLogs: options.openLogs } : {}),
+    ...(options.thisPhone ? { thisPhone: options.thisPhone } : {}),
     // The app's sender with the runner's routes: asking and the drafts exist only where a
     // draft could then be sent.
     ...(options.feedback

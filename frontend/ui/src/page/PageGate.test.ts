@@ -12,7 +12,7 @@ import { PageGate } from "./PageGate"
 const mounted: Rendered[] = []
 afterEach(() => mounted.splice(0).forEach((page) => page.unmount()))
 
-const fakePage = (initial: PageState, why: SignInClosed = "full") => {
+const fakePage = (initial: PageState, why: SignInClosed = "full", tunnel = false) => {
   const state = createStore<PageState>(initial)
   const closed = createStore<SignInClosed | null>(initial === "sign-in-closed" ? why : null)
   const session = createStore(0)
@@ -23,12 +23,13 @@ const fakePage = (initial: PageState, why: SignInClosed = "full") => {
     signInAgain: vi.fn<() => void>(),
     retry: vi.fn<() => void>(),
     signOut: vi.fn<() => Promise<void>>(async () => {}),
+    ...(tunnel && { tunnel: { pair: vi.fn<() => void>(), unheard: createStore(false) } }),
   }
   return { page, state, session }
 }
 
-const show = (initial: PageState, why?: SignInClosed) => {
-  const fake = fakePage(initial, why)
+const show = (initial: PageState, why?: SignInClosed, tunnel?: boolean) => {
+  const fake = fakePage(initial, why, tunnel)
   const app = vi.fn<() => React.ReactElement>(() => createElement("p", null, "The app"))
   mounted.push(render(createElement(PageGate, { page: fake.page, session: fake.session, app })))
   return { ...fake, app }
@@ -114,6 +115,8 @@ describe("the page's gate", () => {
   it("offers to try again where the runner can't be reached", () => {
     const { page } = show("unreachable")
     expect(text()).toContain("Can't reach")
+    // A server's page signs out from the app's Machines page, not here.
+    expect(button("Sign out this phone")).toBeUndefined()
     act(() => button("Try now")!.click())
     expect(page.retry).toHaveBeenCalled()
   })
@@ -138,5 +141,79 @@ describe("the page's gate", () => {
     show("sign-in-closed", "off")
     expect(text()).toContain("Machines is off on this server")
     expect(text()).toContain("Preferences > Experimental")
+  })
+
+  context("a phone's page over the tunnel", () => {
+    it("pairs with a code from the computer, or a QR code scanned at the relay's loader", () => {
+      const { page } = show("needs-sign-in", undefined, true)
+      expect(text()).toContain("Pair this phone")
+      // A browser's ways to a code are a server's: none of them pairs a phone.
+      expect(text()).not.toContain("Sign in a browser")
+      expect(text()).not.toContain("novadeck-runner sign-in")
+      type(field()!, "k7qm2d9xpr4thv8n")
+      act(() => button("Pair")!.click())
+      expect(page.signIn).toHaveBeenCalledWith("K7QM-2D9X-PR4T-HV8N")
+      act(() => button("Scan a QR code")!.click())
+      expect(page.tunnel!.pair).toHaveBeenCalledOnce()
+    })
+
+    it("names your computer, not the relay's address, where it can't be reached", () => {
+      show("unreachable", undefined, true)
+      expect(text()).toContain("Can't reach your computer")
+      expect(text()).toContain("If it's asleep, wake it.")
+    })
+
+    it("lets a phone whose computer is gone sign itself out from Can't reach", async () => {
+      const { page } = show("unreachable", undefined, true)
+      let fail: (error: Error) => void = () => {}
+      vi.mocked(page.signOut).mockImplementationOnce(
+        () => new Promise((_, reject) => (fail = reject)),
+      )
+      expect(text()).toContain("Computer gone for good?")
+      expect(text()).toContain("Your computer lists it until you sign it out there.")
+      act(() => button("Sign out this phone")!.click())
+      expect(page.signOut).toHaveBeenCalledOnce()
+      expect(button("Signing out…")?.disabled).toBe(true)
+      expect(button("Try now")?.disabled).toBe(true)
+      await act(async () => fail(new Error("Storage is blocked.")))
+      expect(text()).toContain("Couldn't sign out this phone. Storage is blocked. Try again.")
+      expect(button("Sign out this phone")?.disabled).toBe(false)
+    })
+
+    it("says the relay needs an update, and loads the page again from Reload", () => {
+      const { page } = show("relay-outdated", undefined, true)
+      expect(text()).toContain("This relay needs an update")
+      expect(field()).toBeNull()
+      act(() => button("Reload")!.click())
+      expect(page.retry).toHaveBeenCalledOnce()
+    })
+
+    it("says the computer still lists a phone that signed out while it couldn't be told", () => {
+      const { page } = show("needs-sign-in", undefined, true)
+      expect(text()).not.toContain("still lists this phone")
+      act(() =>
+        (page.tunnel!.unheard as ReturnType<typeof createStore<boolean>>).update(() => true),
+      )
+      expect(text()).toContain("Pair this phone")
+      expect(text()).toContain(
+        "Your computer didn't hear you sign out. It lists this phone until you sign it out there.",
+      )
+    })
+
+    it("says the computer needs an update, and loads the page again from Reload", () => {
+      const { page } = show("computer-outdated", undefined, true)
+      expect(text()).toContain("Your computer needs an update")
+      expect(text()).toContain("Update Novadeck on your computer")
+      expect(field()).toBeNull()
+      act(() => button("Reload")!.click())
+      expect(page.retry).toHaveBeenCalledOnce()
+    })
+
+    it("pairs again once signed out from another device", () => {
+      const { page } = show("signed-out-here", undefined, true)
+      expect(text()).toContain("This phone was signed out")
+      act(() => button("Pair again")!.click())
+      expect(page.signInAgain).toHaveBeenCalledOnce()
+    })
   })
 })

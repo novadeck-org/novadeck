@@ -12,6 +12,8 @@
    `.sign-in-wait`: the line that runs while a code is checked.
    `.sign-in-ways`: the ways to get a code, a list with no markers.
    `.sign-in-or`: "No code yet?", between two hairlines. `.sign-in-command`: the runner's command.
+   `.sign-in-quiet`: a link-button inside a sentence (Can't reach's "Sign out this phone"): ink,
+   underlined, inline with the words around it.
 
    Tokens, each optional (its fallback in brackets):
    --sign-in-bg (canvas): the page's ground.
@@ -102,6 +104,19 @@
   flex: 1;
   height: var(--border-width);
   background-color: var(--color-line);
+}
+.button.link.sign-in-quiet {
+  --_fg: var(--color-ink);
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.button.link.sign-in-quiet:disabled {
+  --_fg: var(--color-muted);
+  text-decoration: none;
 }
 .sign-in-command {
   font-family: var(--font-mono);

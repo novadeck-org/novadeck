@@ -4,10 +4,18 @@ import { createStore } from "@novadeck/core/store"
 // The demo's stand-in for a browser's page a runner serves (core's page.ts): signed in, so the
 // demo shows, until the debug panel's Sign-in page group puts it in another state. Its actions
 // answer at once: a code with "wrong" in it (dashes aside) is refused, any other signs in after a
-// moment, Retry reaches the runner, and signing out asks for a sign-in.
+// moment, Retry reaches the runner, and signing out asks for a sign-in (over the tunnel, from Can't
+// reach, saying the computer wasn't told).
 export type DemoPage = Page & {
   readonly session: ReturnType<typeof createStore<number>>
-  readonly set: (state: PageState, closed?: SignInClosed) => void
+  // `tunnel` shows the page as a phone's over the tunnel (`Page.tunnel`), until set again;
+  // `unheard`, there, as signed out while its computer couldn't be told.
+  readonly set: (
+    state: PageState,
+    closed?: SignInClosed,
+    tunnel?: boolean,
+    unheard?: boolean,
+  ) => void
 }
 
 const signingMs = 600
@@ -16,7 +24,11 @@ const createDemoPage = (): DemoPage => {
   const state = createStore<PageState>("signed-in")
   const closed = createStore<SignInClosed | null>(null)
   const session = createStore(0)
-  const set = (next: PageState, why?: SignInClosed): void => {
+  let tunnel = false
+  const unheard = createStore(false)
+  const set = (next: PageState, why?: SignInClosed, over = tunnel, untold = false): void => {
+    tunnel = over
+    unheard.update(() => untold)
     closed.update(() => (next === "sign-in-closed" ? (why ?? "off") : null))
     state.update(() => next)
   }
@@ -39,7 +51,13 @@ const createDemoPage = (): DemoPage => {
     },
     signInAgain: () => set("needs-sign-in"),
     retry: begin,
-    signOut: async () => set("needs-sign-in"),
+    // From Can't reach, the computer isn't told.
+    signOut: async () =>
+      set("needs-sign-in", undefined, tunnel, tunnel && state.getSnapshot() === "unreachable"),
+    // The loader's QR screen isn't the demo's: pairing there signs in here.
+    get tunnel() {
+      return tunnel ? { pair: begin, unheard } : undefined
+    },
   }
 }
 

@@ -17,6 +17,7 @@
     "./entry-thumbs": "./src/kinds/folder/entry-thumbs.ts",
     "./FilePreview": "./src/kinds/changes/preview/FilePreview.tsx",
     "./lazy-view": "./src/lazy-view.tsx",
+    "./viewer-frame": "./src/kinds/viewer-frame.ts",
     "./drag-session": "./src/bar/drag-session.ts",
     "./messages": "./src/homes/terminal/messages/messages.ts",
     "./messages.css": "./src/messages.css",
