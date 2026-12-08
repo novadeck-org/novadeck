@@ -182,6 +182,17 @@ const Side = ({
           <Ways />
         </>
       )
+    // A sign-in this browser holds, being checked (at start, or reconnecting): nothing to type.
+    case "checking":
+      return (
+        <>
+          <h1 className="welcome-heading m-0 text-[25px] leading-[1.2] font-medium">Connecting</h1>
+          <p className="modal-description m-0 -mt-1.5 mb-1 text-body break-all" role="status">
+            Reaching {address}.
+          </p>
+          <div className="sign-in-wait my-1.5" role="progressbar" aria-label="Connecting" />
+        </>
+      )
     case "unreachable":
       return (
         <>
