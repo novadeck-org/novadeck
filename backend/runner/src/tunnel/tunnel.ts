@@ -136,6 +136,8 @@ export const relaySocket: TunnelSocket = (url, headers) => {
     handshakeTimeout: readMs,
     closeTimeout: closeMs,
     // The channel is encrypted: compressing it costs CPU and saves nothing (as the library's wsDial).
+    // This is the library's wsDial on purpose: Node's global WebSocket hears a relay-passed close
+    // ~10 s late on Cloudflare.
     perMessageDeflate: false,
   }
   return new WebSocket(url, options)
@@ -464,9 +466,10 @@ export class Tunnel {
     this.control = undefined
     this.admitted = false
     control?.close(1000, why)
-    // 4000 offline: a phone keeps reconnecting across an off, a restart or the runner's close,
-    // never 1001, after which a page stops (client/API.md).
-    this.host?.closeAll(4000, why)
+    // 4000 offline across a restart or the runner's close: the phone waits for this computer at
+    // the relay. 1001, after which a page stops (client/API.md), only for an off the person
+    // asked for (the tunnel or Machines turned off, Forget).
+    this.host?.closeAll(why === "restart" || why === "closing" ? 4000 : 1001, why)
     this.host = undefined
     this.hostFor = undefined
     this.problem = undefined
@@ -708,7 +711,8 @@ export class Tunnel {
         data: { phones: left },
       })
     if (this.hostFor !== place.origin) {
-      this.host?.closeAll(4000, "moved")
+      // The old origin is gone: its phones stop there (1001), and pair at the new one.
+      this.host?.closeAll(1001, "moved")
       this.host = this.makeHost(record, place, link)
       this.hostFor = place.origin
     }
