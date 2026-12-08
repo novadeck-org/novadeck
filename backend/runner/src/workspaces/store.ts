@@ -135,7 +135,9 @@ const projectOf = ({ pinned, ...project }: ProjectRow): Project => ({
 // 31: a device is a credential's hash or a phone's key (`devices.public_key`, proved over the
 // tunnel only), one kind or the other.
 // 32: the tunnel keeps its host keys and relay (`tunnel`).
-const schemaVersion = 32
+// 33: the tunnel keeps the relay its secret was set for (`tunnel.secret_relay`), so a secret
+// never goes to another.
+const schemaVersion = 33
 const schema = `
   CREATE TABLE projects (
     position INTEGER PRIMARY KEY,
@@ -533,7 +535,10 @@ const schema = `
     enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
     rebinding INTEGER NOT NULL DEFAULT 0 CHECK (rebinding IN (0, 1)),
     rebind_from TEXT CHECK(rebind_from IS NULL OR length(rebind_from) = 26),
-    created_at REAL NOT NULL
+    created_at REAL NOT NULL,
+    -- The relay's address that its secret was set for; null where it is a secret kept from before
+    -- this was, which the tunnel binds to the relay it next starts with.
+    secret_relay TEXT CHECK(secret_relay IS NULL OR length(secret_relay) BETWEEN 1 AND 2048)
   ) STRICT;
   -- The phones and browsers signed in here, to tell the person of once (devices.signIns):
   -- the newest only, as many as maxDeviceSignIns; read once a frontend marks it so or its device
@@ -1643,6 +1648,10 @@ const migrations: Readonly<Record<number, Step>> = {
       created_at REAL NOT NULL
     ) STRICT;
   `,
+  // A secret kept from before is bound to the relay the tunnel next starts with (tunnel.ts,
+  // bindSecret).
+  32: `ALTER TABLE tunnel ADD COLUMN secret_relay TEXT
+    CHECK(secret_relay IS NULL OR length(secret_relay) BETWEEN 1 AND 2048);`,
 }
 // SQLite's primary result codes that say a step doesn't fit the database it met, or that
 // it is damaged, as against a full disk, an I/O error or a lock, after which a later start

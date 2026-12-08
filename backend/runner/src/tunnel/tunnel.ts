@@ -259,10 +259,14 @@ export class Tunnel {
     }
     records.set({
       ...(change.relay !== undefined && { relay: change.relay }),
-      // A relay's secret is its own: a change of relay forgets it, unless it sets the new one's.
+      // A relay's secret is its own, kept with the relay it's for: a change of relay forgets it,
+      // unless it sets the new one's.
       ...(change.secret !== undefined
-        ? { secret: change.secret }
-        : relayChanged && before.secret !== null && { secret: null }),
+        ? {
+            secret: change.secret,
+            secretRelay: change.secret === null ? null : (relayAfter ?? this.defaultRelay),
+          }
+        : relayChanged && before.secret !== null && { secret: null, secretRelay: null }),
       ...(change.enabled !== undefined && { enabled: change.enabled }),
       // Asked for: kept until the relay admits it, whichever it then serves. A takeover asked of
       // one relay is never carried to another.
@@ -280,6 +284,8 @@ export class Tunnel {
 
   /** Starts the tunnel where the person left it on. */
   start(): void {
+    // Off too, so the settings never say a secret is kept for a relay it isn't.
+    this.bindSecret()
     if (this.options.records.get()?.enabled === true) this.restart()
   }
 
@@ -494,10 +500,29 @@ export class Tunnel {
 
   /** From the start: a fresh read of the relay, then admission. */
   private restart(): void {
+    this.bindSecret()
     this.stop("restart")
     this.attempt = 0
     this.secretAttempt = 0
     void this.connect()
+  }
+
+  /**
+   * Keeps the secret only for the relay it was set for. One set before that was kept (schema 32)
+   * is bound to the relay in use now; one for another relay, such as a server's after its
+   * `NOVADECK_TUNNEL_URL` changed, is forgotten, never sent: the person sets that relay's again.
+   */
+  private bindSecret(): void {
+    const { records } = this.options
+    const record = records.get()
+    if (record === undefined || record.secret === null) return
+    const relay = this.relayOf(record)
+    if (record.secretRelay === null) records.set({ secretRelay: relay })
+    else if (record.secretRelay !== relay) {
+      records.set({ secret: null, secretRelay: null })
+      this.admittedSecret = undefined
+      this.log.info("tunnel.secret-forgotten", "The relay's secret was for another relay.")
+    }
   }
 
   private later(ms: number, then: () => void): void {
@@ -551,7 +576,9 @@ export class Tunnel {
     // A layout not read yet (the relay unreachable): the connect loop reads it and admits.
     const place = this.place(record)
     if (place === undefined) return
-    const secrets = [record.secret ?? undefined, this.admittedSecret].filter(
+    // The kept secret goes only to the relay it was set for (bindSecret keeps them so).
+    const kept = record.secretRelay === this.relayOf(record) ? record.secret : null
+    const secrets = [kept ?? undefined, this.admittedSecret].filter(
       (secret, at, all): secret is string => secret !== undefined && all.indexOf(secret) === at,
     )
     const secret = secrets[secretIndex]

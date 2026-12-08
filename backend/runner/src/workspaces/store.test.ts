@@ -259,7 +259,7 @@ describe("workspace metadata", () => {
     expect(first.id).toMatch(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(32)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(33)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       expect(() =>
         database
@@ -496,13 +496,13 @@ describe("workspace metadata", () => {
     const path = join(directory(), "workspace.sqlite")
     const future = new DatabaseSync(path)
     future.exec(
-      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 33",
+      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 34",
     )
     future.close()
     expect(() => new WorkspaceStore(path)).toThrow(/newer/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(33)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(34)
       expect(database.prepare("SELECT value FROM future_data").get()?.value).toBe("saved")
     } finally {
       database.close()
@@ -554,7 +554,7 @@ describe("workspace metadata", () => {
     new WorkspaceStore(path).close()
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(32)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(33)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       // Every old table is gone, and so are the old names.
       expect(Object.keys(rowsOf(database)).toSorted()).toEqual(
@@ -1968,8 +1968,8 @@ describe("workspace metadata", () => {
       // and adds a step in store.ts's migrations, from schemas/<version before>.sql, which
       // is added for it. Then record the new digest here.
       expect({ version, digest }).toEqual({
-        version: 32,
-        digest: "ef1940d68f5853ea8f579dc41009077ec95e5edb8a82687aed4dbbf37ed6888e",
+        version: 33,
+        digest: "dbcbd770f24314646516887223d83726ff2915f7654999713d358d77f46cea03",
       })
     } finally {
       database.close()
@@ -2669,6 +2669,48 @@ main...feature', 'changes', '/p',
     expect(carried).toEqual(created)
   })
 
+  it("carries a version 32 database forward, its tunnel's secret kept for the relay it next starts with", ({
+    directory,
+  }) => {
+    const path = join(directory(), "workspace.sqlite")
+    const old = new DatabaseSync(path)
+    // A version 32 server's tunnel, on and with a secret for whichever relay it ran on.
+    old.exec(`${readFileSync(new URL("schemas/32.sql", import.meta.url), "utf8")}
+      PRAGMA user_version = 32;
+      INSERT INTO tunnel (id, slot_key, host_key, relay, secret, enabled, created_at)
+        VALUES (1, zeroblob(32), zeroblob(32), NULL, '${"s".repeat(32)}', 1, 3);`)
+    old.close()
+    const migrated = new WorkspaceStore(path)
+    // The secret stays, bound to no relay until the tunnel next starts (tunnel.ts, bindSecret).
+    expect(migrated.tunnel.get()).toMatchObject({
+      relay: null,
+      secret: "s".repeat(32),
+      secretRelay: null,
+      enabled: true,
+      createdAt: 3,
+    })
+    migrated.tunnel.set({ secretRelay: "https://relay.example.com" })
+    expect(migrated.tunnel.get()?.secretRelay).toBe("https://relay.example.com")
+    migrated.close()
+    const after = new DatabaseSync(path)
+    try {
+      expect(() => after.exec("UPDATE tunnel SET secret_relay = ''")).toThrow(/CHECK/)
+    } finally {
+      after.close()
+    }
+    const fresh = join(directory(), "fresh.sqlite")
+    new WorkspaceStore(fresh).close()
+    const [carried, created] = [path, fresh].map((file) => {
+      const database = new DatabaseSync(file)
+      try {
+        return normalisedSchemaOf(database)
+      } finally {
+        database.close()
+      }
+    })
+    expect(carried).toEqual(created)
+  })
+
   it("carries a version 31 database forward, its devices as they were and the tunnel unset", ({
     directory,
   }) => {
@@ -2692,6 +2734,7 @@ main...feature', 'changes', '/p',
       ...keys,
       relay: null,
       secret: null,
+      secretRelay: null,
       enabled: false,
       rebind: null,
       createdAt: 5,

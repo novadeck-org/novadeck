@@ -82,7 +82,7 @@ class FakeSocket extends EventEmitter {
 
 type RelayAnswer = { configured?: boolean; drained?: boolean; time?: number } | "down"
 
-const scripted = (web?: string) => {
+const scripted = (web?: string, defaultRelay = relayUrl) => {
   let record: TunnelRecord | undefined
   const records = {
     get: () => record,
@@ -90,6 +90,7 @@ const scripted = (web?: string) => {
       record = {
         relay: null,
         secret: null,
+        secretRelay: null,
         enabled: false,
         rebind: null,
         ...record,
@@ -199,7 +200,7 @@ const scripted = (web?: string) => {
     link: async () => link,
     allowed: () => machines.on,
     ...(web !== undefined && { web }),
-    defaultRelay: relayUrl,
+    defaultRelay,
     snapshotBytes: 1024,
     socket,
     fetch: fetcher,
@@ -549,6 +550,51 @@ describe("the tunnel against its relay", () => {
     // A change that leaves the relay as it is keeps the secret.
     expect(tunnel.set({ relay: "http://localhost:9797" })).toMatchObject({ secret: true })
     tunnel.close()
+  })
+
+  it("keeps a server's secret for the relay it was set for, across restarts", async () => {
+    // A server on its own relay (NOVADECK_TUNNEL_URL), its secret set from the CLI.
+    const first = scripted()
+    first.tunnel.set({ enabled: true, secret: "a".repeat(32) })
+    await settle()
+    expect(first.controls()[0]!.secret).toBe("a".repeat(32))
+    expect(first.records.get()).toMatchObject({ relay: null, secretRelay: relayUrl })
+    first.tunnel.close()
+    const restarted = (defaultRelay: string, record = first.records.get()!) => {
+      const next = scripted(undefined, defaultRelay)
+      next.records.keys(record, record.createdAt)
+      next.records.set(record)
+      next.tunnel.start()
+      return next
+    }
+    // Started again on the same relay: sent as before.
+    const same = restarted(relayUrl)
+    await settle()
+    expect(same.controls()[0]!.secret).toBe("a".repeat(32))
+    same.tunnel.close()
+    // Started on another (the variable changed, or was removed): forgotten, never sent.
+    const moved = restarted("http://localhost:9797")
+    await settle()
+    expect(moved.controls()[0]!.secret).toBeUndefined()
+    expect(moved.tunnel.settings()).toMatchObject({ secret: false })
+    expect(moved.records.get()).toMatchObject({ secret: null, secretRelay: null })
+    moved.tunnel.close()
+    // A secret kept before its relay was (schema 32) is bound to the relay it next starts with.
+    const kept = restarted(relayUrl, { ...first.records.get()!, secretRelay: null })
+    await settle()
+    expect(kept.records.get()).toMatchObject({ secret: "a".repeat(32), secretRelay: relayUrl })
+    expect(kept.controls()[0]!.secret).toBe("a".repeat(32))
+    kept.tunnel.close()
+  })
+
+  it("forgets a secret for another relay with the tunnel off too", () => {
+    const off = scripted(undefined, "http://localhost:9797")
+    const keys = { slotKey: new Uint8Array(32).fill(1), hostKey: new Uint8Array(32).fill(2) }
+    off.records.keys(keys, 1)
+    off.records.set({ secret: "a".repeat(32), secretRelay: relayUrl })
+    off.tunnel.start()
+    expect(off.tunnel.settings()).toMatchObject({ enabled: false, secret: false })
+    off.tunnel.close()
   })
 
   it("makes no pairing link while the relay is paused", async () => {
