@@ -16,6 +16,9 @@ import type { Store } from "./store"
 // - `unreachable`: the runner doesn't answer; the page tries again by itself.
 // - `sign-in-closed`: the runner takes no sign-in now, for the reason in `closed`; the code stays
 //   good, and `retry` trades it again once the person fixed that. The page doesn't try by itself.
+// - `relay-outdated`: over the tunnel, the relay's `/client.js` didn't load, or speaks a version
+//   this app doesn't (architecture/tunnel-design.md, §6). Nothing here fixes it: the relay needs
+//   an update, and `retry` loads the page again.
 // - `signed-in`: the app shows.
 export type PageState =
   | "needs-sign-in"
@@ -25,6 +28,7 @@ export type PageState =
   | "signed-out-here"
   | "unreachable"
   | "sign-in-closed"
+  | "relay-outdated"
   | "signed-in"
 
 // Why a runner takes no sign-in now: Machines is off there (`off`), or it has as many devices as
@@ -47,6 +51,10 @@ export type Page = {
   // Signs this browser out at its own runner, which ends it on every machine, in every tab.
   // Rejects where it couldn't (the runner didn't answer): then nothing changed, and the app runs on.
   readonly signOut: () => Promise<void>
+  // A phone's page over the tunnel (architecture/tunnel-design.md, §6), absent elsewhere: it
+  // reaches one computer, and pairs again at the relay's loader (`pair`, which leaves the page),
+  // from a new QR code or link, or with a fresh code typed here.
+  readonly tunnel?: { readonly pair: () => void } | undefined
 }
 
 // A sign-in link a machine made: one use, good for ten minutes. `url` is the machine's own

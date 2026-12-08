@@ -1100,7 +1100,9 @@ App:
   switch left on; "next turn-on fails" makes the next turn-on or Save end in that failure.
 - **Sign-in page:** what a runner's page shows a browser before the app (`frontend/ui/src/page`),
   by its states: Needs sign-in, Signing in, Code refused, Signed out here, Can't reach, and
-  Sign-in closed (Machines off there, or full), which offers Try again. In the
+  Sign-in closed (Machines off there, or full), which offers Try again; and a phone's page over
+  the tunnel ("Phone: …"): pair (Scan a QR code signs in), waiting for its computer, signed out,
+  can't reach, full, and "This relay needs an update", whose Reload signs in. In the
   previews the page's gate shows it in place of the demo and its panel: type any code to come
   back (one with "wrong" in it is refused), or reload.
 - **Guides:** "Toggle icon guides" draws a dashed box over every icon (`svg.lucide`) and a

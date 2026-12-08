@@ -8,6 +8,7 @@ import type { Transport } from "@novadeck/wire/client"
 import { CodeRefused, SignInClosed } from "./http"
 import type { PageTabs, TabNews } from "./tabs"
 import { cookieSocket } from "./transport"
+import { relayOutdated } from "./tunnel"
 
 // The page a runner serves to a browser (architecture/multi-runner-3b-ui.md): how it stands
 // before the app shows, and signing in and out. The page is a device of its own runner, signed in
@@ -36,12 +37,18 @@ export type PageOptions = {
   // The page's other tabs, which share its cookie (`pageTabs`).
   readonly tabs?: PageTabs
   readonly connect?: (transport: Transport, options: { signal: AbortSignal }) => Promise<Runner>
+  // How the own runner is reached: by the cookie at `url` (`cookieSocket`) unless given, as the
+  // tunnel's channel is (`tunnelSocket`).
+  readonly transport?: () => Transport
   // How long it waits before reaching the runner again, after `attempt` failures in a row.
   readonly retryMs?: (attempt: number) => number
   // How long the app's connection may be away before the page says it can't reach its runner
   // (10 s, past the wire's longest wait between tries, 5 s, after its first four): a runner
   // restarting, or a blip, comes back sooner and changes nothing.
   readonly awayMs?: number
+  // Over the tunnel: where the phone pairs again (`Page.tunnel`), and how the page loads again
+  // once its relay is updated (`retry` from `relay-outdated`).
+  readonly tunnel?: { readonly pair: () => void; readonly reload: () => void }
 }
 
 export type PageSession = Page & {
@@ -78,6 +85,8 @@ export const pageSession = (options: PageOptions): PageSession => {
   const { url, name, tabs } = options
   const connect = options.connect ?? ((each, { signal }) => connectRunner(each, { signal }))
   const retryMs = options.retryMs ?? backoff
+  // Each connection to the own runner: by its cookie, unless the page reaches it another way.
+  const socket = options.transport ?? ((): Transport => cookieSocket(url))
   const awayMs = options.awayMs ?? 10_000
   // Until the runner answers, the page checks the sign-in it may hold (a cookie, a phone's key).
   const state = createStore<PageState>("checking")
@@ -206,7 +215,7 @@ export const pageSession = (options: PageOptions): PageSession => {
   // answers once the page has moved on (signed in, or asking) is left.
   const probe = async (as?: PageState): Promise<void> => {
     try {
-      const runner = await connect(cookieSocket(url), { signal: reaching.signal })
+      const runner = await connect(socket(), { signal: reaching.signal })
       if (closed || !asking(state.getSnapshot())) {
         void runner.close().catch(() => {})
         return
@@ -217,7 +226,8 @@ export const pageSession = (options: PageOptions): PageSession => {
       begin()
     } catch (error) {
       if (closed || (!asking(state.getSnapshot()) && state.getSnapshot() !== "unreachable")) return
-      if (unauthorized(error)) refused(refusalOf(error), as)
+      if (relayOutdated(error)) set("relay-outdated")
+      else if (unauthorized(error)) refused(refusalOf(error), as)
       else {
         set("unreachable")
         schedule()
@@ -245,6 +255,11 @@ export const pageSession = (options: PageOptions): PageSession => {
       device = await options.signIn(code, name)
     } catch (error) {
       if (closed) return
+      if (relayOutdated(error)) {
+        pending = undefined
+        set("relay-outdated")
+        return
+      }
       if (error instanceof SignInClosed) {
         // The code stays good: the person retries once they fixed what closed it.
         set("sign-in-closed", error.reason)
@@ -328,6 +343,8 @@ export const pageSession = (options: PageOptions): PageSession => {
     },
     retry: () => {
       const now = state.getSnapshot()
+      // Nothing here mends an outdated relay: the page loads again, for the client it serves now.
+      if (now === "relay-outdated") return options.tunnel?.reload()
       if (now !== "unreachable" && now !== "sign-in-closed") return
       attempt = 0
       void reach()
@@ -356,9 +373,10 @@ export const pageSession = (options: PageOptions): PageSession => {
       ready = undefined
       if (!runner)
         try {
-          runner = await connect(cookieSocket(url), { signal })
+          runner = await connect(socket(), { signal })
         } catch (error) {
-          if (unauthorized(error)) refused(refusalOf(error))
+          if (relayOutdated(error)) set("relay-outdated")
+          else if (unauthorized(error)) refused(refusalOf(error))
           else if (!signal.aborted && !(error instanceof WireError && hasCode(error, "CLOSED"))) {
             set("unreachable")
             schedule()
@@ -372,6 +390,7 @@ export const pageSession = (options: PageOptions): PageSession => {
     },
     current: () => current,
     device: () => device,
+    ...(options.tunnel && { tunnel: { pair: options.tunnel.pair } }),
     reassigned,
     close: () => {
       closed = true

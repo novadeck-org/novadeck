@@ -38,6 +38,8 @@ const copyOf = (failure: ConnectFailure): { label: string; hint: string } =>
 const signInStates: readonly {
   readonly state: Exclude<PageState, "signed-in">
   readonly closed?: SignInClosed
+  // A phone's page over the tunnel, rather than a browser's on a server.
+  readonly tunnel?: boolean
   readonly label: string
   readonly hint: string
 }[] = [
@@ -82,6 +84,43 @@ const signInStates: readonly {
     closed: "full",
     label: "Sign-in closed: full",
     hint: "Says the runner has as many browsers as it takes, with Try again",
+  },
+  {
+    state: "needs-sign-in",
+    tunnel: true,
+    label: "Phone: pair",
+    hint: "Over the tunnel: Pair this phone, the code field, and Scan a QR code, which signs in",
+  },
+  {
+    state: "checking",
+    tunnel: true,
+    label: "Phone: waiting",
+    hint: "Over the tunnel: Connecting, waiting for your computer",
+  },
+  {
+    state: "signed-out-here",
+    tunnel: true,
+    label: "Phone: signed out",
+    hint: "Over the tunnel: says this phone was signed out, with Pair again",
+  },
+  {
+    state: "unreachable",
+    tunnel: true,
+    label: "Phone: can't reach",
+    hint: "Over the tunnel: Can't reach your computer, with Try now",
+  },
+  {
+    state: "sign-in-closed",
+    closed: "full",
+    tunnel: true,
+    label: "Phone: full",
+    hint: "Over the tunnel: says your computer has as many devices as it takes, with Try again",
+  },
+  {
+    state: "relay-outdated",
+    tunnel: true,
+    label: "Phone: relay outdated",
+    hint: "Over the tunnel: This relay needs an update, with Reload, which signs in",
   },
 ]
 
@@ -147,10 +186,10 @@ export const shellGroups = ({
     {
       section: "App",
       title: "Sign-in page",
-      actions: signInStates.map(({ state, closed, label, hint }) => ({
+      actions: signInStates.map(({ state, closed, tunnel = false, label, hint }) => ({
         label,
         hint: `${hint}. The debug panel goes with the app: reload to come back`,
-        run: () => demoPage.set(state, closed),
+        run: () => demoPage.set(state, closed, tunnel),
       })),
     },
     {

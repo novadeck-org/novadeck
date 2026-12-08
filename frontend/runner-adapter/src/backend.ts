@@ -219,6 +219,10 @@ export type RunnerBackendOptions = {
   readonly pagePhone?: NonNullable<Backend["companions"]>["phone"]
   readonly pageZoom?: NonNullable<Backend["companions"]>["zoom"]
   readonly now?: () => number
+  // Whether the app may link this computer to others (Preferences > Machines): not over the
+  // tunnel, where a page reaches its one computer only (architecture/tunnel-design.md, §6).
+  // Offered when absent, where the runner links.
+  readonly machineLinks?: boolean
   // Whether the runner keeps transcripts, as it said at startup; unknown when absent.
   readonly transcripts?: boolean
   // Whether it can keep them at all, as it said at startup: they are saved only
@@ -1880,7 +1884,7 @@ export const runnerSlice = (
   }
   // The runners this one is linked to, from revision 35.
   const machineLinks =
-    runner.machines && has("machines.list")
+    options.machineLinks !== false && runner.machines && has("machines.list")
       ? createRunnerMachineLinks(
           runner.machines,
           track,
