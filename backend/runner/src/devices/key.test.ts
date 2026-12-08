@@ -162,12 +162,15 @@ describe("a phone's key on the tunnel", () => {
 
   it("retires the earlier device it replaces, once kept, ending its connections", () => {
     const { devices, signIn, revoked } = setUp()
+    const ended: string[] = []
+    devices.onEnded((device, why) => void ended.push(`${device} ${why}`))
     const first = signIn()
     const second = signIn(newKey(), { replaces: first.id })
     expect(second.answer).toEqual({ device: second.id })
     expect(devices.admitKey(first.id, slot)).toEqual({ refused: "revoked" })
     expect(revoked).toEqual([first.id])
     expect(devices.admitKey(second.id, slot)).toEqual({ device: { id: second.id, name: "Pixel" } })
+    expect(ended).toEqual([`${first.id} replaced`])
   })
 
   it("answers a retried sign-in that replaced a device as known-key, not as bad-proof", () => {
@@ -249,13 +252,13 @@ describe("a phone's key on the tunnel", () => {
   it("tells the tunnel of every device revoked, by any path, until it stops listening", () => {
     const { devices, signIn } = setUp()
     const ended: string[] = []
-    const stop = devices.onEnded((device) => void ended.push(device))
+    const stop = devices.onEnded((device, why) => void ended.push(`${device} ${why}`))
     const [one, two, three] = [signIn(), signIn(), signIn()]
     devices.revoke(one.id, owner)
     devices.signOutKey(two.id)
     stop()
     devices.revoke(three.id, owner)
-    expect(ended).toEqual([one.id, two.id])
+    expect(ended).toEqual([`${one.id} revoked`, `${two.id} signed-out`])
   })
 
   it("signs out every phone's key, or those of any origin but one, never a credential's", () => {

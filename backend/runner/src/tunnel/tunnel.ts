@@ -196,7 +196,11 @@ export class Tunnel {
     this.fetch = options.fetch ?? fetch
     this.codes = new SignIns(this.now)
     // Revoking a device, by any path, ends its tunnel connections.
-    this.undo = options.devices.onEnded((device) => this.host?.closeDevice(device))
+    // A replaced device's other tabs read 4008 replaced, as the library closes the one its new
+    // key named (client/API.md); the rest 4002, revoked or signed out.
+    this.undo = options.devices.onEnded((device, why) =>
+      this.host?.closeDevice(device, why === "replaced" ? 4008 : 4002, why),
+    )
   }
 
   // ---- The person's setting -------------------------------------------------------------------
@@ -437,7 +441,9 @@ export class Tunnel {
     this.control = undefined
     this.admitted = false
     control?.close(1000, why)
-    this.host?.closeAll(1001, why)
+    // 4000 offline: a phone keeps reconnecting across an off, a restart or the runner's close,
+    // never 1001, after which a page stops (client/API.md).
+    this.host?.closeAll(4000, why)
     this.host = undefined
     this.hostFor = undefined
     this.problem = undefined
@@ -677,7 +683,7 @@ export class Tunnel {
         data: { phones: left },
       })
     if (this.hostFor !== place.origin) {
-      this.host?.closeAll(1001, "moved")
+      this.host?.closeAll(4000, "moved")
       this.host = this.makeHost(record, place, link)
       this.hostFor = place.origin
     }
@@ -896,7 +902,8 @@ export class Tunnel {
   /** A wire connection, served as every client is, its device's key proof checked in `verify`. */
   private serve(connection: LinkWireConnection, origin: string): void {
     const sessions = this.options.sessions()
-    if (sessions === undefined) return connection.close(1001, "starting")
+    // 4001: the runner is starting; the phone backs off and comes back.
+    if (sessions === undefined) return connection.close(4001, "starting")
     const { devices } = this.options
     serveChannel(sessions, connection.channel, {
       origin,
