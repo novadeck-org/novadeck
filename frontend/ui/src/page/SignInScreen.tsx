@@ -1,9 +1,12 @@
 import type { Page, PageState, SignInClosed } from "@novadeck/core/page"
 import { brandName, NovaMark, NovaPattern, Wordmark } from "@novadeck/toolkit/NovaLogo"
 import { ArrowRight, Laptop, QrCode, Server, SquareTerminal } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 import { formatCode, isComplete } from "./sign-in-code"
+
+// A store that never changes, for a page not over the tunnel, so the hooks keep their order.
+const never = { subscribe: () => () => {}, getSnapshot: () => false }
 
 // What a browser's page shows before the app (architecture/multi-runner-3b-ui.md, "Signing in a
 // phone or browser"), in the welcome dialog's look (welcome.css, sign-in.css): the left side says
@@ -174,6 +177,10 @@ const Side = ({
   readonly setCode: (code: string) => void
 }): React.JSX.Element => {
   const tunnel = page.tunnel
+  const unheard = useSyncExternalStore(
+    (tunnel?.unheard ?? never).subscribe,
+    (tunnel?.unheard ?? never).getSnapshot,
+  )
   const ways = tunnel ? <Pair pair={tunnel.pair} /> : <Ways />
   switch (state) {
     case "needs-sign-in":
@@ -199,6 +206,12 @@ const Side = ({
                 ? "Type the code that came with your computer's new QR code."
                 : "Type the code you made, or open the link that came with it."}
           </p>
+          {unheard && state !== "signing-in" && (
+            <p className="modal-description m-0 -mt-1 mb-1 text-body">
+              Your computer couldn't be told you signed out, so it still lists this phone until you
+              sign it out there.
+            </p>
+          )}
           <CodeForm page={page} state={state} code={code} setCode={setCode} />
           {state !== "signing-in" && ways}
         </>

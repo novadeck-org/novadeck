@@ -597,4 +597,20 @@ describe("the page over the tunnel", () => {
     session.retry()
     expect(tunnel.reload).toHaveBeenCalledOnce()
   })
+
+  it("signs the phone out, and says so where its computer couldn't be told, until it pairs again", async () => {
+    const told = vi.fn<() => Promise<{ told: boolean }>>(async () => ({ told: false }))
+    const { session } = page({ cookie: true, signOut: told, tunnel: over() })
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+    await session.signOut()
+    expect(session.state.getSnapshot()).toBe("needs-sign-in")
+    expect(session.tunnel?.unheard.getSnapshot()).toBe(true)
+    // Paired again with a fresh code: nothing left unheard.
+    session.signIn("K7QM-2D9X-PR4T-HV8N")
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+    expect(session.tunnel?.unheard.getSnapshot()).toBe(false)
+    told.mockResolvedValueOnce({ told: true })
+    await session.signOut()
+    expect(session.tunnel?.unheard.getSnapshot()).toBe(false)
+  })
 })

@@ -12,6 +12,7 @@ import {
   tunnelGuest,
   slotOfHost,
   tunnelSignIn,
+  tunnelSignOut,
   tunnelSocket,
   type TunnelGuest,
 } from "./tunnel"
@@ -421,5 +422,12 @@ describe("the page over the tunnel", () => {
     await transport.prepare!(signal)
     await transport.prepare!(signal)
     expect(listening).toBe(1)
+  })
+
+  it("signs out through the guest, saying whether the computer heard it", async () => {
+    const signOut = tunnelSignOut(() =>
+      Promise.resolve(guestOf({ signOut: async () => ({ told: false }) })),
+    )
+    expect(await signOut()).toEqual({ told: false })
   })
 })

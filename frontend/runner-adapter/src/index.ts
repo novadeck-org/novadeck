@@ -277,6 +277,7 @@ export const connectRunnerBackend = async (
     machines,
     updates,
     oneComputer,
+    phone,
   }: {
     readonly transport?: () => Transport
     // The own runner, connected by the caller, as a page signed in as a device connects it.
@@ -288,6 +289,8 @@ export const connectRunnerBackend = async (
     readonly updates?: Backend["updates"]
     // A page that reaches its one computer only, as over the tunnel: it links no machines.
     readonly oneComputer?: boolean
+    // The phone this page runs on, over the tunnel: its name and sign-out, for Preferences.
+    readonly phone?: Omit<NonNullable<Backend["thisPhone"]>, "computer">
   },
 ): Promise<BackendConnection> => {
   const app = desktopApp()
@@ -360,6 +363,7 @@ export const connectRunnerBackend = async (
           ...appOptions,
           ...ownSettings,
           ...(oneComputer && { machineLinks: false }),
+          ...(phone && { thisPhone: { ...phone, computer: runner.identity?.name || undefined } }),
         }
         // Another machine's slice: its own settings, none of the app's that are this computer's
         // alone (the folder picker), and the machine's word for what only works here.

@@ -7,8 +7,14 @@ import { createStore } from "@novadeck/core/store"
 // moment, Retry reaches the runner, and signing out asks for a sign-in.
 export type DemoPage = Page & {
   readonly session: ReturnType<typeof createStore<number>>
-  // `tunnel` shows the page as a phone's over the tunnel (`Page.tunnel`), until set again.
-  readonly set: (state: PageState, closed?: SignInClosed, tunnel?: boolean) => void
+  // `tunnel` shows the page as a phone's over the tunnel (`Page.tunnel`), until set again;
+  // `unheard`, there, as signed out while its computer couldn't be told.
+  readonly set: (
+    state: PageState,
+    closed?: SignInClosed,
+    tunnel?: boolean,
+    unheard?: boolean,
+  ) => void
 }
 
 const signingMs = 600
@@ -18,8 +24,10 @@ const createDemoPage = (): DemoPage => {
   const closed = createStore<SignInClosed | null>(null)
   const session = createStore(0)
   let tunnel = false
-  const set = (next: PageState, why?: SignInClosed, over = tunnel): void => {
+  const unheard = createStore(false)
+  const set = (next: PageState, why?: SignInClosed, over = tunnel, untold = false): void => {
     tunnel = over
+    unheard.update(() => untold)
     closed.update(() => (next === "sign-in-closed" ? (why ?? "off") : null))
     state.update(() => next)
   }
@@ -45,7 +53,7 @@ const createDemoPage = (): DemoPage => {
     signOut: async () => set("needs-sign-in"),
     // The loader's QR screen isn't the demo's: pairing there signs in here.
     get tunnel() {
-      return tunnel ? { pair: begin } : undefined
+      return tunnel ? { pair: begin, unheard } : undefined
     },
   }
 }

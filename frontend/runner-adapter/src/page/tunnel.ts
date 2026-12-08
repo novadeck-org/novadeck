@@ -349,6 +349,12 @@ export const tunnelSignIn =
   }
 
 /** Signs this phone out of its computer, and forgets its key here even where it can't tell it. */
-export const tunnelSignOut = (guest: () => Promise<TunnelGuest>) => async (): Promise<void> => {
-  await (await guest()).signOut()
-}
+/**
+ * Signs this phone out: the computer is told where it can be, and the phone's key goes either way
+ * (client/API.md's `signOut`). `told` says whether the computer heard it.
+ */
+export const tunnelSignOut =
+  (guest: () => Promise<TunnelGuest>) => async (): Promise<{ readonly told: boolean }> => {
+    const { told } = await (await guest()).signOut()
+    return { told }
+  }

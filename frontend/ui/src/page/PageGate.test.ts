@@ -23,7 +23,7 @@ const fakePage = (initial: PageState, why: SignInClosed = "full", tunnel = false
     signInAgain: vi.fn<() => void>(),
     retry: vi.fn<() => void>(),
     signOut: vi.fn<() => Promise<void>>(async () => {}),
-    ...(tunnel && { tunnel: { pair: vi.fn<() => void>() } }),
+    ...(tunnel && { tunnel: { pair: vi.fn<() => void>(), unheard: createStore(false) } }),
   }
   return { page, state, session }
 }
@@ -167,6 +167,18 @@ describe("the page's gate", () => {
       expect(field()).toBeNull()
       act(() => button("Reload")!.click())
       expect(page.retry).toHaveBeenCalledOnce()
+    })
+
+    it("says the computer still lists a phone that signed out while it couldn't be told", () => {
+      const { page } = show("needs-sign-in", undefined, true)
+      expect(text()).not.toContain("still lists this phone")
+      act(() =>
+        (page.tunnel!.unheard as ReturnType<typeof createStore<boolean>>).update(() => true),
+      )
+      expect(text()).toContain("Pair this phone")
+      expect(text()).toContain(
+        "Your computer couldn't be told you signed out, so it still lists this phone until you sign it out there.",
+      )
     })
 
     it("says the computer needs an update, and loads the page again from Reload", () => {
