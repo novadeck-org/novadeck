@@ -118,7 +118,7 @@ describe("the runner's devices", () => {
       from: null,
     })
     const kept = store.devices.find(device.id)
-    expect(Buffer.from(kept!.secretHash).toString("hex")).not.toContain(
+    expect(Buffer.from(kept!.secretHash!).toString("hex")).not.toContain(
       Buffer.from(readCredential(credential)!.secret).toString("hex"),
     )
     expect(devices.verify(credential)).toEqual({ device: { id: device.id, name: "Phone" } })

@@ -274,6 +274,8 @@ export {
   readSignInCode,
   signInCode,
   signInFragment,
+  signInRefusals,
+  signInRequest,
   type Device,
   type DeviceInvite,
   deviceSignIn,
@@ -282,6 +284,8 @@ export {
   type LinkedDevice,
   type LinkedNames,
   type MintedDevice,
+  type SignInRefusal,
+  type SignInRequest,
 } from "./devices.js"
 export { hostLaunch, hostTranscriptKey, type HostLaunch } from "./host.js"
 export {

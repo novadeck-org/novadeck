@@ -1,10 +1,16 @@
 import type { Queries } from "../workspaces/queries.js"
 
-/** A device as the store keeps it: the hash of its secret, never the secret. */
+/**
+ * A device as the store keeps it: the hash of its credential's secret, never the secret; or, for
+ * a phone's key on the tunnel, its public key.
+ */
 export type DeviceRecord = {
   readonly id: string
   readonly name: string
-  readonly secretHash: Uint8Array
+  /** A credential's device: the hash of its secret. Null for a key's. */
+  readonly secretHash: Uint8Array | null
+  /** A key's device (on the tunnel only): its P-256 public key, 65 bytes. Null for a credential's. */
+  readonly publicKey: Uint8Array | null
   readonly createdAt: number
   readonly lastSeenAt: number | null
   readonly expiresAt: number | null
@@ -25,7 +31,10 @@ export type DeviceRecord = {
 export type Via = { readonly runner: string; readonly device: string }
 
 /** A device as listed: all but its hash, with the linked runner that asked for it (`from`). */
-export type ListedDevice = Omit<DeviceRecord, "secretHash" | "expiresAt" | "revokedAt" | "via"> & {
+export type ListedDevice = Omit<
+  DeviceRecord,
+  "secretHash" | "publicKey" | "expiresAt" | "revokedAt" | "via"
+> & {
   readonly from: string | null
 }
 
@@ -56,13 +65,16 @@ export class DeviceRecords {
    * a linked runner that has a row for that frontend already throws.
    */
   add(
-    device: Pick<DeviceRecord, "id" | "name" | "secretHash" | "createdAt"> &
+    device: Pick<DeviceRecord, "id" | "name" | "createdAt"> &
+      ({ readonly secretHash: Uint8Array } | { readonly publicKey: Uint8Array }) &
       Partial<Pick<DeviceRecord, "expiresAt" | "via" | "origin">>,
   ): void {
+    const secretHash = "secretHash" in device ? device.secretHash : null
+    const publicKey = "publicKey" in device ? device.publicKey : null
     void this.queries.run`
-      INSERT INTO devices (id, name, secret_hash, created_at, expires_at, via_runner, via_device,
-        origin)
-      VALUES (${device.id}, ${device.name}, ${device.secretHash}, ${device.createdAt},
+      INSERT INTO devices (id, name, secret_hash, public_key, created_at, expires_at, via_runner,
+        via_device, origin)
+      VALUES (${device.id}, ${device.name}, ${secretHash}, ${publicKey}, ${device.createdAt},
         ${device.expiresAt ?? null}, ${device.via?.runner ?? null}, ${device.via?.device ?? null},
         ${device.origin ?? null})`
   }
@@ -70,7 +82,7 @@ export class DeviceRecords {
   /** The device with `id`, revoked or not. */
   find(id: string): DeviceRecord | undefined {
     const row = this.queries.get`
-      SELECT id, name, secret_hash AS secretHash, created_at AS createdAt,
+      SELECT id, name, secret_hash AS secretHash, public_key AS publicKey, created_at AS createdAt,
         last_seen_at AS lastSeenAt, expires_at AS expiresAt, revoked_at AS revokedAt,
         via_runner AS viaRunner, via_device AS viaDevice, origin
       FROM devices WHERE id = ${id}` as DeviceRow | undefined
@@ -80,7 +92,7 @@ export class DeviceRecords {
   /** The device minted for the frontend `via` names, revoked or not. */
   findVia(via: Via): DeviceRecord | undefined {
     const row = this.queries.get`
-      SELECT id, name, secret_hash AS secretHash, created_at AS createdAt,
+      SELECT id, name, secret_hash AS secretHash, public_key AS publicKey, created_at AS createdAt,
         last_seen_at AS lastSeenAt, expires_at AS expiresAt, revoked_at AS revokedAt,
         via_runner AS viaRunner, via_device AS viaDevice, origin
       FROM devices WHERE via_runner = ${via.runner} AND via_device = ${via.device}` as
@@ -164,10 +176,14 @@ export class DeviceRecords {
     return changed
   }
 
-  /** The pages the devices not revoked are bound to, each once. */
+  /**
+   * The pages the credentials' devices not revoked are bound to, each once: a phone's key is
+   * bound to its tunnel slot's origin, which is never a page the runner's own listener serves.
+   */
   origins(): string[] {
     const rows = this.queries.all`
-      SELECT DISTINCT origin FROM devices WHERE revoked_at IS NULL AND origin IS NOT NULL` as {
+      SELECT DISTINCT origin FROM devices
+      WHERE revoked_at IS NULL AND origin IS NOT NULL AND public_key IS NULL` as {
       origin: string
     }[]
     return rows.map((row) => row.origin)

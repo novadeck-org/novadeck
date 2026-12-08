@@ -259,7 +259,7 @@ describe("workspace metadata", () => {
     expect(first.id).toMatch(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(30)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(31)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       expect(() =>
         database
@@ -496,13 +496,13 @@ describe("workspace metadata", () => {
     const path = join(directory(), "workspace.sqlite")
     const future = new DatabaseSync(path)
     future.exec(
-      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 31",
+      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 32",
     )
     future.close()
     expect(() => new WorkspaceStore(path)).toThrow(/newer/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(31)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(32)
       expect(database.prepare("SELECT value FROM future_data").get()?.value).toBe("saved")
     } finally {
       database.close()
@@ -554,7 +554,7 @@ describe("workspace metadata", () => {
     new WorkspaceStore(path).close()
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(30)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(31)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       // Every old table is gone, and so are the old names.
       expect(Object.keys(rowsOf(database)).toSorted()).toEqual(
@@ -1967,8 +1967,8 @@ describe("workspace metadata", () => {
       // and adds a step in store.ts's migrations, from schemas/<version before>.sql, which
       // is added for it. Then record the new digest here.
       expect({ version, digest }).toEqual({
-        version: 30,
-        digest: "b1ab5b4f45d2c5e3d7c12498eec3e046b246c26f05721b23ed09c5f72613654a",
+        version: 31,
+        digest: "096ecbd33e40ba208b1305edeb6ef8799018f459f151c7bde6b7392ebd36e602",
       })
     } finally {
       database.close()
@@ -2655,6 +2655,97 @@ main...feature', 'changes', '/p',
     expect(migrated.devices.readSignIns({ device: "p".repeat(22) })).toBe(2)
     expect(migrated.devices.signIns().every(({ read }) => read)).toBe(true)
     migrated.close()
+    const fresh = join(directory(), "fresh.sqlite")
+    new WorkspaceStore(fresh).close()
+    const [carried, created] = [path, fresh].map((file) => {
+      const database = new DatabaseSync(file)
+      try {
+        return normalisedSchemaOf(database)
+      } finally {
+        database.close()
+      }
+    })
+    expect(carried).toEqual(created)
+  })
+
+  it("carries a version 30 database forward, every device the credential's it was", ({
+    directory,
+  }) => {
+    const path = join(directory(), "workspace.sqlite")
+    const old = new DatabaseSync(path)
+    const runner = "8ba4a381-0d5e-4c4a-9f1e-2b7c3d4e5f60"
+    // One of each kind a version 30 runner keeps: the owner's minted device (bound to no page), a
+    // page's, one minted for a frontend of a linked runner, one revoked and one expired, with a
+    // sign-in still to tell of.
+    old.exec(`${readFileSync(new URL("schemas/30.sql", import.meta.url), "utf8")}
+      PRAGMA user_version = 30;
+      INSERT INTO devices (id, name, secret_hash, created_at, last_seen_at)
+        VALUES ('${"m".repeat(22)}', 'Laptop', randomblob(32), 1, 9);
+      INSERT INTO devices (id, name, secret_hash, created_at, origin)
+        VALUES ('${"d".repeat(22)}', 'Phone', zeroblob(32), 1, 'https://vps.example.com');
+      INSERT INTO devices (id, name, secret_hash, created_at, via_runner, via_device)
+        VALUES ('${"v".repeat(22)}', 'Tablet', zeroblob(32), 1, '${runner}', '${"t".repeat(22)}');
+      INSERT INTO devices (id, name, secret_hash, created_at, revoked_at)
+        VALUES ('${"r".repeat(22)}', 'Old', zeroblob(32), 2, 3);
+      INSERT INTO devices (id, name, secret_hash, created_at, expires_at)
+        VALUES ('${"e".repeat(22)}', 'Spent', zeroblob(32), 2, 4);
+      INSERT INTO device_sign_ins (id, device_id, name, at)
+        VALUES ('s1', '${"d".repeat(22)}', 'Phone', 1);`)
+    const before = old.prepare("SELECT * FROM devices ORDER BY rowid").all()
+    old.close()
+    const migrated = new WorkspaceStore(path)
+    expect(migrated.devices.find("m".repeat(22))).toMatchObject({ lastSeenAt: 9, publicKey: null })
+    expect(migrated.devices.find("d".repeat(22))).toMatchObject({
+      name: "Phone",
+      origin: "https://vps.example.com",
+      publicKey: null,
+    })
+    expect(migrated.devices.findVia({ runner, device: "t".repeat(22) })?.id).toBe("v".repeat(22))
+    expect(migrated.devices.find("r".repeat(22))?.revokedAt).toBe(3)
+    expect(migrated.devices.find("e".repeat(22))?.expiresAt).toBe(4)
+    expect(migrated.devices.signIns()).toMatchObject([{ device: { id: "d".repeat(22) } }])
+    migrated.close()
+    // Every row and column as it was, the new column empty, in the same order.
+    const after = new DatabaseSync(path)
+    try {
+      expect(
+        after
+          .prepare("SELECT * FROM devices ORDER BY rowid")
+          .all()
+          .map(({ public_key: key, ...row }) => {
+            expect(key).toBeNull()
+            return row
+          }),
+      ).toEqual(before)
+    } finally {
+      after.close()
+    }
+    const reopened = new WorkspaceStore(path)
+    expect(reopened.devices.find("d".repeat(22))?.secretHash).toHaveLength(32)
+    // A phone's key on the tunnel is a device too, with no secret.
+    const key = new Uint8Array(65).fill(4)
+    reopened.devices.add({
+      id: "k".repeat(22),
+      name: "Pixel",
+      publicKey: key,
+      createdAt: 4,
+      origin: "https://slot.novadeck.link",
+    })
+    expect(reopened.devices.find("k".repeat(22))).toMatchObject({ secretHash: null })
+    reopened.close()
+    // A row is one kind or the other, never both or neither.
+    const raw = new DatabaseSync(path)
+    try {
+      expect(() =>
+        raw.exec(`INSERT INTO devices (id, name, created_at) VALUES ('${"n".repeat(22)}', 'N', 5)`),
+      ).toThrow(/CHECK/)
+      expect(() =>
+        raw.exec(`INSERT INTO devices (id, name, secret_hash, public_key, created_at)
+          VALUES ('${"b".repeat(22)}', 'B', zeroblob(32), zeroblob(65), 5)`),
+      ).toThrow(/CHECK/)
+    } finally {
+      raw.close()
+    }
     const fresh = join(directory(), "fresh.sqlite")
     new WorkspaceStore(fresh).close()
     const [carried, created] = [path, fresh].map((file) => {

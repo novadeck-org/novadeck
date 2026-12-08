@@ -75,6 +75,24 @@ export const readSignInCode = (text: string): string | undefined => {
 }
 
 /**
+ * What a sign-in asks with a code, on either way in: `POST /sign-in` on the runner's listener, and
+ * a phone's sign-in over the tunnel, which adds its key. `code` is as the person typed it or the
+ * link carried it; the runner reads it with `readSignInCode`. Keys it doesn't name are dropped.
+ */
+export const signInRequest = z.object({ code: z.string().max(256), name: deviceName })
+
+/**
+ * Why a sign-in is refused, checked in this order on either way in: a key's proof that doesn't
+ * check, or an earlier device it says it replaces that doesn't (`bad-proof`, the tunnel's only); a
+ * key the runner already has a device for, revoked or not (`known-key`, so a sign-in whose answer
+ * was lost never comes back as a spent code); a code wrong, spent or expired (`code`, as the
+ * runner forgets a spent one and can't tell those apart); and `maxDevices` already (`full`, the
+ * code still good). `POST /sign-in` alone is also refused while the Machines switch is off
+ * (`off`), or from no web page (`origin`).
+ */
+export const signInRefusals = ["bad-proof", "known-key", "code", "full", "off", "origin"] as const
+
+/**
  * A sign-in link a phone or browser signs in with (`devices.invite`): one use, good for ten
  * minutes, kept in memory only. `url` is `<NOVADECK_PUBLIC_URL>/#sign-in=<code>`, the code in
  * the fragment so it never reaches a log; `code` is the same, to type by hand.
@@ -127,3 +145,5 @@ export type DeviceSignIn = z.infer<typeof deviceSignIn>
 export type LinkedDevice = z.infer<typeof linkedDevice>
 export type LinkedNames = z.infer<typeof linkedNames>
 export type MintedDevice = z.infer<typeof mintedDevice>
+export type SignInRequest = z.infer<typeof signInRequest>
+export type SignInRefusal = (typeof signInRefusals)[number]

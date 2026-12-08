@@ -10,12 +10,14 @@ import {
   type DeviceSignIn,
   type Door,
   type MintedDevice,
+  type SignInRefusal,
 } from "@novadeck/protocol"
 import type { Session, Sessions, Upgrade, Verdict } from "@novadeck/wire/server"
 
 import { DomainError } from "../errors.js"
 import { logs } from "../log.js"
 import { mintCredential, proves, readCredential, secretHash } from "./credential.js"
+import { keyId, keyShaped, keyTokenPrefix } from "./key.js"
 import type { DeviceRecord, DeviceRecords, Via } from "./records.js"
 import { pageOf, SignIns, Tickets } from "./sign-in.js"
 
@@ -59,7 +61,51 @@ type Listener = { readonly pageBuilt: () => boolean }
 /** What a sign-in at `POST /sign-in` gives: a device and its credential, or why not. */
 export type SignedIn =
   | { readonly device: Device; readonly credential: string }
-  | { readonly refused: "code" | "off" | "origin" | "full" }
+  | { readonly refused: Extract<SignInRefusal, "code" | "off" | "origin" | "full"> }
+
+/** What a phone's sign-in over the tunnel asks: a code, as `POST /sign-in`'s, and its key. */
+export type KeySignIn = {
+  /** The tunnel invite's code, as the link carried it. */
+  readonly code: string
+  readonly name: string
+  readonly deviceId: string
+  /** The new key, the uncompressed P-256 point: its signature over the connection checked. */
+  readonly publicKey: Uint8Array
+  /** An earlier device this browser holds, retired by the new one where its own key proves it. */
+  readonly replaces?:
+    | {
+        readonly deviceId: string
+        /** The earlier device's key as the request gave it, where it did. */
+        readonly publicKey?: Uint8Array | undefined
+        /** Whether the earlier device's key signed the new one. */
+        readonly checkReplaces: (earlier: Uint8Array) => boolean
+      }
+    | undefined
+}
+
+/** What a phone's sign-in over the tunnel is answered: its device, or why not. */
+export type KeySignedIn =
+  | { readonly device: string }
+  | { readonly refused: Extract<SignInRefusal, "bad-proof" | "known-key" | "code" | "full"> }
+
+/** The codes a sign-in trades: `devices.invite`'s for `POST /sign-in`, the tunnel's own for a key. */
+export type SignInCodes = Pick<SignIns, "find" | "spend">
+
+// Who signs in, beside the code: a web page, maybe holding an earlier device of its own in its
+// cookie; or a phone's key over the tunnel.
+type Signer =
+  | { readonly kind: "page"; readonly cookie: string | undefined }
+  | { readonly kind: "key"; readonly request: KeySignIn }
+
+// What the sign-in core makes: the device kept, and a page's credential.
+type Core =
+  | {
+      readonly id: string
+      readonly name: string
+      readonly createdAt: number
+      readonly token?: string
+    }
+  | { readonly refused: Extract<SignInRefusal, "bad-proof" | "known-key" | "code" | "full"> }
 
 // How long a page's cookie is kept, as long as a browser keeps one (400 days); the device
 // itself never expires.
@@ -124,6 +170,8 @@ export class Devices {
    * `undefined` for nothing that is a device's at all.
    */
   verify(token: string | undefined, upgrade: Partial<Upgrade> = {}): Verdict | undefined {
+    // One way in per transport: a key's proof is good over the tunnel only (`admitKey`).
+    if (token?.startsWith(keyTokenPrefix)) return false
     const { origin } = upgrade
     const ticket = this.tickets.spend(token, origin)
     if (ticket === "stale") return { refused: "ticket" }
@@ -282,6 +330,10 @@ export class Devices {
    */
   invite(by: Session): DeviceInvite {
     if (!this.machines()) throw new DomainError("FORBIDDEN", machinesOff)
+    // A phone on the tunnel adds no device: only the computer's own tunnel invite does.
+    const caller = by.device === undefined ? undefined : this.records.find(by.device.id)
+    if (caller?.publicKey != null)
+      throw new DomainError("FORBIDDEN", "A phone on the tunnel can't invite another device.")
     const page = this.page
     if (page === undefined)
       throw new DomainError(
@@ -309,48 +361,156 @@ export class Devices {
     // A code is a page's to trade: a client that names no page would get a credential bound to
     // none, good from anywhere.
     if (origin === undefined || !pageOrigin.safeParse(origin).success) return { refused: "origin" }
-    const code = this.signIns.find(text)
+    const made = this.signInCore(text, name, origin, this.signIns, { kind: "page", cookie })
+    if ("refused" in made) {
+      // A page's sign-in proves nothing but its code.
+      if (made.refused === "code" || made.refused === "full") return { refused: made.refused }
+      throw new Error(`A page's sign-in can't be refused as ${made.refused}.`)
+    }
+    return {
+      device: {
+        id: made.id,
+        name: made.name,
+        createdAt: made.createdAt,
+        lastSeenAt: null,
+        connected: false,
+        origin,
+        from: null,
+      },
+      credential: made.token!,
+    }
+  }
+
+  /**
+   * Signs a phone in over the tunnel with a key of its own, trading a code of `codes` (the
+   * tunnel's own invites) for a device bound to the slot's origin `origin`. The tunnel has checked
+   * the key's signature over its connection; the rest is `signIn`'s, in the same order.
+   */
+  signInKey(request: KeySignIn, origin: string, codes: SignInCodes): KeySignedIn {
+    const made = this.signInCore(request.code, request.name, origin, codes, {
+      kind: "key",
+      request,
+    })
+    return "refused" in made ? made : { device: made.id }
+  }
+
+  /**
+   * A key device's public key, revoked or not, for the tunnel to check a proof against: a revoked
+   * one still proves itself, and is then refused as revoked (`admitKey`). None for an id the
+   * runner has no key device for.
+   */
+  keyOf(device: string): Uint8Array | undefined {
+    return this.records.find(device)?.publicKey ?? undefined
+  }
+
+  /**
+   * What a key device that proved itself over the tunnel is admitted as, from the slot's origin
+   * `origin`: refused as every device is (revoked, expired); `false` from another origin, or for
+   * no key device at all. Never the owner.
+   */
+  admitKey(device: string, origin: string): Verdict {
+    const record = this.records.find(device)
+    if (record?.publicKey == null) return false
+    if (record.revokedAt !== null) return { refused: "revoked" }
+    if (record.expiresAt !== null && record.expiresAt <= this.now()) return { refused: "expired" }
+    if (record.origin !== origin) {
+      this.log.warn("device.refused", "A device's key came from another slot.", {
+        data: { device: record.id, origin },
+      })
+      return false
+    }
+    return this.admit(record)
+  }
+
+  /**
+   * The one sign-in both ways in share (architecture/tunnel-design.md, "Sign-in over the
+   * tunnel"), checked in this order, so no refusal spends the code: a key's shape (`bad-proof`); a
+   * key the runner already has a device for, revoked or not (`known-key`); the earlier device it
+   * says it replaces (`bad-proof`); the code (`code`); and `maxDevices`, counting the device it
+   * replaces as gone (`full`). Then it keeps the device, spends the code, signs the device it
+   * replaces out, here and on every linked machine, and notes the sign-in to tell the person.
+   */
+  private signInCore(
+    text: string,
+    name: string,
+    origin: string,
+    codes: SignInCodes,
+    signer: Signer,
+  ): Core {
+    let replaced: DeviceRecord | undefined
+    if (signer.kind === "key") {
+      const { request } = signer
+      const { publicKey } = request
+      if (!keyShaped(publicKey) || keyId(publicKey) !== request.deviceId) {
+        this.log.info("device.unsigned", "A sign-in's key wasn't one Novadeck can use.", {
+          data: { origin },
+        })
+        return { refused: "bad-proof" }
+      }
+      // Known before the device it replaces is looked at: a sign-in whose answer was lost, retried
+      // as it was, finds the device it replaced signed out by that sign-in.
+      const known = this.records.find(request.deviceId)
+      if (known !== undefined)
+        // Another device of the same id: a key whose hash meets a credential's, or another key's.
+        return known.publicKey !== null && Buffer.from(known.publicKey).equals(publicKey)
+          ? { refused: "known-key" }
+          : { refused: "bad-proof" }
+      if (request.replaces !== undefined) {
+        const { replaces } = request
+        replaced = this.records.find(replaces.deviceId)
+        const earlier = replaced?.publicKey
+        if (
+          earlier == null ||
+          replaced?.revokedAt !== null ||
+          replaced.via !== null ||
+          replaced.origin !== origin ||
+          (replaces.publicKey !== undefined && !Buffer.from(earlier).equals(replaces.publicKey)) ||
+          !replaces.checkReplaces(earlier)
+        ) {
+          this.log.info("device.unsigned", "A sign-in's earlier device didn't check out.", {
+            data: { origin, replaces: replaces.deviceId },
+          })
+          return { refused: "bad-proof" }
+        }
+      }
+    }
+    const code = codes.find(text)
     if (code === undefined) {
       this.log.info("device.unsigned", "A sign-in code was wrong, spent or expired.", {
         data: { origin },
       })
       return { refused: "code" }
     }
-    const replaced = this.pageDevice(cookie, origin)
+    if (signer.kind === "page") replaced = this.pageDevice(signer.cookie, origin)
     if (this.records.count() - (replaced === undefined ? 0 : 1) >= maxDevices)
       return { refused: "full" }
-    // The same browser keeps the name the person gave it.
+    // The same browser keeps the name the person gave it, as a page or with a new key.
     if (replaced !== undefined) name = replaced.name
-    const credential = mintCredential()
     const createdAt = this.now()
-    this.records.add({
-      id: credential.id,
-      name,
-      secretHash: secretHash(credential),
-      createdAt,
-      origin,
-    })
-    // Spent once the device is kept, so a store that can't write it leaves the code good.
-    this.signIns.spend(code)
-    this.log.info("device.minted", "A device signed in with a sign-in code.", {
-      data: { device: credential.id, name, code, origin, replaced: replaced?.id ?? null },
-    })
-    // The browser's earlier device goes, here and on every linked machine: its cookie is
-    // replaced by this answer, so nothing would ever prove it again.
-    if (replaced !== undefined) this.revoked(replaced.id, credential.id)
-    this.noteSignIn({ id: credential.id, name }, createdAt)
-    return {
-      device: {
-        id: credential.id,
-        name,
-        createdAt,
-        lastSeenAt: null,
-        connected: false,
-        origin,
-        from: null,
-      },
-      credential: credential.token,
+    let id: string
+    let token: string | undefined
+    if (signer.kind === "page") {
+      const credential = mintCredential()
+      id = credential.id
+      token = credential.token
+      this.records.add({ id, name, secretHash: secretHash(credential), createdAt, origin })
+    } else {
+      id = signer.request.deviceId
+      this.records.add({ id, name, publicKey: signer.request.publicKey, createdAt, origin })
     }
+    // Spent once the device is kept, so a store that can't write it leaves the code good.
+    codes.spend(code)
+    this.log.info(
+      "device.minted",
+      signer.kind === "page"
+        ? "A device signed in with a sign-in code."
+        : "A phone signed in over the tunnel with a key.",
+      { data: { device: id, name, code, origin, replaced: replaced?.id ?? null } },
+    )
+    // The earlier device goes, here and on every linked machine: nothing would prove it again.
+    if (replaced !== undefined) this.revoked(replaced.id, id)
+    this.noteSignIn({ id, name }, createdAt)
+    return token === undefined ? { id, name, createdAt } : { id, name, createdAt, token }
   }
 
   /**
