@@ -357,6 +357,11 @@ export const WorkspaceApp = ({ panel }: Pick<AppProps, "panel"> = {}): React.JSX
     }
   }, shallowEqual)
   const { zen, sidebar, sidebarCollapsed, sidebarPanel, fontSize, fontFamily, enabledViews } = shell
+  // A phone has no Zen: its screen is the terminal already. A window that narrows to the phone's
+  // layout in Zen leaves it.
+  useEffect(() => {
+    if (!desktop && zen) exitZen()
+  }, [desktop, zen, exitZen])
   const view = useShownView()
   // The Terminals list on screen, which the team wire draws beside.
   const [tabList] = useState(createTabListStore)

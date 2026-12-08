@@ -603,11 +603,11 @@ describe("narrow screens", () => {
       await phone()
       await openWorkspace()
 
-      // No view switch: a phone shows Focus alone.
+      // No view switch: a phone shows Focus alone; and no Zen, its screen being the terminal.
       await expect.element(viewSwitcher()).not.toBeInTheDocument()
+      expect(page.getByRole("button", { name: "Enter Zen mode" }).query()).toBeNull()
       const actions = [
         workspaceSwitcher(),
-        page.getByRole("button", { name: "Enter Zen mode" }),
         page.getByRole("button", { name: "Find a terminal" }),
         page.getByRole("button", { name: "Workspace preferences" }),
       ]

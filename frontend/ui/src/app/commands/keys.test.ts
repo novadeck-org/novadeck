@@ -763,4 +763,10 @@ describe("keys on a phone's layout, which shows Focus alone", () => {
     app.keydown({ key: "Enter" })
     expect(app.shell().keyboardFocus).toEqual({ id: "01", view: "focus" })
   })
+
+  it("has no Zen, leaving its keys to the terminal", () => {
+    const app = onPhone()
+    expect(app.keydown({ key: "Z", ctrlKey: true, shiftKey: true })).not.toBe("handled")
+    expect(app.shell().zen).toBeNull()
+  })
 })

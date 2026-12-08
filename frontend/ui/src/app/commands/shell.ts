@@ -136,7 +136,8 @@ export const createShellCommands = (ctx: CommandContext): ShellCommands => {
       } else hide()
     },
     enterZen: () => {
-      if (ui.getSnapshot().shell.zen) return
+      // A phone has no Zen: its screen is the terminal already.
+      if (ui.getSnapshot().shell.zen || !effects.desktop()) return
       change((shell) => enterZen(shell, panel()))
       effects.afterFrame(effects.focusZenCreate)
     },
