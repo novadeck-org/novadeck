@@ -25,7 +25,7 @@ const usage =
 const tunnelCommands = ["on", "off", "status", "invite", "forget", "secret", "take-over"] as const
 
 const tunnelUsage =
-  "Usage: tunnel on, off, status, invite, forget, secret (the relay's owner secret, read from the input) or take-over."
+  "Usage: tunnel on, off, status, invite, forget, secret (the relay's owner secret, read from the input) or take-over [--yes]."
 
 type Client =
   Awaited<ReturnType<typeof connect<typeof contract>>> extends {
@@ -56,15 +56,34 @@ const readLine = async (input: NodeJS.ReadableStream): Promise<string> => {
  * The tunnel's command, as the owner: `on` (waiting up to 10 s for the relay, and failing
  * unless it admits this computer), `off`, `status`, `invite`, `forget`, `secret` (an owner-mode
  * relay's secret, read from `input` so it's in no shell history or process list) and
- * `take-over` (a relay that serves one computer at a time serves this one).
+ * `take-over` (a relay that serves one computer at a time serves this one, once the person
+ * confirms: `--yes`, or y at the prompt).
  */
 const runTunnel = async (
   client: Client,
   command: (typeof tunnelCommands)[number],
   out: (line: string) => void,
   input: NodeJS.ReadableStream,
+  yes: boolean,
 ): Promise<number> => {
   const before = await client.tunnel.status()
+  if (command === "take-over") {
+    // Said before anything changes: the other computer loses the relay.
+    out(
+      "Taking the relay over moves it to this computer: the computer it serves now is cut off, and its phones stop reaching it.",
+    )
+    if (!yes) {
+      if (!("isTTY" in input && input.isTTY === true)) {
+        out("Run it again with --yes to take it over.")
+        return 1
+      }
+      out("Take it over? (y/N)")
+      if (!/^\s*y(es)?\s*$/i.test(await readLine(input))) {
+        out("Nothing changed.")
+        return 1
+      }
+    }
+  }
   if (command === "off") {
     if (!before.enabled) return (out("The tunnel is off already."), 0)
     await client.tunnel.set({ enabled: false })
@@ -148,7 +167,9 @@ export const runLinkCommand = async (
   const joining = command === "join" ? readInviteCode(code ?? "") : undefined
   const tunnelCommand =
     command === "tunnel" ? tunnelCommands.find((each) => each === (code ?? "status")) : undefined
-  if (command === "tunnel" && (tunnelCommand === undefined || args.length > 2)) {
+  // Only take-over takes a word after it: --yes.
+  const yes = tunnelCommand === "take-over" && args[2] === "--yes"
+  if (command === "tunnel" && (tunnelCommand === undefined || args.length > (yes ? 3 : 2))) {
     out(tunnelUsage)
     return 1
   }
@@ -186,7 +207,7 @@ export const runLinkCommand = async (
   }
   try {
     const { client } = connection.session()
-    if (tunnelCommand !== undefined) return await runTunnel(client, tunnelCommand, out, input)
+    if (tunnelCommand !== undefined) return await runTunnel(client, tunnelCommand, out, input, yes)
     if (joining !== undefined) {
       const machine = await client.machines.join(joining)
       out(`Linked to ${machine.name}, as "${machine.word}".`)

@@ -973,8 +973,23 @@ describe("the runner's link commands", () => {
     expect(await ask(["secret"], Readable.from(["s".repeat(32), "\nignored\n"]))).toBe(0)
     expect(said).toEqual(["The relay's secret is set; it's tried at the next admission."])
     expect(await ask(["secret"], Readable.from(["short\n"]))).toBe(1)
-    // A take-over is asked, and with no relay to admit it, fails with the reason.
+    // A take-over says what it does, and does nothing unconfirmed.
     expect(await ask(["take-over"])).toBe(1)
+    expect(said).toEqual([
+      "Taking the relay over moves it to this computer: the computer it serves now is cut off, and its phones stop reaching it.",
+      "Run it again with --yes to take it over.",
+    ])
+    const tty = (line: string) => Object.assign(Readable.from([line]), { isTTY: true })
+    expect(await ask(["take-over"], tty("n\n"))).toBe(1)
+    expect(said.slice(1)).toEqual(["Take it over? (y/N)", "Nothing changed."])
+    expect(await ask(["take-over", "--no"])).toBe(1)
+    expect(said[0]).toMatch(/^Usage: tunnel /)
+    // Confirmed, it asks; with no relay to admit it, it fails with the reason.
+    expect(await ask(["take-over"], tty("y\n"))).toBe(1)
+    expect(said).toContain("This computer takes the relay over.")
+    expect(said).toContain("Novadeck can't reach the relay.")
+    expect(await ask(["take-over", "--yes"])).toBe(1)
+    expect(said).toContain("This computer takes the relay over.")
     const slotLine = () => said.find((line) => line.startsWith("Slot: "))
     await ask(["status"])
     const slot = slotLine()
