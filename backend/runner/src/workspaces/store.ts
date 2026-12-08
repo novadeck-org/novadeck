@@ -520,7 +520,10 @@ const schema = `
   -- The tunnel (tunnel/): one row once it was first turned on. Its slot key (an Ed25519 seed,
   -- which names the slot) and host key (an X25519 private key, what a phone's channel checks),
   -- made again by "Forget every phone"; the relay it uses (null for Novadeck's), whether it is
-  -- on, and an owner-mode relay's admission secret.
+  -- on, and an owner-mode relay's admission secret. A relay that serves one computer at a time
+  -- is moved to this one by a rebind (rebinding), kept until the relay admits it: from the slot
+  -- in rebind_from (this computer's earlier one, after a Forget), or, where that is null, from
+  -- whichever the relay says it serves.
   CREATE TABLE tunnel (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     slot_key BLOB NOT NULL CHECK(length(slot_key) = 32),
@@ -528,6 +531,8 @@ const schema = `
     relay TEXT CHECK(relay IS NULL OR length(relay) BETWEEN 1 AND 2048),
     secret TEXT CHECK(secret IS NULL OR length(secret) BETWEEN 1 AND 512),
     enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+    rebinding INTEGER NOT NULL DEFAULT 0 CHECK (rebinding IN (0, 1)),
+    rebind_from TEXT CHECK(rebind_from IS NULL OR length(rebind_from) = 26),
     created_at REAL NOT NULL
   ) STRICT;
   -- The phones and browsers signed in here, to tell the person of once (devices.signIns):
@@ -1633,6 +1638,8 @@ const migrations: Readonly<Record<number, Step>> = {
       relay TEXT CHECK(relay IS NULL OR length(relay) BETWEEN 1 AND 2048),
       secret TEXT CHECK(secret IS NULL OR length(secret) BETWEEN 1 AND 512),
       enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+      rebinding INTEGER NOT NULL DEFAULT 0 CHECK (rebinding IN (0, 1)),
+      rebind_from TEXT CHECK(rebind_from IS NULL OR length(rebind_from) = 26),
       created_at REAL NOT NULL
     ) STRICT;
   `,

@@ -71,7 +71,15 @@ const scripted = () => {
   const records = {
     get: () => record,
     keys: (keys: { slotKey: Uint8Array; hostKey: Uint8Array }, at: number) => {
-      record = { relay: null, secret: null, enabled: false, ...record, ...keys, createdAt: at }
+      record = {
+        relay: null,
+        secret: null,
+        enabled: false,
+        rebind: null,
+        ...record,
+        ...keys,
+        createdAt: at,
+      }
     },
     set: (change: Partial<TunnelRecord>) => {
       record = { ...record!, ...change }

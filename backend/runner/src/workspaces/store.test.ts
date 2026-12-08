@@ -1969,7 +1969,7 @@ describe("workspace metadata", () => {
       // is added for it. Then record the new digest here.
       expect({ version, digest }).toEqual({
         version: 32,
-        digest: "8a645f9983bdaa10e3641edabab4d8eacd3f4e7f5c283e361cd68e143ca81d0e",
+        digest: "ef1940d68f5853ea8f579dc41009077ec95e5edb8a82687aed4dbbf37ed6888e",
       })
     } finally {
       database.close()
@@ -2693,8 +2693,16 @@ main...feature', 'changes', '/p',
       relay: null,
       secret: null,
       enabled: false,
+      rebind: null,
       createdAt: 5,
     })
+    // A rebind asked is kept until it's done: from a slot, or from whichever the relay serves.
+    migrated.tunnel.set({ rebind: { from: "a".repeat(26) } })
+    expect(migrated.tunnel.get()?.rebind).toEqual({ from: "a".repeat(26) })
+    migrated.tunnel.set({ rebind: { from: null } })
+    expect(migrated.tunnel.get()?.rebind).toEqual({ from: null })
+    migrated.tunnel.set({ rebind: null })
+    expect(migrated.tunnel.get()?.rebind).toBeNull()
     migrated.tunnel.set({
       enabled: true,
       relay: "https://relay.example.com",
@@ -2721,6 +2729,7 @@ main...feature', 'changes', '/p',
           VALUES (2, zeroblob(32), zeroblob(32), 1)`),
       ).toThrow(/CHECK/)
       expect(() => after.exec("UPDATE tunnel SET host_key = zeroblob(31)")).toThrow(/CHECK/)
+      expect(() => after.exec("UPDATE tunnel SET rebind_from = 'short'")).toThrow(/CHECK/)
     } finally {
       after.close()
     }

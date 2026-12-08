@@ -11,10 +11,19 @@ export type TunnelRecord = {
   /** An owner-mode relay's admission secret; null for none (an open relay). */
   readonly secret: string | null
   readonly enabled: boolean
+  /**
+   * A rebind not yet admitted, on a relay that serves one computer at a time: from `from`, this
+   * computer's earlier slot, or null for whichever the relay says it serves. Null for none.
+   */
+  readonly rebind: { readonly from: string | null } | null
   readonly createdAt: number
 }
 
-type TunnelRow = Omit<TunnelRecord, "enabled"> & { readonly enabled: number }
+type TunnelRow = Omit<TunnelRecord, "enabled" | "rebind"> & {
+  readonly enabled: number
+  readonly rebinding: number
+  readonly rebindFrom: string | null
+}
 
 /** The tunnel's one row, over the store's queries. Keys never leave the runner. */
 export class TunnelRecords {
@@ -23,10 +32,16 @@ export class TunnelRecords {
   /** The tunnel, or none before it was first turned on. */
   get(): TunnelRecord | undefined {
     const row = this.queries.get`
-      SELECT slot_key AS slotKey, host_key AS hostKey, relay, secret, enabled,
-        created_at AS createdAt
+      SELECT slot_key AS slotKey, host_key AS hostKey, relay, secret, enabled, rebinding,
+        rebind_from AS rebindFrom, created_at AS createdAt
       FROM tunnel WHERE id = 1` as TunnelRow | undefined
-    return row && { ...row, enabled: row.enabled === 1 }
+    if (row === undefined) return undefined
+    const { rebinding, rebindFrom, ...rest } = row
+    return {
+      ...rest,
+      enabled: row.enabled === 1,
+      rebind: rebinding === 1 ? { from: rebindFrom } : null,
+    }
   }
 
   /**
@@ -41,14 +56,20 @@ export class TunnelRecords {
         created_at = excluded.created_at`
   }
 
-  /** Changes what the person sets: the relay (null for Novadeck's), its secret, the switch. */
-  set(change: Partial<Pick<TunnelRecord, "relay" | "secret" | "enabled">>): void {
+  /**
+   * Changes what the person sets, the relay (null for Novadeck's), its secret and the switch, and
+   * the rebind to ask for (null once the relay admitted it).
+   */
+  set(change: Partial<Pick<TunnelRecord, "relay" | "secret" | "enabled" | "rebind">>): void {
     const now = this.get()
     if (now === undefined) throw new Error("The tunnel has no keys yet.")
     const relay = change.relay === undefined ? now.relay : change.relay
     const secret = change.secret === undefined ? now.secret : change.secret
     const enabled = (change.enabled ?? now.enabled) ? 1 : 0
+    const rebind = change.rebind === undefined ? now.rebind : change.rebind
     void this.queries.run`
-      UPDATE tunnel SET relay = ${relay}, secret = ${secret}, enabled = ${enabled} WHERE id = 1`
+      UPDATE tunnel SET relay = ${relay}, secret = ${secret}, enabled = ${enabled},
+        rebinding = ${rebind === null ? 0 : 1}, rebind_from = ${rebind?.from ?? null}
+      WHERE id = 1`
   }
 }
