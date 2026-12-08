@@ -1,5 +1,5 @@
 import type { RunnerErrorCode } from "@novadeck/runner-client"
-import { WireError, type Channel } from "@novadeck/wire"
+import { hasCode, WireError, type Channel } from "@novadeck/wire"
 import type { Transport } from "@novadeck/wire/client"
 
 import { CodeRefused, SignInClosed } from "./http"
@@ -16,11 +16,14 @@ export const tunnelMode = (page: Document = document): boolean =>
 
 /** What the app uses of `/client.js`'s guest (client/API.md, `Guest`). */
 export type TunnelGuest = {
-  prepare(options?: { readonly signal?: AbortSignal }): Promise<unknown>
-  connect(options?: {
-    readonly prepared?: unknown
-    readonly signal?: AbortSignal
-  }): Promise<{ readonly channel: Channel; readonly token: string; readonly deviceId: string }>
+  prepare(options?: { readonly signal?: AbortSignal }): Promise<Prepared>
+  connect(options?: { readonly prepared?: Prepared; readonly signal?: AbortSignal }): Promise<{
+    readonly channel: Channel
+    readonly token: string
+    readonly deviceId: string
+    // Settles once the connection ends, with what to do next.
+    readonly ended?: Promise<Ending>
+  }>
   signIn(options: {
     readonly code: string
     readonly name: string
@@ -32,6 +35,16 @@ export type TunnelGuest = {
   >
   signOut(options?: { readonly signal?: AbortSignal }): Promise<{ readonly told: boolean }>
   device(): Promise<{ readonly id: string; readonly state: "active" | "pending" } | null>
+}
+
+/** A socket the relay readied (`prepare`), which one `connect` uses, else is let go of. */
+export type Prepared = { readonly abort: () => void }
+
+/** How a connection ended, as client/API.md's `Ending` says it, as far as the app uses it. */
+export type Ending = {
+  readonly reason: string
+  readonly advice: string
+  readonly retryAfterMs?: number
 }
 
 /** What `/client.js` exports, as far as the app uses it. */
@@ -162,33 +175,94 @@ export const tunnelGuest = (
  */
 export const tunnelSocket = (guest: () => Promise<TunnelGuest>): Transport => {
   let token: string | undefined
-  let prepared: unknown
+  let prepared: Prepared | undefined
+  // How the last connection ended, which the next one heeds.
+  let last: Ending | undefined
   return {
     get token() {
       return token
     },
     async prepare(signal) {
       token = undefined
+      // A socket readied for a connection that never came is let go of, never left open.
+      prepared?.abort()
       prepared = undefined
+      const ended = last
+      last = undefined
       try {
-        prepared = await (await guest()).prepare({ signal })
+        if (ended) await heed(ended, signal)
+        const mine = await (await guest()).prepare({ signal })
+        prepared = mine
+        signal.addEventListener(
+          "abort",
+          () => {
+            if (prepared !== mine) return
+            prepared = undefined
+            mine.abort()
+          },
+          { once: true },
+        )
       } catch (error) {
         throw failure(error)
       }
     },
     async connect(signal) {
       try {
-        const connection = await (await guest()).connect({ prepared, signal })
+        const connection = await (
+          await guest()
+        ).connect({
+          ...(prepared && { prepared }),
+          signal,
+        })
         token = connection.token
+        connection.ended?.then(
+          (ending) => {
+            last = ending
+          },
+          () => {},
+        )
         return connection.channel
       } catch (error) {
         throw failure(error)
       } finally {
+        // Single use: the connection took it, or let it go.
         prepared = undefined
       }
     },
   }
 }
+
+// What the next connection does after `ending`: none for a phone the computer no longer knows,
+// or a page it calls too old (`failure` says which); a wait where the relay asks for one, or
+// where every connection this phone may hold is in use (4001, another tab's); else at once.
+const heed = async (ending: Ending, signal: AbortSignal): Promise<void> => {
+  if (ending.advice === "unpaired" || ending.advice === "update-page")
+    throw Object.assign(new Error(ending.reason), { kind: "ended", ending })
+  const wait =
+    ending.advice === "too-many-tabs"
+      ? tabsWaitMs
+      : ending.advice === "retry-after"
+        ? (ending.retryAfterMs ?? 0)
+        : 0
+  if (wait > 0) await pause(wait, signal)
+}
+
+// How long a tab waits for another tab's connection to go before it tries again.
+const tabsWaitMs = 60_000
+
+const pause = (ms: number, signal: AbortSignal): Promise<void> =>
+  new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason)
+    const timer = setTimeout(resolve, ms)
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer)
+        reject(signal.reason)
+      },
+      { once: true },
+    )
+  })
 
 // What the wire is told of a guest's failure, the guest's own opening (`openGuest`) included.
 const failure = (error: unknown): WireError<RunnerErrorCode> => {
@@ -213,6 +287,9 @@ const failure = (error: unknown): WireError<RunnerErrorCode> => {
       "This link is for another computer than the one this phone paired with.",
       { cause: error },
     )
+  // The computer behind the relay doesn't hold the key this phone pinned: no retry mends that.
+  if (kindOf(error) === "handshake")
+    return new WireError("UNAUTHORIZED", "This phone needs to pair again.", { cause: error })
   return new WireError("DISCONNECTED", "Novadeck can't reach the computer.", { cause: error })
 }
 
@@ -228,8 +305,13 @@ export const tunnelSignIn =
     try {
       answer = await (await guest()).signIn({ code, name })
     } catch (error) {
-      if (relayOutdated(error)) throw error
-      throw new WireError("DISCONNECTED", "Novadeck can't reach the computer.", { cause: error })
+      // The page says what the transport would: an outdated relay, or a computer that no longer
+      // takes this phone's pin, which a fresh code from it can't mend (a new QR code can).
+      const said = failure(error)
+      if (relayOutdated(said)) throw said.cause
+      if (hasCode(said, "UNAUTHORIZED"))
+        throw new CodeRefused("This phone needs a new QR code from the computer.", { cause: error })
+      throw said
     }
     if (answer.ok) return answer.device.id
     if (answer.reason === "refused") throw new SignInClosed("full")

@@ -1,4 +1,5 @@
 import { refusalOf, WireError, type Channel } from "@novadeck/wire"
+import { vi } from "vitest"
 
 import { describe, expect, it } from "../test"
 import { CodeRefused, SignInClosed } from "./http"
@@ -21,8 +22,14 @@ const channel = { open: true } as unknown as Channel
 // channel library, so its errors are `LinkError`-shaped, an `Error` with a `kind`.
 const linkError = (kind: string) => Object.assign(new Error(kind), { kind })
 
+// What `prepare` readies: an opaque socket, here one that notes whether it was let go of.
+const preparedOf = (name = "prepared") => {
+  const socket = { name, aborted: 0, abort: () => (socket.aborted += 1) }
+  return socket
+}
+
 const guestOf = (overrides: Partial<TunnelGuest> = {}): TunnelGuest => ({
-  prepare: async () => "prepared",
+  prepare: async () => preparedOf(),
   connect: async () => ({ channel, token: "k1.proof", deviceId: "d".repeat(22) }),
   signIn: async () => ({ ok: true, device: { id: "d".repeat(22) } }),
   signOut: async () => ({ told: true }),
@@ -96,7 +103,7 @@ describe("the page over the tunnel", () => {
     await transport.prepare!(signal)
     await transport.connect(signal)
     expect(transport.token).toBe("k1.2")
-    expect(seen).toEqual(["prepared", "prepared"])
+    expect(seen.map((each) => (each as { name: string }).name)).toEqual(["prepared", "prepared"])
   })
 
   it("is refused as unauthorized when the phone isn't paired, so the page asks to pair", async () => {
@@ -235,5 +242,99 @@ describe("the page over the tunnel", () => {
     expect(old.code).toBe("CLOSED")
     expect(relayOutdated(old)).toBe(true)
     expect((await failed(ended("offline", ""))).code).toBe("DISCONNECTED")
+  })
+
+  it("lets go of a socket it readied for a connection that never came", async () => {
+    const readied: ReturnType<typeof preparedOf>[] = []
+    const transport = tunnelSocket(() =>
+      Promise.resolve(
+        guestOf({
+          prepare: async () => {
+            const each = preparedOf(`p${readied.length + 1}`)
+            readied.push(each)
+            return each
+          },
+        }),
+      ),
+    )
+    const closing = new AbortController()
+    await transport.prepare!(closing.signal)
+    await transport.prepare!(closing.signal)
+    expect(readied.map((each) => each.aborted)).toEqual([1, 0])
+    // The connection closes before it connects: the second goes too, once.
+    closing.abort()
+    expect(readied.map((each) => each.aborted)).toEqual([1, 1])
+  })
+
+  it("leaves a socket the connection took to it", async () => {
+    const readied = preparedOf()
+    const transport = tunnelSocket(() => Promise.resolve(guestOf({ prepare: async () => readied })))
+    const closing = new AbortController()
+    await transport.prepare!(closing.signal)
+    await transport.connect(closing.signal)
+    closing.abort()
+    expect(readied.aborted).toBe(0)
+  })
+
+  it("heeds how its last connection ended before the next", async () => {
+    let end: (ending: { reason: string; advice: string; retryAfterMs?: number }) => void = () => {}
+    const transport = tunnelSocket(() =>
+      Promise.resolve(
+        guestOf({
+          connect: async () => ({
+            channel,
+            token: "k1.proof",
+            deviceId: "d".repeat(22),
+            ended: new Promise((resolve) => (end = resolve)),
+          }),
+        }),
+      ),
+    )
+    const signal = new AbortController().signal
+    const connected = async () => {
+      await transport.prepare!(signal)
+      await transport.connect(signal)
+    }
+    // Signed out on the computer (4002): no retry, and the page says so.
+    await connected()
+    end({ reason: "revoked", advice: "unpaired" })
+    await Promise.resolve()
+    const revoked = (await transport.prepare!(signal).catch((e: unknown) => e)) as WireError
+    expect(revoked.code).toBe("UNAUTHORIZED")
+    expect(refusalOf(revoked)).toBe("revoked")
+    // Every connection this phone may hold in use (4001, another tab's): a minute's wait first.
+    vi.useFakeTimers()
+    try {
+      await connected()
+      end({ reason: "device-limit", advice: "too-many-tabs" })
+      await Promise.resolve()
+      let ready = false
+      const next = transport.prepare!(signal).then(() => (ready = true))
+      await vi.advanceTimersByTimeAsync(59_000)
+      expect(ready).toBe(false)
+      await vi.advanceTimersByTimeAsync(1_000)
+      await next
+      expect(ready).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("asks to pair again where the computer doesn't hold the key this phone pinned", async () => {
+    const transport = tunnelSocket(() =>
+      Promise.resolve(guestOf({ connect: () => Promise.reject(linkError("handshake")) })),
+    )
+    const error = await transport.connect(new AbortController().signal).catch((e: unknown) => e)
+    expect((error as WireError).code).toBe("UNAUTHORIZED")
+  })
+
+  it("asks for a new QR code where the computer no longer takes this phone's pin", async () => {
+    const ended = Object.assign(linkError("ended"), {
+      ending: { code: 4002, reason: "unknown-host", advice: "unpaired" },
+    })
+    const signIn = tunnelSignIn(() =>
+      Promise.resolve(guestOf({ signIn: () => Promise.reject(ended) })),
+    )
+    await expect(signIn("K7QM-2D9X-PR4T-HV8N", "Pixel")).rejects.toThrow(CodeRefused)
   })
 })
