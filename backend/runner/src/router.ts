@@ -828,6 +828,9 @@ export const createRouter = (options: {
       invite: api.tunnel.invite.handler(() => tunnel.invite()),
       forget: api.tunnel.forget.handler(async () => ({ phones: await tunnel.forget() })),
       status: api.tunnel.status.handler(() => tunnel.status()),
+      watch: api.tunnel.watch.handler(({ signal }) =>
+        tunnel.watch(signal ?? new AbortController().signal),
+      ),
     },
     machines: {
       list: api.machines.list.handler(() => links.list()),

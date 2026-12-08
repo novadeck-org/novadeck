@@ -428,6 +428,7 @@ export const scriptedRunner = ({
       invite: api.tunnel.invite.handler(unplayed("tunnel.invite")),
       forget: api.tunnel.forget.handler(unplayed("tunnel.forget")),
       status: api.tunnel.status.handler(unplayed("tunnel.status")),
+      watch: api.tunnel.watch.handler(unplayed("tunnel.watch")),
     },
     listener: {
       // As a server's: set where it runs, so no app offers to.

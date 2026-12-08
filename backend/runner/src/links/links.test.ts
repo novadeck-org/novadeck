@@ -933,8 +933,12 @@ describe("the runner's link commands", () => {
   it("runs the tunnel as its owner: status, on, invite, forget, secret, take-over, off", async ({
     resources,
   }) => {
-    // A relay on a closed port, never Novadeck's: nothing here reaches a real one.
-    const a = await runner(resources, "vps", { tunnelUrl: "http://127.0.0.1:9" })
+    // A relay on a closed port, never Novadeck's: nothing here reaches a real one. And a library
+    // folder with none in it, so the runner has no channel library whatever is installed.
+    const a = await runner(resources, "vps", {
+      tunnelUrl: "http://127.0.0.1:9",
+      linkClient: join(tmpdir(), `novadeck-no-link-${randomUUID()}`),
+    })
     const said: string[] = []
     const ask = async (args: string[], input = Readable.from([])) => {
       said.length = 0
@@ -946,10 +950,12 @@ describe("the runner's link commands", () => {
       )
     }
     expect(await ask([])).toBe(0)
+    // This test's runner has no channel library, which it says with the tunnel off too.
     expect(said).toEqual([
       "Tunnel: off",
       "Relay: http://127.0.0.1:9",
       "Connected: no; relay unknown",
+      "This build of Novadeck can't reach a relay.",
       "Phones paired: 0",
     ])
     expect(await ask(["sideways"])).toBe(1)
@@ -964,7 +970,7 @@ describe("the runner's link commands", () => {
     // On, with no relay there: it says why and fails, rather than waiting the 10 s out.
     expect(await ask(["on"])).toBe(1)
     expect(said[0]).toBe("The tunnel is on.")
-    expect(said).toContain("Novadeck can't reach the relay.")
+    expect(said).toContain("This build of Novadeck can't reach a relay.")
     expect(said.some((line) => /^Slot: [a-z2-7]{26}$/.test(line))).toBe(true)
     // No link before the relay admits this computer.
     expect(await ask(["invite"])).toBe(1)
@@ -987,7 +993,7 @@ describe("the runner's link commands", () => {
     // Confirmed, it asks; with no relay to admit it, it fails with the reason.
     expect(await ask(["take-over"], tty("y\n"))).toBe(1)
     expect(said).toContain("This computer takes the relay over.")
-    expect(said).toContain("Novadeck can't reach the relay.")
+    expect(said).toContain("This build of Novadeck can't reach a relay.")
     expect(await ask(["take-over", "--yes"])).toBe(1)
     expect(said).toContain("This computer takes the relay over.")
     const slotLine = () => said.find((line) => line.startsWith("Slot: "))
