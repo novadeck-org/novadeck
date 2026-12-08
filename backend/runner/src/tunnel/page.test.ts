@@ -5,7 +5,7 @@ import { join } from "node:path"
 
 import { pagePolicy } from "../page.js"
 import { describe, expect, it as base } from "../test.js"
-import { TunnelPage, tunnelIndex, tunnelPolicy } from "./page.js"
+import { pathOk, TunnelPage, tunnelIndex, tunnelPolicy } from "./page.js"
 
 const it = base.extend<{ directory: () => string }>({
   directory: async ({ resources }, use) => {
@@ -99,6 +99,40 @@ describe("the tunnel's page", () => {
     const manifest = (await new TunnelPage(folder).manifest(origin))!
     expect(manifest.files.map((file) => file.path)).toEqual(["a%20b.js", "index.html"])
     expect(manifest.viewerFrame).toBeUndefined()
+  })
+
+  it("leaves out a name the loader refuses, and says why it serves no build", async ({
+    directory,
+  }) => {
+    const folder = directory()
+    writeFileSync(join(folder, "index.html"), index)
+    mkdirSync(join(folder, "fonts"))
+    writeFileSync(join(folder, "fonts", "Icon#1.woff"), "1")
+    writeFileSync(join(folder, "what?.js"), "1")
+    // A path over 512 characters, in folders as no one name may be that long.
+    const deep = join(folder, "n".repeat(200), "n".repeat(200))
+    mkdirSync(deep, { recursive: true })
+    writeFileSync(join(deep, `${"n".repeat(200)}.js`), "1")
+    const page = new TunnelPage(folder)
+    expect((await page.manifest(origin))!.files.map((file) => file.path)).toEqual(["index.html"])
+    expect(page.why).toBeUndefined()
+    expect(pathOk("a/b.js")).toBe(true)
+    for (const path of ["a//b.js", "a\\b.js", "a\0b", "x".repeat(513)])
+      expect(pathOk(path)).toBe(false)
+    const none = new TunnelPage(undefined)
+    expect(await none.manifest(origin)).toBeUndefined()
+    expect(none.why).toBe("This runner has no web build.")
+  })
+
+  it("refuses a build with a file over what a phone takes in one message", async ({
+    directory,
+  }) => {
+    const folder = directory()
+    writeFileSync(join(folder, "index.html"), index)
+    writeFileSync(join(folder, "worker.js"), Buffer.alloc(40 * 1024 * 1024))
+    const page = new TunnelPage(folder)
+    expect(await page.manifest(origin)).toBeUndefined()
+    expect(page.why).toBe("worker.js is over the 40 MiB a phone takes in one file.")
   })
 
   it("narrows the page's policy, not one in a comment before it", () => {

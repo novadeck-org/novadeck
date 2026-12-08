@@ -938,7 +938,7 @@ export class Tunnel {
               "tunnel.no-app",
               "A phone asked for the app, and there's none to serve.",
               {
-                data: { web: this.options.web ?? null },
+                data: { web: this.options.web ?? null, why: this.page.why ?? null },
               },
             )
             throw new Error("This computer has no app to serve.")

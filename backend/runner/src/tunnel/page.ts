@@ -32,9 +32,26 @@ export const transportMeta = '<meta name="novadeck-transport" content="tunnel" /
 /** Where the relay serves the viewers' frame page of a hash. */
 export const viewerFramePath = (hash: string): string => `/loader/viewer-frame/${hash}.html`
 
-// The most files and bytes a build may hold to be served over the tunnel.
+// The most files and bytes a build may hold to be served over the tunnel, as the loader takes.
 const maxFiles = 4096
 const maxBytes = 256 * 1024 * 1024
+// The most one file may hold: a phone's bootstrap connection takes 40 MiB a message, less room for
+// the answer's own header (the channel library's bootstrapMaxReceive).
+const maxFileBytes = 40 * 1024 * 1024 - 64 * 1024
+// The most the manifest's JSON may hold (contract 1, §2.10; the guest's manifestMax).
+const maxManifestBytes = 4 * 1024 * 1024
+// The longest path the loader takes (its readManifest's pathOk).
+const maxPath = 512
+
+/**
+ * Whether the loader takes `path` (readManifest's pathOk): at most 512 characters, no empty part
+ * or one starting with ".", and no `?`, `#`, `\` or NUL. A file named otherwise is left out, as
+ * one name would fail the whole manifest.
+ */
+export const pathOk = (path: string): boolean =>
+  path.length <= maxPath &&
+  !/[?#\\\0]/.test(path) &&
+  path.split("/").every((part) => part !== "" && !part.startsWith("."))
 
 /**
  * A policy with `connect-src` narrowed to the slot's origin alone, and its sockets (the channel
@@ -111,6 +128,9 @@ export class TunnelPage {
     | { readonly origin: string; readonly stamp: number | undefined; readonly read: Promise<Built> }
     | undefined
 
+  /** Why the last read served nothing, in words for the log; a phone reads only that it failed. */
+  why: string | undefined
+
   constructor(private readonly folder: string | undefined) {}
 
   /** The manifest for the slot at `origin`, or none without a build to serve. */
@@ -159,9 +179,13 @@ export class TunnelPage {
   }
 
   private async read(origin: string): Promise<Built> {
-    if (this.folder === undefined) return undefined
+    const refuse = (why: string): undefined => {
+      this.why = why
+      return undefined
+    }
+    if (this.folder === undefined) return refuse("This runner has no web build.")
     const root = await realpath(resolve(this.folder)).catch(() => undefined)
-    if (root === undefined) return undefined
+    if (root === undefined) return refuse(`The web build's folder isn't there: ${this.folder}`)
     const paths = await listed(root)
     const files = new Map<string, Uint8Array>()
     const entries: ManifestFile[] = []
@@ -171,7 +195,7 @@ export class TunnelPage {
     // servePage would 404 it alone.
     const readIn = async (
       path: string,
-    ): Promise<{ file: string; body: Uint8Array } | "over" | undefined> => {
+    ): Promise<{ file: string; body: Uint8Array } | { refused: string } | undefined> => {
       const file = join(root, ...path.split("/"))
       const real = await realpath(file).catch(() => undefined)
       if (real === undefined || outside(root, real)) return undefined
@@ -181,7 +205,9 @@ export class TunnelPage {
         () => undefined,
       )
       if (size === undefined) return undefined
-      if (total + size > maxBytes) return "over"
+      if (size > maxFileBytes)
+        return { refused: `${path} is over the 40 MiB a phone takes in one file.` }
+      if (total + size > maxBytes) return { refused: "The web build is over 256 MiB." }
       return readFile(real).then(
         (body) => ({ file, body }),
         () => undefined,
@@ -190,14 +216,14 @@ export class TunnelPage {
     const frame = paths.includes("viewer-frame.html")
       ? await readIn("viewer-frame.html")
       : undefined
-    if (frame === "over") return undefined
+    if (frame !== undefined && "refused" in frame) return refuse(frame.refused)
     const viewerFrame = frame === undefined ? undefined : sha256(frame.body)
     for (const path of paths) {
       // eslint-disable-next-line no-await-in-loop -- One file at a time, to bound memory.
       const read = await readIn(path)
-      if (read === "over") return undefined
+      if (read !== undefined && "refused" in read) return refuse(read.refused)
       if (read === undefined) {
-        if (path === "index.html") return undefined
+        if (path === "index.html") return refuse("The web build's index.html can't be read.")
         continue
       }
       const { file } = read
@@ -205,7 +231,8 @@ export class TunnelPage {
       let headers = pageHeaders(root, file, body)
       if (path === "index.html") {
         const html = tunnelIndex(Buffer.from(body).toString("utf8"), origin, viewerFrame)
-        if (html === undefined || headers === undefined) return undefined
+        if (html === undefined || headers === undefined)
+          return refuse("The web build's index.html sets no policy of its own.")
         body = Buffer.from(html, "utf8")
         headers = {
           ...headers,
@@ -218,21 +245,23 @@ export class TunnelPage {
       // An HTML page with no policy of its own isn't served, as servePage refuses one.
       if (headers === undefined) continue
       total += body.byteLength
-      if (entries.length >= maxFiles || total > maxBytes) return undefined
+      if (entries.length >= maxFiles) return refuse("The web build has over 4096 files.")
+      if (total > maxBytes) return refuse("The web build is over 256 MiB.")
       files.set(path, body)
       entries.push({ path, size: body.byteLength, sha256: sha256(body), headers })
     }
-    if (!files.has("index.html")) return undefined
+    if (!files.has("index.html")) return refuse("The web build has no index.html.")
     const build = createHash("sha256")
     for (const entry of entries) build.update(`${entry.path}\0${entry.sha256}\n`)
-    return {
-      manifest: {
-        build: build.digest("hex").slice(0, 32),
-        files: entries,
-        ...(viewerFrame !== undefined && { viewerFrame }),
-      },
-      files,
+    const manifest: Manifest = {
+      build: build.digest("hex").slice(0, 32),
+      files: entries,
+      ...(viewerFrame !== undefined && { viewerFrame }),
     }
+    if (Buffer.byteLength(JSON.stringify(manifest)) > maxManifestBytes)
+      return refuse("The web build's manifest is over the 4 MiB a phone takes.")
+    this.why = undefined
+    return { manifest, files }
   }
 }
 
@@ -259,8 +288,10 @@ const listed = async (root: string): Promise<string[]> => {
             (info) => info.isFile(),
             () => false,
           )))
-      )
-        out.push(relative(root, full).split(sep).join("/"))
+      ) {
+        const path = relative(root, full).split(sep).join("/")
+        if (pathOk(path)) out.push(path)
+      }
     }
   }
   await walk(root)
