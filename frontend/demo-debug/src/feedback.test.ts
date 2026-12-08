@@ -29,6 +29,7 @@ const context = (over: Partial<DemoActionContext> = {}): DemoActionContext => ({
   note: () => undefined,
   crash: () => undefined,
   failViewLoads: () => undefined,
+  missViewerFrame: () => undefined,
   ...over,
 })
 

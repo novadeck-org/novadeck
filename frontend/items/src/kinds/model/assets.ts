@@ -4,6 +4,8 @@
 /// <reference path="../../frame.d.ts" />
 import type { ModelFrame } from "@novadeck/viewers/model"
 
+import { viewerFrameUrl } from "../viewer-frame"
+
 // What the 3D model viewer's frame is handed: the viewer and three.js with it, bundled into one
 // script, as text, in a chunk of its own loaded only when a model shows.
 const code = async () => {
@@ -13,6 +15,6 @@ const code = async () => {
 
 /** The frame: its page beside the app's (frontend/ui/public/viewer-frame.html), and the viewer. */
 export const modelFrame = (): ModelFrame => ({
-  url: new URL("viewer-frame.html", document.baseURI).href,
+  url: viewerFrameUrl(),
   code,
 })

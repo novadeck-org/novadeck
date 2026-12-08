@@ -1,5 +1,7 @@
 import type { PdfAssets, PdfFrame } from "@novadeck/viewers/pdf"
 
+import { viewerFrameUrl } from "../viewer-frame"
+
 // What the PDF viewer's frame is handed: pdf.js itself and its worker, as text, and pdf.js's
 // own files as the frame asks for them, the Adobe CMaps a PDF's fonts may name, the standard
 // fonts, and the decoders of scanned images (JPEG 2000, JBIG2). Each is a chunk of its own
@@ -43,7 +45,7 @@ export const pdfAssets: PdfAssets = async (kind, name) => {
 
 /** The frame: its page beside the app's (frontend/ui/public/viewer-frame.html), and pdf.js. */
 export const pdfFrame = (): PdfFrame => ({
-  url: new URL("viewer-frame.html", document.baseURI).href,
+  url: viewerFrameUrl(),
   code: pdfCode,
 })
 const pdfCode = async () => {

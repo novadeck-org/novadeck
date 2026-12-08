@@ -89,6 +89,7 @@ const mount = () => {
       addTerminal: () => ({ projectId: "p", workspaceSessionId: "s", terminalId: "01" }),
       startFresh: () => {},
       failViewLoads: () => {},
+      missViewerFrame: () => {},
       selected: () => undefined,
       select: () => {},
     }),

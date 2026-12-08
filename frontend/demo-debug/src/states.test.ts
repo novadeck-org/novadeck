@@ -215,6 +215,7 @@ const panel = (
     note: (text) => void notes.push(text),
     crash: () => {},
     failViewLoads: () => {},
+    missViewerFrame: () => {},
   }
   const read = vi.fn<NonNullable<Inbox["readFinishes"]>>()
   const states = createDemoStates(
@@ -743,6 +744,7 @@ describe("demo states", () => {
         note: (text) => void notes.push(text),
         crash: () => {},
         failViewLoads: () => {},
+        missViewerFrame: () => {},
         target: "project",
         harness: "claude",
       })
@@ -919,6 +921,7 @@ const openOver = (variant: "plain" | "agents" | "inbox", harness: AgentName = "c
     note: () => {},
     crash: () => {},
     failViewLoads: () => {},
+    missViewerFrame: () => {},
   }
   const states = createDemoStates(turns, () => inbox)
   const run = (label: string): void =>

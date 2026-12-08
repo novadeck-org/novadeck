@@ -19,6 +19,7 @@ import { demoTurns } from "@novadeck/demo/agents/turns"
 import { isDemoFeedback } from "@novadeck/demo/feedback"
 import { isDemoFiles } from "@novadeck/demo/files"
 import { isDemoInbox, type PermitHolders } from "@novadeck/demo/inbox"
+import { demoPage } from "@novadeck/demo/page"
 import { demoTour, isDemoTour } from "@novadeck/demo/tour"
 import { createDemo, type DemoVariant } from "@novadeck/demo/variants"
 import { babciaCuesOf } from "@novadeck/demo/videos/babcia"
@@ -278,6 +279,11 @@ export const createDebugDemo = (launch: DemoLaunch): Backend => {
     ...withoutWorktrees,
     ...(launch.worktrees && offered ? { worktrees: offered } : {}),
     ...(launch.forges && forgesOffered ? { forges: forgesOffered } : {}),
+    // A phone's page over the tunnel (the Sign-in page group's "Phone: …"): Preferences > About's
+    // This phone, whose sign-out pairs again as the page's does.
+    ...(demoPage.tunnel && {
+      thisPhone: { name: "Safari on iPhone", computer: "studio-mac", signOut: demoPage.signOut },
+    }),
     commit: (workspace, actions) => {
       latest = workspace
       inner.commit(workspace, actions)
