@@ -107,7 +107,8 @@ export const tunnelStatus = z.strictObject({
   /** The phones paired on this slot, not revoked. */
   phones: z.number().int().min(0),
   // From revision 47: whether this build can open the tunnel at all, known with it off too.
-  library: openEnum(tunnelLibraries, { since: 47, unknown: { fallback: "present" } }).optional(),
+  // A value a later revision adds reads as missing: `reason` and `problem` still say why.
+  library: openEnum(tunnelLibraries, { since: 47, unknown: { fallback: "missing" } }).optional(),
   // From revision 47: `problem`'s kind, set wherever it is.
   reason: openEnum(tunnelReasons, { since: 47, unknown: { fallback: "refused" } }).optional(),
 })

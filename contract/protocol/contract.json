@@ -9868,7 +9868,7 @@
           "library": {
             "type": "string",
             "enum": ["present","missing"],
-            "x-open": {"since":47,"unknown":{"fallback":"present"}}
+            "x-open": {"since":47,"unknown":{"fallback":"missing"}}
           },
           "reason": {
             "type": "string",
@@ -9949,7 +9949,7 @@
           "library": {
             "type": "string",
             "enum": ["present","missing"],
-            "x-open": {"since":47,"unknown":{"fallback":"present"}}
+            "x-open": {"since":47,"unknown":{"fallback":"missing"}}
           },
           "reason": {
             "type": "string",
