@@ -1004,6 +1004,43 @@ describe("The Inbox on a phone", () => {
     expect(document.activeElement?.closest(".request-card")).not.toBeNull()
   })
 
+  it("keeps the list's scroll for the row to fold back into, from its lines or another panel", async () => {
+    await page.viewport(400, 420)
+    await openInbox()
+    const list = document.querySelector<HTMLElement>(".inbox-list")!
+    list.scrollTop = list.scrollHeight
+    await expect.poll(() => list.scrollTop).toBeGreaterThan(40)
+    const scrolled = list.scrollTop
+    // The list hears its scroll at the next frame, as it would a person's.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const last = Array.from(list.querySelectorAll<HTMLElement>(".inbox-row-select")).at(-1)!
+    last.click()
+    await expect.element(unfolded()).toBeVisible()
+
+    last.click()
+    await expect.element(unfolded()).not.toBeInTheDocument()
+    await expect.poll(() => list.scrollTop).toBe(scrolled)
+
+    last.click()
+    await expect.element(unfolded()).toBeVisible()
+    await sidebarPanel("Terminals").click()
+    await sidebarPanel("Inbox").click()
+    await expect.element(unfolded()).not.toBeInTheDocument()
+    await expect.poll(() => list.scrollTop).toBe(scrolled)
+  })
+
+  it("keeps a row dismissed with Delete open, saying so, with the keyboard on it", async () => {
+    await page.viewport(400, 800)
+    await openInbox()
+    await row("webhooks").click()
+    await expect.element(unfolded()).toBeVisible()
+    row("webhooks").element().focus()
+
+    await userEvent.keyboard("{Delete}")
+    await expect.element(unfolded()).toMatchTextContent("You dismissed this entry")
+    await expect.element(row("webhooks")).toHaveFocus()
+  })
+
   it("closes both the row and the list on Show terminal", async () => {
     await page.viewport(400, 800)
     await openInbox()

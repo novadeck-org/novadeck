@@ -36,6 +36,9 @@ export const focusSheetSoon = (frames = 12): void => {
   })
 }
 
+// The id of a phone's open row's page, which its lines control.
+export const foldId = (id: string): string => `inbox-fold-${id}`
+
 // Focus for a row once it is drawn: on a phone a row may show only after the change that
 // sends the keyboard to it.
 export const focusRowSoon = (id: string): void => {

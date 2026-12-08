@@ -30,7 +30,7 @@ import {
   type CSSProperties,
 } from "react"
 
-import { focusSheet, focusSheetSoon, nextRowButton, rowOf } from "./inbox-dom"
+import { focusSheet, focusSheetSoon, foldId, nextRowButton, rowOf } from "./inbox-dom"
 import { iconKey, icons, tintOf, typeWords } from "./inbox-icons"
 import { asks as asking, needing, readable } from "./inbox-state"
 import { endedWords, readLabel, resumesLabel, subjectOf, waitLabel } from "./inbox-text"
@@ -220,6 +220,8 @@ const InboxRow = ({
           }
           aria-label={label}
           aria-current={current ? "true" : undefined}
+          aria-expanded={phone ? unfolded : undefined}
+          aria-controls={unfolded ? foldId(entry.id) : undefined}
           // Open, its lines keep their height in the column the row becomes: their `flex-1`, a
           // utility for the row's width, would grow them down it too.
           style={unfolded ? { flex: "none" } : undefined}
@@ -270,9 +272,8 @@ const InboxRow = ({
               event.preventDefault()
               const next = nextRowButton(entry.id)
               dismiss(entry.id)
-              // On a phone the next row shows only once the open one has gone.
-              if (phone) requestAnimationFrame(() => next?.focus())
-              else next?.focus()
+              // On a phone the open row stays, saying it was dismissed, and keeps the keyboard.
+              if (!unfolded) next?.focus()
               return
             }
             if (!current || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return
@@ -526,7 +527,8 @@ const InboxListView = (): React.JSX.Element => {
   return (
     <div
       className="inbox-panel flex min-h-0 min-w-0 w-full flex-1 flex-col"
-      data-sheet={view.open !== null ? "open" : "closed"}
+      // A phone's open row hides the others rather than dimming them.
+      data-sheet={view.open !== null && !phone ? "open" : "closed"}
     >
       {shown.length === 0 ? (
         <div className="inbox-empty">

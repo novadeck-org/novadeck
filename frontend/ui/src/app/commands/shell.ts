@@ -74,7 +74,7 @@ export const createShellCommands = (ctx: CommandContext): ShellCommands => {
   let canvasFocusRequest = 0
   const hide = (): void => {
     change(hideSidebar)
-    if (effects.desktop()) effects.focusSidebarToggle(panel())
+    effects.focusSidebarToggle(panel())
   }
   const show = (next: SidebarPanel, replace = false): void => {
     const { shell: before } = ui.getSnapshot()

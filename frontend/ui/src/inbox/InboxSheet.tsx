@@ -7,7 +7,7 @@ import { useEffect, useState } from "react"
 
 import { workspaceBox } from "../interaction/dom"
 import { ConsoleSheet, type SheetContentProps } from "./ConsoleSheet"
-import { nextRowButton, rowOf, sheetControls } from "./inbox-dom"
+import { foldId, nextRowButton, rowOf, sheetControls } from "./inbox-dom"
 import { iconKey, icons, tintOf } from "./inbox-icons"
 import { asks } from "./inbox-state"
 import { tagOf } from "./inbox-tag"
@@ -109,7 +109,7 @@ const SheetBody = ({
         <ConsoleSheet {...content} />
         <footer className="inbox-fold-foot">
           {!note && <HandleChip handle={source.handle} />}
-          <h2 className="inbox-fold-title">{source.title}</h2>
+          <p className="inbox-fold-title">{source.title}</p>
           <span className="console-grow" />
           {showTerminal}
         </footer>
@@ -200,16 +200,22 @@ const SheetBody = ({
 // Opened from the keyboard, focus goes to it (`focusSheetSoon`), ahead of its controls.
 export const InboxFold = ({ entry }: { readonly entry: InboxEntry }): React.JSX.Element => {
   return (
-    <div className="inbox-row-fold" role="group" aria-label={entry.source.title} tabIndex={-1}>
+    <div
+      id={foldId(entry.id)}
+      className="inbox-row-fold"
+      role="group"
+      aria-label={entry.source.title}
+      tabIndex={-1}
+    >
       <SheetBody entry={entry} folded />
     </div>
   )
 }
 
 // The open row's sheet, beside its row over the workspace. On a phone the row holds it
-// (`InboxFold`), and this only puts it away as another panel shows.
+// (`InboxFold`), and this only puts it away as another panel shows or the sidebar hides.
 // `active` is whether the Inbox is the panel the sidebar shows; `elsewhere`, whether a phone's
-// sidebar shows another panel.
+// sidebar shows another panel or none.
 export const InboxSheet = ({
   active,
   elsewhere = false,
@@ -227,7 +233,7 @@ export const InboxSheet = ({
   useEffect(() => {
     if (!active && !phone) close()
   }, [active, phone, close])
-  // On a phone, the open row goes as another panel shows.
+  // On a phone, the open row goes as another panel shows or the sidebar hides.
   useEffect(() => {
     if (phone && elsewhere) putAway()
   }, [phone, elsewhere, putAway])

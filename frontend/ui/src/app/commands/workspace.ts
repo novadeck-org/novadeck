@@ -490,7 +490,10 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
     },
     // On a phone as well, where the sidebar stays on screen to pick a terminal from.
     showSessionTerminals: () => {
-      if (ui.getSnapshot().location.route.panel === "sessions") go({ panel: "terminals" }, true)
+      if (ui.getSnapshot().location.route.panel !== "sessions") return
+      go({ panel: "terminals" }, true)
+      // The session's row, left behind with Sessions, hands the keyboard to the Terminals toggle.
+      effects.afterFrame(() => effects.focusSidebarToggleStranded("terminals"))
     },
     renameSession: (id, name) => {
       const project = activeProject(workspace.getSnapshot())!

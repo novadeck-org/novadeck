@@ -379,6 +379,20 @@ describe("sessions sidebar", () => {
       await expectCurrentSession(original)
     })
 
+    it("hands the keyboard to the Terminals toggle when picked with Enter", async () => {
+      await openWorkspace()
+      await sidebarPanel("Sessions").click()
+      const original = await currentSessionName()
+      await page.getByRole("button", { name: "New session" }).click()
+      await expect.element(emptyWorkspace()).toBeVisible()
+      await sidebarPanel("Sessions").click()
+
+      savedSession(original).element().focus()
+      await userEvent.keyboard("{Enter}")
+      await expect.element(sidebar()).toHaveAccessibleName("Terminals")
+      await expect.element(sidebarPanel("Terminals")).toHaveFocus()
+    })
+
     it("keeps a new session's terminals apart from the original session", async () => {
       await openWorkspace()
       await sidebarPanel("Sessions").click()

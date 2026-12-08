@@ -45,6 +45,8 @@ const ghostOf = (list: HTMLElement, row: HTMLElement, scroll: number): HTMLEleme
   ghost.dataset["ghost"] = ""
   Object.assign(ghost.style, {
     position: "absolute",
+    // Its place is the list's, margin and all.
+    margin: "0",
     top: `${list.offsetTop}px`,
     left: `${list.offsetLeft}px`,
     width: `${list.offsetWidth}px`,

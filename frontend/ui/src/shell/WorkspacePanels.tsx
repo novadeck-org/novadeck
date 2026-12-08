@@ -1,6 +1,7 @@
 import { Allotment, LayoutPriority, type AllotmentHandle } from "allotment"
 import { useRef, useState, type ReactNode } from "react"
 
+import { classifyKeyTarget } from "../interaction/dom"
 import { useDesktop } from "./desktop"
 
 const storageKey = "novadeck.sidebar-width"
@@ -78,6 +79,8 @@ export const WorkspacePanels = ({
             hidden={!shown}
             onKeyDown={(event) => {
               if (event.key !== "Escape" || event.defaultPrevented) return
+              // A field's Esc is its own, as a search's clearing.
+              if (classifyKeyTarget(event.target).textEntry) return
               event.preventDefault()
               onMobileOpenChange(false)
             }}

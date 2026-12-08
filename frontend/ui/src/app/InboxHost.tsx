@@ -108,9 +108,9 @@ export const InboxHost = ({
   const working = useWorkspaceState((state) => anyAgentWorking(state.projects))
   // Whether the person looks at the page, for an update's entry in sight to count as seen.
   const looking = useUiState((state) => state.pageFocused && !modalOpen(state))
-  // A phone's sidebar showing another panel than the Inbox, whose open row it puts away.
+  // A phone's sidebar showing another panel than the Inbox, or hidden: its open row goes.
   const elsewhere = useUiState(
-    (state) => !desktop && state.shell.sidebar && state.location.route.panel !== "inbox",
+    (state) => !desktop && (!state.shell.sidebar || state.location.route.panel !== "inbox"),
   )
   const { reveal, select, showInbox, peekInbox } = commands
   const phone = useMemo(() => (desktop ? undefined : { showList: showInbox }), [desktop, showInbox])

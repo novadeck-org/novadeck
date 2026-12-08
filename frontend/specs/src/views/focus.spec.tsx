@@ -1,5 +1,5 @@
 import { onTestFinished } from "vitest"
-import { page } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 
 import { bounds, focusView, gridView, headerGap } from "../support/layouts"
 import {
@@ -120,6 +120,21 @@ describe("Focus view", () => {
 
       await expect.element(gridView()).toBeVisible()
       await expect.element(view("Grid")).toBeChecked()
+    })
+
+    it("hides the panel on Escape, the keyboard on its toggle", async () => {
+      await openWorkspace()
+      onTestFinished(() => page.viewport(1440, 900))
+      await page.viewport(390, 800)
+      await sidebarPanel("Sessions").click()
+      const create = page.getByRole("complementary").getByRole("button", { name: "New session" })
+      await expect.element(create).toBeVisible()
+      create.element().focus()
+
+      await userEvent.keyboard("{Escape}")
+      // Hidden, the panel's controls are out of reach.
+      await expect.element(create).not.toBeInTheDocument()
+      await expect.element(sidebarPanel("Sessions")).toHaveFocus()
     })
   })
 })
