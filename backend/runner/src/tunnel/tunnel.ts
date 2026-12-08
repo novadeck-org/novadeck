@@ -145,6 +145,10 @@ export const relaySocket: TunnelSocket = (url, headers) => {
  * The tunnel: the person's setting (on or off, the relay, an owner-mode secret), the host keys,
  * the control socket and the phones' connections.
  */
+/** An invite made across a Forget, a relay change or off. */
+const changed = (): DomainError =>
+  new DomainError("CONFLICT", "The tunnel changed meanwhile. Try again.")
+
 export class Tunnel {
   private readonly log: Log
   private readonly now: () => number
@@ -287,8 +291,6 @@ export class Tunnel {
       throw new DomainError("CONFLICT", "Novadeck isn't connected to the relay yet.")
     // A Forget, a relay change or off while it reads: no link for keys or a relay gone.
     const run = this.run
-    const changed = (): DomainError =>
-      new DomainError("CONFLICT", "The tunnel changed meanwhile. Try again.")
     const link = await this.options.link()
     if (run !== this.run) throw changed()
     if (link === undefined)
