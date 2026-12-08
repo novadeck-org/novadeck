@@ -536,8 +536,8 @@ const schema = `
     rebinding INTEGER NOT NULL DEFAULT 0 CHECK (rebinding IN (0, 1)),
     rebind_from TEXT CHECK(rebind_from IS NULL OR length(rebind_from) = 26),
     created_at REAL NOT NULL,
-    -- The relay's address that its secret was set for; null where it is a secret kept from before
-    -- this was, which the tunnel binds to the relay it next starts with.
+    -- The relay's address that its secret was set for, the only one it's sent to; null with no
+    -- secret.
     secret_relay TEXT CHECK(secret_relay IS NULL OR length(secret_relay) BETWEEN 1 AND 2048)
   ) STRICT;
   -- The phones and browsers signed in here, to tell the person of once (devices.signIns):
@@ -1648,10 +1648,15 @@ const migrations: Readonly<Record<number, Step>> = {
       created_at REAL NOT NULL
     ) STRICT;
   `,
-  // A secret kept from before is bound to the relay the tunnel next starts with (tunnel.ts,
-  // bindSecret).
-  32: `ALTER TABLE tunnel ADD COLUMN secret_relay TEXT
-    CHECK(secret_relay IS NULL OR length(secret_relay) BETWEEN 1 AND 2048);`,
+  // A secret kept from before is bound to the relay the row names. One for the default relay (a
+  // server's NOVADECK_TUNNEL_URL, which may have changed since) can't be told apart, so it goes,
+  // and the relay asks for it again.
+  32: `
+    ALTER TABLE tunnel ADD COLUMN secret_relay TEXT
+      CHECK(secret_relay IS NULL OR length(secret_relay) BETWEEN 1 AND 2048);
+    UPDATE tunnel SET secret_relay = relay WHERE secret IS NOT NULL AND relay IS NOT NULL;
+    UPDATE tunnel SET secret = NULL WHERE relay IS NULL;
+  `,
 }
 // SQLite's primary result codes that say a step doesn't fit the database it met, or that
 // it is damaged, as against a full disk, an I/O error or a lock, after which a later start

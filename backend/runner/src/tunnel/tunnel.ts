@@ -508,17 +508,15 @@ export class Tunnel {
   }
 
   /**
-   * Keeps the secret only for the relay it was set for. One set before that was kept (schema 32)
-   * is bound to the relay in use now; one for another relay, such as a server's after its
-   * `NOVADECK_TUNNEL_URL` changed, is forgotten, never sent: the person sets that relay's again.
+   * Keeps the secret only for the relay it was set for: one for another relay, such as a
+   * server's after its `NOVADECK_TUNNEL_URL` changed, is forgotten, never sent, and the person
+   * sets that relay's again.
    */
   private bindSecret(): void {
     const { records } = this.options
     const record = records.get()
     if (record === undefined || record.secret === null) return
-    const relay = this.relayOf(record)
-    if (record.secretRelay === null) records.set({ secretRelay: relay })
-    else if (record.secretRelay !== relay) {
+    if (record.secretRelay !== this.relayOf(record)) {
       records.set({ secret: null, secretRelay: null })
       this.admittedSecret = undefined
       this.log.info("tunnel.secret-forgotten", "The relay's secret was for another relay.")

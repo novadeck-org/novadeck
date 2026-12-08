@@ -1969,7 +1969,7 @@ describe("workspace metadata", () => {
       // is added for it. Then record the new digest here.
       expect({ version, digest }).toEqual({
         version: 33,
-        digest: "dbcbd770f24314646516887223d83726ff2915f7654999713d358d77f46cea03",
+        digest: "7a2c08c30bf4fe9123a9a766af46f10b28851332d0c70bae00fd297d75e0274a",
       })
     } finally {
       database.close()
@@ -2669,28 +2669,42 @@ main...feature', 'changes', '/p',
     expect(carried).toEqual(created)
   })
 
-  it("carries a version 32 database forward, its tunnel's secret kept for the relay it next starts with", ({
+  it("carries a version 32 database forward, a secret kept for the relay it names and dropped for the default", ({
     directory,
   }) => {
     const path = join(directory(), "workspace.sqlite")
-    const old = new DatabaseSync(path)
-    // A version 32 server's tunnel, on and with a secret for whichever relay it ran on.
-    old.exec(`${readFileSync(new URL("schemas/32.sql", import.meta.url), "utf8")}
-      PRAGMA user_version = 32;
-      INSERT INTO tunnel (id, slot_key, host_key, relay, secret, enabled, created_at)
-        VALUES (1, zeroblob(32), zeroblob(32), NULL, '${"s".repeat(32)}', 1, 3);`)
-    old.close()
+    const named = join(directory(), "named.sqlite")
+    // Version 32 tunnels, on, with a secret: one for the relay the row names, and a server's for
+    // its default relay (NOVADECK_TUNNEL_URL), which may have changed since.
+    for (const [file, relay] of [
+      [named, "'https://relay.example.com'"],
+      [path, "NULL"],
+    ] as const) {
+      const old = new DatabaseSync(file)
+      old.exec(`${readFileSync(new URL("schemas/32.sql", import.meta.url), "utf8")}
+        PRAGMA user_version = 32;
+        INSERT INTO tunnel (id, slot_key, host_key, relay, secret, enabled, created_at)
+          VALUES (1, zeroblob(32), zeroblob(32), ${relay}, '${"s".repeat(32)}', 1, 3);`)
+      old.close()
+    }
+    const kept = new WorkspaceStore(named)
+    expect(kept.tunnel.get()).toMatchObject({
+      relay: "https://relay.example.com",
+      secret: "s".repeat(32),
+      secretRelay: "https://relay.example.com",
+      enabled: true,
+      createdAt: 3,
+    })
+    kept.close()
+    // The default's is dropped, everything else kept: the relay asks for it again.
     const migrated = new WorkspaceStore(path)
-    // The secret stays, bound to no relay until the tunnel next starts (tunnel.ts, bindSecret).
     expect(migrated.tunnel.get()).toMatchObject({
       relay: null,
-      secret: "s".repeat(32),
+      secret: null,
       secretRelay: null,
       enabled: true,
       createdAt: 3,
     })
-    migrated.tunnel.set({ secretRelay: "https://relay.example.com" })
-    expect(migrated.tunnel.get()?.secretRelay).toBe("https://relay.example.com")
     migrated.close()
     const after = new DatabaseSync(path)
     try {

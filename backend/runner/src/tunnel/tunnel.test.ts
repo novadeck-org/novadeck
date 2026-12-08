@@ -579,12 +579,12 @@ describe("the tunnel against its relay", () => {
     expect(moved.tunnel.settings()).toMatchObject({ secret: false })
     expect(moved.records.get()).toMatchObject({ secret: null, secretRelay: null })
     moved.tunnel.close()
-    // A secret kept before its relay was (schema 32) is bound to the relay it next starts with.
-    const kept = restarted(relayUrl, { ...first.records.get()!, secretRelay: null })
+    // A secret with no relay on record is never sent either.
+    const unbound = restarted(relayUrl, { ...first.records.get()!, secretRelay: null })
     await settle()
-    expect(kept.records.get()).toMatchObject({ secret: "a".repeat(32), secretRelay: relayUrl })
-    expect(kept.controls()[0]!.secret).toBe("a".repeat(32))
-    kept.tunnel.close()
+    expect(unbound.controls()[0]!.secret).toBeUndefined()
+    expect(unbound.records.get()).toMatchObject({ secret: null, secretRelay: null })
+    unbound.tunnel.close()
   })
 
   it("forgets a secret for another relay with the tunnel off too", () => {

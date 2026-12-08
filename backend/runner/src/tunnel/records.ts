@@ -10,10 +10,7 @@ export type TunnelRecord = {
   readonly relay: string | null
   /** An owner-mode relay's admission secret; null for none (an open relay). */
   readonly secret: string | null
-  /**
-   * The relay's address the secret was set for, which alone it's sent to; null for a secret kept
-   * from before this was known (schema 32), until the tunnel next starts and binds it.
-   */
+  /** The relay's address the secret was set for, which alone it's sent to; null with none. */
   readonly secretRelay: string | null
   readonly enabled: boolean
   /**
