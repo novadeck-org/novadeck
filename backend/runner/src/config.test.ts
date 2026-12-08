@@ -115,6 +115,17 @@ describe("server configuration", () => {
     expect(readConfig({})).not.toHaveProperty("name")
   })
 
+  it("takes the tunnel's default relay and a channel library's copy, where set", () => {
+    const config = readConfig({
+      NOVADECK_TUNNEL_URL: " http://127.0.0.1:8788 ",
+      NOVADECK_LINK_CLIENT: "client/dist",
+    })
+    expect(config.tunnelUrl).toBe("http://127.0.0.1:8788")
+    expect(config.linkClient).toBe(resolve("client/dist"))
+    expect(readConfig({ NOVADECK_TUNNEL_URL: "" })).not.toHaveProperty("tunnelUrl")
+    expect(readConfig({})).not.toHaveProperty("linkClient")
+  })
+
   it("takes where other runners reach this one from NOVADECK_PUBLIC_URL, a URL or nothing", () => {
     expect(readConfig({ NOVADECK_PUBLIC_URL: " https://vps.example:7300 " }).publicUrl).toBe(
       "https://vps.example:7300/",

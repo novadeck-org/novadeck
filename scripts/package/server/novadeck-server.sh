@@ -4,6 +4,7 @@
 #   novadeck-server [start]   runs the server in the foreground, as its service does
 #   novadeck-server sign-in   prints a link that signs a phone or browser in
 #   novadeck-server status    says what is installed and whether it runs
+#   novadeck-server tunnel    on, off, status, invite, forget, secret, take-over: phones anywhere
 #   novadeck-server update    installs the newest release on its channel, if newer
 #   novadeck-server uninstall removes the server, leaving its data and settings
 #   novadeck-server version   prints the version
@@ -124,7 +125,7 @@ case "$command" in
     shift
     runner sign-in "$@"
     ;;
-  invite | join)
+  invite | join | tunnel)
     runner "$@"
     ;;
   status) status ;;
@@ -138,7 +139,7 @@ case "$command" in
     ;;
   version | --version) cat "$release/VERSION" ;;
   help | --help | -h)
-    sed -n '2,15s/^# \{0,1\}//p' "$self"
+    sed -n '2,16s/^# \{0,1\}//p' "$self"
     ;;
   *)
     printf 'novadeck-server: no command %s; try novadeck-server help\n' "$command" >&2

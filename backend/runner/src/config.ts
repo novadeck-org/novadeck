@@ -90,6 +90,10 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
   const name = environment.NOVADECK_RUNNER_NAME?.trim()
   // Where other runners reach this one to link: an invite names it. None makes no invite.
   const publicUrl = readPublicUrl(environment.NOVADECK_PUBLIC_URL)
+  // The tunnel's relay where the person names none: Novadeck's unless set, as a test relay.
+  const tunnelUrl = environment.NOVADECK_TUNNEL_URL?.trim()
+  // A built copy of the channel library, where the runner has none installed (the slice's).
+  const linkClient = environment.NOVADECK_LINK_CLIENT?.trim()
   // The transcript key: a file beside the database unless another is named, as a systemd
   // credential or a Docker secret.
   const keyFile = environment.NOVADECK_TRANSCRIPT_KEY_FILE?.trim()
@@ -144,6 +148,8 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
     ...(version ? { version } : {}),
     ...(tour ? { tour: { seed: resolve(tour, "seed"), three: resolve(tour, "three") } } : {}),
     ...(publicUrl !== undefined && { publicUrl }),
+    ...(tunnelUrl ? { tunnelUrl } : {}),
+    ...(linkClient ? { linkClient: resolve(linkClient) } : {}),
   }
 }
 
@@ -162,6 +168,8 @@ export const serverSettings = [
   "NOVADECK_RELAY",
   "NOVADECK_RUNNER_NAME",
   "NOVADECK_PUBLIC_URL",
+  "NOVADECK_TUNNEL_URL",
+  "NOVADECK_LINK_CLIENT",
   "NOVADECK_TRANSCRIPT_KEY_FILE",
   "NOVADECK_VOICE_ENGINE",
   "NOVADECK_VOICE_SOURCE",
