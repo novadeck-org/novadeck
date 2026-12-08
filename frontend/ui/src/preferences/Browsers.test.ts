@@ -84,9 +84,13 @@ const fakeBrowsers = (listed: readonly Row[] | null, doors: Readonly<Record<stri
   return { browsers, calls }
 }
 
-const show = (followed: readonly Machine[], browsers: Browsers): void => {
+const show = (
+  followed: readonly Machine[],
+  browsers: Browsers,
+  phoneOrigin: string | null = null,
+): void => {
   const machines: Machines = { here: laptop.id, list: createStore(followed), browsers }
-  mounted.push(render(createElement(BrowsersList, { machines })))
+  mounted.push(render(createElement(BrowsersList, { machines, phoneOrigin })))
 }
 
 const text = (): string => document.body.textContent ?? ""
@@ -170,6 +174,35 @@ describe("Browsers", () => {
     })
     show([], { ...browsers, ownWord: "this computer" })
     expect(text()).toContain("Connected now · through this computer")
+  })
+
+  it("marks a phone paired over this computer's tunnel by the origin it signed in from", () => {
+    const tunnel = "https://k3vq7mxd2pbn4ryt6wfh5jcg2a.novadeck.link"
+    const { browsers } = fakeBrowsers(
+      [
+        {
+          ...phone,
+          id: "t".repeat(22),
+          name: "Safari on iPhone",
+          through: laptop.id,
+          origin: tunnel,
+        },
+        { ...phone, origin: "https://vps.example" },
+      ],
+      throughVps,
+    )
+    show([laptop, vps], browsers, tunnel)
+    const row = (id: string): string =>
+      document.querySelector(`[data-browser="${id}"]`)?.textContent ?? ""
+    expect(row("t".repeat(22))).toContain("paired with laptop over the relay")
+    expect(row(phone.id)).toContain("through vps")
+    expect(row(phone.id)).not.toContain("over the relay")
+  })
+
+  it("marks no phone where this computer has no tunnel", () => {
+    const { browsers } = fakeBrowsers([{ ...phone, origin: null }], throughVps)
+    show([laptop, vps], browsers, null)
+    expect(text()).not.toContain("over the relay")
   })
 
   it("renames a browser", async () => {

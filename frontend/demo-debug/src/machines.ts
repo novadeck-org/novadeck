@@ -5,6 +5,9 @@ import {
   demoDoors,
   demoGpuBox,
   demoLaptop,
+  demoPhone,
+  demoTunnelOff,
+  demoTunnelOn,
   demoVps,
   demoVpsMachine,
   isDemoMachineLinks,
@@ -22,7 +25,143 @@ const shown = "With Experimental and Machines on, "
 // The panel's groups for other machines: those a terminal can run on, and the linked runners.
 export const machinesGroups = (
   backend: Partial<Pick<Backend, "machines" | "machineLinks">>,
-): readonly DemoActionGroup[] => [...otherMachinesGroups(backend), ...linkedMachinesGroups(backend)]
+): readonly DemoActionGroup[] => [
+  ...otherMachinesGroups(backend),
+  ...linkedMachinesGroups(backend),
+  ...tunnelGroups(backend),
+]
+
+// Where the hints point: the tunnel's section, behind Experimental Machines.
+const anywhere = "Preferences > Machines > From anywhere"
+const ownRelay = "https://relay.example.com"
+
+// The panel's From anywhere group: this computer's tunnel, a phone reaching it through a relay
+// (architecture/tunnel-phase4.md), in each state the runner tells.
+const tunnelGroups = (
+  backend: Partial<Pick<Backend, "machines" | "machineLinks">>,
+): readonly DemoActionGroup[] => {
+  const links = isDemoMachineLinks(backend.machineLinks) ? backend.machineLinks : undefined
+  const machines = isDemoMachines(backend.machines) ? backend.machines : undefined
+  if (!links) return []
+  const { tunnel } = links
+  const off = { ...demoTunnelOn, connected: false, relayState: "unknown" as const }
+  const own = {
+    ...demoTunnelOn,
+    relay: ownRelay,
+    relayAddress: ownRelay,
+    mode: "owner" as const,
+    binding: "this" as const,
+    secret: true,
+    origin: ownRelay,
+  }
+  return [
+    {
+      section: "App",
+      title: "From anywhere",
+      actions: [
+        {
+          label: "Tunnel: off",
+          hint: `${anywhere}: the switch is off, Relay offers Novadeck's ("at novadeck.link") or My own; no Forget every phone until it was first on`,
+          run: () => tunnel.setTunnel(demoTunnelOff),
+        },
+        {
+          label: "Tunnel: connected, 2 phones",
+          hint: `${anywhere}: "Connected. Your phones reach this computer through Novadeck's relay.", Pair a phone, and Forget every phone (its confirm counts 2 phones)`,
+          run: () => {
+            tunnel.setTunnelFailure(null)
+            tunnel.setTunnel(demoTunnelOn)
+          },
+        },
+        {
+          label: "Tunnel: library missing",
+          hint: `${anywhere}: the switch is greyed, and the line under it says this build can't open the tunnel; no relay choice`,
+          run: () =>
+            tunnel.setTunnel({ ...demoTunnelOff, library: "missing", reason: "no-library" }),
+        },
+        {
+          label: "Tunnel: reconnecting",
+          hint: `${anywhere}: "Reconnecting to the relay.", no Pair a phone`,
+          run: () => tunnel.setTunnel({ ...off, reason: "reconnecting" }),
+        },
+        {
+          label: "Tunnel: can't reach the relay",
+          hint: `${anywhere}: "Can't reach the relay. Novadeck keeps trying."`,
+          run: () => tunnel.setTunnel({ ...off, reason: "unreachable" }),
+        },
+        {
+          label: "Tunnel: relay paused",
+          hint: `${anywhere}: connected, but "The relay is paused: phones can't reach this computer through it for now." in the warning ink, and no Pair a phone`,
+          run: () => tunnel.setTunnel({ ...demoTunnelOn, relayState: "paused", reason: "paused" }),
+        },
+        {
+          label: "Tunnel: relay needs an update",
+          hint: `${anywhere}: "Novadeck's relay needs an update. Phones pair again once it has one."`,
+          run: () => tunnel.setTunnel({ ...off, reason: "update-relay" }),
+        },
+        {
+          label: "Tunnel: Novadeck needs an update",
+          hint: `${anywhere}: "Update Novadeck to pair phones through this relay."`,
+          run: () => tunnel.setTunnel({ ...off, reason: "update-novadeck" }),
+        },
+        {
+          label: "Tunnel: clock off",
+          hint: `${anywhere}: says this computer's clock is off from the relay's`,
+          run: () => tunnel.setTunnel({ ...off, reason: "clock" }),
+        },
+        {
+          label: "Tunnel: own relay, connected",
+          hint: `${anywhere}: My own is picked, with relay.example.com and "Kept" in the secret field; the promise beside a code says the relay is yours`,
+          run: () => tunnel.setTunnel(own),
+        },
+        {
+          label: "Tunnel: own relay, finish setting up",
+          hint: `${anywhere}: My own with no secret kept: "Your relay isn't set up yet. Set its secret there, then the same one below."`,
+          run: () =>
+            tunnel.setTunnel({
+              ...own,
+              connected: false,
+              secret: false,
+              relayState: "unconfigured",
+              reason: "unconfigured",
+            }),
+        },
+        {
+          label: "Tunnel: own relay serves another computer",
+          hint: `${anywhere}: says the relay serves another computer, with Take over, which asks first and then connects`,
+          run: () =>
+            tunnel.setTunnel({
+              ...own,
+              connected: false,
+              binding: "other",
+              reason: "other-computer",
+            }),
+        },
+        {
+          label: "Tunnel: a phone pairs",
+          hint: `With a code shown (Pair a phone), the code goes away and the section says "Paired. It's with your browsers below."; Forget every phone's confirm counts one more`,
+          run: () => tunnel.pairPhone(),
+        },
+        {
+          label: "Tunnel: next call fails",
+          hint: `The next switch, code, relay change or forget fails, saying "Novadeck can't reach the relay." under the section`,
+          run: () => tunnel.setTunnelFailure("Novadeck can't reach the relay."),
+        },
+        ...(machines
+          ? [
+              {
+                label: "Browsers: a phone paired over the relay",
+                hint: 'Browsers lists "Safari on iPhone" with a phone icon, "paired with … over the relay", beside the browsers signed in elsewhere',
+                run: () => {
+                  tunnel.setTunnel(demoTunnelOn)
+                  machines.setBrowsers([...demoBrowsers, demoPhone])
+                },
+              },
+            ]
+          : []),
+      ],
+    },
+  ]
+}
 
 // The panel's Linked machines group: the runners this one is linked to, as Preferences >
 // Machines lists them once Experimental and its Machines switch are on.

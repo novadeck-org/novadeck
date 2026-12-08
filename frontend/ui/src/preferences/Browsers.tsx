@@ -1,7 +1,7 @@
 import type { Machines } from "@novadeck/core/machines"
 import type { Browsers, Door, SignedInBrowser, SignInLink } from "@novadeck/core/page"
 import { Select } from "@novadeck/toolkit/Select"
-import { ExternalLink, Globe, KeyRound } from "lucide-react"
+import { ExternalLink, Globe, KeyRound, Smartphone } from "lucide-react"
 import { useEffect, useState, useSyncExternalStore } from "react"
 
 import { AddonFailure, addonRowClasses } from "./addon-parts"
@@ -171,10 +171,13 @@ const BrowserRow = ({
   browser,
   word,
   now,
+  phone,
 }: {
   readonly browser: SignedInBrowser
   readonly word: string
   readonly now: number
+  // Whether it is a phone paired over this computer's tunnel.
+  readonly phone: boolean
 }): React.JSX.Element => {
   const { buttons, under } = useRowActions(browser, word)
   return (
@@ -186,14 +189,15 @@ const BrowserRow = ({
         data-on={browser.connected || undefined}
       >
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <RowTile icon={Globe} />
+          <RowTile icon={phone ? Smartphone : Globe} />
           <span className="flex min-w-0 flex-col">
             <span className="settings-label">
               {browser.name}
               {browser.thisOne && <span className="settings-description"> · This browser</span>}
             </span>
             <span className={descriptionClasses}>
-              {seenText(browser, now)} · through {word}
+              {seenText(browser, now)} ·{" "}
+              {phone ? `paired with ${word} over the relay` : `through ${word}`}
             </span>
           </span>
         </div>
@@ -409,8 +413,12 @@ const useMinute = (): number => {
 // Signing in a browser, and every browser signed in through the machines followed.
 export const BrowsersList = ({
   machines,
+  phoneOrigin = null,
 }: {
   readonly machines: Machines
+  // This computer's address on its tunnel's relay, where it has one: a browser signed in from
+  // there is a phone paired over the tunnel.
+  readonly phoneOrigin?: string | null
 }): React.JSX.Element | null => {
   const { list, doors, wordOf } = useBrowsers(machines)
   const now = useMinute()
@@ -439,6 +447,7 @@ export const BrowsersList = ({
               browser={browser}
               word={wordOf(browser.through)}
               now={now}
+              phone={phoneOrigin !== null && browser.origin === phoneOrigin}
             />
           ))}
         </div>

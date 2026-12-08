@@ -127,6 +127,8 @@ const testLayers = new Set(["test/", "test.ts"])
 const vendors: Record<string, readonly string[]> = {
   "@xyflow/react": ["layouts/canvas/"],
   allotment: ["shell/"],
+  // A phone's pairing code, drawn as a QR in Preferences > Machines.
+  uqr: ["preferences/TunnelQr.tsx"],
   // Terminals' tabs, windows and taskbars, the footer's subscriptions, the rail's toggles and
   // the project switcher's projects and its pins, which reorder as the taskbar's icons do;
   // Grid's tiles, which drag to reorder the tabs; and the Sessions panel's sessions.

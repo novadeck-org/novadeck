@@ -167,6 +167,11 @@
   user-select: all;
 }
 
+/* A link to read whole: broken anywhere rather than scrolled. */
+.settings-command[data-wrap] {
+  overflow-wrap: anywhere;
+}
+
 .card.settings-card {
   --_shadow: var(--settings-card-shadow, var(--card-shadow, var(--shadow-control)));
   list-style: none;
@@ -451,4 +456,38 @@
 /* In the one scroll, a hairline parts each page from the one before it. */
 .preferences-page + .preferences-page {
   border-top: var(--border-width) solid var(--separator-bg, var(--color-line));
+}
+/* Preferences > Machines > From anywhere: a pairing code as a QR, dark on white in every theme so
+   a phone's camera reads it, beside the promise; a spent code keeps its place with words. */
+.tunnel-pairing {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+}
+.tunnel-qr {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  box-sizing: border-box;
+  width: 176px;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background-color: var(--qr-code-bg);
+}
+.tunnel-qr[data-spent] {
+  padding: 16px;
+  background-color: var(--color-soft);
+  text-align: center;
+}
+.tunnel-qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.tunnel-qr rect {
+  fill: var(--qr-code-bg);
+}
+.tunnel-qr path {
+  fill: var(--qr-code-ink);
 }

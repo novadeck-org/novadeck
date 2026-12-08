@@ -1,7 +1,7 @@
 import { MURMUR_NAME } from "@novadeck/core/addons/murmur"
 import type { ForgeName } from "@novadeck/core/forges"
 import type { AgentName } from "@novadeck/core/harnesses"
-import type { MachineLinks, MachineListener } from "@novadeck/core/machine-links"
+import type { MachineLinks, MachineListener, MachineTunnel } from "@novadeck/core/machine-links"
 import type { Machines } from "@novadeck/core/machines"
 import type { AgentMode, ThisPhone as ThisPhoneValue } from "@novadeck/core/port"
 import {
@@ -96,6 +96,7 @@ import { SizeStepper } from "./SizeStepper"
 import { useThemeMonoFamily } from "./theme-font"
 import { ThisComputer, useListener } from "./ThisComputer"
 import { ThisPhone } from "./ThisPhone"
+import { Tunnel, useTunnel } from "./Tunnel"
 import { UninstallApp, type UninstallValue } from "./UninstallApp"
 import { useInstalledFonts } from "./useInstalledFonts"
 import { VoiceInput, type VoiceAddon } from "./VoiceInput"
@@ -438,10 +439,45 @@ const ThisComputerSection = ({
   )
 }
 
+// A store that never changes, for a backend with no tunnel, so the hooks keep their order.
+const noStore = { subscribe: () => () => {}, getSnapshot: () => null }
+
+// Preferences > Machines' tunnel: a phone reaching this computer from anywhere through a relay.
+// Absent until read, and wherever the runner has no tunnel or this app isn't its owner. The note
+// on the host shows where the app sets this computer's listener: a desktop app's own runner.
+const FromAnywhereSection = ({
+  tunnel,
+  listener,
+}: {
+  readonly tunnel: MachineTunnel
+  readonly listener: MachineListener | undefined
+}): React.JSX.Element | null => {
+  const view = useTunnel(tunnel)
+  const listening = useListener(listener)
+  if (view === null || view === "none") return null
+  return (
+    <Section title="From anywhere">
+      <Tunnel tunnel={tunnel} view={view} host={listening?.settable === true} />
+    </Section>
+  )
+}
+
 // Preferences > Machines' browsers: the browser it is open in, where it is one, then signing in a
 // browser and every browser signed in.
-const BrowserSections = ({ machines }: { readonly machines: Machines }): React.JSX.Element => {
+const BrowserSections = ({
+  machines,
+  tunnel,
+}: {
+  readonly machines: Machines
+  readonly tunnel: MachineTunnel | undefined
+}): React.JSX.Element => {
   const own = useThisBrowser(machines)
+  // The tunnel's phones are among the browsers, by the origin they signed in from.
+  const tunnelView = useSyncExternalStore(
+    tunnel?.view.subscribe ?? noStore.subscribe,
+    tunnel?.view.getSnapshot ?? noStore.getSnapshot,
+  )
+  const phoneOrigin = typeof tunnelView === "object" ? (tunnelView?.origin ?? null) : null
   return (
     <>
       {own && (
@@ -453,7 +489,7 @@ const BrowserSections = ({ machines }: { readonly machines: Machines }): React.J
         title="Browsers"
         description="Use your Novadeck from a browser on any computer. It comes in through this computer or one of your servers, and shows every machine linked to it."
       >
-        <BrowsersList machines={machines} />
+        <BrowsersList machines={machines} phoneOrigin={phoneOrigin} />
       </Section>
     </>
   )
@@ -1916,8 +1952,16 @@ export const Preferences = ({
                     <ReloadToFollow reload={reload} />
                   </Section>
                 )}
+                {machineLinks.tunnel && (
+                  <FromAnywhereSection
+                    tunnel={machineLinks.tunnel}
+                    listener={machineLinks.listener}
+                  />
+                )}
                 {machineLinks.listener && <ThisComputerSection listener={machineLinks.listener} />}
-                {machines?.browsers && <BrowserSections machines={machines} />}
+                {machines?.browsers && (
+                  <BrowserSections machines={machines} tunnel={machineLinks.tunnel} />
+                )}
                 <Section
                   title="Link a machine"
                   description="One runner others can reach makes an invite; the other joins with it. This app then shows the projects and terminals of every machine this computer links to."

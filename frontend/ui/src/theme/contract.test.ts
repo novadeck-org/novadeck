@@ -276,6 +276,8 @@ describe("theme contract", () => {
       () => {
         const holdsInBoth = new Map([
           ["--artifact-webview-bg", "a live page assumes a white ground in both schemes"],
+          ["--qr-code-bg", "a camera reads a QR code as dark on light in both schemes"],
+          ["--qr-code-ink", "a camera reads a QR code as dark on light in both schemes"],
         ])
         const nodes = cssNodes(uncomment(read(file)))
         const light = declarations(nodes.find((node) => node.prelude === scope)!.body!)

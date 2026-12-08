@@ -1,0 +1,524 @@
+import type { MachineTunnel, TunnelChange, TunnelView } from "@novadeck/core/machine-links"
+import { createStore } from "@novadeck/core/store"
+import { render, type Rendered } from "@novadeck/test-kit/render"
+import { act, createElement } from "react"
+import { afterEach, vi } from "vitest"
+
+import { describe, eventually, expect, it } from "../test"
+import { Tunnel, useTunnel } from "./Tunnel"
+import {
+  canPair,
+  forgetDescription,
+  forgetRowText,
+  promiseText,
+  leftText,
+  relayChangeQuestion,
+  relayProblem,
+  sameRelay,
+  secretProblem,
+  tunnelStatusText,
+  tunnelTrouble,
+} from "./tunnel-words"
+import { qrPath } from "./TunnelQr"
+
+// Preferences > Machines > From anywhere: a phone reaching this computer through a relay.
+
+vi.hoisted(() => {
+  globalThis.ResizeObserver ??= class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  }
+})
+
+const mounted: Rendered[] = []
+afterEach(() => {
+  mounted.splice(0).forEach((page) => page.unmount())
+  vi.useRealTimers()
+})
+
+const off: TunnelView = {
+  enabled: false,
+  relay: null,
+  relayAddress: "https://novadeck.link",
+  secret: false,
+  connected: false,
+  relayState: "unknown",
+  mode: null,
+  binding: null,
+  library: "present",
+  phones: 0,
+  origin: null,
+}
+
+const on: TunnelView = {
+  ...off,
+  enabled: true,
+  connected: true,
+  relayState: "ok",
+  mode: "open",
+  phones: 2,
+  origin: "https://k3vq7mxd2pbn4ryt6wfh5jcg2a.novadeck.link",
+}
+
+const own: TunnelView = {
+  ...on,
+  relay: "https://relay.example.com",
+  relayAddress: "https://relay.example.com",
+  mode: "owner",
+  binding: "this",
+  secret: true,
+  origin: "https://relay.example.com",
+}
+
+const link = "https://k3vq7mxd2pbn4ryt6wfh5jcg2a.novadeck.link/#t1.key.K7QM-2D9X-PR4T-HV8N"
+
+// A tunnel that takes every change, or fails as `refused` says; its calls are kept.
+const fakeTunnel = (first: TunnelView, refused?: string) => {
+  const changes: TunnelChange[] = []
+  const calls: string[] = []
+  const view = createStore<TunnelView | "none" | null>(first)
+  const current = (): TunnelView => view.getSnapshot() as TunnelView
+  let follows = 0
+  const tunnel: MachineTunnel = {
+    view,
+    follow: () => {
+      follows += 1
+      return () => (follows -= 1)
+    },
+    set: async (change) => {
+      changes.push(change)
+      if (refused) throw new Error(refused)
+      const { reason: _reason, ...rest } = current()
+      view.update(() => ({
+        ...(change.rebind ? rest : current()),
+        ...(change.enabled !== undefined && { enabled: change.enabled }),
+        ...(change.relay !== undefined && {
+          relay: change.relay,
+          relayAddress: change.relay ?? "https://novadeck.link",
+          phones: 0,
+        }),
+        ...(change.secret !== undefined && { secret: change.secret !== null }),
+        ...(change.rebind && { binding: "this" as const }),
+      }))
+    },
+    invite: async () => {
+      calls.push("invite")
+      if (refused) throw new Error(refused)
+      return { url: link, expiresAt: Date.now() + 10 * 60_000 }
+    },
+    forget: async () => {
+      calls.push("forget")
+      const phones = current().phones
+      view.update(() => ({ ...current(), phones: 0 }))
+      return { phones }
+    },
+  }
+  return { tunnel, view, changes, calls, follows: () => follows }
+}
+
+// The section as Preferences shows it: following the tunnel while it shows.
+const Host = ({
+  tunnel,
+  host,
+}: {
+  readonly tunnel: MachineTunnel
+  readonly host: boolean
+}): React.JSX.Element | null => {
+  const view = useTunnel(tunnel)
+  return view === null || view === "none" ? null : createElement(Tunnel, { tunnel, view, host })
+}
+
+const show = (tunnel: MachineTunnel, host = false): void => {
+  mounted.push(render(createElement(Host, { tunnel, host })))
+}
+
+const text = (): string => document.body.textContent ?? ""
+const button = (name: string): HTMLButtonElement => {
+  const found = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+    (each) => each.textContent?.trim() === name,
+  )
+  if (!found) throw new Error(`No button "${name}" in: ${text()}`)
+  return found
+}
+const hasButton = (name: string): boolean =>
+  [...document.querySelectorAll("button")].some((each) => each.textContent?.trim() === name)
+const press = (name: string): void => act(() => button(name).click())
+const field = (label: string): HTMLInputElement =>
+  document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!
+const type = (label: string, value: string): void =>
+  act(() => {
+    const input = field(label)
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value)
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+const toggle = (): HTMLElement => document.querySelector<HTMLElement>('[role="switch"]')!
+// A relay choice the person clicks: its hidden input's label. The group tells of a pick a moment
+// after the click.
+const radio = (name: string): HTMLElement =>
+  document.querySelector(`input[aria-label="${name}"]`)!.closest("label")!
+
+describe("From anywhere: its words", () => {
+  it("says connected, through the relay in use", () => {
+    expect(tunnelStatusText(on)).toBe(
+      "Connected. Your phones reach this computer through Novadeck's relay.",
+    )
+    expect(tunnelStatusText(own)).toBe(
+      "Connected. Your phones reach this computer through relay.example.com.",
+    )
+    expect(tunnelStatusText(off)).toBeNull()
+    // With no phone yet, it claims none.
+    expect(tunnelStatusText({ ...on, phones: 0 })).toBe("Connected through Novadeck's relay.")
+  })
+
+  it("says whose relay isn't set up", () => {
+    expect(tunnelStatusText({ ...own, reason: "unconfigured" })).toBe(
+      "Your relay isn't set up yet. Set its secret there, then the same one below.",
+    )
+    expect(tunnelStatusText({ ...on, reason: "unconfigured" })).toBe(
+      "Novadeck's relay isn't set up right now. Phones pair again once it is.",
+    )
+  })
+
+  it("names the relay's host in the promise, and claims nothing of who runs it", () => {
+    expect(promiseText(null)).toContain("whoever runs the relay could change that page")
+    expect(promiseText(null)).toContain("run your own relay.")
+    expect(promiseText("https://relay.example.com")).toContain(
+      "whoever runs relay.example.com could change that page to see what your phone sees. If that's you, it's only you.",
+    )
+  })
+
+  it("lets a reason win over connected, and offers no pairing then", () => {
+    for (const reason of ["paused", "limits", "update-relay", "update-novadeck"] as const) {
+      const view = { ...on, reason }
+      expect(tunnelStatusText(view)).not.toContain("Connected")
+      expect(canPair(view)).toBe(false)
+      expect(tunnelTrouble(view)).toBe(true)
+    }
+    expect(canPair(on)).toBe(true)
+  })
+
+  it("says a paused relay from a runner at 46 by its state alone", () => {
+    const paused = { ...on, relayState: "paused" as const }
+    expect(tunnelStatusText(paused)).toBe(
+      "The relay is paused: phones can't reach this computer through it for now.",
+    )
+    expect(canPair(paused)).toBe(false)
+  })
+
+  it("says the library is missing whether the tunnel is on or off", () => {
+    const missing = { ...off, library: "missing" as const, reason: "no-library" as const }
+    expect(tunnelStatusText(missing)).toContain("This build of Novadeck can't open the tunnel")
+    expect(tunnelStatusText({ ...missing, enabled: true })).toContain("can't open the tunnel")
+    expect(tunnelTrouble(missing)).toBe(true)
+  })
+
+  it("says whose relay needs the update", () => {
+    expect(tunnelStatusText({ ...on, reason: "update-relay" })).toContain("Novadeck's relay")
+    expect(tunnelStatusText({ ...own, reason: "update-relay" })).toContain("Your relay")
+    expect(tunnelStatusText({ ...on, reason: "update-novadeck" })).toBe(
+      "Update Novadeck to pair phones through this relay.",
+    )
+  })
+
+  it("keeps the runner's words for a refusal, and says connecting while none came", () => {
+    expect(
+      tunnelStatusText({ ...on, connected: false, reason: "refused", problem: "No (418)." }),
+    ).toBe("No (418).")
+    expect(tunnelStatusText({ ...on, connected: false })).toBe("Connecting to the relay.")
+    expect(tunnelStatusText({ ...on, connected: false, problem: "Something." })).toBe("Something.")
+    // Out of reach for now isn't trouble to fix.
+    expect(tunnelTrouble({ ...on, connected: false, reason: "unreachable" })).toBe(false)
+    expect(tunnelTrouble({ ...on, connected: false, reason: "reconnecting" })).toBe(false)
+  })
+
+  it("counts the phones a change signs out", () => {
+    expect(relayChangeQuestion(1, "relay.example.com")).toBe(
+      "Your 1 phone is signed out once relay.example.com takes this computer. Pair it again after.",
+    )
+    expect(relayChangeQuestion(3, "Novadeck's relay")).toContain("Your 3 phones are signed out")
+    expect(forgetDescription(0)).toContain("No phone is paired now")
+    expect(forgetDescription(1)).toContain("Your phone is signed out")
+    expect(forgetDescription(4)).toContain("All 4 phones are signed out")
+    expect(forgetDescription(4)).toContain("new keys and a new address")
+    // A one-computer relay keeps its own address.
+    expect(forgetDescription(4, false)).toContain("with new keys. All 4 phones")
+    expect(forgetRowText(true)).toMatch(/^New keys and a new address on the relay/)
+    expect(forgetRowText(false)).toMatch(/^New keys on the relay/)
+  })
+
+  it("checks a relay's address and secret as the relay takes them", () => {
+    expect(relayProblem("https://relay.example.com")).toBeNull()
+    expect(relayProblem("http://relay.example.com")).toBe("A relay's address starts with https://.")
+    expect(relayProblem("relay")).toContain("isn't an address")
+    expect(secretProblem("x".repeat(31))).toContain("at least 32")
+    expect(secretProblem("x".repeat(32))).toBeNull()
+    // Where it's set trims the end, so it could never match.
+    expect(secretProblem(`${"x".repeat(32)} `)).toContain("can't end in a space or a new line")
+    expect(secretProblem(`${"x".repeat(32)}\n`)).toContain("can't end in a space or a new line")
+    expect(secretProblem("é".repeat(129))).toContain("at most 256")
+  })
+
+  it("says a new secret is on its way while the relay still admits this computer", () => {
+    const pending = { ...own, reason: "secret" as const }
+    expect(tunnelStatusText(pending)).toBe(
+      "The relay doesn't take the new secret yet. A redeploy can take a few minutes.",
+    )
+    expect(tunnelTrouble(pending)).toBe(false)
+    expect(canPair(pending)).toBe(false)
+    const wrong = { ...pending, connected: false }
+    expect(tunnelStatusText(wrong)).toContain("Check it's the one set on the relay")
+    expect(tunnelTrouble(wrong)).toBe(true)
+  })
+
+  it("takes a relay as the runner keeps it, by its origin", () => {
+    expect(sameRelay("https://Relay.example.com/", "https://relay.example.com")).toBe(true)
+    expect(sameRelay(" https://relay.example.com ", "https://relay.example.com")).toBe(true)
+    expect(sameRelay("https://other.example.com", "https://relay.example.com")).toBe(false)
+    expect(sameRelay(null, "https://relay.example.com")).toBe(false)
+    expect(sameRelay(null, null)).toBe(true)
+  })
+
+  it("counts down in minutes and seconds", () => {
+    expect(leftText(10 * 60_000)).toBe("10:00")
+    expect(leftText(61_500)).toBe("1:02")
+    expect(leftText(-5)).toBe("0:00")
+  })
+
+  it("draws each dark module of a QR code once", () => {
+    expect(
+      qrPath([
+        [true, false],
+        [false, true],
+      ]),
+    ).toBe("M0 0h1v1h-1zM1 1h1v1h-1z")
+  })
+})
+
+describe("From anywhere", () => {
+  it("follows the tunnel while it shows, and stops after", () => {
+    const { tunnel, follows } = fakeTunnel(off)
+    show(tunnel)
+    expect(follows()).toBe(1)
+    mounted.splice(0).forEach((page) => page.unmount())
+    expect(follows()).toBe(0)
+  })
+
+  it("turns on, and says the host's limits only on a desktop app's own computer", async () => {
+    const { tunnel, changes } = fakeTunnel(off)
+    show(tunnel, true)
+    expect(text()).toContain("Reach this computer from anywhere")
+    expect(text()).toContain("Only while Novadeck is open here and this computer is awake")
+    act(() => toggle().click())
+    await eventually(() => expect(changes).toEqual([{ enabled: true }]))
+    mounted.splice(0).forEach((page) => page.unmount())
+    show(fakeTunnel(off).tunnel, false)
+    expect(text()).not.toContain("Only while Novadeck is open here")
+  })
+
+  it("can't be turned on by a build with no library, and says why", () => {
+    const { tunnel } = fakeTunnel({ ...off, library: "missing", reason: "no-library" })
+    show(tunnel)
+    expect(toggle().getAttribute("aria-disabled") ?? toggle().hasAttribute("disabled")).toBeTruthy()
+    expect(text()).toContain("doesn't include the tunnel's library yet")
+    expect(text()).not.toContain("Relay")
+  })
+
+  it("pairs a phone: a QR code, its link, its time left, the promise; gone once a phone pairs", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { tunnel, view, calls } = fakeTunnel(on)
+    show(tunnel)
+    expect(text()).toContain("Connected. Your phones reach this computer through")
+    press("Pair a phone")
+    await eventually(() => expect(text()).toContain("Works once, for 10:00 more"))
+    expect(calls).toEqual(["invite"])
+    expect(text()).toContain(link)
+    // The link is read whole: broken anywhere, not scrolled.
+    expect(document.querySelector('[aria-label="Pairing link"]')!.hasAttribute("data-wrap")).toBe(
+      true,
+    )
+    expect(text()).toContain("it can't read your work")
+    expect(text()).toContain("If you'd rather not trust us with that, run your own relay.")
+    await eventually(() =>
+      expect(
+        document.querySelector('[role="img"][aria-label="QR code to pair a phone"]'),
+      ).not.toBeNull(),
+    )
+    await act(async () => vi.advanceTimersByTime(61_000))
+    expect(text()).toContain("Works once, for 8:59 more")
+    // The ticking line isn't announced each second.
+    expect(
+      [...document.querySelectorAll('[role="status"]')].some((each) =>
+        each.textContent?.includes("Works once"),
+      ),
+    ).toBe(false)
+    act(() => view.update(() => ({ ...on, phones: 3 })))
+    await eventually(() => expect(text()).toContain("Paired. It's with your browsers below."))
+    expect(text()).not.toContain(link)
+  })
+
+  it("puts a code away once this computer has a new address", async () => {
+    const { tunnel, view } = fakeTunnel(on)
+    show(tunnel)
+    press("Pair a phone")
+    await eventually(() => expect(text()).toContain(link))
+    act(() =>
+      view.update(() => ({
+        ...on,
+        phones: 0,
+        origin: "https://u7zt2nqe4xkd6mbr3vfa5hyp4c.novadeck.link",
+      })),
+    )
+    await eventually(() => expect(text()).not.toContain(link))
+    expect(hasButton("Pair a phone")).toBe(true)
+  })
+
+  it("says a code ran out, and makes a new one", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { tunnel, calls } = fakeTunnel(on)
+    show(tunnel)
+    press("Pair a phone")
+    await eventually(() => expect(text()).toContain("Works once"))
+    await act(async () => vi.advanceTimersByTime(10 * 60_000 + 1000))
+    expect(text()).toContain("This code ran out.")
+    expect(text()).not.toContain(link)
+    press("New code")
+    await eventually(() => expect(calls).toEqual(["invite", "invite"]))
+    await eventually(() => expect(text()).toContain("Works once, for 10:00 more"))
+  })
+
+  it("says the relay is yours in the promise beside a code from your own relay", async () => {
+    const { tunnel } = fakeTunnel(own)
+    show(tunnel)
+    press("Pair a phone")
+    await eventually(() =>
+      expect(text()).toContain(
+        "whoever runs relay.example.com could change that page to see what your phone sees. If that's you, it's only you.",
+      ),
+    )
+    expect(text()).not.toContain("run your own relay")
+  })
+
+  it("offers no pairing while the relay is paused", () => {
+    const { tunnel } = fakeTunnel({ ...on, relayState: "paused", reason: "paused" })
+    show(tunnel)
+    expect(hasButton("Pair a phone")).toBe(false)
+    expect(text()).toContain("The relay is paused")
+  })
+
+  it("asks before a relay change signs phones out, and keeps the relay on cancel", async () => {
+    const { tunnel, changes } = fakeTunnel(own)
+    show(tunnel)
+    act(() => radio("Novadeck's").click())
+    await eventually(() => expect(text()).toContain("Switch relays?"))
+    expect(text()).toContain(
+      "Your 2 phones are signed out once Novadeck's relay takes this computer",
+    )
+    press("Cancel")
+    await eventually(() => expect(text()).not.toContain("Switch relays?"))
+    expect(changes).toEqual([])
+    act(() => radio("Novadeck's").click())
+    await eventually(() => expect(text()).toContain("Switch relays?"))
+    press("Switch")
+    // Your relay's secret goes with it: Novadeck's relay never gets it.
+    await eventually(() => expect(changes).toEqual([{ relay: null, secret: null }]))
+  })
+
+  it("shows the relay kept again where a change failed, so the same pick can be tried again", async () => {
+    const { tunnel, changes } = fakeTunnel({ ...own, phones: 0 }, "Novadeck can't reach the relay.")
+    show(tunnel)
+    expect(text()).toContain("One you deployed yourself")
+    act(() => radio("Novadeck's").click())
+    await eventually(() => expect(text()).toContain("Novadeck can't reach the relay."))
+    await eventually(() => expect(text()).toContain("One you deployed yourself"))
+    act(() => radio("Novadeck's").click())
+    await eventually(() => expect(changes).toHaveLength(2))
+  })
+
+  it("asks nothing where the address typed is the relay kept, written otherwise", async () => {
+    const { tunnel, changes } = fakeTunnel(own)
+    show(tunnel)
+    type("Your relay's address", "https://Relay.example.com/")
+    expect(hasButton("Save")).toBe(false)
+    expect(changes).toEqual([])
+  })
+
+  it("sets your own relay with its secret, and asks nothing where no phone is paired", async () => {
+    const { tunnel, changes } = fakeTunnel({ ...on, phones: 0 })
+    show(tunnel)
+    act(() => radio("My own").click())
+    await eventually(() => expect(field("Your relay's address")).not.toBeNull())
+    // Nothing typed yet, nothing to save.
+    expect(hasButton("Save")).toBe(false)
+    type("Your relay's address", "https://relay.example.com")
+    type("Your relay's secret", "short")
+    press("Save")
+    expect(text()).toContain("The secret is at least 32 characters")
+    expect(changes).toEqual([])
+    type("Your relay's secret", "s".repeat(40))
+    press("Save")
+    await eventually(() =>
+      expect(changes).toEqual([{ relay: "https://relay.example.com", secret: "s".repeat(40) }]),
+    )
+    expect(text()).not.toContain("Switch relays?")
+  })
+
+  it("keeps a kept secret where only the address is the same, and never shows it", async () => {
+    const { tunnel, changes } = fakeTunnel(own)
+    show(tunnel)
+    expect(field("Your relay's secret").value).toBe("")
+    expect(field("Your relay's secret").type).toBe("password")
+    expect(field("Your relay's secret").placeholder).toContain("Kept")
+    type("Your relay's secret", "n".repeat(33))
+    press("Save")
+    await eventually(() => expect(changes).toEqual([{ secret: "n".repeat(33) }]))
+  })
+
+  it("forgets every phone after asking, with how many, and says what it did", async () => {
+    const { tunnel, calls } = fakeTunnel(on)
+    show(tunnel)
+    press("Forget every phone")
+    await eventually(() => expect(text()).toContain("Forget every phone?"))
+    expect(text()).toContain("All 2 phones are signed out, and every code you made stops working")
+    const confirm = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
+    ].findLast((each) => each.textContent === "Forget every phone")!
+    act(() => confirm.click())
+    await eventually(() => expect(calls).toEqual(["forget"]))
+    await eventually(() => expect(text()).toContain("Done. 2 phones signed out."))
+  })
+
+  it("offers no forgetting before the tunnel was ever on", () => {
+    show(fakeTunnel(off).tunnel)
+    expect(hasButton("Forget every phone")).toBe(false)
+  })
+
+  it("takes a relay over from another computer after asking, with no phone count", async () => {
+    const { tunnel, changes } = fakeTunnel({
+      ...own,
+      connected: false,
+      binding: "other",
+      reason: "other-computer",
+    })
+    show(tunnel)
+    expect(text()).toContain("This relay serves another computer")
+    press("Take over")
+    await eventually(() => expect(text()).toContain("Take this relay over?"))
+    expect(text()).toContain("That computer's phones stop reaching it")
+    expect(text()).toContain("a relay of its own, or takes this one back")
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).not.toMatch(/\d phones?/)
+    const confirm = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
+    ].findLast((each) => each.textContent === "Take over")!
+    act(() => confirm.click())
+    await eventually(() => expect(changes).toEqual([{ rebind: true }]))
+  })
+
+  it("says what failed, in the runner's words", async () => {
+    const { tunnel } = fakeTunnel(on, "Novadeck can't reach the relay.")
+    show(tunnel)
+    press("Pair a phone")
+    await eventually(() => expect(text()).toContain("Novadeck can't reach the relay."))
+    expect(document.querySelector('[role="alert"]')).not.toBeNull()
+  })
+})
