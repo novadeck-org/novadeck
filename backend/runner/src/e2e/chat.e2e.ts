@@ -390,35 +390,37 @@ for (const setup of setups) {
       // and went in with the paste's keys, as words of it, never shown as its own.
       // The same placeholder twice, as keys that stall partway could show one for part of it.
       // Keys that stall partway can also end what Codex takes for a paste early: each piece is
-      // under the size it collapses, and the box keeps the lines as typed words, for good (seen
-      // on Windows CI, 2026-12-09). A person would paste again, as the runner does for an image's
-      // path (`pastedAgain`): the box is emptied and the paste written again, twice at most.
+      // no longer than it shows whole (1024 characters), and the box keeps the lines as typed
+      // words, for good (seen on Windows CI, 2026-12-09). A person would paste again, as the
+      // runner does for an image's path (`pastedAgain`): the box is emptied and the paste written
+      // again, twice at most, and the last try waits its time out, so a failure shows the screen.
+      // (A stall just before a line break would be an Enter, which sends part of the paste: no
+      // paste again mends that, and the test fails then on what the turn holds.)
       const profile = harnesses[setup.agent].box
       const keys = profile.pastesAsKeys?.() === true
-      const shown = (): Promise<boolean> => {
+      const shown = (lastTry: boolean): Promise<boolean> => {
         let last: string | undefined
         let since = Date.now()
-        return t1.poll(
-          async () => {
-            const screen = await t1.screenText()
-            const box = screen && profile.read(screen)
-            const text = box && !isEmpty(box) ? box.text : undefined
-            if (text !== last) {
-              last = text
-              since = Date.now()
-              return undefined
-            }
-            if (box && text !== undefined && profile.collapsed(box)) return true
-            // Words that stay as they are for 3 s: the keys have stopped coming.
-            return keys && text !== undefined && Date.now() - since >= 3000 ? false : undefined
-          },
-          // A failure shows the screen, its box among it.
-          "its box to show the paste as a placeholder",
-        )
+        return t1.poll(async () => {
+          const screen = await t1.screenText()
+          const box = screen && profile.read(screen)
+          const text = box && !isEmpty(box) ? box.text : undefined
+          if (text !== last) {
+            last = text
+            since = Date.now()
+            return undefined
+          }
+          if (box && text !== undefined && profile.collapsed(box)) return true
+          // Words that stay as they are for 3 s: the keys have stopped coming.
+          return keys && !lastTry && text !== undefined && Date.now() - since >= 3000
+            ? false
+            : undefined
+        }, "its box to show the paste as a placeholder")
       }
       const placed = async (again: number): Promise<boolean> => {
-        if (await shown()) return true
-        if (again === 0) return false
+        if (await shown(again === 0)) return true
+        // Said in the log, so a redo that comes every run is seen rather than passing slower.
+        console.warn(`${t1.id}: the paste stayed as typed words; pasting it again`)
         // Ctrl-U empties a row and Backspace joins it to the one above, for every row it holds.
         write(`${"\x15\x7f".repeat(lines.length)}\x15`)
         await t1.poll(async () => {
