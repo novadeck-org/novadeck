@@ -2,7 +2,7 @@ import { contract } from "@novadeck/protocol"
 import type { Permission, Principal, ProvenSession } from "@novadeck/wire/server"
 
 import { mintForbidden } from "./devices/devices.js"
-import { hostForbidden, linkScoped, permits } from "./permits.js"
+import { hostForbidden, linkScoped, permits, readSignInsForbidden } from "./permits.js"
 import { describe, expect, it } from "./test.js"
 
 // Every procedure of the contract, by dotted path, in the contract's order.
@@ -53,6 +53,8 @@ const rules: Record<
     served: true,
     except: {
       "devices.mint": { forbidden: mintForbidden },
+      // A device's own sign-in is the person's news, not its own to read (revision 48).
+      "devices.readSignIns": { forbidden: readSignInsForbidden },
       // Who reaches this computer is its own app's to say.
       "listener.set": { forbidden: "Only Novadeck on this computer can change who reaches it." },
       ...host({ forbidden: hostForbidden }),
@@ -144,6 +146,15 @@ describe("what each principal may call", () => {
     // Which device it may revoke turns on the id it gives: `Devices.revoke` judges that.
     expect(asked(principals.device, "devices.revoke")).toBe(true)
     expect(asked(principals.device, "devices.list")).toBe(true)
+  })
+
+  it("lets only the owner mark sign-ins read, so a device can't hide its own", () => {
+    expect(asked(principals.owner, "devices.readSignIns")).toBe(true)
+    expect(asked(principals.device, "devices.readSignIns")).toEqual({
+      forbidden: readSignInsForbidden,
+    })
+    // It still hears of them.
+    expect(asked(principals.device, "devices.signIns")).toBe(true)
   })
 
   it("keeps what the app that started the runner calls to the owner", () => {

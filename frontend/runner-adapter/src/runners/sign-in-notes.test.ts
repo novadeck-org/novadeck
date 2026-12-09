@@ -2,6 +2,7 @@ import type { Inbox, InboxEntry, InboxState } from "@novadeck/core/inbox"
 import type { SignedInBrowser } from "@novadeck/core/page"
 import { createStore, type Store } from "@novadeck/core/store"
 import type { DeviceSignIn } from "@novadeck/protocol"
+import { WireError } from "@novadeck/wire"
 import { vi } from "vitest"
 
 import { context, describe, expect, it } from "../test"
@@ -237,6 +238,27 @@ describe("sign-in notes", () => {
     notes.read([notes.entries.getSnapshot()[0]!.id])
     await settle()
     expect(notes.entries.getSnapshot()[0]!.settled).toBeUndefined()
+    notes.close()
+  })
+
+  it("keeps one read here where only its machine's owner may mark it read", async () => {
+    const here = feedRunner()
+    here.readSignIns.mockRejectedValueOnce(new WireError("FORBIDDEN", "Only the owner."))
+    const notes = signInNotes({
+      machines: () => [own],
+      runnerOf: () => here.runner,
+      wordOf: (machine) => words[machine]!,
+    })
+    notes.follow(true)
+    here.push([signIn("a", "Firefox on Linux", 2000)])
+    await settle()
+    notes.read([notes.entries.getSnapshot()[0]!.id])
+    await settle()
+    expect(notes.entries.getSnapshot()[0]!.settled?.how).toBe("read")
+    // Its machine tells it unread still, for the owner: read here all the same.
+    here.push([signIn("a", "Firefox on Linux", 2000)])
+    await settle()
+    expect(notes.entries.getSnapshot()[0]!.settled?.how).toBe("read")
     notes.close()
   })
 
