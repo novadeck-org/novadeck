@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 import { promisify } from "node:util"
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest"
 
 import {
   novaLauncher,
@@ -280,12 +280,36 @@ describe("Nova launcher's text", () => {
   })
 })
 
+// Each step's time since the test began, beside this process's CPU, printed only when the test
+// fails: on a loaded Windows runner one of these has run past its timeout where it takes 2 to 3 s
+// (harness-nova-shim-windows-timeout), and the steps say whether the time went to work or waiting.
+const stepTimes = () => {
+  const began = performance.now()
+  const cpu = process.cpuUsage()
+  const steps: string[] = []
+  const step = (name: string): void => {
+    const used = process.cpuUsage(cpu)
+    steps.push(
+      `${name} at ${Math.round(performance.now() - began)} ms, cpu ${Math.round((used.user + used.system) / 1000)} ms`,
+    )
+  }
+  onTestFinished(({ task }) => {
+    if (task.result?.state !== "fail") return
+    step("failure")
+    console.error("NOVA_SHIM_STEPS", steps.join("; "))
+  })
+  return step
+}
+
 describe("nova, in the shims' folder", () => {
   const windows = process.platform === "win32"
   let root: string
+  let step: (name: string) => void
 
   beforeEach(async () => {
+    step = stepTimes()
     root = await mkdtemp(join(tmpdir(), "nova-shim-"))
+    step("folder made")
   })
   afterEach(() => rm(root, { recursive: true, force: true }))
 
@@ -307,16 +331,26 @@ describe("nova, in the shims' folder", () => {
     await writeFile(nova, windows ? file.content.replaceAll("\n", "\r\n") : file.content, {
       mode: file.mode ?? 0o644,
     })
+    step("shim written")
     const theirs = join(other, windows ? "nova.cmd" : "nova")
     // The system's own folders after the test's, as a real PATH has them: Windows' `where`
     // gives up on a PATH that names a folder that isn't there.
     const system = windows ? (process.env.PATH ?? "").split(delimiter) : ["/usr/bin", "/bin"]
-    const novaRun = (args: readonly string[], path: string) =>
-      windows
-        ? promisify(execFile)(process.env.ComSpec ?? "cmd.exe", ["/d", "/c", nova, ...args], {
-            env: { ...over(process.env, { PATH: path }) },
-          })
-        : promisify(execFile)(nova, args, { env: { PATH: path } })
+    // This test's own record: a run that outlives its timed-out test mustn't write into the next
+    // test's, its retry's among them.
+    const mark = step
+    const novaRun = async (args: readonly string[], path: string) => {
+      mark("nova started")
+      try {
+        return await (windows
+          ? promisify(execFile)(process.env.ComSpec ?? "cmd.exe", ["/d", "/c", nova, ...args], {
+              env: { ...over(process.env, { PATH: path }) },
+            })
+          : promisify(execFile)(nova, args, { env: { PATH: path } }))
+      } finally {
+        mark("nova ended")
+      }
+    }
     return { bin, other, on, theirs, system, start: novaRun }
   }
 
