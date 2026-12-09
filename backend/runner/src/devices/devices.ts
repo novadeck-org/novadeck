@@ -747,8 +747,11 @@ export class Devices {
   }
 
   // Revokes the device `id` as `by` asked (a device, or null for the owner): its sessions and
-  // tickets end, its sign-ins are read, and one of this runner's own is revoked on every linked
-  // runner too. Whether it was one not revoked yet.
+  // tickets end, and one of this runner's own is revoked on every linked runner too. Its sign-ins
+  // are read where the owner signed it out, or a new key replaced it (which tells a sign-in of its
+  // own): never where a device did, so one that signed in by a link someone else saw can't sign
+  // itself out, or out of another device, to hide a sign-in from the person (revision 48). Whether
+  // it was one not revoked yet.
   private revoked(id: string, by: string | null, why: DeviceEnd = "revoked"): boolean {
     if (!this.records.revoke(id, this.now())) return false
     this.log.info("device.revoked", "A device's credential was revoked.", {
@@ -763,7 +766,8 @@ export class Devices {
       } catch (error) {
         this.log.warn("device.ended", "A listener of revoked devices failed.", { err: error })
       }
-    if (this.records.readSignIns({ device: id }) > 0) this.tellSignIns()
+    if ((by === null || why === "replaced") && this.records.readSignIns({ device: id }) > 0)
+      this.tellSignIns()
     const record = this.records.find(id)
     if (record !== undefined && record.via === null)
       for (const listener of this.revokes) listener({ id: record.id, name: record.name })
