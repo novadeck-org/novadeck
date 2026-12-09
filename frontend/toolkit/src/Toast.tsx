@@ -7,7 +7,7 @@ import {
   type ToastStatusChangeDetails,
 } from "@ark-ui/react/toast"
 import { ChevronRight, X } from "lucide-react"
-import { useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react"
 
 import { createArrival, ignoresClick, moreOf, type Arrival } from "./toast-rules"
 
@@ -23,6 +23,21 @@ import { createArrival, ignoresClick, moreOf, type Arrival } from "./toast-rules
 
 // How many toasts show; any more are counted in a pill.
 export const shownToasts = 3
+
+// A banner (a phone's) shows one toast, the rest counted: the screen has no room for a stack.
+const shownInBanner = 1
+
+// A banner swiped up past this share of its height, or flicked up, goes away.
+const swipeShare = 1 / 3
+// A flick: still moving up at this many px a millisecond as it lets go, some way up.
+const flickSpeed = 0.5
+const flickTravel = 16
+// A finger that held still this long before letting go flicked nothing.
+const flickHoldMs = 80
+// A press that travelled this far was a swipe, not a tap.
+const tapSlop = 8
+// A click this soon after a swipe let go is the swipe's own, which the browser may still send.
+const swipeClickMs = 400
 
 type Entry<T> = {
   readonly key: string
@@ -334,6 +349,10 @@ const defaultSpread = (count: number): string => `${count} more`
 type ItemProps<T> = {
   readonly entry: Entry<T>
   readonly rank: number
+  // How many show: the rest stand hidden, counted.
+  readonly shown: number
+  // Whether it is a banner: one at a time, swiped up to go.
+  readonly banner: boolean
   // When it last took another place in the stack.
   readonly movedAt: number
   readonly more: number
@@ -349,6 +368,8 @@ type ItemProps<T> = {
 const ToastItem = <T,>({
   entry,
   rank,
+  shown,
+  banner,
   movedAt,
   more,
   toasts,
@@ -375,19 +396,103 @@ const ToastItem = <T,>({
     onMore()
     toasts.clear()
   }
+  // A finger swiping the banner up: where it went down, how far up it has gone and how fast.
+  const swipe = useRef<{
+    id: number
+    start: number
+    travel: number
+    at: number
+    speed: number
+  } | null>(null)
+  // When the last swipe let go, so the click it may still bring does nothing.
+  const swipedAt = useRef(Number.NEGATIVE_INFINITY)
+  const root = useRef<HTMLDivElement>(null)
+  // Where it stands now, which a toast landing in front changes under the finger.
+  const ranked = useRef(rank)
+  // Lets go of the finger's swipe, the toast back in its place.
+  const drop = (element: HTMLElement | null): void => {
+    swipe.current = null
+    if (!element) return
+    delete element.dataset.dragging
+    element.style.removeProperty("--_drag")
+  }
+  useLayoutEffect(() => {
+    ranked.current = rank
+    // The finger's toast moved back as another came: the swipe is the front one's no more.
+    if (rank === 0 || !swipe.current) return
+    swipe.current = null
+    const element = root.current
+    if (!element) return
+    delete element.dataset.dragging
+    element.style.removeProperty("--_drag")
+  }, [rank])
+  const letGo = (event: React.PointerEvent<HTMLDivElement>, cancelled: boolean): void => {
+    const held = swipe.current
+    if (!held || held.id !== event.pointerId) return
+    const element = event.currentTarget
+    if (held.travel > tapSlop) swipedAt.current = performance.now()
+    const still = event.timeStamp - held.at > flickHoldMs
+    const flicked = !still && held.speed > flickSpeed && held.travel > flickTravel
+    const front = ranked.current === 0 && element.getAttribute("data-state") === "open"
+    const away = !cancelled && front && (held.travel > element.offsetHeight * swipeShare || flicked)
+    if (!away) return drop(element)
+    swipe.current = null
+    delete element.dataset.dragging
+    // It leaves from where the finger left it.
+    toasts.close(entry.key)
+  }
   return (
     <Toast.Root
       className="toast floating"
       role="group"
       aria-atomic="false"
       data-rank={rank}
-      data-beyond={rank >= shownToasts ? "" : undefined}
+      data-beyond={rank >= shown ? "" : undefined}
       data-replaced={entry.replaced ? "" : undefined}
       style={{ "--_life": `${duration}ms`, "--_rank": rank } as React.CSSProperties}
       // A pointer press takes no focus from where the person is typing.
       onMouseDown={(event) => event.preventDefault()}
+      ref={root}
+      onPointerDown={(event) => {
+        if (!banner || event.pointerType === "mouse" || swipe.current) return
+        if ((event.target as Element).closest("button")) return
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId)
+        } catch {
+          // A pointer the browser no longer tracks: the swipe goes on without capture.
+        }
+        swipe.current = {
+          id: event.pointerId,
+          start: event.clientY,
+          travel: 0,
+          at: event.timeStamp,
+          speed: 0,
+        }
+      }}
+      onPointerMove={(event) => {
+        const held = swipe.current
+        if (!held || held.id !== event.pointerId) return
+        const travel = Math.max(0, held.start - event.clientY)
+        const elapsed = Math.max(1, event.timeStamp - held.at)
+        swipe.current = {
+          ...held,
+          travel,
+          at: event.timeStamp,
+          speed: (travel - held.travel) / elapsed,
+        }
+        const element = event.currentTarget
+        element.dataset.dragging = ""
+        element.style.setProperty("--_drag", `${-travel}px`)
+      }}
+      onPointerUp={(event) => letGo(event, false)}
+      onPointerCancel={(event) => letGo(event, true)}
       onClickCapture={(event) => {
         const target = event.target as Element
+        if (performance.now() - swipedAt.current < swipeClickMs) {
+          event.stopPropagation()
+          event.preventDefault()
+          return
+        }
         // One that is leaving, its ghost layer, or one a moment old at its place does nothing,
         // whatever it was aimed at.
         if (
@@ -423,6 +528,7 @@ const ToastItem = <T,>({
         <X size={13} strokeWidth={2} />
       </Toast.CloseTrigger>
       <span className="toast-countdown" aria-hidden="true" />
+      {banner ? <span className="toast-grab" aria-hidden="true" /> : null}
       {more > 0 && rank === 0 ? (
         <button
           type="button"
@@ -435,7 +541,7 @@ const ToastItem = <T,>({
           {moreLabel(more)}
         </button>
       ) : null}
-      {more > 0 && rank === shownToasts - 1 ? (
+      {more > 0 && !banner && rank === shown - 1 ? (
         <button type="button" className="toast-more" data-pose="spread" onClick={pressed}>
           {spreadLabel(more)}
           <ChevronRight size={11} strokeWidth={2} />
@@ -456,6 +562,7 @@ export const ToastRegion = <T,>({
   onMore,
   moreLabel = defaultMore,
   spreadLabel = defaultSpread,
+  banner = false,
 }: {
   readonly toasts: Toasts<T>
   // What a screen reader calls the region.
@@ -466,10 +573,14 @@ export const ToastRegion = <T,>({
   readonly onMore: () => void
   readonly moreLabel?: (count: number) => string
   readonly spreadLabel?: (count: number) => string
+  // A phone's banner: one toast at a time over the top of the screen, the rest counted, swiped
+  // up to put it away (toast.css, `.toasts[data-banner]`).
+  readonly banner?: boolean
 }): React.JSX.Element => {
   const { toaster, subscribe, snapshot, arrival, hold, attach, focus } = toasts.view
   const { order, entries, left, moved } = useSyncExternalStore(subscribe, snapshot)
-  const more = moreOf(order.length, shownToasts)
+  const shown = banner ? shownInBanner : shownToasts
+  const more = moreOf(order.length, shown)
   useEffect(() => {
     const travel = (event: MouseEvent): void =>
       arrival.moved({ x: event.movementX, y: event.movementY })
@@ -492,6 +603,7 @@ export const ToastRegion = <T,>({
         // Each toast is announced once as it arrives, not again as its text changes.
         aria-relevant="additions"
         className="toasts"
+        data-banner={banner ? "" : undefined}
         // Focus is the stack's own to follow: Zag takes it back to where it came from when
         // it leaves, even for another field the person chose. Its handlers, which React builds
         // from the native event once these have run, are told nothing came from anywhere.
@@ -516,6 +628,8 @@ export const ToastRegion = <T,>({
             <ToastItem
               entry={entry}
               rank={at >= 0 ? at : (left.get(id) ?? 0)}
+              shown={shown}
+              banner={banner}
               movedAt={moved.get(id) ?? entry.landedAt}
               more={more}
               toasts={toasts}
