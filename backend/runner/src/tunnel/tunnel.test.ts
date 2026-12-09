@@ -41,6 +41,12 @@ class FakeSocket extends EventEmitter {
   }
   terminate(): void {
     this.terminated = true
+    // As `ws` does: one terminated before it opened (a refused upgrade included) says so as an
+    // error, on the next tick.
+    if (this.readyState === 0)
+      process.nextTick(() =>
+        this.emit("error", new Error("WebSocket was closed before the connection was established")),
+      )
     this.readyState = 3
   }
   // The relay's sides of it.
@@ -124,6 +130,8 @@ const scripted = (
     bound: null as string | null,
     // A 404 from something that isn't the relay (a Worker not deployed yet): no reason word.
     plain404: false,
+    // An answer of the relay's own making, in place of its JSON (a broken or hostile relay).
+    raw: undefined as (() => Response) | undefined,
   }
   const fetcher = (async (url: string) => {
     const { hostname, pathname } = new URL(url)
@@ -138,6 +146,7 @@ const scripted = (
           })
     const answer = pathname === "/version" ? relay.version : relay.state
     if (answer === "down") throw new Error("unreachable")
+    if (relay.raw !== undefined) return relay.raw()
     return Response.json({
       mode: relay.layout === "single" ? "owner" : "open",
       layout: relay.layout,
@@ -154,23 +163,41 @@ const scripted = (
     devices: [] as [string, number | undefined, string | undefined][],
     all: [] as [number | undefined, string | undefined][],
   }
-  let answer: "dialing" | "busy" = "dialing"
+  let answer: "dialing" | "busy" | "throws" = "dialing"
   const host: LinkHost = {
-    open: (token) => (opened.push(token), answer),
+    open: (token) => {
+      if (answer === "throws") throw new TypeError("Invalid character in header content")
+      opened.push(token)
+      return answer
+    },
     count: { wire: 0, bootstrap: 0, pending: 0 },
     closeDevice: (device, code, reason) => void closed.devices.push([device, code, reason]),
     closeAll: (code, reason) => void closed.all.push([code, reason]),
   }
+  // Admission headers the library refuses to make, as it does a minute that isn't a u32.
+  const refusals = { admission: 0, host: 0 }
   const link: Link = {
     channelVersions: [1],
     oldestSafeVersion: 1,
-    admissionHeader: (options) =>
-      JSON.stringify({
+    admissionHeader: (options) => {
+      if (refusals.admission > 0) {
+        refusals.admission -= 1
+        throw new TypeError("minute must be a u32")
+      }
+      return JSON.stringify({
         minute: options.minute,
         ...(options.secret !== undefined && { secret: String(options.secret) }),
         ...(options.rebind !== undefined && { rebind: options.rebind }),
-      }),
-    createHost: (options) => (hosts.push(options), host),
+      })
+    },
+    createHost: (options) => {
+      if (refusals.host > 0) {
+        refusals.host -= 1
+        throw new Error("no host")
+      }
+      hosts.push(options)
+      return host
+    },
   }
   // The devices: what a sign-in answers, the devices signed out, and the revocation listener.
   const people = {
@@ -226,9 +253,14 @@ const scripted = (
     people,
     machines,
     link,
+    refusals,
     busy: () => void (answer = "busy"),
+    throws: () => void (answer = "throws"),
   }
 }
+
+/** A pair token as the relay makes one: 43 characters of base64url. */
+const token = (n: number): string => `${n}`.padStart(43, "A")
 
 // Lets the tunnel's awaited reads settle.
 const settle = async (): Promise<void> => {
@@ -254,8 +286,8 @@ describe("the tunnel against its relay", () => {
     control.admit()
     expect(tunnel.status()).toMatchObject({ connected: true, relayState: "ok", mode: "open" })
     expect(hosts[0]!.dataUrl).toBe(control.url.replace("/r1/host", "/r1/data"))
-    control.emit("message", Buffer.from("open abc"), false)
-    expect(opened).toEqual(["abc"])
+    control.emit("message", Buffer.from(`open ${token(1)}`), false)
+    expect(opened).toEqual([token(1)])
     // Pings every 30 s.
     await vi.advanceTimersByTimeAsync(30_000)
     expect(control.sent).toContain("ping")
@@ -346,11 +378,60 @@ describe("the tunnel against its relay", () => {
     tunnel.set({ enabled: true })
     await settle()
     controls()[0]!.admit()
+    await vi.advanceTimersByTimeAsync(60_000)
     controls()[0]!.lose(4003, "secret")
     await settle()
     expect(controls()).toHaveLength(2)
     controls()[1]!.admit()
+    await vi.advanceTimersByTimeAsync(60_000)
     controls()[1]!.lose(1000, "superseded")
+    await settle()
+    expect(controls()).toHaveLength(3)
+    tunnel.close()
+  })
+
+  it("never readmits at a relay's pace: one closed soon after its admission waits", async () => {
+    const { tunnel, controls } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    // A relay that admits and closes at once, again and again.
+    for (const [code, word] of [
+      [1000, "superseded"],
+      [4003, "secret"],
+      [1006, ""],
+      [1000, "superseded"],
+    ] as const) {
+      const control = controls().at(-1)!
+      control.admit()
+      control.lose(code, word)
+      // eslint-disable-next-line no-await-in-loop -- Each close in turn.
+      await settle()
+      expect(controls().at(-1)).toBe(control)
+      // eslint-disable-next-line no-await-in-loop -- Each close in turn.
+      await vi.advanceTimersByTimeAsync(30_000)
+      // eslint-disable-next-line no-await-in-loop -- Each close in turn.
+      await settle()
+      expect(controls().at(-1)).not.toBe(control)
+    }
+    tunnel.close()
+  })
+
+  it("waits at least 1 s and at most 5 minutes, whatever a 4006 names", async () => {
+    const { tunnel, controls } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    await vi.advanceTimersByTimeAsync(60_000)
+    controls()[0]!.lose(4006, "size retry=0")
+    await settle()
+    expect(controls()).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1_000)
+    await settle()
+    expect(controls()).toHaveLength(2)
+    controls()[1]!.admit()
+    await vi.advanceTimersByTimeAsync(60_000)
+    controls()[1]!.lose(4006, "size retry=99999")
+    await vi.advanceTimersByTimeAsync(300_000)
     await settle()
     expect(controls()).toHaveLength(3)
     tunnel.close()
@@ -432,7 +513,7 @@ describe("the tunnel against its relay", () => {
     const { tunnel, controls } = scripted()
     tunnel.set({ enabled: true })
     await settle()
-    const ahead = Date.now() + 10 * 60_000
+    const ahead = Date.now() + 3 * 60_000
     controls()[0]!.refuse(401, "clock", ahead)
     await settle()
     expect(controls()).toHaveLength(2)
@@ -644,12 +725,138 @@ describe("the tunnel against its relay", () => {
     const control = controls()[0]!
     control.admit()
     busy()
-    control.emit("message", Buffer.from("open abc"), false)
-    expect(control.sent).toContain("busy abc")
-    // Not an open, or a token too long to be one: nothing.
+    control.emit("message", Buffer.from(`open ${token(1)}`), false)
+    expect(control.sent).toContain(`busy ${token(1)}`)
+    // Not an open, or not a pair token (too long, too short, not base64url): nothing.
     control.emit("message", Buffer.from(`open ${"x".repeat(65)}`), false)
-    control.emit("message", Buffer.from("hello abc"), false)
+    control.emit("message", Buffer.from("open abc"), false)
+    control.emit("message", Buffer.from(`open ${"x".repeat(41)}\r\n`), false)
+    control.emit("message", Buffer.from(`hello ${token(2)}`), false)
     expect(control.sent.filter((text) => text.startsWith("busy"))).toHaveLength(1)
+    tunnel.close()
+  })
+
+  it("dials at most its own rate of opens, and answers busy past it", async () => {
+    const { tunnel, controls, opened } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    const control = controls()[0]!
+    control.admit()
+    for (let n = 0; n < 30; n += 1) control.emit("message", Buffer.from(`open ${token(n)}`), false)
+    // A burst of 16; the rest are the relay's to free.
+    expect(opened).toHaveLength(16)
+    expect(control.sent.filter((text) => text.startsWith("busy"))).toHaveLength(14)
+    // 8 a second after it.
+    await vi.advanceTimersByTimeAsync(1_000)
+    for (let n = 30; n < 50; n += 1) control.emit("message", Buffer.from(`open ${token(n)}`), false)
+    expect(opened).toHaveLength(24)
+    // A clock set back an hour owes no opens: the next second still brings 8.
+    vi.setSystemTime(Date.now() - 60 * 60_000)
+    control.emit("message", Buffer.from(`open ${token(50)}`), false)
+    vi.setSystemTime(Date.now() + 1_000)
+    for (let n = 51; n < 70; n += 1) control.emit("message", Buffer.from(`open ${token(n)}`), false)
+    expect(opened).toHaveLength(32)
+    tunnel.close()
+  })
+
+  it("answers busy where the library throws on an open, and stays up", async () => {
+    const { tunnel, controls, throws } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    const control = controls()[0]!
+    control.admit()
+    throws()
+    control.emit("message", Buffer.from(`open ${token(1)}`), false)
+    expect(control.sent).toContain(`busy ${token(1)}`)
+    expect(tunnel.status()).toMatchObject({ connected: true })
+    tunnel.close()
+  })
+
+  it.each([
+    ["null", () => Response.json(null)],
+    ["a list", () => Response.json([])],
+    ["fields of the wrong type", () => Response.json({ channels: "1", time: "now", slot: 7 })],
+    ["not JSON", () => new Response("<html>")],
+    ["longer than 16 KiB", () => Response.json({ mode: "open", pad: "x".repeat(17 * 1024) })],
+    [
+      "longer than 16 KiB, its length unsaid",
+      () =>
+        new Response(
+          new ReadableStream({
+            start(stream) {
+              const text = new TextEncoder()
+              stream.enqueue(text.encode('{"mode":"open","pad":"'))
+              for (let n = 0; n < 32; n += 1) stream.enqueue(text.encode("x".repeat(1024)))
+              stream.enqueue(text.encode('"}'))
+              stream.close()
+            },
+          }),
+        ),
+    ],
+  ])("reads a relay answering %s as unreachable, and tries again", async (_, answer) => {
+    const { tunnel, relay, controls } = scripted()
+    relay.raw = answer
+    tunnel.set({ enabled: true })
+    await settle()
+    expect(controls()).toHaveLength(0)
+    expect(tunnel.status()).toMatchObject({ connected: false, reason: "unreachable" })
+    // The relay mended: the loop admits on its next try.
+    relay.raw = undefined
+    await vi.advanceTimersByTimeAsync(1_000)
+    await settle()
+    expect(controls()).toHaveLength(1)
+    tunnel.close()
+  })
+
+  it("never takes a relay clock more than five minutes off its own", async () => {
+    const { tunnel, relay, controls } = scripted()
+    const minute = (socket: FakeSocket) =>
+      (JSON.parse(socket.headers["Novadeck-Tunnel-Admit"]!) as { minute: number }).minute
+    // A relay an hour ahead, or one whose time no admission can carry.
+    relay.version = { time: Date.now() + 60 * 60_000 }
+    tunnel.set({ enabled: true })
+    await settle()
+    expect(minute(controls()[0]!)).toBe(Math.floor(Date.now() / 60_000))
+    // Refused for the clock, by a header as far off: tried once more on this computer's own clock,
+    // then said.
+    controls()[0]!.refuse(401, "clock", 1e20)
+    await settle()
+    expect(controls()).toHaveLength(2)
+    expect(minute(controls()[1]!)).toBe(Math.floor(Date.now() / 60_000))
+    controls()[1]!.refuse(401, "clock", 1e20)
+    await settle()
+    expect(tunnel.status()).toMatchObject({ connected: false, reason: "clock" })
+    tunnel.close()
+  })
+
+  it("lets go of an admission whose host the library couldn't make, and tries again", async () => {
+    const { tunnel, controls, refusals, hosts } = scripted()
+    refusals.host = 1
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    expect(controls()[0]!.terminated).toBe(true)
+    expect(tunnel.status()).toMatchObject({ connected: false, reason: "reconnecting" })
+    await vi.advanceTimersByTimeAsync(1_000)
+    await settle()
+    controls()[1]!.admit()
+    expect(hosts).toHaveLength(1)
+    expect(tunnel.status()).toMatchObject({ connected: true })
+    tunnel.close()
+  })
+
+  it("survives a library that throws making its admission, and tries again", async () => {
+    const { tunnel, controls, refusals } = scripted()
+    refusals.admission = 1
+    tunnel.set({ enabled: true })
+    await settle()
+    expect(controls()).toHaveLength(0)
+    expect(tunnel.status()).toMatchObject({ connected: false, reason: "reconnecting" })
+    await vi.advanceTimersByTimeAsync(1_000)
+    await settle()
+    expect(controls()).toHaveLength(1)
+    controls()[0]!.admit()
+    expect(tunnel.status()).toMatchObject({ connected: true })
     tunnel.close()
   })
 
@@ -773,6 +980,22 @@ describe("the tunnel against its relay", () => {
     controls()[1]!.admit()
     await hosts.at(-1)!.bootstrap.signIn(request)
     expect(people.codes!.find(code)).toBeUndefined()
+    tunnel.close()
+  })
+
+  it("keeps one pairing code good at a time: a new one ends the one before it", async () => {
+    const { tunnel, controls, people, hosts } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    const codeOf = async () => (await tunnel.invite()).url.split(".").at(-1)!
+    const first = await codeOf()
+    const second = await codeOf()
+    const request = { name: "Pixel", deviceId: "k".repeat(22), publicKey: new Uint8Array(65) }
+    // The sign-in core is handed the tunnel's codes: only the newest is good.
+    await hosts[0]!.bootstrap.signIn({ ...request, code: first })
+    expect(people.codes!.find(first)).toBeUndefined()
+    expect(people.codes!.find(second)).toBeDefined()
     tunnel.close()
   })
 

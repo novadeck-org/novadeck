@@ -43,6 +43,8 @@ const signInStates: readonly {
   readonly tunnel?: boolean
   // Over the tunnel: signed out while its computer couldn't be told.
   readonly unheard?: boolean
+  // Over the tunnel, at Can't reach: the last try's connection didn't check out.
+  readonly unchecked?: boolean
   readonly label: string
   readonly hint: string
 }[] = [
@@ -138,6 +140,13 @@ const signInStates: readonly {
     hint: "Over the tunnel: Can't reach your computer, with Try now and Sign out this phone",
   },
   {
+    state: "unreachable",
+    tunnel: true,
+    unchecked: true,
+    label: "Phone: connection unchecked",
+    hint: "Over the tunnel, where the connection didn't check out: says so, with Try now, Scan a new QR code and Sign out this phone",
+  },
+  {
     state: "sign-in-closed",
     closed: "full",
     tunnel: true,
@@ -225,18 +234,20 @@ export const shellGroups = ({
     {
       section: "App",
       title: "Sign-in page",
-      actions: signInStates.map(({ state, closed, tunnel = false, unheard, label, hint }) => ({
-        label,
-        hint:
-          state === "signed-in"
-            ? `${hint}. Reload to leave the tunnel`
-            : `${hint}. The debug panel goes with the app: reload to come back`,
-        run: () => {
-          demoPage.set(state, closed, tunnel, unheard)
-          // Signed in afresh, the app starts again, with the backend a phone's page has.
-          if (state === "signed-in") demoPage.session.update((count) => count + 1)
-        },
-      })),
+      actions: signInStates.map(
+        ({ state, closed, tunnel = false, unheard, unchecked, label, hint }) => ({
+          label,
+          hint:
+            state === "signed-in"
+              ? `${hint}. Reload to leave the tunnel`
+              : `${hint}. The debug panel goes with the app: reload to come back`,
+          run: () => {
+            demoPage.set(state, closed, tunnel, unheard, unchecked)
+            // Signed in afresh, the app starts again, with the backend a phone's page has.
+            if (state === "signed-in") demoPage.session.update((count) => count + 1)
+          },
+        }),
+      ),
     },
     {
       section: "App",

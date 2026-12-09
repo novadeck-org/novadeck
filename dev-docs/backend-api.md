@@ -754,7 +754,11 @@ architecture/multi-runner-frontend.md, "Step 3b"; `devices/sign-in.ts`):
 - **Sign-ins told.** Each page signed in is a notice (`devices.signIns`, a live list of the
   newest 16, newest first: `{ id, device: { id, name }, at, read }`, kept in the store,
   `device_sign_ins`), told once for the person, not once per frontend: `devices.readSignIns({
-  ids })` marks them read for every frontend, and a device signed out has its notices read too.
+  ids })` marks them read for every frontend, and a device the owner signs out has its notices
+  read too (one signed out by itself or another device keeps them unread, from revision 48).
+  From revision 48 only the owner marks them read: a device is FORBIDDEN, so one that signed in
+  by a link someone else saw can't read its own notice before the person does. A frontend that
+  isn't the owner (a page, another machine's app) keeps its reads to itself.
   The UI turns them into Inbox notes ("Firefox on Android signed in through vps"), naming the
   device as `devices.list` calls it now, and as the notice does once it is signed out.
 - **Its door.** `devices.door()` says where a phone or browser comes in through this runner:
@@ -1140,7 +1144,8 @@ to a runner at 46 whose `tunnel.get` answers.
     serves one computer at a time over from the one it serves.
   - It answers the settings as they then are.
 - `tunnel.invite` makes a pairing link, `{ url, expiresAt }`: one use, ten minutes, this slot
-  and relay. It is a CONFLICT while the tunnel is off, the relay is paused or unreached, or the
+  and relay. Only the newest is good: a new one ends the one before it, spent or not, so a link
+  someone else saw stops working once the person makes another. It is a CONFLICT while the tunnel is off, the relay is paused or unreached, or the
   relay shares no channel version with this runner.
 - `tunnel.forget` is "Forget every phone". It makes new host keys, and so a new slot. Every
   phone of the old slot is signed out and its connections end, and unspent links stop working.
@@ -1163,6 +1168,23 @@ to a runner at 46 whose `tunnel.get` answers.
 - `tunnel.watch` (revision 47) answers the status now, then again on each change, gathered for
   100 ms, and never the same twice in a row. It ends with the connection. A UI follows it while
   the setting shows, and reads a runner at 46's `tunnel.status` every few seconds instead.
+
+The runner takes nothing from a relay on trust, as one can be broken or hostile; whatever it
+answers ends at the tunnel, never the runner, which runs the person's terminals too:
+
+- `/version` and `/r1/state` are read up to 16 KiB and checked against their schema; anything
+  else is a relay that didn't answer (`unreachable`), tried again on the backoff;
+- the relay's clock is taken only within 5 minutes of the computer's. Past that the admission
+  goes on the computer's own clock, and a refusal says `clock`, so a relay that once answered far
+  ahead can't have the computer sign admissions to replay later;
+- a relay's message is at most 4 KiB on the control socket and 64 KiB on a data socket;
+- `open` takes only a pair token (43 characters of base64url), at the host's own rate of 8 a
+  second with a burst of 16, twice the relay's. Past it, and where the library can't dial, it
+  answers `busy`;
+- the reads follow no redirect, and a control socket closed soon after its admission (under a
+  minute) waits on the backoff before the next, whatever the close; a 4006's `retry=` is taken
+  between 1 s and 5 minutes;
+- a step that throws is logged (`tunnel.failed`) and tried again on the backoff.
 
 ### Wire contract
 

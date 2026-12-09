@@ -40,7 +40,7 @@ describe("the relay socket", () => {
     const relay = await lingeringRelay()
     try {
       const started = Date.now()
-      const socket = relaySocket(relay.url, {})
+      const socket = relaySocket(relay.url, {}, "control")
       const closed = await new Promise<{ code: number; reason: string }>((done) =>
         socket.on("close", (code, reason) => done({ code, reason: reason.toString() })),
       )

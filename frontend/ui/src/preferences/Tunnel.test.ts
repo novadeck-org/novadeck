@@ -184,7 +184,7 @@ describe("From anywhere: its words", () => {
     expect(promiseText(null)).toContain("whoever runs the relay could change that page")
     expect(promiseText(null)).toContain("run your own relay.")
     expect(promiseText("https://relay.example.com")).toContain(
-      "whoever runs relay.example.com could change that page to see what your phone sees. If that's you, it's only you.",
+      "whoever runs relay.example.com could change that page and use your phone's access to this computer, terminals included. If that's you, it's only you.",
     )
   })
 
@@ -243,6 +243,11 @@ describe("From anywhere: its words", () => {
     expect(forgetDescription(4)).toContain("new keys and a new address")
     // A one-computer relay keeps its own address.
     expect(forgetDescription(4, false)).toContain("with new keys. All 4 phones")
+    // A one-computer relay keeps its address: after a break-in, that goes too.
+    expect(forgetDescription(4, false)).toContain(
+      "If you think a computer that used this relay was hacked, also serve the relay at a new address.",
+    )
+    expect(forgetDescription(4)).not.toContain("hacked")
     expect(forgetRowText(true)).toMatch(/^New keys and a new address on the relay/)
     expect(forgetRowText(false)).toMatch(/^New keys on the relay/)
   })
@@ -338,7 +343,11 @@ describe("From anywhere", () => {
       true,
     )
     expect(text()).toContain("it can't read your work")
+    expect(text()).toContain("use your phone's access to this computer, terminals included.")
     expect(text()).toContain("If you'd rather not trust us with that, run your own relay.")
+    expect(text()).toContain(
+      "Whoever uses it first gets this computer's terminals. Treat it like a password.",
+    )
     await eventually(() =>
       expect(
         document.querySelector('[role="img"][aria-label="QR code to pair a phone"]'),
@@ -393,7 +402,7 @@ describe("From anywhere", () => {
     press("Pair a phone")
     await eventually(() =>
       expect(text()).toContain(
-        "whoever runs relay.example.com could change that page to see what your phone sees. If that's you, it's only you.",
+        "whoever runs relay.example.com could change that page and use your phone's access to this computer, terminals included. If that's you, it's only you.",
       ),
     )
     expect(text()).not.toContain("run your own relay")
@@ -480,12 +489,21 @@ describe("From anywhere", () => {
     press("Forget every phone")
     await eventually(() => expect(text()).toContain("Forget every phone?"))
     expect(text()).toContain("All 2 phones are signed out, and every code you made stops working")
+    expect(text()).not.toContain("hacked")
     const confirm = [
       ...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
     ].findLast((each) => each.textContent === "Forget every phone")!
     act(() => confirm.click())
     await eventually(() => expect(calls).toEqual(["forget"]))
     await eventually(() => expect(text()).toContain("Done. 2 phones signed out."))
+  })
+
+  it("says, on a one-computer relay only, that a hacked computer calls for a new address too", async () => {
+    show(fakeTunnel(own).tunnel)
+    press("Forget every phone")
+    await eventually(() => expect(text()).toContain("Forget every phone?"))
+    expect(text()).toContain("with new keys. All 2 phones")
+    expect(text()).toContain("also serve the relay at a new address")
   })
 
   it("offers no forgetting before the tunnel was ever on", () => {
@@ -506,6 +524,9 @@ describe("From anywhere", () => {
     await eventually(() => expect(text()).toContain("Take this relay over?"))
     expect(text()).toContain("That computer's phones stop reaching it")
     expect(text()).toContain("a relay of its own, or takes this one back")
+    expect(text()).toContain(
+      "If you think that computer was hacked, set a new secret on the relay and serve it at a new address, then take it over there.",
+    )
     expect(document.querySelector('[role="alertdialog"]')?.textContent).not.toMatch(/\d phones?/)
     const confirm = [
       ...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),

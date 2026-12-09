@@ -1232,7 +1232,10 @@ export const contract = {
       .meta({ since: 39 })
       .input(z.void())
       .output(eventIterator(z.array(deviceSignIn).max(maxDeviceSignIns))),
-    // Marks sign-ins read, for every frontend; ids it doesn't keep are skipped.
+    // Marks sign-ins read, for every frontend; ids it doesn't keep are skipped. The owner's alone
+    // (from revision 48; before, any device's): a device that signed in by a link someone else
+    // saw would read its own note, and the person would never hear of it. FORBIDDEN to a device
+    // (the runner's gate, as `mint`).
     readSignIns: procedure
       .meta({ since: 39 })
       .input(z.strictObject({ ids: z.array(z.string().min(1).max(64)).max(maxDeviceSignIns) }))
@@ -1265,9 +1268,9 @@ export const contract = {
     // address that isn't one is a CONFLICT, and so is `rebind` while the tunnel is off. Answers
     // the settings as they then are.
     set: procedure.meta({ since: 46, scope: "owner" }).input(tunnelChange).output(tunnelSettings),
-    // A pairing link for a phone: one use, ten minutes, this slot and relay. A CONFLICT while the
-    // tunnel is off, the relay is paused or unreached, or shares no channel version with this
-    // runner.
+    // A pairing link for a phone: one use, ten minutes, this slot and relay; a new one ends the one
+    // before it. A CONFLICT while the tunnel is off, the relay is paused or unreached, or shares no
+    // channel version with this runner.
     invite: procedure.meta({ since: 46, scope: "owner" }).input(z.void()).output(tunnelInvite),
     // "Forget every phone": new host keys and so a new slot; every phone of the old slot is
     // signed out and its connections end, and unspent links stop working. Answers how many
