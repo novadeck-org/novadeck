@@ -840,44 +840,49 @@ describe("a page signed in on one machine, following another", () => {
     )
   })
 
-  it("tells a server's updates over the link, and a runner that isn't one as null", async ({
-    resources,
-  }) => {
-    // vps is a server install at 1.2.3 whose command finds 1.3.0 the newest.
-    const home = await mkdtemp(join(tmpdir(), "novadeck-links-server-"))
-    resources.defer(() => rm(home, { recursive: true, force: true }))
-    const command = join(home, "novadeck-server")
-    await writeFile(command, "#!/bin/sh\nprintf 'channel=stable\\nnewest=1.3.0\\n'\n")
-    await chmod(command, 0o755)
-    const { a, b } = await linked(resources, undefined, {
-      server: { home, command, service: true, version: "1.2.3" },
-    })
+  // A server install is Linux's; its command here is a sh script.
+  it.skipIf(process.platform === "win32")(
+    "tells a server's updates over the link, and a runner that isn't one as null",
+    async ({ resources }) => {
+      // vps is a server install at 1.2.3 whose command finds 1.3.0 the newest.
+      const home = await mkdtemp(join(tmpdir(), "novadeck-links-server-"))
+      resources.defer(() => rm(home, { recursive: true, force: true }))
+      const command = join(home, "novadeck-server")
+      await writeFile(command, "#!/bin/sh\nprintf 'channel=stable\\nnewest=1.3.0\\n'\n")
+      await chmod(command, 0o755)
+      const { a, b } = await linked(resources, undefined, {
+        server: { home, command, service: true, version: "1.2.3" },
+      })
 
-    await expect(a.client.server.state()).resolves.toBeNull()
-    await vi.waitFor(
-      async () =>
-        expect(await b.client.server.state()).toMatchObject({ version: "1.2.3", available: true }),
-      { timeout: 10_000, interval: 50 },
-    )
-    const servers = async (client: Runner) =>
-      (await client.machines.list()).map(({ server }) => server)
-    await vi.waitFor(
-      async () =>
-        expect(await servers(a.client)).toMatchObject([
-          { version: "1.2.3", newest: { version: "1.3.0" }, available: true },
-        ]),
-      { timeout: 10_000, interval: 50 },
-    )
-    await vi.waitFor(async () => expect(await servers(b.client)).toEqual([null]), {
-      timeout: 10_000,
-      interval: 50,
-    })
-    // A runner that isn't a server install refuses to update.
-    await expect(a.client.server.update()).resolves.toMatchObject({
-      ok: false,
-      refused: "not-a-server",
-    })
-  })
+      await expect(a.client.server.state()).resolves.toBeNull()
+      await vi.waitFor(
+        async () =>
+          expect(await b.client.server.state()).toMatchObject({
+            version: "1.2.3",
+            available: true,
+          }),
+        { timeout: 10_000, interval: 50 },
+      )
+      const servers = async (client: Runner) =>
+        (await client.machines.list()).map(({ server }) => server)
+      await vi.waitFor(
+        async () =>
+          expect(await servers(a.client)).toMatchObject([
+            { version: "1.2.3", newest: { version: "1.3.0" }, available: true },
+          ]),
+        { timeout: 10_000, interval: 50 },
+      )
+      await vi.waitFor(async () => expect(await servers(b.client)).toEqual([null]), {
+        timeout: 10_000,
+        interval: 50,
+      })
+      // A runner that isn't a server install refuses to update.
+      await expect(a.client.server.update()).resolves.toMatchObject({
+        ok: false,
+        refused: "not-a-server",
+      })
+    },
+  )
 
   it("trades a code only from the runner's own page or a trusted one, and says why not", async ({
     resources,
