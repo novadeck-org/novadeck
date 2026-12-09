@@ -1,3 +1,4 @@
+import { testPhases } from "@novadeck/test-kit/phases"
 import { render } from "@novadeck/test-kit/render"
 import { App } from "@novadeck/ui/app/App"
 import { act, createElement } from "react"
@@ -74,11 +75,16 @@ describe("workspace dialogs that load on demand", () => {
   }, 60_000)
 
   it("opens the dialog requested last when an earlier one never finished loading", async () => {
+    // A failure says where the time went: on Windows this has run past its timeout at a few
+    // percent of a core (ui-workspace-overlays-windows-timeout).
+    const phase = testPhases("dialogs on demand")
     window.location.hash = ""
     const app = render(createElement(App, { createBackend: createSpecBackend }))
+    phase("after synchronous render")
     try {
       press("K", { ctrlKey: true, shiftKey: true })
       press(",", { ctrlKey: true })
+      phase("after the presses")
       expect(window.location.hash).toContain("dialog=preferences")
       await act(async () => {
         chunks.release()
@@ -87,6 +93,7 @@ describe("workspace dialogs that load on demand", () => {
         await import("@novadeck/ui/preferences/Preferences")
         await new Promise((resolve) => setTimeout(resolve, 0))
       })
+      phase("after the chunks arrived")
       expect(dialog("Find a terminal")).toBeNull()
       expect(dialog("Preferences")).not.toBeNull()
     } finally {
