@@ -63,6 +63,10 @@ export type Page = {
         // Whether this phone signed out while its computer couldn't be told: its key is gone
         // here, but the computer lists it until it's signed out there. Until it pairs again.
         readonly unheard: Store<boolean>
+        // Whether the last try to reach the computer failed its check (a channel handshake that
+        // didn't hold, as where a relay changes what it passes along), while `state` is
+        // `unreachable`: the computer may well be awake, so the page doesn't say to wake it.
+        readonly unchecked: Store<boolean>
       }
     | undefined
 }

@@ -11,7 +11,7 @@ export type TunnelCalls = {
   settings(): TunnelSettings
   /** Changes what the person sets; answers the settings as they then are. */
   set(change: TunnelChange): TunnelSettings | Promise<TunnelSettings>
-  /** A pairing link: one use, ten minutes, this slot and relay. */
+  /** A pairing link: one use, ten minutes, this slot and relay; a new one ends the one before it. */
   invite(): TunnelInvite | Promise<TunnelInvite>
   /** "Forget every phone": new keys, a new slot; resolves how many phones were signed out. */
   forget(): number | Promise<number>

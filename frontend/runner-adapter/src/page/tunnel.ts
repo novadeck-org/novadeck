@@ -70,6 +70,18 @@ export class RelayOutdated extends Error {
  */
 export const relayOutdated = (error: unknown): boolean => outdated(error) === "relay"
 
+/** The cause where a channel handshake with the key this phone pinned didn't check out. */
+export class ConnectionUnchecked extends Error {
+  override readonly name = "ConnectionUnchecked"
+}
+
+/** Whether `error`, or an error it was caused by, is a handshake that didn't check out. */
+export const unchecked = (error: unknown): boolean => {
+  for (let each = error; each instanceof Error; each = each.cause)
+    if (each instanceof ConnectionUnchecked) return true
+  return false
+}
+
 /** Raised where the computer says its Novadeck is too old for this page (4005 `update-host`). */
 export class ComputerOutdated extends Error {
   override readonly name = "ComputerOutdated"
@@ -317,9 +329,16 @@ const failure = (error: unknown): WireError<RunnerErrorCode> => {
       "This link is for another computer than the one this phone paired with.",
       { cause: error },
     )
-  // The computer behind the relay doesn't hold the key this phone pinned: no retry mends that.
+  // The handshake with the key this phone pinned didn't check out: a relay changed a byte, or the
+  // computer couldn't read it. Never a reason to pair again: a computer with a new key has a new
+  // slot, so this one's key never changes, and a new QR code for it carries the same key. The
+  // page tries again as for any lost connection, and its screen says what failed (`unchecked`).
   if (kindOf(error) === "handshake")
-    return new WireError("UNAUTHORIZED", "This phone needs to pair again.", { cause: error })
+    return new WireError(
+      "DISCONNECTED",
+      "Novadeck couldn't check the connection to the computer.",
+      { cause: new ConnectionUnchecked("handshake", { cause: error }) },
+    )
   return new WireError("DISCONNECTED", "Novadeck can't reach the computer.", { cause: error })
 }
 

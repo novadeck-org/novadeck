@@ -121,6 +121,10 @@ const Unreachable = ({
     serverUpdatePresses.getSnapshot,
   )
   const updating = ownServerUpdatePressed(pressed, now)
+  const unchecked = useSyncExternalStore(
+    (tunnel?.unchecked ?? never).subscribe,
+    (tunnel?.unchecked ?? never).getSnapshot,
+  )
   const signOut = (): void => {
     setBusy(true)
     setFailure(null)
@@ -141,10 +145,16 @@ const Unreachable = ({
       <h1
         className={`welcome-heading m-0 text-[25px] leading-[1.2] font-medium ${tunnel ? "" : "break-all"}`}
       >
-        Can't reach {tunnel ? "your computer" : address}
+        {unchecked
+          ? "Couldn't check the connection to your computer"
+          : `Can't reach ${tunnel ? "your computer" : address}`}
       </h1>
       <p className="modal-description m-0 -mt-1.5 mb-1 text-body" role="status">
-        {busy ? "Signing this phone out." : "It isn't answering. Novadeck keeps trying."}
+        {busy
+          ? "Signing this phone out."
+          : unchecked
+            ? "Nothing was opened. Novadeck keeps trying."
+            : "It isn't answering. Novadeck keeps trying."}
       </p>
       <button
         type="button"
@@ -158,13 +168,26 @@ const Unreachable = ({
         className="modal-description m-0 text-control"
         data-server-update={updating ? "away" : undefined}
       >
-        {updating
-          ? now - awaySince >= serverUpdateGoneMs
-            ? serverGoneText("This server")
-            : "It's restarting for its update. Novadeck reconnects on its own."
-          : tunnel
-            ? "If it's asleep, wake it. Novadeck has to be running on it."
-            : "If it just restarted, give it a moment."}
+        {updating ? (
+          now - awaySince >= serverUpdateGoneMs ? (
+            serverGoneText("This server")
+          ) : (
+            "It's restarting for its update. Novadeck reconnects on its own."
+          )
+        ) : unchecked && tunnel ? (
+          <>
+            If it keeps happening, the relay may be faulty, or this page isn't at your computer's
+            relay address.{" "}
+            <button type="button" className="button link sign-in-quiet" onClick={tunnel.pair}>
+              Scan a new QR code
+            </button>{" "}
+            from your computer.
+          </>
+        ) : tunnel ? (
+          "If it's asleep, wake it. Novadeck has to be running on it."
+        ) : (
+          "If it just restarted, give it a moment."
+        )}
       </p>
       {tunnel && (
         <p className="modal-description m-0 text-control">
