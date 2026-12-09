@@ -735,6 +735,11 @@ describe("the tunnel against its relay", () => {
     onEvent!({ type: "opened", id: 2, mode: "wire", version: 1 })
     onEvent!({ type: "bound", id: 2, deviceId: id })
     expect(people.seen).toEqual([id])
+    // A bootstrap connection's id, once closed, is no longer one.
+    onEvent!({ type: "closed", id: 1, code: 4002, reason: "signed-out", by: "host" })
+    onEvent!({ type: "opened", id: 1, mode: "wire", version: 1 })
+    onEvent!({ type: "bound", id: 1, deviceId: id })
+    expect(people.seen).toEqual([id])
     tunnel.close()
   })
 
