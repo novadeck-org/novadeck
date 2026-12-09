@@ -12,7 +12,8 @@ export type DemoServerUpdates = ServerUpdates & {
   // The linked machines that are servers, by link id.
   readonly setLinked: (linked: Readonly<Record<string, ServerUpdate>>) => void
   // How the next update goes: as it should, refused at once with words, failed at the check of
-  // the download, or never back from its restart.
+  // the download, failed before it knew the version, finding nothing newer after all, or never
+  // back from its restart.
   readonly setOutcome: (outcome: DemoServerOutcome) => void
 }
 
@@ -20,6 +21,8 @@ export type DemoServerOutcome =
   | { readonly kind: "ok" }
   | { readonly kind: "refused"; readonly words: string }
   | { readonly kind: "fails"; readonly words: string }
+  | { readonly kind: "fails-early"; readonly words: string }
+  | { readonly kind: "nothing-newer" }
   | { readonly kind: "stays-away" }
 
 // A server on 1.21.2 with 1.21.4 out on stable, checked a quarter of an hour ago.
@@ -28,6 +31,7 @@ export const demoServerBehind: ServerUpdate = {
   channel: "stable",
   blocked: false,
   newest: "1.21.4",
+  available: true,
   checkedAt: Date.UTC(2026, 11, 9, 13, 30),
   checkFailed: null,
   running: null,
@@ -66,11 +70,29 @@ export const createDemoServerUpdates = (
     if (!now) throw new Error("It isn't a Novadeck server.")
     if (now.running) throw new Error("An update is already running there.")
     if (outcome.kind === "refused") throw new Error(outcome.words)
-    if (now.newest === null || now.newest === now.version)
+    if (!now.available || now.newest === null)
       throw new Error("It already runs the newest release on its channel.")
     const from = now.version
     const to = now.newest
     const plan = outcome
+    // One that ends before it knows the version it would install: starting, with no version.
+    if (plan.kind === "fails-early" || plan.kind === "nothing-newer") {
+      write(id, (server) => ({ ...server, running: { step: "starting", to: null } }))
+      setTimeout(
+        () =>
+          write(id, (server) => ({
+            ...server,
+            running: null,
+            ...(plan.kind === "nothing-newer" && { newest: from, available: false }),
+            last:
+              plan.kind === "nothing-newer"
+                ? { ok: true, from, to: null, at: Date.now() }
+                : { ok: false, from, to: null, why: plan.words, at: Date.now() },
+          })),
+        2 * stepMs,
+      )
+      return
+    }
     // A failing one stops at the check of the download.
     const walked = plan.kind === "fails" ? steps.slice(0, steps.indexOf("verifying") + 1) : steps
     walked.forEach((step, i) =>
@@ -99,6 +121,7 @@ export const createDemoServerUpdates = (
         write(id, (server) => ({
           ...server,
           version: to,
+          available: false,
           running: null,
           last: { ok: true, from, to, at: Date.now() },
         }))

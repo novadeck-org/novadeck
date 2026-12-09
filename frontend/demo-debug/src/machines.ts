@@ -50,12 +50,17 @@ const serverGroups = (
       servers.setHere(update)
     },
   })
-  const vpsServer = (label: string, hint: string, update: typeof demoServerBehind) => ({
+  const vpsServer = (
+    label: string,
+    hint: string,
+    update: typeof demoServerBehind,
+    state: (typeof demoVps)["state"] = "connected",
+  ) => ({
     label: `vps: ${label}`,
     hint: `${shown}vps's row in Preferences > Machines ${hint}`,
     run: () => {
       servers.setOutcome({ kind: "ok" })
-      links.set([demoVps])
+      links.set([{ ...demoVps, state }])
       servers.setLinked({ [demoVps.id]: update })
     },
   })
@@ -81,15 +86,22 @@ const serverGroups = (
         here("up to date", 'says "Runs 1.21.4, the newest on stable."', {
           ...demoServerBehind,
           version: "1.21.4",
+          newest: "1.21.4",
+          available: false,
         }),
         here(
           "check failed",
           "says \"Runs 1.21.2. Couldn't check for a newer one. Couldn't reach github.com.\"",
-          { ...demoServerBehind, newest: "1.21.2", checkFailed: "couldn't reach github.com" },
+          {
+            ...demoServerBehind,
+            newest: null,
+            available: false,
+            checkFailed: "couldn't reach github.com",
+          },
         ),
         here(
           "started by hand",
-          "says 1.21.4 is out and to update it there with novadeck-server update: no Update now",
+          'says "1.21.4 is out on stable. This server runs 1.21.2 outside its service. Update it there with novadeck-server update." with no Update now',
           { ...demoServerBehind, blocked: true },
         ),
         here(
@@ -105,13 +117,41 @@ const serverGroups = (
         ),
         vpsServer(
           "prerelease, up to date",
-          'adds "Runs 1.22.0-beta.3, the newest on prerelease."',
+          'adds "Runs 1.22.0-beta.3, the newest on the prerelease channel."',
           {
             ...demoServerBehind,
             channel: "prerelease",
             version: "1.22.0-beta.3",
             newest: "1.22.0-beta.3",
+            available: false,
           },
+        ),
+        vpsServer(
+          "prerelease available",
+          'adds "Update available" over "1.22.0-beta.4 is out on the prerelease channel. vps runs 1.22.0-beta.3." with Update now',
+          {
+            ...demoServerBehind,
+            channel: "prerelease",
+            version: "1.22.0-beta.3",
+            newest: "1.22.0-beta.4",
+          },
+        ),
+        vpsServer(
+          "updating from another device",
+          'shows "Updating to 1.21.4" over "Checking the download." with a spinner, nothing pressed here',
+          { ...demoServerBehind, running: { step: "verifying", to: "1.21.4" } },
+        ),
+        vpsServer(
+          "away, update available",
+          'says "Update now works once vps is connected." with Update now greyed',
+          demoServerBehind,
+          "unreachable",
+        ),
+        vpsServer(
+          "away while restarting",
+          'shows "Restarting" with a spinner, as last heard; after 3 minutes away it says "Not back yet" with the journalctl command',
+          { ...demoServerBehind, running: { step: "restarting", to: "1.21.4" } },
+          "unreachable",
         ),
         outcome(
           "Next update: fails its check",
@@ -122,6 +162,16 @@ const serverGroups = (
           "Next update: refused",
           'The next Update now says "No release of 1.21.4 ships the server yet. Try again later." under the row, and nothing starts',
           { kind: "refused", words: "No release of 1.21.4 ships the server yet. Try again later." },
+        ),
+        outcome(
+          "Next update: fails before its version",
+          'The next Update now shows "Updating" over "Starting.", then "Couldn\'t update" over "GitHub answered 403. vps still runs 1.21.2." with Try again',
+          { kind: "fails-early", words: "GitHub answered 403" },
+        ),
+        outcome(
+          "Next update: nothing newer after all",
+          'The next Update now shows "Updating" over "Starting.", then "Nothing newer after all" over "vps runs 1.21.2, the newest on stable."',
+          { kind: "nothing-newer" },
         ),
         outcome(
           "Next update: never back",

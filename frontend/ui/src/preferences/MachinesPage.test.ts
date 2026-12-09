@@ -379,6 +379,7 @@ describe("a server's update on the Machines page", () => {
     channel: "stable",
     blocked: false,
     newest: "1.21.4",
+    available: true,
     checkedAt: 1,
     checkFailed: null,
     running: null,
@@ -431,6 +432,7 @@ describe("a server's update on the Machines page", () => {
         [vps.id]: {
           ...behind,
           version: "1.21.4",
+          available: false,
           last: { ok: true, from: "1.21.2", to: "1.21.4", at: 5 },
         },
       }))
@@ -460,6 +462,17 @@ describe("a server's update on the Machines page", () => {
     expect(status()).toEqual(["Update available1.21.4 is out on stable. This server runs 1.21.2."])
     await act(async () => button("Update this server now")!.click())
     expect(update).toHaveBeenCalledWith(undefined)
+  })
+
+  it("greys Update now on a row whose link is down, as its state is the link's", async () => {
+    const { links, list } = fakeLinks()
+    list.update(() => [{ ...vps, state: "unreachable" }])
+    const { servers } = fakeServers(null, { [vps.id]: behind })
+    await show({ value: on, experimental, machineLinks: links, serverUpdates: servers })
+    expect(status()).toEqual([
+      "Update available1.21.4 is out on stable. vps runs 1.21.2. Update now works once vps is connected.",
+    ])
+    expect(button("Update vps now")?.disabled).toBe(true)
   })
 
   it("offers no Update now on a server started by hand", async () => {

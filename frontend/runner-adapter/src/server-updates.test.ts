@@ -7,6 +7,7 @@ import { vi } from "vitest"
 import { createRunnerMachineLinks } from "./machine-links"
 import {
   createRunnerServerUpdates,
+  followServedVersion,
   reloadOnNewVersion,
   serverUpdateOf,
   withLinkedRunners,
@@ -44,6 +45,7 @@ describe("a server's update from the runner's state", () => {
       channel: "stable",
       blocked: false,
       newest: "1.21.4",
+      available: true,
       checkedAt: 10,
       checkFailed: null,
       running: null,
@@ -138,13 +140,25 @@ describe("a server's page after its server updated", () => {
   it("loads again once its server runs another version, not on a restart into the same one", () => {
     const here = createStore<ServerUpdate | null>(null)
     const reload = vi.fn<() => void>()
-    const stop = reloadOnNewVersion(here, reload)
+    const stop = followServedVersion(here, reloadOnNewVersion(reload))
     here.update(() => serverUpdateOf(behind))
     // Gone for a restart, and back on the same version: nothing to load.
     here.update(() => null)
     here.update(() => serverUpdateOf(behind))
     expect(reload).not.toHaveBeenCalled()
     here.update(() => serverUpdateOf({ ...behind, version: "1.21.4" }))
+    expect(reload).toHaveBeenCalledOnce()
+    stop()
+  })
+
+  it("still loads again when the app reconnected from scratch, with a new backend", () => {
+    // One watch for the page's life; each connection's backend tells it what it hears.
+    const reload = vi.fn<() => void>()
+    const served = reloadOnNewVersion(reload)
+    const before = createStore<ServerUpdate | null>(serverUpdateOf(behind))
+    followServedVersion(before, served)()
+    const after = createStore<ServerUpdate | null>(serverUpdateOf({ ...behind, version: "1.21.4" }))
+    const stop = followServedVersion(after, served)
     expect(reload).toHaveBeenCalledOnce()
     stop()
   })

@@ -146,9 +146,12 @@ attestation as above, and nothing else. The runner's side is `server.*` (backend
 - The app shows it in Preferences > Machines: on the server's own page as "This server", and in
   the desktop app on the server's row among the linked machines. The row says the release it
   runs and the newest on its channel, follows the steps through the restart, and then says how
-  it ended, from the server's own record of it. A server's page loads again once its server runs
-  the new version. A server that doesn't answer 3 minutes after its update started gets a pointer
-  to `journalctl --user -u novadeck-server`.
+  it ended, from the server's own record of it. Whether an update is available is the server's
+  own word (`available`), so the app never compares versions itself. A server's page loads again
+  once its server runs the new version, however long the restart took. A server that stays away
+  3 minutes after the app lost it during its update gets a pointer to
+  `journalctl --user -u novadeck-server`: on a linked machine's row, and on the server's own page
+  in the sign-in screen's Can't reach.
 
 ## Left out
 

@@ -26,7 +26,7 @@ import { followMachines, ownWord, type Following, type Reached } from "./runners
 import { type Linking, machineLinking } from "./runners/linking"
 import { machinePlacing } from "./runners/placing"
 import { signInNotes, withSignInNotes, type SignInNotes } from "./runners/sign-in-notes"
-import { reloadOnNewVersion, withLinkedRunners } from "./server-updates"
+import { followServedVersion, withLinkedRunners } from "./server-updates"
 import { listProject } from "./sessions/listing"
 import type { RunnerListing } from "./sessions/seed"
 import { forgetClosedWindows } from "./sessions/views"
@@ -200,9 +200,9 @@ export type MachinesOptions = {
   readonly signOutHere?: () => Promise<void>
   // How long the start waits for the machines followed to answer (1 s).
   readonly waitMs?: number
-  // Loads the page again, where this frontend is a server's page: done once its server comes
-  // back on another version, for that version's page.
-  readonly reload?: () => void
+  // Told each version the own runner says it runs, where this frontend is a server's page: the
+  // page loads again once its server runs another, for that version's page.
+  readonly servedVersion?: (version: string) => void
 }
 
 // What another machine's runner said as it was reached: its listing and its own settings, which
@@ -448,8 +448,8 @@ export const connectRunnerBackend = async (
           })
           browsersMade.push(browsers)
           const ownServer = composite.backend.serverUpdates
-          if (ownServer && machines?.reload)
-            stopsMade.push(reloadOnNewVersion(ownServer.here, machines.reload))
+          if (ownServer && machines?.servedVersion)
+            stopsMade.push(followServedVersion(ownServer.here, machines.servedVersion))
           // The Inbox's note of each browser signed in through a machine followed, while
           // following is on.
           const notes = signInNotes({

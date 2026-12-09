@@ -10,8 +10,8 @@ import { consume } from "./streams"
 // and each linked server's, as the own runner last heard it from that machine (`machine.server`).
 // Update now on a linked one asks that machine itself, over this frontend's own connection there.
 
-// The seam's update from the contract's state. The newest release stays the last one a check
-// found; a failed check only adds why.
+// The seam's update from the contract's state. A failed check leaves no newest release, only
+// why; whether an update is available is the server's own word.
 export const serverUpdateOf = (state: ServerState): ServerUpdate => {
   const { phase, to } = state.update
   const running =
@@ -23,6 +23,7 @@ export const serverUpdateOf = (state: ServerState): ServerUpdate => {
     channel: state.channel,
     blocked: state.blocked !== null,
     newest: state.newest?.version ?? null,
+    available: state.available,
     checkedAt: state.newest?.checkedAt ?? null,
     checkFailed: state.newest?.failed?.words ?? null,
     running,
@@ -122,19 +123,26 @@ export const withLinkedRunners = (
   },
 })
 
-// Calls `reload` once the own runner, a server, runs another version than it first said: the page
-// it served is the old version's, so the page loads again for the new one's. Returns the stop.
-export const reloadOnNewVersion = (
+// Tells `told` each version the own runner, a server, says it runs.
+export const followServedVersion = (
   here: Store<ServerUpdate | null>,
-  reload: () => void,
+  told: (version: string) => void,
 ): (() => void) => {
-  let first: string | null = null
   const check = (): void => {
     const version = here.getSnapshot()?.version
-    if (version === undefined) return
-    if (first === null) first = version
-    else if (version !== first) reload()
+    if (version !== undefined) told(version)
   }
   check()
   return here.subscribe(check)
+}
+
+// A page's watch of its server's version: the first one told is the page's own, and `reload` runs
+// once another comes, for that version's page. Made once per page, not per connection, so a
+// restart long enough to have the app reconnect from scratch still reloads.
+export const reloadOnNewVersion = (reload: () => void): ((version: string) => void) => {
+  let first: string | undefined
+  return (version) => {
+    first ??= version
+    if (version !== first) reload()
+  }
 }

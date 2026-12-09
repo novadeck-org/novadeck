@@ -1,8 +1,10 @@
 import type { Page, PageState, SignInClosed } from "@novadeck/core/page"
+import { serverGoneText, serverUpdateGoneMs } from "@novadeck/core/server-update"
 import { brandName, NovaMark, NovaPattern, Wordmark } from "@novadeck/toolkit/NovaLogo"
 import { ArrowRight, Laptop, QrCode, Server, SquareTerminal } from "lucide-react"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
+import { useNow, useOwnServerUpdating } from "../preferences/ServerUpdate"
 import { formatCode, isComplete } from "./sign-in-code"
 
 // A store that never changes, for a page not over the tunnel, so the hooks keep their order.
@@ -107,6 +109,10 @@ const Unreachable = ({
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const tunnel = page.tunnel
+  // Away for the update this tab started: back on its own, else said once it's been too long.
+  const [awaySince] = useState(Date.now)
+  const now = useNow(true)
+  const updating = useOwnServerUpdating(now)
   const signOut = (): void => {
     setBusy(true)
     setFailure(null)
@@ -140,10 +146,17 @@ const Unreachable = ({
       >
         Try now
       </button>
-      <p className="modal-description m-0 text-control">
-        {tunnel
-          ? "If it's asleep, wake it. Novadeck has to be running on it."
-          : "If it just restarted, give it a moment."}
+      <p
+        className="modal-description m-0 text-control"
+        data-server-update={updating ? "away" : undefined}
+      >
+        {updating
+          ? now - awaySince >= serverUpdateGoneMs
+            ? serverGoneText("This server")
+            : "It's restarting for its update. Novadeck reconnects on its own."
+          : tunnel
+            ? "If it's asleep, wake it. Novadeck has to be running on it."
+            : "If it just restarted, give it a moment."}
       </p>
       {tunnel && (
         <p className="modal-description m-0 text-control">

@@ -314,7 +314,9 @@ const MachineRow = ({
           updates={servers}
           id={machine.id}
           word={machine.word}
-          reachable={(followed?.state ?? machine.state) === "connected"}
+          // Its update's state comes over the own runner's link to it, so that link says
+          // whether the state is fresh.
+          reachable={machine.state === "connected"}
         />
       )}
       {renaming !== null && (

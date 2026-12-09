@@ -55,9 +55,22 @@ const setPress = (key: string, press: ServerUpdatePress | null): void => {
   }
 }
 
+// Notes an update of the own server pressed in this tab, as Update now does: for tests.
+export const noteOwnServerUpdatePress = (press: ServerUpdatePress): void => setPress(ownKey, press)
+
 // Forgets every press, as a new window starts with none: for tests.
 export const forgetServerUpdatePresses = (): void => {
   for (const key of Object.keys(presses.getSnapshot())) setPress(key, null)
+}
+
+// How long after its press an update of the own server still explains it going away.
+const pressRecentMs = 30 * 60_000
+
+// Whether this tab lately started an update of its own server, the one that serves the page: the
+// sign-in screen says so while the server is away for it.
+export const useOwnServerUpdating = (now: number): boolean => {
+  const press = useSyncExternalStore(presses.subscribe, () => presses.getSnapshot()[ownKey] ?? null)
+  return press !== null && now - press.at < pressRecentMs
 }
 
 // What a failed call tells the person: the runner's own words where it gave some.
@@ -68,7 +81,7 @@ const buttonClasses = "button min-h-8 shrink-0 px-3 text-control"
 
 // The time, moved on every few seconds while an update this app started waits on the server,
 // so the row turns to "hasn't answered" once it has been away too long.
-const useNow = (ticking: boolean): number => {
+export const useNow = (ticking: boolean): number => {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     if (!ticking) return undefined
@@ -98,10 +111,19 @@ export const ServerUpdateRow = ({
   const press = useSyncExternalStore(presses.subscribe, () => presses.getSnapshot()[key] ?? null)
   const [failure, setFailure] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
-  const now = useNow(press !== null)
+  const now = useNow(press !== null || (!reachable && update.running !== null))
+  // Since when the app has lost the server: a server away too long after its update is said to
+  // be so, counted from then rather than from the press, as a download may take its time.
+  const [lostAt, setLostAt] = useState<number | null>(() => (reachable ? null : Date.now()))
+  useEffect(() => {
+    const at = Date.now()
+    const timer = setTimeout(() => setLostAt((since) => (reachable ? null : (since ?? at))), 0)
+    return () => clearTimeout(timer)
+  }, [reachable])
+  const away = reachable ? null : (lostAt ?? now)
   const view = serverUpdateView(update, {
     press,
-    reachable,
+    away,
     now,
     name: id === undefined ? "This server" : word,
   })
@@ -203,7 +225,7 @@ export const ThisServer = ({
         scope="server"
         id="update"
         label="Novadeck on this server"
-        description={`Follows ${update.channel} releases. An update restarts the server, and its terminals come back.`}
+        description={`${update.channel === "stable" ? "Follows stable releases" : "Follows every release, prereleases too"}. An update restarts the server, and its terminals come back.`}
       />
       <ServerUpdateRow update={update} updates={updates} word="this server" reachable />
     </div>

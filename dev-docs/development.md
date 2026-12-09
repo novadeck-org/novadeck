@@ -1105,11 +1105,17 @@ App:
   (Preferences > Machines > This server, as if this app were served by one) and on vps's row among
   the linked machines. "This server: update available", "up to date", "check failed", "started
   by hand" (no Update now) and "downloading"; "not a server" takes the section away. "vps: update
-  available" and "prerelease, up to date" set vps's. Update now walks the steps a second or so
-  each, restarts the server ("Connecting" on vps's row) and says "Updated to 1.21.4". "Next
-  update: fails its check" ends the next one in a failure with Try again, "refused" rejects it at
-  once with the server's words, and "never back" leaves vps away, so its row says after 3 minutes
-  that it hasn't come back.
+  available", "prerelease, up to date" and "prerelease available" set vps's; "updating from
+  another device" shows its steps with nothing pressed; "away, update available" greys Update
+  now and says it works once vps is connected; "away while restarting" says "Not back yet" with
+  the journalctl command after 3 minutes away. Update now walks the steps a second or so each,
+  restarts the server ("Connecting" on vps's row) and says "Updated to 1.21.4". "Next update:
+  fails its check" ends the next one in a failure with Try again, "fails before its version"
+  ends it as "Couldn't update", "nothing newer after all" as that, "refused" rejects it at once
+  with the server's words, and "never back" leaves vps away, so its row says after 3 minutes
+  that it hasn't come back. On the server's own page that is the sign-in screen's Can't reach,
+  which says the server is restarting for its update, then the journalctl command after 3
+  minutes (`PageGate.test.ts`).
 - **Sign-in page:** what a runner's page shows a browser before the app (`frontend/ui/src/page`),
   by its states: Needs sign-in, Signing in, Code refused, Signed out here, Can't reach, and
   Sign-in closed (Machines off there, or full), which offers Try again; and a phone's page over
