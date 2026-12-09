@@ -132,6 +132,8 @@ const scripted = (
     plain404: false,
     // An answer of the relay's own making, in place of its JSON (a broken or hostile relay).
     raw: undefined as (() => Response) | undefined,
+    // The slot is one the operator turned away (DENY_SLOTS): 403 denied on its every path.
+    denied: false,
   }
   const fetcher = (async (url: string) => {
     const { hostname, pathname } = new URL(url)
@@ -144,6 +146,11 @@ const scripted = (
             status: 404,
             headers: { "Novadeck-Tunnel-Reason": "not-a-slot" },
           })
+    if (relay.denied)
+      return new Response("denied", {
+        status: 403,
+        headers: { "Novadeck-Tunnel-Reason": "denied" },
+      })
     const answer = pathname === "/version" ? relay.version : relay.state
     if (answer === "down") throw new Error("unreachable")
     if (relay.raw !== undefined) return relay.raw()
@@ -497,6 +504,70 @@ describe("the tunnel against its relay", () => {
     await settle()
     expect(controls()).toHaveLength(2)
     tunnel.close()
+  })
+
+  describe("a slot the relay's operator turned away", () => {
+    const deniedWords = /operator turned this computer away/
+
+    it("backs off an hour when /version says so, and admits once it's let in again", async () => {
+      const { tunnel, controls, relay } = scripted()
+      relay.denied = true
+      tunnel.set({ enabled: true })
+      await settle()
+      expect(controls()).toHaveLength(0)
+      expect(tunnel.status().problem).toMatch(deniedWords)
+      const reads = relay.reads.length
+      await vi.advanceTimersByTimeAsync(59 * 60_000)
+      expect(relay.reads).toHaveLength(reads)
+      relay.denied = false
+      await vi.advanceTimersByTimeAsync(60_000)
+      await settle()
+      expect(controls()).toHaveLength(1)
+      tunnel.close()
+    })
+
+    it("backs off an hour when admission is refused 403 denied", async () => {
+      const { tunnel, controls } = scripted()
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.refuse(403, "denied")
+      await settle()
+      expect(tunnel.status().problem).toMatch(deniedWords)
+      await vi.advanceTimersByTimeAsync(59 * 60_000)
+      expect(controls()).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(60_000)
+      await settle()
+      expect(controls()).toHaveLength(2)
+      tunnel.close()
+    })
+
+    it("backs off an hour when its control socket closes 4003 denied", async () => {
+      const { tunnel, controls } = scripted()
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.admit()
+      controls()[0]!.lose(4003, "denied")
+      await settle()
+      expect(tunnel.status().problem).toMatch(deniedWords)
+      await vi.advanceTimersByTimeAsync(59 * 60_000)
+      expect(controls()).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(60_000)
+      await settle()
+      expect(controls()).toHaveLength(2)
+      tunnel.close()
+    })
+
+    it("says so when /r1/state answers it, and makes no pairing link", async () => {
+      const { tunnel, controls, relay } = scripted()
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.admit()
+      relay.denied = true
+      await tunnel.checkRelay()
+      expect(tunnel.status().problem).toMatch(deniedWords)
+      await expect(tunnel.invite()).rejects.toThrow(deniedWords)
+      tunnel.close()
+    })
   })
 
   it("says a relay's own refusal within what status can carry", async () => {
