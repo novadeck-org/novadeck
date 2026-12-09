@@ -2,7 +2,7 @@
   "name": "@novadeck/build-kit",
   "version": "0.0.0",
   "private": true,
-  "description": "The apps' Vite helpers: the Content Security Policy's sources, hosting headers, noindex, the font rule, viewers' frame bundles, the bundle checks and the unit test project.",
+  "description": "The apps' Vite helpers: the Content Security Policy's sources, hosting headers, noindex, the font rule, viewers' frame bundles, the bundle checks, third-party notices and the unit test project.",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "exports": {
@@ -13,6 +13,7 @@
     "./frame-bundles": "./src/frame-bundles.ts",
     "./hosting-headers": "./src/hosting-headers.ts",
     "./search-visibility": "./src/search-visibility.ts",
+    "./third-party-notices": "./src/third-party-notices.ts",
     "./vitest": "./src/vitest.ts"
   },
   "scripts": {

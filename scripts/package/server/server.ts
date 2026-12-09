@@ -14,6 +14,13 @@ import { dirname, join, resolve } from "node:path"
 
 import { build } from "esbuild"
 
+import {
+  bundledPackages,
+  noticesFile,
+  noticesText,
+  unlicensed,
+} from "../../../tools/build-kit/src/third-party-notices.ts"
+
 // The headless server: one tarball per architecture, which install-server.sh unpacks and
 // bin/novadeck-server runs. It holds what the desktop app's runner process holds, built the
 // same way (apps/desktop/electron.vite.config.ts), with the official build of the Node
@@ -22,7 +29,8 @@ import { build } from "esbuild"
 //
 //   bin/novadeck-server     the command (novadeck-server.sh)
 //   node/                   that Node: bin/node and its license
-//   lib/cli.js              the runner, bundled, with its two worker threads beside it
+//   lib/cli.js              the runner, bundled, with its two worker threads beside it, and
+//                           THIRD_PARTY_NOTICES.txt, the licences of the packages it carries
 //   lib/node_modules/       node-pty, external as in the app, with this architecture's prebuild
 //   relay/novadeck-relay    the relay agents start for Novadeck's MCP server and hooks
 //   web/                    the page the runner serves while Machines is on
@@ -147,7 +155,7 @@ export type ServerBuild = {
 // beside it, where thread.ts looks for them, with node-pty left to Node's resolver.
 const bundleRunner = async (root: string, lib: string, pin: NodePin): Promise<void> => {
   const runner = join(root, "backend/runner/src")
-  await build({
+  const result = await build({
     entryPoints: {
       cli: join(runner, "cli.ts"),
       murmurWorker: join(runner, "murmur/worker.ts"),
@@ -172,8 +180,20 @@ const bundleRunner = async (root: string, lib: string, pin: NodePin): Promise<vo
       js: 'import { createRequire as __serverRequire } from "node:module"; const require = __serverRequire(import.meta.url);',
     },
     legalComments: "linked",
+    metafile: true,
     logLevel: "warning",
   })
+  // The licences of the packages it took code from, as the desktop app's build writes them
+  // (build-kit's thirdPartyNotices): most keep theirs in a file, which legal comments miss.
+  const packages = bundledPackages(
+    Object.keys(result.metafile.inputs).map((input) => resolve(process.cwd(), input)),
+  )
+  const missing = unlicensed(packages)
+  if (missing.length > 0)
+    throw new Error(
+      `Bundled packages that ship no licence text (hold it in tools/build-kit/licences): ${missing.map((one) => one.name).join(", ")}`,
+    )
+  writeFileSync(join(lib, noticesFile), noticesText(packages))
 }
 
 /** Builds the tarball for `options.arch` into `options.out`, and answers its path. */

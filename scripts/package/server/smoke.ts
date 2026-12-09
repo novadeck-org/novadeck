@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { createRequire } from "node:module"
 import { createServer } from "node:net"
 import { tmpdir } from "node:os"
@@ -167,6 +167,33 @@ try {
     const library = await read(50)
     if (library !== "present") fail(`The tunnel's channel library is ${library ?? "not known"}.`)
     console.log("The tunnel finds its channel library.")
+
+    // The runner's bundle and the page ship the licences of the packages they carry
+    // (THIRD_PARTY_NOTICES.txt, each beside its code), naming packages each must carry.
+    for (const [label, file, carried] of [
+      [
+        "runner",
+        "lib/THIRD_PARTY_NOTICES.txt",
+        ["ws", "zod", "@noble/hashes", "@novadeck/link-client"],
+      ],
+      ["page", "web/THIRD_PARTY_NOTICES.txt", ["react", "@xterm/xterm"]],
+    ] as const) {
+      const path = join(folder, file)
+      const text = existsSync(path) ? readFileSync(path, "utf8") : ""
+      if (!text.startsWith("Third-party software"))
+        fail(`The ${label}'s licence notices are missing.`)
+      // A package's heading line: its name, then its version.
+      const lines = text.split("\n")
+      const missing = carried.filter(
+        (name) =>
+          !lines.some(
+            (line) => line.startsWith(`${name} `) && /^\d\S*$/.test(line.slice(name.length + 1)),
+          ),
+      )
+      if (missing.length > 0)
+        fail(`The ${label}'s licence notices leave out ${missing.join(", ")}.`)
+      console.log(`The ${label} carries its licence notices.`)
+    }
 
     const work = join(scratch, "work")
     mkdirSync(work)

@@ -5,6 +5,7 @@ import { configuredSources } from "@novadeck/build-kit/connect-sources"
 import { contentSecurityPolicy } from "@novadeck/build-kit/content-security-policy"
 import { fontsAsFiles } from "@novadeck/build-kit/fonts"
 import { frameBundles } from "@novadeck/build-kit/frame-bundles"
+import { thirdPartyNotices } from "@novadeck/build-kit/third-party-notices"
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
@@ -48,6 +49,8 @@ export default defineConfig(({ mode }) => ({
     // The demo's and the debug panel's utilities, as every frontend build guards them, and the
     // UI's own folder's, since this config is outside it.
     bundleChecks({ utilities: frontendUtilities }),
+    // The licences of the packages the page carries, beside it (THIRD_PARTY_NOTICES.txt).
+    thirdPartyNotices(),
   ],
   resolve: {
     dedupe: ["react", "react-dom"],

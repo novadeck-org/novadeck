@@ -37,6 +37,15 @@ policy, so it needs no library fences.
   gzipped and every woff2 font they declare, and `demo`, the module `demoModule` names with
   what it loads and the first chunk does not. The visitor build sets them in
   `apps/try/vite.config.ts`; the others have none.
+- `thirdPartyNotices()` (`/third-party-notices`) writes `THIRD_PARTY_NOTICES.txt` beside a
+  build's code: every package it took code from (its chunks' modules and the files it watched,
+  such as a viewer's frame bundle), with its licence and the texts of its licence files, at
+  its root and in the folders of the files the build took (pdfjs-dist keeps its fonts' and
+  decoders' there), as most packages keep their licence in a file a bundle leaves behind. A
+  package that ships no licence text has it held in `licences/` (`held`, by package name);
+  one with neither fails the build. The desktop app's builds use it (its window's page, the
+  served page, its main process and preload), and the server's tarball reads its runner bundle
+  with the same functions (`bundledPackages`, `noticesText`).
 - `unit()` (`/vitest`), the jsdom `unit` project of the UI's packages' tests and of each app
   with unit tests (its `vitest.config.ts` lists it), written as `.test.ts` or `.test.tsx`
   (`frontend/specs` runs projects of its own, and `frontend/test-kit` has no tests).

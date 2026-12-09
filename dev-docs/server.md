@@ -168,23 +168,25 @@ pnpm package:server --version 1.2.3 --out release
 node scripts/package/server/smoke.ts release/novadeck-server-1.2.3-linux-x64.tar.gz
 ```
 
-`pnpm package:server` runs `pnpm build:server` (the runner's packages, the relay and the
-page), then [scripts/package/server](../scripts/package/server/server.ts), which bundles the
-runner with esbuild as the desktop app does (one `cli.js` and its two worker threads, node-pty
-left external with this architecture's prebuild), adds the relay, the page, the tour's files,
-the official build of the Node the desktop app runs the runner on, Electron's (pinned with
-its checksums in `backend/runner/node.json`, which the desktop app's tests hold to Electron's
-own), the launcher
-(`novadeck-server.sh`) and the rendered installer, and packs
-`novadeck-server-<version>-linux-<x64|arm64>.tar.gz` into `dist/server`. The relay is native,
-so each architecture is built on a computer of its own.
+`pnpm package:server` runs `pnpm build:server` (the runner's packages, the relay and the page),
+then [scripts/package/server](../scripts/package/server/server.ts), which bundles the runner
+with esbuild as the desktop app does (one `cli.js` and its two worker threads, node-pty left
+external with this architecture's prebuild, and beside them `THIRD_PARTY_NOTICES.txt`, the
+licences of the packages the bundle carries, as the page has its own), adds the relay, the page,
+the tour's files, the official build of the Node the desktop app runs the runner on, Electron's
+(pinned with its checksums in `backend/runner/node.json`, which the desktop app's tests hold to
+Electron's own), the launcher (`novadeck-server.sh`) and the rendered installer, and packs
+`novadeck-server-<version>-linux-<x64|arm64>.tar.gz` into `dist/server`. The relay is native, so
+each architecture is built on a computer of its own.
 
 The [Server workflow](../.github/workflows/server.yml), which Release and Quality call beside
 Package, builds it on `ubuntu-24.04` and `ubuntu-24.04-arm`, for pull requests its Scope
 packages and for every release, and runs the smoke test: the page is 404 until `sign-in`, then
-served with its policy; the link's code signs a browser in for an HttpOnly cookie; and a shell
-answers through the runner. The release attaches both tarballs and `install-server.sh`, covered
-by `SHA256SUMS`, its signature and the attestation. It never holds a release back: Publish waits
-for it but doesn't need it to pass, and a release whose server failed ships without the server
-and `install-server.sh`, with a warning. `update` then stays on what it has, and the one-line
-install fails until a release that has them is the newest stable one.
+served with its policy; the link's code signs a browser in for an HttpOnly cookie; the tunnel
+finds its channel library; the runner's and the page's licence notices name the packages they
+carry; and a shell answers through the runner. The release attaches both tarballs and
+`install-server.sh`, covered by `SHA256SUMS`, its signature and the attestation. It never holds
+a release back: Publish waits for it but doesn't need it to pass, and a release whose server
+failed ships without the server and `install-server.sh`, with a warning. `update` then stays on
+what it has, and the one-line install fails until a release that has them is the newest stable
+one.

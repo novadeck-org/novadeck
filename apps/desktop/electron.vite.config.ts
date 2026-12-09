@@ -1,6 +1,7 @@
 import { createRequire } from "node:module"
 import { dirname, resolve } from "node:path"
 
+import { thirdPartyNotices } from "@novadeck/build-kit/third-party-notices"
 import { defineConfig } from "electron-vite"
 
 // The runner's source, which the app's dependency on it finds wherever its folder is.
@@ -8,6 +9,8 @@ const runnerSource = dirname(createRequire(import.meta.url).resolve("@novadeck/r
 
 export default defineConfig({
   main: {
+    // The licences of the packages the main process and the runner carry, beside them.
+    plugins: [thirdPartyNotices()],
     // ws loads bufferutil and utf-8-validate only if they're installed; bundled, each becomes an
     // empty stub ws takes for the real thing, so the first masked frame of 48 bytes or more
     // throws and every socket the app dials fails at its handshake. ws's own switches turn them
@@ -39,6 +42,7 @@ export default defineConfig({
     },
   },
   preload: {
+    plugins: [thirdPartyNotices()],
     // The preload runs in Electron, not a page: it also takes a library's Node-only
     // subpath for it, as wire's `/electron`, which names only the `node` condition. That
     // condition is added to the preset's, so a package's Node build could win where it lists
