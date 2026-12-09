@@ -59,6 +59,27 @@ const readLine = async (input: NodeJS.ReadableStream): Promise<string> => {
 }
 
 /**
+ * What `tunnel forget` says before it acts, as Preferences' confirm does: a relay that serves
+ * each computer at its own address (no binding) gives a new one, and a one-computer relay keeps
+ * its address and says what a hacked computer calls for there. Nothing while the relay's layout
+ * isn't known (no origin), where Preferences offers no Forget and either could be wrong.
+ */
+export const forgetWords = (
+  status: Pick<Status, "origin" | "binding" | "phones">,
+): string | undefined =>
+  status.origin === null ? undefined : forgetDescription(status.phones, status.binding === null)
+
+/**
+ * What `tunnel take-over` says before it asks: Preferences' confirm where the relay serves
+ * another computer, as only then does Preferences offer it; else what taking over does, without
+ * claiming another computer holds it.
+ */
+export const takeOverWords = (status: Pick<Status, "binding">): string =>
+  status.binding === "other"
+    ? takeOverDescription
+    : "Taking the relay over moves it to this computer: any computer it serves now is cut off, and its phones stop reaching it."
+
+/**
  * A pairing link as `tunnel invite` prints it: its QR code, the link and the code, then what
  * Preferences says under its code: what the code gives, and whom the phone's page trusts
  * (`relay`, null for Novadeck's).
@@ -99,8 +120,8 @@ const runTunnel = async (
 ): Promise<number> => {
   const before = await client.tunnel.status()
   if (command === "take-over") {
-    // Said before anything changes, as Preferences says it: the other computer loses the relay.
-    out(takeOverDescription)
+    // Said before anything changes: the other computer loses the relay.
+    out(takeOverWords(before))
     if (!yes) {
       if (!("isTTY" in input && input.isTTY === true)) {
         out("Run it again with --yes to take it over.")
@@ -121,9 +142,8 @@ const runTunnel = async (
   }
   if (command === "forget") {
     if (before.slot === null) return (out("Nothing to forget: the tunnel was never on."), 0)
-    // What it does, as Preferences says it before: a one-computer relay (one with a binding)
-    // keeps its address, so this says what a hacked computer calls for there too.
-    out(forgetDescription(before.phones, before.binding === null))
+    const said = forgetWords(before)
+    if (said !== undefined) out(said)
     const { phones } = await client.tunnel.forget()
     out(`Every phone was forgotten (${phones} signed out). The slot is new: pair again.`)
     return 0

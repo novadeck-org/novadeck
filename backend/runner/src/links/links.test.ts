@@ -22,7 +22,7 @@ import { dial } from "@novadeck/wire/server"
 import { vi } from "vitest"
 import { WebSocket } from "ws"
 
-import { printInvite, runLinkCommand } from "../link-command.js"
+import { forgetWords, printInvite, runLinkCommand, takeOverWords } from "../link-command.js"
 import { logs, useLogger } from "../log.js"
 import { startServer, type ServerOptions } from "../server.js"
 import { describe, expect, it } from "../test.js"
@@ -987,8 +987,11 @@ describe("the runner's link commands", () => {
     expect(await ask(["secret"], Readable.from(["short\n"]))).toBe(1)
     // A take-over says what it does, and does nothing unconfirmed.
     expect(await ask(["take-over"])).toBe(1)
-    // In Preferences' words, what a hacked computer calls for included.
-    expect(said).toEqual([takeOverDescription, "Run it again with --yes to take it over."])
+    // This test's relay serves no other computer, so it claims none.
+    expect(said).toEqual([
+      takeOverWords({ binding: null }),
+      "Run it again with --yes to take it over.",
+    ])
     const tty = (line: string) => Object.assign(Readable.from([line]), { isTTY: true })
     expect(await ask(["take-over"], tty("n\n"))).toBe(1)
     expect(said.slice(1)).toEqual(["Take it over? (y/N)", "Nothing changed."])
@@ -1004,13 +1007,8 @@ describe("the runner's link commands", () => {
     await ask(["status"])
     const slot = slotLine()
     expect(await ask(["forget"])).toBe(0)
-    // As Preferences says it first. A relay that serves each computer at its own address gets a
-    // new one; one that serves one computer at a time keeps it, and says what a hack calls for.
-    expect(said).toEqual([
-      forgetDescription(0, true),
-      "Every phone was forgotten (0 signed out). The slot is new: pair again.",
-    ])
-    expect(said[0]).not.toMatch(/hacked/)
+    // This test's relay was never reached, so its layout isn't known: nothing said of addresses.
+    expect(said).toEqual(["Every phone was forgotten (0 signed out). The slot is new: pair again."])
     await ask(["status"])
     expect(slotLine()).toMatch(/^Slot: [a-z2-7]{26}$/)
     expect(slotLine()).not.toBe(slot)
@@ -1031,6 +1029,31 @@ describe("the runner's link commands", () => {
     expect(said.join("\n")).toMatch(
       /isn't an invite code[\s\S]*NOVADECK_TOKEN[\s\S]*NOVADECK_PUBLIC_URL/,
     )
+  })
+})
+
+describe("what the tunnel's command says before forget and take-over", () => {
+  it("says Forget as Preferences does, by the relay's layout, and nothing where it isn't known", () => {
+    // A relay that serves each computer at its own address: a new one.
+    expect(forgetWords({ origin: "https://abc.relay.example", binding: null, phones: 2 })).toBe(
+      forgetDescription(2, true),
+    )
+    expect(forgetDescription(2, true)).not.toMatch(/hacked/)
+    // A one-computer relay keeps its address, and says what a hacked computer calls for.
+    for (const binding of ["this", "other", "none"] as const) {
+      const said = forgetWords({ origin: "https://relay.example", binding, phones: 1 })
+      expect(said).toBe(forgetDescription(1, false))
+      expect(said).toMatch(/hacked/)
+      expect(said).not.toMatch(/new keys and a new address/)
+    }
+    expect(forgetWords({ origin: null, binding: null, phones: 1 })).toBeUndefined()
+  })
+
+  it("says Take over as Preferences does only where the relay serves another computer", () => {
+    expect(takeOverWords({ binding: "other" })).toBe(takeOverDescription)
+    expect(takeOverDescription).toMatch(/hacked/)
+    for (const binding of ["this", "none", null] as const)
+      expect(takeOverWords({ binding })).not.toMatch(/that's another one/)
   })
 })
 
