@@ -770,6 +770,15 @@
       "seen": ["#1152 run 44827540904 attempt 1 job 136603855817 (Linux, 3/3)"]
     },
     {
+      "id": "harness-nova-shim-windows-timeout",
+      "jobs": ["^Test \\(Windows(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/launcher.test.ts > nova, in the shims' folder > ",
+      "signature": "Test timed out in \\d+ms",
+      "status": "known",
+      "cause": "Windows only, a loaded runner. \"runs another nova on PATH while Nova is off\" takes 1.8 to 3.3 s on Windows (runs 48366448289 and 48342144493) and ran past its 20 s once (#1547 run 48338467979 job 148426664835, Windows 1/3), then passed in about 7 s on its retry. Not the shim's `where $PATH:nova` over the runner's whole PATH: \"says how to turn Nova on\" does the same scan in 0.4 to 0.5 s. That job ran it in the first `turbo run test` step, which has no concurrency limit, with about ten packages' Vitest suites at once on a 4-vCPU windows-latest runner, as ui-workspace-terminal-surface-windows-timeout's starved worker. Suspected: Windows Defender's real-time scanning of the new scripts each test writes and runs; not proven. A failure prints each step's time beside the worker's CPU (NOVA_SHIM_STEPS).",
+      "seen": ["#1547 run 48338467979 job 148426664835 (Windows, 1/3), retried and passed"]
+    },
+    {
       "id": "harness-pi-bundled-powershell-windows",
       "jobs": ["^Test \\(Windows(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/launcher.test.ts > Nova launcher > ",
