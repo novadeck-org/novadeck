@@ -230,7 +230,9 @@ export const buildServer = async (options: ServerBuild): Promise<string> => {
   for (const file of relayNotices) {
     const from = join(dirname(relay), file)
     if (!existsSync(from))
-      throw new Error(`No ${file} beside the relay at ${relay}: build it again`)
+      throw new Error(
+        `No ${file} beside the relay at ${relay}: give the relay in its build's dist folder, where its build writes ${file}`,
+      )
     cpSync(from, join(stage, "relay", file))
   }
 

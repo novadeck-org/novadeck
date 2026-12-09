@@ -112,17 +112,18 @@ const notices = (triples: readonly string[]): void => {
   const missing = unlicensed(crates)
   if (missing.length > 0)
     throw new Error(
-      `These crates ship no licence text: ${missing.map((one) => `${one.name}@${one.version}`).join(", ")}`,
+      `These crates ship no licence text; hold each one's in tools/build-kit/licences (\`held\`): ${missing.map((one) => `${one.name}@${one.version}`).join(", ")}`,
     )
   const version = /^rustc (\S+)/.exec(outputOf("rustc", ["-V"]))?.[1] ?? ""
   const library = libraryNotices(outputOf("rustc", ["--print", "sysroot"]).trim())
+  const found = existsSync(library)
   // A distribution's own Rust may not ship it; a release's build, with rustup, always does.
-  if (!existsSync(library)) {
+  if (!found) {
     if (process.env.CI) throw new Error(`The toolchain has no ${library}`)
     console.warn(`The toolchain has no ${library}: the relay's notices leave it out.`)
     rmSync(join(root, "dist", libraryNoticesFile), { force: true })
   } else copyFileSync(library, join(root, "dist", libraryNoticesFile))
-  const text = noticesText([...crates, ...toolchainPackages(version, triples)])
+  const text = noticesText([...crates, ...toolchainPackages(version, triples, found)])
   writeFileSync(join(root, "dist", noticesFile), text)
 }
 

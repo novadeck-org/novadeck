@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 
-import { type BundledPackage, heldText, licenceFiles } from "./third-party-notices.ts"
+import { type BundledPackage, held, heldText, licenceFiles } from "./third-party-notices.ts"
 
 // The licences of what a Rust binary links: its crates, from `cargo metadata`, and what the
 // toolchain links into every binary (the standard library, and musl where it is linked
@@ -63,14 +63,20 @@ export const readCrate = (crate: Crate): BundledPackage => {
   // A crate may name its licence's file (`license-file`) anywhere in it.
   const named = crate.license_file ? join(folder, crate.license_file) : undefined
   if (named !== undefined && !files.includes(named)) files.push(named)
+  const texts = files.map((file) => ({
+    file: relative(folder, file).split("\\").join("/"),
+    text: readFileSync(file, "utf8").trim(),
+  }))
+  // One that ships none has its text held here, as a package does (`held`).
+  const own = held[crate.name]
   return {
     name: crate.name,
     version: crate.version,
     license: crate.license ?? "",
-    texts: files.map((file) => ({
-      file: relative(folder, file).split("\\").join("/"),
-      text: readFileSync(file, "utf8").trim(),
-    })),
+    texts:
+      texts.length === 0 && own !== undefined
+        ? [{ file: `${own} (held by Novadeck)`, text: heldText(own) }]
+        : texts,
   }
 }
 
@@ -83,11 +89,17 @@ export const libraryNoticesFile = "RUST_LIBRARY_NOTICES.html"
 
 /**
  * What the toolchain links into a binary for `triples`: the standard library, whose notices
- * ship whole beside it (`libraryNoticesFile`), and musl where a triple links it statically.
- * LLVM's libunwind, linked with musl too, needs none: its licence's exception waives the
- * notice for compiled code.
+ * ship whole beside it (`libraryNoticesFile`, where `withLibraryNotices`: a distribution's own
+ * Rust may lack them), and musl where a triple links it statically. Two need none: LLVM's
+ * libunwind, linked with musl, whose licence's exception waives the notice for compiled code,
+ * and the MSVC C runtime Windows links statically (`+crt-static`), which Microsoft's terms for
+ * its redistributable code let ship without one.
  */
-export const toolchainPackages = (rust: string, triples: readonly string[]): BundledPackage[] => [
+export const toolchainPackages = (
+  rust: string,
+  triples: readonly string[],
+  withLibraryNotices = true,
+): BundledPackage[] => [
   {
     name: "Rust standard library",
     version: rust,
@@ -95,7 +107,9 @@ export const toolchainPackages = (rust: string, triples: readonly string[]): Bun
     texts: [
       {
         file: libraryNoticesFile,
-        text: `Its notices, the Rust project's own (COPYRIGHT-library), are in ${libraryNoticesFile} beside this file.`,
+        text: withLibraryNotices
+          ? `Its notices, the Rust project's own (COPYRIGHT-library), are in ${libraryNoticesFile} beside this file.`
+          : "Its notices, the Rust project's own (COPYRIGHT-library), weren't in the toolchain this was built with: see https://github.com/rust-lang/rust.",
       },
     ],
   },

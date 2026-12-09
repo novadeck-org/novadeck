@@ -243,11 +243,16 @@ worker.once("message", (reply) => {
   }
 }
 
-// Whether licence notices name a package: a line of its name, then its version.
+// Whether licence notices name a package: a line of its name, then its version (none for musl,
+// built into Rust's).
 const namesPackage = (text, name) =>
   text
     .split("\n")
-    .some((line) => line.startsWith(`${name} `) && /^\d\S*$/.test(line.slice(name.length + 1)))
+    .some(
+      (line) =>
+        line === name ||
+        (line.startsWith(`${name} `) && /^\d\S*$/.test(line.slice(name.length + 1))),
+    )
 
 // Each bundle ships the licences of the packages it carries (build-kit's thirdPartyNotices): the
 // main process and runner's inside app.asar, read through the app's open copy as Node, and the
@@ -289,7 +294,13 @@ process.stdout.write(readFileSync(process.argv[2], "utf8"))
     [
       "relay",
       join(resources, "relay", "THIRD_PARTY_NOTICES.txt"),
-      ["serde_json", "tokio", "Rust standard library"],
+      // Linux's relay links musl statically.
+      [
+        "serde_json",
+        "tokio",
+        "Rust standard library",
+        ...(process.platform === "linux" ? ["musl libc"] : []),
+      ],
     ],
   ]) {
     const text = read(file)

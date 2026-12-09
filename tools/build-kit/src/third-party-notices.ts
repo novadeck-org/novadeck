@@ -162,7 +162,8 @@ const rule = "-".repeat(80)
 export const noticesText = (packages: readonly BundledPackage[]): string =>
   [
     "Third-party software in this part of Novadeck, and the licences it is used under.",
-    "Novadeck itself is under the GNU General Public License, version 3 or later (LICENSE).",
+    "Novadeck itself is under the GNU General Public License, version 3 or later:",
+    "https://github.com/novadeck-org/novadeck/blob/main/LICENSE",
     "",
     ...packages.flatMap((bundled) => [
       rule,

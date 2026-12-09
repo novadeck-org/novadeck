@@ -133,6 +133,12 @@ describe("what the toolchain links", () => {
     expect(rest).toEqual([])
   })
 
+  it("says where to find the standard library's notices when the toolchain had none", () => {
+    const [library] = toolchainPackages("1.99.0", ["x86_64-unknown-linux-gnu"], false)
+    expect(library!.texts[0]!.text).not.toContain(libraryNoticesFile)
+    expect(library!.texts[0]!.text).toContain("https://github.com/rust-lang/rust")
+  })
+
   it("adds musl, with its text, where a target links it statically", () => {
     const musl = toolchainPackages("1.99.0", ["x86_64-unknown-linux-musl"])[1]
     expect(musl?.name).toBe("musl libc")
