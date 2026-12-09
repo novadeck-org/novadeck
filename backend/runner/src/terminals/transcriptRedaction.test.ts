@@ -369,11 +369,13 @@ describe("masking the secrets in a transcript, and the time it takes", () => {
     }
   }
 
-  // Time on a runner says little (a Windows one takes about 3 times as long as a laptop), but
-  // how it grows with the scrollback says whether the work is linear: 8 times the scrollback
-  // takes 6 to 11 times as long, and 18 to 37 times when each row goes over the same run again
-  // (quadratic: 5.4 s for 1000 lines, against a deadline of 6 s). Each size's fastest run
-  // counts, so a collection or a busy moment in one run doesn't.
+  // Time on a runner says little (a Windows one takes about 3 times as long as a laptop, 4 s
+  // for 1000 lines against a deadline of 6 s in redaction.ts), but how it grows with the
+  // scrollback says whether the work is linear: 8 times the scrollback takes 5 to 13 times as
+  // long, and over 20 times for sk- and -hf_ when each row goes over the same run again. Each
+  // size's fastest run counts, so a collection or a busy moment in one run doesn't. The time
+  // itself is held only loosely, at 3 times a Windows runner's, to catch work that got many
+  // times slower all over.
   it.each(["eyJ", "sk-", "-hf_"])(
     "grows with the lines, not their square, for 1000 lines of scrollback of %s on 500 columns",
     { timeout: 60_000 },
@@ -387,6 +389,7 @@ describe("masking the secrets in a transcript, and the time it takes", () => {
       large.push(await cpuMs(unit, 1000))
 
       expect(Math.min(...large) / Math.min(...small)).toBeLessThan(16)
+      expect(Math.min(...large)).toBeLessThan(12_000)
     },
   )
 })
