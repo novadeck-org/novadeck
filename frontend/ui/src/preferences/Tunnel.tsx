@@ -15,6 +15,7 @@ import {
   forgetRowText,
   forgotText,
   leftText,
+  pairingWarning,
   phonesText,
   promiseText,
   relayChangeQuestion,
@@ -138,9 +139,12 @@ const Pairing = ({
                 Make a new code to pair a phone.
               </span>
             ) : (
-              <span className={addonNoteClasses}>
-                Scan it with your phone's camera. Works once, for {leftText(left)} more.
-              </span>
+              <>
+                <span className={addonNoteClasses}>
+                  Scan it with your phone's camera. Works once, for {leftText(left)} more.
+                </span>
+                <span className={addonNoteClasses}>{pairingWarning}</span>
+              </>
             )}
             {!ranOut && <CopyCommand command={invite.url} label="Pairing link" wrap />}
             <span>
