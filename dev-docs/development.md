@@ -1101,6 +1101,15 @@ App:
   door, so Sign in a browser can go through it; turning it off shuts the door again. "This
   computer: reachable" and "off" set it so at once; "port taken" shows the failure under a
   switch left on; "next turn-on fails" makes the next turn-on or Save end in that failure.
+- **Servers:** a Novadeck server's update (`architecture/server-update.md`), on its own page
+  (Preferences > Machines > This server, as if this app were served by one) and on vps's row among
+  the linked machines. "This server: update available", "up to date", "check failed", "started
+  by hand" (no Update now) and "downloading"; "not a server" takes the section away. "vps: update
+  available" and "prerelease, up to date" set vps's. Update now walks the steps a second or so
+  each, restarts the server ("Connecting" on vps's row) and says "Updated to 1.21.4". "Next
+  update: fails its check" ends the next one in a failure with Try again, "refused" rejects it at
+  once with the server's words, and "never back" leaves vps away, so its row says after 3 minutes
+  that it hasn't come back.
 - **Sign-in page:** what a runner's page shows a browser before the app (`frontend/ui/src/page`),
   by its states: Needs sign-in, Signing in, Code refused, Signed out here, Can't reach, and
   Sign-in closed (Machines off there, or full), which offers Try again; and a phone's page over

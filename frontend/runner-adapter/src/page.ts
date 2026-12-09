@@ -56,6 +56,8 @@ export const pageMachines = (
   page: Pick<PageSession, "device" | "signOut">,
   keeper: MachineKeeper,
   follow: () => Promise<boolean>,
+  // Loads the page again: after its server updated, for the new version's page.
+  reload?: () => void,
 ): MachinesOptions => ({
   transport: (machine, url) =>
     ticketSocket(deviceUrl(url) ?? undefined, () => keeper.ticket(machine)),
@@ -68,6 +70,7 @@ export const pageMachines = (
   refused: (machine, reason) => keeper.refused(machine, reason),
   thisDevice: () => page.device(),
   signOutHere: () => page.signOut(),
+  ...(reload && { reload }),
 })
 
 export const startPage = (page: Window = window): PageStart => {
@@ -96,7 +99,7 @@ export const startPage = (page: Window = window): PageStart => {
   const stopReassigned = session.reassigned.subscribe(() => keeper.forget())
   return {
     page: session,
-    machines: (follow) => pageMachines(session, keeper, follow),
+    machines: (follow) => pageMachines(session, keeper, follow, () => page.location.reload()),
     close: () => {
       stopSessions()
       stopReassigned()
