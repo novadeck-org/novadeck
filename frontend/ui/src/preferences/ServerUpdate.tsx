@@ -99,7 +99,12 @@ export const ServerUpdateRow = ({
   const [failure, setFailure] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
   const now = useNow(press !== null)
-  const view = serverUpdateView(update, { press, reachable, now })
+  const view = serverUpdateView(update, {
+    press,
+    reachable,
+    now,
+    name: id === undefined ? "This server" : word,
+  })
   // Told once: an ending stays on the row until the person leaves the page, and the next press
   // starts from it.
   const ended = view.kind === "updated" || view.kind === "failed"

@@ -75,7 +75,7 @@ const serverGroups = (
       actions: [
         here(
           "update available",
-          'says "Update available" (1.21.4 is out on stable, it runs 1.21.2) with Update now, which walks Downloading, Checking the download, Installing and Restarting, then "Updated to 1.21.4"',
+          'says "Update available" (1.21.4 is out on stable, This server runs 1.21.2) with Update now, which walks Downloading, Checking the download, Installing and Restarting, then "Updated to 1.21.4"',
           demoServerBehind,
         ),
         here("up to date", 'says "Runs 1.21.4, the newest on stable."', {
@@ -115,7 +115,7 @@ const serverGroups = (
         ),
         outcome(
           "Next update: fails its check",
-          'The next Update now stops at "Checking the download." and says "Couldn\'t update to 1.21.4" over "The download\'s checksum didn\'t match. It still runs 1.21.2." with Try again',
+          'The next Update now stops at "Checking the download." and says "Couldn\'t update to 1.21.4" over "The download\'s checksum didn\'t match. vps still runs 1.21.2." with Try again',
           { kind: "fails", words: "the download's checksum didn't match" },
         ),
         outcome(
@@ -125,7 +125,7 @@ const serverGroups = (
         ),
         outcome(
           "Next update: never back",
-          'The next Update now restarts vps and it stays away: after 3 minutes its row says "It hasn\'t come back" with the journalctl command',
+          'The next Update now restarts vps and it stays away: after 3 minutes its row says "Not back yet" with the journalctl command',
           { kind: "stays-away" },
         ),
       ],
