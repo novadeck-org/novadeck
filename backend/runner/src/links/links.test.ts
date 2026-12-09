@@ -950,15 +950,21 @@ describe("the runner's link commands", () => {
         input,
       )
     }
-    expect(await ask([])).toBe(0)
-    // This test's runner has no channel library, which it says with the tunnel off too.
-    expect(said).toEqual([
-      "Tunnel: off",
-      "Relay: http://127.0.0.1:9",
-      "Connected: no; relay unknown",
-      "This build of Novadeck can't reach a relay.",
-      "Phones paired: 0",
-    ])
+    // This test's runner has no channel library, which it says with the tunnel off too, once its
+    // try at loading one has settled (a slow machine reads the status before that).
+    await vi.waitFor(
+      async () => {
+        expect(await ask([])).toBe(0)
+        expect(said).toEqual([
+          "Tunnel: off",
+          "Relay: http://127.0.0.1:9",
+          "Connected: no; relay unknown",
+          "This build of Novadeck can't reach a relay.",
+          "Phones paired: 0",
+        ])
+      },
+      { timeout: 10_000, interval: 50 },
+    )
     expect(await ask(["sideways"])).toBe(1)
     expect(said[0]).toMatch(/^Usage: tunnel on, off, status, invite, forget, secret/)
     expect(await ask(["off", "now"])).toBe(1)
