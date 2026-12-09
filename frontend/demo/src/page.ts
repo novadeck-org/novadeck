@@ -49,6 +49,8 @@ const createDemoPage = (): DemoPage => {
   return {
     state,
     closed,
+    // A packaged server's page, which names its command.
+    command: createStore<string | null>("novadeck-server"),
     session,
     set,
     signIn: (code) => {

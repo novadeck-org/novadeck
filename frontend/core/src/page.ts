@@ -42,6 +42,10 @@ export type Page = {
   readonly state: Store<PageState>
   // Why sign-in is closed, while `state` is `sign-in-closed`; null otherwise.
   readonly closed: Store<SignInClosed | null>
+  // The command a person runs the page's runner by in its own shell, as the runner says it
+  // (`novadeck-server`), for a sign-in code made there; null where it says none (a desktop app's
+  // runner, one run from the repository, the tunnel's computer) or hasn't yet.
+  readonly command: Store<string | null>
   // Trades a sign-in code (or a whole sign-in link) for this browser's sign-in on its own runner,
   // shared by all its tabs. The page also signs in by itself from a link's `#sign-in=<code>`,
   // then strips it.

@@ -109,7 +109,10 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
   // The tour's seed project and its library, in `seed` and `three` here, as a packaged server
   // ships them; from the repository otherwise.
   const tour = environment.NOVADECK_TOUR?.trim()
+  // The command a person runs it by in its shell, as `novadeck-server` sets: the page names it.
+  const command = environment.NOVADECK_COMMAND?.trim()
   return {
+    ...(command && { command }),
     hostname: readHost(environment),
     port: readPort(environment.PORT),
     origins: readOrigins(environment.CORS_ORIGINS),
@@ -178,6 +181,7 @@ export const serverSettings = [
   "NOVADECK_WEB",
   "NOVADECK_TOUR",
   "NOVADECK_VERSION",
+  "NOVADECK_COMMAND",
 ] as const
 
 /** Removes `serverSettings` from `environment` itself. */

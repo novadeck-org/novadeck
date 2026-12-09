@@ -2,7 +2,7 @@ import { WireError } from "@novadeck/wire"
 import { vi } from "vitest"
 
 import { describe, expect, it } from "../test"
-import { CodeRefused, httpSignIn, httpSignOut, SignInClosed } from "./http"
+import { CodeRefused, httpCommand, httpSignIn, httpSignOut, SignInClosed } from "./http"
 
 // Signing the page in and out of its own runner over HTTP, for the cookie.
 
@@ -12,6 +12,34 @@ const answering = (status: number, body?: unknown) =>
   vi.fn<typeof fetch>(
     async () => new Response(body === undefined ? null : JSON.stringify(body), { status }),
   )
+
+describe("the command the page's runner is run by", () => {
+  it("reads it from /api/status beside the page", async () => {
+    const fetcher = answering(200, { status: "ready", command: "novadeck-server" })
+    expect(await httpCommand(page, fetcher)()).toBe("novadeck-server")
+    expect(String(fetcher.mock.calls[0]![0])).toBe("https://vps.example.com/api/status")
+  })
+
+  it("is none where the runner says none, refuses, answers no JSON, or doesn't answer", async () => {
+    expect(await httpCommand(page, answering(200, { status: "ready" }))()).toBeNull()
+    expect(await httpCommand(page, answering(200, { status: "ready", command: 7 }))()).toBeNull()
+    expect(await httpCommand(page, answering(404, { command: "novadeck-server" }))()).toBeNull()
+    expect(
+      await httpCommand(
+        page,
+        vi.fn<typeof fetch>(async () => new Response("<html>")),
+      )(),
+    ).toBeNull()
+    expect(
+      await httpCommand(
+        page,
+        vi.fn<typeof fetch>(async () => {
+          throw new TypeError("Failed to fetch")
+        }),
+      )(),
+    ).toBeNull()
+  })
+})
 
 describe("signing the page in", () => {
   it("posts the code and the browser's name beside the page, and gives the device's id", async () => {

@@ -15,6 +15,12 @@ export type HttpOptions = Readonly<{
    * `dist/web`); served at `/` only while the person's Machines switch is on (`servePage`).
    */
   web?: string
+  /**
+   * The command a person runs this runner by in its own shell, as `novadeck-server`
+   * (`NOVADECK_COMMAND`): `/api/status` says it, so the page names it as where to make a sign-in
+   * code. None (a desktop app's runner, or one run from the repository) names none.
+   */
+  command?: string
 }>
 
 type HttpService = {
@@ -54,6 +60,7 @@ export const startHttpServer = async (
     ...(options.origins && { origins: options.origins }),
     ...(pageOn !== undefined && { page: { folder: options.web, enabled: pageOn } }),
     ...(service?.account && { account: service.account }),
+    ...(options.command !== undefined && { command: options.command }),
   })
 
   try {

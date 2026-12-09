@@ -3,7 +3,7 @@ import { deviceUrl } from "@novadeck/runner-client"
 
 import type { MachinesOptions } from "./index"
 import { deviceName } from "./page/device-name"
-import { httpSignIn, httpSignOut } from "./page/http"
+import { httpCommand, httpSignIn, httpSignOut } from "./page/http"
 import { machineKeeper, type MachineKeeper } from "./page/keeper"
 import { pageSession, type PageSession } from "./page/page"
 import { pageTabs } from "./page/tabs"
@@ -77,6 +77,7 @@ export const startPage = (page: Window = window): PageStart => {
     name: deviceName(page.navigator.userAgent),
     signIn: httpSignIn(page.location.href),
     signOut: httpSignOut(page.location.href),
+    command: httpCommand(page.location.href),
     fragment: addressFragment(page),
     tabs,
   })

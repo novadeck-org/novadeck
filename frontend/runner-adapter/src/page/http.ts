@@ -79,6 +79,27 @@ export const httpSignIn =
   }
 
 /**
+ * The command a person runs the page's runner by in its shell, as `GET /api/status` beside the
+ * page says it (`novadeck-server`); null where it says none, or doesn't answer.
+ */
+export const httpCommand =
+  (page: string, fetcher: typeof fetch = fetch) =>
+  async (): Promise<string | null> => {
+    try {
+      const response = await fetcher(new URL("api/status", page), {
+        cache: "no-store",
+        signal: AbortSignal.timeout(answerMs),
+      })
+      const body = (await response.json()) as { command?: unknown } | null
+      return response.ok && typeof body?.command === "string" && body.command.trim() !== ""
+        ? body.command.trim()
+        : null
+    } catch {
+      return null
+    }
+  }
+
+/**
  * Signs this browser out at `POST /sign-out`: the runner revokes its device, ending it on every
  * machine it reached through here, and clears the cookie. A 401 is signed out already (the cookie
  * proved nothing, and is cleared). Rejects where it isn't signed out: no answer, or any other

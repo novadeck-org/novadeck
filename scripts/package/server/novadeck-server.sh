@@ -78,7 +78,9 @@ runner_environment() {
   : "${NOVADECK_TOUR:=$release/tour}"
   # The release's version, which the runner's runner.json names.
   NOVADECK_VERSION="$(cat "$release/VERSION")"
-  export NOVADECK_DATABASE NOVADECK_WEB NOVADECK_RELAY NOVADECK_TOUR NOVADECK_VERSION
+  # The command its page tells a person to run here for a sign-in code.
+  NOVADECK_COMMAND=novadeck-server
+  export NOVADECK_DATABASE NOVADECK_WEB NOVADECK_RELAY NOVADECK_TOUR NOVADECK_VERSION NOVADECK_COMMAND
 }
 
 runner() {

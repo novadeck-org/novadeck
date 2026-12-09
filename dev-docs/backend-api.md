@@ -710,6 +710,11 @@ architecture/multi-runner-frontend.md, "Step 3b"; `devices/sign-in.ts`):
   `@novadeck/protocol` reads one as the person types or pastes it (any case, spaces and dashes
   anywhere, O as 0, I and L as 1, or the whole link), into the only form a handshake takes. The
   runner's command prints one: `pnpm --filter @novadeck/runner start sign-in`.
+- **Where the page says to make one.** `GET /api/status` answers `{ status: "ready", command? }`:
+  `command` is `NOVADECK_COMMAND`, what a person runs the runner by in its shell, which
+  `novadeck-server` sets to itself. The sign-in page names `<command> sign-in` as a way to a code
+  only where it is told one: a desktop app's runner, or one run from the repository, says none,
+  and the page then points to Preferences alone rather than guess.
 - **Trading it.** The page posts it to the runner's listener, `POST /sign-in` with
   `{ code, name }` (`account.ts`), from the runner's own page or a `CORS_ORIGINS` one (the
   request's `Origin`; a trusted one elsewhere, as `pnpm dev:web`'s, gets credentialed CORS). It

@@ -142,6 +142,14 @@ describe("the page", () => {
     expect(session.current()).toBe(reached.runner)
   })
 
+  it("names the command its runner says it is run by, once it says it, and none before", async () => {
+    const { session } = page({ command: async () => "novadeck-server" })
+    expect(session.command.getSnapshot()).toBeNull()
+    await vi.waitFor(() => expect(session.command.getSnapshot()).toBe("novadeck-server"))
+    // Told none, it names none.
+    expect(page().session.command.getSnapshot()).toBeNull()
+  })
+
   it("learns which device it is from its runner, as after a reload", async () => {
     const { session, reached } = page({ cookie: true })
     await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))

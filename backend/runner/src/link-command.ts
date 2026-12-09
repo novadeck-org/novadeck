@@ -390,7 +390,7 @@ export const runLinkCommand = async (
         await client.preferences.set({
           key: "machines",
           value: "true",
-          writer: "novadeck-runner sign-in",
+          writer: "sign-in command",
           at: Date.now(),
         })
         out(
