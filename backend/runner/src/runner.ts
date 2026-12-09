@@ -44,7 +44,6 @@ import { permits } from "./permits.js"
 import { findProgram } from "./programs.js"
 import { apiError, createRouter } from "./router.js"
 import { takeRunnerLock, type RunnerLock } from "./runner-lock.js"
-import { serverCalls } from "./server-update/calls.js"
 import { ServerUpdates, type ServerInstall } from "./server-update/updates.js"
 import { systemShell, terminalShells } from "./shell/choices.js"
 import { codexConfig, installShellFiles } from "./shell/install.js"
@@ -1247,7 +1246,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
       preferences,
       ...(listening !== undefined && { listening }),
       tunnel,
-      ...(serverUpdates !== undefined && { server: serverCalls(serverUpdates) }),
+      ...(serverUpdates !== undefined && { server: serverUpdates }),
     }),
     // What each principal may call: the owner everything, a device all but adding one, a
     // linked runner only what links call, once its hello passed, and an invite only pairing.
