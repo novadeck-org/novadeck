@@ -31,3 +31,20 @@
     )
     center / 2px 100% no-repeat;
 }
+/* What a phone's panel opened, over the panel: the page's own ground, and an edge to the panel
+   while it slides (WorkspacePanels.tsx). */
+.phone-stage {
+  background-color: var(--color-paper);
+}
+.phone-stage[data-moving] {
+  box-shadow: var(--shadow-panel);
+}
+/* The stage's left edge, where a finger drags it back off the panel (WorkspacePanels.tsx). */
+.phone-stage-edge {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  z-index: 20;
+  width: 16px;
+  touch-action: none;
+}

@@ -122,6 +122,70 @@ describe("Focus view", () => {
       await expect.element(view("Grid")).toBeChecked()
     })
 
+    it("slides a terminal over the panel, and the panel's rail toggle back, the terminal kept", async () => {
+      await openWorkspace()
+      onTestFinished(() => page.viewport(1440, 900))
+      // A phone's home, the sidebar, shows Terminals.
+      await page.viewport(390, 800)
+      await terminalTab("Checkout review").click()
+      await expect.element(terminal("Checkout review")).toBeVisible()
+
+      await sidebarPanel("Terminals").click()
+      await expect.element(terminalTab("Checkout review")).toBeVisible()
+    })
+
+    it("slides a file opened from Files over the panel, and the Files toggle back", async () => {
+      await openWorkspace("/?demo=agents")
+      onTestFinished(() => page.viewport(1440, 900))
+      await page.viewport(390, 800)
+      await sidebarPanel("Files").click()
+      await expect.element(page.getByRole("tree", { name: "Project files" })).toBeVisible()
+      const file = page.getByRole("treeitem", { name: /^useCart\.ts(,|$)/ })
+      await file.click()
+      await expect.element(page.getByRole("heading", { name: "useCart.ts" }).first()).toBeVisible()
+      await expect.element(file).not.toBeInTheDocument()
+
+      await sidebarPanel("Files").click()
+      await expect.element(file).toBeVisible()
+    })
+
+    it("goes back on a swipe from the window's left edge, and stays on a short one", async () => {
+      await openWorkspace()
+      onTestFinished(() => page.viewport(1440, 900))
+      await page.viewport(390, 800)
+      await terminalTab("Checkout review").click()
+      await expect.element(terminal("Checkout review")).toBeVisible()
+      // A finger's moves, a frame apart.
+      const swipe = async (by: number): Promise<void> => {
+        const edge = document.querySelector<HTMLElement>(".phone-stage-edge")!
+        const { left, top } = edge.getBoundingClientRect()
+        const at = (type: string, x: number) =>
+          edge.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              pointerId: 7,
+              pointerType: "touch",
+              isPrimary: true,
+              clientX: x,
+              clientY: top + 200,
+            }),
+          )
+        at("pointerdown", left + 4)
+        for (let step = 1; step <= 8; step += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 16))
+          at("pointermove", left + 4 + (by * step) / 8)
+        }
+        at("pointerup", left + 4 + by)
+      }
+
+      await swipe(40)
+      await expectStaysAbsent(terminalTab("Checkout review"))
+      await expect.element(terminal("Checkout review")).toBeVisible()
+
+      await swipe(260)
+      await expect.element(terminalTab("Checkout review")).toBeVisible()
+    })
+
     it("hides the panel on Escape, the keyboard on its toggle", async () => {
       await openWorkspace()
       onTestFinished(() => page.viewport(1440, 900))
