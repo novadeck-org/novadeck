@@ -184,7 +184,7 @@ describe("From anywhere: its words", () => {
     expect(promiseText(null)).toContain("whoever runs the relay could change that page")
     expect(promiseText(null)).toContain("run your own relay.")
     expect(promiseText("https://relay.example.com")).toContain(
-      "whoever runs relay.example.com could change that page to see what your phone sees. If that's you, it's only you.",
+      "whoever runs relay.example.com could change that page and use your phone's access to this computer, terminals included. If that's you, it's only you.",
     )
   })
 
@@ -338,7 +338,11 @@ describe("From anywhere", () => {
       true,
     )
     expect(text()).toContain("it can't read your work")
+    expect(text()).toContain("use your phone's access to this computer, terminals included.")
     expect(text()).toContain("If you'd rather not trust us with that, run your own relay.")
+    expect(text()).toContain(
+      "Treat it like a password: whoever scans it first, before it runs out, gets this computer's terminals.",
+    )
     await eventually(() =>
       expect(
         document.querySelector('[role="img"][aria-label="QR code to pair a phone"]'),
@@ -393,7 +397,7 @@ describe("From anywhere", () => {
     press("Pair a phone")
     await eventually(() =>
       expect(text()).toContain(
-        "whoever runs relay.example.com could change that page to see what your phone sees. If that's you, it's only you.",
+        "whoever runs relay.example.com could change that page and use your phone's access to this computer, terminals included. If that's you, it's only you.",
       ),
     )
     expect(text()).not.toContain("run your own relay")

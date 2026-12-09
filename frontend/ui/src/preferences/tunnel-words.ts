@@ -15,13 +15,19 @@ export const tunnelHostNote =
 export const noLibraryText =
   "This build of Novadeck can't open the tunnel: it doesn't include the tunnel's library yet."
 
-// The promise (tunnel-design.md, "What we promise"), in the design's words. A relay given by
-// address names its host, and claims no more than that whoever runs it could change the page:
-// Novadeck can't tell who does.
+// The promise (tunnel-design.md, "What we promise"), in the design's words. A changed page holds
+// the phone's device key, so it gets what the phone gets, terminals included, not only what it
+// sees. A relay given by address names its host, and claims no more than that whoever runs it
+// could change the page: Novadeck can't tell who does.
 export const promiseText = (relay: string | null): string =>
   relay === null
-    ? "The relay only passes encrypted data along: it can't read your work. But the page your phone runs comes from the relay, so whoever runs the relay could change that page to see what your phone sees. Ours is public code, deployed only from our CI. If you'd rather not trust us with that, run your own relay."
-    : `The relay only passes encrypted data along: it can't read your work. But the page your phone runs comes from the relay, so whoever runs ${relayHost(relay)} could change that page to see what your phone sees. If that's you, it's only you.`
+    ? "The relay only passes encrypted data along: it can't read your work. But the page your phone runs comes from the relay, so whoever runs the relay could change that page and use your phone's access to this computer, terminals included. Ours is public code, deployed only from our CI. If you'd rather not trust us with that, run your own relay."
+    : `The relay only passes encrypted data along: it can't read your work. But the page your phone runs comes from the relay, so whoever runs ${relayHost(relay)} could change that page and use your phone's access to this computer, terminals included. If that's you, it's only you.`
+
+// Under a pairing code: it's a key to this computer until it's used or runs out (one scan, no
+// confirmation here, the owner's call of 12-09).
+export const pairingWarning =
+  "Treat it like a password: whoever scans it first, before it runs out, gets this computer's terminals."
 
 // A relay's address as the person reads it: its host, without https.
 export const relayHost = (address: string): string => URL.parse(address)?.host || address
