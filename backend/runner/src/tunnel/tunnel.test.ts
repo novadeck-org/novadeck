@@ -526,31 +526,46 @@ describe("the tunnel against its relay", () => {
       tunnel.close()
     })
 
-    it("backs off an hour when admission is refused 403 denied", async () => {
-      const { tunnel, controls } = scripted()
+    it("backs off an hour when admission is refused 403 denied, and clears it once admitted", async () => {
+      const { tunnel, controls, relay } = scripted()
       tunnel.set({ enabled: true })
       await settle()
       controls()[0]!.refuse(403, "denied")
       await settle()
       expect(tunnel.status().problem).toMatch(deniedWords)
+      const reads = relay.reads.length
       await vi.advanceTimersByTimeAsync(59 * 60_000)
       expect(controls()).toHaveLength(1)
+      expect(relay.reads).toHaveLength(reads)
       await vi.advanceTimersByTimeAsync(60_000)
       await settle()
       expect(controls()).toHaveLength(2)
+      controls()[1]!.admit()
+      expect(tunnel.status().problem).toBeUndefined()
       tunnel.close()
     })
 
-    it("backs off an hour when its control socket closes 4003 denied", async () => {
-      const { tunnel, controls } = scripted()
+    it("backs off an hour when its control socket closes 4003 denied, reading nothing meanwhile", async () => {
+      const { tunnel, controls, relay } = scripted()
       tunnel.set({ enabled: true })
       await settle()
       controls()[0]!.admit()
+      relay.denied = true
       controls()[0]!.lose(4003, "denied")
       await settle()
       expect(tunnel.status().problem).toMatch(deniedWords)
+      const reads = relay.reads.length
       await vi.advanceTimersByTimeAsync(59 * 60_000)
       expect(controls()).toHaveLength(1)
+      expect(relay.reads).toHaveLength(reads)
+      // Still denied an hour on: read once, and an hour more.
+      await vi.advanceTimersByTimeAsync(60_000)
+      await settle()
+      expect(relay.reads).toHaveLength(reads + 1)
+      expect(controls()).toHaveLength(1)
+      relay.denied = false
+      await vi.advanceTimersByTimeAsync(59 * 60_000)
+      expect(relay.reads).toHaveLength(reads + 1)
       await vi.advanceTimersByTimeAsync(60_000)
       await settle()
       expect(controls()).toHaveLength(2)
@@ -566,6 +581,35 @@ describe("the tunnel against its relay", () => {
       await tunnel.checkRelay()
       expect(tunnel.status().problem).toMatch(deniedWords)
       await expect(tunnel.invite()).rejects.toThrow(deniedWords)
+      // The relay then closes the slot's socket: nothing more for an hour.
+      controls()[0]!.lose(4003, "denied")
+      await settle()
+      const reads = relay.reads.length
+      await vi.advanceTimersByTimeAsync(59 * 60_000)
+      expect(relay.reads).toHaveLength(reads)
+      expect(controls()).toHaveLength(1)
+      tunnel.close()
+    })
+
+    it("reads a paused relay that turns the slot away only hourly, and comes back at once after", async () => {
+      const { tunnel, controls, relay } = scripted()
+      relay.version = { drained: true }
+      relay.state = { drained: true }
+      tunnel.set({ enabled: true })
+      await settle()
+      expect(controls()).toHaveLength(0)
+      relay.denied = true
+      await vi.advanceTimersByTimeAsync(60_000)
+      await settle()
+      expect(tunnel.status().problem).toMatch(deniedWords)
+      const reads = relay.reads.length
+      await vi.advanceTimersByTimeAsync(59 * 60_000)
+      expect(relay.reads).toHaveLength(reads)
+      relay.denied = false
+      relay.state = {}
+      await vi.advanceTimersByTimeAsync(60_000)
+      await settle()
+      expect(controls()).toHaveLength(1)
       tunnel.close()
     })
   })

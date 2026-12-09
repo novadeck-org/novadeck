@@ -111,7 +111,7 @@ const hourMs = 60 * 60_000
 // A slot the relay's operator turned away (`DENY_SLOTS`, contract 1, §1.12): `403 denied` on any
 // request, `4003 denied` on a socket. Another relay, or Forget's new slot, is the way on.
 const deniedWords =
-  "The relay's operator turned this computer away. Retrying in an hour; another relay works now."
+  "The relay's operator turned this computer away. Retrying in an hour; another relay, or Forget every phone for a new address, works now."
 // The longest problem `tunnel.status` says, in characters.
 const maxProblem = 512
 // How long `watch` gathers changes before it tells them.
@@ -305,6 +305,8 @@ export class Tunnel {
   private readonly opening = new Set<WebSocket>()
   // Waiting for a check of the relay's state to say it's back (paused or unconfigured).
   private parked = false
+  // The relay's operator turned this slot away (`deniedWords`): parked, its state read hourly.
+  private denied = false
   private admittedAt = 0
   private heardAt = 0
   // The `open`s the host's own rate has left, and when it was last counted.
@@ -751,6 +753,7 @@ export class Tunnel {
   private stop(why: string): void {
     this.run += 1
     this.parked = false
+    this.denied = false
     for (const socket of this.opening) socket.terminate()
     this.opening.clear()
     this.clearTimers()
@@ -835,7 +838,7 @@ export class Tunnel {
     }
     const denied = await this.readVersion(place)
     if (run !== this.run) return
-    if (denied) return this.deny(() => void this.connect())
+    if (denied) return this.deny()
     if (this.relayState === "unknown") {
       this.problem = trouble("unreachable")
       return this.later(backoff(this.attempt++), () => void this.connect())
@@ -1005,7 +1008,7 @@ export class Tunnel {
         () => void (current ? this.admit() : this.connect()),
       )
     } else if (status === 403 && reason === "denied") {
-      return this.deny(() => void (current ? this.admit() : this.connect()))
+      return this.deny()
     } else if (status === 503 && reason === "new-slots") {
       // The relay takes no new computers for now (contract 1, §1.11): an hour, and say so.
       this.problem = trouble("full")
@@ -1147,7 +1150,7 @@ export class Tunnel {
       this.problem = trouble("other-computer", "Another computer took this relay over.")
       return this.later(stateMs, () => void this.connect())
     }
-    if (code === 4003 && word === "denied") return this.deny(() => void this.connect())
+    if (code === 4003 && word === "denied") return this.deny()
     if (code === 4003 && word === "unconfigured") {
       this.relayState = "unconfigured"
       this.problem = trouble("unconfigured")
@@ -1183,6 +1186,7 @@ export class Tunnel {
       this.relayState = "unknown"
       return version === "denied"
     }
+    this.denied = false
     this.mode = version.mode === "open" ? "open" : version.mode === "owner" ? "owner" : null
     this.channels = version.channels
     if (version.layout === "single") {
@@ -1206,10 +1210,15 @@ export class Tunnel {
     return false
   }
 
-  /** A denied slot (`deniedWords`): said, and `next` in an hour. */
-  private deny(next: () => void): void {
+  /**
+   * A denied slot (`deniedWords`): said, and parked as for a pause, but read once an hour, and
+   * admitted again at once when a read says the relay lets it in.
+   */
+  private deny(): void {
     this.problem = trouble("refused", deniedWords)
-    this.later(hourMs, next)
+    this.denied = true
+    clearTimeout(this.retry)
+    this.park()
   }
 
   private settleState(state: RelayVersion): void {
@@ -1249,11 +1258,15 @@ export class Tunnel {
     this.scheduleCheck()
   }
 
-  /** Checks `/r1/state` on the design's schedule: every 10 minutes, every minute while paused. */
+  /**
+   * Checks `/r1/state` on the design's schedule: every 10 minutes, every minute while paused, every
+   * hour while denied.
+   */
   private scheduleCheck(): void {
     clearTimeout(this.check)
     const paused = this.relayState === "paused" || this.relayState === "unconfigured"
-    this.check = setTimeout(() => void this.checkState(), paused ? pausedStateMs : stateMs)
+    const wait = this.denied ? hourMs : paused ? pausedStateMs : stateMs
+    this.check = setTimeout(() => void this.checkState(), wait)
     this.check.unref()
   }
 
@@ -1272,10 +1285,16 @@ export class Tunnel {
       const state = await this.read(place.stateUrl)
       if (run !== this.run) return
       if (state === undefined || state === "denied") this.relayState = "unknown"
-      else this.settleState(state)
-      // Said where it's seen; the relay closes any socket of the slot, and a parked tunnel stays
-      // parked until a check reads the relay back.
-      if (state === "denied") this.problem = trouble("refused", deniedWords)
+      else {
+        this.denied = false
+        this.settleState(state)
+      }
+      // Said where it's seen, and read again in an hour; the relay closes the slot's sockets
+      // (4003 denied), and a parked tunnel stays parked until a check reads the relay back.
+      if (state === "denied") {
+        this.denied = true
+        this.problem = trouble("refused", deniedWords)
+      }
       // Back from a pause or setup, however many checks failed between: admitted again at once.
       if (
         this.parked &&
