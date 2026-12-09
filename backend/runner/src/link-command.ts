@@ -1,9 +1,8 @@
 // The runner's link commands, for a runner no UI reaches, as one on a server: `invite` prints
 // an invite code for another runner to join with, `join <code>` links to the runner that made
 // one, `sign-in` prints a sign-in link for a phone or browser (turning Machines on), `sign-ins`
-// tells who signed in lately and marks them read, `sign-out <device>` signs one of them out, and
-// `tunnel on|off|status|invite|forget`
-// reaches it from a phone anywhere, through a relay. Each asks the runner already running here,
+// tells who signed in lately and marks them read, `sign-out <device>` signs one of them out,
+// and `tunnel on|off|status|invite|forget` reaches it from a phone anywhere, through a relay. Each asks the runner already running here,
 // over its own API, as the owner.
 import {
   answerReaders,
@@ -208,30 +207,29 @@ const shortestId = 4
 export const signOutWord = (device: Pick<Device, "id" | "name">, devices: readonly Device[]) => {
   const named = devices.filter(({ name }) => name.toLowerCase() === device.name.toLowerCase())
   if (named.length > 1) return device.id.slice(0, 8)
-  return /^[\w.,:@%+=/-]+( [\w.,:@%+=/-]+)*$/.test(device.name)
+  // No `=`: zsh reads a word starting with it as a command's path.
+  return /^[\w.,:@%+/-]+( [\w.,:@%+/-]+)*$/.test(device.name)
     ? device.name
     : `'${device.name.replaceAll("'", "'\\''")}'`
 }
 
 /**
- * The device `words` name among `devices`: by its name (exactly, else in any case), else by the
- * start of its id; or what to say where none, or several, are.
+ * The device `words` name among `devices`: by its exact name, else by the start of its id (as a
+ * hint names one whose name another shares, so no name in another case takes its place), else by
+ * its name in any case; or what to say where none, or several, are.
  */
 export const deviceNamed = (
   words: string,
   devices: readonly Device[],
 ): { readonly device: Device } | { readonly said: readonly string[] } => {
   const exact = devices.filter(({ name }) => name === words)
-  const named =
+  const byId = words.length >= shortestId ? devices.filter(({ id }) => id.startsWith(words)) : []
+  const found =
     exact.length > 0
       ? exact
-      : devices.filter(({ name }) => name.toLowerCase() === words.toLowerCase())
-  const found =
-    named.length > 0
-      ? named
-      : words.length >= shortestId
-        ? devices.filter(({ id }) => id.startsWith(words))
-        : []
+      : byId.length > 0
+        ? byId
+        : devices.filter(({ name }) => name.toLowerCase() === words.toLowerCase())
   if (found.length === 1) return { device: found[0]! }
   if (found.length > 1)
     return {
@@ -294,6 +292,8 @@ const signIns = async (client: Client, out: (line: string) => void): Promise<num
     out(`${new Date(at).toLocaleString()}  ${device.name}${read ? "" : "  (new)"}`)
   const unread = told.filter(({ read }) => !read)
   if (unread.length === 0) return 0
+  // Read first, so the hints below can't keep the person's word from being given.
+  await client.devices.readSignIns({ ids: unread.map(({ id }) => id) })
   // Named as they are now, once each: one renamed, or signed out since, is named so or not at all.
   const devices = await client.devices.list()
   const fresh = [...new Set(unread.map(({ device }) => device.id))]
@@ -302,14 +302,13 @@ const signIns = async (client: Client, out: (line: string) => void): Promise<num
   if (fresh.length > 0) out("")
   for (const device of fresh)
     out(`Not you? Sign it out: ${signOutCommand} ${signOutWord(device, devices)}`)
-  await client.devices.readSignIns({ ids: unread.map(({ id }) => id) })
   return 0
 }
 
 /**
  * Runs `args` (`invite`, `sign-in`, `sign-ins`, `sign-out <device>`, `join <code>` or
- * `tunnel <command>`) against the
- * runner listening as `config` says, writing what to show to `out`; resolves the exit code.
+ * `tunnel <command>`) against the runner listening as `config` says, writing what to show to
+ * `out`; resolves the exit code.
  */
 export const runLinkCommand = async (
   args: readonly string[],

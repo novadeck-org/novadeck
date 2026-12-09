@@ -4,7 +4,7 @@
 #   novadeck-server [start]   runs the server in the foreground, as its service does
 #   novadeck-server sign-in   prints a link that signs a phone or browser in
 #   novadeck-server sign-ins  says who signed in lately, and marks them read
-#   novadeck-server sign-out  signs a phone or browser out, by the name sign-ins gives
+#   novadeck-server sign-out  signs a device out, by the name sign-ins gives
 #   novadeck-server status    says what is installed and whether it runs
 #   novadeck-server tunnel    on, off, status, invite, forget, secret, take-over: phones anywhere
 #   novadeck-server update    installs the newest release on its channel, if newer

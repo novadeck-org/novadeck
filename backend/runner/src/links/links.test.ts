@@ -1,5 +1,6 @@
 // Two runners linking, each a whole standalone runner on this machine: one listens with a
 // public address and makes invites, the other joins and dials it.
+import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { lookup as systemLookup } from "node:dns"
 import { once } from "node:events"
@@ -970,6 +971,31 @@ describe("the runner's link commands", () => {
     expect(first).toMatchObject({ device: { name: "Firefox on Android" }, read: true })
     expect(await ask()).toBe(0)
     expect(said).toEqual([expect.stringMatching(/ {2}Firefox on Android$/)])
+    // One renamed since is named as it is now, quoted for the shell; one signed out since, not
+    // at all.
+    const signIn = async (name: string) => {
+      const link = await a.client.devices.invite()
+      return pagePost(a.port, "/sign-in", page, { code: link.code, name })
+    }
+    await signIn("Safari on iPhone")
+    await signIn("Chrome on Linux")
+    const [, safari, chrome] = await a.client.devices.list()
+    await a.client.devices.rename(safari!.id, "Kasia's iPhone")
+    await a.client.devices.revoke(chrome!.id)
+    expect(await ask()).toBe(0)
+    const hint = "Not you? Sign it out: novadeck-server sign-out "
+    expect(said.slice(3)).toEqual(["", `${hint}'Kasia'\\''s iPhone'`])
+    // Pasted into a shell, it signs that one out: the server's is POSIX, which Windows lacks.
+    const words =
+      process.platform === "win32"
+        ? ["Kasia's iPhone"]
+        : execFileSync("sh", ["-c", `printf '%s\\n' ${said.at(-1)!.slice(hint.length)}`], {
+            encoding: "utf8",
+          })
+            .trimEnd()
+            .split("\n")
+    expect(await runLinkCommand(["sign-out", ...words], { token, port: a.port }, () => {})).toBe(0)
+    expect(await deviceNames(a.client)).toEqual(["Firefox on Android"])
   })
 
   it("signs one device out by the name sign-ins gives, and its open tab ends at once", async ({
@@ -1150,15 +1176,19 @@ describe("how the sign-out command names a device", () => {
     expect(signOutWord(phone, [phone, own])).toBe("Firefox on Android")
     expect(signOutWord(own, [phone, own])).toBe("'Kasia'\\''s iPhone'")
     expect(signOutWord(device("x", "Two  spaces"), [])).toBe("'Two  spaces'")
+    expect(signOutWord(device("x", "=cmd x"), [])).toBe("'=cmd x'")
     expect(signOutWord(phone, [phone, twin])).toBe("phoneAAA")
   })
 
-  it("finds one by its exact name before any case, then by the start of its id", () => {
+  it("finds one by its exact name, then the start of its id, then its name in any case", () => {
     const phone = device("phone", "Firefox on Android")
     const twin = device("twin", "firefox on android")
     expect(deviceNamed("firefox on android", [phone, twin])).toEqual({ device: twin })
     expect(deviceNamed("FIREFOX ON ANDROID", [phone])).toEqual({ device: phone })
     expect(deviceNamed("twin", [phone, twin])).toEqual({ device: twin })
+    // A start of an id, as a hint gives where names repeat, before a name only its case differs from.
+    const named = device("other", "phoneaaa")
+    expect(deviceNamed("phoneAAA", [phone, named])).toEqual({ device: phone })
     // Too short a start names nothing, lest one letter sign a device out.
     expect(deviceNamed("t", [phone, twin])).toMatchObject({
       said: [expect.stringMatching(/^No device/)],
