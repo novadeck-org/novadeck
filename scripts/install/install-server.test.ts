@@ -578,6 +578,68 @@ describe.runIf(linux)("install-server.sh", () => {
     })
   })
 
+  context("--check", () => {
+    const installed = (rig: Rig, version: string, channel = "stable") => {
+      run(rig, [
+        "--from",
+        tarball(rig, version),
+        "--channel",
+        channel,
+        "--public-url",
+        "https://a.example",
+      ])
+    }
+
+    it("says the newest stable release, and changes nothing", () => {
+      const rig = makeRig()
+      installed(rig, "1.2.3")
+      release(rig, "1.10.0")
+
+      const { status, out } = run(rig, ["--check"])
+
+      expect(status).toBe(0)
+      expect(out).toBe("installed=1.2.3\nchannel=stable\nnewest=1.10.0\n")
+      expect(readlinkSync(join(rig.data, "current"))).toBe("1.2.3")
+    })
+
+    it("says the newest release with the server on the prerelease channel", () => {
+      const rig = makeRig()
+      installed(rig, "1.2.3", "prerelease")
+      release(rig, "1.2.4", { latest: false })
+      writeFileSync(
+        join(rig.api, "releases"),
+        '[{"tag_name": "v1.2.5", "prerelease": true}, {"tag_name": "v1.2.4", "prerelease": true}]',
+      )
+
+      expect(run(rig, ["--check"]).out).toBe("installed=1.2.3\nchannel=prerelease\nnewest=1.2.4\n")
+    })
+
+    it("says no-server when the newest stable release shipped without the server", () => {
+      const rig = makeRig()
+      installed(rig, "1.2.3")
+
+      const { status, out, err } = run(rig, ["--check"])
+
+      expect(status).toBe(1)
+      expect(out).toBe("installed=1.2.3\nchannel=stable\nfailed=no-server\n")
+      expect(err).toContain("shipped without the server")
+    })
+
+    it("says unreachable when GitHub can't be reached, apart from a release without the server", () => {
+      const rig = makeRig()
+      installed(rig, "1.2.3")
+
+      // Nothing listens on port 9 here, so the connection is refused.
+      const { status, out, err } = run(rig, ["--check"], {
+        extra: { NOVADECK_INSTALL_RELEASES_URL: "http://127.0.0.1:9/releases" },
+      })
+
+      expect(status).toBe(1)
+      expect(out).toContain("failed=unreachable\n")
+      expect(err).toContain("GitHub can't be reached")
+    })
+  })
+
   context("--update", () => {
     const installed = (rig: Rig, version: string, channel = "stable") => {
       run(rig, [
@@ -655,6 +717,69 @@ describe.runIf(linux)("install-server.sh", () => {
       expect(status).toBe(1)
       expect(err).toContain("shipped without the server")
       expect(readlinkSync(join(rig.data, "current"))).toBe("1.2.3")
+    })
+
+    it("tells the runner each step and how it ended, in the file NOVADECK_UPDATE_STATUS names", () => {
+      const rig = makeRig()
+      installed(rig, "1.2.3")
+      release(rig, "1.10.0")
+      const status = join(rig.root, "update")
+
+      const { status: code } = run(rig, ["--update"], { extra: { NOVADECK_UPDATE_STATUS: status } })
+
+      expect(code).toBe(0)
+      const lines = readFileSync(status, "utf8").split("\n")
+      expect(lines).toContain("phase=done")
+      expect(lines).toContain("from=1.2.3")
+      expect(lines).toContain("to=1.10.0")
+      expect(lines).toContain("words=The server runs 1.10.0.")
+      expect(lines.find((line) => line.startsWith("at="))).toMatch(/^at=\d{10}$/)
+    })
+
+    it("tells the runner a failure in words, with where it was going", () => {
+      const rig = makeRig()
+      installed(rig, "1.2.3")
+      const { folder } = release(rig, "1.10.0")
+      writeFileSync(
+        join(folder, "SHA256SUMS"),
+        `${"0".repeat(64)}  novadeck-server-1.10.0-linux-x64.tar.gz\n`,
+      )
+      const status = join(rig.root, "update")
+
+      const { status: code } = run(rig, ["--update"], { extra: { NOVADECK_UPDATE_STATUS: status } })
+
+      expect(code).toBe(1)
+      const lines = readFileSync(status, "utf8").split("\n")
+      expect(lines).toContain("phase=failed")
+      expect(lines).toContain("to=1.10.0")
+      expect(lines.find((line) => line.startsWith("words="))).toContain(
+        "does not match its checksum",
+      )
+      expect(readlinkSync(join(rig.data, "current"))).toBe("1.2.3")
+    })
+
+    it("names the version the runner that started it runs as where it came from", () => {
+      const rig = makeRig()
+      installed(rig, "1.2.3")
+      release(rig, "1.10.0")
+      const status = join(rig.root, "update")
+
+      run(rig, ["--update"], {
+        extra: { NOVADECK_UPDATE_STATUS: status, NOVADECK_UPDATE_FROM: "1.2.0" },
+      })
+
+      expect(readFileSync(status, "utf8")).toContain("from=1.2.0\n")
+    })
+
+    it("tells the runner when it found nothing newer", () => {
+      const rig = makeRig()
+      installed(rig, "1.2.3")
+      release(rig, "1.2.3")
+      const status = join(rig.root, "update")
+
+      run(rig, ["--update"], { extra: { NOVADECK_UPDATE_STATUS: status } })
+
+      expect(readFileSync(status, "utf8")).toContain("phase=current\n")
     })
 
     it("says to install first when nothing is installed", () => {

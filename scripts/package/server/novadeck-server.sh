@@ -5,7 +5,8 @@
 #   novadeck-server sign-in   prints a link that signs a phone or browser in
 #   novadeck-server status    says what is installed and whether it runs
 #   novadeck-server tunnel    on, off, status, invite, forget, secret, take-over: phones anywhere
-#   novadeck-server update    installs the newest release on its channel, if newer
+#   novadeck-server update    installs the newest release on its channel, if newer; --check
+#                             only says the newest, and --detached runs it in a unit of its own
 #   novadeck-server uninstall removes the server, leaving its data and settings
 #   novadeck-server version   prints the version
 #
@@ -76,7 +77,34 @@ runner_environment() {
   : "${NOVADECK_TOUR:=$release/tour}"
   # The release's version, which the runner's runner.json names.
   NOVADECK_VERSION="$(cat "$release/VERSION")"
+  # What the runner needs to check for and start an update: where the install keeps its channel
+  # and the update's status, this command, and whether it runs as its service (systemd names
+  # each run of a unit), which an update restarts.
+  NOVADECK_SERVER_HOME="$data_home/novadeck-server"
+  NOVADECK_SERVER_COMMAND="$release/bin/novadeck-server"
+  NOVADECK_SERVER_SERVICE=""
+  [ -z "${INVOCATION_ID:-}" ] || NOVADECK_SERVER_SERVICE=1
   export NOVADECK_DATABASE NOVADECK_WEB NOVADECK_RELAY NOVADECK_TOUR NOVADECK_VERSION
+  export NOVADECK_SERVER_HOME NOVADECK_SERVER_COMMAND NOVADECK_SERVER_SERVICE
+}
+
+# `update`, run in a systemd user unit of its own, apart from the service it restarts, so it
+# outlives the runner that asks for it. It answers once the unit starts; the unit's name keeps
+# it to one at a time. The update follows the settings this one has: where its files are, its
+# test hooks, and the file its steps go to (NOVADECK_UPDATE_STATUS).
+detached_update() {
+  if ! command -v systemd-run > /dev/null 2>&1; then
+    printf 'novadeck-server: an update apart from the server needs systemd-run, which is not here\n' >&2
+    exit 3
+  fi
+  set -- --user --quiet --collect --unit=novadeck-server-update --setenv=HOME="$HOME" --setenv=PATH="$PATH"
+  for name in XDG_DATA_HOME XDG_CONFIG_HOME NOVADECK_SERVER_ENV NOVADECK_UPDATE_STATUS NOVADECK_UPDATE_FROM \
+    NOVADECK_INSTALL_BASE_URL NOVADECK_INSTALL_RELEASES_URL NOVADECK_INSTALL_API_URL; do
+    eval "value=\${$name-}"
+    # shellcheck disable=SC2154 # Set by the eval above.
+    [ -z "$value" ] || set -- "$@" "--setenv=$name=$value"
+  done
+  exec systemd-run "$@" -- "$release/bin/novadeck-server" update
 }
 
 runner() {
@@ -131,7 +159,11 @@ case "$command" in
   status) status ;;
   update)
     shift
-    exec sh "$release/install-server.sh" --update "$@"
+    case "${1:-}" in
+      --detached) detached_update ;;
+      --check) exec sh "$release/install-server.sh" --check ;;
+      *) exec sh "$release/install-server.sh" --update "$@" ;;
+    esac
     ;;
   uninstall)
     shift
