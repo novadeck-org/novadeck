@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import {
   chmodSync,
@@ -14,6 +14,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs"
+import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -164,6 +165,30 @@ const run = (
     encoding: "utf8",
   })
   return { status: result.status, out: result.stdout, err: result.stderr }
+}
+
+// As `run`, but leaving the event loop free, for a server in this process to answer it.
+const runAsync = (rig: Rig, args: readonly string[], extra: Record<string, string> = {}) =>
+  new Promise<{ status: number | null; out: string; err: string }>((resolve) => {
+    const child = spawn("setsid", ["-w", "sh", "-s", "--", ...args], {
+      env: rig.environment(extra),
+      cwd: rig.root,
+    })
+    let out = ""
+    let err = ""
+    child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString("utf8")))
+    child.stderr.on("data", (chunk: Buffer) => (err += chunk.toString("utf8")))
+    child.on("close", (status) => resolve({ status, out, err }))
+    child.stdin.end(script)
+  })
+
+// GitHub answering every request with `status`, as under a rate limit or an outage.
+const answering = async (status: number) => {
+  const server = createServer((_request, response) => response.writeHead(status).end())
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+  const address = server.address()
+  if (address === null || typeof address === "string") throw new Error("no port")
+  return { url: `http://127.0.0.1:${address.port}`, close: () => server.close() }
 }
 
 const releasesIn = (rig: Rig) =>
@@ -640,6 +665,43 @@ describe.runIf(linux)("install-server.sh", () => {
     })
   })
 
+  context("--check, with GitHub refusing", () => {
+    it("says unreachable, not a release without the server, when GitHub refuses for now", async () => {
+      const rig = makeRig()
+      run(rig, ["--from", tarball(rig, "1.2.3"), "--public-url", "https://a.example"])
+      const github = await answering(403)
+
+      try {
+        const { status, out, err } = await runAsync(rig, ["--check"], {
+          NOVADECK_INSTALL_RELEASES_URL: `${github.url}/releases`,
+        })
+
+        expect(status).toBe(1)
+        expect(out).toContain("failed=unreachable\n")
+        expect(err).toContain("GitHub answered 403")
+        expect(err).not.toContain("shipped without the server")
+      } finally {
+        github.close()
+      }
+    })
+
+    it("says no-server for GitHub's 404, a release without the installer", async () => {
+      const rig = makeRig()
+      run(rig, ["--from", tarball(rig, "1.2.3"), "--public-url", "https://a.example"])
+      const github = await answering(404)
+
+      try {
+        const { out } = await runAsync(rig, ["--check"], {
+          NOVADECK_INSTALL_RELEASES_URL: `${github.url}/releases`,
+        })
+
+        expect(out).toContain("failed=no-server\n")
+      } finally {
+        github.close()
+      }
+    })
+  })
+
   context("--update", () => {
     const installed = (rig: Rig, version: string, channel = "stable") => {
       run(rig, [
@@ -769,6 +831,18 @@ describe.runIf(linux)("install-server.sh", () => {
       })
 
       expect(readFileSync(status, "utf8")).toContain("from=1.2.0\n")
+    })
+
+    it("names no release it went to when it never found one", () => {
+      const rig = makeRig()
+      installed(rig, "1.2.3")
+      const status = join(rig.root, "update")
+
+      run(rig, ["--update"], { extra: { NOVADECK_UPDATE_STATUS: status } })
+
+      const text = readFileSync(status, "utf8")
+      expect(text).toContain("phase=failed\n")
+      expect(text).not.toContain("to=")
     })
 
     it("tells the runner when it found nothing newer", () => {

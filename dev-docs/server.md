@@ -134,9 +134,11 @@ attestation as above, and nothing else. The runner's side is `server.*` (backend
   error.
 - **Update now** runs `novadeck-server update --detached`. It starts the update in a systemd user
   unit of its own, `novadeck-server-update`, apart from the service it restarts, so the update
-  outlives the runner that asked for it. One runs at a time. A server not run as its service
-  can't restart itself, so it doesn't offer the button and says to run `novadeck-server update`
-  there.
+  outlives the runner that asked for it. One runs at a time; `update --running` says whether it
+  still runs. A server not run as its service can't restart itself, so it doesn't offer the
+  button and says to run `novadeck-server update` there. The unit finds the GitHub CLI in
+  `~/.local/bin` and Homebrew's folder too, and takes `GH_TOKEN` from the server's settings, so
+  it checks the attestation where a run by hand would.
 - The update writes each step to `~/.local/share/novadeck-server/update` (`phase=`, `at=`, `from=`,
   `to=`, `words=`). The runner follows the file while it runs, and the runner after the restart
   reads how it ended from it. `journalctl --user -u novadeck-server-update` has the update's own

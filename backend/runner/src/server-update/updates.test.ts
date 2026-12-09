@@ -26,22 +26,30 @@ const rig = ({
   service = true,
   check = { code: 0, stdout: "installed=1.2.3\nchannel=stable\nnewest=1.3.0\n", stderr: "" },
   detached = { code: 0, stdout: "", stderr: "" },
+  running = { code: 3, stdout: "", stderr: "" },
 }: {
   version?: string
   service?: boolean
   check?: Ran
   detached?: Ran
+  running?: Ran
 } = {}) => {
   const home = mkdtempSync(join(tmpdir(), "novadeck-server-update-"))
   folders.push(home)
   const install: ServerInstall = { home, command: "/nowhere/novadeck-server", service, version }
   const calls: Call[] = []
   let clock = 1_000_000_000_000
-  const answers = { check, detached }
+  const answers = { check, detached, running }
   const server = new ServerUpdates(install, {
     run: (args, env) => {
       calls.push({ args, env })
-      return Promise.resolve(args.includes("--check") ? answers.check : answers.detached)
+      return Promise.resolve(
+        args.includes("--check")
+          ? answers.check
+          : args.includes("--running")
+            ? answers.running
+            : answers.detached,
+      )
     },
     now: () => clock,
     followMs: 5,
@@ -189,6 +197,11 @@ describe("ServerUpdates", () => {
 
     expect(await server.startUpdate()).toEqual({ ok: true })
 
+    expect(calls.map((call) => call.args)).toEqual([
+      ["update", "--check"],
+      ["update", "--running"],
+      ["update", "--detached"],
+    ])
     const started = calls.find((call) => call.args.includes("--detached"))
     expect(started).toEqual({
       args: ["update", "--detached"],
@@ -239,18 +252,57 @@ describe("ServerUpdates", () => {
     expect(await server.startUpdate()).toMatchObject({ ok: false, refused: "updating" })
   })
 
-  it("says an update that didn't start, and stays as it was", async () => {
-    const { server, answers } = rig()
+  it("says an update that didn't start, and leaves the status file as it was", async () => {
+    const { server, answers, report, status } = rig()
+    report({ phase: "done", from: "1.2.0", to: "1.2.3" })
+    const before = readFileSync(status, "utf8")
+    answers.detached = { code: 1, stdout: "", stderr: "Failed to connect to bus: No medium found" }
+
+    expect(await server.startUpdate()).toEqual({
+      ok: false,
+      refused: "other",
+      words: "Failed to connect to bus: No medium found",
+    })
+    expect(server.state().update.phase).toBe("idle")
+    expect(readFileSync(status, "utf8")).toBe(before)
+  })
+
+  it("leaves no status file of its own behind an update that didn't start", async () => {
+    const { server, answers, status } = rig()
+    answers.detached = {
+      code: 3,
+      stdout: "",
+      stderr: "novadeck-server: an update needs systemd-run",
+    }
+
+    expect(await server.startUpdate()).toMatchObject({ ok: false, refused: "no-service" })
+    expect(() => readFileSync(status)).toThrow()
+  })
+
+  it("refuses, and follows again, an update that runs apart already", async () => {
+    const { server, answers, report, calls } = rig()
+    report({ phase: "downloading", from: "1.2.3", to: "1.3.0" })
+    answers.running = { code: 0, stdout: "", stderr: "" }
+
+    expect(await server.startUpdate()).toMatchObject({ ok: false, refused: "updating" })
+    expect(calls.some((call) => call.args.includes("--detached"))).toBe(false)
+    await vi.waitFor(() => expect(server.state().update.phase).toBe("downloading"))
+  })
+
+  it("reads systemd's own words for a unit of that name already there as an update running", async () => {
+    const { server, answers, report, status } = rig()
     answers.detached = {
       code: 1,
       stdout: "",
       stderr:
-        "Failed to start transient service unit: Unit novadeck-server-update.service already exists.",
+        "Failed to start transient service unit: Unit novadeck-server-update.service was already loaded or has a fragment file.",
     }
+    report({ phase: "installing", from: "1.2.3", to: "1.3.0" })
+    const live = readFileSync(status, "utf8")
 
     expect(await server.startUpdate()).toMatchObject({ ok: false, refused: "updating" })
-    expect(server.state().update.phase).toBe("idle")
-    expect(server.state().last).toBeUndefined()
+    // The running one's status stays its own.
+    expect(readFileSync(status, "utf8")).toBe(live)
   })
 
   it("after the restart, reads how the update ended from the runner before it", () => {
@@ -271,6 +323,31 @@ describe("ServerUpdates", () => {
     expect(after.state().last?.words).toBeUndefined()
   })
 
+  it("after a restart, keeps an earlier failure as the last update's, not as one going on", () => {
+    const { home, report } = rig()
+    report({ phase: "failed", from: "1.2.0", to: "1.2.3", words: "It broke." })
+    const after = new ServerUpdates(
+      { home, command: "x", service: true, version: "1.2.3" },
+      { run: () => Promise.resolve({ code: 0, stdout: "newest=1.2.3\n", stderr: "" }) },
+    )
+    updates.push(after)
+
+    after.start()
+
+    expect(after.state().update.phase).toBe("idle")
+    expect(after.state().last).toMatchObject({ ok: false, words: "It broke." })
+  })
+
+  it("checks hourly, though a check's time stamps it a little after its tick", async () => {
+    const { server, calls, later } = rig()
+    await server.check(false)
+    later(3_600_000 - 2_000)
+
+    await server.check(false)
+
+    expect(calls.filter((call) => call.args.includes("--check"))).toHaveLength(2)
+  })
+
   it("after the restart, follows the update to its last word", async () => {
     const { home, report } = rig({ version: "1.3.0" })
     report({ phase: "restarting", from: "1.2.3", to: "1.3.0" })
@@ -289,6 +366,19 @@ describe("ServerUpdates", () => {
 
     await vi.waitFor(() => expect(after.state().last).toMatchObject({ to: "1.3.0", ok: true }))
     expect(after.state().update.phase).toBe("idle")
+  })
+
+  it("keeps following a slow step while its unit still runs", async () => {
+    const { server, report, later, answers } = rig()
+    await server.startUpdate()
+    report({ phase: "downloading", from: "1.2.3", to: "1.3.0" })
+    answers.running = { code: 0, stdout: "", stderr: "" }
+    later(61_000)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(server.state().update.phase).toBe("downloading")
+    report({ phase: "done", from: "1.2.3", to: "1.3.0" })
+    await vi.waitFor(() => expect(server.state().last).toMatchObject({ ok: true }))
   })
 
   it("counts an update with no step for too long as stopped, unless its release runs", async () => {

@@ -143,6 +143,9 @@ export const compatibility: Compatibility = {
   // 47: the tunnel's status follows its changes (`tunnel.watch`), and says whether this build has
   // the channel library (`library`) and why it isn't connected as a kind (`reason`). A UI reads a
   // runner at 46's status every few seconds, and its library as unknown.
+  // 48: only the owner marks sign-ins read (`devices.readSignIns`), so a device can't hide its
+  // own sign-in from the person. A UI keeps a refused mark as read where it shows it, and a
+  // runner before it takes any device's.
   // 49: a headless server's updates (`server.*`, the owner's and a device's): its release, the
   // newest on its channel, and an update a frontend starts, followed by `server.watch`; a roster
   // tells a linked runner's (`machine.server`). A UI offers it only of a runner at 49.

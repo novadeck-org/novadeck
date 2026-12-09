@@ -1233,7 +1233,10 @@ export const contract = {
       .meta({ since: 39 })
       .input(z.void())
       .output(eventIterator(z.array(deviceSignIn).max(maxDeviceSignIns))),
-    // Marks sign-ins read, for every frontend; ids it doesn't keep are skipped.
+    // Marks sign-ins read, for every frontend; ids it doesn't keep are skipped. The owner's alone
+    // (from revision 48; before, any device's): a device that signed in by a link someone else
+    // saw would read its own note, and the person would never hear of it. FORBIDDEN to a device
+    // (the runner's gate, as `mint`).
     readSignIns: procedure
       .meta({ since: 39 })
       .input(z.strictObject({ ids: z.array(z.string().min(1).max(64)).max(maxDeviceSignIns) }))

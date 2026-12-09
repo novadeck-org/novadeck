@@ -175,8 +175,24 @@ describe.runIf(process.platform === "linux")("novadeck-server", () => {
     it("tells the runner where the install keeps its state, its command, and whether it runs as the service", () => {
       const { server, run } = installed()
 
-      const byHand = run([]).stdout
-      const asService = run([], { INVOCATION_ID: "0123abcd" }).stdout
+      const cgroup = (path: string) => {
+        const file = join(server, `cgroup-${path.length}`)
+        writeFileSync(file, `0::${path}\n`)
+        return file
+      }
+
+      const byHand = run([], {
+        // A terminal of the server inherits its INVOCATION_ID, but runs in its own scope.
+        INVOCATION_ID: "0123abcd",
+        NOVADECK_SERVER_CGROUP: cgroup(
+          "/user.slice/user-1000.slice/user@1000.service/app.slice/novadeck-terminal-1.scope",
+        ),
+      }).stdout
+      const asService = run([], {
+        NOVADECK_SERVER_CGROUP: cgroup(
+          "/user.slice/user-1000.slice/user@1000.service/app.slice/novadeck-server.service",
+        ),
+      }).stdout
 
       expect(byHand).toContain(`NOVADECK_SERVER_HOME=${server}\n`)
       expect(byHand).toContain(`NOVADECK_SERVER_COMMAND=${server}/current/bin/novadeck-server\n`)
@@ -240,6 +256,7 @@ describe.runIf(process.platform === "linux")("novadeck-server", () => {
         PATH: `${shims}:/usr/bin:/bin`,
         NOVADECK_UPDATE_STATUS: join(server, "update"),
         NOVADECK_INSTALL_RELEASES_URL: "file:///releases",
+        GH_TOKEN: "for the attestation",
         NOVADECK_TOKEN: "not passed on",
       })
 
@@ -254,6 +271,11 @@ describe.runIf(process.platform === "linux")("novadeck-server", () => {
       expect(args).toContain(`--setenv=HOME=${home}`)
       expect(args).toContain(`--setenv=NOVADECK_UPDATE_STATUS=${server}/update`)
       expect(args).toContain("--setenv=NOVADECK_INSTALL_RELEASES_URL=file:///releases")
+      // The GitHub CLI that checks the attestation, where a person's own shell would find it.
+      expect(args).toContain("--setenv=GH_TOKEN=for the attestation")
+      expect(args).toContain(
+        `--setenv=PATH=${home}/.local/bin:${shims}:/usr/bin:/bin:/home/linuxbrew/.linuxbrew/bin`,
+      )
       expect(args.join("\n")).not.toContain("NOVADECK_TOKEN")
       expect(args.slice(-3)).toEqual(["--", `${server}/current/bin/novadeck-server`, "update"])
     })
@@ -294,6 +316,19 @@ describe.runIf(process.platform === "linux")("novadeck-server", () => {
 
       expect(status).toBe(0)
       expect(stdout).toBe(`installer --update status=${server}/update from=1.2.3 token=\n`)
+    })
+
+    it("asks systemd whether an update started apart still runs", () => {
+      const { home, run } = installed()
+      const shims = join(home, "shims")
+      mkdirSync(shims)
+      writeFileSync(join(shims, "systemctl"), `#!/bin/sh\nprintf '%s\\n' "$*"\nexit 3\n`)
+      chmodSync(join(shims, "systemctl"), 0o755)
+
+      const { status, stdout } = run(["update", "--running"], { PATH: `${shims}:/usr/bin:/bin` })
+
+      expect(status).toBe(3)
+      expect(stdout).toBe("--user is-active --quiet novadeck-server-update.service\n")
     })
 
     it("refuses an update apart from the server without systemd-run", () => {

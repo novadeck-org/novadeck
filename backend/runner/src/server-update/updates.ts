@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process"
-import { readFileSync, renameSync, writeFileSync } from "node:fs"
+import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 import type { ServerState, ServerUpdateAnswer, ServerUpdateRefusal } from "@novadeck/protocol"
@@ -37,7 +37,11 @@ export type Run = (args: readonly string[], env: Readonly<Record<string, string>
 
 const hour = 3_600_000
 
-/** Runs a command to its end, with what it printed; a failure to start is its exit code -1. */
+/**
+ * Runs a command to its end, with what it printed; a failure to start is its exit code -1. It
+ * runs in a process group of its own, which goes whole past `timeoutMs`: a shell's curl holds
+ * its output open past the shell.
+ */
 export const runCommand =
   (command: string, timeoutMs = 120_000): Run =>
   (args, env) =>
@@ -45,20 +49,32 @@ export const runCommand =
       const child = spawn(command, args, {
         env: { ...process.env, ...env },
         stdio: ["ignore", "pipe", "pipe"],
-        timeout: timeoutMs,
+        detached: true,
       })
+      const timer = setTimeout(() => {
+        try {
+          if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL")
+        } catch {
+          // Gone already.
+        }
+      }, timeoutMs)
+      timer.unref()
       const out: Buffer[] = []
       const err: Buffer[] = []
       child.stdout.on("data", (chunk: Buffer) => out.push(chunk))
       child.stderr.on("data", (chunk: Buffer) => err.push(chunk))
-      child.on("error", (error) => resolve({ code: -1, stdout: "", stderr: error.message }))
-      child.on("close", (code) =>
+      child.on("error", (error) => {
+        clearTimeout(timer)
+        resolve({ code: -1, stdout: "", stderr: error.message })
+      })
+      child.on("close", (code) => {
+        clearTimeout(timer)
         resolve({
           code,
           stdout: Buffer.concat(out).toString("utf8"),
           stderr: Buffer.concat(err).toString("utf8"),
-        }),
-      )
+        })
+      })
     })
 
 type Update = ServerState["update"]
@@ -112,7 +128,8 @@ export class ServerUpdates {
   start(): void {
     const status = this.readStatusFile()
     if (status !== undefined) {
-      if (ended(status.phase)) this.end(status)
+      // How the one before ended is the last update's, not one going on now.
+      if (ended(status.phase)) this.end(status, { live: false })
       else this.follow(status)
     }
     void this.check(false)
@@ -182,7 +199,9 @@ export class ServerUpdates {
    */
   async check(force: boolean): Promise<ServerState> {
     const age = this.newest === null ? Infinity : this.now() - this.newest.checkedAt
-    if (age < (force ? 60_000 : this.checkEveryMs)) return this.state()
+    // A timer's tick an hour on finds the last check a little younger than that, as it's stamped
+    // when it ended: a minute's slack keeps it hourly.
+    if (age < (force ? 60_000 : this.checkEveryMs - 60_000)) return this.state()
     this.checking ??= this.run(["update", "--check"], {})
       .then((result) => {
         const found = readCheck(result, this.now())
@@ -217,6 +236,9 @@ export class ServerUpdates {
         `${this.install.version} is the newest on the ${this.channel} channel.`,
       )
     }
+    // One started apart that this runner stopped following, as after it counted one stalled.
+    if ((await this.run(["update", "--running"], {})).code === 0) return this.stillRunning()
+    const before = this.readStatusText()
     const begun: Status = {
       phase: "starting",
       at: this.now(),
@@ -230,17 +252,25 @@ export class ServerUpdates {
       NOVADECK_UPDATE_FROM: this.install.version,
     })
     if (result.code === 0) return { ok: true }
-    // It never started: nothing ended, so the last update stays as it was.
+    // It never started: the status file and the last update stay as they were.
     clearTimeout(this.following)
     this.following = undefined
+    this.restoreStatusText(before)
     this.update = { phase: "idle", since: this.now() }
     this.changed()
+    if (/already (loaded|exists|running|active)/i.test(result.stderr)) return this.stillRunning()
     const words = failureWords(result.stderr) ?? "The update didn't start."
     if (result.code === 3) return this.refuse("no-service", words)
-    if (/already (exists|running|active)/i.test(result.stderr)) {
-      return this.refuse("updating", "An update is already running.")
-    }
     return this.refuse("other", words)
+  }
+
+  /** An update that runs apart already: followed again, and this one refused. */
+  private stillRunning(): ServerUpdateAnswer {
+    const status = this.readStatusFile()
+    if (status !== undefined && !ended(status.phase) && this.following === undefined) {
+      this.follow({ ...status, at: this.now() })
+    }
+    return this.refuse("updating", "An update is already running.")
   }
 
   private busy(): boolean {
@@ -251,39 +281,60 @@ export class ServerUpdates {
     return { ok: false, refused, words }
   }
 
-  /** Follows the status file from `status` on, a look every `followMs`, until it ends. */
+  /**
+   * Follows the status file from `status` on, a look every `followMs`, until it ends. A step
+   * with no other for `stalledMs` counts as stopped once its unit no longer runs: a slow
+   * download or lookup is still going.
+   */
   private follow(status: Status): void {
     this.show(status)
     clearTimeout(this.following)
-    const look = () => {
+    let since = status.at
+    let seen = writeStatus(status)
+    const again = () => {
+      if (this.closed) return
+      this.following = setTimeout(() => void look(), this.followMs)
+      this.following.unref()
+    }
+    const look = async () => {
       if (this.closed) return
       const now = this.readStatusFile() ?? status
       if (ended(now.phase)) {
         this.following = undefined
-        this.end(now)
+        this.end(now, { live: true })
         return
       }
-      if (this.now() - now.at > this.stalledMs) {
-        this.following = undefined
-        // The release it went to runs: only its last word, after the restart, never came.
-        if (now.to === this.install.version) {
-          this.end({ ...now, phase: "done", at: this.now() })
+      const text = writeStatus(now)
+      if (text !== seen) {
+        seen = text
+        since = Math.max(now.at, since)
+      }
+      if (this.now() - since > this.stalledMs) {
+        if ((await this.run(["update", "--running"], {})).code === 0) {
+          since = this.now()
+        } else {
+          this.following = undefined
+          // The release it went to runs: only its last word, after the restart, never came.
+          if (now.to === this.install.version) {
+            this.end({ ...now, phase: "done", at: this.now() }, { live: true })
+            return
+          }
+          this.end(
+            {
+              ...now,
+              phase: "failed",
+              at: this.now(),
+              words: `The update stopped while ${now.phase}. See journalctl --user -u novadeck-server-update.`,
+            },
+            { live: true },
+          )
           return
         }
-        this.end({
-          ...now,
-          phase: "failed",
-          at: this.now(),
-          words: `The update stopped while ${now.phase === "starting" ? "starting" : now.phase}. See journalctl --user -u novadeck-server-update.`,
-        })
-        return
       }
       this.show(now)
-      this.following = setTimeout(look, this.followMs)
-      this.following.unref()
+      again()
     }
-    this.following = setTimeout(look, this.followMs)
-    this.following.unref()
+    again()
   }
 
   /** A step still going, as the update's phase. */
@@ -299,8 +350,11 @@ export class ServerUpdates {
     }
   }
 
-  /** An update that ended: idle again, or failed, and the last update says how. */
-  private end(status: Status): void {
+  /**
+   * An update that ended: the last update says how. One followed here (`live`) leaves the
+   * update failed where it failed; one that ended before this runner started leaves it idle.
+   */
+  private end(status: Status, { live }: { readonly live: boolean }): void {
     const ok = status.phase !== "failed"
     const from = status.from ?? this.install.version
     const to = status.phase === "current" ? from : (status.to ?? null)
@@ -311,14 +365,15 @@ export class ServerUpdates {
       ok,
       ...(!ok && { words: status.words ?? "The update failed." }),
     }
-    this.update = ok
-      ? { phase: "idle", since: this.now() }
-      : {
-          phase: "failed",
-          since: this.now(),
-          ...(status.to !== undefined && { to: status.to }),
-          words: status.words ?? "The update failed.",
-        }
+    this.update =
+      ok || !live
+        ? { phase: "idle", since: this.now() }
+        : {
+            phase: "failed",
+            since: this.now(),
+            ...(status.to !== undefined && { to: status.to }),
+            words: status.words ?? "The update failed.",
+          }
     this.changed()
   }
 
@@ -340,11 +395,27 @@ export class ServerUpdates {
   }
 
   private readStatusFile(): Status | undefined {
+    const text = this.readStatusText()
+    return text === undefined ? undefined : readStatus(text)
+  }
+
+  private readStatusText(): string | undefined {
     try {
-      return readStatus(readFileSync(this.statusFile, "utf8"))
+      return readFileSync(this.statusFile, "utf8")
     } catch {
       return undefined
     }
+  }
+
+  /** The status file as it was: `text`, or none. */
+  private restoreStatusText(text: string | undefined): void {
+    if (text === undefined) {
+      rmSync(this.statusFile, { force: true })
+      return
+    }
+    const temporary = `${this.statusFile}.${process.pid}`
+    writeFileSync(temporary, text)
+    renameSync(temporary, this.statusFile)
   }
 
   private writeStatusFile(status: Status): void {
