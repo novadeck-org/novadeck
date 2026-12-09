@@ -4,6 +4,8 @@
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 
+import { logs } from "../log.js"
+
 /** A key pair as raw bytes. */
 export type LinkKeyPair = { readonly secretKey: Uint8Array; readonly publicKey: Uint8Array }
 
@@ -143,7 +145,9 @@ export const loadLink = async (folder?: string): Promise<Link | undefined> => {
     // The host role carries the channel versions it speaks.
     if (folder === undefined) return (await import("@novadeck/link-client/host")) as Link
     return (await import(pathToFileURL(join(folder, "dist", "host", "index.js")).href)) as Link
-  } catch {
+  } catch (error) {
+    // A release carries the library: say why it didn't load.
+    logs.for("tunnel").warn("tunnel.library", "The channel library didn't load.", { err: error })
     return undefined
   }
 }

@@ -269,9 +269,15 @@ const child = spawn(
     // Hosted Linux runners forbid the unprivileged namespaces Chromium's sandbox needs.
     ...(process.platform === "linux" ? ["--no-sandbox"] : []),
   ],
-  // A release's version would otherwise let the packaged app look for updates.
+  // A release's version would otherwise let the packaged app look for updates. No other copy of
+  // the channel library (NOVADECK_LINK_CLIENT): the smoke checks the one the app carries.
   {
-    env: { ...process.env, NOVADECK_UPDATES: "off" },
+    env: {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter(([name]) => name !== "NOVADECK_LINK_CLIENT"),
+      ),
+      NOVADECK_UPDATES: "off",
+    },
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   },

@@ -111,7 +111,7 @@ export type RunnerOptions = {
   listen?: { readonly web?: string | undefined }
   /**
    * The tunnel (tunnel/): the relay used where the person names none (`relay`; Novadeck's by
-   * default), a built copy of the channel library (`link`), where none is installed, and the web
+   * default), another built copy of the channel library (`link`) in place of the package, and the web
    * build phones load over it (`web`; `listen.web` by default). It stays off until its owner
    * turns it on (`tunnel.set`).
    */

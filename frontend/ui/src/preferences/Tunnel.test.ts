@@ -208,7 +208,9 @@ describe("From anywhere: its words", () => {
 
   it("says the library is missing whether the tunnel is on or off", () => {
     const missing = { ...off, library: "missing" as const, reason: "no-library" as const }
-    expect(tunnelStatusText(missing)).toContain("This build of Novadeck doesn't have the tunnel's library")
+    expect(tunnelStatusText(missing)).toContain(
+      "This build of Novadeck doesn't have the tunnel's library",
+    )
     expect(tunnelStatusText({ ...missing, enabled: true })).toContain("can't open the tunnel")
     expect(tunnelTrouble(missing)).toBe(true)
   })
