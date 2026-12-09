@@ -245,9 +245,9 @@ describe("From anywhere: its words", () => {
     expect(forgetDescription(4, false)).toContain("with new keys. All 4 phones")
     // A one-computer relay keeps its address: after a break-in, that goes too.
     expect(forgetDescription(4, false)).toContain(
-      "If you think someone broke in, give your relay a new address too",
+      "If you think a computer that used this relay was hacked, also serve the relay at a new address.",
     )
-    expect(forgetDescription(4)).not.toContain("broke in")
+    expect(forgetDescription(4)).not.toContain("hacked")
     expect(forgetRowText(true)).toMatch(/^New keys and a new address on the relay/)
     expect(forgetRowText(false)).toMatch(/^New keys on the relay/)
   })
@@ -485,12 +485,21 @@ describe("From anywhere", () => {
     press("Forget every phone")
     await eventually(() => expect(text()).toContain("Forget every phone?"))
     expect(text()).toContain("All 2 phones are signed out, and every code you made stops working")
+    expect(text()).not.toContain("hacked")
     const confirm = [
       ...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
     ].findLast((each) => each.textContent === "Forget every phone")!
     act(() => confirm.click())
     await eventually(() => expect(calls).toEqual(["forget"]))
     await eventually(() => expect(text()).toContain("Done. 2 phones signed out."))
+  })
+
+  it("says, on a one-computer relay only, that a hacked computer calls for a new address too", async () => {
+    show(fakeTunnel(own).tunnel)
+    press("Forget every phone")
+    await eventually(() => expect(text()).toContain("Forget every phone?"))
+    expect(text()).toContain("with new keys. All 2 phones")
+    expect(text()).toContain("also serve the relay at a new address")
   })
 
   it("offers no forgetting before the tunnel was ever on", () => {
@@ -512,7 +521,7 @@ describe("From anywhere", () => {
     expect(text()).toContain("That computer's phones stop reaching it")
     expect(text()).toContain("a relay of its own, or takes this one back")
     expect(text()).toContain(
-      "If you think someone broke in, give your relay a new address instead of taking this one over.",
+      "If you think that computer was hacked, set a new secret on the relay and serve it at a new address, then take it over there.",
     )
     expect(document.querySelector('[role="alertdialog"]')?.textContent).not.toMatch(/\d phones?/)
     const confirm = [

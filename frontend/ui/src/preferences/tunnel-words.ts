@@ -145,10 +145,6 @@ export const relayChangeQuestion = (phones: number, to: string): string =>
 export const forgetRowText = (newAddress: boolean): string =>
   `${newAddress ? "New keys and a new address" : "New keys"} on the relay, every phone signed out. For a phone or a code in the wrong hands.`
 
-// A one-computer relay keeps its address, and a page left open at it can outlast new keys (it
-// shares the address's storage with the next one): after a break-in, the address goes too.
-export const compromiseNote = "If you think someone broke in, give your relay a new address"
-
 export const forgetDescription = (phones: number, newAddress = true): string =>
   `This computer starts over on the relay with new keys${newAddress ? " and a new address" : ""}. ${
     phones === 0
@@ -157,9 +153,12 @@ export const forgetDescription = (phones: number, newAddress = true): string =>
         ? "Your phone is signed out"
         : `All ${phones} phones are signed out`
   }, and every code you made stops working.${
+    // A one-computer relay keeps its address, and a hacked computer's page left open at it shares
+    // the address's storage with the next build (novadeck-link SECURITY.md): only a new address
+    // starts clean. Not for a lost phone or code, which can't reach this phone's storage.
     newAddress
       ? ""
-      : ` ${compromiseNote} too: a page still open at this one can outlast the new keys.`
+      : " If you think a computer that used this relay was hacked, also serve the relay at a new address. A page left open at the old address can outlast the new keys."
   }`
 
 export const forgotText = (phones: number): string =>
@@ -167,7 +166,10 @@ export const forgotText = (phones: number): string =>
     ? "Done. New keys, no phone to sign out."
     : `Done. ${phonesText(phones)} signed out. Pair ${phones === 1 ? "it" : "them"} again with a new code.`
 
-export const takeOverDescription = `Your relay serves one computer at a time, and right now that's another one. Taking it over moves it here. That computer's phones stop reaching it until it gets a relay of its own, or takes this one back. ${compromiseNote} instead of taking this one over.`
+// The relay keeps which computer it serves whatever address it's reached at, so a new address
+// still needs taking over; a computer that took it unasked holds the secret, so that goes too.
+export const takeOverDescription =
+  "Your relay serves one computer at a time, and right now that's another one. Taking it over moves it here. That computer's phones stop reaching it until it gets a relay of its own, or takes this one back. If you think that computer was hacked, set a new secret on the relay and serve it at a new address, then take it over there."
 
 // How many UTF-8 bytes a secret is, as the relay counts it.
 const bytesOf = (text: string): number => new TextEncoder().encode(text).length
