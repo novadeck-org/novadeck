@@ -203,9 +203,10 @@ const useWorktrees = (
 }
 
 const noAsks: readonly never[] = []
-// The first approval an agent asked for that waits on the person, with the terminals it names;
-// one the person put aside unanswered (a newer Novadeck's) waits, unshown, until they go to the
-// terminal that asked.
+// The first approval that asks the person at once, as its agent asked again once they told it
+// yes in its terminal, with the terminals it names; the rest wait in the Inbox. One the person
+// put aside unanswered (a newer Novadeck's) waits, unshown, until they go to the terminal that
+// asked.
 const useApproval = (
   approvals: Backend["approvals"],
   setAside: ReadonlyMap<string, string>,
@@ -213,7 +214,7 @@ const useApproval = (
   const first = useSyncExternalStore(
     approvals?.pending.subscribe ?? always,
     () => approvals?.pending.getSnapshot() ?? noAsks,
-  ).find((each) => !setAside.has(each.requestId))
+  ).find((each) => each.stage === "confirm" && !setAside.has(each.requestId))
   return useWorkspaceState(
     (workspace) => (first ? approvalView(first, workspace) : null),
     sameApprovalView,
@@ -743,7 +744,12 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
           approval={approval}
           onAnswer={backend.approvals.answer}
           onSetAside={(requestId) =>
-            setSetAside((held) => new Map(held).set(requestId, approval?.asker?.id ?? ""))
+            setSetAside((held) =>
+              new Map(held).set(
+                requestId,
+                approval?.asker && !("named" in approval.asker) ? approval.asker.id : "",
+              ),
+            )
           }
         />
       )}

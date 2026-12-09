@@ -6,7 +6,7 @@ import { z } from "zod"
 import { keysOfBranch } from "../checkouts/home.js"
 import { noticeText } from "../messaging/notice-format.js"
 import { unansweredCalls, type Call } from "../shell/reports.js"
-import type { ApprovalOutcome } from "../terminals/approvals.js"
+import { approvalWhy, type ApprovalOutcome } from "../terminals/approvals.js"
 import { callerOf } from "../terminals/callers.js"
 import { bareHandle, mention } from "../terminals/handles.js"
 import type { LeadsHost } from "../terminals/leads.js"
@@ -91,6 +91,7 @@ const takeRequest = z.strictObject({
   path: z.string().min(1),
   home: z.string().min(1).max(255).optional(),
   title: titleText.optional(),
+  why: approvalWhy,
 })
 const closeRequest = z.strictObject({ path: z.string().min(1), force: z.boolean().optional() })
 const giveRequest = z.strictObject({
@@ -211,6 +212,8 @@ export type WorktreeAnswer =
       readonly already?: true
       /** take_worktree: the person was asked; the worktree isn't yours yet. */
       readonly asked?: true
+      /** take_worktree: asked again while the person's answer waited; they confirm it now. */
+      readonly confirming?: true
       /** take_worktree: another terminal owned it; it is yours now, and the handle of its former owner. */
       readonly from?: string
       /** The handle of the terminal asked about, or given to. */
@@ -302,7 +305,7 @@ export class WorktreeCalls {
     const read1 = read(
       takeRequest,
       call.request,
-      "take_worktree needs path, and takes only home and title besides.",
+      "take_worktree needs path, and takes only home, title and why besides.",
     )
     if (!read1.ok) return read1
     const { home } = read1.request
@@ -333,7 +336,7 @@ export class WorktreeCalls {
         ...(hasTitle && { titleKept: true as const }),
       }
       if (this.host.agentMode() !== "swarm") {
-        const asked = this.ask(call, record, service, row, given)
+        const asked = this.ask(call, record, service, row, read1.request.why, given)
         return asked.ok
           ? { ...asked, ...kept, ...(given !== undefined && { titleOnYes: true as const }) }
           : asked
@@ -419,10 +422,32 @@ export class WorktreeCalls {
     caller: Record,
     service: Worktrees,
     row: WorktreeRecord,
+    /** The agent's reason, shown to the person. */
+    why: string | undefined,
     /** The title it takes on a yes, as it has none. */
     title?: string,
   ): WorktreeAnswer {
     const ownerId = row.terminalId!
+    const { path, branch } = row
+    // Asked again while it waits in the Inbox: the person told it yes, so they confirm now.
+    if (
+      this.host.approvals().again({
+        from: call.terminalId,
+        terminalId: ownerId,
+        action: { type: "take", path, branch },
+        why,
+      }) !== undefined
+    ) {
+      const owner = this.ownerOf(ownerId)
+      return {
+        ok: true,
+        path,
+        branch,
+        asked: true,
+        confirming: true,
+        ...(owner && { owner: owner.summary.handle }),
+      }
+    }
     const waiting = this.host.approvals().refusal(ownerId)
     if (waiting)
       return refused(
@@ -432,13 +457,13 @@ export class WorktreeCalls {
     const owner = this.ownerOf(ownerId)
     const tell = (id: string, text: string) =>
       this.host.messaging().notice(id, text, { always: true })
-    const { path, branch } = row
     this.host.approvals().request(
       {
         from: call.terminalId,
         terminalId: ownerId,
         sessionId: caller.summary.sessionId,
         action: { type: "take", path, branch },
+        why,
       },
       (outcome: ApprovalOutcome) => {
         void (async () => {

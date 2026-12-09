@@ -290,6 +290,35 @@ describe("A shipping permit", () => {
   })
 })
 
+describe("An agent's request for approval", () => {
+  const approval: InboxEntry = {
+    ...base,
+    stopped: false,
+    kind: "approval",
+    approval: {
+      requestId: "r",
+      from: "t",
+      terminalId: "u",
+      action: { type: "close" },
+      stage: "ask",
+      at: 0,
+    },
+    target: { handle: "fox", name: "Review", process: "claude" },
+  }
+
+  it("asks as the dialog does, and says how it ended", () => {
+    expect(subjectOf(approval)).toBe("Let @moth close @fox?")
+    expect(labelOf(approval)).toBe("Wants to close a terminal")
+    expect(endedLine({ ...approval, settled: { how: "answered", at: 1, answer: "Allowed" } })).toBe(
+      "You allowed it. @moth was told.",
+    )
+    expect(
+      endedLine({ ...approval, settled: { how: "answered", at: 1, answer: "Declined" } }),
+    ).toBe("You declined. @moth was told.")
+    expect(endedLine({ ...approval, settled: { how: "gone", at: 1 } })).toContain("stopped waiting")
+  })
+})
+
 describe("A sheet's label", () => {
   it("says who wants what", () => {
     expect(labelOf(permission("Bash", "x"))).toBe("Wants to run a command")

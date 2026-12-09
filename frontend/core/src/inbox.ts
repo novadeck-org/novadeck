@@ -1,6 +1,7 @@
 import type { ChatAnswer, ChatPermit, ChatRequest } from "./conversation"
 import type { AgentName } from "./harnesses"
 import type { MessageWaits } from "./messages"
+import type { Approval } from "./port"
 import { createStore, type Store } from "./store"
 import type { TerminalKey, Workspace } from "./types"
 
@@ -168,6 +169,21 @@ export type InboxContent =
   // A permit of the shipping gate that stands for the agent: what the person allowed, and on
   // which words. It is an Update for the Inbox, as it asks nothing of them.
   | { readonly kind: "permit"; readonly permit: ChatPermit }
+  // An agent's request that the person approves, before it closes another agent's terminal,
+  // leads or joins one, hands its team on, takes a worktree or runs a command: answered here
+  // when they choose, or in the dialog once the agent asked again (`Approval.stage`).
+  // `target` is the terminal it names as it was when it asked (called, and running `process`),
+  // so the entry still reads once that terminal is gone; null where the workspace didn't have it.
+  | {
+      readonly kind: "approval"
+      readonly approval: Approval
+      readonly target: {
+        readonly handle: string | null
+        readonly name: string
+        readonly process: string | null
+        readonly nova?: true
+      } | null
+    }
 
 // How an entry ended, and when. An agent's ask was `answered` (here, with its `answer`),
 // `dismissed` by the person, or `replied` to by them writing in the terminal; a request the
@@ -226,7 +242,7 @@ export type InboxType = "unblock" | "ask" | "trouble" | "update"
 
 export const inboxType = (entry: InboxContent): InboxType => {
   if (entry.kind === "request") return entry.request.kind === "question" ? "ask" : "unblock"
-  if (entry.kind === "held") return "unblock"
+  if (entry.kind === "held" || entry.kind === "approval") return "unblock"
   if (entry.kind === "permit") return "update"
   if (entry.kind === "ask" && entry.ask.shape.type === "action") return "unblock"
   return entry.kind
@@ -266,6 +282,8 @@ export type InboxAnswer =
     }
   | { readonly kind: "update"; readonly action: "read" }
   | { readonly kind: "permit"; readonly action: "take-back" }
+  // The person let the agent do what it asked, or kept things as they are.
+  | { readonly kind: "approval"; readonly approved: boolean }
 
 // Every entry, the newest first (`ordered`). `answering` the entries whose
 // answer is on its way, until the backend drops them; `failed` why an answer didn't take.

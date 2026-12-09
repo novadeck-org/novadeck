@@ -120,7 +120,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       await expect(call(claude.id, "close", { to: "fox" })).resolves.toEqual({
         ok: true,
         text: expect.stringMatching(
-          /^Asked the user to confirm closing @fox · Terminal, which runs Codex\. It closes only if/,
+          /^Asked the user, in their Inbox, to let you close @fox · Terminal, which runs Codex\. It happens only if/,
         ),
       })
       expect(manager.get(codex.id).exit).toBeNull()
@@ -221,7 +221,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       expect(manager.get(other.id).exit).toBeNull()
     })
 
-    it("tells the agent the person kept a terminal open, or that nothing closed as their window went away", async ({
+    it("tells the agent the person kept a terminal open, and keeps the ask for the next window when theirs goes away", async ({
       shell,
     }) => {
       const bin = standIn(shell.home)
@@ -257,13 +257,23 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       expect(await prompt()).toContain("The user kept @fox")
       expect(manager.get(codex.id).exit).toBeNull()
 
-      // Their window goes away before they answer.
+      // Their window goes away before they answer: the ask waits for the next one.
       await call("close", { to: "fox" })
       await expect.poll(() => asked).toHaveLength(2)
       first.abort()
       await one
-      expect(await prompt()).toContain("Nothing closed. Novadeck's window went away")
+      const second = new AbortController()
+      const two = follow(second.signal)
+      await expect.poll(() => asked).toHaveLength(3)
+      expect(asked[2]).toMatchObject({ requestId: (asked[1] as { requestId: string }).requestId })
+      manager.answerApproval(
+        { requestId: (asked[2] as { requestId: string }).requestId, approved: false },
+        "person",
+      )
+      expect(await prompt()).toContain("The user kept @fox")
       expect(manager.get(codex.id).exit).toBeNull()
+      second.abort()
+      await two
     })
 
     it("lets an agent lead another's agent once the person approves, and ends it when the person releases", async ({
@@ -292,7 +302,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
 
       await expect(call("lead", { to: "fox", message: "Fix the lint." })).resolves.toMatchObject({
         ok: true,
-        text: expect.stringMatching(/^Asked the user to let you lead @fox/),
+        text: expect.stringMatching(/^Asked the user, in their Inbox, to let you lead @fox/),
       })
       await expect.poll(() => asked).toHaveLength(1)
       expect(asked[0]).toMatchObject({

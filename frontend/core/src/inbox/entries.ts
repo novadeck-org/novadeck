@@ -19,6 +19,7 @@ import {
   type MessageThread,
   type TerminalThreads,
 } from "../messages"
+import type { Approval } from "../port"
 import { isNova } from "../terminals/agent-look"
 import { isAgentProgram } from "../terminals/process"
 import {
@@ -40,6 +41,12 @@ import { second } from "../units"
 // How long a request's dialog may stay unread before its entry shows anyway, to be answered
 // in the terminal.
 export const dialogMs = 3 * second
+
+// The Inbox entry of an agent's request for approval.
+export const approvalEntryId = (requestId: string): string => `approval:${requestId}`
+
+// What the person answered an approval with, as its resolved entry says it.
+export const approvalLine = (approved: boolean): string => (approved ? "Allowed" : "Declined")
 
 // A request, with when its hook started on the backend's clock.
 export type Asked = { readonly request: ChatRequest; readonly askedAt: number }
@@ -78,6 +85,9 @@ export type InboxInputs = {
   // detail is open and the runner can take them back.
   readonly permits: Readonly<Record<string, readonly ChatPermit[]>>
   readonly now: number
+  // Agents' requests waiting for the person's approval, oldest first; none where the backend
+  // asks none.
+  readonly approvals?: readonly Approval[]
   // How long a message may wait for an idle agent before its hold is raised (the protocol's
   // `longHoldMs`); null where the backend raises none, as the demo's.
   readonly longHoldMs: number | null
@@ -341,6 +351,34 @@ export const inboxEntries = (inputs: InboxInputs): InboxEntry[] => {
       seen: false,
       ...content,
       ...(entry.settled ? { settled: entry.settled } : {}),
+    })
+  }
+
+  // An agent's request for approval shows as its own entry, by the terminal that asked, while
+  // the workspace has that terminal: it waits on the person, and the agent went on. One whose
+  // agent the app can't name, as a harness started through a script of the person's, still shows,
+  // as "the agent": it is asked nowhere else.
+  for (const approval of inputs.approvals ?? []) {
+    const here = where.find(({ terminal }) => terminal.id === approval.from)
+    if (!here) continue
+    const agent = agentOf(here.terminal) ?? "newer"
+    const target = where.find(({ terminal }) => terminal.id === approval.terminalId)?.terminal
+    all.push({
+      id: approvalEntryId(approval.requestId),
+      source: sourceOf(here, agent),
+      at: approval.at,
+      stopped: false,
+      seen: false,
+      kind: "approval",
+      approval,
+      target: target
+        ? {
+            handle: target.handle ?? null,
+            name: target.name,
+            process: target.state === "running" ? (target.process ?? null) : null,
+            ...(target.nova === true && { nova: true as const }),
+          }
+        : null,
     })
   }
 

@@ -1,9 +1,9 @@
 import type { TerminalMetadata } from "@novadeck/core/types"
+import { clipped } from "@novadeck/requests/visible-text"
 import { HandleChip } from "@novadeck/toolkit/HandleChip"
 import { SubjectName, SubjectSide } from "@novadeck/toolkit/SubjectBar"
 
 import { terminalProfile } from "./processes/profiles"
-import { clipped } from "./visible-text"
 
 // A terminal in a dialog's subject strip, as its window header names it: the icon of what
 // runs in it, its handle and its name. The name is the terminal's own text, which an agent can

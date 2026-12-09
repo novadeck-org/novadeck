@@ -18,6 +18,7 @@ import { logs } from "../log.js"
 import { agentLabel } from "../messaging/messages.js"
 import type { SendAnswer } from "../messaging/sending.js"
 import { list } from "../text.js"
+import { approvalWhy } from "./approvals.js"
 import type { ClientWindows } from "./client-windows.js"
 import { Followers } from "./followers.js"
 
@@ -46,6 +47,8 @@ const openRequest = z
     cwd: z.string().min(1).max(4096).optional(),
     title: terminalTitle.optional(),
     focus: z.boolean().optional(),
+    // Why a command is to run, which the person reads when asked to approve it.
+    why: approvalWhy,
   })
   .refine(
     (request) =>
@@ -79,6 +82,8 @@ export type OpenAnswer =
       readonly ok: true
       /** The person was asked to approve the command; the terminal opens only if they do. */
       readonly asked: true
+      /** Asked again while their answer waited: they are asked to confirm now. */
+      readonly confirming?: true
       readonly cwd: string
       readonly command: string
     }

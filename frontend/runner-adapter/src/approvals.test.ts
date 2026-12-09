@@ -95,6 +95,7 @@ const open = (refusals: unknown[] = []) => {
 
 describe("approvals through the runner backend", () => {
   context("when the runner sends requests", () => {
+    // A runner older than the Inbox's asks sends no stage: the dialog asks, as it did.
     it("lists them in order, with the terminals they name", async () => {
       const app = open()
       const first = app.request()
@@ -106,14 +107,55 @@ describe("approvals through the runner backend", () => {
           from: first.from,
           terminalId: first.terminalId,
           action: first.action,
+          stage: "confirm",
+          at: expect.any(Number),
         },
         {
           requestId: second.requestId,
           from: second.from,
           terminalId: second.terminalId,
           action: second.action,
+          stage: "confirm",
+          at: expect.any(Number),
         },
       ])
+      app.stop()
+    })
+
+    it("keeps the stage, reason and time the runner sends", async () => {
+      const app = open()
+      const asked = app.request({ stage: "ask", why: "Its review is done.", at: 5 })
+      await app.settled()
+      expect(app.pending()).toEqual([
+        {
+          requestId: asked.requestId,
+          from: asked.from,
+          terminalId: asked.terminalId,
+          action: asked.action,
+          stage: "ask",
+          why: "Its review is done.",
+          at: 5,
+        },
+      ])
+      app.stop()
+    })
+  })
+
+  // The agent asked again for what waits in the Inbox: the runner sends the same request, raised.
+  context("when the runner sends a request again", () => {
+    it("raises it in its place, not as a second", async () => {
+      const app = open()
+      const asked = app.request({ stage: "ask", at: 5 })
+      const other = app.request({ stage: "ask", at: 6 })
+      await app.settled()
+      app.push({ ...asked, stage: "confirm", why: "The user said yes." })
+      await app.settled()
+      expect(app.pending().map(({ requestId, stage, why }) => ({ requestId, stage, why }))).toEqual(
+        [
+          { requestId: asked.requestId, stage: "confirm", why: "The user said yes." },
+          { requestId: other.requestId, stage: "ask", why: undefined },
+        ],
+      )
       app.stop()
     })
   })
@@ -129,6 +171,8 @@ describe("approvals through the runner backend", () => {
           from: lead.from,
           terminalId: lead.terminalId,
           action: { type: "lead", brief: "Review the diff." },
+          stage: "confirm",
+          at: expect.any(Number),
         },
       ])
       app.stop()

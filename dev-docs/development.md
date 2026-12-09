@@ -416,9 +416,10 @@ Agents:
   in the person's settings ("Hooks off in settings"), and context and limits, with a model's own weekly windows beside the account's ("Fable", "Third-party") or not, or tokens alone, in the tooltip, status and the footer's subscriptions; those set
   only the usage of the selected terminal's agent, so a turn, request or queued prompt stays.
 - **Approvals:** "Ask to close selected" has another terminal of the session ask to close the
-  selected one, and "Ask to lead selected" has it ask to lead the selected one, which raises the
-  approval modal (two presses queue two; approving closes the terminal, or makes the asker its
-  lead); "Ask to take selected's worktree" has it ask to take the selected terminal's worktree
+  selected one, with a reason, and "Ask to lead selected" has it ask to lead the selected one,
+  each listed in the Inbox as an approval, answered from its sheet (two presses queue two;
+  approving closes the terminal, or makes the asker its lead); "Raise approvals to the dialog"
+  raises what waits to the approval modal, as an agent that asks again; "Ask to take selected's worktree" has it ask to take the selected terminal's worktree
   (allowing changes nothing in the demo); "Ask to join selected's team", "Ask to leave
   selected's team" and "Ask to hand its team to selected" raise the cards for `join`, `leave`
   and `hand_lead` (confirming sets the asker's lead in the demo workspace); "Ask for something

@@ -1,8 +1,12 @@
 import type { ChatDialog, ChatRequest } from "@novadeck/core/conversation"
 import type { AgentName } from "@novadeck/core/harnesses"
-import type { InboxEntry, InboxSource, SettledHow, Trouble } from "@novadeck/core/inbox"
+import type { InboxEntry, InboxSource, Settled, SettledHow, Trouble } from "@novadeck/core/inbox"
+import { approvalLine } from "@novadeck/core/inbox/entries"
 import { unsaidWaits, waitsBehind } from "@novadeck/core/messages"
 import { agentNamed } from "@novadeck/core/terminals/agent-look"
+import { approvalTitle } from "@novadeck/requests/approval-view"
+
+import { approvalLabel, namedView } from "./approval-entry"
 
 // What the Inbox says about an entry, in words: pure, so the entries and the sheet read the
 // same sentences, and so their rules read apart from the markup.
@@ -128,6 +132,8 @@ export const subjectOf = (entry: InboxEntry): string => {
       return entry.update.subject
     case "permit":
       return entry.permit.title
+    case "approval":
+      return approvalTitle(namedView(entry))
   }
 }
 
@@ -186,6 +192,8 @@ export const labelOf = (entry: InboxEntry): string => {
       return entry.update.type === "done" ? "Done" : "Heads-up"
     case "permit":
       return "Allowed to ship"
+    case "approval":
+      return approvalLabel(entry)
   }
 }
 
@@ -211,6 +219,19 @@ export const endedWords: Readonly<Record<SettledHow, string>> = {
   away: "Ended while Novadeck was closed",
 }
 
+// How an agent's request for approval ended: the person allowed or declined it, here or in the
+// dialog, and the agent was told; or it stopped waiting, as a terminal it named closed or its
+// agent stopped.
+const approvalEnded = (settled: Settled, who: string): string => {
+  if (settled.how === "answered")
+    return settled.answer === approvalLine(false)
+      ? `You declined. ${who} was told.`
+      : `You allowed it. ${who} was told.`
+  if (settled.how === "away") return "It ended while Novadeck was closed."
+  if (settled.how === "ended") return `${who}'s agent session ended, or its terminal closed.`
+  return "It stopped waiting: a terminal it named closed, or its agent stopped."
+}
+
 // A resolved entry's one line, in the sheet where its menu was: what the person did, or why it
 // asked nothing more, with the words they answered with.
 export const endedLine = (entry: InboxEntry): string | null => {
@@ -218,6 +239,7 @@ export const endedLine = (entry: InboxEntry): string | null => {
   if (!settled) return null
   const who = `@${entry.source.handle}`
   const thing = entry.kind === "ask" ? "ask" : "request"
+  if (entry.kind === "approval") return approvalEnded(settled, who)
   switch (settled.how) {
     case "answered":
       return settled.answer ? `You answered: ${settled.answer}` : `You answered ${who}'s ${thing}.`

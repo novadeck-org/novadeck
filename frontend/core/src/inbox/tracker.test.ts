@@ -413,6 +413,7 @@ describe("Answering an entry", () => {
       send: vi.fn<InboxActions["send"]>(() => Promise.resolve()),
       interrupt: vi.fn<InboxActions["interrupt"]>(() => Promise.resolve()),
       takeBack: vi.fn<InboxActions["takeBack"]>(() => Promise.resolve()),
+      approve: vi.fn<InboxActions["approve"]>(),
       terminal: vi.fn<InboxActions["terminal"]>(() => terminal),
     }) satisfies InboxActions
   const chosen = { type: "choice", dialog: "d1", option: "yes" } as const

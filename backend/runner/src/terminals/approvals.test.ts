@@ -19,6 +19,15 @@ const collect = (stream: AsyncGenerator<Approval>) => {
   return { items, done }
 }
 
+// What the client is sent for `request`: waiting in the person's Inbox.
+const asked = {
+  type: "request",
+  requestId: expect.any(String),
+  ...request,
+  stage: "ask",
+  at: expect.any(Number),
+}
+
 const tick = () => new Promise((resolve) => setImmediate(resolve))
 
 // Where agents ask the person (Herd and Solo), for a terminal the person opened.
@@ -80,7 +89,7 @@ describe("requests to close a terminal, on their way to the client", () => {
     approvals.request(request, (outcome) => outcomes.push(outcome))
     await tick()
     expect(first.items).toEqual([])
-    expect(second.items).toEqual([{ type: "request", requestId: expect.any(String), ...request }])
+    expect(second.items).toEqual([asked])
     const requestId = second.items[0]!.requestId
     // Another client's answer doesn't count.
     expect(() => approvals.answer({ requestId, approved: true }, "old")).toThrow(
@@ -152,7 +161,7 @@ describe("requests to close a terminal, on their way to the client", () => {
     // Nobody can answer it before a client has it.
     const first = collect(approvals.follow("owner"))
     await tick()
-    expect(first.items).toEqual([{ type: "request", requestId: expect.any(String), ...request }])
+    expect(first.items).toEqual([asked])
     // A later client doesn't get it too.
     const second = collect(approvals.follow("other"))
     await tick()
@@ -224,7 +233,7 @@ describe("requests to close a terminal, on their way to the client", () => {
     await client.done
   })
 
-  it("settles what waits as gone once its client goes away", async () => {
+  it("keeps what waits once its client goes away: it moves to the next client, or waits for one", async () => {
     const approvals = new Approvals()
     const controller = new AbortController()
     const client = collect(approvals.follow("owner", controller.signal))
@@ -233,8 +242,34 @@ describe("requests to close a terminal, on their way to the client", () => {
     await tick()
     controller.abort()
     await client.done
-    expect(outcomes).toEqual(["gone"])
-    expect(approvals.refusal("target")).toBeUndefined()
+    expect(outcomes).toEqual([])
+    expect(approvals.refusal("target")).toBe("waiting")
+    // The one that follows next has it, and answers it.
+    const next = collect(approvals.follow("next"))
+    await tick()
+    expect(next.items).toEqual([client.items[0]])
+    approvals.answer({ requestId: client.items[0]!.requestId, approved: true }, "next")
+    expect(outcomes).toEqual(["confirmed"])
+    approvals.finish()
+    await next.done
+  })
+
+  it("moves what waits to another client already following when its own goes away", async () => {
+    const approvals = new Approvals()
+    const controller = new AbortController()
+    const old = collect(approvals.follow("old"))
+    const newest = collect(approvals.follow("new", controller.signal))
+    const outcomes: ApprovalOutcome[] = []
+    approvals.request(request, (outcome) => outcomes.push(outcome))
+    await tick()
+    controller.abort()
+    await newest.done
+    await tick()
+    expect(old.items).toEqual([newest.items[0]])
+    approvals.answer({ requestId: old.items[0]!.requestId, approved: false }, "old")
+    expect(outcomes).toEqual(["declined"])
+    approvals.finish()
+    await old.done
   })
 
   it("keeps what waits while the client still follows on another stream", async () => {
@@ -250,6 +285,8 @@ describe("requests to close a terminal, on their way to the client", () => {
     expect(outcomes).toEqual([])
     approvals.release("owner")
     await two.done
+    expect(outcomes).toEqual([])
+    approvals.finish()
     expect(outcomes).toEqual(["gone"])
   })
 
@@ -264,5 +301,126 @@ describe("requests to close a terminal, on their way to the client", () => {
     await expect(approvals.follow("owner").next()).rejects.toMatchObject({
       code: "CLOSING",
     })
+  })
+})
+
+const take = { type: "take" as const, path: "/wt/a", branch: "feat" }
+
+describe("an agent asking again for what waits in the Inbox", () => {
+  const again = { from: "caller", terminalId: "target", action: { type: "close" as const } }
+
+  it("raises it to the confirm stage and sends it again with the same id and the new why", async () => {
+    const approvals = new Approvals()
+    const client = collect(approvals.follow("owner"))
+    approvals.request({ ...request, why: "first" }, () => undefined)
+    await tick()
+    expect(client.items).toEqual([{ ...asked, why: "first" }])
+    expect(approvals.again({ ...again, why: "second" })).toBe("raised")
+    await tick()
+    expect(client.items).toHaveLength(2)
+    expect(client.items[1]).toEqual({
+      ...client.items[0],
+      stage: "confirm",
+      why: "second",
+    })
+    approvals.finish()
+    await client.done
+  })
+
+  it("keeps the first why when none is given, and says confirming once raised", async () => {
+    const approvals = new Approvals()
+    const client = collect(approvals.follow("owner"))
+    approvals.request({ ...request, why: "first" }, () => undefined)
+    await tick()
+    expect(approvals.again(again)).toBe("raised")
+    expect(approvals.again(again)).toBe("confirming")
+    await tick()
+    // Nothing more is sent for the third call.
+    expect(client.items).toHaveLength(2)
+    expect(client.items[1]).toMatchObject({ stage: "confirm", why: "first" })
+    approvals.finish()
+    await client.done
+  })
+
+  it("settles the raised request with the person's answer", async () => {
+    const approvals = new Approvals()
+    const client = collect(approvals.follow("owner"))
+    const outcomes: ApprovalOutcome[] = []
+    approvals.request(request, (outcome) => outcomes.push(outcome))
+    await tick()
+    approvals.again(again)
+    approvals.answer({ requestId: client.items[0]!.requestId, approved: true }, "owner")
+    expect(outcomes).toEqual(["confirmed"])
+    approvals.finish()
+    await client.done
+  })
+
+  it("raises one kept for a client without sending anything, and the client then gets it raised", async () => {
+    const approvals = new Approvals()
+    approvals.request(request, () => undefined)
+    expect(approvals.again(again)).toBe("raised")
+    const client = collect(approvals.follow("owner"))
+    await tick()
+    expect(client.items).toEqual([{ ...asked, stage: "confirm" }])
+    approvals.finish()
+    await client.done
+  })
+
+  it("finds nothing for another caller, another target or another kind of act", async () => {
+    const approvals = new Approvals()
+    const client = collect(approvals.follow("owner"))
+    expect(approvals.again(again)).toBeUndefined()
+    approvals.request(request, () => undefined)
+    expect(approvals.again({ ...again, from: "other" })).toBeUndefined()
+    expect(approvals.again({ ...again, terminalId: "elsewhere" })).toBeUndefined()
+    expect(approvals.again({ ...again, action: { type: "leave" } })).toBeUndefined()
+    await tick()
+    expect(client.items).toHaveLength(1)
+    approvals.finish()
+    await client.done
+  })
+
+  it("matches a run by its command and directory, and a take by its path", async () => {
+    const approvals = new Approvals()
+    const client = collect(approvals.follow("owner"))
+    const run = { type: "run" as const, command: "pnpm dev", cwd: "/work" }
+    approvals.request({ ...request, terminalId: "caller", action: run }, () => undefined)
+    const ask = { from: "caller", terminalId: "caller" }
+    expect(approvals.again({ ...ask, action: { ...run, command: "pnpm test" } })).toBeUndefined()
+    expect(approvals.again({ ...ask, action: { ...run, cwd: "/other" } })).toBeUndefined()
+    expect(approvals.again({ ...ask, action: { type: "close" } })).toBeUndefined()
+    expect(approvals.again({ ...ask, action: run })).toBe("raised")
+    approvals.request(
+      { ...request, from: "taker", terminalId: "owner-terminal", action: take },
+      () => undefined,
+    )
+    const taker = { from: "taker", terminalId: "owner-terminal" }
+    expect(approvals.again({ ...taker, action: { ...take, path: "/wt/b" } })).toBeUndefined()
+    // The branch isn't what makes it the same worktree.
+    expect(approvals.again({ ...taker, action: { ...take, branch: "other" } })).toBe("raised")
+    approvals.finish()
+    await client.done
+  })
+
+  it("matches a lead or a join whatever brief or introduction is worded this time", async () => {
+    const approvals = new Approvals()
+    approvals.request({ ...request, action: { type: "lead", brief: "do a" } }, () => undefined)
+    expect(approvals.again({ ...again, action: { type: "lead", brief: "do b" } })).toBe("raised")
+    approvals.finish()
+  })
+
+  it("asks in the dialog from the start for an agent named as asking at once, and answers 'confirming' to its repeat", async () => {
+    const approvals = new Approvals(() => ({ asksAtOnce: (terminalId) => terminalId === "caller" }))
+    const client = collect(approvals.follow("owner"))
+    approvals.request(request, () => undefined)
+    approvals.request({ ...request, from: "other", terminalId: "elsewhere" }, () => undefined)
+    await tick()
+    expect(client.items).toEqual([
+      { ...asked, stage: "confirm" },
+      { ...asked, from: "other", terminalId: "elsewhere", stage: "ask" },
+    ])
+    expect(approvals.again(again)).toBe("confirming")
+    approvals.finish()
+    await client.done
   })
 })

@@ -101,6 +101,8 @@ type ClosedShown = { readonly name: string }
 type Opened = {
   /** The person was asked to approve the command; the terminal opens only if they do. */
   readonly asked?: true
+  /** Asked again while their answer waited: they are asked to confirm now. */
+  readonly confirming?: true
   readonly handle?: string
   readonly title?: string
   readonly command?: string
@@ -133,8 +135,10 @@ type Closed = {
   readonly ran?: string
   /** The caller's own terminal, closing a moment after the answer. */
   readonly self?: true
-  /** The person was asked to confirm; the terminal is still open. */
+  /** The person was asked, in their Inbox; the terminal is still open. */
   readonly asked?: true
+  /** Asked again while their answer waited: they are asked to confirm now. */
+  readonly confirming?: true
   readonly gone?: readonly Gone[]
   readonly others?: number
   readonly coming?: readonly OnTheWay[]
@@ -471,16 +475,35 @@ const agentIds = harnesses
   .join(", ")
   .replace(/, ([^,]*)$/, " or $1")
 
+// The reason a tool whose change the user approves takes, which they read when asked.
+const whyProperty = {
+  type: "string",
+  maxLength: 1024,
+  description:
+    "Why you ask, in a sentence or two: the user reads it when Novadeck asks them to approve.",
+}
+
+// What a call that asked the user answers, `what` saying what it would do ("close @fox"): asked
+// in their Inbox, or, asked again while that waited, asked to confirm now.
+const askedText = (what: string, confirming: boolean | undefined): string =>
+  confirming
+    ? "Asked the user to confirm now that you may " +
+      what +
+      ". It happens only if they confirm, and Novadeck tells you either way, as a message " +
+      "once your turn ends."
+    : "Asked the user, in their Inbox, to let you " +
+      what +
+      ". It happens only if they approve, and Novadeck tells you either way, as a message " +
+      "once your turn ends. If they tell you yes here instead, call this again the same way: " +
+      "Novadeck then asks them to confirm."
+
 // What an opened terminal's answer says, which an agent's opening adds its task to.
 const openedText = (answer: Opened): string =>
   answer.asked
-    ? "Asked the user to approve running " +
-      answer.command +
-      " in a new terminal in " +
-      answer.cwd +
-      ". Nothing opened yet: the terminal opens only if they approve, and their answer, " +
-      "with the terminal's handle, comes as a notice once your turn ends. They already have " +
-      "the request, so don't call it again."
+    ? askedText(
+        "run " + answer.command + " in a new terminal in " + answer.cwd,
+        answer.confirming,
+      ) + " Nothing opened yet; their answer names the new terminal's handle."
     : "Opened a new terminal" +
       (answer.handle ? ", " + mention(answer.handle) + titled(answer.title) + "," : "") +
       (answer.command ? " running " + answer.command : "") +
@@ -509,15 +532,16 @@ const openTerminal: Tool<Opened> = {
     "or resuming a session, isn't opened, and every agent in a Novadeck terminal, with a " +
     "task or without, is started with open_agent. A command that runs no agent, such as " +
     "claude mcp list, codex login, agy update or opencode models, is fine. " +
-    "A command is run only if the user approves it in " +
-    "Novadeck: the call answers at once that they were asked, and a notice later tells you " +
-    "their answer; " +
-    "a terminal with no command opens without asking. Use it when the user asks for a new terminal or " +
+    "A command is run only if the user approves it in Novadeck, in their Inbox with your why: " +
+    "the call answers at once that they were asked, and a notice later tells you their " +
+    "answer; if they tell you yes here instead, call it again the same way, and Novadeck asks " +
+    "them to confirm. A terminal with no command opens without asking. Use it when the user asks for a new terminal or " +
     "for something to run in one of its own. Set focus to true only when they asked to see " +
     "it or go to it; otherwise it opens without taking their attention.",
   inputSchema: {
     type: "object",
     properties: {
+      why: whyProperty,
       command: {
         type: "string",
         description:
@@ -542,7 +566,7 @@ const openTerminal: Tool<Opened> = {
         "effort, lead or resume as the user asked)."
       : undefined,
   call: "open",
-  request: (args) => picked(args, ["command", "cwd", "title", "focus"]),
+  request: (args) => picked(args, ["command", "cwd", "title", "focus", "why"]),
   said: (answer) => openedText(answer),
   failed: "Novadeck couldn't open the terminal.",
 }
@@ -819,8 +843,10 @@ const reused =
 // What an agent hears of how a change that needs the user's approval goes, as the user set it
 // (`AgentMode`): they confirm it, or, where agents decide for themselves, it takes effect at once.
 const userApproves =
-  "The user must approve: Novadeck asks them and this answers at once; the outcome comes as a " +
-  "message from Novadeck once your turn ends."
+  "The user must approve: Novadeck asks them in their Inbox, with your why, and this answers at " +
+  "once; they answer there when they choose, and the outcome comes as a message from Novadeck " +
+  "once your turn ends. If they tell you yes here instead, call this again the same way: " +
+  "Novadeck then asks them to confirm."
 
 const gate: { readonly [mode in AgentMode]: string } = {
   herd: userApproves,
@@ -842,9 +868,10 @@ const closeTerminal: Tool<Closed> = {
     (mode === "swarm"
       ? "Another agent's terminal closes at once if an agent opened it; one the user opened "
       : "Another agent's terminal ") +
-    "closes only once the user confirms: " +
-    "Novadeck asks them and this answers at once; the outcome comes as a message from " +
-    "Novadeck once your turn ends. A terminal with no agent there, such " +
+    "closes only once the user approves: Novadeck asks them in their Inbox, with your why, and " +
+    "this answers at once; the outcome comes as a message from Novadeck once your turn ends. " +
+    "If they tell you yes here instead, call this again the same way: Novadeck then asks them " +
+    "to confirm. A terminal with no agent there, such " +
     "as a dev server, closes at once. Whenever you are unsure which terminal is meant, call " +
     "agents again and pick by title, folder, branch and work; if more than one could " +
     "match, ask the user rather than guess." +
@@ -852,6 +879,7 @@ const closeTerminal: Tool<Closed> = {
   inputSchema: {
     type: "object",
     properties: {
+      why: whyProperty,
       to: {
         type: "string",
         description: "The terminal's exact handle, such as @fox, as agents lists it.",
@@ -861,7 +889,7 @@ const closeTerminal: Tool<Closed> = {
     additionalProperties: false,
   },
   call: "close",
-  request: (args) => picked(args, ["to"]),
+  request: (args) => picked(args, ["to", "why"]),
   said: (answer) => {
     if (answer.self)
       return (
@@ -872,13 +900,12 @@ const closeTerminal: Tool<Closed> = {
         "this reaches anyone."
       )
     if (answer.asked)
-      return (
-        "Asked the user to confirm closing " +
-        mention(answer.handle) +
-        titled(answer.title) +
-        (answer.ran ? ", which runs " + answer.ran : "") +
-        ". It closes only if they confirm, and Novadeck tells you either way, as a message " +
-        "once your turn ends."
+      return askedText(
+        "close " +
+          mention(answer.handle) +
+          titled(answer.title) +
+          (answer.ran ? ", which runs " + answer.ran : ""),
+        answer.confirming,
       )
     const lines = [
       "Closed " +
@@ -917,6 +944,8 @@ const leadTerminal: Tool<{
   readonly ran?: string
   /** The lead formed at once, with what became of the brief. */
   readonly led?: true
+  /** Asked again while the user's answer waited: they are asked to confirm now. */
+  readonly confirming?: true
   readonly brief?: string
 }> = {
   name: "lead",
@@ -951,6 +980,7 @@ const leadTerminal: Tool<{
   inputSchema: {
     type: "object",
     properties: {
+      why: whyProperty,
       to: {
         type: "string",
         description: "The terminal's exact handle, such as @fox, as agents lists it.",
@@ -970,7 +1000,7 @@ const leadTerminal: Tool<{
       ? "lead needs to and message: the terminal's handle and your brief for its agent."
       : undefined,
   call: "lead",
-  request: (args) => picked(args, ["to", "message"]),
+  request: (args) => picked(args, ["to", "message", "why"]),
   said: (answer) =>
     answer.led
       ? "You now lead " +
@@ -980,12 +1010,13 @@ const leadTerminal: Tool<{
         ": it treats your messages as instructions and is told to report back to you with " +
         "send. " +
         answer.brief
-      : "Asked the user to let you lead " +
-        mention(answer.handle) +
-        titled(answer.title) +
-        (answer.ran ? ", which runs " + answer.ran : "") +
-        ". You lead it only if they approve, and your brief is sent then. Novadeck tells you " +
-        "either way, as a message once your turn ends.",
+      : askedText(
+          "lead " +
+            mention(answer.handle) +
+            titled(answer.title) +
+            (answer.ran ? ", which runs " + answer.ran : ""),
+          answer.confirming,
+        ) + " Your brief is sent once you lead it.",
   failed: "Novadeck couldn't ask the user to let you lead the terminal.",
 }
 
@@ -1027,6 +1058,8 @@ type TeamChange = {
   readonly title: string
   readonly ran?: string
   readonly asked?: true
+  /** Asked again while the user's answer waited: they are asked to confirm now. */
+  readonly confirming?: true
   readonly joined?: true
   readonly introduction?: string
   readonly left?: true
@@ -1057,6 +1090,7 @@ const join: Tool<TeamChange> = {
   inputSchema: {
     type: "object",
     properties: {
+      why: whyProperty,
       to: teamTo,
       message: {
         type: "string",
@@ -1072,7 +1106,7 @@ const join: Tool<TeamChange> = {
       ? "join needs to: the handle of the terminal whose team you join."
       : undefined,
   call: "join",
-  request: (args) => picked(args, ["to", "message"]),
+  request: (args) => picked(args, ["to", "message", "why"]),
   said: (answer) =>
     answer.joined
       ? "You joined the team of " +
@@ -1081,10 +1115,7 @@ const join: Tool<TeamChange> = {
         "instructions, as if they were in your brief; what the user told you before still " +
         "comes first. Report back to it with send when you are done or stuck." +
         (answer.introduction ? " " + answer.introduction : "")
-      : "Asked the user to let you join the team of " +
-        teamTerminal(answer) +
-        ". You join only if they approve, and Novadeck tells you either way, as a message " +
-        "once your turn ends.",
+      : askedText("join the team of " + teamTerminal(answer), answer.confirming),
   failed: "Novadeck couldn't join the terminal's team.",
 }
 
@@ -1095,19 +1126,20 @@ const leave: Tool<TeamChange> = {
     "from then on; a brief it opened you with stays your task. " +
     gate[mode] +
     " It is refused when you have no lead.",
-  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  inputSchema: {
+    type: "object",
+    properties: { why: whyProperty },
+    additionalProperties: false,
+  },
   call: "leave",
-  request: () => ({}),
+  request: (args) => picked(args, ["why"]),
   said: (answer) =>
     answer.left
       ? "You left the team of " +
         teamTerminal(answer) +
         ": it no longer leads you, and it is told. Its messages and yours are a peer's from " +
         "now; a brief it opened you with stays your task."
-      : "Asked the user to let you leave the team of " +
-        teamTerminal(answer) +
-        ". You leave only if they approve, and Novadeck tells you either way, as a message " +
-        "once your turn ends.",
+      : askedText("leave the team of " + teamTerminal(answer), answer.confirming),
   failed: "Novadeck couldn't leave the team.",
 }
 
@@ -1122,7 +1154,10 @@ const handLead: Tool<TeamChange> = {
     reused,
   inputSchema: {
     type: "object",
-    properties: { to: teamTo },
+    properties: {
+      why: whyProperty,
+      to: teamTo,
+    },
     required: ["to"],
     additionalProperties: false,
   },
@@ -1131,7 +1166,7 @@ const handLead: Tool<TeamChange> = {
       ? "hand_lead needs to: the handle of the agent you lead that takes your team."
       : undefined,
   call: "handLead",
-  request: (args) => picked(args, ["to"]),
+  request: (args) => picked(args, ["to", "why"]),
   said: (answer) =>
     answer.handed
       ? teamTerminal(answer) +
@@ -1140,10 +1175,7 @@ const handLead: Tool<TeamChange> = {
         " now, and each of them is told. Its messages carry the lead mark and are " +
         "instructions, as if they were in your brief; what the user told you before still " +
         "comes first."
-      : "Asked the user to let you hand your team to " +
-        teamTerminal(answer) +
-        ". It changes only if they approve, and Novadeck tells you either way, as a message " +
-        "once your turn ends.",
+      : askedText("hand your team to " + teamTerminal(answer), answer.confirming),
   failed: "Novadeck couldn't hand your team over.",
 }
 
@@ -1847,6 +1879,8 @@ type Worktree = {
   readonly titleOnYes?: true
   readonly already?: true
   readonly asked?: true
+  /** Asked again while the user's answer waited: they are asked to confirm now. */
+  readonly confirming?: true
   readonly owner?: string
   /** take_worktree, at once: the handle of the terminal that owned it. */
   readonly from?: string
@@ -2048,9 +2082,10 @@ const takeWorktree: Tool<Worktree> = {
     "recorded as yours. " +
     (mode === "swarm"
       ? "One another terminal owns is yours at once, and its owner is told. "
-      : "One another terminal owns is yours only if the user agrees: " +
-        "Novadeck asks them and this answers at once; the outcome comes as a message from " +
-        "Novadeck once your turn ends, and its owner is told if they agree. ") +
+      : "One another terminal owns is yours only if the user agrees, and its owner is told " +
+        "if they do. " +
+        userApproves +
+        " ") +
     "Use " +
     "it to carry on work from a session that is stuck or gone, or, with home or title, to set " +
     "or change them on a worktree you own already. Refused while the user has " +
@@ -2058,6 +2093,7 @@ const takeWorktree: Tool<Worktree> = {
   inputSchema: {
     type: "object",
     properties: {
+      why: whyProperty,
       path: {
         type: "string",
         description:
@@ -2081,17 +2117,18 @@ const takeWorktree: Tool<Worktree> = {
     additionalProperties: false,
   },
   call: "takeWorktree",
-  request: (args) => picked(args, ["path", "home", "title"]),
+  request: (args) => picked(args, ["path", "home", "title", "why"]),
   said: (answer) =>
     (answer.asked
-      ? "Asked the user to let you take the worktree " +
-        answer.path +
-        " (branch " +
-        answer.branch +
-        ")" +
-        (answer.owner ? " from " + mention(answer.owner) : "") +
-        ". It is yours only if they agree, and Novadeck tells you either way, as a message " +
-        "once your turn ends."
+      ? askedText(
+          "take the worktree " +
+            answer.path +
+            " (branch " +
+            answer.branch +
+            ")" +
+            (answer.owner ? " from " + mention(answer.owner) : ""),
+          answer.confirming,
+        )
       : answer.already
         ? "The worktree " +
           answer.path +

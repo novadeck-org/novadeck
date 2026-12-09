@@ -8,7 +8,7 @@ import type { AgentMode } from "@novadeck/protocol"
 import { vi } from "vitest"
 
 import type { Call } from "../shell/reports.js"
-import type { ApprovalOutcome } from "../terminals/approvals.js"
+import { sameAction, type ApprovalOutcome } from "../terminals/approvals.js"
 import { describe, expect, it as base } from "../test.js"
 import { WorkspaceStore } from "../workspaces/store.js"
 import { offRefusal, WorktreeCalls, type WorktreeCallsHost } from "./calls.js"
@@ -21,8 +21,17 @@ const git = (cwd: string, ...args: string[]) =>
   }).trim()
 
 type Asked = {
-  readonly item: { from: string; terminalId: string; action: unknown }
+  readonly item: {
+    from: string
+    terminalId: string
+    action: { type: string; path?: string; branch?: string }
+    why?: string | undefined
+  }
   readonly settle: (outcome: ApprovalOutcome) => void
+  /** Whether the person answered it. */
+  done: boolean
+  /** The why it was last raised to the confirm stage with, once it was. */
+  raised?: { why?: string | undefined }
 }
 
 const fixture = (cleanup: (run: () => void) => void) => {
@@ -84,7 +93,31 @@ const fixture = (cleanup: (run: () => void) => void) => {
     }),
     approvals: () => ({
       refusal: () => (waiting ? "waiting" : undefined),
-      request: (item: Asked["item"], settle: Asked["settle"]) => void asked.push({ item, settle }),
+      request: (item: Asked["item"], settle: Asked["settle"]) => {
+        const each: Asked = {
+          item,
+          done: false,
+          settle: (outcome) => {
+            each.done = true
+            settle(outcome)
+          },
+        }
+        asked.push(each)
+      },
+      // As Approvals: the first ask again raises what waits, the next finds it raised.
+      again: (item: Asked["item"]) => {
+        const found = asked.find(
+          (each) =>
+            !each.done &&
+            each.item.from === item.from &&
+            each.item.terminalId === item.terminalId &&
+            sameAction(each.item.action as never, item.action as never),
+        )
+        if (!found) return undefined
+        if (found.raised) return "confirming"
+        found.raised = { why: item.why }
+        return "raised"
+      },
     }),
     worktrees: () => worktrees,
     enabled: (terminalId: string) => state.enabled || state.tour.includes(terminalId),
@@ -401,6 +434,49 @@ describe("worktree calls", () => {
       reason: expect.stringContaining("still waiting for the user's answer"),
     })
     expect(fx.asked).toHaveLength(1)
+  })
+
+  it("take carries the agent's why, and asked again raises the question without a second one", async ({
+    fx,
+  }) => {
+    const opened = await fx.calls.open(fx.call("t1", { title: "Some work", branch: "why" }))
+    if (!opened.ok) throw new Error(opened.reason)
+    const { path } = opened
+    expect(await fx.calls.take(fx.call("t2", { path, why: "its owner is done" }))).toMatchObject({
+      ok: true,
+      asked: true,
+      owner: "moth",
+    })
+    expect(fx.asked).toHaveLength(1)
+    expect(fx.asked[0]!.item).toMatchObject({ why: "its owner is done" })
+    const again = await fx.calls.take(fx.call("t2", { path, why: "the user said yes" }))
+    expect(again).toEqual({
+      ok: true,
+      path,
+      branch: "why",
+      asked: true,
+      confirming: true,
+      owner: "moth",
+    })
+    expect(fx.asked).toHaveLength(1)
+    expect(fx.asked[0]!.raised).toEqual({ why: "the user said yes" })
+    expect(await fx.calls.take(fx.call("t2", { path }))).toMatchObject({ confirming: true })
+    expect(fx.asked).toHaveLength(1)
+    expect(fx.store.worktree(path)?.terminalId).toBe("t1")
+    fx.asked[0]!.settle("confirmed")
+    await vi.waitFor(() => expect(fx.store.worktree(path)?.terminalId).toBe("t2"))
+  })
+
+  it("take refuses a why that is empty or too long, asking nothing", async ({ fx }) => {
+    const opened = await fx.calls.open(fx.call("t1", { title: "Some work", branch: "badwhy" }))
+    if (!opened.ok) throw new Error(opened.reason)
+    for (const why of ["", "x".repeat(1025)])
+      // eslint-disable-next-line no-await-in-loop -- In turn.
+      expect(await fx.calls.take(fx.call("t2", { path: opened.path, why }))).toMatchObject({
+        ok: false,
+        reason: expect.stringContaining("why"),
+      })
+    expect(fx.asked).toEqual([])
   })
 
   it("take is at once for an orphaned worktree", async ({ fx }) => {

@@ -8,7 +8,9 @@ import {
   type InboxEntry,
   type Trouble,
 } from "@novadeck/core/inbox"
+import { approvalAnswers } from "@novadeck/requests/approval-view"
 
+import type { ApprovalEntry } from "./approval-entry"
 import { actionOf, agentName, clock, recommended, waitLabel } from "./inbox-text"
 
 // The numbered menu a sheet answers its own kinds with (an agent's ask, a held message, trouble,
@@ -33,6 +35,8 @@ export type MenuRow =
       readonly hard?: true
       // Shows the agent's terminal once it has answered, as a follow-up does.
       readonly reveal?: true
+      // Not answerable yet, as a command not yet read to its end: its effect says why.
+      readonly blocked?: true
     }
   // The row that becomes a box for the person's words, in place. `required` where an
   // empty box sends nothing; else the empty box sends `answer("")`.
@@ -270,12 +274,52 @@ const troubleMenu = (entry: InboxEntry, trouble: Trouble, now: number): Menu => 
 // The entries a sheet draws as its own, every kind but a request, which its card answers.
 export type OwnEntry = Exclude<InboxEntry, { readonly kind: "request" }>
 
+// What the sheet knows that its menu follows: whether the person has read a command an agent
+// asks to run to its end.
+export type MenuFacts = { readonly commandSeen?: boolean }
+
 // The menu of an entry of the Inbox's own, at `now`: a limit's reset is read against it.
 // A note of no terminal (a browser that signed in) has no way to one.
-export const menuOf = (entry: OwnEntry, now: number): Menu =>
-  terminalless(entry) ? answersOf(entry, now) : withTerminal(answersOf(entry, now))
+export const menuOf = (entry: OwnEntry, now: number, facts: MenuFacts = {}): Menu =>
+  terminalless(entry) ? answersOf(entry, now, facts) : withTerminal(answersOf(entry, now, facts))
 
-const answersOf = (entry: OwnEntry, now: number): Menu => {
+// An agent's request for approval: let it, or keep things as they are; the agent is told either
+// way. Letting it is hard to take back, so it arms first, as the dialog holds its yes back. A
+// command answers only once read to its end; a newer Novadeck's request not at all.
+const approvalMenu = (entry: ApprovalEntry, facts: MenuFacts): Menu => {
+  const { action } = entry.approval
+  if (action.type === "newer") return { rows: [], hard: false }
+  const who = `@${entry.source.handle}`
+  const { yes, no } = approvalAnswers[action.type]
+  const unread = action.type === "run" && !facts.commandSeen
+  return {
+    rows: [
+      {
+        type: "answer",
+        label: yes,
+        effect: unread ? "Read the command to its end first." : `${who} is told.`,
+        pick: false,
+        details: null,
+        answer: { kind: "approval", approved: true },
+        receipt: `Allowed ${who}'s request.`,
+        hard: true,
+        ...(unread && { blocked: true as const }),
+      },
+      {
+        type: "answer",
+        label: no,
+        effect: `${who} is told.`,
+        pick: false,
+        details: null,
+        answer: { kind: "approval", approved: false },
+        receipt: `Declined ${who}'s request.`,
+      },
+    ],
+    hard: false,
+  }
+}
+
+const answersOf = (entry: OwnEntry, now: number, facts: MenuFacts): Menu => {
   switch (entry.kind) {
     case "held": {
       const { from, to } = entry.held
@@ -325,6 +369,8 @@ const answersOf = (entry: OwnEntry, now: number): Menu => {
         ],
         hard: false,
       }
+    case "approval":
+      return approvalMenu(entry, facts)
   }
 }
 

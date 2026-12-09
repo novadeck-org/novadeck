@@ -24,20 +24,30 @@ describe("reading a request to close a terminal", () => {
   it("refuses a request without a handle, or with anything more", () => {
     const refused = {
       ok: false,
-      reason: "A close needs `to`, the exact handle of a terminal, and nothing else.",
+      reason:
+        "A close needs `to`, the exact handle of a terminal, and may give `why`, a reason up to 1024 characters; nothing else.",
     }
     expect(readCloseRequest({})).toEqual(refused)
     expect(readCloseRequest({ to: "" })).toEqual(refused)
     expect(readCloseRequest({ to: 2 })).toEqual(refused)
     expect(readCloseRequest({ to: "t".repeat(66) })).toEqual(refused)
     expect(readCloseRequest({ to: "fox", force: true })).toEqual(refused)
+    expect(readCloseRequest({ to: "fox", why: "" })).toEqual(refused)
+    expect(readCloseRequest({ to: "fox", why: "x".repeat(1025) })).toEqual(refused)
+  })
+
+  it("takes the reason the person reads, trimmed", () => {
+    expect(readCloseRequest({ to: "@fox", why: "  its work is done " })).toEqual({
+      ok: true,
+      request: { to: "fox", why: "its work is done" },
+    })
   })
 })
 
 describe("what an agent is told about a close that waits for the person", () => {
   it("refuses a request while one already waits", () => {
     expect(waitingRefusal("fox")).toBe(
-      "@fox is already waiting for the user's confirmation to close.",
+      "@fox is already waiting for the user to answer a request to close it.",
     )
   })
 

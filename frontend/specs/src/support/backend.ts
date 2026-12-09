@@ -506,7 +506,15 @@ export const projectWindows = {
 export const createSpecBackend = (): ReturnType<typeof createDemoBackend> => {
   const plain = plainSpecBackend()
   const demo = nestedRequested() ? withNestedTeam(plain) : plain
-  const withApprovals = approvalsRequested() ? { ...demo, approvals: specApprovals() } : demo
+  // The Inbox lists them first, as the app's does, and says how each ended.
+  const withApprovals = approvalsRequested()
+    ? {
+        ...demo,
+        approvals: isDemoInbox(demo.inbox)
+          ? demo.inbox.followApprovals(specApprovals())
+          : specApprovals(),
+      }
+    : demo
   // Keeps no arrangement, as a demo doesn't, but takes the one a spec leaves in storage
   // (`novadeck.project-arrangement`) as an earlier client's, which the app imports.
   const desktopLike = desktopRequested() ? asDesktop(withApprovals) : withApprovals
@@ -673,6 +681,13 @@ export const approvals = {
   /** An agent asks, queued behind the approvals already waiting. */
   ask: (approval: Approval): void =>
     approvalBackends.forEach((each) => each.pending.update((waiting) => [...waiting, approval])),
+  /** The agent asks again for what waits in the Inbox: the dialog asks for it now. */
+  raise: (requestId: string): void =>
+    approvalBackends.forEach((each) =>
+      each.pending.update((waiting) =>
+        waiting.map((one) => (one.requestId === requestId ? { ...one, stage: "confirm" } : one)),
+      ),
+    ),
   /** The person's answers, in the order given. */
   answers: (): { readonly requestId: string; readonly approved: boolean }[] =>
     approvalBackends.flatMap((each) => each.answered),

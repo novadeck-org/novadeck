@@ -199,10 +199,12 @@ describe("the open call", () => {
       from: string
       terminalId: string
       action: object
+      stage?: string | undefined
+      why?: string | undefined
     }[] = []
-    const person = () => {
+    const person = (owner = "person") => {
       void (async () => {
-        for await (const item of approvals.follow("person"))
+        for await (const item of approvals.follow(owner))
           if (item.type === "request") questions.push(item)
       })()
     }
@@ -709,7 +711,7 @@ describe("the open call", () => {
       expect(run.notices).toEqual([{ to: "t1", text: runNotice.declined("rm -rf build") }])
     })
 
-    it("opens nothing when the window goes away before the person answers", async () => {
+    it("keeps the question for the next window when the window goes away before the person answers", async () => {
       const run = setup()
       run.person()
       await run.open({ command: "make" })
@@ -717,7 +719,59 @@ describe("the open call", () => {
       run.approvals.release("person")
       await settle()
       expect(run.asked).toEqual([])
-      expect(run.notices).toEqual([{ to: "t1", text: runNotice.gone("make") }])
+      expect(run.notices).toEqual([])
+      run.person("next")
+      await settle()
+      expect(run.questions).toHaveLength(2)
+      run.approvals.answer({ requestId: run.questions[1]!.requestId, approved: true }, "next")
+      await settle()
+      expect(run.asked.map(({ command }) => command)).toEqual(["make"])
+    })
+
+    it("carries the agent's why, and asked again raises the question to confirm, with no second one", async () => {
+      const run = setup()
+      run.person()
+      await run.open({ command: "make", why: "to see the build fail" })
+      await settle()
+      expect(run.questions).toMatchObject([{ stage: "ask", why: "to see the build fail" }])
+      expect(await run.open({ command: "make", why: "the user said yes" })).toEqual({
+        ok: true,
+        asked: true,
+        confirming: true,
+        cwd: work,
+        command: "make",
+      })
+      await settle()
+      expect(run.questions).toHaveLength(2)
+      expect(run.questions[1]).toMatchObject({
+        requestId: run.questions[0]!.requestId,
+        stage: "confirm",
+        why: "the user said yes",
+      })
+      expect(await run.open({ command: "make" })).toMatchObject({ confirming: true })
+      await settle()
+      expect(run.questions).toHaveLength(2)
+      expect(run.asked).toEqual([])
+      run.approvals.answer({ requestId: run.questions[0]!.requestId, approved: true }, "person")
+      await settle()
+      expect(run.asked.map(({ command }) => command)).toEqual(["make"])
+    })
+
+    it("does not take another command for the same one asked again", async () => {
+      const run = setup()
+      run.person()
+      await run.open({ command: "make" })
+      expect(await run.open({ command: "make test" })).toEqual({
+        ok: false,
+        reason: waitingToRun,
+      })
+    })
+
+    it("refuses a why that is empty", async () => {
+      const run = setup()
+      run.person()
+      expect(await run.open({ command: "make", why: " " })).toMatchObject({ ok: false })
+      expect(run.questions).toEqual([])
     })
 
     it("is refused while an earlier question waits, asked yet or not", async () => {

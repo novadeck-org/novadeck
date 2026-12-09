@@ -110,7 +110,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
           {
             ok: true,
             text: expect.stringContaining(
-              `Asked the user to approve running claude --version in a new terminal in ${project}.`,
+              `Asked the user, in their Inbox, to let you run claude --version in a new terminal in ${project}.`,
             ),
           },
           { ok: false, reason: "Not now." },

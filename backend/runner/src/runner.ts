@@ -650,6 +650,8 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
     models: (agent) => agents.models(agent),
     // The tour's teammates may not open agents, and its lead's open in the teammates' folder.
     openPolicy: (terminalId) => tour.openPolicy(terminalId),
+    // The tour's steps point at the dialog: its agents ask there at once.
+    asksAtOnce: (terminalId) => tour.isTours(terminalId),
     transcripts: store.settings.runner().transcripts,
     // Read each time idle agents are looked at, so a change in Preferences counts at once.
     hibernateAfterMinutes: () => store.settings.runner().hibernateAfterMinutes,

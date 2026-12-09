@@ -1,12 +1,20 @@
 import { page } from "vitest/browser"
 
 import { approvals } from "../support/backend"
-import { expectStaysAbsent, openWorkspace, press, terminalTab } from "../support/workspace"
+import {
+  expectStaysAbsent,
+  openWorkspace,
+  press,
+  sidebarPanel,
+  terminalTab,
+} from "../support/workspace"
 import { describe, expect, it } from "../test"
 
-// What an agent asks the person to allow, in a modal over the workspace: closing a terminal,
-// leading one, or running a command. The spec's backend (`&approvals=on`) takes the asks the
-// spec makes for an agent, and keeps the person's answers.
+// What an agent asks the person to allow: closing a terminal, leading one, or running a
+// command. It waits in the Inbox first, answered from its sheet when the person chooses; once
+// the agent asks again, as after the person told it yes in its terminal, a modal over the
+// workspace asks. The spec's backend (`&approvals=on`) takes the asks the spec makes for an
+// agent, and keeps the person's answers.
 
 // @moth's "Checkout implementation" asks about @crow's "Checkout review", and the other way.
 const moth = "storefront-initial-01"
@@ -16,11 +24,91 @@ const open = (): Promise<void> => openWorkspace("/?approvals=on")
 const asking = (name: RegExp) => page.getByRole("alertdialog", { name })
 const closing = () => asking(/^Let @moth close @crow\?$/)
 const leading = () => asking(/^Let @crow lead @moth\?$/)
+// An ask the agent made again, which the dialog asks at once.
+const dialog = { stage: "confirm", at: 0 } as const
+// The Inbox's rows, and the sheet a row opens.
+// A row's own button: not the buttons beside it that name it too (Dismiss, Snooze).
+const inboxRow = (words: RegExp) =>
+  page.getByRole("list", { name: "Messages from your agents" }).getByRole("button", {
+    name: new RegExp(`^(?!(?:Dismiss|Snooze|Unsnooze): ).*(?:${words.source})`),
+  })
+const inboxSheet = () => page.getByRole("dialog").filter({ hasText: "Asks for your OK" })
 
 describe("An agent's ask for the person's approval", () => {
+  it("waits in the Inbox with the agent's reason, and is answered from its sheet", async () => {
+    await open()
+    approvals.ask({
+      requestId: "close-1",
+      from: moth,
+      terminalId: crow,
+      action: { type: "close" },
+      stage: "ask",
+      why: "Its review is done and reported.",
+      at: Date.now(),
+    })
+
+    await expectStaysAbsent(page.getByRole("alertdialog"))
+    await sidebarPanel("Inbox").click()
+    await inboxRow(/Let @moth close @crow\?/).click()
+    await expect.element(inboxSheet().getByText("Its review is done and reported.")).toBeVisible()
+    // Letting it is hard to take back: the first press arms it, and answers nothing.
+    const yes = inboxSheet().getByRole("button", { name: /Close terminal/ })
+    // The sheet holds a press back while its card still moves, as the agent's context comes in:
+    // pressed again until it took.
+    await expect
+      .poll(
+        async () => {
+          if (yes.query()?.getAttribute("data-armed") !== "true") await yes.click()
+          return yes.query()?.getAttribute("data-armed")
+        },
+        { interval: 500, timeout: 15_000 },
+      )
+      .toBe("true")
+    expect(approvals.answers()).toEqual([])
+    // The second press sends.
+    await expect
+      .poll(
+        async () => {
+          if (approvals.answers().length === 0 && yes.query()) await yes.click()
+          return approvals.answers()
+        },
+        { interval: 500, timeout: 15_000 },
+      )
+      .toEqual([{ requestId: "close-1", approved: true }])
+    await expectStaysAbsent(page.getByRole("alertdialog"))
+  })
+
+  it("asks in the dialog once the agent asks again, which resolves its Inbox entry", async () => {
+    await open()
+    approvals.ask({
+      requestId: "close-1",
+      from: moth,
+      terminalId: crow,
+      action: { type: "close" },
+      stage: "ask",
+      at: Date.now(),
+    })
+    await sidebarPanel("Inbox").click()
+    await expect.element(inboxRow(/Let @moth close @crow\?/)).toBeVisible()
+
+    approvals.raise("close-1")
+    await expect.element(closing()).toBeVisible()
+    await press("{Escape}")
+
+    expect(approvals.answers()).toEqual([{ requestId: "close-1", approved: false }])
+    await inboxRow(/Let @moth close @crow\?/).click()
+    await expect.element(inboxSheet().getByText(/You declined/)).toBeVisible()
+  })
+
   it("asks with declining focused, and declines on Escape", async () => {
     await open()
-    approvals.ask({ requestId: "close-1", from: moth, terminalId: crow, action: { type: "close" } })
+    approvals.ask({
+      requestId: "close-1",
+      from: moth,
+      terminalId: crow,
+      action: { type: "close" },
+      ...dialog,
+    })
 
     await expect.element(closing()).toBeVisible()
     await expect.element(closing().getByRole("button", { name: "Keep open" })).toHaveFocus()
@@ -32,12 +120,19 @@ describe("An agent's ask for the person's approval", () => {
 
   it("holds yes back a moment, then asks the next one waiting on its own", async () => {
     await open()
-    approvals.ask({ requestId: "close-1", from: moth, terminalId: crow, action: { type: "close" } })
+    approvals.ask({
+      requestId: "close-1",
+      from: moth,
+      terminalId: crow,
+      action: { type: "close" },
+      ...dialog,
+    })
     approvals.ask({
       requestId: "lead-1",
       from: crow,
       terminalId: moth,
       action: { type: "lead", brief: "Review the checkout." },
+      ...dialog,
     })
 
     const yes = closing().getByRole("button", { name: "Close terminal" })
@@ -65,7 +160,13 @@ describe("An agent's ask for the person's approval", () => {
   // here, so nothing is; it waits on, and shows again at the terminal that asked.
   it("puts an ask it can't answer aside unanswered, and brings it back at the asking terminal", async () => {
     await open()
-    approvals.ask({ requestId: "newer-1", from: moth, terminalId: crow, action: { type: "newer" } })
+    approvals.ask({
+      requestId: "newer-1",
+      from: moth,
+      terminalId: crow,
+      action: { type: "newer" },
+      ...dialog,
+    })
     const newer = asking(/^@moth asks for something this Novadeck can't show$/)
 
     await expect.element(newer).toBeVisible()

@@ -262,7 +262,27 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
       content: [
         {
           text: expect.stringMatching(
-            /^Asked the user to approve running make in a new terminal in \/work\. Nothing opened yet.*comes as a notice once your turn ends\. They already have the request, so don't call it again\.$/,
+            /^Asked the user, in their Inbox, to let you run make in a new terminal in \/work\. It happens only if they approve.* call this again the same way: Novadeck then asks them to confirm\. Nothing opened yet; their answer names the new terminal's handle\.$/,
+          ),
+        },
+      ],
+      isError: false,
+    })
+    answer = { ok: true, asked: true, confirming: true, cwd: "/work", command: "make" }
+    const [, again] = await session(terminal(), [
+      initialize,
+      {
+        id: 3,
+        method: "tools/call",
+        params: { name: "open_terminal", arguments: { command: "make", why: "to build" } },
+      },
+    ])
+    expect(calls.at(-1)).toMatchObject({ request: { command: "make", why: "to build" } })
+    expect(again?.result).toMatchObject({
+      content: [
+        {
+          text: expect.stringMatching(
+            /^Asked the user to confirm now that you may run make in a new terminal in \/work\. It happens only if they confirm.* Nothing opened yet; their answer names the new terminal's handle\.$/,
           ),
         },
       ],
@@ -641,7 +661,7 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
         asked: true,
         path: "/w",
         branch: "b",
-        owner: "@fox",
+        owner: "fox",
       }
       answersBy.closeWorktree = {
         ok: true,
@@ -690,8 +710,9 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
       expect(text(open)).toContain("/h/.novadeck/worktrees/p/feat-x/api on the new branch feat/x")
       expect(text(open)).toContain("Read its instruction files")
       expect(text(open)).toContain("AGENTS.md")
-      expect(text(take)).toContain("Asked the user to let you take the worktree /w")
-      expect(text(take)).toContain("@fox")
+      expect(text(take)).toContain(
+        "Asked the user, in their Inbox, to let you take the worktree /w (branch b) from @fox.",
+      )
       // Asked, it isn't the caller's yet: nothing is said of its title.
       expect(text(take)).not.toContain("title")
       expect(text(close)).toContain("refs/novadeck/kept/b")
@@ -911,10 +932,25 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
       ran: "Codex",
     })
     expect(asked.content[0]?.text).toBe(
-      "Asked the user to confirm closing @fox · api-server, which runs Codex. It closes only " +
-        "if they confirm, and Novadeck tells you either way, as a message once your turn ends.",
+      "Asked the user, in their Inbox, to let you close @fox · api-server, which runs Codex. " +
+        "It happens only if they approve, and Novadeck tells you either way, as a message once " +
+        "your turn ends. If they tell you yes here instead, call this again the same way: " +
+        "Novadeck then asks them to confirm.",
     )
     expect(asked.isError).toBe(false)
+    const confirming = await said({
+      ok: true,
+      asked: true,
+      confirming: true,
+      handle: "fox",
+      title: "api-server",
+      ran: "Codex",
+    })
+    expect(confirming.content[0]?.text).toBe(
+      "Asked the user to confirm now that you may close @fox · api-server, which runs Codex. " +
+        "It happens only if they confirm, and Novadeck tells you either way, as a message once " +
+        "your turn ends.",
+    )
     await expect(said({ ok: false, reason: "moth is your own terminal." })).resolves.toEqual({
       content: [{ type: "text", text: "moth is your own terminal." }],
       isError: true,
@@ -1122,8 +1158,9 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
     expect(close.description).toContain("Your own terminal closes a moment after this answers")
     expect(close.description).toContain("A teammate you lead closes at once")
     expect(close.description).toContain(
-      "Another agent's terminal closes only once the user confirms",
+      "Another agent's terminal closes only once the user approves: Novadeck asks them in their Inbox, with your why",
     )
+    expect(close.description).toContain("call this again the same way")
     expect(close.description).toContain(
       "the outcome comes as a message from Novadeck once your turn ends",
     )
@@ -1152,7 +1189,10 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
     ])
     const text = (reply: typeof led) =>
       (reply as { result: { content: { text: string }[] } }).result.content[0]!.text
-    expect(text(led)).toMatch(/^Asked the user to let you lead @fox · Build, which runs Codex\./)
+    expect(text(led)).toMatch(
+      /^Asked the user, in their Inbox, to let you lead @fox · Build, which runs Codex\./,
+    )
+    expect(text(led)).toContain("Your brief is sent once you lead it.")
     expect(text(led)).toContain("Novadeck tells you either way, as a message once your turn ends")
     expect(none?.result).toMatchObject({ isError: true })
     expect(text(released)).toMatch(/^Released @fox/)
@@ -1168,7 +1208,9 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
       return (name: string) => all.find((tool) => tool.name === name)!.description
     }
     const asks =
-      "The user must approve: Novadeck asks them and this answers at once; the outcome comes as a message from Novadeck once your turn ends."
+      "The user must approve: Novadeck asks them in their Inbox, with your why, and this answers at once; they answer there when they choose, and the outcome comes as a message from Novadeck once your turn ends. If they tell you yes here instead, call this again the same way: Novadeck then asks them to confirm."
+    const closeAsks =
+      "closes only once the user approves: Novadeck asks them in their Inbox, with your why, and this answers at once; the outcome comes as a message from Novadeck once your turn ends. If they tell you yes here instead, call this again the same way: Novadeck then asks them to confirm. A terminal with no agent there"
     const modeWords = async (mode: "herd" | "solo" | "swarm") => {
       answersBy.mode = { ok: true, mode }
       try {
@@ -1185,7 +1227,7 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
           // eslint-disable-next-line no-await-in-loop -- In turn.
           const tool = await modeWords(mode)
           expect(tool("close_terminal")).toContain(
-            "A teammate you lead closes at once. Another agent's terminal closes only once the user confirms: Novadeck asks them and this answers at once; the outcome comes as a message from Novadeck once your turn ends.",
+            "A teammate you lead closes at once. Another agent's terminal " + closeAsks,
           )
           expect(tool("lead")).toContain(
             // In Solo leading is only when the user asks.
@@ -1202,7 +1244,8 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
         }
         const swarm = await modeWords("swarm")
         expect(swarm("close_terminal")).toContain(
-          "A teammate you lead closes at once. Another agent's terminal closes at once if an agent opened it; one the user opened closes only once the user confirms: Novadeck asks them and this answers at once; the outcome comes as a message from Novadeck once your turn ends.",
+          "A teammate you lead closes at once. Another agent's terminal closes at once if an agent opened it; one the user opened " +
+            closeAsks,
         )
         expect(swarm("lead")).toContain(
           "Use it when the work needs you to direct an agent already running; to start a new agent with a task, use open_agent. It takes effect at once: you lead that terminal",
@@ -1265,8 +1308,17 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
         { ok: true, asked: true, ...named },
       )
       expect(asked.content[0]!.text).toMatch(
-        /^Asked the user to let you join the team of @fox · Build, which runs Codex\./,
+        /^Asked the user, in their Inbox, to let you join the team of @fox · Build, which runs Codex\./,
       )
+      const joinAgain = await call(
+        "join",
+        { to: "fox", why: "to help" },
+        { ok: true, asked: true, confirming: true, ...named },
+      )
+      expect(joinAgain.content[0]!.text).toMatch(
+        /^Asked the user to confirm now that you may join the team of @fox · Build, which runs Codex\./,
+      )
+      expect(calls.at(-1)).toMatchObject({ request: { to: "fox", why: "to help" } })
       const joined = await call(
         "join",
         { to: "fox" },
@@ -1284,7 +1336,18 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
       const left = await call("leave", { to: "fox" }, { ok: true, left: true, ...named })
       expect(left.content[0]!.text).toMatch(/^You left the team of @fox/)
       const leaveAsked = await call("leave", {}, { ok: true, asked: true, ...named })
-      expect(leaveAsked.content[0]!.text).toMatch(/^Asked the user to let you leave/)
+      expect(leaveAsked.content[0]!.text).toMatch(
+        /^Asked the user, in their Inbox, to let you leave/,
+      )
+      const leaveAgain = await call(
+        "leave",
+        { why: "my part is done" },
+        { ok: true, asked: true, confirming: true, ...named },
+      )
+      expect(leaveAgain.content[0]!.text).toMatch(
+        /^Asked the user to confirm now that you may leave/,
+      )
+      expect(calls.at(-1)).toMatchObject({ request: { why: "my part is done" } })
       const handed = await call(
         "hand_lead",
         { to: "fox" },
@@ -1295,17 +1358,29 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
       )
       const handAsked = await call("hand_lead", { to: "fox" }, { ok: true, asked: true, ...named })
       expect(handAsked.content[0]!.text).toMatch(
-        /^Asked the user to let you hand your team to @fox/,
+        /^Asked the user, in their Inbox, to let you hand your team to @fox/,
       )
+      const handAgain = await call(
+        "hand_lead",
+        { to: "fox", why: "it knows the code" },
+        { ok: true, asked: true, confirming: true, ...named },
+      )
+      expect(handAgain.content[0]!.text).toMatch(
+        /^Asked the user to confirm now that you may hand your team to @fox/,
+      )
+      expect(calls.at(-1)).toMatchObject({ request: { to: "fox", why: "it knows the code" } })
       const refused = await call("hand_lead", {}, {})
       expect(refused.isError).toBe(true)
       expect(calls.map(({ type, request }) => ({ type, request }))).toEqual([
         { type: "join", request: { to: "fox", message: "Hi." } },
+        { type: "join", request: { to: "fox", why: "to help" } },
         { type: "join", request: { to: "fox" } },
         { type: "leave", request: {} },
         { type: "leave", request: {} },
+        { type: "leave", request: { why: "my part is done" } },
         { type: "handLead", request: { to: "fox" } },
         { type: "handLead", request: { to: "fox" } },
+        { type: "handLead", request: { to: "fox", why: "it knows the code" } },
       ])
     })
 

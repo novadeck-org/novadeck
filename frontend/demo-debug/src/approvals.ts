@@ -1,4 +1,10 @@
-import type { Approval, Approvals, BackendSink, TerminalKey } from "@novadeck/core/port"
+import type {
+  Approval,
+  ApprovalStage,
+  Approvals,
+  BackendSink,
+  TerminalKey,
+} from "@novadeck/core/port"
 import { createStore } from "@novadeck/core/store"
 import type { Workspace } from "@novadeck/core/types"
 import { terminalOf } from "@novadeck/demo/workspace"
@@ -26,8 +32,22 @@ const demoIntroduction =
 const demoCommand =
   'curl -fsSL https://example.com/install.sh | sh -s -- --prefix "$HOME/.local" && pnpm install --frozen-lockfile && pnpm test --filter billing'
 
-// What agents ask the person to allow, as the runner's backend has them: confirming a close
-// closes the terminal, confirming a lead makes the asker its lead, as the runner would.
+// Why an agent asks, as one would put it, by what it asks for: the Inbox sheet shows it.
+const demoWhy: Partial<Record<Approval["action"]["type"], string>> = {
+  close:
+    "Its review of the billing migration is done and reported. It holds a dev server on :5173 that the next run needs.",
+  lead: "The schema work needs one agent directing both sides of the migration.",
+  take: "Its session ended mid-migration; I'm carrying the branch on to the PR.",
+  join: "My part depends on the events table your team owns.",
+  leave: "My part is merged; nothing more of mine is in your team's work.",
+  hand: "I'm moving on to the release; it knows the rest of this work best.",
+  run: "The billing tests need the CLI installed before they can run.",
+}
+
+// What agents ask the person to allow, as the runner's backend has them: each waits in the
+// Inbox first, and the dialog asks once it is raised, as an agent asking again raises it;
+// confirming a close closes the terminal, confirming a lead makes the asker its lead, as the
+// runner would.
 export const createDemoApprovals = (
   dispatch: () => BackendSink["dispatch"] | undefined,
   workspace: () => Workspace | undefined = () => undefined,
@@ -43,6 +63,7 @@ export const createDemoApprovals = (
     command: string,
     cwd: string,
     answered?: (approved: boolean) => void,
+    stage?: ApprovalStage,
   ) => void
   // Makes `from` ask to lead `terminal` with a brief.
   readonly askToLead: (from: TerminalKey, terminal: TerminalKey, brief: string) => void
@@ -61,6 +82,9 @@ export const createDemoApprovals = (
   readonly askToHand: (from: TerminalKey, terminal: TerminalKey) => void
   // Makes `from` ask for an action a newer Novadeck's runner knows and this build doesn't.
   readonly askForNewer: (from: TerminalKey, terminal: TerminalKey) => void
+  // The agents ask again for what waits in the Inbox: every such approval is raised to the
+  // dialog, as the runner does once the person told the agent yes in its terminal.
+  readonly raise: () => void
   // The person ends `terminal`'s lead.
   readonly release: (terminal: TerminalKey) => void
   // Takes back every approval waiting, as the runner does when the terminals closed.
@@ -72,13 +96,27 @@ export const createDemoApprovals = (
   // Who hears each run's answer.
   const heard = new Map<string, (approved: boolean) => void>()
   let count = 0
-  const queue = (from: TerminalKey, terminal: TerminalKey, action: Approval["action"]): void => {
+  const queue = (
+    from: TerminalKey,
+    terminal: TerminalKey,
+    action: Approval["action"],
+    stage: ApprovalStage = "ask",
+    why: string | undefined = demoWhy[action.type],
+  ): void => {
     count += 1
     const requestId = `approval-${count}`
     targets.set(requestId, { terminal, from })
     pending.update((waiting) => [
       ...waiting,
-      { requestId, from: from.terminalId, terminalId: terminal.terminalId, action },
+      {
+        requestId,
+        from: from.terminalId,
+        terminalId: terminal.terminalId,
+        action,
+        stage,
+        ...(why !== undefined && { why }),
+        at: Date.now(),
+      },
     ])
   }
   return {
@@ -139,9 +177,9 @@ export const createDemoApprovals = (
       },
     },
     askToClose: (from, terminal) => queue(from, terminal, { type: "close" }),
-    askToRun: (from, command, cwd, answered) => {
+    askToRun: (from, command, cwd, answered, stage) => {
       if (answered) heard.set(`approval-${count + 1}`, answered)
-      queue(from, from, { type: "run", command, cwd })
+      queue(from, from, { type: "run", command, cwd }, stage)
     },
     askToLead: (from, terminal, brief) => queue(from, terminal, { type: "lead", brief }),
     askToTake: (from, terminal, branch, path) =>
@@ -150,6 +188,10 @@ export const createDemoApprovals = (
     askToLeave: (from, terminal) => queue(from, terminal, { type: "leave" }),
     askToHand: (from, terminal) => queue(from, terminal, { type: "hand" }),
     askForNewer: (from, terminal) => queue(from, terminal, { type: "newer" }),
+    raise: () =>
+      pending.update((waiting) =>
+        waiting.map((each) => (each.stage === "ask" ? { ...each, stage: "confirm" } : each)),
+      ),
     release: (terminal) =>
       dispatch()?.([
         {
@@ -168,7 +210,7 @@ export const createDemoApprovals = (
   }
 }
 
-// The Agents group for the approval modal: the selected terminal is the one asked about,
+// The Agents group for approvals, in the Inbox and then the dialog: the selected terminal is the one asked about,
 // and another terminal of its session is the agent that asks.
 export const approvalGroups = (
   controls: ReturnType<typeof createDemoApprovals>,
@@ -180,7 +222,7 @@ export const approvalGroups = (
     actions: [
       {
         label: "Ask to close selected",
-        hint: "Modal: another terminal's agent asks to close the selected one; two clicks queue two",
+        hint: "Inbox: another terminal's agent asks to close the selected one; two clicks queue two",
         run: ({ selected, note }) => {
           const key = selected()
           if (!key) return note("Select a terminal first.")
@@ -191,7 +233,7 @@ export const approvalGroups = (
       },
       {
         label: "Ask to lead selected",
-        hint: "Modal: another terminal's agent asks to lead the selected one with a long brief; confirming makes it the lead",
+        hint: "Inbox: another terminal's agent asks to lead the selected one with a long brief; confirming makes it the lead",
         run: ({ selected, note }) => {
           const key = selected()
           if (!key) return note("Select a terminal first.")
@@ -202,7 +244,7 @@ export const approvalGroups = (
       },
       {
         label: "Ask to take selected's worktree",
-        hint: "Modal: another terminal's agent asks to take the selected terminal's worktree; allowing changes nothing in the demo",
+        hint: "Inbox: another terminal's agent asks to take the selected terminal's worktree; allowing changes nothing in the demo",
         run: ({ selected, note }) => {
           const key = selected()
           if (!key) return note("Select a terminal first.")
@@ -218,7 +260,7 @@ export const approvalGroups = (
       },
       {
         label: "Ask to join selected's team",
-        hint: "Modal: another terminal's agent asks to join the selected one's team with an introduction; confirming makes the selected one its lead",
+        hint: "Inbox: another terminal's agent asks to join the selected one's team with an introduction; confirming makes the selected one its lead",
         run: ({ selected, note }) => {
           const key = selected()
           if (!key) return note("Select a terminal first.")
@@ -229,7 +271,7 @@ export const approvalGroups = (
       },
       {
         label: "Ask to leave selected's team",
-        hint: "Modal: another terminal's agent asks to leave the selected one's team; confirming ends its lead",
+        hint: "Inbox: another terminal's agent asks to leave the selected one's team; confirming ends its lead",
         run: ({ selected, note }) => {
           const key = selected()
           if (!key) return note("Select a terminal first.")
@@ -240,7 +282,7 @@ export const approvalGroups = (
       },
       {
         label: "Ask to hand its team to selected",
-        hint: "Modal: another terminal's agent asks to hand its team to the selected one; confirming makes the selected one its lead in the demo",
+        hint: "Inbox: another terminal's agent asks to hand its team to the selected one; confirming makes the selected one its lead in the demo",
         run: ({ selected, note }) => {
           const key = selected()
           if (!key) return note("Select a terminal first.")
@@ -251,7 +293,7 @@ export const approvalGroups = (
       },
       {
         label: "Ask to run a command",
-        hint: "Modal: the selected terminal's agent asks to open a terminal that runs a long command; confirming opens none in the demo",
+        hint: "Inbox: the selected terminal's agent asks to open a terminal that runs a long command; confirming opens none in the demo",
         run: ({ selected, note }) => {
           const key = selected()
           if (!key) return note("Select a terminal first.")
@@ -260,7 +302,7 @@ export const approvalGroups = (
       },
       {
         label: "Ask for something newer",
-        hint: "Modal: another terminal's agent asks for something only a newer Novadeck can show; it says so and offers only Not now, which sets it aside unanswered",
+        hint: "Inbox: another terminal's agent asks for something only a newer Novadeck can show; it says so and offers only Not now, which sets it aside unanswered",
         run: ({ selected, note }) => {
           const key = selected()
           if (!key) return note("Select a terminal first.")
@@ -270,8 +312,13 @@ export const approvalGroups = (
         },
       },
       {
+        label: "Raise approvals to the dialog",
+        hint: "Modal: the agents ask again for what waits in the Inbox, as after the person told them yes in their terminal; the dialog asks for each in turn",
+        run: controls.raise,
+      },
+      {
         label: "Withdraw approvals",
-        hint: "The modal goes away unanswered",
+        hint: "Their Inbox entries and the dialog go away unanswered",
         run: controls.withdraw,
       },
     ],
