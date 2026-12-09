@@ -322,12 +322,22 @@ describe("the page over the tunnel", () => {
     }
   })
 
-  it("asks to pair again where the computer doesn't hold the key this phone pinned", async () => {
+  it("never asks to pair again for a handshake that didn't check out: it's a fault to retry", async () => {
     const transport = tunnelSocket(() =>
       Promise.resolve(guestOf({ connect: () => Promise.reject(linkError("handshake")) })),
     )
     const error = await transport.connect(new AbortController().signal).catch((e: unknown) => e)
-    expect((error as WireError).code).toBe("UNAUTHORIZED")
+    expect((error as WireError).code).toBe("DISCONNECTED")
+    expect((error as WireError).message).toBe(
+      "Novadeck couldn't check the connection to the computer.",
+    )
+    // Nor does a sign-in with a fresh code call the code refused for it.
+    const signIn = tunnelSignIn(() =>
+      Promise.resolve(guestOf({ signIn: () => Promise.reject(linkError("handshake")) })),
+    )
+    const refused = await signIn("K7QM-2D9X-PR4T-HV8N", "Pixel").catch((e: unknown) => e)
+    expect(refused).not.toBeInstanceOf(CodeRefused)
+    expect((refused as WireError).code).toBe("DISCONNECTED")
   })
 
   it("asks for a new QR code where the computer no longer takes this phone's pin", async () => {

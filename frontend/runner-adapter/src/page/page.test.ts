@@ -7,7 +7,7 @@ import { context, describe, expect, it } from "../test"
 import { CodeRefused, SignInClosed } from "./http"
 import { pageSession, type PageOptions } from "./page"
 import type { PageTabs, TabNews } from "./tabs"
-import { ComputerOutdated, RelayOutdated } from "./tunnel"
+import { ComputerOutdated, ConnectionUnchecked, RelayOutdated } from "./tunnel"
 
 // The page a runner serves to a browser: how it stands before the app shows, signing in by a
 // code or a link for the cookie its runner answers, and being signed out.
@@ -583,6 +583,47 @@ describe("the page over the tunnel", () => {
     await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("relay-outdated"))
     other.hear("signed-out")
     expect(session.state.getSnapshot()).toBe("relay-outdated")
+  })
+
+  // A channel handshake that didn't check out, as `tunnelSocket` and `tunnelSignIn` report it.
+  const failedCheck = () =>
+    new WireError("DISCONNECTED", "Novadeck couldn't check the connection to the computer.", {
+      cause: new ConnectionUnchecked("handshake"),
+    })
+
+  it("says a connection didn't check out, keeps trying, and forgets that once it's reached", async () => {
+    const { session, connect } = page({ cookie: true, first: failedCheck(), tunnel: over() })
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+    expect(connect).toHaveBeenCalledTimes(2)
+    expect(session.tunnel?.unchecked.getSnapshot()).toBe(false)
+  })
+
+  it("shows a failed check while it tries again, never asking to pair for it", async () => {
+    const { session, connect } = page({
+      cookie: true,
+      first: failedCheck(),
+      tunnel: over(),
+      retryMs: () => 60_000,
+    })
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("unreachable"))
+    expect(session.tunnel?.unchecked.getSnapshot()).toBe(true)
+    expect(connect).toHaveBeenCalledOnce()
+    session.retry()
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
+    expect(session.tunnel?.unchecked.getSnapshot()).toBe(false)
+  })
+
+  it("doesn't trade again a code whose connection didn't check out: it runs out meanwhile", async () => {
+    const { session, signIn } = page({ tunnel: over(), retryMs: () => 60_000 })
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("needs-sign-in"))
+    signIn.mockRejectedValueOnce(failedCheck())
+    session.signIn("K7QM-2D9X-PR4T-HV8N")
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("unreachable"))
+    expect(session.tunnel?.unchecked.getSnapshot()).toBe(true)
+    session.retry()
+    // Reached, the computer asks for a sign-in: a fresh code, not the old one again.
+    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("needs-sign-in"))
+    expect(signIn).toHaveBeenCalledOnce()
   })
 
   it("says the computer needs an update where its Novadeck is too old, and tries no more", async () => {

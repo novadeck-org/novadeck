@@ -9,12 +9,14 @@ import { createStore } from "@novadeck/core/store"
 export type DemoPage = Page & {
   readonly session: ReturnType<typeof createStore<number>>
   // `tunnel` shows the page as a phone's over the tunnel (`Page.tunnel`), until set again;
-  // `unheard`, there, as signed out while its computer couldn't be told.
+  // `unheard`, there, as signed out while its computer couldn't be told; `unchecked`, at Can't
+  // reach, as where the last try's connection didn't check out.
   readonly set: (
     state: PageState,
     closed?: SignInClosed,
     tunnel?: boolean,
     unheard?: boolean,
+    unchecked?: boolean,
   ) => void
 }
 
@@ -26,9 +28,17 @@ const createDemoPage = (): DemoPage => {
   const session = createStore(0)
   let tunnel = false
   const unheard = createStore(false)
-  const set = (next: PageState, why?: SignInClosed, over = tunnel, untold = false): void => {
+  const unchecked = createStore(false)
+  const set = (
+    next: PageState,
+    why?: SignInClosed,
+    over = tunnel,
+    untold = false,
+    failedCheck = false,
+  ): void => {
     tunnel = over
     unheard.update(() => untold)
+    unchecked.update(() => failedCheck)
     closed.update(() => (next === "sign-in-closed" ? (why ?? "off") : null))
     state.update(() => next)
   }
@@ -56,7 +66,7 @@ const createDemoPage = (): DemoPage => {
       set("needs-sign-in", undefined, tunnel, tunnel && state.getSnapshot() === "unreachable"),
     // The loader's QR screen isn't the demo's: pairing there signs in here.
     get tunnel() {
-      return tunnel ? { pair: begin, unheard } : undefined
+      return tunnel ? { pair: begin, unheard, unchecked } : undefined
     },
   }
 }
