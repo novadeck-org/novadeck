@@ -286,6 +286,11 @@ process.stdout.write(readFileSync(process.argv[2], "utf8"))
       ["react", "@xterm/xterm", "three"],
     ],
     ["served page", join(resources, "web", "THIRD_PARTY_NOTICES.txt"), ["react", "@xterm/xterm"]],
+    [
+      "relay",
+      join(resources, "relay", "THIRD_PARTY_NOTICES.txt"),
+      ["serde_json", "tokio", "Rust standard library"],
+    ],
   ]) {
     const text = read(file)
     if (!text.startsWith("Third-party software"))
@@ -294,6 +299,8 @@ process.stdout.write(readFileSync(process.argv[2], "utf8"))
     if (missing.length > 0) fail(`The ${label}'s licence notices leave out ${missing.join(", ")}.`)
     console.log(`The packaged ${label}: its licence notices are in place.`)
   }
+  if (!existsSync(join(resources, "relay", "RUST_LIBRARY_NOTICES.html")))
+    fail("The Rust standard library's notices are missing beside the relay.")
 }
 
 // The client as the app depends on it: its built code, which plain node resolves to, so the

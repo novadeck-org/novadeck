@@ -62,6 +62,7 @@ const types: Readonly<Record<string, string>> = {
   ".woff": "font/woff",
   ".woff2": "font/woff2",
   ".wasm": "application/wasm",
+  ".txt": "text/plain",
 }
 
 // A static file server over a directory, which is all the build needs. Returns its
@@ -193,12 +194,33 @@ const timeBoot = async (browser: Browser, origin: string): Promise<void> => {
     throw new Error(`The demo booted in ${median} ms, over its ${bootBudgetMs} ms budget`)
 }
 
+// The build serves the licences of the packages it carries (build-kit's thirdPartyNotices),
+// naming packages it must carry: checked here, on the build the Try workflow deploys.
+const notices = async (origin: string): Promise<void> => {
+  const response = await fetch(`${origin}/THIRD_PARTY_NOTICES.txt`)
+  const text = response.ok ? await response.text() : ""
+  if (!text.startsWith("Third-party software"))
+    throw new Error(`The build serves no licence notices (${response.status})`)
+  // A package's heading line: its name, then its version.
+  const lines = text.split("\n")
+  const missing = ["react", "@xterm/xterm", "three"].filter(
+    (name) =>
+      !lines.some(
+        (line) => line.startsWith(`${name} `) && /^\d\S*$/.test(line.slice(name.length + 1)),
+      ),
+  )
+  if (missing.length > 0)
+    throw new Error(`The build's licence notices leave out ${missing.join(", ")}`)
+  console.log("The build serves its licence notices.")
+}
+
 const main = async (directory = "dist"): Promise<void> => {
   const root = resolve(directory)
   const { origin, stop } = await serve(root)
   // The server stops on any failure, a browser that won't launch included, so the
   // process exits rather than waiting on it.
   try {
+    await notices(origin)
     const browser = await chromium.launch()
     try {
       // Timed alone, so the posters' captures don't share its CPU.

@@ -298,6 +298,9 @@ importers:
 
   backend/relay:
     devDependencies:
+      '@novadeck/build-kit':
+        specifier: workspace:*
+        version: link:../../tools/build-kit
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.6

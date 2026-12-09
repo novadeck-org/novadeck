@@ -1,15 +1,28 @@
 import { spawnSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { chmod, mkdir, rename, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+
+import {
+  type CargoMetadata,
+  libraryNotices,
+  libraryNoticesFile,
+  linkedCrates,
+  readCrate,
+  toolchainPackages,
+  uniqueCrates,
+} from "@novadeck/build-kit/cargo-notices"
+import { noticesFile, noticesText, unlicensed } from "@novadeck/build-kit/third-party-notices"
 
 import { cmdShimName, pwshShimName, relayName } from "../index.js"
 
 // The relay's build, with Rust as rust-toolchain.toml names it:
 //
 //   node scripts/build.ts                 builds dist/novadeck-relay[.exe], and on Windows
-//                                         dist/novadeck-cmd.exe and novadeck-pwsh.exe beside it
+//                                         dist/novadeck-cmd.exe and novadeck-pwsh.exe beside it,
+//                                         with the licences of what they link beside them
+//                                         (THIRD_PARTY_NOTICES.txt, RUST_LIBRARY_NOTICES.html)
 //   node scripts/build.ts --test          runs its tests
 //   node scripts/build.ts --lint          runs clippy, in CI for every platform it ships for
 //   node scripts/build.ts --format        formats its Rust; --format-check checks it
@@ -51,6 +64,66 @@ const linuxTriple = (): string =>
 const signed = (path: string): Buffer => {
   if (process.platform === "darwin") run("codesign", ["--force", "--sign", "-", path])
   return readFileSync(path)
+}
+
+// The Rust targets `compile` builds for: musl on Linux, both chips for a universal macOS
+// build, else the toolchain's own.
+const targets = (): string[] => {
+  if (process.platform === "linux" && has("rustup")) return [linuxTriple()]
+  if (process.platform === "darwin" && process.env.NOVADECK_RELAY_UNIVERSAL === "1")
+    return ["aarch64-apple-darwin", "x86_64-apple-darwin"]
+  const host = /^host: (\S+)$/m.exec(outputOf("rustc", ["-vV"]))?.[1]
+  if (host === undefined) throw new Error("rustc -vV names no host")
+  return [host]
+}
+
+// A command's output, failing as `run` does.
+const outputOf = (command: string, args: readonly string[]): string => {
+  const result = spawnSync(command, args, {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 256 * 1024 * 1024,
+  })
+  if (result.error) throw result.error
+  if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} failed:\n${result.stderr}`)
+  return result.stdout
+}
+
+// The licences of what the binaries link, beside them: the crates each target links (cargo
+// metadata, filtered for it), and what the toolchain links in, the standard library with its
+// own notices file. A crate without its licence's text fails the build, as a bundle's does.
+const notices = (triples: readonly string[]): void => {
+  const crates = uniqueCrates(
+    triples.flatMap((triple) =>
+      linkedCrates(
+        JSON.parse(
+          outputOf("cargo", [
+            "metadata",
+            "--locked",
+            "--format-version",
+            "1",
+            "--filter-platform",
+            triple,
+          ]),
+        ) as CargoMetadata,
+      ),
+    ),
+  ).map(readCrate)
+  const missing = unlicensed(crates)
+  if (missing.length > 0)
+    throw new Error(
+      `These crates ship no licence text: ${missing.map((one) => `${one.name}@${one.version}`).join(", ")}`,
+    )
+  const version = /^rustc (\S+)/.exec(outputOf("rustc", ["-V"]))?.[1] ?? ""
+  const library = libraryNotices(outputOf("rustc", ["--print", "sysroot"]).trim())
+  // A distribution's own Rust may not ship it; a release's build, with rustup, always does.
+  if (!existsSync(library)) {
+    if (process.env.CI) throw new Error(`The toolchain has no ${library}`)
+    console.warn(`The toolchain has no ${library}: the relay's notices leave it out.`)
+    rmSync(join(root, "dist", libraryNoticesFile), { force: true })
+  } else copyFileSync(library, join(root, "dist", libraryNoticesFile))
+  const text = noticesText([...crates, ...toolchainPackages(version, triples)])
+  writeFileSync(join(root, "dist", noticesFile), text)
 }
 
 // The relay for this platform: statically linked on Linux, signed on macOS, and for both
@@ -122,6 +195,7 @@ export const main = async (args: readonly string[]): Promise<void> => {
   if (mode === "--format") return run("cargo", ["fmt"])
   if (mode === "--format-check") return run("cargo", ["fmt", "--check"])
   await place(relayName, compile())
+  notices(targets())
   // The cmd.exe and PowerShell pass-throughs are built by the same cargo run, on Windows alone.
   if (process.platform === "win32") {
     await Promise.all(

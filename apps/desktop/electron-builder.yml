@@ -63,6 +63,9 @@ extraResources:
       - novadeck-relay*
       - novadeck-cmd*
       - novadeck-pwsh*
+      # The licences of what they link, which the relay's build writes beside them.
+      - THIRD_PARTY_NOTICES.txt
+      - RUST_LIBRARY_NOTICES.html
   # The tour's project and the library its page runs on (three.js), which the runner writes
   # into the tour's folder: the seed's files, and the library's files as they sit in its
   # package. The runner is bundled in app.asar and reads none of them from there; see
