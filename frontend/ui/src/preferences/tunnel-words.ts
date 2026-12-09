@@ -12,8 +12,9 @@ export const tunnelDescription =
 export const tunnelHostNote =
   "Only while Novadeck is open here and this computer is awake. A server you keep running is the steadier host."
 
+// Released builds carry the library; a dev build may not.
 export const noLibraryText =
-  "This build of Novadeck can't open the tunnel: it doesn't include the tunnel's library yet."
+  "This build of Novadeck doesn't have the tunnel's library, so it can't open the tunnel. A released build has it."
 
 // The promise (tunnel-design.md, "What we promise"), in the design's words. A relay given by
 // address names its host, and claims no more than that whoever runs it could change the page:

@@ -92,7 +92,7 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
   const publicUrl = readPublicUrl(environment.NOVADECK_PUBLIC_URL)
   // The tunnel's relay where the person names none: Novadeck's unless set, as a test relay.
   const tunnelUrl = environment.NOVADECK_TUNNEL_URL?.trim()
-  // A built copy of the channel library, where the runner has none installed (the slice's).
+  // Another built copy of the channel library, in place of the package the runner carries.
   const linkClient = environment.NOVADECK_LINK_CLIENT?.trim()
   // The transcript key: a file beside the database unless another is named, as a systemd
   // credential or a Docker secret.

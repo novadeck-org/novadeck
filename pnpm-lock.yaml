@@ -337,6 +337,9 @@ importers:
       '@novadeck/harness-pi':
         specifier: workspace:*
         version: link:../../harnesses/pi
+      '@novadeck/link-client':
+        specifier: https://github.com/novadeck-org/novadeck-link/releases/download/client-v0.1.0/novadeck-link-client-0.1.0.tgz
+        version: https://github.com/novadeck-org/novadeck-link/releases/download/client-v0.1.0/novadeck-link-client-0.1.0.tgz
       '@novadeck/log':
         specifier: workspace:*
         version: link:../../libraries/log
@@ -2538,6 +2541,14 @@ packages:
     os: [linux]
     libc: [glibc]
 
+  '@noble/ciphers@2.4.0':
+    resolution: {integrity: sha512-AnjFn0Jv92laAkvMrghlFZq4qQCIN/4DxFV/eooqtC2YTjB7kBeLMS2T9KJX4Dn+ZVXLOwK0lSgqDtx9gvxtiw==}
+    engines: {node: '>= 20.19.0'}
+
+  '@noble/curves@2.4.0':
+    resolution: {integrity: sha512-P4/62zrgfH33CneE3Dn4WhJVA22YUU0eR51wKIan4NVRvwsA0YnPTwWGpNbpuacSujmSFLvyzpyuR30+fbq2Ew==}
+    engines: {node: '>= 20.19.0'}
+
   '@noble/hashes@1.4.0':
     resolution: {integrity: sha512-V1JJ1WTRUqHHrOSh597hURcMqVKVGL/ea3kv0gSnEdsEZ0/+VyPghM1lMNGc00z7CIQorSvbKpuJkxvuHbvdbg==}
     engines: {node: '>= 16'}
@@ -2549,6 +2560,10 @@ packages:
   '@noble/hashes@2.4.0':
     resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
     engines: {node: '>= 20.19.0'}
+
+  '@novadeck/link-client@https://github.com/novadeck-org/novadeck-link/releases/download/client-v0.1.0/novadeck-link-client-0.1.0.tgz':
+    resolution: {integrity: sha512-sVi+nKdeSYJuH4OS3ny2NaC53WOlKgPH+5Oy+y793aZUi2qNk2/bSlgqL7ZibuxUfxc4IlvJlQ4l+GaD+gnwjg==, tarball: https://github.com/novadeck-org/novadeck-link/releases/download/client-v0.1.0/novadeck-link-client-0.1.0.tgz}
+    version: 0.1.0
 
   '@octokit/auth-token@6.0.0':
     resolution: {integrity: sha512-P4YJBPdPSpWTQ1NU4XYdvHvXJJDxM6YwpS0FZHRgP7YFkdVxsWcpWGy/NVqlAA7PcPCnMacXlRm1y2PFZRWL/w==}
@@ -6941,12 +6956,23 @@ snapshots:
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     optional: true
 
+  '@noble/ciphers@2.4.0': {}
+
+  '@noble/curves@2.4.0':
+    dependencies:
+      '@noble/hashes': 2.4.0
+
   '@noble/hashes@1.4.0': {}
 
   '@noble/hashes@1.8.0': {}
 
-  '@noble/hashes@2.4.0':
-    optional: true
+  '@noble/hashes@2.4.0': {}
+
+  '@novadeck/link-client@https://github.com/novadeck-org/novadeck-link/releases/download/client-v0.1.0/novadeck-link-client-0.1.0.tgz':
+    dependencies:
+      '@noble/ciphers': 2.4.0
+      '@noble/curves': 2.4.0
+      '@noble/hashes': 2.4.0
 
   '@octokit/auth-token@6.0.0': {}
 

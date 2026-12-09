@@ -78,8 +78,8 @@ The rest are the runner's own (`backend/runner/src/config.ts`): `HOST` (127.0.0.
 else needs `NOVADECK_ALLOW_REMOTE_HOST=1`), `NOVADECK_RUNNER_NAME`, `NOVADECK_DATABASE`,
 `NOVADECK_TRANSCRIPT_KEY_FILE` and `CORS_ORIGINS`. `NOVADECK_TUNNEL_URL` names the tunnel's
 relay where the owner sets none (Novadeck's, `https://novadeck.link`, unless set), and
-`NOVADECK_LINK_CLIENT` a built copy of the channel library where the release has none: its
-package folder, the one that holds `dist/host/`, best as an absolute path (a relative one is read from the working folder, the data folder under `novadeck-server`). `NOVADECK_WEB`, `NOVADECK_RELAY` and
+`NOVADECK_LINK_CLIENT` another built copy of the channel library, in place of the one the release
+carries (every release has it, bundled in `lib/cli.js`): its package folder, the one that holds `dist/host/`, best as an absolute path (a relative one is read from the working folder, the data folder under `novadeck-server`). `NOVADECK_WEB`, `NOVADECK_RELAY` and
 `NOVADECK_TOUR` default to the release's own page, relay and tour files, and `NOVADECK_VERSION`
 is the release's. One runner holds the data folder at a time (`runner.lock`), and
 `data/runner.json` names it: its pid, port and version. After a change:

@@ -208,7 +208,7 @@ describe("From anywhere: its words", () => {
 
   it("says the library is missing whether the tunnel is on or off", () => {
     const missing = { ...off, library: "missing" as const, reason: "no-library" as const }
-    expect(tunnelStatusText(missing)).toContain("This build of Novadeck can't open the tunnel")
+    expect(tunnelStatusText(missing)).toContain("This build of Novadeck doesn't have the tunnel's library")
     expect(tunnelStatusText({ ...missing, enabled: true })).toContain("can't open the tunnel")
     expect(tunnelTrouble(missing)).toBe(true)
   })
@@ -320,7 +320,7 @@ describe("From anywhere", () => {
     const { tunnel } = fakeTunnel({ ...off, library: "missing", reason: "no-library" })
     show(tunnel)
     expect(toggle().getAttribute("aria-disabled") ?? toggle().hasAttribute("disabled")).toBeTruthy()
-    expect(text()).toContain("doesn't include the tunnel's library yet")
+    expect(text()).toContain("doesn't have the tunnel's library, so it can't open the tunnel")
     expect(text()).not.toContain("Relay")
   })
 
