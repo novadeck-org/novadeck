@@ -341,7 +341,7 @@ describe("From anywhere", () => {
     expect(text()).toContain("use your phone's access to this computer, terminals included.")
     expect(text()).toContain("If you'd rather not trust us with that, run your own relay.")
     expect(text()).toContain(
-      "Treat it like a password: whoever scans it first, before it runs out, gets this computer's terminals.",
+      "Whoever uses it first gets this computer's terminals. Treat it like a password.",
     )
     await eventually(() =>
       expect(

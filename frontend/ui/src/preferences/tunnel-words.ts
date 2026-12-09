@@ -24,10 +24,10 @@ export const promiseText = (relay: string | null): string =>
     ? "The relay only passes encrypted data along: it can't read your work. But the page your phone runs comes from the relay, so whoever runs the relay could change that page and use your phone's access to this computer, terminals included. Ours is public code, deployed only from our CI. If you'd rather not trust us with that, run your own relay."
     : `The relay only passes encrypted data along: it can't read your work. But the page your phone runs comes from the relay, so whoever runs ${relayHost(relay)} could change that page and use your phone's access to this computer, terminals included. If that's you, it's only you.`
 
-// Under a pairing code: it's a key to this computer until it's used or runs out (one scan, no
-// confirmation here, the owner's call of 12-09).
+// Under a pairing code: it's a key to this computer until it's used or runs out, by its QR code
+// or its link (one use, no confirmation here: the owner's call of 12-09).
 export const pairingWarning =
-  "Treat it like a password: whoever scans it first, before it runs out, gets this computer's terminals."
+  "Whoever uses it first gets this computer's terminals. Treat it like a password."
 
 // A relay's address as the person reads it: its host, without https.
 export const relayHost = (address: string): string => URL.parse(address)?.host || address
