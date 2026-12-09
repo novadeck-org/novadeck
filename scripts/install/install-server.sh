@@ -490,41 +490,65 @@ wait_ready() {
   done
 }
 
+# Fetches $1 as install-server.sh, a small file, in a minute at most. Answers 0 when it came;
+# 1 when the release has none (GitHub's 404, or a missing file:// in tests); 2 when GitHub
+# couldn't be reached or answered anything else (a rate limit, an outage), with its HTTP status
+# in $http.
+fetch_installer() {
+  status=0
+  http="$(curl -fsSL --retry 3 --connect-timeout 20 --max-time 60 -w '%{http_code}' -o install-server.sh "$1" 2> /dev/null)" || status=$?
+  if [ "$status" -eq 0 ]; then
+    return 0
+  fi
+  if [ "$status" -eq 37 ] || { [ "$status" -eq 22 ] && [ "$http" = 404 ]; }; then
+    return 1
+  fi
+  return 2
+}
+
+# Why a fetch that answered 2 failed, in words.
+unreached() {
+  case "${http:-000}" in
+    000) printf 'could not reach %s, so GitHub can'"'"'t be reached' "$1" ;;
+    *) printf 'GitHub answered %s for %s; try again later' "$http" "$1" ;;
+  esac
+}
+
 # Fetches the installer of the newest release on the channel that has the server, as
 # install-server.sh, and sets $latest to its version and $url to where it came from. A release
 # whose server failed to build ships without install-server.sh: the prerelease channel takes the
-# newest of the last five that has one, stable says so and stays. GitHub out of reach is said
-# apart from a release without the server: curl fails with 22 (HTTP) or 37 (a missing file:// in
-# tests) for the second, and otherwise for the first.
+# newest of the last five that has one, stable says so and stays. Only a missing file counts as a
+# release without the server; GitHub out of reach, or answering otherwise, is said as such.
 newest() {
   if [ "$channel" = prerelease ]; then
-    listing="$(curl -fsSL --retry 3 "$api/releases" 2> /dev/null)" ||
-      refuse unreachable "could not list the releases at $api/releases, so GitHub can't be reached; staying on $installed."
+    http=""
+    listing="$(curl -fsSL --retry 3 --connect-timeout 20 --max-time 60 "$api/releases" 2> /dev/null)" ||
+      refuse unreachable "could not list the releases at $api/releases: GitHub can't be reached, or refused for now; staying on $installed."
     # Newest first, as GitHub lists them; one field to a line, however the JSON is spaced.
     tags="$(printf '%s\n' "$listing" | tr ',' '\n' | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 5)"
     [ -n "$tags" ] || refuse no-server "$api/releases lists no release; staying on $installed."
     url=""
     for tag in $tags; do
-      code=0
-      curl -fsSL --retry 3 -o install-server.sh "$releases/download/$tag/install-server.sh" 2> /dev/null || code=$?
-      case "$code" in
+      found=0
+      fetch_installer "$releases/download/$tag/install-server.sh" || found=$?
+      case "$found" in
         0)
           url="$releases/download/$tag/install-server.sh"
           break
           ;;
-        22 | 37) ;;
-        *) refuse unreachable "could not download $releases/download/$tag/install-server.sh, so GitHub can't be reached; staying on $installed." ;;
+        1) ;;
+        *) refuse unreachable "$(unreached "$releases/download/$tag/install-server.sh"); staying on $installed." ;;
       esac
     done
     [ -n "$url" ] || refuse no-server "none of the newest prereleases has the server; staying on $installed."
   else
     url="$releases/latest/download/install-server.sh"
-    code=0
-    curl -fsSL --retry 3 -o install-server.sh "$url" 2> /dev/null || code=$?
-    case "$code" in
+    found=0
+    fetch_installer "$url" || found=$?
+    case "$found" in
       0) ;;
-      22 | 37) refuse no-server "the newest stable release shipped without the server; staying on $installed." ;;
-      *) refuse unreachable "could not download $url, so GitHub can't be reached; staying on $installed." ;;
+      1) refuse no-server "the newest stable release shipped without the server; staying on $installed." ;;
+      *) refuse unreachable "$(unreached "$url"); staying on $installed." ;;
     esac
   fi
   latest="$(sed -n "s/^  version='\(.*\)'$/\1/p" install-server.sh | head -n 1)"
@@ -554,9 +578,12 @@ update() {
   # The runner that starts an update names the version it runs, which a hand-run update without
   # a restart may have moved `current` past.
   update_from="${NOVADECK_UPDATE_FROM:-$installed}"
+  # Where it goes is known once the newest is found.
+  update_to=""
   section "update"
   say "installed $(quiet "$installed, $channel channel")"
   newest
+  update_to="$latest"
   if ! newer "$latest" "$installed"; then
     report current "$latest is the newest on the $channel channel."
     ok "up to date $(quiet "($latest is the newest on the $channel channel)")"
