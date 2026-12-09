@@ -10,6 +10,11 @@ import { join } from "node:path"
 import { Readable } from "node:stream"
 
 import { compatibility, contract, type Machine } from "@novadeck/protocol"
+import {
+  forgetDescription,
+  promiseText,
+  takeOverDescription,
+} from "@novadeck/protocol/tunnel-words"
 import { connectRunner, type Runner } from "@novadeck/runner-client"
 import { socketChannel } from "@novadeck/wire"
 import { connect, createWireClient, websocket } from "@novadeck/wire/client"
@@ -17,7 +22,7 @@ import { dial } from "@novadeck/wire/server"
 import { vi } from "vitest"
 import { WebSocket } from "ws"
 
-import { runLinkCommand } from "../link-command.js"
+import { printInvite, runLinkCommand } from "../link-command.js"
 import { logs, useLogger } from "../log.js"
 import { startServer, type ServerOptions } from "../server.js"
 import { describe, expect, it } from "../test.js"
@@ -982,10 +987,8 @@ describe("the runner's link commands", () => {
     expect(await ask(["secret"], Readable.from(["short\n"]))).toBe(1)
     // A take-over says what it does, and does nothing unconfirmed.
     expect(await ask(["take-over"])).toBe(1)
-    expect(said).toEqual([
-      "Taking the relay over moves it to this computer: the computer it serves now is cut off, and its phones stop reaching it.",
-      "Run it again with --yes to take it over.",
-    ])
+    // In Preferences' words, what a hacked computer calls for included.
+    expect(said).toEqual([takeOverDescription, "Run it again with --yes to take it over."])
     const tty = (line: string) => Object.assign(Readable.from([line]), { isTTY: true })
     expect(await ask(["take-over"], tty("n\n"))).toBe(1)
     expect(said.slice(1)).toEqual(["Take it over? (y/N)", "Nothing changed."])
@@ -1001,7 +1004,13 @@ describe("the runner's link commands", () => {
     await ask(["status"])
     const slot = slotLine()
     expect(await ask(["forget"])).toBe(0)
-    expect(said).toEqual(["Every phone was forgotten (0 signed out). The slot is new: pair again."])
+    // As Preferences says it first. A relay that serves each computer at its own address gets a
+    // new one; one that serves one computer at a time keeps it, and says what a hack calls for.
+    expect(said).toEqual([
+      forgetDescription(0, true),
+      "Every phone was forgotten (0 signed out). The slot is new: pair again.",
+    ])
+    expect(said[0]).not.toMatch(/hacked/)
     await ask(["status"])
     expect(slotLine()).toMatch(/^Slot: [a-z2-7]{26}$/)
     expect(slotLine()).not.toBe(slot)
@@ -1022,6 +1031,27 @@ describe("the runner's link commands", () => {
     expect(said.join("\n")).toMatch(
       /isn't an invite code[\s\S]*NOVADECK_TOKEN[\s\S]*NOVADECK_PUBLIC_URL/,
     )
+  })
+})
+
+describe("a pairing link as the tunnel's command prints it", () => {
+  const link = { url: "https://abc.relay.example/#pair=2.ABCD", expiresAt: 0 }
+  const printed = (relay: string | null): string[] => {
+    const lines: string[] = []
+    printInvite(link, relay, (line) => lines.push(line))
+    return lines
+  }
+
+  it("ends with Preferences' words under a code: it's a password, and whom the page trusts", () => {
+    expect(printed(null).slice(-2)).toEqual([
+      "Whoever uses it first gets this computer's terminals. Treat it like a password.",
+      promiseText(null),
+    ])
+    expect(promiseText(null)).toMatch(/^The relay only passes encrypted data along/)
+    expect(printed("https://relay.example.com").at(-1)).toMatch(
+      /whoever runs relay\.example\.com could change that page/,
+    )
+    expect(printed(null)).toContain(link.url)
   })
 })
 

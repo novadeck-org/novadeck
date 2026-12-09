@@ -10,6 +10,12 @@ import {
   inviteCode,
   readInviteCode,
 } from "@novadeck/protocol"
+import {
+  forgetDescription,
+  pairingWarning,
+  promiseText,
+  takeOverDescription,
+} from "@novadeck/protocol/tunnel-words"
 import { connect, websocket } from "@novadeck/wire/client"
 import { renderUnicodeCompact } from "uqr"
 
@@ -53,6 +59,31 @@ const readLine = async (input: NodeJS.ReadableStream): Promise<string> => {
 }
 
 /**
+ * A pairing link as `tunnel invite` prints it: its QR code, the link and the code, then what
+ * Preferences says under its code: what the code gives, and whom the phone's page trusts
+ * (`relay`, null for Novadeck's).
+ */
+export const printInvite = (
+  link: { readonly url: string; readonly expiresAt: number },
+  relay: string | null,
+  out: (line: string) => void,
+): void => {
+  out(
+    `A pairing link for a phone, good once until ${new Date(link.expiresAt).toLocaleTimeString()}.`,
+  )
+  out("Scan it with the phone's camera, or open the link there. Any earlier link stops working.")
+  out("")
+  // A quiet zone of 4 modules, as the QR spec asks, so every scanner finds it.
+  out(renderUnicodeCompact(link.url, { border: 4, ecc: "M" }))
+  out(link.url)
+  // The code, for a phone that has the slot's page already: typed into its sign-in form.
+  out(`Or type the code ${link.url.slice(link.url.lastIndexOf(".") + 1)} on the phone's page.`)
+  out("")
+  out(pairingWarning)
+  out(promiseText(relay))
+}
+
+/**
  * The tunnel's command, as the owner: `on` (waiting up to 10 s for the relay, and failing
  * unless it admits this computer), `off`, `status`, `invite`, `forget`, `secret` (an owner-mode
  * relay's secret, read from `input` so it's in no shell history or process list) and
@@ -68,10 +99,8 @@ const runTunnel = async (
 ): Promise<number> => {
   const before = await client.tunnel.status()
   if (command === "take-over") {
-    // Said before anything changes: the other computer loses the relay.
-    out(
-      "Taking the relay over moves it to this computer: the computer it serves now is cut off, and its phones stop reaching it.",
-    )
+    // Said before anything changes, as Preferences says it: the other computer loses the relay.
+    out(takeOverDescription)
     if (!yes) {
       if (!("isTTY" in input && input.isTTY === true)) {
         out("Run it again with --yes to take it over.")
@@ -92,6 +121,9 @@ const runTunnel = async (
   }
   if (command === "forget") {
     if (before.slot === null) return (out("Nothing to forget: the tunnel was never on."), 0)
+    // What it does, as Preferences says it before: a one-computer relay (one with a binding)
+    // keeps its address, so this says what a hacked computer calls for there too.
+    out(forgetDescription(before.phones, before.binding === null))
     const { phones } = await client.tunnel.forget()
     out(`Every phone was forgotten (${phones} signed out). The slot is new: pair again.`)
     return 0
@@ -105,16 +137,7 @@ const runTunnel = async (
   }
   if (command === "invite") {
     const link = await client.tunnel.invite()
-    out(
-      `A pairing link for a phone, good once until ${new Date(link.expiresAt).toLocaleTimeString()}.`,
-    )
-    out("Scan it with the phone's camera, or open the link there. Any earlier link stops working.")
-    out("")
-    // A quiet zone of 4 modules, as the QR spec asks, so every scanner finds it.
-    out(renderUnicodeCompact(link.url, { border: 4, ecc: "M" }))
-    out(link.url)
-    // The code, for a phone that has the slot's page already: typed into its sign-in form.
-    out(`Or type the code ${link.url.slice(link.url.lastIndexOf(".") + 1)} on the phone's page.`)
+    printInvite(link, (await client.tunnel.get()).relay, out)
     return 0
   }
   if (command === "on" || command === "take-over") {
