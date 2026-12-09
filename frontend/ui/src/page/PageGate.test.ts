@@ -13,6 +13,7 @@ const mounted: Rendered[] = []
 afterEach(() => mounted.splice(0).forEach((page) => page.unmount()))
 
 const fakePage = (initial: PageState, why: SignInClosed = "full", tunnel = false) => {
+  const unchecked = createStore(false)
   const state = createStore<PageState>(initial)
   const closed = createStore<SignInClosed | null>(initial === "sign-in-closed" ? why : null)
   const session = createStore(0)
@@ -23,9 +24,11 @@ const fakePage = (initial: PageState, why: SignInClosed = "full", tunnel = false
     signInAgain: vi.fn<() => void>(),
     retry: vi.fn<() => void>(),
     signOut: vi.fn<() => Promise<void>>(async () => {}),
-    ...(tunnel && { tunnel: { pair: vi.fn<() => void>(), unheard: createStore(false) } }),
+    ...(tunnel && {
+      tunnel: { pair: vi.fn<() => void>(), unheard: createStore(false), unchecked },
+    }),
   }
-  return { page, state, session }
+  return { page, state, session, unchecked }
 }
 
 const show = (initial: PageState, why?: SignInClosed, tunnel?: boolean) => {
@@ -161,6 +164,18 @@ describe("the page's gate", () => {
       show("unreachable", undefined, true)
       expect(text()).toContain("Can't reach your computer")
       expect(text()).toContain("If it's asleep, wake it.")
+    })
+
+    it("says the connection didn't check out, not to wake the computer, and offers a new QR code", () => {
+      const { page, unchecked } = show("unreachable", undefined, true)
+      act(() => unchecked.update(() => true))
+      expect(text()).toContain("Couldn't check the connection to your computer")
+      expect(text()).toContain("Nothing was opened. Novadeck keeps trying.")
+      expect(text()).not.toContain("Can't reach")
+      expect(text()).not.toContain("wake it")
+      act(() => button("Scan a new QR code")!.click())
+      expect(page.tunnel!.pair).toHaveBeenCalledOnce()
+      expect(button("Try now")).toBeDefined()
     })
 
     it("lets a phone whose computer is gone sign itself out from Can't reach", async () => {

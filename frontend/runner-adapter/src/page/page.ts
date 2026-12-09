@@ -8,7 +8,7 @@ import type { Transport } from "@novadeck/wire/client"
 import { CodeRefused, SignInClosed } from "./http"
 import type { PageTabs, TabNews } from "./tabs"
 import { cookieSocket } from "./transport"
-import { outdated } from "./tunnel"
+import { outdated, unchecked } from "./tunnel"
 
 // The page a runner serves to a browser (architecture/multi-runner-3b-ui.md): how it stands
 // before the app shows, and signing in and out. The page is a device of its own runner, signed in
@@ -94,6 +94,8 @@ export const pageSession = (options: PageOptions): PageSession => {
   const state = createStore<PageState>("checking")
   // Over the tunnel: signed out while the computer couldn't be told, until it pairs again.
   const unheard = createStore(false)
+  // Whether the last try to reach the computer failed its check, rather than found it away.
+  const uncheckedLast = createStore(false)
   const closedWhy = createStore<Closed | null>(null)
   const session = createStore(0)
   const reassigned = createStore(0)
@@ -115,6 +117,7 @@ export const pageSession = (options: PageOptions): PageSession => {
   const set = (next: PageState, why: Closed | null = null): void => {
     if (closed) return
     closedWhy.update(() => (next === "sign-in-closed" ? why : null))
+    if (next !== "unreachable") uncheckedLast.update(() => false)
     state.update(() => next)
   }
   // A sign-in became current: the app starts again on it.
@@ -240,6 +243,7 @@ export const pageSession = (options: PageOptions): PageSession => {
       else if (unauthorized(error)) refused(refusalOf(error), as)
       else {
         set("unreachable")
+        uncheckedLast.update(() => unchecked(error))
         schedule()
       }
     }
@@ -282,7 +286,11 @@ export const pageSession = (options: PageOptions): PageSession => {
         pending = undefined
         await probe("code-refused")
       } else {
+        // A connection that failed its check never reached the code, which runs out meanwhile:
+        // it isn't traded again, and a fresh one is asked for once the computer is reached.
+        if (unchecked(error)) pending = undefined
         set("unreachable")
+        uncheckedLast.update(() => unchecked(error))
         schedule()
       }
       return
@@ -412,7 +420,9 @@ export const pageSession = (options: PageOptions): PageSession => {
     },
     current: () => current,
     device: () => device,
-    ...(options.tunnel && { tunnel: { pair: options.tunnel.pair, unheard } }),
+    ...(options.tunnel && {
+      tunnel: { pair: options.tunnel.pair, unheard, unchecked: uncheckedLast },
+    }),
     reassigned,
     close: () => {
       closed = true
