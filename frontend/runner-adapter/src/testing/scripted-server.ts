@@ -433,7 +433,14 @@ export const scriptedRunner = ({
     server: {
       // As a desktop app's or a dev run's: not a server install.
       state: api.server.state.handler(() => null),
-      watch: api.server.watch.handler(unplayed("server.watch")),
+      // Null, then open till the app lets go, as `noServer` answers.
+      watch: api.server.watch.handler(async function* ({ signal }) {
+        yield null
+        if (signal === undefined || signal.aborted) return
+        await new Promise<void>((resolve) =>
+          signal.addEventListener("abort", () => resolve(), { once: true }),
+        )
+      }),
       check: api.server.check.handler(() => null),
       update: api.server.update.handler(unplayed("server.update")),
     },
