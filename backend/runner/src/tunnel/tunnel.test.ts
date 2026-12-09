@@ -183,10 +183,17 @@ const scripted = (
     ended: undefined as ((device: string, why: DeviceEnd) => void) | undefined,
     // What `devices.list` answers.
     list: [] as { id: string; origin: string | null }[],
+    seen: [] as string[],
+    // The key `keyOf` answers for every device: none, by default.
+    key: undefined as Uint8Array | undefined,
   }
   const devices = {
-    keyOf: () => undefined,
-    admitKey: () => false,
+    keyOf: () => people.key,
+    admitKey: vi.fn<(device: string, origin: string, options?: { seen?: boolean }) => false>(
+      () => false,
+    ),
+    // The devices noted seen, once their proof checked out.
+    seenKey: (device: string) => void people.seen.push(device),
     signInKey: (_request: unknown, _origin: string, codes: SignIns) => (
       (people.codes = codes),
       people.signIn
@@ -709,6 +716,28 @@ describe("the tunnel against its relay", () => {
     expect(people.ended).toBeUndefined()
   })
 
+  it("notes a phone seen once its bootstrap proof checked out, never on the lookup before", async () => {
+    const { tunnel, controls, hosts, people } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    const { bootstrap, onEvent } = hosts[0]!
+    const id = "k".repeat(22)
+    const devices = (tunnel as unknown as { options: TunnelOptions }).options.devices
+    people.key = new Uint8Array(65)
+    await bootstrap.device(id)
+    expect(devices.admitKey).toHaveBeenCalledWith(id, expect.any(String), { seen: false })
+    expect(people.seen).toEqual([])
+    onEvent!({ type: "opened", id: 1, mode: "bootstrap", version: 1 })
+    onEvent!({ type: "bound", id: 1, deviceId: id })
+    expect(people.seen).toEqual([id])
+    // A wire connection's device is seen in its key check, not here.
+    onEvent!({ type: "opened", id: 2, mode: "wire", version: 1 })
+    onEvent!({ type: "bound", id: 2, deviceId: id })
+    expect(people.seen).toEqual([id])
+    tunnel.close()
+  })
+
   it("signs a phone in by the one core, and says in words why a full computer refuses", async () => {
     const { tunnel, controls, hosts, people } = scripted()
     tunnel.set({ enabled: true })
@@ -732,6 +761,7 @@ describe("the tunnel against its relay", () => {
     })
     // A device unknown to this computer, and one signing itself out.
     expect(await bootstrap.device("u".repeat(22))).toEqual({ refused: "unknown" })
+    expect(people.seen).toEqual([])
     await bootstrap.signOut("k".repeat(22))
     expect(people.signedOut).toEqual(["k".repeat(22)])
     tunnel.close()

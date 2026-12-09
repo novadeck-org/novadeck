@@ -64,7 +64,14 @@ export type TunnelOptions = {
   readonly records: TunnelRecords
   readonly devices: Pick<
     Devices,
-    "keyOf" | "admitKey" | "signInKey" | "signOutKey" | "revokeKeys" | "onEnded" | "list"
+    | "keyOf"
+    | "admitKey"
+    | "seenKey"
+    | "signInKey"
+    | "signOutKey"
+    | "revokeKeys"
+    | "onEnded"
+    | "list"
   >
   /** The runner's sessions, which wire connections are served to; given once they exist. */
   readonly sessions: () => Sessions | undefined
@@ -234,6 +241,8 @@ export class Tunnel {
   private parked = false
   private admittedAt = 0
   private heardAt = 0
+  // The host's bootstrap connections open now, by id: their devices are seen once bound.
+  private readonly bootstraps = new Set<number>()
   private retry: NodeJS.Timeout | undefined
   private ping: NodeJS.Timeout | undefined
   private check: NodeJS.Timeout | undefined
@@ -1123,6 +1132,8 @@ export class Tunnel {
   // ---- The phones' connections ------------------------------------------------------------------
 
   private makeHost(record: TunnelRecord, place: SlotPlace, link: Link): LinkHost {
+    // A new host numbers its connections afresh.
+    this.bootstraps.clear()
     const hostKey: KeyPair = hostKeyOf(record.hostKey)
     const { origin } = place
     const { devices } = this.options
@@ -1138,7 +1149,8 @@ export class Tunnel {
         device: (id) => {
           const publicKey = devices.keyOf(id)
           if (publicKey === undefined) return { refused: "unknown" }
-          const verdict = devices.admitKey(id, origin)
+          // Looked up before its proof is checked: seen only once bound (`event`).
+          const verdict = devices.admitKey(id, origin, { seen: false })
           return refusedWords(verdict) ?? { publicKey }
         },
         signIn: (request) => {
@@ -1194,6 +1206,12 @@ export class Tunnel {
   }
 
   private event(event: LinkHostEvent): void {
+    // A bootstrap connection's device is seen once its proof checked out (`bound`); a wire
+    // connection's is seen in `keyVerdict`, after its proof.
+    if (event.type === "opened" && event.mode === "bootstrap") this.bootstraps.add(event.id)
+    if (event.type === "bound" && this.bootstraps.has(event.id))
+      this.options.devices.seenKey(event.deviceId)
+    if (event.type === "closed") this.bootstraps.delete(event.id)
     // A phone's connection that ended other than by a plain close says why, as no other log can:
     // the relay is blind to the channel.
     if (event.type === "closed" && event.code !== 1000)
