@@ -697,12 +697,13 @@ describe("a page signed in on one machine, following another", () => {
       timeout: 10_000,
       interval: 50,
     })
+    // Signed out by itself, not the owner: its sign-in is still news for the person.
     await expect(
       a.client.devices
         .signIns()
         .next()
         .then(({ value }) => value![0]!.read),
-    ).resolves.toBe(true)
+    ).resolves.toBe(false)
   })
 
   it("signs a browser in again as one device, on its own machine and the other", async ({
