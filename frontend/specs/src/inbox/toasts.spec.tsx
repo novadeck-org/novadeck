@@ -1,4 +1,5 @@
 import { demoInboxIds } from "@novadeck/demo/inbox/fixtures"
+import { onTestFinished } from "vitest"
 import { page, userEvent } from "vitest/browser"
 
 import { desktopWindow } from "../support/backend"
@@ -158,6 +159,68 @@ describe("The Inbox's toasts", () => {
 
       await expect.element(sidebarPanel("Inbox")).toBeChecked()
       await expect.poll(toastTexts).toHaveLength(0)
+    })
+
+    it("shows one at a time on a phone, as a banner over the top, and counts the rest", async () => {
+      await open()
+      onTestFinished(() => page.viewport(1440, 900))
+      await page.viewport(390, 844)
+
+      desktopWindow.arrive(...asks)
+
+      await expect.poll(toastTexts, rings).toHaveLength(4)
+      expect(toasts().filter((each) => !each.hasAttribute("data-beyond"))).toHaveLength(1)
+      await expect.element(more()).toHaveTextContent("+3 more")
+      const front = document.querySelector<HTMLElement>('.toast[data-rank="0"]')!
+      await expect.poll(() => Math.round(front.getBoundingClientRect().top)).toBe(0)
+      expect(Math.round(front.getBoundingClientRect().width)).toBe(390)
+    })
+
+    it("goes away on a phone at a swipe up, leaving the entry in the Inbox, and stays at a short one", async () => {
+      await open()
+      onTestFinished(() => page.viewport(1440, 900))
+      await page.viewport(390, 844)
+      desktopWindow.arrive(demoInboxIds.webhook)
+      await expect.poll(toastTexts, rings).toHaveLength(1)
+      await new Promise((resolve) => setTimeout(resolve, 600))
+
+      // A finger's moves on the banner, a frame apart.
+      const swipe = async (by: number): Promise<void> => {
+        const banner = document.querySelector<HTMLElement>('.toast[data-rank="0"]')!
+        const { left, bottom } = banner.getBoundingClientRect()
+        const at = (type: string, y: number) =>
+          banner.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              pointerId: 9,
+              pointerType: "touch",
+              isPrimary: true,
+              clientX: left + 120,
+              clientY: y,
+            }),
+          )
+        const start = bottom - 20
+        at("pointerdown", start)
+        for (let step = 1; step <= 6; step += 1) {
+          // eslint-disable-next-line no-await-in-loop -- Each move comes a frame after the last.
+          await new Promise((resolve) => setTimeout(resolve, 16))
+          at("pointermove", start - (by * step) / 6)
+        }
+        // It holds still before letting go: no flick.
+        await new Promise((resolve) => setTimeout(resolve, 120))
+        at("pointerup", start - by)
+      }
+
+      await swipe(12)
+      await expectStaysAbsent(
+        { shown: () => toastTexts().length === 0, name: "the banner gone" },
+        { ms: 1_000 },
+      )
+
+      await swipe(70)
+      await expect.poll(toastTexts).toHaveLength(0)
+      await sidebarPanel("Inbox").click()
+      await expect.element(inboxRow(/Webhook|retry|webhook/i).first()).toBeVisible()
     })
 
     it("takes a toast away when its entry is answered elsewhere", async () => {

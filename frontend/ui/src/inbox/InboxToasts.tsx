@@ -6,6 +6,7 @@ import { createToasts, shownToasts, ToastRegion } from "@novadeck/toolkit/Toast"
 import { ArrowRightLeft, Eye, Folder, Info, Terminal, Unplug, type LucideIcon } from "lucide-react"
 import { useEffect, useMemo } from "react"
 
+import { useDesktop } from "../shell/desktop"
 import { focusSheetSoon } from "./inbox-dom"
 import { iconOf } from "./inbox-icons"
 import { waitLabel } from "./inbox-text"
@@ -249,7 +250,8 @@ const showText = (waiting: ShowWaiting, now: number): ToastText => ({
 
 // The toasts of the Inbox's entries that need the person while the app has their focus: it
 // follows the Inbox by `follow` (the app's `watchInboxToasts`), which decides what rings and
-// when on the board it's given, and draws them as a stack over the header's right end. A
+// when on the board it's given, and draws them as a stack over the header's right end (on a
+// phone, a banner over the top of the screen). A
 // click on one shows the Inbox on its entry, for that entry alone: once it is answered the sidebar
 // goes back to what it showed (`peekInbox`). The pill that counts the rest shows the Inbox.
 // Closing a toast or letting it run out leaves its entry in the Inbox.
@@ -280,6 +282,8 @@ export const InboxToasts = ({
   readonly showTerminal: (terminalId: string) => void
 }): React.JSX.Element => {
   const { open, now } = useInboxContext()
+  // A phone's toasts are a banner over the top of the screen, one at a time.
+  const desktop = useDesktop()
   const toasts = useMemo(() => createToasts<Toast>(), [])
   useEffect(() => {
     // The entry each terminal's toast shows.
@@ -329,6 +333,7 @@ export const InboxToasts = ({
     <ToastRegion
       toasts={toasts}
       label="Inbox"
+      banner={!desktop}
       onSelect={(toast, { keyboard }) => {
         if (toast.kind === "show") return showTerminal(toast.waiting.terminalId)
         if (toast.kind === "moved") return toast.moved.failed ? undefined : toast.moved.go()

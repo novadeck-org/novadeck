@@ -24,14 +24,6 @@
   );
   --toast-right: var(--inbox-toast-window-inset, 12px);
 }
-/* On a phone the stack takes the width between the gutters, under the header. */
-@media (max-width: 700px) {
-  .toasts {
-    --toast-width: 100vw;
-    --toast-top: calc(64px + var(--visitor-bar-offset, 0px) + var(--window-caption-height, 0px));
-    --toast-right: var(--toast-gutter, 12px);
-  }
-}
 
 .inbox-toast {
   display: grid;

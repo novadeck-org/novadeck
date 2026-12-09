@@ -27,7 +27,12 @@
    --toast-hover-border-color (line-strong): a toast under the pointer.
    --toast-close-fg (muted), --toast-close-hover-fg (ink), --toast-close-hover-bg (soft).
    --toast-countdown-bg (line-strong): the line that runs out as the toast's time does.
-   --toast-more-fg (muted), --toast-more-hover-fg (ink): the pill. */
+   --toast-more-fg (muted), --toast-more-hover-fg (ink): the pill.
+
+   A banner (`.toasts[data-banner]`, a phone's) hangs from the top of the screen, full width:
+   one toast at a time, the rest hidden and counted by the pill at its foot, beside the
+   `.toast-grab` handle a finger swipes it up by. While a finger holds it (data-dragging) it
+   follows the finger (--_drag) without easing. */
 /* Ark puts the region at the highest z-index there is; inside this layer, which makes a
    stacking context of its own, that is only the top of the layer. */
 .toast-layer {
@@ -216,6 +221,60 @@
 }
 .toast-more:hover {
   color: var(--toast-more-hover-fg, var(--color-ink));
+}
+
+/* A banner: the width of the screen from its top edge, flat where it meets it. */
+.toasts[data-banner] {
+  --toast-top: 0px;
+  --toast-right: 0px;
+  width: 100vw;
+  max-width: none;
+}
+.toasts[data-banner] .toast {
+  --_drag: 0px;
+  padding-bottom: 14px;
+  border-top-width: 0;
+  border-inline-width: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  transform: translateY(calc(var(--_lift) + var(--_drag)));
+  touch-action: none;
+}
+.toasts[data-banner] .toast:not([data-mounted]) {
+  --_lift: -100%;
+  --_alpha: 1;
+}
+.toasts[data-banner] .toast[data-replaced]:not([data-mounted]) {
+  --_lift: 0px;
+}
+.toasts[data-banner] .toast[data-state="closed"] {
+  --_alpha: 1;
+  translate: 0 -100%;
+}
+.toasts[data-banner] .toast[data-dragging] {
+  transition: none;
+}
+.toast-grab {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: 2px;
+  background-color: var(--color-line-strong);
+}
+.toasts[data-banner] .toast-more[data-pose="rest"] {
+  top: auto;
+  right: 12px;
+  bottom: 1px;
+  padding: 0 6px;
+  border: 0;
+  background-color: transparent;
+  box-shadow: none;
+  font-family: var(--font-mono);
+  opacity: 1;
+  pointer-events: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {
