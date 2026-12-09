@@ -4,6 +4,8 @@
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 
+import { logs } from "../log.js"
+
 /** A key pair as raw bytes. */
 export type LinkKeyPair = { readonly secretKey: Uint8Array; readonly publicKey: Uint8Array }
 
@@ -133,18 +135,19 @@ export type Link = {
 }
 
 /**
- * The library, loaded where the runner has it: from `folder` (a built copy, as the slice vendors
- * it; NOVADECK_LINK_CLIENT), else as an installed package; none where neither is.
+ * The library, loaded where the runner has it: from `folder` (another built copy, for dev and
+ * tests; NOVADECK_LINK_CLIENT), else the package the runner depends on, novadeck-link's release
+ * tarball; none where neither loads.
  */
 export const loadLink = async (folder?: string): Promise<Link | undefined> => {
   try {
-    const name =
-      folder === undefined
-        ? "@novadeck/link-client/host"
-        : pathToFileURL(join(folder, "dist", "host", "index.js")).href
+    // The package by its literal name, so the desktop app's and the server's bundles carry it.
     // The host role carries the channel versions it speaks.
-    return (await import(name)) as Link
-  } catch {
+    if (folder === undefined) return (await import("@novadeck/link-client/host")) as Link
+    return (await import(pathToFileURL(join(folder, "dist", "host", "index.js")).href)) as Link
+  } catch (error) {
+    // A release carries the library: say why it didn't load.
+    logs.for("tunnel").warn("tunnel.library", "The channel library didn't load.", { err: error })
     return undefined
   }
 }

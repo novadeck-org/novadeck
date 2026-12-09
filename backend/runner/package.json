@@ -33,6 +33,7 @@
     "@novadeck/harness-nova": "workspace:*",
     "@novadeck/harness-opencode": "workspace:*",
     "@novadeck/harness-pi": "workspace:*",
+    "@novadeck/link-client": "https://github.com/novadeck-org/novadeck-link/releases/download/client-v0.1.0/novadeck-link-client-0.1.0.tgz",
     "@novadeck/log": "workspace:*",
     "@novadeck/murmur": "workspace:*",
     "@novadeck/protocol": "workspace:*",

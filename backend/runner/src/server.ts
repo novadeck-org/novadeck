@@ -18,7 +18,7 @@ export type ServerOptions = HttpOptions &
     publicUrl?: string
     /** The tunnel's relay where the person names none (NOVADECK_TUNNEL_URL). */
     tunnelUrl?: string
-    /** A built copy of the channel library (NOVADECK_LINK_CLIENT). */
+    /** Another built copy of the channel library, in place of the package (NOVADECK_LINK_CLIENT). */
     linkClient?: string
     /** How this runner dials linked ones, for tests; see `RunnerOptions.linkSocket`. */
     linkSocket?: RunnerOptions["linkSocket"]

@@ -22,8 +22,9 @@ export const tunnelDescription =
 export const tunnelHostNote =
   "Only while Novadeck is open here and this computer is awake. A server you keep running is the steadier host."
 
+// Released builds carry the library; a dev build may not.
 export const noLibraryText =
-  "This build of Novadeck can't open the tunnel: it doesn't include the tunnel's library yet."
+  "This build of Novadeck doesn't have the tunnel's library, so it can't open the tunnel. Install a release of Novadeck to get it."
 
 // Whether a relay address as typed is the one kept, as the runner keeps it: by its origin.
 const originOf = (address: string): string => URL.parse(address.trim())?.origin ?? address.trim()

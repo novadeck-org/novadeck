@@ -1957,8 +1957,11 @@ cp backend/runner/example.env backend/runner/.env
 
 - Desktop tunnel (dev and tests only): `NOVADECK_TUNNEL_URL` gives the desktop's runner a relay
   to use where the person names none (a local one, so a dev build never touches Novadeck's), and
-  `NOVADECK_LINK_CLIENT` a built copy of the channel library, as the server reads them. A
-  released app sets neither, and says it can't open the tunnel until it ships the library.
+  `NOVADECK_LINK_CLIENT` another built copy of the channel library, as the server reads them.
+  A released app sets neither. The runner depends on `@novadeck/link-client` as novadeck-link's
+  release tarball (a `client-v<version>` asset, its integrity pinned in the lockfile), and the
+  app's and the server's bundles carry it, so a released build has the library: the tunnel's
+  status says `library: present`, which both packaged smoke tests check.
 - Runner: `HOST`, `PORT`, and `CORS_ORIGINS` control the listener and allowed frontend origins; a `HOST` that isn't loopback is refused unless `NOVADECK_ALLOW_REMOTE_HOST=1`.
 - Terminal API: `NOVADECK_TOKEN` enables authenticated WebSocket RPC;
   `NOVADECK_DATABASE` optionally selects the SQLite metadata file. Without a token,

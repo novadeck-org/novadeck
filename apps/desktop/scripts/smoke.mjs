@@ -269,9 +269,15 @@ const child = spawn(
     // Hosted Linux runners forbid the unprivileged namespaces Chromium's sandbox needs.
     ...(process.platform === "linux" ? ["--no-sandbox"] : []),
   ],
-  // A release's version would otherwise let the packaged app look for updates.
+  // A release's version would otherwise let the packaged app look for updates. No other copy of
+  // the channel library (NOVADECK_LINK_CLIENT): the smoke checks the one the app carries.
   {
-    env: { ...process.env, NOVADECK_UPDATES: "off" },
+    env: {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter(([name]) => name !== "NOVADECK_LINK_CLIENT"),
+      ),
+      NOVADECK_UPDATES: "off",
+    },
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   },
@@ -394,6 +400,19 @@ try {
     )
   if (!result.answered) fail(`The packaged shell did not answer: ${JSON.stringify(result.tail)}`)
   console.log("A shell in the packaged app answered through the runner.")
+
+  // The tunnel's channel library, bundled into the runner: the runner loads it as it starts.
+  const library = await page.evaluate(async () => {
+    const read = async (tries) => {
+      const status = await globalThis.smoke.tunnel.status()
+      if (status.library !== undefined || tries === 0) return status.library
+      await new Promise((settle) => setTimeout(settle, 100))
+      return read(tries - 1)
+    }
+    return read(50)
+  })
+  if (library !== "present") fail(`The tunnel's channel library is ${library ?? "not known"}.`)
+  console.log("The packaged runner finds the tunnel's channel library.")
 
   if (process.platform === "win32") {
     const tasks = execFileSync("tasklist", ["/FI", "IMAGENAME eq OpenConsole.exe", "/NH"], {

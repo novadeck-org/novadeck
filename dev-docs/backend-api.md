@@ -1160,7 +1160,9 @@ to a runner at 46 whose `tunnel.get` answers.
     a build with no channel library, which it says while off too;
   - `phones`, the phones paired on this slot: the number a relay change signs out;
   - from revision 47, `library`: `present` or `missing`, whether this build has the channel
-    library at all, known with the tunnel off;
+    library at all, known with the tunnel off. Older releases have none; releases whose runner
+    depends on `@novadeck/link-client` carry it, so from them `missing` is a build that couldn't
+    load it (the runner's log says why, `tunnel.library`);
   - from revision 47, `reason`: `problem`'s kind, for a UI's own words. The kinds are
     `machines-off`, `no-library`, `bad-address`, `unreachable`, `reconnecting`, `clock`,
     `unconfigured`, `secret`, `paused`, `full`, `other-computer`, `replaced`, `update-novadeck`,
