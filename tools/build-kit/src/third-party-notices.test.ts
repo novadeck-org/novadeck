@@ -60,7 +60,9 @@ describe("the bundle's packages", () => {
       "NOTICE.md": "notice\n",
       "README.md": "readme",
       "license.js": "code",
-      "license/index.js": "code",
+      // A folder named as a licence file is (apart from LICENSE above: macOS and Windows tell
+      // names apart only by more than case).
+      "notice/index.js": "code",
       "lib/license.js": "code",
     })
     expect(readPackage(folder)).toEqual({
