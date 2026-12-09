@@ -946,7 +946,9 @@ describe("the runner's link commands", () => {
     expect(await ask()).toBe(0)
     expect(said).toEqual([expect.stringMatching(/ {2}Firefox on Android {2}\(new\)$/)])
     // Read now, for every frontend.
-    const [first] = (await a.client.devices.signIns().next()).value!
+    const feed = a.client.devices.signIns()
+    const [first] = (await feed.next()).value!
+    await feed.return?.(undefined)
     expect(first).toMatchObject({ device: { name: "Firefox on Android" }, read: true })
     expect(await ask()).toBe(0)
     expect(said).toEqual([expect.stringMatching(/ {2}Firefox on Android$/)])
