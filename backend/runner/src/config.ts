@@ -109,6 +109,20 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
   // The tour's seed project and its library, in `seed` and `three` here, as a packaged server
   // ships them; from the repository otherwise.
   const tour = environment.NOVADECK_TOUR?.trim()
+  // A packaged server install, as its command tells: where it keeps its channel and an update's
+  // status, the command itself, and whether it runs as its service. With its version, it can
+  // update itself for a frontend.
+  const serverHome = environment.NOVADECK_SERVER_HOME?.trim()
+  const serverCommand = environment.NOVADECK_SERVER_COMMAND?.trim()
+  const server =
+    serverHome && serverCommand && version
+      ? {
+          home: resolve(serverHome),
+          command: resolve(serverCommand),
+          service: environment.NOVADECK_SERVER_SERVICE?.trim() === "1",
+          version,
+        }
+      : undefined
   return {
     hostname: readHost(environment),
     port: readPort(environment.PORT),
@@ -146,6 +160,7 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
     ...(relay ? { relay: resolve(relay) } : {}),
     ...(name ? { name } : {}),
     ...(version ? { version } : {}),
+    ...(server !== undefined && { server }),
     ...(tour ? { tour: { seed: resolve(tour, "seed"), three: resolve(tour, "three") } } : {}),
     ...(publicUrl !== undefined && { publicUrl }),
     ...(tunnelUrl ? { tunnelUrl } : {}),
@@ -178,6 +193,9 @@ export const serverSettings = [
   "NOVADECK_WEB",
   "NOVADECK_TOUR",
   "NOVADECK_VERSION",
+  "NOVADECK_SERVER_HOME",
+  "NOVADECK_SERVER_COMMAND",
+  "NOVADECK_SERVER_SERVICE",
 ] as const
 
 /** Removes `serverSettings` from `environment` itself. */

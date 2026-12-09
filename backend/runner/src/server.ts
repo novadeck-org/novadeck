@@ -26,6 +26,8 @@ export type ServerOptions = HttpOptions &
     agents?: RunnerOptions["agents"]
     /** The build's version; see `RunnerOptions.version`. */
     version?: string
+    /** A packaged server install; see `RunnerOptions.server`. */
+    server?: RunnerOptions["server"]
     /** Where the shell integration goes; see `RunnerOptions.shell`. */
     shell?: string
     /** Where pasted files go; see `RunnerOptions.uploads`. */
@@ -101,6 +103,7 @@ export const startServer = async (options: ServerOptions = {}): Promise<Server> 
       pageBuilt: () => pageIn(options.web),
     },
     ...(options.version !== undefined && { version: options.version }),
+    ...(options.server !== undefined && { server: options.server }),
     ...(options.shell !== undefined && { shell: options.shell }),
     ...(options.uploads !== undefined && { uploads: options.uploads }),
     ...(options.dialogs !== undefined && { dialogs: options.dialogs }),

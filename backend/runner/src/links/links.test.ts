@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto"
 import { lookup as systemLookup } from "node:dns"
 import { once } from "node:events"
-import { mkdtemp, rm } from "node:fs/promises"
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { createServer, type LookupFunction } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -128,9 +128,9 @@ const pairingWith = async (resources: Resources, invite: { url: string; invite: 
 const states = async (client: Runner) =>
   (await client.machines.list()).map(({ name, state }) => ({ name, state }))
 
-const linked = async (resources: Resources, host?: string) => {
+const linked = async (resources: Resources, host?: string, vps: ServerOptions = {}) => {
   const a = await listener(resources, "laptop", host)
-  const b = await runner(resources, "vps")
+  const b = await runner(resources, "vps", vps)
   const invite = await a.client.machines.invite()
   const joined = await b.client.machines.join(invite.url, invite.invite)
   await vi.waitFor(
@@ -837,6 +837,45 @@ describe("a page signed in on one machine, following another", () => {
       async () => expect(await doors(a.client)).toEqual([{ reason: "unreachable" }]),
       { timeout: 10_000, interval: 50 },
     )
+  })
+
+  it("tells a server's updates over the link, and a runner that isn't one as null", async ({
+    resources,
+  }) => {
+    // vps is a server install at 1.2.3 whose command finds 1.3.0 the newest.
+    const home = await mkdtemp(join(tmpdir(), "novadeck-links-server-"))
+    resources.defer(() => rm(home, { recursive: true, force: true }))
+    const command = join(home, "novadeck-server")
+    await writeFile(command, "#!/bin/sh\nprintf 'channel=stable\\nnewest=1.3.0\\n'\n")
+    await chmod(command, 0o755)
+    const { a, b } = await linked(resources, undefined, {
+      server: { home, command, service: true, version: "1.2.3" },
+    })
+
+    await expect(a.client.server.state()).resolves.toBeNull()
+    await vi.waitFor(
+      async () =>
+        expect(await b.client.server.state()).toMatchObject({ version: "1.2.3", available: true }),
+      { timeout: 10_000, interval: 50 },
+    )
+    const servers = async (client: Runner) =>
+      (await client.machines.list()).map(({ server }) => server)
+    await vi.waitFor(
+      async () =>
+        expect(await servers(a.client)).toMatchObject([
+          { version: "1.2.3", newest: { version: "1.3.0" }, available: true },
+        ]),
+      { timeout: 10_000, interval: 50 },
+    )
+    await vi.waitFor(async () => expect(await servers(b.client)).toEqual([null]), {
+      timeout: 10_000,
+      interval: 50,
+    })
+    // A runner that isn't a server install refuses to update.
+    await expect(a.client.server.update()).resolves.toMatchObject({
+      ok: false,
+      refused: "not-a-server",
+    })
   })
 
   it("trades a code only from the runner's own page or a trusted one, and says why not", async ({

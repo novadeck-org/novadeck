@@ -258,6 +258,44 @@ describe.runIf(process.platform === "linux")("novadeck-server", () => {
       expect(args.slice(-3)).toEqual(["--", `${server}/current/bin/novadeck-server`, "update"])
     })
 
+    it("hands the update in its own unit to the installer, with only the settings it was given", () => {
+      const { home, server, run } = installed()
+      const shims = join(home, "shims")
+      mkdirSync(shims)
+      // systemd-run as it runs a unit: a clean environment of what --setenv names, then the command.
+      writeFileSync(
+        join(shims, "systemd-run"),
+        [
+          "#!/bin/sh",
+          'env=""',
+          'while [ "$#" -gt 0 ]; do',
+          '  case "$1" in',
+          '    --setenv=*) env="$env ${1#--setenv=}" ;;',
+          "    --) shift; break ;;",
+          "  esac",
+          "  shift",
+          "done",
+          'eval "exec env -i $env \\"\\$@\\""',
+          "",
+        ].join("\n"),
+      )
+      chmodSync(join(shims, "systemd-run"), 0o755)
+      writeFileSync(
+        join(server, "1.2.3/install-server.sh"),
+        'printf "installer %s status=%s from=%s token=%s\\n" "$*" "$NOVADECK_UPDATE_STATUS" "$NOVADECK_UPDATE_FROM" "${NOVADECK_TOKEN:-}"\n',
+      )
+
+      const { status, stdout } = run(["update", "--detached"], {
+        PATH: `${shims}:/usr/bin:/bin`,
+        NOVADECK_UPDATE_STATUS: join(server, "update"),
+        NOVADECK_UPDATE_FROM: "1.2.3",
+        NOVADECK_TOKEN: "secret",
+      })
+
+      expect(status).toBe(0)
+      expect(stdout).toBe(`installer --update status=${server}/update from=1.2.3 token=\n`)
+    })
+
     it("refuses an update apart from the server without systemd-run", () => {
       const { home, run } = installed()
       // A PATH with the tools the command uses, and no systemd-run.

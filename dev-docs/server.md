@@ -110,10 +110,37 @@ address as the public URL:
 | `novadeck-server [start]`                | Runs the server in the foreground, as the service does.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `novadeck-server sign-in`                | Prints a sign-in link and code for a phone or browser, good once for 10 minutes; turns Machines on.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `novadeck-server status`                 | The version, paths, channel, address, the service's state, and whether the runner answers.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `novadeck-server update`                 | Installs the newest release on its channel when it is newer: the newest stable release, or on `prerelease` the newest of all. It restarts the service, so terminals come back as after any restart. Run in one of them, it restarts last, and that terminal comes back with the rest. A release that shipped without the server is skipped on `prerelease`; on `stable` it says so and stays.                                                                                                                                                                                                                                                  |
+| `novadeck-server update`                 | `--check` only says the newest release on its channel; `--detached` runs the update in a systemd unit of its own (see "Updating from a frontend"). Without either, it installs the newest release on its channel when it is newer: the newest stable release, or on `prerelease` the newest of all. It restarts the service, so terminals come back as after any restart. Run in one of them, it restarts last, and that terminal comes back with the rest. A release that shipped without the server is skipped on `prerelease`; on `stable` it says so and stays.                                                                            |
 | `novadeck-server uninstall`              | Removes the releases, the service and the command; the data and settings stay, and it says where. The server stops last, so it can run in one of its own terminals.                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `novadeck-server invite` / `join <code>` | The runner's own: link this server to another runner.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `novadeck-server tunnel <command>`       | Reach this server from a phone anywhere, through a relay (Experimental): `on` (fails unless the relay admits it within 10 s), `off`, `status` (the default), `invite` (a one-use pairing link for 10 minutes, with a QR code to scan and the code to type), `forget` (signs every phone out and makes a new address), `secret` (an owner-mode relay's secret, read from the input: `novadeck-server tunnel secret < file`) and `take-over` (a relay that serves one computer at a time serves this one: the computer it served is cut off and its phones stop reaching it, so it says so first and acts only on `--yes` or a y at its prompt). |
+
+## Updating from a frontend
+
+While Machines is on, the desktop app's list of linked machines and the server's own page show
+when a newer release is out on the server's channel, with **Update now**. Any signed-in device
+may press it: a device can already run `novadeck-server update` in a terminal there. It runs that
+command, so it installs the newest release on the channel, checked against `SHA256SUMS` and the
+attestation as above, and nothing else. The runner's side is `server.*` (backend-api.md,
+"Server updates").
+
+- The runner knows it's a server install from what `novadeck-server` tells it as it starts:
+  `NOVADECK_SERVER_HOME` (this install's folder), `NOVADECK_SERVER_COMMAND` (the command,
+  through `current`), `NOVADECK_SERVER_SERVICE` (`1` where systemd runs it as a unit) and
+  `NOVADECK_VERSION`. It reads them once and keeps them from its terminals.
+- It checks for the newest release with `novadeck-server update --check` as it starts and
+  hourly. That runs the same lookup as `update`, installs nothing, and prints `installed=`,
+  `channel=` and `newest=`, or `failed=unreachable` or `failed=no-server`, with why on standard
+  error.
+- **Update now** runs `novadeck-server update --detached`. It starts the update in a systemd user
+  unit of its own, `novadeck-server-update`, apart from the service it restarts, so the update
+  outlives the runner that asked for it. One runs at a time. A server not run as its service
+  can't restart itself, so it doesn't offer the button and says to run `novadeck-server update`
+  there.
+- The update writes each step to `~/.local/share/novadeck-server/update` (`phase=`, `at=`, `from=`,
+  `to=`, `words=`). The runner follows the file while it runs, and the runner after the restart
+  reads how it ended from it. `journalctl --user -u novadeck-server-update` has the update's own
+  output.
 
 ## Left out
 

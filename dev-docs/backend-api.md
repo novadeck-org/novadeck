@@ -1118,6 +1118,42 @@ start; any other from the first to ask, a watcher or a callback (`RunnerOptions.
 it may make these calls as main does; the first key settles it, and main hands it over as its
 connection comes up, before the window's.
 
+### Server updates
+
+A headless server updates itself for a frontend (dev-docs/server.md, "Updating from a
+frontend"). The calls are `server.*` (revision 49), for the owner and any device: a device can
+already run `novadeck-server update` in a terminal there, so the call gives it no new power. A
+runner that isn't a server install (a desktop app's, a dev run's) answers null, and refuses
+`update` as `not-a-server`.
+
+- `server.state` answers `{ version, channel, blocked, newest, available, update, last? }`:
+  - `version`, the release it runs, and `channel`, `stable` or `prerelease`;
+  - `blocked`: `no-service` where it doesn't run as its systemd service (started by hand, or
+    with no systemd user manager), so it can't restart itself; else null;
+  - `newest`: the newest release on the channel as last checked, `{ version, checkedAt,
+    failed? }`, or null before the first check. It checks when the runner starts and hourly.
+    `failed` is `{ reason, words }`, with `reason` one of `unreachable` (GitHub can't be
+    reached), `no-server` (the channel's newest shipped without the server) or `other`, and
+    the installer's own words;
+  - `available`: `newest.version` is newer than `version`;
+  - `update`: `{ phase, since, to?, words? }`. `phase` is `idle`, `starting`, `downloading`,
+    `verifying`, `installing`, `restarting` or `failed` (with `words`);
+  - `last`: how the last update that ended ended, `{ at, from, to, ok, words? }`, kept across
+    the restart. `from` is the release the server ran when it started. One that found nothing
+    newer is ok, to its own release.
+- `server.watch` answers the state, then again on each change. The update's restart ends the
+  connection; the runner after it answers how the update ended in `last`.
+- `server.check` checks now, unless it checked in the last minute, and answers the state.
+- `server.update` starts `novadeck-server update` and answers `{ ok: true }` once it has
+  started, or `{ ok: false, refused, words }`. `refused` is `not-a-server`, `no-service`,
+  `updating`, `up-to-date`, `unreachable`, `no-server` or `other`. It looks again first where
+  its last look is over five minutes old. It names no release: it installs the newest on the
+  server's channel, checked as `novadeck-server update` checks it, and nothing else.
+
+A linked runner tells its state on `link.roster` (a `server` change, from 49), and
+`machines.list` shows it as `machine.server`: null for a runner that isn't a server install,
+absent for one before 49, and as last told while its link is down.
+
 ### Tunnel
 
 A phone reaches this computer from anywhere through a blind relay, end to end encrypted

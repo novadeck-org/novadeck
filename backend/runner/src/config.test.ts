@@ -100,6 +100,25 @@ describe("server configuration", () => {
     expect(readConfig({})).not.toHaveProperty("version")
   })
 
+  it("takes a server install from what its command tells, with its version", () => {
+    const told = {
+      NOVADECK_VERSION: "1.2.3",
+      NOVADECK_SERVER_HOME: " /home/me/.local/share/novadeck-server ",
+      NOVADECK_SERVER_COMMAND: "/home/me/.local/share/novadeck-server/current/bin/novadeck-server",
+    }
+
+    expect(readConfig({ ...told, NOVADECK_SERVER_SERVICE: "1" }).server).toEqual({
+      home: "/home/me/.local/share/novadeck-server",
+      command: "/home/me/.local/share/novadeck-server/current/bin/novadeck-server",
+      service: true,
+      version: "1.2.3",
+    })
+    expect(readConfig({ ...told, NOVADECK_SERVER_SERVICE: "" }).server?.service).toBe(false)
+    // A dev run or a desktop app: none.
+    expect(readConfig({ ...told, NOVADECK_VERSION: "" })).not.toHaveProperty("server")
+    expect(readConfig({ NOVADECK_VERSION: "1.2.3" })).not.toHaveProperty("server")
+  })
+
   it("takes the tour's seed and library from NOVADECK_TOUR, or leaves them to the repository", () => {
     expect(readConfig({ NOVADECK_TOUR: " server/tour " }).tour).toEqual({
       seed: resolve("server/tour/seed"),

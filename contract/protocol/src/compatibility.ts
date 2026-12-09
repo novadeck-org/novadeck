@@ -143,7 +143,10 @@ export const compatibility: Compatibility = {
   // 47: the tunnel's status follows its changes (`tunnel.watch`), and says whether this build has
   // the channel library (`library`) and why it isn't connected as a kind (`reason`). A UI reads a
   // runner at 46's status every few seconds, and its library as unknown.
-  revision: 47,
+  // 49: a headless server's updates (`server.*`, the owner's and a device's): its release, the
+  // newest on its channel, and an update a frontend starts, followed by `server.watch`; a roster
+  // tells a linked runner's (`machine.server`). A UI offers it only of a runner at 49.
+  revision: 49,
   oldestClient: 11,
   oldestRunner: 12,
 }
