@@ -156,7 +156,12 @@ describe("Focus view", () => {
       await terminalTab("Checkout review").click()
       await expect.element(terminal("Checkout review")).toBeVisible()
       // A finger's moves, a frame apart.
-      const swipe = async (by: number): Promise<void> => {
+      // A finger's moves, a frame apart; `hold` keeps it still before it lets go, and `lift: false`
+      // keeps it down.
+      const swipe = async (
+        by: number,
+        { hold = 0, lift = true }: { hold?: number; lift?: boolean } = {},
+      ): Promise<void> => {
         const edge = document.querySelector<HTMLElement>(".phone-stage-edge")!
         const { left, top } = edge.getBoundingClientRect()
         const at = (type: string, x: number) =>
@@ -172,14 +177,26 @@ describe("Focus view", () => {
           )
         at("pointerdown", left + 4)
         for (let step = 1; step <= 8; step += 1) {
+          // eslint-disable-next-line no-await-in-loop -- Each move comes a frame after the last.
           await new Promise((resolve) => setTimeout(resolve, 16))
           at("pointermove", left + 4 + (by * step) / 8)
         }
-        at("pointerup", left + 4 + by)
+        if (hold) await new Promise((resolve) => setTimeout(resolve, hold))
+        if (lift) at("pointerup", left + 4 + by)
       }
 
       await swipe(40)
       await expectStaysAbsent(terminalTab("Checkout review"))
+      await expect.element(terminal("Checkout review")).toBeVisible()
+
+      // Quick but held still before letting go, it is no flick.
+      await swipe(80, { hold: 300 })
+      await expectStaysAbsent(terminalTab("Checkout review"))
+
+      // A finger still down as the rail brings the panel back leaves the next swipe working.
+      await swipe(100, { lift: false })
+      await sidebarPanel("Terminals").click()
+      await terminalTab("Checkout review").click()
       await expect.element(terminal("Checkout review")).toBeVisible()
 
       await swipe(260)

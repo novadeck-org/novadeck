@@ -71,11 +71,22 @@ const PhonePanels = ({
     speed: number
   } | null>(null)
   const hasSidebar = Boolean(sidebar)
+  // Whether the stage has been drawn: the layout's first turn, as a desktop window narrows to a
+  // phone's, swaps without a slide.
+  const drawn = useRef(false)
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      drawn.current = true
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
   useLayoutEffect(() => {
     if (was.current === shown) return
     was.current = shown
+    // A finger cut short as the panel came or went from elsewhere: its edge is gone.
+    drag.current = null
     const element = stage.current
-    if (!element || !hasSidebar || !canSlide()) {
+    if (!element || !hasSidebar || !canSlide() || !drawn.current) {
       sliding.current?.cancel()
       if (element) element.style.transform = ""
       setMoving(null)
@@ -144,8 +155,12 @@ const PhonePanels = ({
     const element = stage.current
     if (!held || held.id !== event.pointerId || !element) return
     drag.current = null
-    // A flick: still moving right at half a pixel a millisecond, some way across.
-    const flicked = held.speed > 0.5 && held.shift > 24
+    // A flick: still moving right at half a pixel a millisecond as it lets go, some way across.
+    // A finger that held still before letting go flicked nothing.
+    const still = event.timeStamp - held.at > 80
+    const flicked = !still && held.speed > 0.5 && held.shift > 24
+    // A tap moved nothing.
+    if (held.shift === 0 && moving !== "drag") return
     const back = !cancelled && (held.shift > element.offsetWidth / 3 || flicked)
     if (back) onShow()
     else settleBack(element)
@@ -190,16 +205,19 @@ const PhonePanels = ({
               } catch {
                 // A pointer the browser no longer tracks: the drag goes on without capture.
               }
+              // Caught mid-slide, it stays where it is, under the finger.
+              const from = shiftOf(element)
               sliding.current?.cancel()
               sliding.current = null
+              if (from > 0) element.style.transform = `translateX(${from}px)`
               drag.current = {
                 id: event.pointerId,
-                start: event.clientX,
-                shift: 0,
+                start: event.clientX - from,
+                shift: from,
                 at: event.timeStamp,
                 speed: 0,
               }
-              setMoving("drag")
+              if (from > 0) setMoving("drag")
             }}
             onPointerMove={(event) => {
               const held = drag.current
@@ -214,6 +232,7 @@ const PhonePanels = ({
                 speed: (shift - held.shift) / elapsed,
               }
               element.style.transform = `translateX(${shift}px)`
+              if (moving !== "drag") setMoving("drag")
             }}
             onPointerUp={(event) => letGo(event, false)}
             onPointerCancel={(event) => letGo(event, true)}

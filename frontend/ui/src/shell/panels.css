@@ -48,3 +48,9 @@
   width: 16px;
   touch-action: none;
 }
+/* A mouse's clicks and selections there are the window's: the swipe is a finger's. */
+@media (pointer: fine) {
+  .phone-stage-edge {
+    pointer-events: none;
+  }
+}
