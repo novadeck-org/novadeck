@@ -187,7 +187,7 @@ try {
       const missing = carried.filter(
         (name) =>
           !lines.some(
-            (line) => line.startsWith(`${name} `) && /^\S+$/.test(line.slice(name.length + 1)),
+            (line) => line.startsWith(`${name} `) && /^\d\S*$/.test(line.slice(name.length + 1)),
           ),
       )
       if (missing.length > 0)

@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync } from "node:fs"
-import { isAbsolute, join, resolve } from "node:path"
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
+import { dirname, isAbsolute, join, relative, resolve } from "node:path"
 
 import type { Plugin } from "vite"
 
@@ -8,6 +8,9 @@ import type { Plugin } from "vite"
 // and the like carry their licence as a file beside their code, which bundling leaves behind.
 // Their licences (MIT, ISC, BSD, Apache) ask that it ships with every copy, so each build lists
 // every package it took code from, with its licence's text, as `THIRD_PARTY_NOTICES.txt`.
+// That text is the package's licence files: at its root, and in the folders of the files the
+// bundle took (pdfjs-dist keeps its fonts' and decoders' beside them). A package that ships
+// none has its text held here (`../licences`, `held`), and one with neither fails the build.
 
 /** The notices' file, beside the bundle's code. */
 export const noticesFile = "THIRD_PARTY_NOTICES.txt"
@@ -17,20 +20,26 @@ export type BundledPackage = {
   readonly name: string
   readonly version: string
   readonly license: string
-  /** Its licence files' texts (LICENSE, LICENCE, COPYING, NOTICE), by file name. */
+  /** Its licence files' texts (LICENSE, LICENCE, COPYING, NOTICE), by path in the package. */
   readonly texts: readonly { readonly file: string; readonly text: string }[]
 }
 
 // A module's file as a path with forward slashes, without a bundler's virtual prefix or query.
-const fileOf = (id: string): string => id.replace(/^\0+/, "").split("?")[0]!.split("\\").join("/")
+// A relative path may start at a `node_modules` (as esbuild's metafile names hoisted ones).
+const fileOf = (id: string): string =>
+  id
+    .replace(/^\0+/, "")
+    .split("?")[0]!
+    .split("\\")
+    .join("/")
+    .replace(/^(?=node_modules\/)/, "./")
 
 /**
  * The folder of the package a module's file belongs to: the one after its last `node_modules`,
  * with its scope; none for the workspace's own code, which isn't in a `node_modules`.
  */
 export const packageFolderOf = (id: string): string | undefined => {
-  // A relative path may start at a `node_modules` (as esbuild's metafile names hoisted ones).
-  const file = fileOf(id).replace(/^(?=node_modules\/)/, "./")
+  const file = fileOf(id)
   const at = file.lastIndexOf("/node_modules/")
   if (at < 0) return undefined
   const [first, second] = file.slice(at + "/node_modules/".length).split("/")
@@ -39,50 +48,97 @@ export const packageFolderOf = (id: string): string | undefined => {
   return name === undefined ? undefined : `${file.slice(0, at)}/node_modules/${name}`
 }
 
-const licenceFile = /^(?:licen[cs]e|copying|notice)(?:[.-][^/]*)?$/i
+// A licence's file: LICENSE, LICENCE, COPYING or NOTICE, alone or with a suffix (LICENSE-MIT,
+// LICENSE_FOXIT, NOTICE.md); never a source file such as license.js.
+const licenceFile = /^(?:licen[cs]e|copying|notice)(?:[._-][^/]*)?$/i
+const sourceFile = /\.(?:[cm]?[jt]sx?|json|d\.ts|map)$/i
 
-/** The package in `folder`, as its manifest and licence files say. */
-export const readPackage = (folder: string): BundledPackage => {
+/** The licence files in `folder`, by name, in order; none where it isn't there. */
+const licenceFiles = (folder: string): string[] =>
+  (existsSync(folder) ? readdirSync(folder) : [])
+    .filter((file) => licenceFile.test(file) && !sourceFile.test(file))
+    .filter((file) => statSync(join(folder, file)).isFile())
+    .toSorted()
+
+/**
+ * Licence texts this repository holds for packages that ship none of their own, by package
+ * name: the file in `../licences` with the text their source repository ships.
+ */
+export const held: Readonly<Record<string, string>> = {
+  // Published from the xterm.js repository without its LICENSE, which @xterm/xterm ships.
+  "@xterm/headless": "xterm.js.txt",
+  "@xterm/addon-serialize": "xterm.js.txt",
+}
+const licences = join(import.meta.dirname, "..", "licences")
+
+/** A `license` field in any of its forms: a string, an array, or `{ type }` objects. */
+const licenseOf = (field: unknown): string => {
+  if (typeof field === "string") return field
+  if (Array.isArray(field)) return field.map(licenseOf).filter(Boolean).join(" OR ")
+  if (field && typeof field === "object" && "type" in field && typeof field.type === "string")
+    return field.type
+  return ""
+}
+
+/**
+ * The package in `folder`, as its manifest and licence files say: those at its root, and those
+ * in each folder between it and the `files` of it the bundle took.
+ */
+export const readPackage = (folder: string, files: readonly string[] = []): BundledPackage => {
   const manifest = JSON.parse(readFileSync(join(folder, "package.json"), "utf8")) as {
     name?: string
     version?: string
-    license?: string | { type?: string }
-    licenses?: readonly { type?: string }[]
+    license?: unknown
+    licenses?: unknown
   }
-  const license =
-    typeof manifest.license === "string"
-      ? manifest.license
-      : (manifest.license?.type ??
-        manifest.licenses
-          ?.map((one) => one.type)
-          .filter(Boolean)
-          .join(" OR ") ??
-        "")
-  const texts = readdirSync(folder)
-    .filter((file) => licenceFile.test(file))
-    .toSorted()
-    .map((file) => ({ file, text: readFileSync(join(folder, file), "utf8").trim() }))
+  const name = manifest.name ?? folder.split("/").at(-1)!
+  const folders = new Set([folder])
+  for (const file of files)
+    for (
+      let at = dirname(file);
+      at.length > folder.length && at.startsWith(`${folder}/`);
+      at = dirname(at)
+    )
+      folders.add(at)
+  const texts = [...folders].toSorted().flatMap((at) =>
+    licenceFiles(at).map((file) => ({
+      file: relative(folder, join(at, file)).split("\\").join("/"),
+      text: readFileSync(join(at, file), "utf8").trim(),
+    })),
+  )
+  const own = held[name]
   return {
-    name: manifest.name ?? folder.split("/").at(-1)!,
+    name,
     version: manifest.version ?? "",
-    license,
-    texts,
+    license: licenseOf(manifest.license) || licenseOf(manifest.licenses),
+    texts:
+      texts.length === 0 && own !== undefined
+        ? [
+            {
+              file: `${own} (held by Novadeck)`,
+              text: readFileSync(join(licences, own), "utf8").trim(),
+            },
+          ]
+        : texts,
   }
 }
 
 /** The packages the modules `ids` come from, once each, by name and version. */
 export const bundledPackages = (
   ids: Iterable<string>,
-  read: (folder: string) => BundledPackage = readPackage,
+  read: (folder: string, files: readonly string[]) => BundledPackage = readPackage,
 ): BundledPackage[] => {
-  const folders = new Set<string>()
+  const folders = new Map<string, Set<string>>()
   for (const id of ids) {
     const folder = packageFolderOf(id)
-    if (folder !== undefined) folders.add(folder)
+    if (folder === undefined) continue
+    const files = folders.get(folder) ?? new Set<string>()
+    files.add(fileOf(id))
+    folders.set(folder, files)
   }
   const found = new Map<string, BundledPackage>()
-  for (const folder of folders) {
-    const bundled = read(folder)
+  for (const [folder, files] of folders) {
+    const bundled = read(folder, [...files])
     found.set(`${bundled.name}@${bundled.version}`, bundled)
   }
   return [...found.values()].toSorted((a, b) =>
@@ -90,9 +146,12 @@ export const bundledPackages = (
   )
 }
 
-/** A package that says nothing of its licence: no `license` field and no licence file. */
+/**
+ * A package without its licence's text: no licence file, and none held here. Most licences ask
+ * for their text, the copyright among it, with every copy: the name alone isn't enough.
+ */
 export const unlicensed = (packages: readonly BundledPackage[]): BundledPackage[] =>
-  packages.filter((bundled) => bundled.license === "" && bundled.texts.length === 0)
+  packages.filter((bundled) => bundled.texts.length === 0)
 
 const rule = "-".repeat(80)
 
@@ -106,9 +165,7 @@ export const noticesText = (packages: readonly BundledPackage[]): string =>
       rule,
       `${bundled.name} ${bundled.version}`.trim(),
       `License: ${bundled.license || "see below"}`,
-      ...(bundled.texts.length === 0
-        ? ["(The package ships no licence file; its manifest names the licence above.)"]
-        : bundled.texts.flatMap(({ file, text }) => ["", `${file}:`, "", text])),
+      ...bundled.texts.flatMap(({ file, text }) => ["", `${file}:`, "", text]),
       "",
     ]),
   ].join("\n")
@@ -122,8 +179,8 @@ type BuiltChunk = {
 /**
  * Writes `THIRD_PARTY_NOTICES.txt` beside the bundle: every package its chunks took code from,
  * and every file the build watched in a package (such as a viewer's frame bundle, which
- * `frameBundles` builds apart and watches by file). A package that names no licence at all
- * fails the build, as it can't be shipped without one.
+ * `frameBundles` builds apart and watches by file). A package without its licence's text
+ * (`unlicensed`) fails the build, as it can't be shipped without it.
  */
 export const thirdPartyNotices = (): Plugin => {
   // Where a relative id is from: Vite names some files (a stylesheet's fonts) from its root.
@@ -150,7 +207,7 @@ export const thirdPartyNotices = (): Plugin => {
       const missing = unlicensed(packages)
       if (missing.length > 0)
         this.error(
-          `These bundled packages name no licence, so the build can't ship them: ${missing.map((one) => `${one.name}@${one.version}`).join(", ")}`,
+          `These bundled packages ship no licence text, so the build can't ship them: ${missing.map((one) => `${one.name}@${one.version}`).join(", ")}. Hold each one's text in tools/build-kit/licences (\`held\`).`,
         )
       this.emitFile({ type: "asset", fileName: noticesFile, source: noticesText(packages) })
     },

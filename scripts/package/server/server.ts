@@ -191,7 +191,7 @@ const bundleRunner = async (root: string, lib: string, pin: NodePin): Promise<vo
   const missing = unlicensed(packages)
   if (missing.length > 0)
     throw new Error(
-      `Bundled packages that name no licence: ${missing.map((one) => one.name).join(", ")}`,
+      `Bundled packages that ship no licence text (hold it in tools/build-kit/licences): ${missing.map((one) => one.name).join(", ")}`,
     )
   writeFileSync(join(lib, noticesFile), noticesText(packages))
 }

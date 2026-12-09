@@ -247,7 +247,7 @@ worker.once("message", (reply) => {
 const namesPackage = (text, name) =>
   text
     .split("\n")
-    .some((line) => line.startsWith(`${name} `) && /^\S+$/.test(line.slice(name.length + 1)))
+    .some((line) => line.startsWith(`${name} `) && /^\d\S*$/.test(line.slice(name.length + 1)))
 
 // Each bundle ships the licences of the packages it carries (build-kit's thirdPartyNotices): the
 // main process and runner's inside app.asar, read through the app's open copy as Node, and the
@@ -267,10 +267,11 @@ process.stdout.write(readFileSync(process.argv[2], "utf8"))
         env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
         timeout: 30_000,
         encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
         stdio: ["ignore", "pipe", "pipe"],
       })
-    } catch {
-      return ""
+    } catch (error) {
+      return fail(`The app couldn't read ${file}: ${error.stderr?.toString().trim() || error}`)
     }
   }
   for (const [label, file, carried] of [
