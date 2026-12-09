@@ -317,9 +317,17 @@ const failure = (error: unknown): WireError<RunnerErrorCode> => {
       "This link is for another computer than the one this phone paired with.",
       { cause: error },
     )
-  // The computer behind the relay doesn't hold the key this phone pinned: no retry mends that.
+  // The handshake with the key this phone pinned didn't check out: a relay changed a byte, or the
+  // computer couldn't read it. Never a reason to pair again: a computer with a new key has a new
+  // slot, so this one's key never changes. A fault, tried again as any other, as the loader does.
   if (kindOf(error) === "handshake")
-    return new WireError("UNAUTHORIZED", "This phone needs to pair again.", { cause: error })
+    return new WireError(
+      "DISCONNECTED",
+      "Novadeck couldn't check the connection to the computer.",
+      {
+        cause: error,
+      },
+    )
   return new WireError("DISCONNECTED", "Novadeck can't reach the computer.", { cause: error })
 }
 
