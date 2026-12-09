@@ -158,15 +158,24 @@ export const forgetDescription = (phones: number, newAddress = true): string =>
       : phones === 1
         ? "Your phone is signed out"
         : `All ${phones} phones are signed out`
-  }, and every code you made stops working.`
+  }, and every code you made stops working.${
+    // A one-computer relay keeps its address, and a hacked computer's page left open at it shares
+    // the address's storage with the next build (novadeck-link SECURITY.md): only a new address
+    // starts clean. Not for a lost phone or code, which can't reach this phone's storage.
+    newAddress
+      ? ""
+      : " If you think a computer that used this relay was hacked, also serve the relay at a new address. A page left open at the old address can outlast the new keys."
+  }`
 
 export const forgotText = (phones: number): string =>
   phones === 0
     ? "Done. New keys, no phone to sign out."
     : `Done. ${phonesText(phones)} signed out. Pair ${phones === 1 ? "it" : "them"} again with a new code.`
 
+// The relay keeps which computer it serves whatever address it's reached at, so a new address
+// still needs taking over; a computer that took it unasked holds the secret, so that goes too.
 export const takeOverDescription =
-  "Your relay serves one computer at a time, and right now that's another one. Taking it over moves it here. That computer's phones stop reaching it until it gets a relay of its own, or takes this one back."
+  "Your relay serves one computer at a time, and right now that's another one. Taking it over moves it here. That computer's phones stop reaching it until it gets a relay of its own, or takes this one back. If you think that computer was hacked, set a new secret on the relay and serve it at a new address, then take it over there."
 
 // How many UTF-8 bytes a secret is, as the relay counts it.
 const bytesOf = (text: string): number => new TextEncoder().encode(text).length
