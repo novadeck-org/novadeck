@@ -755,6 +755,9 @@ architecture/multi-runner-frontend.md, "Step 3b"; `devices/sign-in.ts`):
   newest 16, newest first: `{ id, device: { id, name }, at, read }`, kept in the store,
   `device_sign_ins`), told once for the person, not once per frontend: `devices.readSignIns({
   ids })` marks them read for every frontend, and a device signed out has its notices read too.
+  From revision 48 only the owner marks them read: a device is FORBIDDEN, so one that signed in
+  by a link someone else saw can't read its own notice before the person does. A frontend that
+  isn't the owner (a page, another machine's app) keeps its reads to itself.
   The UI turns them into Inbox notes ("Firefox on Android signed in through vps"), naming the
   device as `devices.list` calls it now, and as the notice does once it is signed out.
 - **Its door.** `devices.door()` says where a phone or browser comes in through this runner:
