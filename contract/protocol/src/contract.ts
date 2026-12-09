@@ -1266,9 +1266,8 @@ export const contract = {
     // the settings as they then are.
     set: procedure.meta({ since: 46, scope: "owner" }).input(tunnelChange).output(tunnelSettings),
     // A pairing link for a phone: one use, ten minutes, this slot and relay; a new one ends the one
-    // before it. A CONFLICT while the
-    // tunnel is off, the relay is paused or unreached, or shares no channel version with this
-    // runner.
+    // before it. A CONFLICT while the tunnel is off, the relay is paused or unreached, or shares no
+    // channel version with this runner.
     invite: procedure.meta({ since: 46, scope: "owner" }).input(z.void()).output(tunnelInvite),
     // "Forget every phone": new host keys and so a new slot; every phone of the old slot is
     // signed out and its connections end, and unspent links stop working. Answers how many
