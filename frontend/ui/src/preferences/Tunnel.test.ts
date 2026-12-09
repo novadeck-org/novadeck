@@ -243,6 +243,11 @@ describe("From anywhere: its words", () => {
     expect(forgetDescription(4)).toContain("new keys and a new address")
     // A one-computer relay keeps its own address.
     expect(forgetDescription(4, false)).toContain("with new keys. All 4 phones")
+    // A one-computer relay keeps its address: after a break-in, that goes too.
+    expect(forgetDescription(4, false)).toContain(
+      "If you think someone broke in, give your relay a new address too",
+    )
+    expect(forgetDescription(4)).not.toContain("broke in")
     expect(forgetRowText(true)).toMatch(/^New keys and a new address on the relay/)
     expect(forgetRowText(false)).toMatch(/^New keys on the relay/)
   })
@@ -506,6 +511,9 @@ describe("From anywhere", () => {
     await eventually(() => expect(text()).toContain("Take this relay over?"))
     expect(text()).toContain("That computer's phones stop reaching it")
     expect(text()).toContain("a relay of its own, or takes this one back")
+    expect(text()).toContain(
+      "If you think someone broke in, give your relay a new address instead of taking this one over.",
+    )
     expect(document.querySelector('[role="alertdialog"]')?.textContent).not.toMatch(/\d phones?/)
     const confirm = [
       ...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),

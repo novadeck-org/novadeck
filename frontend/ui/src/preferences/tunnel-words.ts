@@ -145,6 +145,10 @@ export const relayChangeQuestion = (phones: number, to: string): string =>
 export const forgetRowText = (newAddress: boolean): string =>
   `${newAddress ? "New keys and a new address" : "New keys"} on the relay, every phone signed out. For a phone or a code in the wrong hands.`
 
+// A one-computer relay keeps its address, and a page left open at it can outlast new keys (it
+// shares the address's storage with the next one): after a break-in, the address goes too.
+export const compromiseNote = "If you think someone broke in, give your relay a new address"
+
 export const forgetDescription = (phones: number, newAddress = true): string =>
   `This computer starts over on the relay with new keys${newAddress ? " and a new address" : ""}. ${
     phones === 0
@@ -152,15 +156,18 @@ export const forgetDescription = (phones: number, newAddress = true): string =>
       : phones === 1
         ? "Your phone is signed out"
         : `All ${phones} phones are signed out`
-  }, and every code you made stops working.`
+  }, and every code you made stops working.${
+    newAddress
+      ? ""
+      : ` ${compromiseNote} too: a page still open at this one can outlast the new keys.`
+  }`
 
 export const forgotText = (phones: number): string =>
   phones === 0
     ? "Done. New keys, no phone to sign out."
     : `Done. ${phonesText(phones)} signed out. Pair ${phones === 1 ? "it" : "them"} again with a new code.`
 
-export const takeOverDescription =
-  "Your relay serves one computer at a time, and right now that's another one. Taking it over moves it here. That computer's phones stop reaching it until it gets a relay of its own, or takes this one back."
+export const takeOverDescription = `Your relay serves one computer at a time, and right now that's another one. Taking it over moves it here. That computer's phones stop reaching it until it gets a relay of its own, or takes this one back. ${compromiseNote} instead of taking this one over.`
 
 // How many UTF-8 bytes a secret is, as the relay counts it.
 const bytesOf = (text: string): number => new TextEncoder().encode(text).length
