@@ -6,7 +6,6 @@ import { createToasts, shownToasts, ToastRegion } from "@novadeck/toolkit/Toast"
 import { ArrowRightLeft, Eye, Folder, Info, Terminal, Unplug, type LucideIcon } from "lucide-react"
 import { useEffect, useMemo } from "react"
 
-import { useDesktop } from "../shell/desktop"
 import { focusSheetSoon } from "./inbox-dom"
 import { iconOf } from "./inbox-icons"
 import { waitLabel } from "./inbox-text"
@@ -264,6 +263,7 @@ export const InboxToasts = ({
   showInbox,
   peekInbox,
   showTerminal,
+  banner,
 }: {
   // Rings the Inbox's toasts on the board until the returned stop.
   readonly follow: (board: ToastBoard) => () => void
@@ -280,10 +280,10 @@ export const InboxToasts = ({
   readonly peekInbox: () => (() => void) | undefined
   // Brings the terminal into view, selected, which opens what waits on it.
   readonly showTerminal: (terminalId: string) => void
+  // A phone's: one toast at a time, a banner over the top of the screen.
+  readonly banner: boolean
 }): React.JSX.Element => {
   const { open, now } = useInboxContext()
-  // A phone's toasts are a banner over the top of the screen, one at a time.
-  const desktop = useDesktop()
   const toasts = useMemo(() => createToasts<Toast>(), [])
   useEffect(() => {
     // The entry each terminal's toast shows.
@@ -333,7 +333,7 @@ export const InboxToasts = ({
     <ToastRegion
       toasts={toasts}
       label="Inbox"
-      banner={!desktop}
+      banner={banner}
       onSelect={(toast, { keyboard }) => {
         if (toast.kind === "show") return showTerminal(toast.waiting.terminalId)
         if (toast.kind === "moved") return toast.moved.failed ? undefined : toast.moved.go()

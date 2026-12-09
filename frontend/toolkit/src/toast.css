@@ -32,7 +32,8 @@
    A banner (`.toasts[data-banner]`, a phone's) hangs from the top of the screen, full width:
    one toast at a time, the rest hidden and counted by the pill at its foot, beside the
    `.toast-grab` handle a finger swipes it up by. While a finger holds it (data-dragging) it
-   follows the finger (--_drag) without easing. */
+   follows the finger (--_drag) without easing. --toast-banner-top (0px): where it hangs from,
+   below what owns the screen's top edge. */
 /* Ark puts the region at the highest z-index there is; inside this layer, which makes a
    stacking context of its own, that is only the top of the layer. */
 .toast-layer {
@@ -225,7 +226,7 @@
 
 /* A banner: the width of the screen from its top edge, flat where it meets it. */
 .toasts[data-banner] {
-  --toast-top: 0px;
+  --toast-top: var(--toast-banner-top, 0px);
   --toast-right: 0px;
   width: 100vw;
   max-width: none;

@@ -36,6 +36,8 @@ const flickTravel = 16
 const flickHoldMs = 80
 // A press that travelled this far was a swipe, not a tap.
 const tapSlop = 8
+// A click this soon after a swipe let go is the swipe's own, which the browser may still send.
+const swipeClickMs = 400
 
 type Entry<T> = {
   readonly key: string
@@ -402,22 +404,42 @@ const ToastItem = <T,>({
     at: number
     speed: number
   } | null>(null)
-  // Whether the press that ends now swiped rather than tapped, so its click does nothing.
-  const swiped = useRef(false)
+  // When the last swipe let go, so the click it may still bring does nothing.
+  const swipedAt = useRef(Number.NEGATIVE_INFINITY)
+  const root = useRef<HTMLDivElement>(null)
+  // Where it stands now, which a toast landing in front changes under the finger.
+  const ranked = useRef(rank)
+  // Lets go of the finger's swipe, the toast back in its place.
+  const drop = (element: HTMLElement | null): void => {
+    swipe.current = null
+    if (!element) return
+    delete element.dataset.dragging
+    element.style.removeProperty("--_drag")
+  }
+  useLayoutEffect(() => {
+    ranked.current = rank
+    // The finger's toast moved back as another came: the swipe is the front one's no more.
+    if (rank === 0 || !swipe.current) return
+    swipe.current = null
+    const element = root.current
+    if (!element) return
+    delete element.dataset.dragging
+    element.style.removeProperty("--_drag")
+  }, [rank])
   const letGo = (event: React.PointerEvent<HTMLDivElement>, cancelled: boolean): void => {
     const held = swipe.current
     if (!held || held.id !== event.pointerId) return
-    swipe.current = null
     const element = event.currentTarget
-    delete element.dataset.dragging
+    if (held.travel > tapSlop) swipedAt.current = performance.now()
     const still = event.timeStamp - held.at > flickHoldMs
     const flicked = !still && held.speed > flickSpeed && held.travel > flickTravel
-    if (!cancelled && (held.travel > element.offsetHeight * swipeShare || flicked)) {
-      // It leaves from where the finger left it.
-      toasts.close(entry.key)
-      return
-    }
-    element.style.removeProperty("--_drag")
+    const front = ranked.current === 0 && element.getAttribute("data-state") === "open"
+    const away = !cancelled && front && (held.travel > element.offsetHeight * swipeShare || flicked)
+    if (!away) return drop(element)
+    swipe.current = null
+    delete element.dataset.dragging
+    // It leaves from where the finger left it.
+    toasts.close(entry.key)
   }
   return (
     <Toast.Root
@@ -430,8 +452,8 @@ const ToastItem = <T,>({
       style={{ "--_life": `${duration}ms`, "--_rank": rank } as React.CSSProperties}
       // A pointer press takes no focus from where the person is typing.
       onMouseDown={(event) => event.preventDefault()}
+      ref={root}
       onPointerDown={(event) => {
-        swiped.current = false
         if (!banner || event.pointerType === "mouse" || swipe.current) return
         if ((event.target as Element).closest("button")) return
         try {
@@ -458,7 +480,6 @@ const ToastItem = <T,>({
           at: event.timeStamp,
           speed: (travel - held.travel) / elapsed,
         }
-        if (travel > tapSlop) swiped.current = true
         const element = event.currentTarget
         element.dataset.dragging = ""
         element.style.setProperty("--_drag", `${-travel}px`)
@@ -467,8 +488,7 @@ const ToastItem = <T,>({
       onPointerCancel={(event) => letGo(event, true)}
       onClickCapture={(event) => {
         const target = event.target as Element
-        if (swiped.current) {
-          swiped.current = false
+        if (performance.now() - swipedAt.current < swipeClickMs) {
           event.stopPropagation()
           event.preventDefault()
           return

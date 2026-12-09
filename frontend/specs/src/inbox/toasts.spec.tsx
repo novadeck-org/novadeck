@@ -1,6 +1,6 @@
 import { demoInboxIds } from "@novadeck/demo/inbox/fixtures"
 import { onTestFinished } from "vitest"
-import { page, userEvent } from "vitest/browser"
+import { cdp, page, userEvent } from "vitest/browser"
 
 import { desktopWindow } from "../support/backend"
 import { preferencesDialog } from "../support/keyboard"
@@ -176,51 +176,56 @@ describe("The Inbox's toasts", () => {
       expect(Math.round(front.getBoundingClientRect().width)).toBe(390)
     })
 
-    it("goes away on a phone at a swipe up, leaving the entry in the Inbox, and stays at a short one", async () => {
+    it("goes away on a phone at a swipe up, and stays at a short one or a tap opens it", async () => {
       await open()
       onTestFinished(() => page.viewport(1440, 900))
       await page.viewport(390, 844)
       desktopWindow.arrive(demoInboxIds.webhook)
       await expect.poll(toastTexts, rings).toHaveLength(1)
+      // A press as it lands is ignored, as one meant for what was under it.
       await new Promise((resolve) => setTimeout(resolve, 600))
+      const front = () => document.querySelector<HTMLElement>('.toast[data-state="open"]')!
 
-      // A finger's moves on the banner, a frame apart.
+      // A real finger, so the browser's own touch handling (capture, no scrolling) is in it.
+      const touch = (type: "touchStart" | "touchMove" | "touchEnd", y = 0) =>
+        cdp().send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: type === "touchEnd" ? [] : [{ x: 200, y }],
+        })
       const swipe = async (by: number): Promise<void> => {
-        const banner = document.querySelector<HTMLElement>('.toast[data-rank="0"]')!
-        const { left, bottom } = banner.getBoundingClientRect()
-        const at = (type: string, y: number) =>
-          banner.dispatchEvent(
-            new PointerEvent(type, {
-              bubbles: true,
-              pointerId: 9,
-              pointerType: "touch",
-              isPrimary: true,
-              clientX: left + 120,
-              clientY: y,
-            }),
-          )
-        const start = bottom - 20
-        at("pointerdown", start)
+        const start = front().getBoundingClientRect().bottom - 20
+        await touch("touchStart", start)
         for (let step = 1; step <= 6; step += 1) {
           // eslint-disable-next-line no-await-in-loop -- Each move comes a frame after the last.
+          await touch("touchMove", start - (by * step) / 6)
+          // eslint-disable-next-line no-await-in-loop -- Each move comes a frame after the last.
           await new Promise((resolve) => setTimeout(resolve, 16))
-          at("pointermove", start - (by * step) / 6)
         }
         // It holds still before letting go: no flick.
         await new Promise((resolve) => setTimeout(resolve, 120))
-        at("pointerup", start - by)
+        await touch("touchEnd")
       }
 
-      await swipe(12)
-      await expectStaysAbsent(
-        { shown: () => toastTexts().length === 0, name: "the banner gone" },
-        { ms: 1_000 },
-      )
+      await swipe(20)
+      // Back where it was.
+      await expect.poll(() => new DOMMatrix(getComputedStyle(front()).transform).m42).toBe(0)
+      expect(toastTexts()).toHaveLength(1)
 
-      await swipe(70)
+      await swipe(80)
       await expect.poll(toastTexts).toHaveLength(0)
+      // The swipe opened nothing: the entry waits in the Inbox.
+      await expect.element(sidebarPanel("Inbox")).not.toBeChecked()
       await sidebarPanel("Inbox").click()
       await expect.element(inboxRow(/Webhook|retry|webhook/i).first()).toBeVisible()
+      await sidebarPanel("Terminals").click()
+
+      desktopWindow.arrive(demoInboxIds.login)
+      await expect.poll(toastTexts, rings).toHaveLength(1)
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      const { top } = front().getBoundingClientRect()
+      await touch("touchStart", top + 40)
+      await touch("touchEnd")
+      await expect.element(sidebarPanel("Inbox")).toBeChecked()
     })
 
     it("takes a toast away when its entry is answered elsewhere", async () => {
