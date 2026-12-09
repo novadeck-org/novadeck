@@ -617,6 +617,30 @@ describe("signing in a phone or browser by a link", () => {
     expect(devices.signInNotices()[0]!.device.name).toBe("Device 19")
   })
 
+  it("keeps a sign-in unread where a device, not the owner, signed it out", () => {
+    const { devices, signedIn, later } = signingIn()
+    const unread = () =>
+      devices
+        .signInNotices()
+        .filter(({ read }) => !read)
+        .map(({ device }) => device.name)
+    const phone = signedIn("Phone")
+    later(1)
+    const tablet = signedIn("Tablet")
+    later(1)
+    const laptop = signedIn("Laptop")
+    // Signing itself out, by its own page or the call, or another device out: still news.
+    devices.revoke(phone.device.id, sessionOf(phone.device.id))
+    devices.revoke(tablet.device.id, sessionOf(laptop.device.id))
+    expect(devices.signOut(cookieOf(laptop.credential), page)).toBe(true)
+    expect(unread()).toEqual(["Laptop", "Tablet", "Phone"])
+    // The owner's sign-out reads it.
+    later(1)
+    const watch = signedIn("Watch")
+    devices.revoke(watch.device.id, ownerSession)
+    expect(unread()).toEqual(["Laptop", "Tablet", "Phone"])
+  })
+
   it("logs a code by its id, never the code or a credential", () => {
     const { devices, lines } = signingIn()
     const { code } = devices.invite(ownerSession)

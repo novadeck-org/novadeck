@@ -114,6 +114,9 @@ const deniedWords =
   "The relay's operator turned this computer away. Retrying in an hour; another relay, or Forget every phone for a new address, works now."
 // The longest problem `tunnel.status` says, in characters.
 const maxProblem = 512
+// Pairing codes good at once: a new one ends the one before it, unspent or not, so a link someone
+// else saw stops working once the person makes another (or the CLI's `tunnel invite` does).
+const liveCodes = 1
 // How long `watch` gathers changes before it tells them.
 const watchMs = 100
 
@@ -266,7 +269,8 @@ export class Tunnel {
   private readonly fetch: typeof fetch
   // New per run, so a copied store's runner is another instance (contract 1, §1.4).
   private readonly instance = randomBytes(16)
-  // Unspent pairing codes: this slot's and relay's only, cleared by Forget and a relay change.
+  // The unspent pairing code, the newest (`liveCodes`): this slot's and relay's only, cleared by
+  // Forget and a relay change.
   private codes: SignIns
   private control: WebSocket | undefined
   // What `status` reads of the relay and the control socket, each set through its accessor
@@ -373,7 +377,7 @@ export class Tunnel {
     this.now = options.now ?? Date.now
     this.socket = options.socket ?? relaySocket
     this.fetch = options.fetch ?? fetch
-    this.codes = new SignIns(this.now)
+    this.codes = new SignIns(this.now, liveCodes)
     this.page = new TunnelPage(options.web)
     // Revoking a device, by any path, ends its tunnel connections.
     // A replaced device's other tabs read 4008 replaced, as the library closes the one its new
@@ -435,7 +439,7 @@ export class Tunnel {
     // A secret forgotten is gone, the one the relay last admitted too: never sent again.
     if (change.secret === null) this.admittedSecret = undefined
     if (relayChanged) {
-      this.codes = new SignIns(this.now)
+      this.codes = new SignIns(this.now, liveCodes)
       // One relay's secret is never sent to another, nor what it serves read as the new one's.
       this.admittedSecret = undefined
       this.boundSlot = undefined
@@ -539,7 +543,7 @@ export class Tunnel {
     // Never delayed by the relay: the phones go now (tunnel-design.md §1).
     const phones = devices.revokeKeys()
     records.keys(newKeys(), this.now())
-    this.codes = new SignIns(this.now)
+    this.codes = new SignIns(this.now, liveCodes)
     this.log.info("tunnel.forgotten", "Every phone was forgotten, and the slot is new.", {
       data: { phones },
     })

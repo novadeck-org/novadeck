@@ -8,7 +8,7 @@ import {
 import type { SignedInBrowser } from "@novadeck/core/page"
 import type { Store } from "@novadeck/core/store"
 import type { DeviceSignIn } from "@novadeck/protocol"
-import type { Runner } from "@novadeck/runner-client"
+import { hasCode, type Runner } from "@novadeck/runner-client"
 
 // The Inbox's note of each browser that signed in (architecture/multi-runner-3b-ui.md, "The
 // seam"): every machine followed tells its sign-ins (`devices.signIns`, live, again after each
@@ -18,7 +18,9 @@ import type { Runner } from "@novadeck/runner-client"
 // one read before, or elsewhere, isn't shown, so the runner's last sixteen don't crowd the agents'
 // history out. A page isn't told of its own sign-in. Only while following is on (the Experimental
 // `machines` switch). A note names the device as it is called now, from the browsers listed
-// (read only while an unread note shows), and as it was at sign-in once it is gone.
+// (read only while an unread note shows), and as it was at sign-in once it is gone. Only a
+// machine's owner marks its notes read there (revision 48): this frontend where it isn't (a page,
+// another machine's) keeps its reads to itself, while it runs.
 
 type FeedRunner = Pick<Runner, "devices" | "supports">
 
@@ -226,7 +228,8 @@ export const signInNotes = (options: SignInNotesOptions): SignInNotes => {
       if (by.size === 0) return
       publish()
       // Not read there (not reached now, or it didn't take it): it shows unread again, to read
-      // once more.
+      // once more. Refused, as only the owner marks them read: read here, and unread there for
+      // the owner to read.
       const unread = (machine: string, raw: readonly string[]): void => {
         for (const id of raw) {
           readHere.delete(noteId(machine, id))
@@ -237,7 +240,10 @@ export const signInNotes = (options: SignInNotesOptions): SignInNotes => {
       for (const [machine, raw] of by) {
         const runner = runnerOf(machine)
         if (!runner) unread(machine, raw)
-        else void runner.devices.readSignIns(raw).catch(() => unread(machine, raw))
+        else
+          void runner.devices
+            .readSignIns(raw)
+            .catch((error: unknown) => hasCode(error, "FORBIDDEN") || unread(machine, raw))
       }
     },
     close: () => {

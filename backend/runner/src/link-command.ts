@@ -108,7 +108,7 @@ const runTunnel = async (
     out(
       `A pairing link for a phone, good once until ${new Date(link.expiresAt).toLocaleTimeString()}.`,
     )
-    out("Scan it with the phone's camera, or open the link there.")
+    out("Scan it with the phone's camera, or open the link there. Any earlier link stops working.")
     out("")
     // A quiet zone of 4 modules, as the QR spec asks, so every scanner finds it.
     out(renderUnicodeCompact(link.url, { border: 4, ecc: "M" }))
