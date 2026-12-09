@@ -381,23 +381,55 @@ for (const setup of setups) {
       )
 
       const write = (data: string) => run.deck.terminals.write({ terminalId: t1.id, data }, "e2e")
+      const paste = `\x1b[200~${lines.join("\r")}\x1b[201~`
       await sleep(500)
-      write(`\x1b[200~${lines.join("\r")}\x1b[201~`)
+      write(paste)
       // The box shows the paste as a placeholder once the agent has taken it, which is no
       // fixed time: Codex on Windows reads it as keys, and it took longer than 1.5 s on a
       // loaded runner (0.169.0, 2026-11-15), so a prompt sent meanwhile found the box empty
       // and went in with the paste's keys, as words of it, never shown as its own.
       // The same placeholder twice, as keys that stall partway could show one for part of it.
+      // Keys that stall partway can also end what Codex takes for a paste early: each piece is
+      // under the size it collapses, and the box keeps the lines as typed words, for good (seen
+      // on Windows CI, 2026-12-09). A person would paste again, as the runner does for an image's
+      // path (`pastedAgain`): the box is emptied and the paste written again, twice at most.
       const profile = harnesses[setup.agent].box
-      let last: string | undefined
-      await t1.poll(async () => {
-        const screen = await t1.screenText()
-        const box = screen && profile.read(screen)
-        const shown = box && profile.collapsed(box) ? box.text : undefined
-        const steady = shown !== undefined && shown === last
-        last = shown
-        return steady ? true : undefined
-      }, "its box to show the paste as a placeholder")
+      const keys = profile.pastesAsKeys?.() === true
+      const shown = (): Promise<boolean> => {
+        let last: string | undefined
+        let since = Date.now()
+        return t1.poll(
+          async () => {
+            const screen = await t1.screenText()
+            const box = screen && profile.read(screen)
+            const text = box && !isEmpty(box) ? box.text : undefined
+            if (text !== last) {
+              last = text
+              since = Date.now()
+              return undefined
+            }
+            if (box && text !== undefined && profile.collapsed(box)) return true
+            // Words that stay as they are for 3 s: the keys have stopped coming.
+            return keys && text !== undefined && Date.now() - since >= 3000 ? false : undefined
+          },
+          // A failure shows the screen, its box among it.
+          "its box to show the paste as a placeholder",
+        )
+      }
+      const placed = async (again: number): Promise<boolean> => {
+        if (await shown()) return true
+        if (again === 0) return false
+        // Ctrl-U empties a row and Backspace joins it to the one above, for every row it holds.
+        write(`${"\x15\x7f".repeat(lines.length)}\x15`)
+        await t1.poll(async () => {
+          const screen = await t1.screenText()
+          const box = screen && profile.read(screen)
+          return box && isEmpty(box) ? true : undefined
+        }, "its box to be emptied of the paste's words")
+        write(paste)
+        return placed(again - 1)
+      }
+      expect(await placed(2), "the paste shown as a placeholder").toBe(true)
       await t1.prompt("And this")
       await t1.until("Read that.")
       const over = await item(t1, "user", (text) => text.includes("And this"))
