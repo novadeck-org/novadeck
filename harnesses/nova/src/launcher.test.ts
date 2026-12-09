@@ -336,8 +336,11 @@ describe("nova, in the shims' folder", () => {
     // The system's own folders after the test's, as a real PATH has them: Windows' `where`
     // gives up on a PATH that names a folder that isn't there.
     const system = windows ? (process.env.PATH ?? "").split(delimiter) : ["/usr/bin", "/bin"]
+    // This test's own record: a run that outlives its timed-out test mustn't write into the next
+    // test's, its retry's among them.
+    const mark = step
     const novaRun = async (args: readonly string[], path: string) => {
-      step("nova started")
+      mark("nova started")
       try {
         return await (windows
           ? promisify(execFile)(process.env.ComSpec ?? "cmd.exe", ["/d", "/c", nova, ...args], {
@@ -345,7 +348,7 @@ describe("nova, in the shims' folder", () => {
             })
           : promisify(execFile)(nova, args, { env: { PATH: path } }))
       } finally {
-        step("nova ended")
+        mark("nova ended")
       }
     }
     return { bin, other, on, theirs, system, start: novaRun }
