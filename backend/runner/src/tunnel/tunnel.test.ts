@@ -983,6 +983,22 @@ describe("the tunnel against its relay", () => {
     tunnel.close()
   })
 
+  it("keeps one pairing code good at a time: a new one ends the one before it", async () => {
+    const { tunnel, controls, people, hosts } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    const codeOf = async () => (await tunnel.invite()).url.split(".").at(-1)!
+    const first = await codeOf()
+    const second = await codeOf()
+    const request = { name: "Pixel", deviceId: "k".repeat(22), publicKey: new Uint8Array(65) }
+    // The sign-in core is handed the tunnel's codes: only the newest is good.
+    await hosts[0]!.bootstrap.signIn({ ...request, code: first })
+    expect(people.codes!.find(first)).toBeUndefined()
+    expect(people.codes!.find(second)).toBeDefined()
+    tunnel.close()
+  })
+
   it("forgets while off, and stays off", async () => {
     const { tunnel, controls, people } = scripted()
     tunnel.set({ enabled: true })
