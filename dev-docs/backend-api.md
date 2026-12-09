@@ -1164,6 +1164,19 @@ to a runner at 46 whose `tunnel.get` answers.
   100 ms, and never the same twice in a row. It ends with the connection. A UI follows it while
   the setting shows, and reads a runner at 46's `tunnel.status` every few seconds instead.
 
+The runner takes nothing from a relay on trust, as one can be broken or hostile; whatever it
+answers ends at the tunnel, never the runner, which runs the person's terminals too:
+
+- `/version` and `/r1/state` are read up to 16 KiB and checked against their schema; anything
+  else is a relay that didn't answer (`unreachable`), tried again on the backoff;
+- the relay's clock is taken only within 5 minutes of the computer's. Past that the admission
+  goes on the computer's own clock, and a refusal says `clock`, so a relay that once answered far
+  ahead can't have the computer sign admissions to replay later;
+- a relay's message is at most 4 KiB on the control socket and 64 KiB on a data socket;
+- `open` takes only a pair token (43 characters of base64url), at the host's own rate of 4 a
+  second with a burst of 8. Past it, and where the library can't dial, it answers `busy`;
+- a step that throws is logged (`tunnel.failed`) and tried again on the backoff.
+
 ### Wire contract
 
 `@novadeck/protocol` contains runtime-validated Zod schemas, the oRPC contract, and
