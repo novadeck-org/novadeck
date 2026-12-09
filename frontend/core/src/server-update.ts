@@ -134,10 +134,14 @@ export const serverUpdateView = (
     press,
     reachable,
     now,
+    name,
   }: {
     readonly press: ServerUpdatePress | null
     readonly reachable: boolean
     readonly now: number
+    // The server as the copy names it: its word in the machines list, "This server" on its own
+    // page. A sentence starts with it as it is.
+    readonly name: string
   },
 ): ServerUpdateView => {
   const { last, running } = update
@@ -145,8 +149,8 @@ export const serverUpdateView = (
     return now - press.at >= serverUpdateGoneMs
       ? {
           kind: "gone",
-          title: "It hasn't come back",
-          text: "It hasn't answered since its update started. Check its service there: journalctl --user -u novadeck-server.",
+          title: "Not back yet",
+          text: `${name} hasn't answered since its update started. Check its service there: journalctl --user -u novadeck-server.`,
         }
       : updating(running?.to ?? update.newest, "restarting")
   if (running) return updating(running.to, running.step)
@@ -157,13 +161,13 @@ export const serverUpdateView = (
         ? {
             kind: "updated",
             title: "Nothing newer after all",
-            text: `It runs ${update.version}, the newest on ${update.channel}.`,
+            text: `${name} runs ${update.version}, the newest on ${update.channel}.`,
           }
         : { kind: "updated", title: `Updated to ${last.to}`, text: "" }
     return {
       kind: "failed",
       title: last.to === null ? "Couldn't update" : `Couldn't update to ${last.to}`,
-      text: `${sentence(last.why)} It still runs ${update.version}.`,
+      text: `${sentence(last.why)} ${name} still runs ${update.version}.`,
     }
   }
   // Pressed, and not under way yet: the server is starting it.
@@ -173,12 +177,12 @@ export const serverUpdateView = (
       ? {
           kind: "blocked",
           title: "Update available",
-          text: `${update.newest} is out on ${update.channel}. It runs ${update.version}, started by hand, so update it there with novadeck-server update.`,
+          text: `${update.newest} is out on ${update.channel}. ${name} runs ${update.version}, started by hand, so update it there with novadeck-server update.`,
         }
       : {
           kind: "available",
           title: "Update available",
-          text: `${update.newest} is out on ${update.channel}. It runs ${update.version}.`,
+          text: `${update.newest} is out on ${update.channel}. ${name} runs ${update.version}.`,
         }
   if (update.checkFailed !== null)
     return {

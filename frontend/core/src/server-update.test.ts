@@ -19,7 +19,7 @@ const behind: ServerUpdate = {
   last: null,
 }
 
-const idle = { press: null, reachable: true, now: 0 }
+const idle = { press: null, reachable: true, now: 0, name: "vps" }
 
 describe("newer", () => {
   it("compares versions part by part as numbers", () => {
@@ -41,7 +41,7 @@ describe("serverUpdateView", () => {
     expect(serverUpdateView(behind, idle)).toEqual({
       kind: "available",
       title: "Update available",
-      text: "1.21.4 is out on stable. It runs 1.21.2.",
+      text: "1.21.4 is out on stable. vps runs 1.21.2.",
     })
   })
 
@@ -72,7 +72,7 @@ describe("serverUpdateView", () => {
 
   it("holds a pressed update through the server going away, until it's been away too long", () => {
     const press = { from: "1.21.2", at: 1_000, lastAt: null }
-    const away = { press, reachable: false }
+    const away = { press, reachable: false, name: "vps" }
     expect(serverUpdateView(behind, { ...away, now: 2_000 })).toEqual({
       kind: "updating",
       title: "Updating to 1.21.4",
@@ -83,7 +83,7 @@ describe("serverUpdateView", () => {
 
   it("tells a pressed update's ending once the server is back, from its own `last`", () => {
     const press = { from: "1.21.2", at: 1_000, lastAt: null }
-    const back = { press, reachable: true, now: 5_000 }
+    const back = { press, reachable: true, now: 5_000, name: "vps" }
     expect(
       serverUpdateView(
         { ...behind, version: "1.21.4", last: { ok: true, from: "1.21.2", to: "1.21.4", at: 9 } },
@@ -107,7 +107,7 @@ describe("serverUpdateView", () => {
     ).toEqual({
       kind: "failed",
       title: "Couldn't update to 1.21.4",
-      text: "The checksum didn't match. It still runs 1.21.2.",
+      text: "The checksum didn't match. vps still runs 1.21.2.",
     })
   })
 
@@ -117,7 +117,7 @@ describe("serverUpdateView", () => {
       last: { ok: false as const, from: "1.21.2", to: "1.21.4", why: "no", at: 9 },
     }
     const press = { from: "1.21.2", at: 1_000, lastAt: 9 }
-    expect(serverUpdateView(failed, { press, reachable: true, now: 2_000 })).toEqual({
+    expect(serverUpdateView(failed, { press, reachable: true, now: 2_000, name: "vps" })).toEqual({
       kind: "updating",
       title: "Updating to 1.21.4",
       text: "Starting.",

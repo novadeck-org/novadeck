@@ -401,7 +401,7 @@ describe("a server's update on the Machines page", () => {
     list.update(() => [vps])
     const { servers, update } = fakeServers(null, { [vps.id]: behind })
     await show({ value: on, experimental, machineLinks: links, serverUpdates: servers })
-    expect(status()).toEqual(["Update available1.21.4 is out on stable. It runs 1.21.2."])
+    expect(status()).toEqual(["Update available1.21.4 is out on stable. vps runs 1.21.2."])
     // A desktop app's own runner is no server: no This server section.
     expect(document.body.textContent).not.toContain("This server")
     await act(async () => button("Update vps now")!.click())
@@ -457,7 +457,7 @@ describe("a server's update on the Machines page", () => {
     const { servers, update } = fakeServers(behind)
     await show({ value: on, experimental, machineLinks: fakeLinks().links, serverUpdates: servers })
     expect(document.body.textContent).toContain("This server")
-    expect(status()).toEqual(["Update available1.21.4 is out on stable. It runs 1.21.2."])
+    expect(status()).toEqual(["Update available1.21.4 is out on stable. This server runs 1.21.2."])
     await act(async () => button("Update this server now")!.click())
     expect(update).toHaveBeenCalledWith(undefined)
   })
