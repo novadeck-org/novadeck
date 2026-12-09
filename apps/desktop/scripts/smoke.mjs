@@ -243,6 +243,58 @@ worker.once("message", (reply) => {
   }
 }
 
+// Whether licence notices name a package: a line of its name, then its version.
+const namesPackage = (text, name) =>
+  text
+    .split("\n")
+    .some((line) => line.startsWith(`${name} `) && /^\S+$/.test(line.slice(name.length + 1)))
+
+// Each bundle ships the licences of the packages it carries (build-kit's thirdPartyNotices): the
+// main process and runner's inside app.asar, read through the app's open copy as Node, and the
+// window's page and the served page's beside them. Each names packages it must carry.
+{
+  const script = join(mkdtempSync(join(tmpdir(), "novadeck-smoke-notices-")), "read.mjs")
+  writeFileSync(
+    script,
+    `import { readFileSync } from "node:fs"
+process.stdout.write(readFileSync(process.argv[2], "utf8"))
+`,
+  )
+  const read = (file) => {
+    if (!file.includes("app.asar")) return existsSync(file) ? readFileSync(file, "utf8") : ""
+    try {
+      return execFileSync(opened.executable, [script, file], {
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+        timeout: 30_000,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      })
+    } catch {
+      return ""
+    }
+  }
+  for (const [label, file, carried] of [
+    [
+      "main process and runner",
+      join(resources, "app.asar", "out", "main", "THIRD_PARTY_NOTICES.txt"),
+      ["ws", "zod", "@noble/hashes", "@novadeck/link-client"],
+    ],
+    [
+      "window's page",
+      join(resources, "ui", "THIRD_PARTY_NOTICES.txt"),
+      ["react", "@xterm/xterm", "three"],
+    ],
+    ["served page", join(resources, "web", "THIRD_PARTY_NOTICES.txt"), ["react", "@xterm/xterm"]],
+  ]) {
+    const text = read(file)
+    if (!text.startsWith("Third-party software"))
+      fail(`The ${label}'s licence notices are missing: ${file}`)
+    const missing = carried.filter((name) => !namesPackage(text, name))
+    if (missing.length > 0) fail(`The ${label}'s licence notices leave out ${missing.join(", ")}.`)
+    console.log(`The packaged ${label}: its licence notices are in place.`)
+  }
+}
+
 // The client as the app depends on it: its built code, which plain node resolves to, so the
 // package can move without this changing.
 const bundle = await esbuild.build({
