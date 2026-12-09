@@ -1,4 +1,6 @@
 import type { Page, PageState, SignInClosed } from "@novadeck/core/page"
+import { serverGoneText, serverUpdateGoneMs } from "@novadeck/core/server-update"
+import { ownServerUpdatePressed, serverUpdatePresses } from "@novadeck/core/server-update-press"
 import { brandName, NovaMark, NovaPattern, Wordmark } from "@novadeck/toolkit/NovaLogo"
 import { ArrowRight, Laptop, QrCode, Server, SquareTerminal } from "lucide-react"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
@@ -107,6 +109,18 @@ const Unreachable = ({
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const tunnel = page.tunnel
+  // Away for the update this tab started: back on its own, else said once it's been too long.
+  const [awaySince] = useState(Date.now)
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 5_000)
+    return () => clearInterval(timer)
+  }, [])
+  const pressed = useSyncExternalStore(
+    serverUpdatePresses.subscribe,
+    serverUpdatePresses.getSnapshot,
+  )
+  const updating = ownServerUpdatePressed(pressed, now)
   const unchecked = useSyncExternalStore(
     (tunnel?.unchecked ?? never).subscribe,
     (tunnel?.unchecked ?? never).getSnapshot,
@@ -150,8 +164,17 @@ const Unreachable = ({
       >
         Try now
       </button>
-      <p className="modal-description m-0 text-control">
-        {unchecked && tunnel ? (
+      <p
+        className="modal-description m-0 text-control"
+        data-server-update={updating ? "away" : undefined}
+      >
+        {updating ? (
+          now - awaySince >= serverUpdateGoneMs ? (
+            serverGoneText("This server")
+          ) : (
+            "It's restarting for its update. Novadeck reconnects on its own."
+          )
+        ) : unchecked && tunnel ? (
           <>
             If it keeps happening, the relay may be faulty, or this page isn't at your computer's
             relay address.{" "}

@@ -24,6 +24,10 @@
 #                      install takes the channel of the release it installs.
 #   --no-start         installs without touching the service or signing in
 #   --update           installs the newest release on the channel, if newer than this one
+#   --check            says the newest release on the channel, as key=value lines, and changes
+#                      nothing: installed=, channel=, newest=; or failed=unreachable (GitHub
+#                      can't be reached) or failed=no-server (its newest shipped without the
+#                      server), with why on standard error
 #   --uninstall        removes the server, its service and command; its data and settings stay
 #
 # The release workflow replaces @REPOSITORY@ with the repository it publishes from, and
@@ -35,6 +39,11 @@
 #                                  https://github.com/@REPOSITORY@/releases.
 #   NOVADECK_INSTALL_API_URL       The repository's API --update lists prereleases from, in
 #                                  place of https://api.github.com/repos/@REPOSITORY@.
+#
+# The runner that starts an update (novadeck-server update --detached) follows it through one
+# more: NOVADECK_UPDATE_STATUS names a file each step replaces with key=value lines: phase=
+# (downloading, verifying, installing, restarting, done, current or failed), at= (epoch
+# seconds), from= and to= (versions, where known), and words= (why it failed, or what it found).
 #
 # Every definition comes before the one call on the last line, so a download that is cut
 # short runs nothing.
@@ -59,8 +68,28 @@ style() {
 }
 
 fail() {
+  report failed "$1"
   printf '\n    %s%s✗ flatlined%s — %s\n\n' "${ERR_RED:-}" "${ERR_BOLD:-}" "${ERR_RESET:-}" "$1" >&2
   exit 1
+}
+
+# A step of an update, for the runner that started it, written whole to the file
+# NOVADECK_UPDATE_STATUS names; nothing without one. $2 is its words, on one line.
+report() {
+  [ -n "${NOVADECK_UPDATE_STATUS:-}" ] || return 0
+  {
+    printf 'phase=%s\n' "$1"
+    printf 'at=%s\n' "$(date +%s)"
+    [ -z "${update_from:-}" ] || printf 'from=%s\n' "$update_from"
+    [ -z "${update_to:-}" ] || printf 'to=%s\n' "$update_to"
+    [ -z "${2:-}" ] || printf 'words=%s\n' "$(printf '%s' "$2" | tr '\n' ' ')"
+  } > "$NOVADECK_UPDATE_STATUS.$$" 2> /dev/null && mv -f "$NOVADECK_UPDATE_STATUS.$$" "$NOVADECK_UPDATE_STATUS" 2> /dev/null || true
+}
+
+# A failure --check names (unreachable, no-server or other) on standard output before failing.
+refuse() {
+  [ "$mode" != check ] || printf 'failed=%s\n' "$1"
+  fail "$2"
 }
 
 say() {
@@ -296,6 +325,7 @@ EOF
 place() {
   tarball="$1"
   section "installing"
+  report installing
   mkdir -p "$home"
   unpack="$home/.unpack.$$"
   rm -rf "$unpack"
@@ -437,6 +467,7 @@ start_service() {
     return 0
   fi
   # A restart starts it when it isn't running, and runs the new release when it is.
+  report restarting
   systemctl --user restart novadeck-server.service || fail "novadeck-server.service did not start; see journalctl --user -u novadeck-server."
   ok "novadeck-server.service $(quiet "started, and starts with your user manager")"
   return 0
@@ -459,47 +490,113 @@ wait_ready() {
   done
 }
 
-# The newest release's installer on the channel, run when its release is newer than this one.
-update() {
-  current="$home/current/VERSION"
-  [ -f "$current" ] || fail "no Novadeck server is installed in $(tidy "$home"); install it first."
-  installed="$(cat "$current")"
-  channel="${channel:-$(cat "$home/channel" 2> /dev/null || printf 'stable')}"
-  section "update"
-  say "installed $(quiet "$installed, $channel channel")"
-  # A release whose server failed to build ships without install-server.sh: the prerelease
-  # channel takes the newest of the last five that has one, stable says so and stays.
+# Fetches $1 as install-server.sh, a small file, in a minute at most. Answers 0 when it came;
+# 1 when the release has none (GitHub's 404, or a missing file:// in tests); 2 when GitHub
+# couldn't be reached or answered anything else (a rate limit, an outage), with its HTTP status
+# in $http.
+fetch_installer() {
+  status=0
+  http="$(curl -fsSL --retry 3 --connect-timeout 20 --max-time 60 -w '%{http_code}' -o install-server.sh "$1" 2> /dev/null)" || status=$?
+  if [ "$status" -eq 0 ]; then
+    return 0
+  fi
+  if [ "$status" -eq 37 ] || { [ "$status" -eq 22 ] && [ "$http" = 404 ]; }; then
+    return 1
+  fi
+  return 2
+}
+
+# Why a fetch that answered 2 failed, in words.
+unreached() {
+  case "${http:-000}" in
+    000) printf 'could not reach %s, so GitHub can'"'"'t be reached' "$1" ;;
+    *) printf 'GitHub answered %s for %s; try again later' "$http" "$1" ;;
+  esac
+}
+
+# Fetches the installer of the newest release on the channel that has the server, as
+# install-server.sh, and sets $latest to its version and $url to where it came from. A release
+# whose server failed to build ships without install-server.sh: the prerelease channel takes the
+# newest of the last five that has one, stable says so and stays. Only a missing file counts as a
+# release without the server; GitHub out of reach, or answering otherwise, is said as such.
+newest() {
   if [ "$channel" = prerelease ]; then
-    listing="$(curl -fsSL "$api/releases" 2> /dev/null)" || fail "could not list the releases at $api/releases."
+    http=""
+    listing="$(curl -fsSL --retry 3 --connect-timeout 20 --max-time 60 "$api/releases" 2> /dev/null)" ||
+      refuse unreachable "could not list the releases at $api/releases: GitHub can't be reached, or refused for now; staying on $installed."
     # Newest first, as GitHub lists them; one field to a line, however the JSON is spaced.
     tags="$(printf '%s\n' "$listing" | tr ',' '\n' | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 5)"
-    [ -n "$tags" ] || fail "$api/releases lists no release."
+    [ -n "$tags" ] || refuse no-server "$api/releases lists no release; staying on $installed."
     url=""
     for tag in $tags; do
-      if curl -fsSL --retry 3 -o install-server.sh "$releases/download/$tag/install-server.sh" 2> /dev/null; then
-        url="$releases/download/$tag/install-server.sh"
-        break
-      fi
+      found=0
+      fetch_installer "$releases/download/$tag/install-server.sh" || found=$?
+      case "$found" in
+        0)
+          url="$releases/download/$tag/install-server.sh"
+          break
+          ;;
+        1) ;;
+        *) refuse unreachable "$(unreached "$releases/download/$tag/install-server.sh"); staying on $installed." ;;
+      esac
     done
-    [ -n "$url" ] || fail "none of the newest prereleases has the server, or GitHub can't be reached; staying on $installed."
+    [ -n "$url" ] || refuse no-server "none of the newest prereleases has the server; staying on $installed."
   else
     url="$releases/latest/download/install-server.sh"
-    curl -fsSL --retry 3 -o install-server.sh "$url" 2> /dev/null ||
-      fail "the newest stable release has no install-server.sh (it shipped without the server), or GitHub can't be reached; staying on $installed."
+    found=0
+    fetch_installer "$url" || found=$?
+    case "$found" in
+      0) ;;
+      1) refuse no-server "the newest stable release shipped without the server; staying on $installed." ;;
+      *) refuse unreachable "$(unreached "$url"); staying on $installed." ;;
+    esac
   fi
   latest="$(sed -n "s/^  version='\(.*\)'$/\1/p" install-server.sh | head -n 1)"
-  [ -n "$latest" ] || fail "$url names no version."
+  [ -n "$latest" ] || refuse other "$url names no version."
+}
+
+# The installed release and its channel, as $installed and $channel.
+installed_release() {
+  current="$home/current/VERSION"
+  [ -f "$current" ] || refuse other "no Novadeck server is installed in $(tidy "$home"); install it first."
+  installed="$(cat "$current")"
+  channel="${channel:-$(cat "$home/channel" 2> /dev/null || printf 'stable')}"
+}
+
+# The newest release on the channel, for the runner, as key=value lines; changes nothing.
+check() {
+  installed_release
+  printf 'installed=%s\n' "$installed"
+  printf 'channel=%s\n' "$channel"
+  newest
+  printf 'newest=%s\n' "$latest"
+}
+
+# The newest release's installer on the channel, run when its release is newer than this one.
+update() {
+  installed_release
+  # The runner that starts an update names the version it runs, which a hand-run update without
+  # a restart may have moved `current` past.
+  update_from="${NOVADECK_UPDATE_FROM:-$installed}"
+  # Where it goes is known once the newest is found.
+  update_to=""
+  section "update"
+  say "installed $(quiet "$installed, $channel channel")"
+  newest
+  update_to="$latest"
   if ! newer "$latest" "$installed"; then
+    report current "$latest is the newest on the $channel channel."
     ok "up to date $(quiet "($latest is the newest on the $channel channel)")"
     printf '\n'
     return 0
   fi
   say "newest $(quiet "$latest")"
-  # Read whole before this run's temporary folder goes, then run in this one's place.
+  # Read whole before this run's temporary folder goes, then run in this one's place, which
+  # goes on telling the runner how it does.
   script="$(cat install-server.sh)"
   cd /
   rm -rf "$work"
-  exec sh -c "$script" install-server.sh --channel "$channel"
+  NOVADECK_UPDATE_FROM="$update_from" exec sh -c "$script" install-server.sh --channel "$channel"
 }
 
 # Everything but the data and settings goes first, and the server stops last, left to systemd:
@@ -547,7 +644,7 @@ uninstall() {
 }
 
 usage() {
-  printf 'usage: install-server.sh [--public-url URL] [--port N] [--from FILE] [--channel stable|prerelease] [--no-start] | --update | --uninstall\n' >&2
+  printf 'usage: install-server.sh [--public-url URL] [--port N] [--from FILE] [--channel stable|prerelease] [--no-start] | --update | --check | --uninstall\n' >&2
   exit 2
 }
 
@@ -563,6 +660,8 @@ main() {
     @*@) repository=novadeck-org/novadeck ;;
   esac
   mode=install public_url="" port=8787 from="" channel="" start=true updated=false port_given="" restart_last=false previous=""
+  # An update's versions, for its reports: an update's first run passes on where it came from.
+  update_from="${NOVADECK_UPDATE_FROM:-}" update_to="$version"
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --public-url) [ "$#" -ge 2 ] || usage; public_url="$2"; shift ;;
@@ -571,6 +670,7 @@ main() {
       --channel) [ "$#" -ge 2 ] || usage; channel="$2"; shift ;;
       --no-start) start=false ;;
       --update) mode=update ;;
+      --check) mode=check ;;
       --uninstall) mode=uninstall ;;
       *) usage ;;
     esac
@@ -611,6 +711,11 @@ main() {
   trap 'exit 130' INT HUP TERM
   cd "$work" || fail "could not enter $work."
 
+  if [ "$mode" = check ]; then
+    has curl || refuse other "curl is required."
+    check
+    return 0
+  fi
   printf '\n    %s%sNOVADECK server%s%s\n' "$TEAL" "$BOLD" "$RESET" "${version:+ $(quiet "v$version")}"
   case "$mode" in
     update)
@@ -647,9 +752,11 @@ main() {
     base="${base%/}"
     name="novadeck-server-$version-linux-$arch.tar.gz"
     section "downloading"
+    report downloading
     download "$base/SHA256SUMS" SHA256SUMS
     download "$base/$name" "$name"
     say "$name"
+    report verifying
     verify "$work/$name" SHA256SUMS
     ok "checksum $(quiet "matches SHA256SUMS")"
     attest "$name"
@@ -660,20 +767,24 @@ main() {
   choose_channel
   write_settings
   if [ "$start" = false ]; then
+    report "done" "Installed $installed; not started."
     closing "installed $installed; not started." "Start it with \`novadeck-server start\`, or run this again without --no-start."
     return 0
   fi
   if ! start_service; then
+    report "done" "Installed $installed; start it by hand."
     closing "installed $installed." "Start it as above, then sign in."
     return 0
   fi
   if [ "$restart_last" = true ]; then
+    report restarting
     warn "restarting $(quiet "now: a terminal of this server, as this one may be, ends and comes back once it's up")"
     closing "preem, choom. the server's on $installed." "Browsers signed in stay signed in; \`novadeck-server status\` says when it's up."
     systemctl --user restart --no-block novadeck-server.service
     return 0
   fi
   wait_ready
+  report "done" "The server runs $installed."
   url="$(setting NOVADECK_PUBLIC_URL)"
   if [ "$updated" = true ]; then
     closing "preem, choom. the server's on $installed." "Browsers signed in stay signed in; \`novadeck-server sign-in\` prints a link for another."

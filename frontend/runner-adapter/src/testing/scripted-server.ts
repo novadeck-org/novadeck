@@ -430,6 +430,20 @@ export const scriptedRunner = ({
       status: api.tunnel.status.handler(unplayed("tunnel.status")),
       watch: api.tunnel.watch.handler(unplayed("tunnel.watch")),
     },
+    server: {
+      // As a desktop app's or a dev run's: not a server install.
+      state: api.server.state.handler(() => null),
+      // Null, then open till the app lets go, as `noServer` answers.
+      watch: api.server.watch.handler(async function* ({ signal }) {
+        yield null
+        if (signal === undefined || signal.aborted) return
+        await new Promise<void>((resolve) =>
+          signal.addEventListener("abort", () => resolve(), { once: true }),
+        )
+      }),
+      check: api.server.check.handler(() => null),
+      update: api.server.update.handler(unplayed("server.update")),
+    },
     listener: {
       // As a server's: set where it runs, so no app offers to.
       get: api.listener.get.handler(() => ({ settable: false, settings: null, state: "off" })),

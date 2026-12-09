@@ -15,6 +15,7 @@ import {
   type LinkPostAnswer,
   type Machine,
   type Door,
+  type ServerState,
   type RosterChange,
 } from "@novadeck/protocol"
 import { normalize, WireError } from "@novadeck/wire"
@@ -47,6 +48,9 @@ type Kept = {
   readonly agents: Map<string, Heard>
   readonly projects: Map<string, RosterProject>
   door?: Door
+  // Its updates as it last told, kept while the link is down: null where it isn't a server
+  // install; undefined where it told none (before 49).
+  server?: ServerState | null
 }
 
 /** A roster's agent with its durations counted on to `now` from when it was heard. */
@@ -93,6 +97,8 @@ export type LinkMessagesOptions = {
   readonly self: string
   /** Where a phone or browser comes in through this runner, as its roster tells (since 39). */
   readonly door?: () => Door
+  /** This runner's updates, where it is a server install, as its roster tells (since 49). */
+  readonly server?: () => ServerState | null
   readonly pollMs?: number
   readonly log?: Log
   readonly now?: () => number
@@ -271,7 +277,7 @@ export class LinkMessages implements Remotes {
 
   // ---- What a machine says, and a removal ---------------------------------------------------
 
-  private machine(runnerId: string): Pick<Machine, "projects" | "waiting" | "door"> {
+  private machine(runnerId: string): Pick<Machine, "projects" | "waiting" | "door" | "server"> {
     const kept = this.kept.get(runnerId)
     const own = new Set(this.options.projects().map(({ id }) => id))
     const projects = [...(kept?.projects.values() ?? [])]
@@ -284,7 +290,12 @@ export class LinkMessages implements Remotes {
       this.options.links.session(runnerId) === undefined
         ? { reason: "unreachable" }
         : (kept?.door ?? { reason: "no-page" })
-    return { projects, waiting: this.linked.waitingFor(runnerId), door }
+    return {
+      projects,
+      waiting: this.linked.waitingFor(runnerId),
+      door,
+      ...(kept?.server !== undefined && { server: kept.server }),
+    }
   }
 
   private removed(runnerId: string): void {
@@ -351,6 +362,7 @@ export class LinkMessages implements Remotes {
             kept.projects.set(change.id, change)
         } else if (change.type === "forgot") kept.projects.delete(change.projectId)
         else if (change.type === "door") kept.door = change.door
+        else if (change.type === "server") kept.server = change.server
         if (synced) this.changed(runnerId)
       }
     } catch (error) {
@@ -552,6 +564,9 @@ export class LinkMessages implements Remotes {
     }
     for (const agent of agents) all.set(`a:${agent.terminalId}`, { type: "agent", agent })
     if (this.options.door !== undefined) all.set("d:", { type: "door", door: this.options.door() })
+    if (this.options.server !== undefined) {
+      all.set("s:", { type: "server", server: this.options.server() })
+    }
     return all
   }
 

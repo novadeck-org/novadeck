@@ -4,6 +4,7 @@ import type { AgentName } from "@novadeck/core/harnesses"
 import type { MachineLinks, MachineListener, MachineTunnel } from "@novadeck/core/machine-links"
 import type { Machines } from "@novadeck/core/machines"
 import type { AgentMode, ThisPhone as ThisPhoneValue } from "@novadeck/core/port"
+import type { ServerUpdates } from "@novadeck/core/server-update"
 import {
   shellChoices,
   shellDescription,
@@ -80,6 +81,7 @@ import { LinkedMachines, MachineLinking, ReloadToFollow } from "./MachinesPage"
 import { murmurDescription } from "./murmur-addon"
 import { MurmurAddon, type MurmurAddonValue } from "./MurmurAddon"
 import { matchRows, rowsOf, type PreferenceRow } from "./preferences-search"
+import { ThisServer } from "./ServerUpdate"
 import {
   fallbackTab,
   preferencesTabs,
@@ -439,6 +441,22 @@ const ThisComputerSection = ({
   )
 }
 
+// Preferences > Machines' first section on a server's own page: Novadeck on the server, and its
+// update. Absent where the app's own runner is no server.
+const ThisServerSection = ({
+  updates,
+}: {
+  readonly updates: ServerUpdates
+}): React.JSX.Element | null => {
+  const here = useSyncExternalStore(updates.here.subscribe, updates.here.getSnapshot)
+  if (!here) return null
+  return (
+    <Section title="This server">
+      <ThisServer updates={updates} />
+    </Section>
+  )
+}
+
 // A store that never changes, for a backend with no tunnel, so the hooks keep their order.
 const noStore = { subscribe: () => () => {}, getSnapshot: () => null }
 
@@ -651,6 +669,7 @@ export const Preferences = ({
   hearSound,
   chat = false,
   machineLinks,
+  serverUpdates,
   machines,
   thisPhone,
   reload = reloadWindow,
@@ -793,6 +812,9 @@ export const Preferences = ({
   // The runners the backend's runner is linked to, which the Machines page manages while its
   // Experimental switch is on; absent where the backend links none.
   machineLinks?: MachineLinks
+  // Updating Novadeck servers: this app's own runner where it's one, and the linked ones; absent
+  // where the backend can't.
+  serverUpdates?: ServerUpdates
   // The machines this app follows, by how it reaches each; absent where it follows none.
   machines?: Machines
   // Starts this window again, as Machines turned on after it opened asks (the page's reload).
@@ -1947,6 +1969,7 @@ export const Preferences = ({
             )}
             {hasMachines && machineLinks && (
               <Page id="machines" flowing={flowing} hidden={hidden("machines")}>
+                {serverUpdates && <ThisServerSection updates={serverUpdates} />}
                 {machines?.follow === undefined && (
                   <Section title="This window">
                     <ReloadToFollow reload={reload} />
@@ -1969,7 +1992,11 @@ export const Preferences = ({
                   <MachineLinking links={machineLinks} {...(machines && { machines })} />
                 </Section>
                 <Section title="Linked machines">
-                  <LinkedMachines links={machineLinks} {...(machines && { machines })} />
+                  <LinkedMachines
+                    links={machineLinks}
+                    {...(machines && { machines })}
+                    {...(serverUpdates && { servers: serverUpdates })}
+                  />
                 </Section>
               </Page>
             )}

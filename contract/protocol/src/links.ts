@@ -5,6 +5,7 @@ import { id, name } from "./fields.js"
 import { door } from "./machines.js"
 import { linkThreadId, messageId } from "./messages.js"
 import { openEnum, openUnion } from "./open.js"
+import { serverState } from "./server.js"
 import { handle } from "./terminals.js"
 
 // What linked runners tell each other of their agents and their messages (dev-docs/backend-api.md,
@@ -103,7 +104,8 @@ const rosterProject = z.strictObject({
  * What `link.roster` tells the runner that follows it: every agent and project, `synced`, then
  * each change, an agent's at most once a second; a reconnect starts over. From revision 39 its
  * `door` too (where a phone or browser comes in through it), first and on each change; a
- * runner before 39 drops it.
+ * runner before 39 drops it. From revision 49 its `server` too (its updates, or null where it
+ * isn't a server install), the same way; a runner before 49 drops it.
  */
 export const rosterChange = openUnion(
   "type",
@@ -114,6 +116,7 @@ export const rosterChange = openUnion(
     z.strictObject({ type: z.literal("forgot"), projectId: id }),
     z.strictObject({ type: z.literal("synced") }),
     z.strictObject({ type: z.literal("door"), door }),
+    z.strictObject({ type: z.literal("server"), server: serverState.nullable() }),
   ],
   { since: linkMessagingSince, unknown: "drop" },
 )
