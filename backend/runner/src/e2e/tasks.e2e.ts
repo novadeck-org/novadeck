@@ -263,7 +263,7 @@ for (const setup of setups) {
       await t1.submit("Close fox")
 
       const after = await run.model.waitFor((call) => askedToClose(call, "fox"), { after: calls })
-      expect(result(after)).toMatch(/Asked the user to confirm closing @fox/)
+      expect(result(after)).toMatch(/Asked the user, in their Inbox, to let you close @fox/)
       // Not "Asked." on screen: where the notice's Stop continues the turn, Codex from 0.174.0
       // folds the turn's reply before it into its "▸ Worked for" row (seen in CI, 2026-12-04).
       const ask = await asks.next()

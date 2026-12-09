@@ -136,13 +136,17 @@ describe("requests to close a terminal, on their way to the client", () => {
     await client.done
   })
 
-  it("has no second request to make for a terminal that waits", async () => {
+  // A request waits in the Inbox for as long as the person leaves it: it holds back only its
+  // own agent's next one about the same terminal, never another agent's, nor the terminal's own.
+  it("has no second request to make for an agent's terminal that waits", async () => {
     const approvals = new Approvals()
     const client = collect(approvals.follow("owner"))
-    expect(approvals.refusal("target")).toBeUndefined()
+    expect(approvals.refusal("caller", "target")).toBeUndefined()
     approvals.request(request, () => undefined)
-    expect(approvals.refusal("target")).toBe("waiting")
-    expect(approvals.refusal("other")).toBeUndefined()
+    expect(approvals.refusal("caller", "target")).toBe("waiting")
+    expect(approvals.refusal("caller", "other")).toBeUndefined()
+    expect(approvals.refusal("other", "target")).toBeUndefined()
+    expect(approvals.refusal("target", "target")).toBeUndefined()
     const outcomes: ApprovalOutcome[] = []
     approvals.request(request, (outcome) => outcomes.push(outcome))
     expect(outcomes).toEqual(["gone"])
@@ -154,7 +158,7 @@ describe("requests to close a terminal, on their way to the client", () => {
     const approvals = new Approvals()
     const outcomes: ApprovalOutcome[] = []
     approvals.request(request, (outcome) => outcomes.push(outcome))
-    expect(approvals.refusal("target")).toBe("waiting")
+    expect(approvals.refusal("caller", "target")).toBe("waiting")
     expect(approvals.involves("caller")).toBe(true)
     await tick()
     expect(outcomes).toEqual([])
@@ -223,7 +227,7 @@ describe("requests to close a terminal, on their way to the client", () => {
     expect(outcomes).toEqual(["withdrawn", "withdrawn"])
     await tick()
     expect(client.items.filter((item) => item.type === "withdrawn")).toHaveLength(2)
-    expect(approvals.refusal("target")).toBeUndefined()
+    expect(approvals.refusal("caller", "target")).toBeUndefined()
     // Nothing is left to answer.
     const requestId = client.items[0]!.requestId
     expect(() => approvals.answer({ requestId, approved: true }, "owner")).toThrow(
@@ -243,7 +247,7 @@ describe("requests to close a terminal, on their way to the client", () => {
     controller.abort()
     await client.done
     expect(outcomes).toEqual([])
-    expect(approvals.refusal("target")).toBe("waiting")
+    expect(approvals.refusal("caller", "target")).toBe("waiting")
     // The one that follows next has it, and answers it.
     const next = collect(approvals.follow("next"))
     await tick()

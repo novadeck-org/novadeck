@@ -16,8 +16,9 @@ vi.setConfig({ testTimeout: 20_000 })
 const runner = await startTestRunner()
 afterAll(() => runner.close())
 
-// `refusals` are what the runner answers the person's answers with, in turn, before it takes them.
-const open = (refusals: unknown[] = []) => {
+// `refusals` are what the runner answers the person's answers with, in turn, before it takes them;
+// `held` holds each answer on its way until it settles.
+const open = (refusals: unknown[] = [], held?: Promise<void>) => {
   const sent = channel<Approval>()
   const answers: ApprovalAnswer[] = []
   const released: string[] = []
@@ -41,6 +42,7 @@ const open = (refusals: unknown[] = []) => {
       },
       answerApproval: async (answer) => {
         answers.push(answer)
+        await held
         const refusal = refusals.shift()
         if (refusal) throw refusal
       },
@@ -143,6 +145,22 @@ describe("approvals through the runner backend", () => {
 
   // The agent asked again for what waits in the Inbox: the runner sends the same request, raised.
   context("when the runner sends a request again", () => {
+    it("asks nothing of one the person answered, its answer still on its way", async () => {
+      let arrive = () => {}
+      const app = open([], new Promise<void>((resolve) => (arrive = resolve)))
+      const asked = app.request({ stage: "ask", at: 5 })
+      await app.settled()
+      app.backend.approvals!.answer(asked.requestId, true)
+      app.push({ ...asked, stage: "confirm" })
+      // Not settled(), which waits for the answer held on its way.
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(app.pending()).toEqual([])
+      arrive()
+      await app.settled()
+      expect(app.answers).toEqual([{ requestId: asked.requestId, approved: true }])
+      app.stop()
+    })
+
     it("raises it in its place, not as a second", async () => {
       const app = open()
       const asked = app.request({ stage: "ask", at: 5 })

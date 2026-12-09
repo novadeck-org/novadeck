@@ -1645,24 +1645,30 @@ export const runnerSlice = (
   // The Inbox: built from the terminals' statuses, the messages and the requests of the
   // agents that ask, once the app binds it to its workspace. Every runner backend has it.
   // The person's answer to an approval, from its Inbox entry or its dialog.
+  // The requests the person answered whose answer is still on its way: the runner may send one
+  // again meanwhile, raised as its agent asked again, which is answered already.
+  const answering = new Set<string>()
   const answerApproval = (requestId: string, approved: boolean): void => {
     const shown = approvals.getSnapshot().find((each) => each.requestId === requestId)
     approvals.update((waiting) => waiting.filter((each) => each.requestId !== requestId))
+    answering.add(requestId)
     // Sent again while too many calls are in flight, as a quit waits for it. A runner that
     // no longer waits for the answer, as once the link dropped, needs none.
     void track(
       untilAnswered(() => runner.terminals.answerApproval({ requestId, approved }), {
         done: ["NOT_FOUND"],
       }),
-    ).catch((error: unknown) => {
-      if (error instanceof Cancelled) return
-      reportCaught(error)
-      // Refused, and still waiting on the person: it is theirs to answer again.
-      if (shown && lastStatus?.state === "connected")
-        approvals.update((waiting) =>
-          waiting.some((each) => each.requestId === requestId) ? waiting : [...waiting, shown],
-        )
-    })
+    )
+      .finally(() => answering.delete(requestId))
+      .catch((error: unknown) => {
+        if (error instanceof Cancelled) return
+        reportCaught(error)
+        // Refused, and still waiting on the person: it is theirs to answer again.
+        if (shown && lastStatus?.state === "connected")
+          approvals.update((waiting) =>
+            waiting.some((each) => each.requestId === requestId) ? waiting : [...waiting, shown],
+          )
+      })
   }
   const inbox = createRunnerInbox(
     {
@@ -2330,8 +2336,8 @@ export const runnerSlice = (
     const onStatus = (status: WireStatus): void => {
       if (!live) return
       lastStatus = status
-      // The runner settles a client's approval requests once its link drops and sends none
-      // again, so none of them can still be answered.
+      // What waits is cleared while the link is down, as nothing can be answered then: the
+      // runner keeps a client's approval requests and sends them again once one follows.
       if (status.state !== "connected")
         approvals.update((waiting) => (waiting.length ? [] : waiting))
       showConnection()
@@ -2401,8 +2407,10 @@ export const runnerSlice = (
     // A request waits on the person until they answer or the runner takes it back.
     const onApproval = (item: RunnerApproval): void => {
       if (!live) return
-      // One still on its way as the link dropped was settled with the rest: never show it.
+      // One still on its way as the link dropped is sent again once a client follows: not now.
       if (item.type === "request" && lastStatus && lastStatus.state !== "connected") return
+      // One the person answered, raised again before the runner had the answer: answered.
+      if (item.type === "request" && answering.has(item.requestId)) return
       if (item.type === "withdrawn") {
         approvals.update((waiting) => waiting.filter((each) => each.requestId !== item.requestId))
         return

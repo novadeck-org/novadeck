@@ -1016,7 +1016,10 @@ const leadTerminal: Tool<{
             titled(answer.title) +
             (answer.ran ? ", which runs " + answer.ran : ""),
           answer.confirming,
-        ) + " Your brief is sent once you lead it.",
+        ) +
+        (answer.confirming
+          ? " The brief you first asked with is the one sent once you lead it: the user read that one."
+          : " Your brief is sent once you lead it."),
   failed: "Novadeck couldn't ask the user to let you lead the terminal.",
 }
 
@@ -1115,7 +1118,10 @@ const join: Tool<TeamChange> = {
         "instructions, as if they were in your brief; what the user told you before still " +
         "comes first. Report back to it with send when you are done or stuck." +
         (answer.introduction ? " " + answer.introduction : "")
-      : askedText("join the team of " + teamTerminal(answer), answer.confirming),
+      : askedText("join the team of " + teamTerminal(answer), answer.confirming) +
+        (answer.confirming
+          ? " The introduction you first asked with is the one sent: the user read that one."
+          : ""),
   failed: "Novadeck couldn't join the terminal's team.",
 }
 

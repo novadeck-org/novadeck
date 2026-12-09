@@ -46,14 +46,20 @@ export const closeWay = (input: {
 
 /**
  * An agent's reason for what it asks the person to approve, in its own words, as the tools that
- * ask take it: shown to the person with the request.
+ * ask take it: shown to the person with the request. One left blank, as a model may fill an
+ * optional field, is none.
  */
-export const approvalWhy = z.string().trim().min(1).max(1024).optional()
+export const approvalWhy = z
+  .string()
+  .trim()
+  .max(1024)
+  .transform((why) => (why === "" ? undefined : why))
+  .optional()
 
 /**
  * Whether an agent asking for `next` asks for what it already asked for, `asked`: the same kind
  * of act, to the same worktree or with the same command where it names one. A lead's brief or
- * a join's introduction may be worded again.
+ * a join's introduction may be worded again: the first stays, as the person read it.
  */
 export const sameAction = (asked: ApprovalAction, next: ApprovalAction): boolean => {
   if (next.type === "run")
@@ -120,9 +126,18 @@ export class Approvals {
     )
   }
 
-  /** Why no request can be made for `terminalId` now, as one waits for it; undefined when one can. */
-  refusal(terminalId: string): "waiting" | undefined {
-    if ([...this.pending.values()].some((waiting) => waiting.terminalId === terminalId))
+  /**
+   * Why the agent in `from` can't ask about `terminalId` now, as a request of its own about it
+   * still waits; undefined when it can. Others' requests about the terminal don't stop it: one
+   * waits in the Inbox for as long as the person leaves it, and the runner checks each again
+   * when it is answered.
+   */
+  refusal(from: string, terminalId: string): "waiting" | undefined {
+    if (
+      [...this.pending.values()].some(
+        (waiting) => waiting.terminalId === terminalId && waiting.approval.from === from,
+      )
+    )
       return "waiting"
     return undefined
   }
@@ -179,7 +194,7 @@ export class Approvals {
     },
     settled: (outcome: ApprovalOutcome) => void,
   ): void {
-    if (this.refusal(item.terminalId)) return settled("gone")
+    if (this.refusal(item.from, item.terminalId)) return settled("gone")
     const follower = this.followers.newest(this.host().clients?.choosing(item.sessionId))
     const requestId = randomUUID()
     const { why, ...rest } = item

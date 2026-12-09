@@ -127,7 +127,8 @@ export const selfCloseMs = 1_500
 
 /** What an agent hears when it asks to close a terminal already waiting for the person. */
 export const waitingRefusal = (handle: string): string =>
-  `${mention(handle)} is already waiting for the user to answer a request to close it.`
+  `Your other request about ${mention(handle)} is still waiting for the user's answer, so ` +
+  "nothing changed. Try again once it is answered."
 
 /** How the terminal reads in a notice: its handle, title and the agent that ran there. */
 const named = (handle: string, title: string, ran: string | undefined): string =>

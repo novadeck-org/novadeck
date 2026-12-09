@@ -421,9 +421,11 @@ export class Leads {
         title,
         ...(ran !== undefined && { ran }),
       }
-    const waiting = host.approvals().refusal(led.summary.id)
+    const waiting = host.approvals().refusal(caller.summary.id, led.summary.id)
     if (waiting === "waiting")
-      return refused(`${mention(target.handle)} is already waiting for the user's approval.`)
+      return refused(
+        `Your other request about ${mention(target.handle)} is still waiting for the user's approval.`,
+      )
     host.approvals().request(
       {
         from: caller.summary.id,

@@ -6,7 +6,7 @@ import type { PeerAnswer } from "../messaging/sending.js"
 import { describe, expect, it } from "../test.js"
 import { Approvals } from "./approvals.js"
 import { Calls, type CallsHost } from "./calls.js"
-import { closeNotice, selfCloseMs, spentRefusal } from "./closes.js"
+import { closeNotice, selfCloseMs, spentRefusal, waitingRefusal } from "./closes.js"
 import type { Record } from "./record.js"
 
 const token = "t".repeat(48)
@@ -424,14 +424,17 @@ describe("an agent closing another agent's terminal", () => {
     await expect(run.close("moth", "a5")).resolves.toMatchObject({ ok: false })
   })
 
-  it("refuses a why that is empty or too long", async () => {
+  it("refuses a why that is too long, and asks with none for one left blank", async () => {
     const run = setup({ moth: "claude", fox: "codex" })
-    person(run.approvals)
-    await expect(run.close("moth", "fox", "")).resolves.toMatchObject({
+    const asked = person(run.approvals)
+    await expect(run.close("moth", "fox", "x".repeat(1025))).resolves.toMatchObject({
       ok: false,
       reason: expect.stringContaining("`why`"),
     })
-    await expect(run.close("moth", "fox", "x".repeat(1025))).resolves.toMatchObject({ ok: false })
+    await expect(run.close("moth", "fox", "")).resolves.toMatchObject({ ok: true, asked: true })
+    await settle()
+    expect(asked).toHaveLength(1)
+    expect(asked[0]!.why).toBeUndefined()
   })
 
   it("closes it once the person confirms, and tells the agent that asked", async () => {
@@ -559,14 +562,28 @@ describe("an agent closing another agent's terminal", () => {
     expect(run.steps).toContain("closing fox")
   })
 
-  it("refuses a second ask for a terminal already waiting for the person", async () => {
+  // A request waits in the Inbox for as long as the person leaves it: another agent still asks
+  // about the same terminal, and only the asker's own other request about it holds it back.
+  it("lets another agent ask about a terminal that waits, and refuses the asker's other request", async () => {
     const run = setup({ moth: "claude", fox: "codex", owl: "claude" })
-    person(run.approvals)
+    const asked = person(run.approvals)
     await expect(run.close("moth", "fox")).resolves.toMatchObject({ ok: true, asked: true })
-    await expect(run.close("owl", "fox")).resolves.toEqual({
+    await expect(run.close("owl", "fox")).resolves.toMatchObject({ ok: true, asked: true })
+    run.approvals.request(
+      {
+        from: "id-owl",
+        terminalId: "id-moth",
+        sessionId: "session",
+        action: { type: "lead" } as never,
+      },
+      () => undefined,
+    )
+    await expect(run.close("owl", "moth")).resolves.toEqual({
       ok: false,
-      reason: "@fox is already waiting for the user to answer a request to close it.",
+      reason: waitingRefusal("moth"),
     })
+    await settle()
+    expect(asked).toMatchObject([{ from: "id-moth" }, { from: "id-owl" }, { from: "id-owl" }])
   })
 
   it("charges the close budget at ask time, so agents can't spam the person", async () => {

@@ -78,6 +78,34 @@ describe("An agent's ask for the person's approval", () => {
     await expectStaysAbsent(page.getByRole("alertdialog"))
   })
 
+  it("lets a command run from the sheet once it shows there whole", async () => {
+    await open()
+    approvals.ask({
+      requestId: "run-1",
+      from: moth,
+      terminalId: moth,
+      action: { type: "run", command: "pnpm build", cwd: "/work/storefront" },
+      stage: "ask",
+      why: "The migration needs a fresh build.",
+      at: Date.now(),
+    })
+    await sidebarPanel("Inbox").click()
+    await inboxRow(/Run this in a new terminal\?/).click()
+    const yes = inboxSheet().getByRole("button", { name: /Run command/ })
+    await expect.element(inboxSheet().getByText("pnpm build")).toBeVisible()
+    // Read to its end where it shows whole: the row says who is told, not what to read first.
+    await expect.poll(() => yes.query()?.textContent).toMatch(/@moth is told\./)
+    await expect
+      .poll(
+        async () => {
+          if (approvals.answers().length === 0 && yes.query()) await yes.click()
+          return approvals.answers()
+        },
+        { interval: 500, timeout: 15_000 },
+      )
+      .toEqual([{ requestId: "run-1", approved: true }])
+  })
+
   it("asks in the dialog once the agent asks again, which resolves its Inbox entry", async () => {
     await open()
     approvals.ask({

@@ -767,11 +767,10 @@ describe("the open call", () => {
       })
     })
 
-    it("refuses a why that is empty", async () => {
+    it("asks with no why for one left blank", async () => {
       const run = setup()
       run.person()
-      expect(await run.open({ command: "make", why: " " })).toMatchObject({ ok: false })
-      expect(run.questions).toEqual([])
+      expect(await run.open({ command: "make", why: " " })).toMatchObject({ ok: true, asked: true })
     })
 
     it("is refused while an earlier question waits, asked yet or not", async () => {

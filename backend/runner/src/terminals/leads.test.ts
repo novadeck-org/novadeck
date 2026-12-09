@@ -379,7 +379,7 @@ describe("an agent asking to lead another terminal's agent", () => {
     expect(run.saved).toEqual([])
   })
 
-  it("refuses while an approval already waits for that terminal, asked yet or not", async () => {
+  it("refuses while the caller's other request about that terminal waits, asked yet or not", async () => {
     const run = setup({
       moth: { agent: "claude" },
       fox: { agent: "codex" },
@@ -387,13 +387,23 @@ describe("an agent asking to lead another terminal's agent", () => {
     })
     // No window is open: the person is asked in the first that opens.
     await expect(run.lead("moth", "fox")).resolves.toMatchObject({ ok: true, asked: true })
-    await expect(run.lead("owl", "fox")).resolves.toEqual({
+    // Another agent's request about it doesn't hold this one back.
+    await expect(run.lead("owl", "fox")).resolves.toMatchObject({ ok: true, asked: true })
+    run.approvals.request(
+      { from: "id-owl", terminalId: "id-moth", sessionId: "session", action: { type: "close" } },
+      () => undefined,
+    )
+    await expect(run.lead("owl", "moth")).resolves.toEqual({
       ok: false,
-      reason: "@fox is already waiting for the user's approval.",
+      reason: "Your other request about @moth is still waiting for the user's approval.",
     })
     const asked = person(run.approvals)
     await settle()
-    expect(asked).toMatchObject([{ from: "id-moth", action: { type: "lead" } }])
+    expect(asked).toMatchObject([
+      { from: "id-moth", action: { type: "lead" } },
+      { from: "id-owl", action: { type: "lead" } },
+      { from: "id-owl", action: { type: "close" } },
+    ])
   })
 
   it("refuses a brief over 4 KB, and a request with anything else", async () => {
@@ -1482,12 +1492,12 @@ describe("teams with agents that sleep", () => {
     expect(run.records.get("id-fox")!.summary.ledBy).toBeNull()
   })
 
-  it("says a question is waiting about the lead, not that the lead waits for the user, when it has its own", async () => {
+  it("says the caller's own request about the lead waits, not that the lead waits for the user", async () => {
     const run = setup({ moth: { agent: "claude", ledBy: "fox" }, fox: { agent: "codex" } })
     person(run.approvals)
     run.approvals.request(
       {
-        from: "id-fox",
+        from: "id-moth",
         terminalId: "id-fox",
         sessionId: "session",
         action: { type: "lead" } as never,
@@ -1497,7 +1507,7 @@ describe("teams with agents that sleep", () => {
     expect(await run.leave("moth")).toEqual({
       ok: false,
       reason:
-        "A question about @fox is still waiting for the user's answer, so nothing changed. Try again once it is answered.",
+        "Your other request about @fox is still waiting for the user's answer, so nothing changed. Try again once it is answered.",
     })
   })
 })
@@ -1567,13 +1577,14 @@ describe("an agent asking again for what waits in the person's Inbox", () => {
   )
 
   it.each(Object.entries(asks))(
-    "%s: refuses a why that is empty",
+    "%s: asks with no why for one left blank",
     async (_name, { world, ask }) => {
       const run = world()
       const asked = person(run.approvals)
-      expect(await ask(run, " ")).toMatchObject({ ok: false })
+      expect(await ask(run, " ")).toMatchObject({ ok: true, asked: true })
       await settle()
-      expect(asked).toEqual([])
+      expect(asked).toHaveLength(1)
+      expect(asked[0]!.why).toBeUndefined()
     },
   )
 

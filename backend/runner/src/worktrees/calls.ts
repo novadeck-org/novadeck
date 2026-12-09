@@ -448,11 +448,11 @@ export class WorktreeCalls {
         ...(owner && { owner: owner.summary.handle }),
       }
     }
-    const waiting = this.host.approvals().refusal(ownerId)
+    const waiting = this.host.approvals().refusal(call.terminalId, ownerId)
     if (waiting)
       return refused(
-        "A question about that worktree's owner is still waiting for the user's answer, so " +
-          "nothing changed. Try again once it is answered.",
+        "Your other request about that worktree's owner is still waiting for the user's " +
+          "answer, so nothing changed. Try again once it is answered.",
       )
     const owner = this.ownerOf(ownerId)
     const tell = (id: string, text: string) =>

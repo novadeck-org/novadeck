@@ -467,16 +467,21 @@ describe("worktree calls", () => {
     await vi.waitFor(() => expect(fx.store.worktree(path)?.terminalId).toBe("t2"))
   })
 
-  it("take refuses a why that is empty or too long, asking nothing", async ({ fx }) => {
+  it("take refuses a why that is too long, asking nothing, and asks with none left blank", async ({
+    fx,
+  }) => {
     const opened = await fx.calls.open(fx.call("t1", { title: "Some work", branch: "badwhy" }))
     if (!opened.ok) throw new Error(opened.reason)
-    for (const why of ["", "x".repeat(1025)])
-      // eslint-disable-next-line no-await-in-loop -- In turn.
-      expect(await fx.calls.take(fx.call("t2", { path: opened.path, why }))).toMatchObject({
-        ok: false,
-        reason: expect.stringContaining("why"),
-      })
+    expect(
+      await fx.calls.take(fx.call("t2", { path: opened.path, why: "x".repeat(1025) })),
+    ).toMatchObject({ ok: false, reason: expect.stringContaining("why") })
     expect(fx.asked).toEqual([])
+    expect(await fx.calls.take(fx.call("t2", { path: opened.path, why: " " }))).toMatchObject({
+      ok: true,
+      asked: true,
+    })
+    expect(fx.asked).toHaveLength(1)
+    expect(fx.asked[0]).not.toHaveProperty("why", expect.anything())
   })
 
   it("take is at once for an orphaned worktree", async ({ fx }) => {

@@ -310,12 +310,15 @@ export const createInboxHistory = ({
     } as InboxEntry)
   }
 
-  // Saves the resolved entries and the open ones, as many as fit, when they changed.
+  // Saves the resolved entries and the open ones, as many as fit, when they changed: not
+  // approvals, which this window keeps only while it runs, as the runner's history is read by
+  // every client of it, and one older than approvals in the Inbox can't draw them.
   const persist = (open: readonly InboxEntry[]): void => {
-    const entries = fitted([
-      ...history,
-      ...open.filter(derived).slice(-maxKeptOpen).map(trimmedEntry),
-    ])
+    const entries = fitted(
+      [...history, ...open.filter(derived).slice(-maxKeptOpen).map(trimmedEntry)].filter(
+        (entry) => entry.kind !== "approval",
+      ),
+    )
     const text = JSON.stringify(entries.map(keptEntry))
     if (text === lastSaved) return
     lastSaved = text

@@ -1318,6 +1318,10 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
       expect(joinAgain.content[0]!.text).toMatch(
         /^Asked the user to confirm now that you may join the team of @fox · Build, which runs Codex\./,
       )
+      // A reworded introduction isn't the one sent: the user read the first.
+      expect(joinAgain.content[0]!.text).toMatch(
+        /The introduction you first asked with is the one sent/,
+      )
       expect(calls.at(-1)).toMatchObject({ request: { to: "fox", why: "to help" } })
       const joined = await call(
         "join",

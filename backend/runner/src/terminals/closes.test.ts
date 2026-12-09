@@ -32,7 +32,7 @@ describe("reading a request to close a terminal", () => {
     expect(readCloseRequest({ to: 2 })).toEqual(refused)
     expect(readCloseRequest({ to: "t".repeat(66) })).toEqual(refused)
     expect(readCloseRequest({ to: "fox", force: true })).toEqual(refused)
-    expect(readCloseRequest({ to: "fox", why: "" })).toEqual(refused)
+    expect(readCloseRequest({ to: "fox", why: "" })).toEqual({ ok: true, request: { to: "fox" } })
     expect(readCloseRequest({ to: "fox", why: "x".repeat(1025) })).toEqual(refused)
   })
 
@@ -47,7 +47,8 @@ describe("reading a request to close a terminal", () => {
 describe("what an agent is told about a close that waits for the person", () => {
   it("refuses a request while one already waits", () => {
     expect(waitingRefusal("fox")).toBe(
-      "@fox is already waiting for the user to answer a request to close it.",
+      "Your other request about @fox is still waiting for the user's answer, so nothing " +
+        "changed. Try again once it is answered.",
     )
   })
 

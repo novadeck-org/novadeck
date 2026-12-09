@@ -356,7 +356,8 @@ export class Calls {
       }) !== undefined
     )
       return { ok: true, asked: true, confirming: true, cwd, command: request.command }
-    if (asks && this.host.approvals().refusal(call.terminalId)) return refused(waitingToRun)
+    if (asks && this.host.approvals().refusal(call.terminalId, call.terminalId))
+      return refused(waitingToRun)
     let started: { command?: string | undefined; prompted: boolean; nonce?: string }
     try {
       started =
@@ -381,7 +382,8 @@ export class Calls {
     if (this.host.stopping() || this.host.records().get(call.terminalId) !== record)
       return unansweredCalls.open
     // Another question may have been asked meanwhile, from here or about this terminal.
-    if (asks && this.host.approvals().refusal(call.terminalId)) return refused(waitingToRun)
+    if (asks && this.host.approvals().refusal(call.terminalId, call.terminalId))
+      return refused(waitingToRun)
     const now = Date.now()
     const charged = this.openers.get(call.terminalId) ?? call.terminalId
     prune(this.opened, now, openLimit.windowMs)
@@ -706,7 +708,7 @@ export class Calls {
         title: closing.summary.title,
         ...(target.agent !== null && { ran: agentLabelOf(target.agent, closing.summary.nova) }),
       }
-    if (way === "request" && this.host.approvals().refusal(target.terminalId))
+    if (way === "request" && this.host.approvals().refusal(call.terminalId, target.terminalId))
       return refused(waitingRefusal(target.handle))
     const now = Date.now()
     const charged = this.openers.get(call.terminalId) ?? call.terminalId

@@ -331,11 +331,11 @@ export class Teams {
   }
 
   /** Why the person can't be asked about `target` now, as a refusal; undefined when they can. */
-  private unaskable(handle: string, target: Party): Failure | undefined {
-    if (!this.host.approvals().refusal(target.summary.id)) return undefined
+  private unaskable(caller: Party, handle: string, target: Party): Failure | undefined {
+    if (!this.host.approvals().refusal(caller.summary.id, target.summary.id)) return undefined
     return refused(
-      `A question about ${mention(handle)} is still waiting for the user's answer, so nothing ` +
-        "changed. Try again once it is answered.",
+      `Your other request about ${mention(handle)} is still waiting for the user's answer, so ` +
+        "nothing changed. Try again once it is answered.",
     )
   }
 
@@ -412,7 +412,7 @@ export class Teams {
     const action = { type: "join" as const, ...(message !== undefined && { message }) }
     if (this.again(caller, lead, action, why))
       return { ok: true, asked: true, confirming: true, ...named }
-    const unaskable = this.unaskable(handle, lead)
+    const unaskable = this.unaskable(caller, handle, lead)
     if (unaskable) return unaskable
     this.ask({
       caller,
@@ -471,7 +471,7 @@ export class Teams {
     }
     if (this.again(caller, lead, { type: "leave" }, why))
       return { ok: true, asked: true, confirming: true, ...named }
-    const unaskable = this.unaskable(handle, lead)
+    const unaskable = this.unaskable(caller, handle, lead)
     if (unaskable) return unaskable
     const own = this.leads.identity(caller)
     const seen = own && this.seenIn(own, lead)
@@ -583,7 +583,7 @@ export class Teams {
     }
     if (this.again(caller, heir, { type: "hand" }, why))
       return { ok: true, asked: true, confirming: true, ...named }
-    const unaskable = this.unaskable(handle, heir)
+    const unaskable = this.unaskable(caller, handle, heir)
     if (unaskable) return unaskable
     const own = this.leads.identity(caller)
     const seen = own && this.seenIn(own, heir)

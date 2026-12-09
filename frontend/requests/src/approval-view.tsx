@@ -168,9 +168,12 @@ const CommandView = ({
   readonly onSeen: () => void
 }): React.JSX.Element => {
   const pre = useRef<HTMLPreElement>(null)
+  // Whether the command's box shows whole: in a sheet that scrolls, as the Inbox's, it may be
+  // out of view, unread, though it needs no scrolling of its own. Where that can't be told, it is.
+  const inView = useRef(typeof IntersectionObserver === "undefined")
   const check = useCallback((): void => {
     const el = pre.current
-    if (el && el.scrollTop + el.clientHeight >= el.scrollHeight - 2) onSeen()
+    if (el && inView.current && el.scrollTop + el.clientHeight >= el.scrollHeight - 2) onSeen()
   }, [onSeen])
   // A command that fits needs no scrolling, as when the window grows until it does.
   useLayoutEffect(check, [check])
@@ -178,6 +181,19 @@ const CommandView = ({
     const el = pre.current
     if (!el || typeof ResizeObserver === "undefined") return undefined
     const observer = new ResizeObserver(check)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [check])
+  useEffect(() => {
+    const el = pre.current
+    if (!el || typeof IntersectionObserver === "undefined") return undefined
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        inView.current = (entry?.intersectionRatio ?? 0) >= 0.99
+        check()
+      },
+      { threshold: [0, 0.5, 0.99, 1] },
+    )
     observer.observe(el)
     return () => observer.disconnect()
   }, [check])

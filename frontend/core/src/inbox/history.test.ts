@@ -284,6 +284,38 @@ describe("the Inbox's history", () => {
     expect(settledOf(entries, "permit:01:p2")).toMatchObject({ how: "lapsed" })
   })
 
+  // The runner's history is read by every client of it: one older than approvals in the Inbox
+  // can't draw them, so this window keeps them only while it runs.
+  it("resolves an approval as the person answered it, and saves none", () => {
+    const { history, save } = setup()
+    const approval: InboxEntry = {
+      id: "approval:a1",
+      source,
+      at: 100,
+      stopped: false,
+      seen: false,
+      kind: "approval",
+      approval: {
+        requestId: "a1",
+        from: "01",
+        terminalId: "02",
+        action: { type: "close" },
+        stage: "ask",
+        at: 100,
+      },
+      target: { handle: "fox", name: "Review", process: null },
+    }
+    history.view([approval, request("r1")], facts())
+    history.note("approval:a1", "answered", "Declined")
+    const { entries } = history.view([], facts())
+
+    expect(settledOf(entries, "approval:a1")).toMatchObject({ how: "answered", answer: "Declined" })
+    expect(save.mock.calls.flatMap(([saved]) => saved.map(({ kind }) => kind))).not.toContain(
+      "approval",
+    )
+    expect(save.mock.calls.at(-1)![0].map(({ id }) => id)).toEqual(["request:r1"])
+  })
+
   it("says whether a held message was released or its thread stopped", () => {
     const first = setup()
     first.history.view([held()], facts())

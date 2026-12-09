@@ -940,8 +940,8 @@ with every safety check again at that time:
   session, as `open_agent` makes the caller lead a terminal it opens. It is refused at
   once, with a sentence to act on, for the caller itself, a handle not there, a terminal
   that runs no agent (use `open_agent`), one the caller already leads, one with another
-  running lead, one that leads the caller directly or up the chain, one an approval
-  already waits for. Otherwise the request goes to the
+  running lead, one that leads the caller directly or up the chain, one the
+  caller's other approval already waits for. Otherwise the request goes to the
   client that subscribed last to `terminals.approvals`, or, with none following, waits for
   the first that follows (whatever project it shows), whose Inbox then shows it, and for the
   next if that one goes away unanswered; meanwhile neither terminal is put to rest, with the action
@@ -975,8 +975,12 @@ with every safety check again at that time:
   take by its path, the rest by their kind), as after the person told it yes in its terminal,
   raises it to stage `confirm`: the request is sent again, same id, with the new `why`, and
   the app asks in the approval dialog at once. Its call answers `confirming` and spends no rate
-  limit. The tour's terminals (`asksAtOnce`) ask at `confirm` from the start, as its steps
-  point at the dialog. A UI older than revision 50 sees no stage and asks in the dialog, as
+  limit; a reworded brief or introduction leaves the first, which the person read. An agent's
+  other request about a terminal it already asks about is refused until that one is answered;
+  other agents' requests about it, and the terminal's own, are not, as one may wait in the
+  Inbox for hours. A blank `why` is none. Approvals aren't saved in the runner's Inbox history,
+  which clients older than them read. The tour's terminals (`asksAtOnce`) ask at `confirm` from
+  the start, as its steps point at the dialog. A UI older than revision 50 sees no stage and asks in the dialog, as
   before.
 - **Closing terminals** comes from the same server's `close_terminal`, listed only
   inside Novadeck's terminals like the others. An agent closes another terminal of its
@@ -985,7 +989,7 @@ with every safety check again at that time:
   `send` refuses one. Its own terminal closes a half second after the answer, which ends
   its session; a teammate it leads, and a terminal that runs no agent, close at once;
   any other terminal that runs an agent closes only once the person confirms. That request
-  is an approval (below), one at a time for each terminal, and the call answers at once, as
+  is an approval (below), and the call answers at once, as
   Codex's tool call would time out waiting; the person's `terminals.answerApproval` closes it
   or keeps it, and Novadeck tells the asking agent either way with a notice. The request is
   withdrawn when either terminal closes. Its description tells agents to close only a terminal they are done with or
