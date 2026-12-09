@@ -1,6 +1,7 @@
 import type { MachineLink, MachineLinks } from "@novadeck/core/machine-links"
 import type { Machine, MachineLinking, Machines } from "@novadeck/core/machines"
 import type { ServerUpdate, ServerUpdates } from "@novadeck/core/server-update"
+import { forgetServerUpdatePresses } from "@novadeck/core/server-update-press"
 import { createStore } from "@novadeck/core/store"
 import type { PreferencesValue } from "@novadeck/core/types"
 import { nextFrame, render, type Rendered } from "@novadeck/test-kit/render"
@@ -10,7 +11,6 @@ import { afterEach, vi } from "vitest"
 import { describe, eventually, expect, it } from "../test"
 import { Preferences } from "./Preferences"
 import { readPreferences } from "./preferences-storage"
-import { forgetServerUpdatePresses } from "./ServerUpdate"
 
 vi.hoisted(() => {
   globalThis.ResizeObserver ??= class {

@@ -4,7 +4,11 @@ import {
   type ServerUpdatePress,
   type ServerUpdates,
 } from "@novadeck/core/server-update"
-import { createStore } from "@novadeck/core/store"
+import {
+  ownServerUpdateKey,
+  serverUpdatePresses,
+  setServerUpdatePress,
+} from "@novadeck/core/server-update-press"
 import { LoaderCircle } from "lucide-react"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
@@ -16,63 +20,6 @@ import { settingsCardClasses } from "./settings"
 // whether a newer release is out, offers Update now, then follows the update through the
 // server's restart to how it ended.
 
-// The updates this app started, by machine ("" for its own runner), kept until their ending is
-// told: in the window, not the row, as Preferences closes and the server's own page swaps the app
-// for its sign-in screen while the server restarts. The own runner's is also kept in the tab's
-// session, for the reload that loads the new version's page.
-const ownKey = ""
-const sessionKey = "novadeck:server-update-press"
-
-const readOwn = (): ServerUpdatePress | null => {
-  try {
-    const kept = JSON.parse(sessionStorage.getItem(sessionKey) ?? "null") as unknown
-    return typeof kept === "object" &&
-      kept !== null &&
-      typeof (kept as ServerUpdatePress).from === "string" &&
-      typeof (kept as ServerUpdatePress).at === "number" &&
-      (typeof (kept as ServerUpdatePress).lastAt === "number" ||
-        (kept as ServerUpdatePress).lastAt === null)
-      ? (kept as ServerUpdatePress)
-      : null
-  } catch {
-    return null
-  }
-}
-
-const presses = createStore<Readonly<Record<string, ServerUpdatePress>>>(
-  ((own) => (own ? { [ownKey]: own } : {}))(readOwn()),
-)
-
-const setPress = (key: string, press: ServerUpdatePress | null): void => {
-  const { [key]: _, ...rest } = presses.getSnapshot()
-  presses.update(() => (press ? { ...rest, [key]: press } : rest))
-  if (key !== ownKey) return
-  try {
-    if (press) sessionStorage.setItem(sessionKey, JSON.stringify(press))
-    else sessionStorage.removeItem(sessionKey)
-  } catch {
-    // A tab without storage: the ending is still told until a reload.
-  }
-}
-
-// Notes an update of the own server pressed in this tab, as Update now does: for tests.
-export const noteOwnServerUpdatePress = (press: ServerUpdatePress): void => setPress(ownKey, press)
-
-// Forgets every press, as a new window starts with none: for tests.
-export const forgetServerUpdatePresses = (): void => {
-  for (const key of Object.keys(presses.getSnapshot())) setPress(key, null)
-}
-
-// How long after its press an update of the own server still explains it going away.
-const pressRecentMs = 30 * 60_000
-
-// Whether this tab lately started an update of its own server, the one that serves the page: the
-// sign-in screen says so while the server is away for it.
-export const useOwnServerUpdating = (now: number): boolean => {
-  const press = useSyncExternalStore(presses.subscribe, () => presses.getSnapshot()[ownKey] ?? null)
-  return press !== null && now - press.at < pressRecentMs
-}
-
 // What a failed call tells the person: the runner's own words where it gave some.
 const failureOf = (error: unknown): string =>
   error instanceof Error && error.message ? error.message : "Something went wrong."
@@ -81,7 +28,7 @@ const buttonClasses = "button min-h-8 shrink-0 px-3 text-control"
 
 // The time, moved on every few seconds while an update this app started waits on the server,
 // so the row turns to "hasn't answered" once it has been away too long.
-export const useNow = (ticking: boolean): number => {
+const useNow = (ticking: boolean): number => {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     if (!ticking) return undefined
@@ -107,8 +54,11 @@ export const ServerUpdateRow = ({
   readonly word: string
   readonly reachable: boolean
 }): React.JSX.Element => {
-  const key = id ?? ownKey
-  const press = useSyncExternalStore(presses.subscribe, () => presses.getSnapshot()[key] ?? null)
+  const key = id ?? ownServerUpdateKey
+  const press = useSyncExternalStore(
+    serverUpdatePresses.subscribe,
+    () => serverUpdatePresses.getSnapshot()[key] ?? null,
+  )
   const [failure, setFailure] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
   const now = useNow(press !== null || (!reachable && update.running !== null))
@@ -133,11 +83,15 @@ export const ServerUpdateRow = ({
   const start = (): void => {
     setStarting(true)
     setFailure(null)
-    setPress(key, { from: update.version, at: Date.now(), lastAt: update.last?.at ?? null })
+    setServerUpdatePress(key, {
+      from: update.version,
+      at: Date.now(),
+      lastAt: update.last?.at ?? null,
+    })
     updates
       .update(id)
       .catch((error: unknown) => {
-        setPress(key, null)
+        setServerUpdatePress(key, null)
         setFailure(failureOf(error))
       })
       .finally(() => setStarting(false))
@@ -203,7 +157,8 @@ const EndedPress = ({
       shown.current = false
       setTimeout(() => {
         // Not a newer press, as a Try again made since.
-        if (!shown.current && presses.getSnapshot()[pressKey] === press) setPress(pressKey, null)
+        if (!shown.current && serverUpdatePresses.getSnapshot()[pressKey] === press)
+          setServerUpdatePress(pressKey, null)
       }, 0)
     }
   }, [pressKey, press])

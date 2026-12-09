@@ -1,10 +1,10 @@
 import type { Page, PageState, SignInClosed } from "@novadeck/core/page"
 import { serverGoneText, serverUpdateGoneMs } from "@novadeck/core/server-update"
+import { ownServerUpdatePressed, serverUpdatePresses } from "@novadeck/core/server-update-press"
 import { brandName, NovaMark, NovaPattern, Wordmark } from "@novadeck/toolkit/NovaLogo"
 import { ArrowRight, Laptop, QrCode, Server, SquareTerminal } from "lucide-react"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
-import { useNow, useOwnServerUpdating } from "../preferences/ServerUpdate"
 import { formatCode, isComplete } from "./sign-in-code"
 
 // A store that never changes, for a page not over the tunnel, so the hooks keep their order.
@@ -111,8 +111,16 @@ const Unreachable = ({
   const tunnel = page.tunnel
   // Away for the update this tab started: back on its own, else said once it's been too long.
   const [awaySince] = useState(Date.now)
-  const now = useNow(true)
-  const updating = useOwnServerUpdating(now)
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 5_000)
+    return () => clearInterval(timer)
+  }, [])
+  const pressed = useSyncExternalStore(
+    serverUpdatePresses.subscribe,
+    serverUpdatePresses.getSnapshot,
+  )
+  const updating = ownServerUpdatePressed(pressed, now)
   const signOut = (): void => {
     setBusy(true)
     setFailure(null)

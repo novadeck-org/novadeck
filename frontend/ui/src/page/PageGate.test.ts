@@ -1,11 +1,15 @@
 import type { Page, PageState, SignInClosed } from "@novadeck/core/page"
 import { serverUpdateGoneMs } from "@novadeck/core/server-update"
+import {
+  forgetServerUpdatePresses,
+  ownServerUpdateKey,
+  setServerUpdatePress,
+} from "@novadeck/core/server-update-press"
 import { createStore } from "@novadeck/core/store"
 import { render, type Rendered } from "@novadeck/test-kit/render"
 import { act, createElement } from "react"
 import { afterEach, vi } from "vitest"
 
-import { forgetServerUpdatePresses, noteOwnServerUpdatePress } from "../preferences/ServerUpdate"
 import { context, describe, expect, it } from "../test"
 import { PageGate } from "./PageGate"
 
@@ -126,7 +130,7 @@ describe("the page's gate", () => {
   it("says a server is away for the update this tab started, then when it's been too long", () => {
     vi.useFakeTimers()
     try {
-      noteOwnServerUpdatePress({ from: "1.21.2", at: Date.now(), lastAt: null })
+      setServerUpdatePress(ownServerUpdateKey, { from: "1.21.2", at: Date.now(), lastAt: null })
       show("unreachable")
       expect(text()).toContain("It's restarting for its update. Novadeck reconnects on its own.")
       act(() => vi.advanceTimersByTime(serverUpdateGoneMs + 5_000))
