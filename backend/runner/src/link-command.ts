@@ -12,6 +12,12 @@ import {
   readInviteCode,
 } from "@novadeck/protocol"
 import type { DeviceSignIn } from "@novadeck/protocol"
+import {
+  forgetDescription,
+  pairingWarning,
+  promiseText,
+  takeOverDescription,
+} from "@novadeck/protocol/tunnel-words"
 import { connect, websocket } from "@novadeck/wire/client"
 import { renderUnicodeCompact } from "uqr"
 
@@ -55,6 +61,52 @@ const readLine = async (input: NodeJS.ReadableStream): Promise<string> => {
 }
 
 /**
+ * What `tunnel forget` says before it acts, as Preferences' confirm does: a relay that serves
+ * each computer at its own address (no binding) gives a new one, and a one-computer relay keeps
+ * its address and says what a hacked computer calls for there. Nothing while the relay's layout
+ * isn't known (no origin), where Preferences offers no Forget and either could be wrong.
+ */
+export const forgetWords = (
+  status: Pick<Status, "origin" | "binding" | "phones">,
+): string | undefined =>
+  status.origin === null ? undefined : forgetDescription(status.phones, status.binding === null)
+
+/**
+ * What `tunnel take-over` says before it asks: Preferences' confirm where the relay serves
+ * another computer, as only then does Preferences offer it; else what taking over does, without
+ * claiming another computer holds it.
+ */
+export const takeOverWords = (status: Pick<Status, "binding">): string =>
+  status.binding === "other"
+    ? takeOverDescription
+    : "Taking the relay over moves it to this computer: any computer it serves now is cut off, and its phones stop reaching it."
+
+/**
+ * A pairing link as `tunnel invite` prints it: its QR code, the link and the code, then what
+ * Preferences says under its code: what the code gives, and whom the phone's page trusts
+ * (`relay`, null for Novadeck's).
+ */
+export const printInvite = (
+  link: { readonly url: string; readonly expiresAt: number },
+  relay: string | null,
+  out: (line: string) => void,
+): void => {
+  out(
+    `A pairing link for a phone, good once until ${new Date(link.expiresAt).toLocaleTimeString()}.`,
+  )
+  out("Scan it with the phone's camera, or open the link there. Any earlier link stops working.")
+  out("")
+  // A quiet zone of 4 modules, as the QR spec asks, so every scanner finds it.
+  out(renderUnicodeCompact(link.url, { border: 4, ecc: "M" }))
+  out(link.url)
+  // The code, for a phone that has the slot's page already: typed into its sign-in form.
+  out(`Or type the code ${link.url.slice(link.url.lastIndexOf(".") + 1)} on the phone's page.`)
+  out("")
+  out(pairingWarning)
+  out(promiseText(relay))
+}
+
+/**
  * The tunnel's command, as the owner: `on` (waiting up to 10 s for the relay, and failing
  * unless it admits this computer), `off`, `status`, `invite`, `forget`, `secret` (an owner-mode
  * relay's secret, read from `input` so it's in no shell history or process list) and
@@ -71,9 +123,7 @@ const runTunnel = async (
   const before = await client.tunnel.status()
   if (command === "take-over") {
     // Said before anything changes: the other computer loses the relay.
-    out(
-      "Taking the relay over moves it to this computer: the computer it serves now is cut off, and its phones stop reaching it.",
-    )
+    out(takeOverWords(before))
     if (!yes) {
       if (!("isTTY" in input && input.isTTY === true)) {
         out("Run it again with --yes to take it over.")
@@ -94,6 +144,8 @@ const runTunnel = async (
   }
   if (command === "forget") {
     if (before.slot === null) return (out("Nothing to forget: the tunnel was never on."), 0)
+    const said = forgetWords(before)
+    if (said !== undefined) out(said)
     const { phones } = await client.tunnel.forget()
     out(`Every phone was forgotten (${phones} signed out). The slot is new: pair again.`)
     return 0
@@ -107,16 +159,7 @@ const runTunnel = async (
   }
   if (command === "invite") {
     const link = await client.tunnel.invite()
-    out(
-      `A pairing link for a phone, good once until ${new Date(link.expiresAt).toLocaleTimeString()}.`,
-    )
-    out("Scan it with the phone's camera, or open the link there. Any earlier link stops working.")
-    out("")
-    // A quiet zone of 4 modules, as the QR spec asks, so every scanner finds it.
-    out(renderUnicodeCompact(link.url, { border: 4, ecc: "M" }))
-    out(link.url)
-    // The code, for a phone that has the slot's page already: typed into its sign-in form.
-    out(`Or type the code ${link.url.slice(link.url.lastIndexOf(".") + 1)} on the phone's page.`)
+    printInvite(link, (await client.tunnel.get()).relay, out)
     return 0
   }
   if (command === "on" || command === "take-over") {
