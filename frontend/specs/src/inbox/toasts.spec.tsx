@@ -1,5 +1,6 @@
 import { demoInboxIds } from "@novadeck/demo/inbox/fixtures"
-import { page, userEvent } from "vitest/browser"
+import { onTestFinished } from "vitest"
+import { cdp, page, userEvent } from "vitest/browser"
 
 import { desktopWindow } from "../support/backend"
 import { preferencesDialog } from "../support/keyboard"
@@ -158,6 +159,73 @@ describe("The Inbox's toasts", () => {
 
       await expect.element(sidebarPanel("Inbox")).toBeChecked()
       await expect.poll(toastTexts).toHaveLength(0)
+    })
+
+    it("shows one at a time on a phone, as a banner over the top, and counts the rest", async () => {
+      await open()
+      onTestFinished(() => page.viewport(1440, 900))
+      await page.viewport(390, 844)
+
+      desktopWindow.arrive(...asks)
+
+      await expect.poll(toastTexts, rings).toHaveLength(4)
+      expect(toasts().filter((each) => !each.hasAttribute("data-beyond"))).toHaveLength(1)
+      await expect.element(more()).toHaveTextContent("+3 more")
+      const front = document.querySelector<HTMLElement>('.toast[data-rank="0"]')!
+      await expect.poll(() => Math.round(front.getBoundingClientRect().top)).toBe(0)
+      expect(Math.round(front.getBoundingClientRect().width)).toBe(390)
+    })
+
+    it("goes away on a phone at a swipe up, and stays at a short one or a tap opens it", async () => {
+      await open()
+      onTestFinished(() => page.viewport(1440, 900))
+      await page.viewport(390, 844)
+      desktopWindow.arrive(demoInboxIds.webhook)
+      await expect.poll(toastTexts, rings).toHaveLength(1)
+      // A press as it lands is ignored, as one meant for what was under it.
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      const front = () => document.querySelector<HTMLElement>('.toast[data-state="open"]')!
+
+      // A real finger, so the browser's own touch handling (capture, no scrolling) is in it.
+      const touch = (type: "touchStart" | "touchMove" | "touchEnd", y = 0) =>
+        cdp().send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: type === "touchEnd" ? [] : [{ x: 200, y }],
+        })
+      const swipe = async (by: number): Promise<void> => {
+        const start = front().getBoundingClientRect().bottom - 20
+        await touch("touchStart", start)
+        for (let step = 1; step <= 6; step += 1) {
+          // eslint-disable-next-line no-await-in-loop -- Each move comes a frame after the last.
+          await touch("touchMove", start - (by * step) / 6)
+          // eslint-disable-next-line no-await-in-loop -- Each move comes a frame after the last.
+          await new Promise((resolve) => setTimeout(resolve, 16))
+        }
+        // It holds still before letting go: no flick.
+        await new Promise((resolve) => setTimeout(resolve, 120))
+        await touch("touchEnd")
+      }
+
+      await swipe(20)
+      // Back where it was.
+      await expect.poll(() => new DOMMatrix(getComputedStyle(front()).transform).m42).toBe(0)
+      expect(toastTexts()).toHaveLength(1)
+
+      await swipe(80)
+      await expect.poll(toastTexts).toHaveLength(0)
+      // The swipe opened nothing: the entry waits in the Inbox.
+      await expect.element(sidebarPanel("Inbox")).not.toBeChecked()
+      await sidebarPanel("Inbox").click()
+      await expect.element(inboxRow(/Webhook|retry|webhook/i).first()).toBeVisible()
+      await sidebarPanel("Terminals").click()
+
+      desktopWindow.arrive(demoInboxIds.login)
+      await expect.poll(toastTexts, rings).toHaveLength(1)
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      const { top } = front().getBoundingClientRect()
+      await touch("touchStart", top + 40)
+      await touch("touchEnd")
+      await expect.element(sidebarPanel("Inbox")).toBeChecked()
     })
 
     it("takes a toast away when its entry is answered elsewhere", async () => {

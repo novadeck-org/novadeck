@@ -19,6 +19,7 @@ import type { MachineLinks } from "./machine-links"
 import type { Machines } from "./machines"
 import type { Messages } from "./messages"
 import type { ProjectSeed, WorkspaceSeed } from "./seed"
+import type { ServerUpdates } from "./server-update"
 import type { TerminalShell, TerminalShells } from "./shells"
 import type { NoticeSound } from "./sounds"
 import type { WorkspaceAction } from "./state"
@@ -475,6 +476,10 @@ export type BackendFields = {
   // Experimental switch is on (machine-links.ts). Absent where the backend links none, as a
   // runner before revision 35.
   readonly machineLinks?: MachineLinks
+  // Optional. Updating a Novadeck server from the app (server-update.ts): this app's own runner
+  // where it's a server, and the linked machines that are. Absent where the backend can't, as a
+  // runner before revision 49.
+  readonly serverUpdates?: ServerUpdates
   // Optional. The forges whose pull requests the Worktrees panel shows on works, every one on
   // (a runner from before them reports each as it was switched). Absent where the backend has none.
   readonly forges?: Forges

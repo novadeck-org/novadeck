@@ -345,17 +345,15 @@ describe("masking the secrets in a transcript of a screen with more lines than r
 })
 
 describe("masking the secrets in a transcript, and the time it takes", () => {
-  it.each(["eyJ", "sk-", "-hf_"])(
-    "is well under the deadline for 1000 lines of scrollback of %s on 500 columns",
-    { timeout: 60_000 },
-    async (unit) => {
-      const cols = 500
-      const rows = 100
-      const screen = createScreen({ cols, rows, scrollback: 1000 })
-      await written(screen, unit.repeat(Math.floor((cols * (1000 + rows)) / unit.length)))
+  // The CPU time of masking a screen of one token run, `scrollback` lines of it on 500 columns.
+  const cpuMs = async (unit: string, scrollback: number): Promise<number> => {
+    const cols = 500
+    const rows = 10
+    const screen = createScreen({ cols, rows, scrollback })
+    try {
+      await written(screen, unit.repeat(Math.floor((cols * (scrollback + rows)) / unit.length)))
       const text = transcript(screen, Number.POSITIVE_INFINITY) ?? ""
       const started = process.cpuUsage()
-
       const result = await redactTranscript({
         text,
         cols,
@@ -363,11 +361,35 @@ describe("masking the secrets in a transcript, and the time it takes", () => {
         lines: screen.buffer.normal.length,
         maxChars: 256 * 1024,
       })
-
       const { user, system } = process.cpuUsage(started)
       expect(result.length).toBeLessThanOrEqual(256 * 1024)
-      // 1.3 s here, 5.4 s when each row went over the same run again; the deadline is 6 s.
-      expect((user + system) / 1000).toBeLessThan(4000)
+      return (user + system) / 1000
+    } finally {
+      screen.dispose()
+    }
+  }
+
+  // Time on a runner says little (a Windows one takes about 3 times as long as a laptop, 4 s
+  // for 1000 lines against a deadline of 6 s in redaction.ts), but how it grows with the
+  // scrollback says whether the work is linear: 8 times the scrollback takes 5 to 13 times as
+  // long, and over 20 times for sk- and -hf_ when each row goes over the same run again. Each
+  // size's fastest run counts, so a collection or a busy moment in one run doesn't. The time
+  // itself is held only loosely, at 3 times a Windows runner's, to catch work that got many
+  // times slower all over.
+  it.each(["eyJ", "sk-", "-hf_"])(
+    "grows with the lines, not their square, for 1000 lines of scrollback of %s on 500 columns",
+    { timeout: 60_000 },
+    async (unit) => {
+      const small: number[] = []
+      const large: number[] = []
+      // The first run warms the code up, and counts only if it is the fastest.
+      small.push(await cpuMs(unit, 125), await cpuMs(unit, 125))
+      large.push(await cpuMs(unit, 1000))
+      small.push(await cpuMs(unit, 125))
+      large.push(await cpuMs(unit, 1000))
+
+      expect(Math.min(...large) / Math.min(...small)).toBeLessThan(16)
+      expect(Math.min(...large)).toBeLessThan(12_000)
     },
   )
 })

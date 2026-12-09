@@ -193,6 +193,7 @@ export const InboxHost = ({
           <InboxSheet active={active} elsewhere={elsewhere} />
         </PlanTextProvider>
         <InboxToasts
+          banner={!desktop}
           follow={follow}
           followShows={followShows}
           followMoves={followMoves}

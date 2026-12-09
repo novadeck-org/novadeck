@@ -1101,6 +1101,21 @@ App:
   door, so Sign in a browser can go through it; turning it off shuts the door again. "This
   computer: reachable" and "off" set it so at once; "port taken" shows the failure under a
   switch left on; "next turn-on fails" makes the next turn-on or Save end in that failure.
+- **Servers:** a Novadeck server's update (`architecture/server-update.md`), on its own page
+  (Preferences > Machines > This server, as if this app were served by one) and on vps's row among
+  the linked machines. "This server: update available", "up to date", "check failed", "started
+  by hand" (no Update now) and "downloading"; "not a server" takes the section away. "vps: update
+  available", "prerelease, up to date" and "prerelease available" set vps's; "updating from
+  another device" shows its steps with nothing pressed; "away, update available" greys Update
+  now and says it works once vps is connected; "away while restarting" says "Not back yet" with
+  the journalctl command after 3 minutes away. Update now walks the steps a second or so each,
+  restarts the server ("Connecting" on vps's row) and says "Updated to 1.21.4". "Next update:
+  fails its check" ends the next one in a failure with Try again, "fails before its version"
+  ends it as "Couldn't update", "nothing newer after all" as that, "refused" rejects it at once
+  with the server's words, and "never back" leaves vps away, so its row says after 3 minutes
+  that it hasn't come back. On the server's own page that is the sign-in screen's Can't reach,
+  which says the server is restarting for its update, then the journalctl command after 3
+  minutes (`PageGate.test.ts`).
 - **Sign-in page:** what a runner's page shows a browser before the app (`frontend/ui/src/page`),
   by its states: Needs sign-in, Signing in, Code refused, Signed out here, Can't reach, and
   Sign-in closed (Machines off there, or full), which offers Try again; and a phone's page over
@@ -1957,8 +1972,11 @@ cp backend/runner/example.env backend/runner/.env
 
 - Desktop tunnel (dev and tests only): `NOVADECK_TUNNEL_URL` gives the desktop's runner a relay
   to use where the person names none (a local one, so a dev build never touches Novadeck's), and
-  `NOVADECK_LINK_CLIENT` a built copy of the channel library, as the server reads them. A
-  released app sets neither, and says it can't open the tunnel until it ships the library.
+  `NOVADECK_LINK_CLIENT` another built copy of the channel library, as the server reads them.
+  A released app sets neither. The runner depends on `@novadeck/link-client` as novadeck-link's
+  release tarball (a `client-v<version>` asset, its integrity pinned in the lockfile), and the
+  app's and the server's bundles carry it, so a released build has the library: the tunnel's
+  status says `library: present`, which both packaged smoke tests check.
 - Runner: `HOST`, `PORT`, and `CORS_ORIGINS` control the listener and allowed frontend origins; a `HOST` that isn't loopback is refused unless `NOVADECK_ALLOW_REMOTE_HOST=1`.
 - Terminal API: `NOVADECK_TOKEN` enables authenticated WebSocket RPC;
   `NOVADECK_DATABASE` optionally selects the SQLite metadata file. Without a token,

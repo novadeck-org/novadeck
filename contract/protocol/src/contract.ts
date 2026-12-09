@@ -99,6 +99,7 @@ import {
   sessionPatch,
   workspaceSession,
 } from "./projects.js"
+import { serverState, serverUpdateAnswer, serverUpdateSince } from "./server.js"
 import { runnerSettingsChange, runnerSettingsState } from "./settings.js"
 import { sliceChange } from "./slices.js"
 import {
@@ -1288,6 +1289,31 @@ export const contract = {
       .meta({ since: 47, scope: "owner" })
       .input(z.void())
       .output(eventIterator(tunnelStatus)),
+  },
+  // A headless server's updates (revision 49; dev-docs/server.md, "Updating from a frontend").
+  // The owner's and a device's: a device may already run `novadeck-server update` in a terminal
+  // here. Null where the runner isn't a server install, as a desktop app's or a dev run's.
+  server: {
+    // What it runs, the newest release on its channel as last checked, and its update.
+    state: procedure
+      .meta({ since: serverUpdateSince })
+      .input(z.void())
+      .output(serverState.nullable()),
+    // The state, then again on each change: an update's phase, a check, how the last one ended.
+    // Ends with the connection, which an update's restart ends.
+    watch: procedure
+      .meta({ since: serverUpdateSince })
+      .input(z.void())
+      .output(eventIterator(serverState.nullable())),
+    // Checks for the newest release now, unless it checked in the last minute; answers the state.
+    check: procedure
+      .meta({ since: serverUpdateSince })
+      .input(z.void())
+      .output(serverState.nullable()),
+    // Starts what `novadeck-server update` does: the newest release on its channel, checked
+    // against its SHA256SUMS and attestation, then a restart. It names no release, so nothing
+    // else can be installed. Answers once it has started, or why it didn't; `watch` follows it.
+    update: procedure.meta({ since: serverUpdateSince }).input(z.void()).output(serverUpdateAnswer),
   },
   // Other runners this one is linked to (dev-docs/backend-api.md, "Machines"). The owner's
   // and a device's: a device may already run any command here.

@@ -16,6 +16,7 @@ import {
   tunnelSocket,
   type TunnelGuest,
 } from "./page/tunnel"
+import { reloadOnNewVersion } from "./server-updates"
 
 // A browser's page served by a runner (architecture/multi-runner-frontend.md, "Step 3b"): the
 // page store the sign-in views read, and how the backend follows the other machines from it,
@@ -56,6 +57,8 @@ export const pageMachines = (
   page: Pick<PageSession, "device" | "signOut">,
   keeper: MachineKeeper,
   follow: () => Promise<boolean>,
+  // Told each version the page's server runs: the page loads again once it's another.
+  servedVersion?: (version: string) => void,
 ): MachinesOptions => ({
   transport: (machine, url) =>
     ticketSocket(deviceUrl(url) ?? undefined, () => keeper.ticket(machine)),
@@ -68,6 +71,7 @@ export const pageMachines = (
   refused: (machine, reason) => keeper.refused(machine, reason),
   thisDevice: () => page.device(),
   signOutHere: () => page.signOut(),
+  ...(servedVersion && { servedVersion }),
 })
 
 export const startPage = (page: Window = window): PageStart => {
@@ -93,11 +97,13 @@ export const startPage = (page: Window = window): PageStart => {
   // Each sign-in is another device, which no machine has signed out: what the keeper knew of the
   // one before goes.
   const stopSessions = session.session.subscribe(() => keeper.forget())
+  // One for the page's life, across every connection it makes.
+  const servedVersion = reloadOnNewVersion(() => page.location.reload())
   // A tab that reconnected as the device another tab's sign-in made: no machine signed that out.
   const stopReassigned = session.reassigned.subscribe(() => keeper.forget())
   return {
     page: session,
-    machines: (follow) => pageMachines(session, keeper, follow),
+    machines: (follow) => pageMachines(session, keeper, follow, servedVersion),
     close: () => {
       stopSessions()
       stopReassigned()

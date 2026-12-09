@@ -7,7 +7,8 @@ import type {
   TunnelReason,
   TunnelView,
 } from "@novadeck/core/machine-links"
-import { createStore } from "@novadeck/core/store"
+import type { ServerUpdate } from "@novadeck/core/server-update"
+import { createStore, type Store } from "@novadeck/core/store"
 import {
   inviteCode,
   readInviteCode,
@@ -19,6 +20,7 @@ import {
 } from "@novadeck/protocol"
 import type { Runner } from "@novadeck/runner-client"
 
+import { serverUpdateOf } from "./server-updates"
 import { consume } from "./streams"
 
 // The runner's linked machines: `machines.watch` followed into a store, and the calls that make
@@ -29,6 +31,8 @@ import { consume } from "./streams"
 
 export type RunnerMachineLinks = {
   readonly links: MachineLinks
+  // The linked machines that are servers, by link id, as each last told this runner (revision 49).
+  readonly servers: Store<Readonly<Record<string, ServerUpdate>>>
   // Follows the machines; once started it goes on across reconnections.
   readonly follow: () => void
   readonly stop: () => void
@@ -238,6 +242,7 @@ export const createRunnerMachineLinks = (
   tunnelCalls?: { readonly calls: Runner["tunnel"]; readonly watches: boolean },
 ): RunnerMachineLinks => {
   const list = createStore<readonly MachineLink[]>([])
+  const servers = createStore<Readonly<Record<string, ServerUpdate>>>({})
   const listener = listenerCalls && runnerListener(listenerCalls, track)
   const tunnel = tunnelCalls && runnerTunnel(tunnelCalls.calls, track, tunnelCalls.watches)
   let stream: AsyncIterableIterator<Machine[], undefined> | undefined
@@ -248,13 +253,20 @@ export const createRunnerMachineLinks = (
       const changes = calls.watch()
       stream = changes
       void consume(changes, (machines) => {
-        if (stream === changes) list.update(() => machines.map(linkOf))
+        if (stream !== changes) return
+        list.update(() => machines.map(linkOf))
+        servers.update(() =>
+          Object.fromEntries(
+            machines.flatMap(({ id, server }) => (server ? [[id, serverUpdateOf(server)]] : [])),
+          ),
+        )
       })
     },
     stop: () => {
       void stream?.return?.()
       stream = undefined
     },
+    servers,
     links: {
       list,
       invite: async () => {

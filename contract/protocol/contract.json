@@ -1,5 +1,5 @@
 {
-  "revision": 48,
+  "revision": 49,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -9988,6 +9988,333 @@
         "additionalProperties": false
       }
     },
+    "server.state": {
+      "since": 49,
+      "input": {"x-optional":true},
+      "output": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "version": {"type":"string","minLength":1,"maxLength":64},
+              "channel": {
+                "type": "string",
+                "enum": ["stable","prerelease"],
+                "x-open": {"since":49,"unknown":{"fallback":"stable"}}
+              },
+              "blocked": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["no-service"],
+                    "x-open": {"since":49,"unknown":{"fallback":"no-service"}}
+                  },
+                  {"type":"null"}
+                ]
+              },
+              "newest": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "anyOf": [{"type":"string","minLength":1,"maxLength":64},{"type":"null"}]
+                      },
+                      "checkedAt": {"type":"number"},
+                      "failed": {
+                        "type": "object",
+                        "properties": {
+                          "reason": {
+                            "type": "string",
+                            "enum": ["unreachable","no-server","other"],
+                            "x-open": {"since":49,"unknown":{"fallback":"other"}}
+                          },
+                          "words": {"type":"string","maxLength":500}
+                        },
+                        "required": ["reason","words"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": ["version","checkedAt"],
+                    "additionalProperties": false
+                  },
+                  {"type":"null"}
+                ]
+              },
+              "available": {"type":"boolean"},
+              "update": {
+                "type": "object",
+                "properties": {
+                  "phase": {
+                    "type": "string",
+                    "enum": [
+                      "idle",
+                      "starting",
+                      "downloading",
+                      "verifying",
+                      "installing",
+                      "restarting",
+                      "failed"
+                    ],
+                    "x-open": {"since":49,"unknown":{"fallback":"starting"}}
+                  },
+                  "since": {"type":"number"},
+                  "to": {"type":"string","minLength":1,"maxLength":64},
+                  "words": {"type":"string","maxLength":500}
+                },
+                "required": ["phase","since"],
+                "additionalProperties": false
+              },
+              "last": {
+                "type": "object",
+                "properties": {
+                  "at": {"type":"number"},
+                  "from": {"type":"string","minLength":1,"maxLength":64},
+                  "to": {"anyOf":[{"type":"string","minLength":1,"maxLength":64},{"type":"null"}]},
+                  "ok": {"type":"boolean"},
+                  "words": {"type":"string","maxLength":500}
+                },
+                "required": ["at","from","to","ok"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["version","channel","blocked","newest","available","update"],
+            "additionalProperties": false
+          },
+          {"type":"null"}
+        ]
+      }
+    },
+    "server.watch": {
+      "since": 49,
+      "input": {"x-optional":true},
+      "yields": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "version": {"type":"string","minLength":1,"maxLength":64},
+              "channel": {
+                "type": "string",
+                "enum": ["stable","prerelease"],
+                "x-open": {"since":49,"unknown":{"fallback":"stable"}}
+              },
+              "blocked": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["no-service"],
+                    "x-open": {"since":49,"unknown":{"fallback":"no-service"}}
+                  },
+                  {"type":"null"}
+                ]
+              },
+              "newest": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "anyOf": [{"type":"string","minLength":1,"maxLength":64},{"type":"null"}]
+                      },
+                      "checkedAt": {"type":"number"},
+                      "failed": {
+                        "type": "object",
+                        "properties": {
+                          "reason": {
+                            "type": "string",
+                            "enum": ["unreachable","no-server","other"],
+                            "x-open": {"since":49,"unknown":{"fallback":"other"}}
+                          },
+                          "words": {"type":"string","maxLength":500}
+                        },
+                        "required": ["reason","words"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": ["version","checkedAt"],
+                    "additionalProperties": false
+                  },
+                  {"type":"null"}
+                ]
+              },
+              "available": {"type":"boolean"},
+              "update": {
+                "type": "object",
+                "properties": {
+                  "phase": {
+                    "type": "string",
+                    "enum": [
+                      "idle",
+                      "starting",
+                      "downloading",
+                      "verifying",
+                      "installing",
+                      "restarting",
+                      "failed"
+                    ],
+                    "x-open": {"since":49,"unknown":{"fallback":"starting"}}
+                  },
+                  "since": {"type":"number"},
+                  "to": {"type":"string","minLength":1,"maxLength":64},
+                  "words": {"type":"string","maxLength":500}
+                },
+                "required": ["phase","since"],
+                "additionalProperties": false
+              },
+              "last": {
+                "type": "object",
+                "properties": {
+                  "at": {"type":"number"},
+                  "from": {"type":"string","minLength":1,"maxLength":64},
+                  "to": {"anyOf":[{"type":"string","minLength":1,"maxLength":64},{"type":"null"}]},
+                  "ok": {"type":"boolean"},
+                  "words": {"type":"string","maxLength":500}
+                },
+                "required": ["at","from","to","ok"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["version","channel","blocked","newest","available","update"],
+            "additionalProperties": false
+          },
+          {"type":"null"}
+        ]
+      }
+    },
+    "server.check": {
+      "since": 49,
+      "input": {"x-optional":true},
+      "output": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "version": {"type":"string","minLength":1,"maxLength":64},
+              "channel": {
+                "type": "string",
+                "enum": ["stable","prerelease"],
+                "x-open": {"since":49,"unknown":{"fallback":"stable"}}
+              },
+              "blocked": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["no-service"],
+                    "x-open": {"since":49,"unknown":{"fallback":"no-service"}}
+                  },
+                  {"type":"null"}
+                ]
+              },
+              "newest": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "anyOf": [{"type":"string","minLength":1,"maxLength":64},{"type":"null"}]
+                      },
+                      "checkedAt": {"type":"number"},
+                      "failed": {
+                        "type": "object",
+                        "properties": {
+                          "reason": {
+                            "type": "string",
+                            "enum": ["unreachable","no-server","other"],
+                            "x-open": {"since":49,"unknown":{"fallback":"other"}}
+                          },
+                          "words": {"type":"string","maxLength":500}
+                        },
+                        "required": ["reason","words"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": ["version","checkedAt"],
+                    "additionalProperties": false
+                  },
+                  {"type":"null"}
+                ]
+              },
+              "available": {"type":"boolean"},
+              "update": {
+                "type": "object",
+                "properties": {
+                  "phase": {
+                    "type": "string",
+                    "enum": [
+                      "idle",
+                      "starting",
+                      "downloading",
+                      "verifying",
+                      "installing",
+                      "restarting",
+                      "failed"
+                    ],
+                    "x-open": {"since":49,"unknown":{"fallback":"starting"}}
+                  },
+                  "since": {"type":"number"},
+                  "to": {"type":"string","minLength":1,"maxLength":64},
+                  "words": {"type":"string","maxLength":500}
+                },
+                "required": ["phase","since"],
+                "additionalProperties": false
+              },
+              "last": {
+                "type": "object",
+                "properties": {
+                  "at": {"type":"number"},
+                  "from": {"type":"string","minLength":1,"maxLength":64},
+                  "to": {"anyOf":[{"type":"string","minLength":1,"maxLength":64},{"type":"null"}]},
+                  "ok": {"type":"boolean"},
+                  "words": {"type":"string","maxLength":500}
+                },
+                "required": ["at","from","to","ok"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["version","channel","blocked","newest","available","update"],
+            "additionalProperties": false
+          },
+          {"type":"null"}
+        ]
+      }
+    },
+    "server.update": {
+      "since": 49,
+      "input": {"x-optional":true},
+      "output": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {"ok":{"type":"boolean","const":true}},
+            "required": ["ok"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ok": {"type":"boolean","const":false},
+              "refused": {
+                "type": "string",
+                "enum": [
+                  "not-a-server",
+                  "no-service",
+                  "updating",
+                  "up-to-date",
+                  "unreachable",
+                  "no-server",
+                  "other"
+                ],
+                "x-open": {"since":49,"unknown":{"fallback":"other"}}
+              },
+              "words": {"type":"string","maxLength":500}
+            },
+            "required": ["ok","refused","words"],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "machines.list": {
       "since": 35,
       "input": {"x-optional":true},
@@ -10039,6 +10366,104 @@
                 }
               },
               "additionalProperties": false
+            },
+            "server": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "version": {"type":"string","minLength":1,"maxLength":64},
+                    "channel": {
+                      "type": "string",
+                      "enum": ["stable","prerelease"],
+                      "x-open": {"since":49,"unknown":{"fallback":"stable"}}
+                    },
+                    "blocked": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": ["no-service"],
+                          "x-open": {"since":49,"unknown":{"fallback":"no-service"}}
+                        },
+                        {"type":"null"}
+                      ]
+                    },
+                    "newest": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "version": {
+                              "anyOf": [
+                                {"type":"string","minLength":1,"maxLength":64},
+                                {"type":"null"}
+                              ]
+                            },
+                            "checkedAt": {"type":"number"},
+                            "failed": {
+                              "type": "object",
+                              "properties": {
+                                "reason": {
+                                  "type": "string",
+                                  "enum": ["unreachable","no-server","other"],
+                                  "x-open": {"since":49,"unknown":{"fallback":"other"}}
+                                },
+                                "words": {"type":"string","maxLength":500}
+                              },
+                              "required": ["reason","words"],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": ["version","checkedAt"],
+                          "additionalProperties": false
+                        },
+                        {"type":"null"}
+                      ]
+                    },
+                    "available": {"type":"boolean"},
+                    "update": {
+                      "type": "object",
+                      "properties": {
+                        "phase": {
+                          "type": "string",
+                          "enum": [
+                            "idle",
+                            "starting",
+                            "downloading",
+                            "verifying",
+                            "installing",
+                            "restarting",
+                            "failed"
+                          ],
+                          "x-open": {"since":49,"unknown":{"fallback":"starting"}}
+                        },
+                        "since": {"type":"number"},
+                        "to": {"type":"string","minLength":1,"maxLength":64},
+                        "words": {"type":"string","maxLength":500}
+                      },
+                      "required": ["phase","since"],
+                      "additionalProperties": false
+                    },
+                    "last": {
+                      "type": "object",
+                      "properties": {
+                        "at": {"type":"number"},
+                        "from": {"type":"string","minLength":1,"maxLength":64},
+                        "to": {
+                          "anyOf": [{"type":"string","minLength":1,"maxLength":64},{"type":"null"}]
+                        },
+                        "ok": {"type":"boolean"},
+                        "words": {"type":"string","maxLength":500}
+                      },
+                      "required": ["at","from","to","ok"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["version","channel","blocked","newest","available","update"],
+                  "additionalProperties": false
+                },
+                {"type":"null"}
+              ]
             }
           },
           "required": ["id","name","word","url","state","since"],
@@ -10097,6 +10522,104 @@
                 }
               },
               "additionalProperties": false
+            },
+            "server": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "version": {"type":"string","minLength":1,"maxLength":64},
+                    "channel": {
+                      "type": "string",
+                      "enum": ["stable","prerelease"],
+                      "x-open": {"since":49,"unknown":{"fallback":"stable"}}
+                    },
+                    "blocked": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": ["no-service"],
+                          "x-open": {"since":49,"unknown":{"fallback":"no-service"}}
+                        },
+                        {"type":"null"}
+                      ]
+                    },
+                    "newest": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "version": {
+                              "anyOf": [
+                                {"type":"string","minLength":1,"maxLength":64},
+                                {"type":"null"}
+                              ]
+                            },
+                            "checkedAt": {"type":"number"},
+                            "failed": {
+                              "type": "object",
+                              "properties": {
+                                "reason": {
+                                  "type": "string",
+                                  "enum": ["unreachable","no-server","other"],
+                                  "x-open": {"since":49,"unknown":{"fallback":"other"}}
+                                },
+                                "words": {"type":"string","maxLength":500}
+                              },
+                              "required": ["reason","words"],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": ["version","checkedAt"],
+                          "additionalProperties": false
+                        },
+                        {"type":"null"}
+                      ]
+                    },
+                    "available": {"type":"boolean"},
+                    "update": {
+                      "type": "object",
+                      "properties": {
+                        "phase": {
+                          "type": "string",
+                          "enum": [
+                            "idle",
+                            "starting",
+                            "downloading",
+                            "verifying",
+                            "installing",
+                            "restarting",
+                            "failed"
+                          ],
+                          "x-open": {"since":49,"unknown":{"fallback":"starting"}}
+                        },
+                        "since": {"type":"number"},
+                        "to": {"type":"string","minLength":1,"maxLength":64},
+                        "words": {"type":"string","maxLength":500}
+                      },
+                      "required": ["phase","since"],
+                      "additionalProperties": false
+                    },
+                    "last": {
+                      "type": "object",
+                      "properties": {
+                        "at": {"type":"number"},
+                        "from": {"type":"string","minLength":1,"maxLength":64},
+                        "to": {
+                          "anyOf": [{"type":"string","minLength":1,"maxLength":64},{"type":"null"}]
+                        },
+                        "ok": {"type":"boolean"},
+                        "words": {"type":"string","maxLength":500}
+                      },
+                      "required": ["at","from","to","ok"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["version","channel","blocked","newest","available","update"],
+                  "additionalProperties": false
+                },
+                {"type":"null"}
+              ]
             }
           },
           "required": ["id","name","word","url","state","since"],
@@ -10183,6 +10706,104 @@
               }
             },
             "additionalProperties": false
+          },
+          "server": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "version": {"type":"string","minLength":1,"maxLength":64},
+                  "channel": {
+                    "type": "string",
+                    "enum": ["stable","prerelease"],
+                    "x-open": {"since":49,"unknown":{"fallback":"stable"}}
+                  },
+                  "blocked": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["no-service"],
+                        "x-open": {"since":49,"unknown":{"fallback":"no-service"}}
+                      },
+                      {"type":"null"}
+                    ]
+                  },
+                  "newest": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "anyOf": [
+                              {"type":"string","minLength":1,"maxLength":64},
+                              {"type":"null"}
+                            ]
+                          },
+                          "checkedAt": {"type":"number"},
+                          "failed": {
+                            "type": "object",
+                            "properties": {
+                              "reason": {
+                                "type": "string",
+                                "enum": ["unreachable","no-server","other"],
+                                "x-open": {"since":49,"unknown":{"fallback":"other"}}
+                              },
+                              "words": {"type":"string","maxLength":500}
+                            },
+                            "required": ["reason","words"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": ["version","checkedAt"],
+                        "additionalProperties": false
+                      },
+                      {"type":"null"}
+                    ]
+                  },
+                  "available": {"type":"boolean"},
+                  "update": {
+                    "type": "object",
+                    "properties": {
+                      "phase": {
+                        "type": "string",
+                        "enum": [
+                          "idle",
+                          "starting",
+                          "downloading",
+                          "verifying",
+                          "installing",
+                          "restarting",
+                          "failed"
+                        ],
+                        "x-open": {"since":49,"unknown":{"fallback":"starting"}}
+                      },
+                      "since": {"type":"number"},
+                      "to": {"type":"string","minLength":1,"maxLength":64},
+                      "words": {"type":"string","maxLength":500}
+                    },
+                    "required": ["phase","since"],
+                    "additionalProperties": false
+                  },
+                  "last": {
+                    "type": "object",
+                    "properties": {
+                      "at": {"type":"number"},
+                      "from": {"type":"string","minLength":1,"maxLength":64},
+                      "to": {
+                        "anyOf": [{"type":"string","minLength":1,"maxLength":64},{"type":"null"}]
+                      },
+                      "ok": {"type":"boolean"},
+                      "words": {"type":"string","maxLength":500}
+                    },
+                    "required": ["at","from","to","ok"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["version","channel","blocked","newest","available","update"],
+                "additionalProperties": false
+              },
+              {"type":"null"}
+            ]
           }
         },
         "required": ["id","name","word","url","state","since"],
@@ -10255,6 +10876,104 @@
               }
             },
             "additionalProperties": false
+          },
+          "server": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "version": {"type":"string","minLength":1,"maxLength":64},
+                  "channel": {
+                    "type": "string",
+                    "enum": ["stable","prerelease"],
+                    "x-open": {"since":49,"unknown":{"fallback":"stable"}}
+                  },
+                  "blocked": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["no-service"],
+                        "x-open": {"since":49,"unknown":{"fallback":"no-service"}}
+                      },
+                      {"type":"null"}
+                    ]
+                  },
+                  "newest": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "anyOf": [
+                              {"type":"string","minLength":1,"maxLength":64},
+                              {"type":"null"}
+                            ]
+                          },
+                          "checkedAt": {"type":"number"},
+                          "failed": {
+                            "type": "object",
+                            "properties": {
+                              "reason": {
+                                "type": "string",
+                                "enum": ["unreachable","no-server","other"],
+                                "x-open": {"since":49,"unknown":{"fallback":"other"}}
+                              },
+                              "words": {"type":"string","maxLength":500}
+                            },
+                            "required": ["reason","words"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": ["version","checkedAt"],
+                        "additionalProperties": false
+                      },
+                      {"type":"null"}
+                    ]
+                  },
+                  "available": {"type":"boolean"},
+                  "update": {
+                    "type": "object",
+                    "properties": {
+                      "phase": {
+                        "type": "string",
+                        "enum": [
+                          "idle",
+                          "starting",
+                          "downloading",
+                          "verifying",
+                          "installing",
+                          "restarting",
+                          "failed"
+                        ],
+                        "x-open": {"since":49,"unknown":{"fallback":"starting"}}
+                      },
+                      "since": {"type":"number"},
+                      "to": {"type":"string","minLength":1,"maxLength":64},
+                      "words": {"type":"string","maxLength":500}
+                    },
+                    "required": ["phase","since"],
+                    "additionalProperties": false
+                  },
+                  "last": {
+                    "type": "object",
+                    "properties": {
+                      "at": {"type":"number"},
+                      "from": {"type":"string","minLength":1,"maxLength":64},
+                      "to": {
+                        "anyOf": [{"type":"string","minLength":1,"maxLength":64},{"type":"null"}]
+                      },
+                      "ok": {"type":"boolean"},
+                      "words": {"type":"string","maxLength":500}
+                    },
+                    "required": ["at","from","to","ok"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["version","channel","blocked","newest","available","update"],
+                "additionalProperties": false
+              },
+              {"type":"null"}
+            ]
           }
         },
         "required": ["id","name","word","url","state","since"],
@@ -10534,6 +11253,115 @@
               }
             },
             "required": ["type","door"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {"type":"string","const":"server"},
+              "server": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "version": {"type":"string","minLength":1,"maxLength":64},
+                      "channel": {
+                        "type": "string",
+                        "enum": ["stable","prerelease"],
+                        "x-open": {"since":49,"unknown":{"fallback":"stable"}}
+                      },
+                      "blocked": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": ["no-service"],
+                            "x-open": {"since":49,"unknown":{"fallback":"no-service"}}
+                          },
+                          {"type":"null"}
+                        ]
+                      },
+                      "newest": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "version": {
+                                "anyOf": [
+                                  {"type":"string","minLength":1,"maxLength":64},
+                                  {"type":"null"}
+                                ]
+                              },
+                              "checkedAt": {"type":"number"},
+                              "failed": {
+                                "type": "object",
+                                "properties": {
+                                  "reason": {
+                                    "type": "string",
+                                    "enum": ["unreachable","no-server","other"],
+                                    "x-open": {"since":49,"unknown":{"fallback":"other"}}
+                                  },
+                                  "words": {"type":"string","maxLength":500}
+                                },
+                                "required": ["reason","words"],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": ["version","checkedAt"],
+                            "additionalProperties": false
+                          },
+                          {"type":"null"}
+                        ]
+                      },
+                      "available": {"type":"boolean"},
+                      "update": {
+                        "type": "object",
+                        "properties": {
+                          "phase": {
+                            "type": "string",
+                            "enum": [
+                              "idle",
+                              "starting",
+                              "downloading",
+                              "verifying",
+                              "installing",
+                              "restarting",
+                              "failed"
+                            ],
+                            "x-open": {"since":49,"unknown":{"fallback":"starting"}}
+                          },
+                          "since": {"type":"number"},
+                          "to": {"type":"string","minLength":1,"maxLength":64},
+                          "words": {"type":"string","maxLength":500}
+                        },
+                        "required": ["phase","since"],
+                        "additionalProperties": false
+                      },
+                      "last": {
+                        "type": "object",
+                        "properties": {
+                          "at": {"type":"number"},
+                          "from": {"type":"string","minLength":1,"maxLength":64},
+                          "to": {
+                            "anyOf": [
+                              {"type":"string","minLength":1,"maxLength":64},
+                              {"type":"null"}
+                            ]
+                          },
+                          "ok": {"type":"boolean"},
+                          "words": {"type":"string","maxLength":500}
+                        },
+                        "required": ["at","from","to","ok"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": ["version","channel","blocked","newest","available","update"],
+                    "additionalProperties": false
+                  },
+                  {"type":"null"}
+                ]
+              }
+            },
+            "required": ["type","server"],
             "additionalProperties": false
           }
         ],

@@ -7,7 +7,9 @@
 #   novadeck-server sign-out  signs a device out, by the name sign-ins gives
 #   novadeck-server status    says what is installed and whether it runs
 #   novadeck-server tunnel    on, off, status, invite, forget, secret, take-over: phones anywhere
-#   novadeck-server update    installs the newest release on its channel, if newer
+#   novadeck-server update    installs the newest release on its channel, if newer; --check
+#                             only says the newest, --detached runs it in a unit of its own,
+#                             and --running says whether that unit still runs
 #   novadeck-server uninstall removes the server, leaving its data and settings
 #   novadeck-server version   prints the version
 #
@@ -78,9 +80,42 @@ runner_environment() {
   : "${NOVADECK_TOUR:=$release/tour}"
   # The release's version, which the runner's runner.json names.
   NOVADECK_VERSION="$(cat "$release/VERSION")"
-  # The command its page tells a person to run here for a sign-in code.
-  NOVADECK_COMMAND=novadeck-server
-  export NOVADECK_DATABASE NOVADECK_WEB NOVADECK_RELAY NOVADECK_TOUR NOVADECK_VERSION NOVADECK_COMMAND
+  # What the runner needs to check for and start an update: where the install keeps its channel
+  # and the update's status, this command, and whether it runs as its service, which an update
+  # restarts: whether this process is in the service's control group (NOVADECK_SERVER_CGROUP
+  # names another file, for tests). INVOCATION_ID won't do: every terminal of the server
+  # inherits it.
+  NOVADECK_SERVER_HOME="$data_home/novadeck-server"
+  NOVADECK_SERVER_COMMAND="$release/bin/novadeck-server"
+  NOVADECK_SERVER_SERVICE=""
+  if grep -q '/novadeck-server\.service$' "${NOVADECK_SERVER_CGROUP:-/proc/self/cgroup}" 2> /dev/null; then
+    NOVADECK_SERVER_SERVICE=1
+  fi
+  export NOVADECK_DATABASE NOVADECK_WEB NOVADECK_RELAY NOVADECK_TOUR NOVADECK_VERSION
+  export NOVADECK_SERVER_HOME NOVADECK_SERVER_COMMAND NOVADECK_SERVER_SERVICE
+}
+
+# `update`, run in a systemd user unit of its own, apart from the service it restarts, so it
+# outlives the runner that asks for it. It answers once the unit starts; the unit's name keeps
+# it to one at a time. The update follows the settings this one has: where its files are, its
+# test hooks, and the file its steps go to (NOVADECK_UPDATE_STATUS).
+detached_update() {
+  if ! command -v systemd-run > /dev/null 2>&1; then
+    printf 'novadeck-server: an update apart from the server needs systemd-run, which is not here\n' >&2
+    exit 3
+  fi
+  # The GitHub CLI that checks the attestation, where a person's own shell would find it: in
+  # ~/.local/bin or Homebrew's folder too, signed in by its own files or a token.
+  path="$HOME/.local/bin:$PATH:/home/linuxbrew/.linuxbrew/bin"
+  set -- --user --quiet --collect --unit=novadeck-server-update --setenv=HOME="$HOME" --setenv=PATH="$path"
+  for name in XDG_DATA_HOME XDG_CONFIG_HOME NOVADECK_SERVER_ENV NOVADECK_UPDATE_STATUS NOVADECK_UPDATE_FROM \
+    GH_TOKEN GH_HOST GH_CONFIG_DIR \
+    NOVADECK_INSTALL_BASE_URL NOVADECK_INSTALL_RELEASES_URL NOVADECK_INSTALL_API_URL; do
+    eval "value=\${$name-}"
+    # shellcheck disable=SC2154 # Set by the eval above.
+    [ -z "$value" ] || set -- "$@" "--setenv=$name=$value"
+  done
+  exec systemd-run "$@" -- "$release/bin/novadeck-server" update
 }
 
 runner() {
@@ -135,7 +170,13 @@ case "$command" in
   status) status ;;
   update)
     shift
-    exec sh "$release/install-server.sh" --update "$@"
+    case "${1:-}" in
+      --detached) detached_update ;;
+      # Whether an update started apart still runs.
+      --running) exec systemctl --user is-active --quiet novadeck-server-update.service ;;
+      --check) exec sh "$release/install-server.sh" --check ;;
+      *) exec sh "$release/install-server.sh" --update "$@" ;;
+    esac
     ;;
   uninstall)
     shift

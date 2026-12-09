@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { id, name } from "./fields.js"
 import { openEnum } from "./open.js"
+import { serverState } from "./server.js"
 
 // Machines: other runners this one is linked to, each over one connection both call on
 // (dev-docs/backend-api.md, "Machines"; architecture/multi-runner.md, step 1).
@@ -72,6 +73,9 @@ export const machine = z.strictObject({
   // Where a phone or browser comes in through it, as it last told this runner, or why not
   // (since 39); `unreachable` while its link is down.
   door: door.optional(),
+  // Its updates, where it is a server install, as it last told this runner: null where it isn't
+  // one; absent from one before revision 49. Not updated while the link is down.
+  server: serverState.nullable().optional(),
 })
 
 /** An invite another runner joins with: one use, ten minutes, shown to the person. */

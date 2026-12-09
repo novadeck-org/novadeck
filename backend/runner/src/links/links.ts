@@ -78,9 +78,9 @@ export type LinkAttachment = {
   readonly removed: (runnerId: string) => void
   /**
    * What a machine adds for its runner: the projects it has, the messages waiting for it, and
-   * its door, as it last told.
+   * its door and its updates, as it last told.
    */
-  readonly machine: (runnerId: string) => Pick<Machine, "projects" | "waiting" | "door">
+  readonly machine: (runnerId: string) => Pick<Machine, "projects" | "waiting" | "door" | "server">
 }
 
 type Invite = {

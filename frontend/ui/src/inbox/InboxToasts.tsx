@@ -249,7 +249,8 @@ const showText = (waiting: ShowWaiting, now: number): ToastText => ({
 
 // The toasts of the Inbox's entries that need the person while the app has their focus: it
 // follows the Inbox by `follow` (the app's `watchInboxToasts`), which decides what rings and
-// when on the board it's given, and draws them as a stack over the header's right end. A
+// when on the board it's given, and draws them as a stack over the header's right end (on a
+// phone, a banner over the top of the screen). A
 // click on one shows the Inbox on its entry, for that entry alone: once it is answered the sidebar
 // goes back to what it showed (`peekInbox`). The pill that counts the rest shows the Inbox.
 // Closing a toast or letting it run out leaves its entry in the Inbox.
@@ -262,6 +263,7 @@ export const InboxToasts = ({
   showInbox,
   peekInbox,
   showTerminal,
+  banner,
 }: {
   // Rings the Inbox's toasts on the board until the returned stop.
   readonly follow: (board: ToastBoard) => () => void
@@ -278,6 +280,8 @@ export const InboxToasts = ({
   readonly peekInbox: () => (() => void) | undefined
   // Brings the terminal into view, selected, which opens what waits on it.
   readonly showTerminal: (terminalId: string) => void
+  // A phone's: one toast at a time, a banner over the top of the screen.
+  readonly banner: boolean
 }): React.JSX.Element => {
   const { open, now } = useInboxContext()
   const toasts = useMemo(() => createToasts<Toast>(), [])
@@ -329,6 +333,7 @@ export const InboxToasts = ({
     <ToastRegion
       toasts={toasts}
       label="Inbox"
+      banner={banner}
       onSelect={(toast, { keyboard }) => {
         if (toast.kind === "show") return showTerminal(toast.waiting.terminalId)
         if (toast.kind === "moved") return toast.moved.failed ? undefined : toast.moved.go()

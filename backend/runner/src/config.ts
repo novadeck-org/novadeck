@@ -1,5 +1,5 @@
 import { homedir } from "node:os"
-import { dirname, join, resolve } from "node:path"
+import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 import {
@@ -92,7 +92,7 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
   const publicUrl = readPublicUrl(environment.NOVADECK_PUBLIC_URL)
   // The tunnel's relay where the person names none: Novadeck's unless set, as a test relay.
   const tunnelUrl = environment.NOVADECK_TUNNEL_URL?.trim()
-  // A built copy of the channel library, where the runner has none installed (the slice's).
+  // Another built copy of the channel library, in place of the package the runner carries.
   const linkClient = environment.NOVADECK_LINK_CLIENT?.trim()
   // The transcript key: a file beside the database unless another is named, as a systemd
   // credential or a Docker secret.
@@ -109,8 +109,23 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
   // The tour's seed project and its library, in `seed` and `three` here, as a packaged server
   // ships them; from the repository otherwise.
   const tour = environment.NOVADECK_TOUR?.trim()
-  // The command a person runs it by in its shell, as `novadeck-server` sets: the page names it.
-  const command = environment.NOVADECK_COMMAND?.trim()
+  // A packaged server install, as its command tells: where it keeps its channel and an update's
+  // status, the command itself, and whether it runs as its service. With its version, it can
+  // update itself for a frontend.
+  const serverHome = environment.NOVADECK_SERVER_HOME?.trim()
+  const serverCommand = environment.NOVADECK_SERVER_COMMAND?.trim()
+  const server =
+    serverHome && serverCommand && version
+      ? {
+          home: resolve(serverHome),
+          command: resolve(serverCommand),
+          service: environment.NOVADECK_SERVER_SERVICE?.trim() === "1",
+          version,
+        }
+      : undefined
+  // The command a person runs it by in its shell, by the name it is on their PATH as
+  // (`novadeck-server`): the sign-in page names it.
+  const command = serverCommand ? basename(serverCommand) : undefined
   return {
     ...(command && { command }),
     hostname: readHost(environment),
@@ -149,6 +164,7 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
     ...(relay ? { relay: resolve(relay) } : {}),
     ...(name ? { name } : {}),
     ...(version ? { version } : {}),
+    ...(server !== undefined && { server }),
     ...(tour ? { tour: { seed: resolve(tour, "seed"), three: resolve(tour, "three") } } : {}),
     ...(publicUrl !== undefined && { publicUrl }),
     ...(tunnelUrl ? { tunnelUrl } : {}),
@@ -181,7 +197,9 @@ export const serverSettings = [
   "NOVADECK_WEB",
   "NOVADECK_TOUR",
   "NOVADECK_VERSION",
-  "NOVADECK_COMMAND",
+  "NOVADECK_SERVER_HOME",
+  "NOVADECK_SERVER_COMMAND",
+  "NOVADECK_SERVER_SERVICE",
 ] as const
 
 /** Removes `serverSettings` from `environment` itself. */

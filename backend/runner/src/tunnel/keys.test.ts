@@ -56,10 +56,11 @@ describe("the tunnel's host keys", () => {
   })
 })
 
-describe("the vendored library, where the slice has one", () => {
-  const folder = process.env.NOVADECK_LINK_CLIENT
-  it.skipIf(folder === undefined)("signs an admission this runner's keys agree with", async () => {
-    const link = (await loadLink(folder))!
+describe("the channel library this runner ships", () => {
+  it("signs an admission this runner's keys agree with", async () => {
+    // The installed package, or another built copy where NOVADECK_LINK_CLIENT names one.
+    const link = (await loadLink(process.env.NOVADECK_LINK_CLIENT))!
+    expect(link).toBeDefined()
     expect(link.channelVersions).toContain(1)
     const { slotKey, hostKey } = newKeys()
     const slotPub = slotKeyOf(slotKey).publicKey

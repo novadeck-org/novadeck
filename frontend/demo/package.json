@@ -26,6 +26,7 @@
     "./nova": "./src/nova.ts",
     "./page": "./src/page.ts",
     "./samples": "./src/samples.ts",
+    "./server-update": "./src/server-update.ts",
     "./shells": "./src/shells.ts",
     "./showcase/agents": "./src/showcase/agents.ts",
     "./showcase/artifacts": "./src/showcase/artifacts.ts",

@@ -26,6 +26,7 @@ import { followMachines, ownWord, type Following, type Reached } from "./runners
 import { type Linking, machineLinking } from "./runners/linking"
 import { machinePlacing } from "./runners/placing"
 import { signInNotes, withSignInNotes, type SignInNotes } from "./runners/sign-in-notes"
+import { followServedVersion, withLinkedRunners } from "./server-updates"
 import { listProject } from "./sessions/listing"
 import type { RunnerListing } from "./sessions/seed"
 import { forgetClosedWindows } from "./sessions/views"
@@ -199,6 +200,9 @@ export type MachinesOptions = {
   readonly signOutHere?: () => Promise<void>
   // How long the start waits for the machines followed to answer (1 s).
   readonly waitMs?: number
+  // Told each version the own runner says it runs, where this frontend is a server's page: the
+  // page loads again once its server runs another, for that version's page.
+  readonly servedVersion?: (version: string) => void
 }
 
 // What another machine's runner said as it was reached: its listing and its own settings, which
@@ -352,6 +356,8 @@ export const connectRunnerBackend = async (
     const created: RunnerBackend[] = []
     const linkings: Linking[] = []
     const browsersMade: ReturnType<typeof machineBrowsers>[] = []
+    // What else stops with the connection, as a server's page following its version.
+    const stopsMade: (() => void)[] = []
     const notesMade: SignInNotes[] = []
     // Whether following is on, as the app last turned it, for a backend created later.
     let followingOn = false
@@ -441,6 +447,9 @@ export const connectRunnerBackend = async (
             ...(!machines?.thisDevice && { ownWord: "this computer" }),
           })
           browsersMade.push(browsers)
+          const ownServer = composite.backend.serverUpdates
+          if (ownServer && machines?.servedVersion)
+            stopsMade.push(followServedVersion(ownServer.here, machines.servedVersion))
           // The Inbox's note of each browser signed in through a machine followed, while
           // following is on.
           const notes = signInNotes({
@@ -472,6 +481,14 @@ export const connectRunnerBackend = async (
             backend: {
               ...composite.backend,
               ...(inbox && { inbox: withSignInNotes(inbox, notes) }),
+              // Update now on a linked server asks that machine itself. A server's page loads
+              // again once its server runs another version.
+              ...(composite.backend.serverUpdates && {
+                serverUpdates: withLinkedRunners(
+                  composite.backend.serverUpdates,
+                  (id) => reachedNow().find((reached) => reached.id === id)?.runner,
+                ),
+              }),
               ...(machineLinks &&
                 listener && {
                   machineLinks: {
@@ -514,6 +531,7 @@ export const connectRunnerBackend = async (
       close: () => {
         for (const linking of linkings) linking.stop()
         for (const browsers of browsersMade) browsers.close()
+        for (const stop of stopsMade) stop()
         for (const notes of notesMade) notes.close()
         following?.close()
         setTimeout(() => {

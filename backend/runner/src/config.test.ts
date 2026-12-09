@@ -95,15 +95,37 @@ describe("server configuration", () => {
     expect(readConfig({})).not.toHaveProperty("relay")
   })
 
-  it("takes the command it is run by from NOVADECK_COMMAND, for its page to name", () => {
-    expect(readConfig({ NOVADECK_COMMAND: " novadeck-server " }).command).toBe("novadeck-server")
-    expect(readConfig({ NOVADECK_COMMAND: " " })).not.toHaveProperty("command")
+  it("names the command it is run by from NOVADECK_SERVER_COMMAND's file, for its page", () => {
+    expect(
+      readConfig({ NOVADECK_SERVER_COMMAND: " /srv/novadeck/current/bin/novadeck-server " })
+        .command,
+    ).toBe("novadeck-server")
+    expect(readConfig({ NOVADECK_SERVER_COMMAND: " " })).not.toHaveProperty("command")
     expect(readConfig({})).not.toHaveProperty("command")
   })
 
   it("takes the build's version from NOVADECK_VERSION, for its runner.json", () => {
     expect(readConfig({ NOVADECK_VERSION: " 1.2.3 " }).version).toBe("1.2.3")
     expect(readConfig({})).not.toHaveProperty("version")
+  })
+
+  it("takes a server install from what its command tells, with its version", () => {
+    const told = {
+      NOVADECK_VERSION: "1.2.3",
+      NOVADECK_SERVER_HOME: " /home/me/.local/share/novadeck-server ",
+      NOVADECK_SERVER_COMMAND: "/home/me/.local/share/novadeck-server/current/bin/novadeck-server",
+    }
+
+    expect(readConfig({ ...told, NOVADECK_SERVER_SERVICE: "1" }).server).toEqual({
+      home: resolve("/home/me/.local/share/novadeck-server"),
+      command: resolve("/home/me/.local/share/novadeck-server/current/bin/novadeck-server"),
+      service: true,
+      version: "1.2.3",
+    })
+    expect(readConfig({ ...told, NOVADECK_SERVER_SERVICE: "" }).server?.service).toBe(false)
+    // A dev run or a desktop app: none.
+    expect(readConfig({ ...told, NOVADECK_VERSION: "" })).not.toHaveProperty("server")
+    expect(readConfig({ NOVADECK_VERSION: "1.2.3" })).not.toHaveProperty("server")
   })
 
   it("takes the tour's seed and library from NOVADECK_TOUR, or leaves them to the repository", () => {

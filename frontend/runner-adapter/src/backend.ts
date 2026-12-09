@@ -13,6 +13,7 @@ import type {
 import type { NovaFetchState, TourRun } from "@novadeck/core/port"
 import { sameArgv } from "@novadeck/core/roster"
 import { projectFromSeed } from "@novadeck/core/seed"
+import type { ServerUpdate } from "@novadeck/core/server-update"
 import type { TerminalShell, TerminalShells } from "@novadeck/core/shells"
 import { createStore, type Store } from "@novadeck/core/store"
 import { handleText } from "@novadeck/core/terminals/handle"
@@ -74,6 +75,7 @@ import { createRunnerMachineLinks } from "./machine-links"
 import { runnerPreferences, type StampedPreferences } from "./person"
 import { compositeBackend } from "./runners/composite"
 import { recordOf } from "./runners/projection"
+import { createRunnerServerUpdates } from "./server-updates"
 import { listProject } from "./sessions/listing"
 import { followProjects, type ProjectArrangement } from "./sessions/projects-feed"
 import { createSessionSaves } from "./sessions/saves"
@@ -131,7 +133,9 @@ export type RunnerApi = Pick<
   | "works"
 > &
   // Not every runner has them (an older one doesn't): none are offered without.
-  Partial<Pick<Runner, "forges" | "tour" | "preferences" | "machines" | "listener" | "tunnel">>
+  Partial<
+    Pick<Runner, "forges" | "tour" | "preferences" | "machines" | "listener" | "tunnel" | "server">
+  >
 
 // What a terminal says while another window controls it and this one waits its turn.
 const openElsewhere: TerminalStatus = { state: "failed", message: "Open in another window" }
@@ -1867,7 +1871,8 @@ export const runnerSlice = (
       | "machines.list"
       | "listener.get"
       | "tunnel.get"
-      | "tunnel.watch",
+      | "tunnel.watch"
+      | "server.state",
   ): boolean =>
     typeof (runner as Partial<typeof runner>).supports === "function" && runner.supports(path)
   let settingsStream: AsyncIterableIterator<unknown> | undefined
@@ -1901,6 +1906,15 @@ export const runnerSlice = (
             ? { calls: runner.tunnel, watches: has("tunnel.watch") }
             : undefined,
         )
+      : undefined
+  // A server's updates (revision 49): the own runner's where it's a server, and the linked ones
+  // its machines list tells.
+  const serverUpdates =
+    runner.server && has("server.state")
+      ? createRunnerServerUpdates({
+          own: runner.server,
+          linked: machineLinks?.servers ?? createStore<Readonly<Record<string, ServerUpdate>>>({}),
+        })
       : undefined
   const person =
     runner.preferences && has("preferences.get")
@@ -2445,6 +2459,7 @@ export const runnerSlice = (
     followAgents()
     person?.follow()
     machineLinks?.follow()
+    serverUpdates?.follow()
     window.addEventListener("pagehide", flush)
     // The app waits for these saves, removals and closes before a close or quit can end
     // the shells, so they name what still runs.
@@ -2476,6 +2491,7 @@ export const runnerSlice = (
       stopAgents()
       person?.stop()
       machineLinks?.stop()
+      serverUpdates?.stop()
       // The last changes are saved; nothing retries after this.
       flush()
       halted = true
@@ -2644,6 +2660,7 @@ export const runnerSlice = (
     ...switches,
     ...(person && { preferences: person.preferences }),
     ...(machineLinks && { machineLinks: machineLinks.links }),
+    ...(serverUpdates && { serverUpdates: serverUpdates.updates }),
     // Only from a runner with Nova's switch (revision 26), which the tour runs on and is offered
     // with: one before it runs the tour on its own.
     ...(runner.tour &&

@@ -44,6 +44,7 @@ import { permits } from "./permits.js"
 import { findProgram } from "./programs.js"
 import { apiError, createRouter } from "./router.js"
 import { takeRunnerLock, type RunnerLock } from "./runner-lock.js"
+import { ServerUpdates, type ServerInstall } from "./server-update/updates.js"
 import { systemShell, terminalShells } from "./shell/choices.js"
 import { codexConfig, installShellFiles } from "./shell/install.js"
 import { Shipping } from "./shipping/service.js"
@@ -111,7 +112,7 @@ export type RunnerOptions = {
   listen?: { readonly web?: string | undefined }
   /**
    * The tunnel (tunnel/): the relay used where the person names none (`relay`; Novadeck's by
-   * default), a built copy of the channel library (`link`), where none is installed, and the web
+   * default), another built copy of the channel library (`link`) in place of the package, and the web
    * build phones load over it (`web`; `listen.web` by default). It stays off until its owner
    * turns it on (`tunnel.set`).
    */
@@ -209,6 +210,12 @@ export type RunnerOptions = {
    * server's `NOVADECK_VERSION`; none in a build without one, as a test's or a dev run's.
    */
   version?: string
+  /**
+   * A packaged server install, which can update itself for a frontend (`server.*`, revision
+   * 49; server-update/), as its `novadeck-server` command says; none for a desktop app or a dev
+   * run.
+   */
+  server?: ServerInstall
   /**
    * How long a runner over a `database` file waits for another that holds its folder to let go
    * (`takeRunnerLock`), in ms; 10 s by default.
@@ -1158,6 +1165,9 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     ...(noAddress !== undefined && { noAddress }),
     ...(options.linkSocket !== undefined && { socket: options.linkSocket }),
   })
+  // A server install's updates: the newest release on its channel, and an update a frontend
+  // starts, followed across the restart that ends this runner.
+  const serverUpdates = options.server === undefined ? undefined : new ServerUpdates(options.server)
   // Messages between this runner's agents and linked runners', over the links.
   const linkMessages = new LinkMessages({
     links,
@@ -1167,6 +1177,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     projects: () => store.projects().map(({ id, name }) => ({ id, name })),
     self: identity.id,
     door: () => devices.door(),
+    server: () => serverUpdates?.state() ?? null,
   })
   // The person's frontends as devices of linked runners, and the revokes that follow them.
   const linkDevices = new LinkDevices({
@@ -1235,6 +1246,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
       preferences,
       ...(listening !== undefined && { listening }),
       tunnel,
+      ...(serverUpdates !== undefined && { server: serverUpdates }),
     }),
     // What each principal may call: the owner everything, a device all but adding one, a
     // linked runner only what links call, once its hello passed, and an invite only pairing.
@@ -1305,6 +1317,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
             new Promise((resolve) => setTimeout(resolve, 2_000).unref()),
           ])
         tunnel.close()
+        serverUpdates?.close()
         linkMessages.close()
         linkDevices.close()
         links.close()
@@ -1340,5 +1353,6 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
   if (listening !== undefined) void listening.sync().catch(() => {})
   // The tunnel comes up where the person left it on.
   tunnel.start()
+  serverUpdates?.start()
   return served
 }

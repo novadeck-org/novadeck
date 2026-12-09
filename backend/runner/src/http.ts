@@ -17,8 +17,9 @@ export type HttpOptions = Readonly<{
   web?: string
   /**
    * The command a person runs this runner by in its own shell, as `novadeck-server`
-   * (`NOVADECK_COMMAND`): `/api/status` says it, so the page names it as where to make a sign-in
-   * code. None (a desktop app's runner, or one run from the repository) names none.
+   * (`NOVADECK_SERVER_COMMAND`'s file name): `/api/status` says it, so the page names it as
+   * where to make a sign-in code. None (a desktop app's runner, or one run from the repository)
+   * names none.
    */
   command?: string
 }>

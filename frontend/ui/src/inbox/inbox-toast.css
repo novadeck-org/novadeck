@@ -23,14 +23,12 @@
     var(--inbox-toast-top, 7px) + var(--visitor-bar-offset, 0px) + var(--window-caption-height, 0px)
   );
   --toast-right: var(--inbox-toast-window-inset, 12px);
+  /* A phone's banner hangs below the visitor build's strip and the window's own controls:
+     Windows' caption buttons, or macOS's in the header's start, below which it hangs. */
+  --toast-banner-top: calc(var(--visitor-bar-offset, 0px) + var(--window-caption-height, 0px));
 }
-/* On a phone the stack takes the width between the gutters, under the header. */
-@media (max-width: 700px) {
-  .toasts {
-    --toast-width: 100vw;
-    --toast-top: calc(64px + var(--visitor-bar-offset, 0px) + var(--window-caption-height, 0px));
-    --toast-right: var(--toast-gutter, 12px);
-  }
+:root[data-window-controls="start"] .toasts {
+  --toast-banner-top: var(--app-header-height);
 }
 
 .inbox-toast {

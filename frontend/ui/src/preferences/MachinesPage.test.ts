@@ -1,5 +1,7 @@
 import type { MachineLink, MachineLinks } from "@novadeck/core/machine-links"
 import type { Machine, MachineLinking, Machines } from "@novadeck/core/machines"
+import type { ServerUpdate, ServerUpdates } from "@novadeck/core/server-update"
+import { forgetServerUpdatePresses } from "@novadeck/core/server-update-press"
 import { createStore } from "@novadeck/core/store"
 import type { PreferencesValue } from "@novadeck/core/types"
 import { nextFrame, render, type Rendered } from "@novadeck/test-kit/render"
@@ -368,5 +370,115 @@ describe("the Machines page, where this app follows the machines", () => {
     type(document.querySelector<HTMLInputElement>('input[aria-label="New word for vps"]')!, "box")
     act(() => button("Save")?.click())
     await eventually(() => expect(calls).toEqual([`rename ${vps.id} box`]))
+  })
+})
+
+describe("a server's update on the Machines page", () => {
+  const behind: ServerUpdate = {
+    version: "1.21.2",
+    channel: "stable",
+    blocked: false,
+    newest: "1.21.4",
+    available: true,
+    checkedAt: 1,
+    checkFailed: null,
+    running: null,
+    last: null,
+  }
+  const fakeServers = (here: ServerUpdate | null, linked: Record<string, ServerUpdate> = {}) => {
+    const hereStore = createStore<ServerUpdate | null>(here)
+    const linkedStore = createStore<Readonly<Record<string, ServerUpdate>>>(linked)
+    const update = vi.fn<(id?: string) => Promise<void>>(async () => {})
+    const servers: ServerUpdates = { here: hereStore, linked: linkedStore, update }
+    return { servers, here: hereStore, linked: linkedStore, update }
+  }
+  const status = (): string[] =>
+    [...document.querySelectorAll("[data-server-update]")].map((each) => each.textContent ?? "")
+
+  afterEach(forgetServerUpdatePresses)
+
+  it("offers a linked server's newer release on its row, and updates that machine", async () => {
+    const { links, list } = fakeLinks()
+    list.update(() => [vps])
+    const { servers, update } = fakeServers(null, { [vps.id]: behind })
+    await show({ value: on, experimental, machineLinks: links, serverUpdates: servers })
+    expect(status()).toEqual(["Update available1.21.4 is out on stable. vps runs 1.21.2."])
+    // A desktop app's own runner is no server: no This server section.
+    expect(document.body.textContent).not.toContain("This server")
+    await act(async () => button("Update vps now")!.click())
+    expect(update).toHaveBeenCalledWith(vps.id)
+    expect(status()).toEqual(["Updating to 1.21.4Starting."])
+  })
+
+  it("follows a pressed update through the restart to how it ended", async () => {
+    const { links, list } = fakeLinks()
+    list.update(() => [vps])
+    const { servers, linked } = fakeServers(null, { [vps.id]: behind })
+    await show({ value: on, experimental, machineLinks: links, serverUpdates: servers })
+    await act(async () => button("Update vps now")!.click())
+    act(() =>
+      linked.update(() => ({
+        [vps.id]: { ...behind, running: { step: "downloading", to: "1.21.4" } },
+      })),
+    )
+    expect(status()).toEqual(["Updating to 1.21.4Downloading."])
+    expect(document.querySelector('[role="progressbar"][aria-label="Updating vps"]')).not.toBeNull()
+    // Gone for its restart, then back on the new version.
+    act(() => list.update(() => [{ ...vps, state: "connecting" }]))
+    expect(status()).toEqual(["Updating to 1.21.4Restarting. Novadeck reconnects on its own."])
+    act(() => {
+      list.update(() => [vps])
+      linked.update(() => ({
+        [vps.id]: {
+          ...behind,
+          version: "1.21.4",
+          available: false,
+          last: { ok: true, from: "1.21.2", to: "1.21.4", at: 5 },
+        },
+      }))
+    })
+    expect(status()).toEqual(["Updated to 1.21.4"])
+  })
+
+  it("says why an update couldn't start, in the server's words, and offers it again", async () => {
+    const { links, list } = fakeLinks()
+    list.update(() => [vps])
+    const { servers, update } = fakeServers(null, { [vps.id]: behind })
+    update.mockRejectedValueOnce(new Error("An update is already running there."))
+    await show({ value: on, experimental, machineLinks: links, serverUpdates: servers })
+    await act(async () => button("Update vps now")!.click())
+    await eventually(() =>
+      expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+        "An update is already running there.",
+      ),
+    )
+    expect(button("Update vps now")?.disabled).toBe(false)
+  })
+
+  it("shows the server's own update on its own page, and offers it", async () => {
+    const { servers, update } = fakeServers(behind)
+    await show({ value: on, experimental, machineLinks: fakeLinks().links, serverUpdates: servers })
+    expect(document.body.textContent).toContain("This server")
+    expect(status()).toEqual(["Update available1.21.4 is out on stable. This server runs 1.21.2."])
+    await act(async () => button("Update this server now")!.click())
+    expect(update).toHaveBeenCalledWith(undefined)
+  })
+
+  it("greys Update now on a row whose link is down, as its state is the link's", async () => {
+    const { links, list } = fakeLinks()
+    list.update(() => [{ ...vps, state: "unreachable" }])
+    const { servers } = fakeServers(null, { [vps.id]: behind })
+    await show({ value: on, experimental, machineLinks: links, serverUpdates: servers })
+    expect(status()).toEqual([
+      "Update available1.21.4 is out on stable. vps runs 1.21.2. Update now works once vps is connected.",
+    ])
+    expect(button("Update vps now")?.disabled).toBe(true)
+  })
+
+  it("offers no Update now on a server started by hand", async () => {
+    const { servers } = fakeServers({ ...behind, blocked: true })
+    await show({ value: on, experimental, machineLinks: fakeLinks().links, serverUpdates: servers })
+    expect(status()[0]).toContain("novadeck-server update")
+    expect(button("Update this server now")).toBeUndefined()
   })
 })

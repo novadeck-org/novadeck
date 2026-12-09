@@ -10,7 +10,7 @@ const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(do
 
 // The clock the click guard reads, which a test moves by hand.
 let clock = 1000
-const mount = (onMore = () => {}, fake = true) => {
+const mount = (onMore = () => {}, fake = true, banner = false) => {
   if (fake) vi.spyOn(performance, "now").mockImplementation(() => clock)
   const toasts = createToasts<string>()
   const selected: string[] = []
@@ -20,6 +20,7 @@ const mount = (onMore = () => {}, fake = true) => {
     onSelect: (data: string) => void selected.push(data),
     onMore,
     children: (data: string) => createElement("span", { className: "body" }, data),
+    banner,
   }
   const view = render(createElement(ToastRegion<string>, props))
   const doc = view.container.ownerDocument
@@ -62,6 +63,21 @@ describe("a toast stack", () => {
     expect(standing()).toEqual(["second", "first"])
     await act(async () => toasts.show("a", "first again"))
     expect(standing()).toEqual(["first again", "second"])
+    view.unmount()
+  })
+
+  it("shows one at a time as a banner, the rest standing hidden and counted", async () => {
+    const { toasts, all, view } = mount(undefined, true, true)
+    await act(async () => {
+      toasts.show("a", "first")
+      toasts.show("b", "second")
+      toasts.show("c", "third")
+    })
+    expect(all(".toasts[data-banner]")).toHaveLength(1)
+    const shown = all(".toast:not([data-beyond]) .body").map((each) => each.textContent)
+    expect(shown).toEqual(["third"])
+    expect(all(".toast-more").map((each) => each.textContent)).toEqual(["+2 more"])
+    expect(all(".toast-grab")).toHaveLength(3)
     view.unmount()
   })
 

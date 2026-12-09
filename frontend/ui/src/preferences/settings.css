@@ -309,6 +309,17 @@
   text-decoration: underline;
 }
 
+/* `.addon-spin`: an addon's progress wheel while it works, as a server updating: one turn a
+   second. Reduced motion holds it still (accessibility.css). */
+.addon-spin {
+  animation: addon-spin 1s linear infinite;
+}
+@keyframes addon-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .settings-row-tile {
   border-radius: var(--radius-control);
 }
