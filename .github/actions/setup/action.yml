@@ -56,6 +56,24 @@ runs:
       shell: bash
       run: sudo -n mdutil -a -i off || echo "::warning title=Spotlight::Spotlight indexing couldn't be turned off"
 
+    # An experiment (architecture/ci-plan, "Windows Defender"): on a 4-vCPU Windows runner a
+    # jsdom spec's worker has gone 23.6 s at 1.0 s of CPU, with a 9.7 s stall at none, where it
+    # takes 0.6 s on 4 pinned cores here; Defender's real-time scanning of what the tests read
+    # and write is the one Windows-only consumer suspected. Off, its jobs' durations are
+    # compared with main's before it stays. Best effort: a runner that refuses keeps scanning,
+    # with a warning, and the step says what it found.
+    - name: Turn Off Defender Real-Time Scanning
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        try {
+          Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop
+        } catch {
+          Write-Output "::warning title=Defender::Real-time scanning couldn't be turned off: $_"
+        }
+        $status = Get-MpComputerStatus
+        Write-Output "Defender real-time protection: $($status.RealTimeProtectionEnabled), on-access: $($status.OnAccessProtectionEnabled)"
+
     # The runner's Node is exact: the official build the server ships, of the version Electron
     # bundles for the desktop app (whose own build of it has Chromium's newer V8). The
     # dependencies install the same on either Node: the native ones (node-pty, koffi) are
