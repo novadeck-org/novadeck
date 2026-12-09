@@ -132,6 +132,8 @@ const scripted = (
     plain404: false,
     // An answer of the relay's own making, in place of its JSON (a broken or hostile relay).
     raw: undefined as (() => Response) | undefined,
+    // The slot is one the operator turned away (DENY_SLOTS): 403 denied on its every path.
+    denied: false,
   }
   const fetcher = (async (url: string) => {
     const { hostname, pathname } = new URL(url)
@@ -144,6 +146,11 @@ const scripted = (
             status: 404,
             headers: { "Novadeck-Tunnel-Reason": "not-a-slot" },
           })
+    if (relay.denied)
+      return new Response("denied", {
+        status: 403,
+        headers: { "Novadeck-Tunnel-Reason": "denied" },
+      })
     const answer = pathname === "/version" ? relay.version : relay.state
     if (answer === "down") throw new Error("unreachable")
     if (relay.raw !== undefined) return relay.raw()
@@ -210,10 +217,17 @@ const scripted = (
     ended: undefined as ((device: string, why: DeviceEnd) => void) | undefined,
     // What `devices.list` answers.
     list: [] as { id: string; origin: string | null }[],
+    seen: [] as string[],
+    // The key `keyOf` answers for every device: none, by default.
+    key: undefined as Uint8Array | undefined,
   }
   const devices = {
-    keyOf: () => undefined,
-    admitKey: () => false,
+    keyOf: () => people.key,
+    admitKey: vi.fn<(device: string, origin: string, options?: { seen?: boolean }) => false>(
+      () => false,
+    ),
+    // The devices noted seen, once their proof checked out.
+    seenKey: (device: string) => void people.seen.push(device),
     signInKey: (_request: unknown, _origin: string, codes: SignIns) => (
       (people.codes = codes),
       people.signIn
@@ -497,6 +511,114 @@ describe("the tunnel against its relay", () => {
     await settle()
     expect(controls()).toHaveLength(2)
     tunnel.close()
+  })
+
+  describe("a slot the relay's operator turned away", () => {
+    const deniedWords = /operator turned this computer away/
+
+    it("backs off an hour when /version says so, and admits once it's let in again", async () => {
+      const { tunnel, controls, relay } = scripted()
+      relay.denied = true
+      tunnel.set({ enabled: true })
+      await settle()
+      expect(controls()).toHaveLength(0)
+      expect(tunnel.status().problem).toMatch(deniedWords)
+      const reads = relay.reads.length
+      await vi.advanceTimersByTimeAsync(59 * 60_000)
+      expect(relay.reads).toHaveLength(reads)
+      relay.denied = false
+      await vi.advanceTimersByTimeAsync(60_000)
+      await settle()
+      expect(controls()).toHaveLength(1)
+      tunnel.close()
+    })
+
+    it("backs off an hour when admission is refused 403 denied, and clears it once admitted", async () => {
+      const { tunnel, controls, relay } = scripted()
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.refuse(403, "denied")
+      await settle()
+      expect(tunnel.status().problem).toMatch(deniedWords)
+      const reads = relay.reads.length
+      await vi.advanceTimersByTimeAsync(59 * 60_000)
+      expect(controls()).toHaveLength(1)
+      expect(relay.reads).toHaveLength(reads)
+      await vi.advanceTimersByTimeAsync(60_000)
+      await settle()
+      expect(controls()).toHaveLength(2)
+      controls()[1]!.admit()
+      expect(tunnel.status().problem).toBeUndefined()
+      tunnel.close()
+    })
+
+    it("backs off an hour when its control socket closes 4003 denied, reading nothing meanwhile", async () => {
+      const { tunnel, controls, relay } = scripted()
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.admit()
+      relay.denied = true
+      controls()[0]!.lose(4003, "denied")
+      await settle()
+      expect(tunnel.status().problem).toMatch(deniedWords)
+      const reads = relay.reads.length
+      await vi.advanceTimersByTimeAsync(59 * 60_000)
+      expect(controls()).toHaveLength(1)
+      expect(relay.reads).toHaveLength(reads)
+      // Still denied an hour on: read once, and an hour more.
+      await vi.advanceTimersByTimeAsync(60_000)
+      await settle()
+      expect(relay.reads).toHaveLength(reads + 1)
+      expect(controls()).toHaveLength(1)
+      relay.denied = false
+      await vi.advanceTimersByTimeAsync(59 * 60_000)
+      expect(relay.reads).toHaveLength(reads + 1)
+      await vi.advanceTimersByTimeAsync(60_000)
+      await settle()
+      expect(controls()).toHaveLength(2)
+      tunnel.close()
+    })
+
+    it("says so when /r1/state answers it, and makes no pairing link", async () => {
+      const { tunnel, controls, relay } = scripted()
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.admit()
+      relay.denied = true
+      await tunnel.checkRelay()
+      expect(tunnel.status().problem).toMatch(deniedWords)
+      await expect(tunnel.invite()).rejects.toThrow(deniedWords)
+      // The relay then closes the slot's socket: nothing more for an hour.
+      controls()[0]!.lose(4003, "denied")
+      await settle()
+      const reads = relay.reads.length
+      await vi.advanceTimersByTimeAsync(59 * 60_000)
+      expect(relay.reads).toHaveLength(reads)
+      expect(controls()).toHaveLength(1)
+      tunnel.close()
+    })
+
+    it("reads a paused relay that turns the slot away only hourly, and comes back at once after", async () => {
+      const { tunnel, controls, relay } = scripted()
+      relay.version = { drained: true }
+      relay.state = { drained: true }
+      tunnel.set({ enabled: true })
+      await settle()
+      expect(controls()).toHaveLength(0)
+      relay.denied = true
+      await vi.advanceTimersByTimeAsync(60_000)
+      await settle()
+      expect(tunnel.status().problem).toMatch(deniedWords)
+      const reads = relay.reads.length
+      await vi.advanceTimersByTimeAsync(59 * 60_000)
+      expect(relay.reads).toHaveLength(reads)
+      relay.denied = false
+      relay.state = {}
+      await vi.advanceTimersByTimeAsync(60_000)
+      await settle()
+      expect(controls()).toHaveLength(1)
+      tunnel.close()
+    })
   })
 
   it("says a relay's own refusal within what status can carry", async () => {
@@ -916,6 +1038,33 @@ describe("the tunnel against its relay", () => {
     expect(people.ended).toBeUndefined()
   })
 
+  it("notes a phone seen once its bootstrap proof checked out, never on the lookup before", async () => {
+    const { tunnel, controls, hosts, people } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    const { bootstrap, onEvent } = hosts[0]!
+    const id = "k".repeat(22)
+    const devices = (tunnel as unknown as { options: TunnelOptions }).options.devices
+    people.key = new Uint8Array(65)
+    await bootstrap.device(id)
+    expect(devices.admitKey).toHaveBeenCalledWith(id, expect.any(String), { seen: false })
+    expect(people.seen).toEqual([])
+    onEvent!({ type: "opened", id: 1, mode: "bootstrap", version: 1 })
+    onEvent!({ type: "bound", id: 1, deviceId: id })
+    expect(people.seen).toEqual([id])
+    // A wire connection's device is seen in its key check, not here.
+    onEvent!({ type: "opened", id: 2, mode: "wire", version: 1 })
+    onEvent!({ type: "bound", id: 2, deviceId: id })
+    expect(people.seen).toEqual([id])
+    // A bootstrap connection's id, once closed, is no longer one.
+    onEvent!({ type: "closed", id: 1, code: 4002, reason: "signed-out", by: "host" })
+    onEvent!({ type: "opened", id: 1, mode: "wire", version: 1 })
+    onEvent!({ type: "bound", id: 1, deviceId: id })
+    expect(people.seen).toEqual([id])
+    tunnel.close()
+  })
+
   it("signs a phone in by the one core, and says in words why a full computer refuses", async () => {
     const { tunnel, controls, hosts, people } = scripted()
     tunnel.set({ enabled: true })
@@ -939,6 +1088,7 @@ describe("the tunnel against its relay", () => {
     })
     // A device unknown to this computer, and one signing itself out.
     expect(await bootstrap.device("u".repeat(22))).toEqual({ refused: "unknown" })
+    expect(people.seen).toEqual([])
     await bootstrap.signOut("k".repeat(22))
     expect(people.signedOut).toEqual(["k".repeat(22)])
     tunnel.close()

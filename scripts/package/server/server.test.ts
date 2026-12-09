@@ -229,6 +229,14 @@ describe.runIf(process.platform === "linux")("novadeck-server", () => {
       )
     })
 
+    it("hands the sign-ins to the runner", () => {
+      const { server, run } = installed()
+
+      expect(run(["sign-ins"]).stdout).toContain(
+        `args=${join(server, "current")}/lib/cli.js sign-ins\n`,
+      )
+    })
+
     it("hands the tunnel's commands to the runner", () => {
       const { server, run } = installed()
 

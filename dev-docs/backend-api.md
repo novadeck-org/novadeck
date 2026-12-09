@@ -1222,6 +1222,13 @@ answers ends at the tunnel, never the runner, which runs the person's terminals 
   between 1 s and 5 minutes;
 - a step that throws is logged (`tunnel.failed`) and tried again on the backoff.
 
+A slot the relay's operator turned away (`DENY_SLOTS`, contract 1, §1.12) answers `403 denied` on
+`/version`, `/r1/state` and admission, and closes its sockets `4003 denied`. The runner then says so
+(`refused`: the operator turned this computer away; another relay, or Forget's new address, works
+now) and parks, as for a pause, reading `/r1/state` once an hour, not every 10 minutes, and
+admitting again once it reads the relay lets it in. `tunnel.invite` is a CONFLICT that says the
+same.
+
 ### Wire contract
 
 `@novadeck/protocol` contains runtime-validated Zod schemas, the oRPC contract, and

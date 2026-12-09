@@ -474,7 +474,8 @@ export const WorkspaceApp = ({ panel }: Pick<AppProps, "panel"> = {}): React.JSX
                       collapsed={zen || sidebarCollapsed}
                       mobileOpen={!zen && sidebar}
                       onMobileOpenChange={(open) => {
-                        if (!open) hideSidebar()
+                        if (open) showPhoneSidebar()
+                        else hideSidebar()
                       }}
                       sidebar={<SidebarSection />}
                       titlebar={besideSidebar}

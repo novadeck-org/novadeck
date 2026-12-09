@@ -413,9 +413,11 @@ export class Devices {
   /**
    * What a key device that proved itself over the tunnel is admitted as, from the slot's origin
    * `origin`: refused as every device is (revoked, expired); `false` from another origin, or for
-   * no key device at all. Never the owner.
+   * no key device at all. Never the owner. It notes the device seen now, unless `seen` is false:
+   * a lookup before the device's proof checked out (a bootstrap `hello`'s) changes nothing, and
+   * `seenKey` notes it once the proof did.
    */
-  admitKey(device: string, origin: string): Verdict {
+  admitKey(device: string, origin: string, options: { readonly seen?: boolean } = {}): Verdict {
     const record = this.records.find(device)
     if (record?.publicKey == null) return false
     if (record.revokedAt !== null) return { refused: "revoked" }
@@ -426,7 +428,14 @@ export class Devices {
       })
       return false
     }
+    if (options.seen === false) return { device: { id: record.id, name: record.name } }
     return this.admit(record)
+  }
+
+  /** Notes the key device `device` seen now, its proof checked out; none for one revoked. */
+  seenKey(device: string): void {
+    const record = this.records.find(device)
+    if (record?.publicKey != null && record.revokedAt === null) this.admit(record)
   }
 
   /**

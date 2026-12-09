@@ -1,8 +1,9 @@
 // The runner's link commands, for a runner no UI reaches, as one on a server: `invite` prints
 // an invite code for another runner to join with, `join <code>` links to the runner that made
-// one, `sign-in` prints a sign-in link for a phone or browser (turning Machines on), and
-// `tunnel on|off|status|invite|forget` reaches it from a phone anywhere, through a relay. Each
-// asks the runner already running here, over its own API, as the owner.
+// one, `sign-in` prints a sign-in link for a phone or browser (turning Machines on), `sign-ins`
+// tells who signed in lately and marks them read, and `tunnel on|off|status|invite|forget`
+// reaches it from a phone anywhere, through a relay. Each asks the runner already running here,
+// over its own API, as the owner.
 import {
   answerReaders,
   compatibility,
@@ -10,16 +11,23 @@ import {
   inviteCode,
   readInviteCode,
 } from "@novadeck/protocol"
+import type { DeviceSignIn } from "@novadeck/protocol"
+import {
+  forgetDescription,
+  pairingWarning,
+  promiseText,
+  takeOverDescription,
+} from "@novadeck/protocol/tunnel-words"
 import { connect, websocket } from "@novadeck/wire/client"
 import { renderUnicodeCompact } from "uqr"
 
 import type { ServerOptions } from "./server.js"
 
 /** The commands `cli.ts` hands here, by their first argument. */
-export const linkCommands = ["invite", "join", "sign-in", "tunnel"] as const
+export const linkCommands = ["invite", "join", "sign-in", "sign-ins", "tunnel"] as const
 
 const usage =
-  "Usage: the runner's command with invite, sign-in, join <invite code>, or tunnel <command>, as pnpm --filter @novadeck/runner start invite"
+  "Usage: the runner's command with invite, sign-in, sign-ins, join <invite code>, or tunnel <command>, as pnpm --filter @novadeck/runner start invite"
 
 // What `tunnel` takes after it.
 const tunnelCommands = ["on", "off", "status", "invite", "forget", "secret", "take-over"] as const
@@ -53,6 +61,52 @@ const readLine = async (input: NodeJS.ReadableStream): Promise<string> => {
 }
 
 /**
+ * What `tunnel forget` says before it acts, as Preferences' confirm does: a relay that serves
+ * each computer at its own address (no binding) gives a new one, and a one-computer relay keeps
+ * its address and says what a hacked computer calls for there. Nothing while the relay's layout
+ * isn't known (no origin), where Preferences offers no Forget and either could be wrong.
+ */
+export const forgetWords = (
+  status: Pick<Status, "origin" | "binding" | "phones">,
+): string | undefined =>
+  status.origin === null ? undefined : forgetDescription(status.phones, status.binding === null)
+
+/**
+ * What `tunnel take-over` says before it asks: Preferences' confirm where the relay serves
+ * another computer, as only then does Preferences offer it; else what taking over does, without
+ * claiming another computer holds it.
+ */
+export const takeOverWords = (status: Pick<Status, "binding">): string =>
+  status.binding === "other"
+    ? takeOverDescription
+    : "Taking the relay over moves it to this computer: any computer it serves now is cut off, and its phones stop reaching it."
+
+/**
+ * A pairing link as `tunnel invite` prints it: its QR code, the link and the code, then what
+ * Preferences says under its code: what the code gives, and whom the phone's page trusts
+ * (`relay`, null for Novadeck's).
+ */
+export const printInvite = (
+  link: { readonly url: string; readonly expiresAt: number },
+  relay: string | null,
+  out: (line: string) => void,
+): void => {
+  out(
+    `A pairing link for a phone, good once until ${new Date(link.expiresAt).toLocaleTimeString()}.`,
+  )
+  out("Scan it with the phone's camera, or open the link there. Any earlier link stops working.")
+  out("")
+  // A quiet zone of 4 modules, as the QR spec asks, so every scanner finds it.
+  out(renderUnicodeCompact(link.url, { border: 4, ecc: "M" }))
+  out(link.url)
+  // The code, for a phone that has the slot's page already: typed into its sign-in form.
+  out(`Or type the code ${link.url.slice(link.url.lastIndexOf(".") + 1)} on the phone's page.`)
+  out("")
+  out(pairingWarning)
+  out(promiseText(relay))
+}
+
+/**
  * The tunnel's command, as the owner: `on` (waiting up to 10 s for the relay, and failing
  * unless it admits this computer), `off`, `status`, `invite`, `forget`, `secret` (an owner-mode
  * relay's secret, read from `input` so it's in no shell history or process list) and
@@ -69,9 +123,7 @@ const runTunnel = async (
   const before = await client.tunnel.status()
   if (command === "take-over") {
     // Said before anything changes: the other computer loses the relay.
-    out(
-      "Taking the relay over moves it to this computer: the computer it serves now is cut off, and its phones stop reaching it.",
-    )
+    out(takeOverWords(before))
     if (!yes) {
       if (!("isTTY" in input && input.isTTY === true)) {
         out("Run it again with --yes to take it over.")
@@ -92,6 +144,8 @@ const runTunnel = async (
   }
   if (command === "forget") {
     if (before.slot === null) return (out("Nothing to forget: the tunnel was never on."), 0)
+    const said = forgetWords(before)
+    if (said !== undefined) out(said)
     const { phones } = await client.tunnel.forget()
     out(`Every phone was forgotten (${phones} signed out). The slot is new: pair again.`)
     return 0
@@ -105,16 +159,7 @@ const runTunnel = async (
   }
   if (command === "invite") {
     const link = await client.tunnel.invite()
-    out(
-      `A pairing link for a phone, good once until ${new Date(link.expiresAt).toLocaleTimeString()}.`,
-    )
-    out("Scan it with the phone's camera, or open the link there. Any earlier link stops working.")
-    out("")
-    // A quiet zone of 4 modules, as the QR spec asks, so every scanner finds it.
-    out(renderUnicodeCompact(link.url, { border: 4, ecc: "M" }))
-    out(link.url)
-    // The code, for a phone that has the slot's page already: typed into its sign-in form.
-    out(`Or type the code ${link.url.slice(link.url.lastIndexOf(".") + 1)} on the phone's page.`)
+    printInvite(link, (await client.tunnel.get()).relay, out)
     return 0
   }
   if (command === "on" || command === "take-over") {
@@ -149,8 +194,34 @@ const printStatus = (status: Status, out: (line: string) => void): void => {
 }
 
 /**
- * Runs `args` (`invite`, `sign-in`, `join <code>` or `tunnel <command>`) against the runner
- * listening as `config` says, writing what to show to `out`; resolves the exit code.
+ * The phones and browsers that signed in lately, newest first, those not read yet marked new, and
+ * then read: the owner's word that the person was told (revision 48), as only the owner gives it,
+ * and on a server no desktop follows, this command is where the owner is.
+ */
+const signIns = async (client: Client, out: (line: string) => void): Promise<number> => {
+  const feed = await client.devices.signIns()
+  let told: readonly DeviceSignIn[]
+  try {
+    // The feed's first answer is the whole list.
+    const first = await feed.next()
+    told = first.done === true ? [] : first.value
+  } finally {
+    await feed.return?.(undefined)
+  }
+  if (told.length === 0) {
+    out("No phone or browser has signed in here lately.")
+    return 0
+  }
+  for (const { device, at, read } of told)
+    out(`${new Date(at).toLocaleString()}  ${device.name}${read ? "" : "  (new)"}`)
+  const unread = told.filter(({ read }) => !read).map(({ id }) => id)
+  if (unread.length > 0) await client.devices.readSignIns({ ids: unread })
+  return 0
+}
+
+/**
+ * Runs `args` (`invite`, `sign-in`, `sign-ins`, `join <code>` or `tunnel <command>`) against the
+ * runner listening as `config` says, writing what to show to `out`; resolves the exit code.
  */
 export const runLinkCommand = async (
   args: readonly string[],
@@ -176,6 +247,7 @@ export const runLinkCommand = async (
   if (
     command !== "invite" &&
     command !== "sign-in" &&
+    command !== "sign-ins" &&
     joining === undefined &&
     tunnelCommand === undefined
   ) {
@@ -213,6 +285,7 @@ export const runLinkCommand = async (
       out(`Linked to ${machine.name}, as "${machine.word}".`)
       return 0
     }
+    if (command === "sign-ins") return await signIns(client, out)
     if (command === "sign-in") {
       // Asking for a sign-in on one's own server is opting in: the command turns the person's
       // Machines switch on, stamped now as a change in a window is, so a server no desktop

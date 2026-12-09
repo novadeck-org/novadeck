@@ -77,6 +77,24 @@ const setUp = () => {
 }
 
 describe("a phone's key on the tunnel", () => {
+  it("is seen only once its proof checked out: a lookup before it notes nothing", () => {
+    const { devices, signIn, later } = setUp()
+    const { id } = signIn()
+    const seen = () => devices.list().find((device) => device.id === id)?.lastSeenAt
+    later(1_000)
+    // A bootstrap `hello`'s lookup, before the signature is checked.
+    expect(devices.admitKey(id, slot, { seen: false })).toEqual({ device: { id, name: "Pixel" } })
+    expect(seen()).toBeNull()
+    // Bound, its proof good.
+    devices.seenKey(id)
+    expect(seen()).toBe(2_000)
+    // A revoked one isn't seen again.
+    later(1_000)
+    devices.revoke(id, { principal: { owner: true } } as never)
+    devices.seenKey(id)
+    expect(seen()).toBeUndefined()
+  })
+
   it("signs in with a tunnel code, bound to the slot, and is admitted from there only", () => {
     const { devices, signIn, store } = setUp()
     const { answer, id, publicKey } = signIn()
