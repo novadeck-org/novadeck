@@ -1,8 +1,8 @@
 // The runner's link commands, for a runner no UI reaches, as one on a server: `invite` prints
 // an invite code for another runner to join with, `join <code>` links to the runner that made
 // one, `sign-in` prints a sign-in link for a phone or browser (turning Machines on), `sign-ins`
-// tells who signed in lately and marks them read, and `tunnel on|off|status|invite|forget`
-// reaches it from a phone anywhere, through a relay. Each asks the runner already running here,
+// tells who signed in lately and marks them read, `sign-out <device>` signs one of them out,
+// and `tunnel on|off|status|invite|forget` reaches it from a phone anywhere, through a relay. Each asks the runner already running here,
 // over its own API, as the owner.
 import {
   answerReaders,
@@ -11,7 +11,7 @@ import {
   inviteCode,
   readInviteCode,
 } from "@novadeck/protocol"
-import type { DeviceSignIn } from "@novadeck/protocol"
+import type { Device, DeviceSignIn } from "@novadeck/protocol"
 import {
   forgetDescription,
   pairingWarning,
@@ -24,10 +24,10 @@ import { renderUnicodeCompact } from "uqr"
 import type { ServerOptions } from "./server.js"
 
 /** The commands `cli.ts` hands here, by their first argument. */
-export const linkCommands = ["invite", "join", "sign-in", "sign-ins", "tunnel"] as const
+export const linkCommands = ["invite", "join", "sign-in", "sign-ins", "sign-out", "tunnel"] as const
 
 const usage =
-  "Usage: the runner's command with invite, sign-in, sign-ins, join <invite code>, or tunnel <command>, as pnpm --filter @novadeck/runner start invite"
+  "Usage: the runner's command with invite, sign-in, sign-ins, sign-out <device>, join <invite code>, or tunnel <command>, as pnpm --filter @novadeck/runner start invite"
 
 // What `tunnel` takes after it.
 const tunnelCommands = ["on", "off", "status", "invite", "forget", "secret", "take-over"] as const
@@ -193,10 +193,86 @@ const printStatus = (status: Status, out: (line: string) => void): void => {
   out(`Phones paired: ${status.phones}`)
 }
 
+// How `sign-ins` names the command that signs one device out, in its hint.
+const signOutCommand = "novadeck-server sign-out"
+
+// How long a start of a device's id names it: `sign-out` takes no shorter one.
+const shortestId = 4
+
+/**
+ * What `sign-out` takes to name `device` among `devices`, as `sign-ins`' hint prints it: its name
+ * where no other is called the same, else the start of its id, 8 characters. A name the shell
+ * would split or read is quoted; spaces alone aren't, as `sign-out` joins its words.
+ */
+export const signOutWord = (device: Pick<Device, "id" | "name">, devices: readonly Device[]) => {
+  const named = devices.filter(({ name }) => name.toLowerCase() === device.name.toLowerCase())
+  if (named.length > 1) return device.id.slice(0, 8)
+  // No `=`: zsh reads a word starting with it as a command's path.
+  return /^[\w.,:@%+/-]+( [\w.,:@%+/-]+)*$/.test(device.name)
+    ? device.name
+    : `'${device.name.replaceAll("'", "'\\''")}'`
+}
+
+/**
+ * The device `words` name among `devices`: by its exact name, else by the start of its id (as a
+ * hint names one whose name another shares, so no name in another case takes its place), else by
+ * its name in any case; or what to say where none, or several, are.
+ */
+export const deviceNamed = (
+  words: string,
+  devices: readonly Device[],
+): { readonly device: Device } | { readonly said: readonly string[] } => {
+  const exact = devices.filter(({ name }) => name === words)
+  const byId = words.length >= shortestId ? devices.filter(({ id }) => id.startsWith(words)) : []
+  const found =
+    exact.length > 0
+      ? exact
+      : byId.length > 0
+        ? byId
+        : devices.filter(({ name }) => name.toLowerCase() === words.toLowerCase())
+  if (found.length === 1) return { device: found[0]! }
+  if (found.length > 1)
+    return {
+      said: [
+        `${found.length} devices go by ${words}. Sign one out by the start of its id:`,
+        ...found.map(
+          ({ id, name, createdAt }) =>
+            `${id.slice(0, 8)}  ${name}, signed in ${new Date(createdAt).toLocaleString()}`,
+        ),
+      ],
+    }
+  if (devices.length === 0) return { said: ["No phone or browser is signed in here."] }
+  return {
+    said: [
+      `No device here is called ${words}. Signed in now: ${devices.map(({ name }) => name).join(", ")}.`,
+    ],
+  }
+}
+
+/**
+ * Signs the device `words` names out, as the owner (`devices.revoke`): its sessions end at once,
+ * so a tab of it open now drops to the sign-in page.
+ */
+const signOut = async (
+  client: Client,
+  words: string,
+  out: (line: string) => void,
+): Promise<number> => {
+  const found = deviceNamed(words, await client.devices.list())
+  if ("said" in found) {
+    for (const line of found.said) out(line)
+    return 1
+  }
+  await client.devices.revoke({ id: found.device.id })
+  out(`Signed out ${found.device.name}. Any tab it has open ends now.`)
+  return 0
+}
+
 /**
  * The phones and browsers that signed in lately, newest first, those not read yet marked new, and
  * then read: the owner's word that the person was told (revision 48), as only the owner gives it,
- * and on a server no desktop follows, this command is where the owner is.
+ * and on a server no desktop follows, this command is where the owner is. Each new one still
+ * signed in ends it with how to sign it out, as the Inbox's note does.
  */
 const signIns = async (client: Client, out: (line: string) => void): Promise<number> => {
   const feed = await client.devices.signIns()
@@ -214,14 +290,25 @@ const signIns = async (client: Client, out: (line: string) => void): Promise<num
   }
   for (const { device, at, read } of told)
     out(`${new Date(at).toLocaleString()}  ${device.name}${read ? "" : "  (new)"}`)
-  const unread = told.filter(({ read }) => !read).map(({ id }) => id)
-  if (unread.length > 0) await client.devices.readSignIns({ ids: unread })
+  const unread = told.filter(({ read }) => !read)
+  if (unread.length === 0) return 0
+  // Read first, so the hints below can't keep the person's word from being given.
+  await client.devices.readSignIns({ ids: unread.map(({ id }) => id) })
+  // Named as they are now, once each: one renamed, or signed out since, is named so or not at all.
+  const devices = await client.devices.list()
+  const fresh = [...new Set(unread.map(({ device }) => device.id))]
+    .map((id) => devices.find((device) => device.id === id))
+    .filter((device) => device !== undefined)
+  if (fresh.length > 0) out("")
+  for (const device of fresh)
+    out(`Not you? Sign it out: ${signOutCommand} ${signOutWord(device, devices)}`)
   return 0
 }
 
 /**
- * Runs `args` (`invite`, `sign-in`, `sign-ins`, `join <code>` or `tunnel <command>`) against the
- * runner listening as `config` says, writing what to show to `out`; resolves the exit code.
+ * Runs `args` (`invite`, `sign-in`, `sign-ins`, `sign-out <device>`, `join <code>` or
+ * `tunnel <command>`) against the runner listening as `config` says, writing what to show to
+ * `out`; resolves the exit code.
  */
 export const runLinkCommand = async (
   args: readonly string[],
@@ -244,10 +331,17 @@ export const runLinkCommand = async (
     out(tunnelUsage)
     return 1
   }
+  // The device's name may be several words.
+  const device = command === "sign-out" ? args.slice(1).join(" ").trim() : undefined
+  if (device === "") {
+    out("Usage: sign-out <device>, by the name sign-ins prints, or the start of its id.")
+    return 1
+  }
   if (
     command !== "invite" &&
     command !== "sign-in" &&
     command !== "sign-ins" &&
+    device === undefined &&
     joining === undefined &&
     tunnelCommand === undefined
   ) {
@@ -286,6 +380,7 @@ export const runLinkCommand = async (
       return 0
     }
     if (command === "sign-ins") return await signIns(client, out)
+    if (device !== undefined) return await signOut(client, device, out)
     if (command === "sign-in") {
       // Asking for a sign-in on one's own server is opting in: the command turns the person's
       // Machines switch on, stamped now as a change in a window is, so a server no desktop
@@ -295,7 +390,7 @@ export const runLinkCommand = async (
         await client.preferences.set({
           key: "machines",
           value: "true",
-          writer: "novadeck-runner sign-in",
+          writer: "sign-in command",
           at: Date.now(),
         })
         out(

@@ -14,6 +14,21 @@ describe("HTTP server", () => {
     }
   })
 
+  it("says the command it is run by in its status, for the page to name", async () => {
+    const server = await startHttpServer({ port: 0, command: "novadeck-server" })
+
+    try {
+      const response = await fetch(`${server.origin}/api/status`)
+
+      await expect(response.json()).resolves.toEqual({
+        status: "ready",
+        command: "novadeck-server",
+      })
+    } finally {
+      await server.close()
+    }
+  })
+
   it("returns a bracketed IPv6 origin", async () => {
     const server = await startHttpServer({ hostname: "::1", port: 0 })
 

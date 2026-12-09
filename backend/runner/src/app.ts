@@ -10,6 +10,8 @@ type AppOptions = Readonly<{
   page?: PageOptions
   /** Signing a page in and out (`POST /sign-in`, `/sign-out`); none, and both are 404. */
   account?: Account
+  /** The command a person runs this runner by in its shell, which `/api/status` says (`HttpOptions`). */
+  command?: string
 }>
 
 export const createApp = (options: AppOptions = {}): Hono => {
@@ -21,7 +23,12 @@ export const createApp = (options: AppOptions = {}): Hono => {
       origin: [...(options.origins ?? ["http://127.0.0.1:5173"])],
     }),
   )
-  app.get("/api/status", (context) => context.json({ status: "ready" } as const))
+  app.get("/api/status", (context) =>
+    context.json({
+      status: "ready" as const,
+      ...(options.command !== undefined && { command: options.command }),
+    }),
+  )
   app.all("/api/*", (context) => context.notFound())
   if (options.account !== undefined)
     serveAccount(app, {

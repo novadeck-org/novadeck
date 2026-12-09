@@ -95,6 +95,15 @@ describe("server configuration", () => {
     expect(readConfig({})).not.toHaveProperty("relay")
   })
 
+  it("names the command it is run by from NOVADECK_SERVER_COMMAND's file, for its page", () => {
+    expect(
+      readConfig({ NOVADECK_SERVER_COMMAND: " /srv/novadeck/current/bin/novadeck-server " })
+        .command,
+    ).toBe("novadeck-server")
+    expect(readConfig({ NOVADECK_SERVER_COMMAND: " " })).not.toHaveProperty("command")
+    expect(readConfig({})).not.toHaveProperty("command")
+  })
+
   it("takes the build's version from NOVADECK_VERSION, for its runner.json", () => {
     expect(readConfig({ NOVADECK_VERSION: " 1.2.3 " }).version).toBe("1.2.3")
     expect(readConfig({})).not.toHaveProperty("version")

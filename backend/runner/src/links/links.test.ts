@@ -1,5 +1,6 @@
 // Two runners linking, each a whole standalone runner on this machine: one listens with a
 // public address and makes invites, the other joins and dials it.
+import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { lookup as systemLookup } from "node:dns"
 import { once } from "node:events"
@@ -22,7 +23,14 @@ import { dial } from "@novadeck/wire/server"
 import { vi } from "vitest"
 import { WebSocket } from "ws"
 
-import { forgetWords, printInvite, runLinkCommand, takeOverWords } from "../link-command.js"
+import {
+  deviceNamed,
+  forgetWords,
+  printInvite,
+  runLinkCommand,
+  signOutWord,
+  takeOverWords,
+} from "../link-command.js"
 import { logs, useLogger } from "../log.js"
 import { startServer, type ServerOptions } from "../server.js"
 import { describe, expect, it } from "../test.js"
@@ -994,7 +1002,12 @@ describe("the runner's link commands", () => {
     const { code } = await a.client.devices.invite()
     await pagePost(a.port, "/sign-in", page, { code, name: "Firefox on Android" })
     expect(await ask()).toBe(0)
-    expect(said).toEqual([expect.stringMatching(/ {2}Firefox on Android {2}\(new\)$/)])
+    // A new one ends with how to sign it out, by its name.
+    expect(said).toEqual([
+      expect.stringMatching(/ {2}Firefox on Android {2}\(new\)$/),
+      "",
+      "Not you? Sign it out: novadeck-server sign-out Firefox on Android",
+    ])
     // Read now, for every frontend.
     const feed = a.client.devices.signIns()
     const [first] = (await feed.next()).value!
@@ -1002,6 +1015,96 @@ describe("the runner's link commands", () => {
     expect(first).toMatchObject({ device: { name: "Firefox on Android" }, read: true })
     expect(await ask()).toBe(0)
     expect(said).toEqual([expect.stringMatching(/ {2}Firefox on Android$/)])
+    // One renamed since is named as it is now, quoted for the shell; one signed out since, not
+    // at all.
+    const signIn = async (name: string) => {
+      const link = await a.client.devices.invite()
+      return pagePost(a.port, "/sign-in", page, { code: link.code, name })
+    }
+    await signIn("Safari on iPhone")
+    await signIn("Chrome on Linux")
+    const [, safari, chrome] = await a.client.devices.list()
+    await a.client.devices.rename(safari!.id, "Kasia's iPhone")
+    await a.client.devices.revoke(chrome!.id)
+    expect(await ask()).toBe(0)
+    const hint = "Not you? Sign it out: novadeck-server sign-out "
+    expect(said.slice(3)).toEqual(["", `${hint}'Kasia'\\''s iPhone'`])
+    // Pasted into a shell, it signs that one out: the server's is POSIX, which Windows lacks.
+    const words =
+      process.platform === "win32"
+        ? ["Kasia's iPhone"]
+        : execFileSync("sh", ["-c", `printf '%s\\n' ${said.at(-1)!.slice(hint.length)}`], {
+            encoding: "utf8",
+          })
+            .trimEnd()
+            .split("\n")
+    expect(await runLinkCommand(["sign-out", ...words], { token, port: a.port }, () => {})).toBe(0)
+    expect(await deviceNames(a.client)).toEqual(["Firefox on Android"])
+  })
+
+  it("signs one device out by the name sign-ins gives, and its open tab ends at once", async ({
+    resources,
+  }) => {
+    const a = await listener(resources, "vps")
+    const said: string[] = []
+    const ask = async (args: string[]) => {
+      said.length = 0
+      return runLinkCommand(args, { token, port: a.port }, (line) => said.push(line))
+    }
+    expect(await ask(["sign-out"])).toBe(1)
+    expect(said).toEqual([
+      "Usage: sign-out <device>, by the name sign-ins prints, or the start of its id.",
+    ])
+    expect(await ask(["sign-out", "Firefox"])).toBe(1)
+    expect(said).toEqual(["No phone or browser is signed in here."])
+    const page = `http://127.0.0.1:${a.port}`
+    await a.client.preferences.set("machines", "true", "app")
+    const signIn = async (name: string) => {
+      const { code } = await a.client.devices.invite()
+      return (await pagePost(a.port, "/sign-in", page, { code, name })).cookie!
+    }
+    const firefox = await signIn("Firefox on Android")
+    await signIn("Safari on iPhone")
+    await signIn("Safari on iPhone")
+    // The tab open now, signed in by its cookie.
+    const tab = await pageClient(resources, a.port, page, { cookie: firefox })
+    await expect(tab.devices.me()).resolves.toMatchObject({ name: "Firefox on Android" })
+    // Two share a name: each new one is named by the start of its id instead.
+    expect(await ask(["sign-ins"])).toBe(0)
+    const [safari, otherSafari] = (await a.client.devices.list()).filter(
+      ({ name }) => name === "Safari on iPhone",
+    )
+    expect(said.slice(3)).toEqual([
+      "",
+      // Newest first, as the list is.
+      `Not you? Sign it out: novadeck-server sign-out ${otherSafari!.id.slice(0, 8)}`,
+      `Not you? Sign it out: novadeck-server sign-out ${safari!.id.slice(0, 8)}`,
+      "Not you? Sign it out: novadeck-server sign-out Firefox on Android",
+    ])
+    // Its name as several words, as a shell hands them over unquoted.
+    expect(await ask(["sign-out", "Firefox", "on", "Android"])).toBe(0)
+    expect(said).toEqual(["Signed out Firefox on Android. Any tab it has open ends now."])
+    await expect(tab.devices.me()).rejects.toThrow()
+    expect(await pageOn(resources, a.port, page, { cookie: firefox })).toEqual({
+      refused: "revoked",
+    })
+    expect(await deviceNames(a.client)).toEqual(["Safari on iPhone", "Safari on iPhone"])
+    // A name two share signs neither out, and says how to tell them apart.
+    expect(await ask(["sign-out", "safari on iphone"])).toBe(1)
+    expect(said).toEqual([
+      "2 devices go by safari on iphone. Sign one out by the start of its id:",
+      expect.stringMatching(
+        new RegExp(`^${safari!.id.slice(0, 8)} {2}Safari on iPhone, signed in `),
+      ),
+      expect.stringMatching(
+        new RegExp(`^${otherSafari!.id.slice(0, 8)} {2}Safari on iPhone, signed in `),
+      ),
+    ])
+    expect(await ask(["sign-out", safari!.id.slice(0, 8)])).toBe(0)
+    expect(said).toEqual(["Signed out Safari on iPhone. Any tab it has open ends now."])
+    expect((await a.client.devices.list()).map(({ id }) => id)).toEqual([otherSafari!.id])
+    expect(await ask(["sign-out", "Chrome"])).toBe(1)
+    expect(said).toEqual(["No device here is called Chrome. Signed in now: Safari on iPhone."])
   })
 
   it("runs the tunnel as its owner: status, on, invite, forget, secret, take-over, off", async ({
@@ -1103,6 +1206,43 @@ describe("the runner's link commands", () => {
     expect(said.join("\n")).toMatch(
       /isn't an invite code[\s\S]*NOVADECK_TOKEN[\s\S]*NOVADECK_PUBLIC_URL/,
     )
+  })
+})
+
+describe("how the sign-out command names a device", () => {
+  const device = (id: string, name: string) => ({
+    id: id.padEnd(22, "A"),
+    name,
+    createdAt: 0,
+    lastSeenAt: null,
+    connected: false,
+    origin: null,
+  })
+
+  it("names one by its name, quoting what the shell would read, else by the start of its id", () => {
+    const phone = device("phone", "Firefox on Android")
+    const own = device("own", "Kasia's iPhone")
+    const twin = device("twin", "firefox on android")
+    expect(signOutWord(phone, [phone, own])).toBe("Firefox on Android")
+    expect(signOutWord(own, [phone, own])).toBe("'Kasia'\\''s iPhone'")
+    expect(signOutWord(device("x", "Two  spaces"), [])).toBe("'Two  spaces'")
+    expect(signOutWord(device("x", "=cmd x"), [])).toBe("'=cmd x'")
+    expect(signOutWord(phone, [phone, twin])).toBe("phoneAAA")
+  })
+
+  it("finds one by its exact name, then the start of its id, then its name in any case", () => {
+    const phone = device("phone", "Firefox on Android")
+    const twin = device("twin", "firefox on android")
+    expect(deviceNamed("firefox on android", [phone, twin])).toEqual({ device: twin })
+    expect(deviceNamed("FIREFOX ON ANDROID", [phone])).toEqual({ device: phone })
+    expect(deviceNamed("twin", [phone, twin])).toEqual({ device: twin })
+    // A start of an id, as a hint gives where names repeat, before a name only its case differs from.
+    const named = device("other", "phoneaaa")
+    expect(deviceNamed("phoneAAA", [phone, named])).toEqual({ device: phone })
+    // Too short a start names nothing, lest one letter sign a device out.
+    expect(deviceNamed("t", [phone, twin])).toMatchObject({
+      said: [expect.stringMatching(/^No device/)],
+    })
   })
 })
 

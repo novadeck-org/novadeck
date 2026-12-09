@@ -25,8 +25,9 @@ const here = (): string => globalThis.location?.host || "this server"
 
 type Shown = Exclude<PageState, "signed-in">
 
-// The ways to get a code, under the form: from a Novadeck signed in already, or on the server.
-const Ways = (): React.JSX.Element => (
+// The ways to get a code, under the form: from a Novadeck signed in already, or on the server, by
+// the command its runner says it is run by there (`Page.command`), where it says one.
+const Ways = ({ command }: { readonly command: string | null }): React.JSX.Element => (
   <div className="flex flex-col gap-3">
     <p className="sign-in-or m-0 text-caption">No code yet?</p>
     <ul className="sign-in-ways m-0 flex flex-col gap-3 p-0">
@@ -44,20 +45,22 @@ const Ways = (): React.JSX.Element => (
           </span>
         </span>
       </li>
-      <li className="flex items-center gap-3">
-        <span
-          className="choice-card-tile flex size-8 flex-none items-center justify-center"
-          aria-hidden="true"
-        >
-          <SquareTerminal size={16} strokeWidth={1.5} />
-        </span>
-        <span className="flex min-w-0 flex-col">
-          <span className="text-body font-medium">Or on the server itself</span>
-          <span className="modal-description text-control">
-            Run <code className="sign-in-command whitespace-nowrap">novadeck-runner sign-in</code>.
+      {command !== null && (
+        <li className="flex items-center gap-3">
+          <span
+            className="choice-card-tile flex size-8 flex-none items-center justify-center"
+            aria-hidden="true"
+          >
+            <SquareTerminal size={16} strokeWidth={1.5} />
           </span>
-        </span>
-      </li>
+          <span className="flex min-w-0 flex-col">
+            <span className="text-body font-medium">Or on the server itself</span>
+            <span className="modal-description text-control">
+              Run <code className="sign-in-command whitespace-nowrap">{command} sign-in</code>.
+            </span>
+          </span>
+        </li>
+      )}
     </ul>
   </div>
 )
@@ -299,7 +302,8 @@ const Side = ({
     (tunnel?.unheard ?? never).subscribe,
     (tunnel?.unheard ?? never).getSnapshot,
   )
-  const ways = tunnel ? <Pair pair={tunnel.pair} /> : <Ways />
+  const command = useSyncExternalStore(page.command.subscribe, page.command.getSnapshot)
+  const ways = tunnel ? <Pair pair={tunnel.pair} /> : <Ways command={command} />
   switch (state) {
     case "needs-sign-in":
     case "signing-in":
@@ -380,9 +384,15 @@ const Side = ({
             ) : (
               <>
                 Machines is off on this server. Turn it on in Preferences &gt; Experimental where
-                you use Novadeck, or run{" "}
-                <code className="sign-in-command whitespace-nowrap">novadeck-runner sign-in</code>{" "}
-                on the server. Then try again.
+                you use Novadeck
+                {command !== null && (
+                  <>
+                    , or run{" "}
+                    <code className="sign-in-command whitespace-nowrap">{command} sign-in</code> on
+                    the server
+                  </>
+                )}
+                . Then try again.
               </>
             )}
           </p>

@@ -9,6 +9,17 @@ describe("HTTP application", () => {
     await expect(response.json()).resolves.toEqual({ status: "ready" })
   })
 
+  it("says the command it is run by in /api/status, where it has one", async () => {
+    const response = await createApp({ command: "novadeck-server" }).request(
+      "http://localhost/api/status",
+    )
+
+    await expect(response.json()).resolves.toEqual({
+      status: "ready",
+      command: "novadeck-server",
+    })
+  })
+
   it("returns 404 for unknown API routes", async () => {
     const response = await createApp().request("http://localhost/api/missing")
 

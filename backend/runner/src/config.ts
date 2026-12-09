@@ -1,5 +1,5 @@
 import { homedir } from "node:os"
-import { dirname, join, resolve } from "node:path"
+import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 import {
@@ -123,7 +123,11 @@ export const readConfig = (environment: NodeJS.ProcessEnv = process.env): Server
           version,
         }
       : undefined
+  // The command a person runs it by in its shell, by the name it is on their PATH as
+  // (`novadeck-server`): the sign-in page names it.
+  const command = serverCommand ? basename(serverCommand) : undefined
   return {
+    ...(command && { command }),
     hostname: readHost(environment),
     port: readPort(environment.PORT),
     origins: readOrigins(environment.CORS_ORIGINS),

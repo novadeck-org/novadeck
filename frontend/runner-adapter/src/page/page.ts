@@ -24,6 +24,9 @@ export type PageOptions = {
   // Trades a code for the cookie (`httpSignIn`), resolving the device it made: rejects with
   // `CodeRefused`, or as unreachable.
   readonly signIn: (code: string, name: string) => Promise<string | undefined>
+  // The command a person runs the runner by in its shell (`httpCommand`), asked once; none
+  // names none.
+  readonly command?: () => Promise<string | null>
   // Revokes this device and clears the cookie (`httpSignOut`).
   // Resolves once signed out. Over the tunnel it says whether the computer heard it (`told`):
   // the phone's key goes either way.
@@ -97,6 +100,13 @@ export const pageSession = (options: PageOptions): PageSession => {
   // Whether the last try to reach the computer failed its check, rather than found it away.
   const uncheckedLast = createStore(false)
   const closedWhy = createStore<Closed | null>(null)
+  const command = createStore<string | null>(null)
+  void options.command?.().then(
+    (said) => {
+      if (!closed) command.update(() => said)
+    },
+    () => {},
+  )
   const session = createStore(0)
   const reassigned = createStore(0)
   let closed = false
@@ -351,6 +361,7 @@ export const pageSession = (options: PageOptions): PageSession => {
   return {
     state,
     closed: closedWhy,
+    command,
     session,
     signIn: (text) => {
       if (asking(state.getSnapshot())) return

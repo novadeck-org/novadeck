@@ -18,7 +18,12 @@ import { PageGate } from "./PageGate"
 const mounted: Rendered[] = []
 afterEach(() => mounted.splice(0).forEach((page) => page.unmount()))
 
-const fakePage = (initial: PageState, why: SignInClosed = "full", tunnel = false) => {
+const fakePage = (
+  initial: PageState,
+  why: SignInClosed = "full",
+  tunnel = false,
+  command: string | null = "novadeck-server",
+) => {
   const unchecked = createStore(false)
   const state = createStore<PageState>(initial)
   const closed = createStore<SignInClosed | null>(initial === "sign-in-closed" ? why : null)
@@ -26,6 +31,7 @@ const fakePage = (initial: PageState, why: SignInClosed = "full", tunnel = false
   const page: Page = {
     state,
     closed,
+    command: createStore(command),
     signIn: vi.fn<(code: string) => void>(),
     signInAgain: vi.fn<() => void>(),
     retry: vi.fn<() => void>(),
@@ -37,8 +43,13 @@ const fakePage = (initial: PageState, why: SignInClosed = "full", tunnel = false
   return { page, state, session, unchecked }
 }
 
-const show = (initial: PageState, why?: SignInClosed, tunnel?: boolean) => {
-  const fake = fakePage(initial, why, tunnel)
+const show = (
+  initial: PageState,
+  why?: SignInClosed,
+  tunnel?: boolean,
+  command?: string | null,
+) => {
+  const fake = fakePage(initial, why, tunnel, command)
   const app = vi.fn<() => React.ReactElement>(() => createElement("p", null, "The app"))
   mounted.push(render(createElement(PageGate, { page: fake.page, session: fake.session, app })))
   return { ...fake, app }
@@ -70,7 +81,8 @@ describe("the page's gate", () => {
       const { page } = show("needs-sign-in")
       expect(text()).not.toContain("The app")
       expect(text()).toContain("Preferences > Machines > Sign in a browser")
-      expect(text()).toContain("novadeck-runner sign-in")
+      expect(text()).toContain("Or on the server itself")
+      expect(text()).toContain("Run novadeck-server sign-in.")
       type(field()!, "k7qm2d9x")
       expect(field()!.value).toBe("K7QM-2D9X")
       expect(button("Sign in")!.disabled).toBe(true)
@@ -165,7 +177,21 @@ describe("the page's gate", () => {
   it("says where to turn Machines on where it's off there", () => {
     show("sign-in-closed", "off")
     expect(text()).toContain("Machines is off on this server")
-    expect(text()).toContain("Preferences > Experimental")
+    expect(text()).toContain(
+      "Turn it on in Preferences > Experimental where you use Novadeck, or run novadeck-server sign-in on the server. Then try again.",
+    )
+  })
+
+  it("names no command where its runner says none, as a desktop app's or a bare runner's", () => {
+    show("needs-sign-in", undefined, false, null)
+    expect(text()).toContain("Preferences > Machines > Sign in a browser")
+    expect(text()).not.toContain("Or on the server itself")
+    expect(text()).not.toContain("sign-in.")
+    mounted.splice(0).forEach((page) => page.unmount())
+    show("sign-in-closed", "off", false, null)
+    expect(text()).toContain(
+      "Turn it on in Preferences > Experimental where you use Novadeck. Then try again.",
+    )
   })
 
   context("a phone's page over the tunnel", () => {
@@ -174,7 +200,7 @@ describe("the page's gate", () => {
       expect(text()).toContain("Pair this phone")
       // A browser's ways to a code are a server's: none of them pairs a phone.
       expect(text()).not.toContain("Sign in a browser")
-      expect(text()).not.toContain("novadeck-runner sign-in")
+      expect(text()).not.toContain("novadeck-server sign-in")
       type(field()!, "k7qm2d9xpr4thv8n")
       act(() => button("Pair")!.click())
       expect(page.signIn).toHaveBeenCalledWith("K7QM-2D9X-PR4T-HV8N")

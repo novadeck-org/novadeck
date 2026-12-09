@@ -237,6 +237,14 @@ describe.runIf(process.platform === "linux")("novadeck-server", () => {
       )
     })
 
+    it("hands a sign-out to the runner, with the device's name", () => {
+      const { server, run } = installed()
+
+      expect(run(["sign-out", "Firefox on Android"]).stdout).toContain(
+        `args=${join(server, "current")}/lib/cli.js sign-out Firefox on Android\n`,
+      )
+    })
+
     it("hands the tunnel's commands to the runner", () => {
       const { server, run } = installed()
 
