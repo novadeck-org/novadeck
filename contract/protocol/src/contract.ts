@@ -1265,7 +1265,8 @@ export const contract = {
     // address that isn't one is a CONFLICT, and so is `rebind` while the tunnel is off. Answers
     // the settings as they then are.
     set: procedure.meta({ since: 46, scope: "owner" }).input(tunnelChange).output(tunnelSettings),
-    // A pairing link for a phone: one use, ten minutes, this slot and relay. A CONFLICT while the
+    // A pairing link for a phone: one use, ten minutes, this slot and relay; a new one ends the one
+    // before it. A CONFLICT while the
     // tunnel is off, the relay is paused or unreached, or shares no channel version with this
     // runner.
     invite: procedure.meta({ since: 46, scope: "owner" }).input(z.void()).output(tunnelInvite),

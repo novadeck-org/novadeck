@@ -1140,7 +1140,8 @@ to a runner at 46 whose `tunnel.get` answers.
     serves one computer at a time over from the one it serves.
   - It answers the settings as they then are.
 - `tunnel.invite` makes a pairing link, `{ url, expiresAt }`: one use, ten minutes, this slot
-  and relay. It is a CONFLICT while the tunnel is off, the relay is paused or unreached, or the
+  and relay. Only the newest is good: a new one ends the one before it, spent or not, so a link
+  someone else saw stops working once the person makes another. It is a CONFLICT while the tunnel is off, the relay is paused or unreached, or the
   relay shares no channel version with this runner.
 - `tunnel.forget` is "Forget every phone". It makes new host keys, and so a new slot. Every
   phone of the old slot is signed out and its connections end, and unspent links stop working.

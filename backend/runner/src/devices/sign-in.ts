@@ -56,7 +56,15 @@ export class SignIns {
   // The code's hash, by its id, to spend it by.
   private readonly ids = new Map<string, string>()
 
-  constructor(private readonly now: () => number = Date.now) {}
+  /**
+   * `live`: how many codes are good at once; a new one past them drops the oldest. The tunnel's
+   * are one: a new pairing code ends the one before it, so a link someone else saw stops working
+   * once the person makes another.
+   */
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly live: number = maxCodes,
+  ) {}
 
   /**
    * A new code, and its link: `page`, the runner's own page (its public address), with the code
@@ -65,7 +73,7 @@ export class SignIns {
   make(page: string): DeviceInvite & { readonly id: string } {
     const now = this.now()
     this.drop(now)
-    while (this.codes.size >= maxCodes) this.forget(this.codes.keys().next().value!)
+    while (this.codes.size >= this.live) this.forget(this.codes.keys().next().value!)
     const code = Array.from({ length: 16 }, () => letters[randomInt(letters.length)])
       .join("")
       .match(/.{4}/g)!
