@@ -13,6 +13,7 @@ import {
   isDemoMachineLinks,
   isDemoMachines,
 } from "@novadeck/demo/machines"
+import { demoServerBehind, isDemoServerUpdates } from "@novadeck/demo/server-update"
 
 import { sessionTarget } from "./terminals"
 import type { DemoActionContext, DemoActionGroup } from "./types"
@@ -24,12 +25,113 @@ const shown = "With Experimental and Machines on, "
 
 // The panel's groups for other machines: those a terminal can run on, and the linked runners.
 export const machinesGroups = (
-  backend: Partial<Pick<Backend, "machines" | "machineLinks">>,
+  backend: Partial<Pick<Backend, "machines" | "machineLinks" | "serverUpdates">>,
 ): readonly DemoActionGroup[] => [
   ...otherMachinesGroups(backend),
   ...linkedMachinesGroups(backend),
+  ...serverGroups(backend),
   ...tunnelGroups(backend),
 ]
+
+// The panel's Servers group: a Novadeck server's update (architecture/server-update.md), on the
+// server's own page ("This server", as if this app were served by one) and on a linked server's
+// row, in each state the server tells. Update now walks the steps, then restarts it.
+const serverGroups = (
+  backend: Partial<Pick<Backend, "machineLinks" | "serverUpdates">>,
+): readonly DemoActionGroup[] => {
+  const links = isDemoMachineLinks(backend.machineLinks) ? backend.machineLinks : undefined
+  const servers = isDemoServerUpdates(backend.serverUpdates) ? backend.serverUpdates : undefined
+  if (!links || !servers) return []
+  const here = (label: string, hint: string, update: typeof demoServerBehind | null) => ({
+    label: `This server: ${label}`,
+    hint: `${shown}Preferences > Machines > This server ${hint}`,
+    run: () => {
+      servers.setOutcome({ kind: "ok" })
+      servers.setHere(update)
+    },
+  })
+  const vpsServer = (label: string, hint: string, update: typeof demoServerBehind) => ({
+    label: `vps: ${label}`,
+    hint: `${shown}vps's row in Preferences > Machines ${hint}`,
+    run: () => {
+      servers.setOutcome({ kind: "ok" })
+      links.set([demoVps])
+      servers.setLinked({ [demoVps.id]: update })
+    },
+  })
+  const outcome = (
+    label: string,
+    hint: string,
+    next: Parameters<typeof servers.setOutcome>[0],
+  ) => ({
+    label,
+    hint,
+    run: () => servers.setOutcome(next),
+  })
+  return [
+    {
+      section: "App",
+      title: "Servers",
+      actions: [
+        here(
+          "update available",
+          'says "Update available" (1.21.4 is out on stable, it runs 1.21.2) with Update now, which walks Downloading, Checking the download, Installing and Restarting, then "Updated to 1.21.4"',
+          demoServerBehind,
+        ),
+        here("up to date", 'says "Runs 1.21.4, the newest on stable."', {
+          ...demoServerBehind,
+          version: "1.21.4",
+        }),
+        here(
+          "check failed",
+          "says \"Runs 1.21.2. Couldn't check for a newer one. Couldn't reach github.com.\"",
+          { ...demoServerBehind, newest: "1.21.2", checkFailed: "couldn't reach github.com" },
+        ),
+        here(
+          "started by hand",
+          "says 1.21.4 is out and to update it there with novadeck-server update: no Update now",
+          { ...demoServerBehind, blocked: true },
+        ),
+        here(
+          "downloading",
+          'shows "Updating to 1.21.4" over "Downloading." with a spinner, as when another device started it',
+          { ...demoServerBehind, running: { step: "downloading", to: "1.21.4" } },
+        ),
+        here("not a server", "is gone, as on a desktop app's own runner", null),
+        vpsServer(
+          "update available",
+          'adds "Update available" and Update now; while it restarts the row says "Connecting" and "Restarting", then "Updated to 1.21.4"',
+          demoServerBehind,
+        ),
+        vpsServer(
+          "prerelease, up to date",
+          'adds "Runs 1.22.0-beta.3, the newest on prerelease."',
+          {
+            ...demoServerBehind,
+            channel: "prerelease",
+            version: "1.22.0-beta.3",
+            newest: "1.22.0-beta.3",
+          },
+        ),
+        outcome(
+          "Next update: fails its check",
+          'The next Update now stops at "Checking the download." and says "Couldn\'t update to 1.21.4" over "The download\'s checksum didn\'t match. It still runs 1.21.2." with Try again',
+          { kind: "fails", words: "the download's checksum didn't match" },
+        ),
+        outcome(
+          "Next update: refused",
+          'The next Update now says "No release of 1.21.4 ships the server yet. Try again later." under the row, and nothing starts',
+          { kind: "refused", words: "No release of 1.21.4 ships the server yet. Try again later." },
+        ),
+        outcome(
+          "Next update: never back",
+          'The next Update now restarts vps and it stays away: after 3 minutes its row says "It hasn\'t come back" with the journalctl command',
+          { kind: "stays-away" },
+        ),
+      ],
+    },
+  ]
+}
 
 // Where the hints point: the tunnel's section, behind Experimental Machines.
 const anywhere = "Preferences > Machines > From anywhere"

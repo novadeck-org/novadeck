@@ -11,10 +11,12 @@ import type {
   MachineLinking as Linking,
   Machines,
 } from "@novadeck/core/machines"
+import type { ServerUpdate, ServerUpdates } from "@novadeck/core/server-update"
 import { useState, useSyncExternalStore } from "react"
 
 import { AddonFailure, AddonRow, addonRowClasses } from "./addon-parts"
 import { CopyCommand } from "./CopyCommand"
+import { ServerUpdateRow } from "./ServerUpdate"
 import { settingsCardClasses, settingsStackClasses } from "./settings"
 
 // Preferences > Machines (Experimental): linking this computer's runner to Novadeck runners on
@@ -208,9 +210,14 @@ const MachineRow = ({
   signIn,
   linking,
   unlinked,
+  server,
+  servers,
 }: {
   readonly machine: MachineLink
   readonly links: MachineLinks
+  // Its update, where it's a server and the backend can update one.
+  readonly server?: ServerUpdate | undefined
+  readonly servers?: ServerUpdates | undefined
   // How this app reaches it, where it follows the machines.
   readonly followed?: Machine | undefined
   readonly signIn?: Machines["signIn"]
@@ -301,6 +308,15 @@ const MachineRow = ({
           </button>
         </span>
       </AddonRow>
+      {server && servers && (
+        <ServerUpdateRow
+          update={server}
+          updates={servers}
+          id={machine.id}
+          word={machine.word}
+          reachable={(followed?.state ?? machine.state) === "connected"}
+        />
+      )}
       {renaming !== null && (
         <form
           className={addonRowClasses}
@@ -347,6 +363,11 @@ const noFollowing = {
   getSnapshot: () => noMachines,
 }
 const noUnlinked: Readonly<Record<string, readonly string[]>> = {}
+const noServerUpdates: Readonly<Record<string, ServerUpdate>> = {}
+const noServers = {
+  subscribe: () => () => {},
+  getSnapshot: () => noServerUpdates,
+}
 const noLinking = {
   subscribe: () => () => {},
   getSnapshot: () => noUnlinked,
@@ -371,11 +392,18 @@ export const MachineLinking = ({
 export const LinkedMachines = ({
   links,
   machines: following,
+  servers,
 }: {
   readonly links: MachineLinks
   // The machines this app follows, by how it reaches each; absent where it follows none.
   readonly machines?: Machines
+  // Updating those that are servers; absent where the backend can't.
+  readonly servers?: ServerUpdates
 }): React.JSX.Element => {
+  const updates = useSyncExternalStore(
+    servers?.linked.subscribe ?? noServers.subscribe,
+    servers?.linked.getSnapshot ?? noServers.getSnapshot,
+  )
   const machines = useSyncExternalStore(links.list.subscribe, links.list.getSnapshot)
   const followed = useSyncExternalStore(
     following?.list.subscribe ?? noFollowing.subscribe,
@@ -403,6 +431,8 @@ export const LinkedMachines = ({
           {...(following?.signIn && { signIn: following.signIn })}
           linking={linking}
           unlinked={unlinked[machine.id]?.map(wordOf)}
+          server={updates[machine.id]}
+          servers={servers}
         />
       ))}
     </div>
