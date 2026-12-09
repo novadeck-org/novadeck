@@ -1,8 +1,9 @@
 // The runner's link commands, for a runner no UI reaches, as one on a server: `invite` prints
 // an invite code for another runner to join with, `join <code>` links to the runner that made
-// one, `sign-in` prints a sign-in link for a phone or browser (turning Machines on), and
-// `tunnel on|off|status|invite|forget` reaches it from a phone anywhere, through a relay. Each
-// asks the runner already running here, over its own API, as the owner.
+// one, `sign-in` prints a sign-in link for a phone or browser (turning Machines on), `sign-ins`
+// tells who signed in lately and marks them read, and `tunnel on|off|status|invite|forget`
+// reaches it from a phone anywhere, through a relay. Each asks the runner already running here,
+// over its own API, as the owner.
 import {
   answerReaders,
   compatibility,
@@ -10,16 +11,17 @@ import {
   inviteCode,
   readInviteCode,
 } from "@novadeck/protocol"
+import type { DeviceSignIn } from "@novadeck/protocol"
 import { connect, websocket } from "@novadeck/wire/client"
 import { renderUnicodeCompact } from "uqr"
 
 import type { ServerOptions } from "./server.js"
 
 /** The commands `cli.ts` hands here, by their first argument. */
-export const linkCommands = ["invite", "join", "sign-in", "tunnel"] as const
+export const linkCommands = ["invite", "join", "sign-in", "sign-ins", "tunnel"] as const
 
 const usage =
-  "Usage: the runner's command with invite, sign-in, join <invite code>, or tunnel <command>, as pnpm --filter @novadeck/runner start invite"
+  "Usage: the runner's command with invite, sign-in, sign-ins, join <invite code>, or tunnel <command>, as pnpm --filter @novadeck/runner start invite"
 
 // What `tunnel` takes after it.
 const tunnelCommands = ["on", "off", "status", "invite", "forget", "secret", "take-over"] as const
@@ -149,8 +151,34 @@ const printStatus = (status: Status, out: (line: string) => void): void => {
 }
 
 /**
- * Runs `args` (`invite`, `sign-in`, `join <code>` or `tunnel <command>`) against the runner
- * listening as `config` says, writing what to show to `out`; resolves the exit code.
+ * The phones and browsers that signed in lately, newest first, those not read yet marked new, and
+ * then read: the owner's word that the person was told (revision 48), as only the owner gives it,
+ * and on a server no desktop follows, this command is where the owner is.
+ */
+const signIns = async (client: Client, out: (line: string) => void): Promise<number> => {
+  const feed = await client.devices.signIns()
+  let told: readonly DeviceSignIn[]
+  try {
+    // The feed's first answer is the whole list.
+    const first = await feed.next()
+    told = first.done === true ? [] : first.value
+  } finally {
+    await feed.return?.(undefined)
+  }
+  if (told.length === 0) {
+    out("No phone or browser has signed in here lately.")
+    return 0
+  }
+  for (const { device, at, read } of told)
+    out(`${new Date(at).toLocaleString()}  ${device.name}${read ? "" : "  (new)"}`)
+  const unread = told.filter(({ read }) => !read).map(({ id }) => id)
+  if (unread.length > 0) await client.devices.readSignIns({ ids: unread })
+  return 0
+}
+
+/**
+ * Runs `args` (`invite`, `sign-in`, `sign-ins`, `join <code>` or `tunnel <command>`) against the
+ * runner listening as `config` says, writing what to show to `out`; resolves the exit code.
  */
 export const runLinkCommand = async (
   args: readonly string[],
@@ -176,6 +204,7 @@ export const runLinkCommand = async (
   if (
     command !== "invite" &&
     command !== "sign-in" &&
+    command !== "sign-ins" &&
     joining === undefined &&
     tunnelCommand === undefined
   ) {
@@ -213,6 +242,7 @@ export const runLinkCommand = async (
       out(`Linked to ${machine.name}, as "${machine.word}".`)
       return 0
     }
+    if (command === "sign-ins") return await signIns(client, out)
     if (command === "sign-in") {
       // Asking for a sign-in on one's own server is opting in: the command turns the person's
       // Machines switch on, stamped now as a change in a window is, so a server no desktop

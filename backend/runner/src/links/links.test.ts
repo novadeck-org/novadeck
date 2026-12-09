@@ -930,6 +930,28 @@ describe("the runner's link commands", () => {
     expect(said.at(-1)).toMatch(link)
   })
 
+  it("tells who signed in lately, and marks them read as the owner", async ({ resources }) => {
+    const a = await listener(resources, "vps")
+    const said: string[] = []
+    const ask = async () => {
+      said.length = 0
+      return runLinkCommand(["sign-ins"], { token, port: a.port }, (line) => said.push(line))
+    }
+    expect(await ask()).toBe(0)
+    expect(said).toEqual(["No phone or browser has signed in here lately."])
+    const page = `http://127.0.0.1:${a.port}`
+    await a.client.preferences.set("machines", "true", "app")
+    const { code } = await a.client.devices.invite()
+    await pagePost(a.port, "/sign-in", page, { code, name: "Firefox on Android" })
+    expect(await ask()).toBe(0)
+    expect(said).toEqual([expect.stringMatching(/ {2}Firefox on Android {2}\(new\)$/)])
+    // Read now, for every frontend.
+    const [first] = (await a.client.devices.signIns().next()).value!
+    expect(first).toMatchObject({ device: { name: "Firefox on Android" }, read: true })
+    expect(await ask()).toBe(0)
+    expect(said).toEqual([expect.stringMatching(/ {2}Firefox on Android$/)])
+  })
+
   it("runs the tunnel as its owner: status, on, invite, forget, secret, take-over, off", async ({
     resources,
   }) => {
