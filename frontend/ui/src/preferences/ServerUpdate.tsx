@@ -114,7 +114,7 @@ export const ServerUpdateRow = ({
             role="progressbar"
             aria-label={`Updating ${word}`}
           >
-            <LoaderCircle size={16} strokeWidth={1.6} className="motion-safe:animate-spin" />
+            <LoaderCircle size={16} strokeWidth={1.6} className="addon-spin" />
           </span>
         )}
         {offered && (
