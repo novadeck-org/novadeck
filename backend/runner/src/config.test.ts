@@ -108,8 +108,8 @@ describe("server configuration", () => {
     }
 
     expect(readConfig({ ...told, NOVADECK_SERVER_SERVICE: "1" }).server).toEqual({
-      home: "/home/me/.local/share/novadeck-server",
-      command: "/home/me/.local/share/novadeck-server/current/bin/novadeck-server",
+      home: resolve("/home/me/.local/share/novadeck-server"),
+      command: resolve("/home/me/.local/share/novadeck-server/current/bin/novadeck-server"),
       service: true,
       version: "1.2.3",
     })

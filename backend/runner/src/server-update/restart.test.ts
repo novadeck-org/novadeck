@@ -23,7 +23,8 @@ const freePort = () =>
     })
   })
 
-describe("a server's update across its restart", () => {
+// A server install is Linux's (a systemd user service); the install's command here is a script.
+describe.skipIf(process.platform === "win32")("a server's update across its restart", () => {
   it("is followed by a frontend on through the restart, to how it ended", async ({ resources }) => {
     const home = await mkdtemp(join(tmpdir(), "novadeck-server-restart-"))
     resources.defer(() => rm(home, { recursive: true, force: true }))
