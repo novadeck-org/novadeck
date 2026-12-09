@@ -1,3 +1,5 @@
+import { createServer } from "node:http"
+
 import { WebSocketServer } from "ws"
 
 import { describe, expect, it } from "../test.js"
@@ -45,4 +47,34 @@ describe("the relay's sockets", () => {
       }
     },
   )
+})
+
+describe("a refused admission", () => {
+  it("says so as an error too once terminated, as the tunnel's fake socket does", async () => {
+    const server = createServer((_request, response) => {
+      response.writeHead(401, { "Novadeck-Tunnel-Reason": "clock" })
+      response.end()
+    })
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done))
+    const { port } = server.address() as { port: number }
+    try {
+      const heardAfter = await new Promise<string[]>((done) => {
+        const told: string[] = []
+        const socket = relaySocket(`ws://127.0.0.1:${port}/`, {}, "control")
+        socket.on("unexpected-response", (_request, response) => {
+          told.push(`refused ${response.statusCode}`)
+          response.resume()
+          socket.terminate()
+        })
+        socket.on("error", (error) => told.push(`error ${error.message}`))
+        socket.on("close", () => done(told))
+      })
+      expect(heardAfter).toEqual([
+        "refused 401",
+        "error WebSocket was closed before the connection was established",
+      ])
+    } finally {
+      server.close()
+    }
+  })
 })

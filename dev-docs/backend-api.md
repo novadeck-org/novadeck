@@ -1173,8 +1173,12 @@ answers ends at the tunnel, never the runner, which runs the person's terminals 
   goes on the computer's own clock, and a refusal says `clock`, so a relay that once answered far
   ahead can't have the computer sign admissions to replay later;
 - a relay's message is at most 4 KiB on the control socket and 64 KiB on a data socket;
-- `open` takes only a pair token (43 characters of base64url), at the host's own rate of 4 a
-  second with a burst of 8. Past it, and where the library can't dial, it answers `busy`;
+- `open` takes only a pair token (43 characters of base64url), at the host's own rate of 8 a
+  second with a burst of 16, twice the relay's. Past it, and where the library can't dial, it
+  answers `busy`;
+- the reads follow no redirect, and a control socket closed soon after its admission (under a
+  minute) waits on the backoff before the next, whatever the close; a 4006's `retry=` is taken
+  between 1 s and 5 minutes;
 - a step that throws is logged (`tunnel.failed`) and tried again on the backoff.
 
 ### Wire contract

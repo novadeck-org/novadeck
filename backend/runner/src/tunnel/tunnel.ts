@@ -162,10 +162,14 @@ const maxAnswerBytes = 16 * 1024
 // control socket, where the relay's own cap is 256 bytes and unknown lines are room to grow; one
 // channel message, at most 65,535 bytes, on a data socket (contract 1, §1.4, §1.7).
 const maxPayload = { control: 4 * 1024, data: 64 * 1024 } as const
-// The host's own rate on `open` (design §3, "Rates"), as the relay's per slot: 4 a second, a
-// burst of 8. An `open` past it is answered `busy`.
-const openRate = 4
-const openBurst = 8
+// The host's own rate on `open` (design §3, "Rates"): twice the relay's per slot (4 a second, a
+// burst of 8), so a queue the relay drains at its rate, bunched by the network, still fits. An
+// `open` past it is answered `busy`.
+const openRate = 8
+const openBurst = 16
+// The wait a relay's 4006 may name (`retry=<s>`), in seconds: at least 1, at most 5 minutes.
+const minRetry = 1
+const maxRetry = 300
 // A pair token: 32 random bytes in base64url (contract 1, §1.4). Anything else isn't one, and never
 // goes into a request header.
 const pairToken = /^[\w-]{43}$/
@@ -709,6 +713,8 @@ export class Tunnel {
     try {
       const response = await this.fetch(own.versionUrl, {
         cache: "no-store",
+        // A relay's answer is its own: a redirect would have this computer fetch any address.
+        redirect: "error",
         signal: AbortSignal.timeout(readMs),
       })
       // Only the relay's own word: a 404 from anything else (a Worker not deployed yet, a typo)
@@ -891,7 +897,11 @@ export class Tunnel {
     const socket = this.socket(place.hostUrl, { "Novadeck-Tunnel-Admit": header }, "control")
     this.opening.add(socket)
     let opened = false
+    // Refused: `ws` says so again as an error once the socket is terminated, which isn't the
+    // relay unreached.
+    let refused = false
     socket.on("unexpected-response", (_request, response) => {
+      refused = true
       this.opening.delete(socket)
       const reason = String(response.headers["novadeck-tunnel-reason"] ?? "")
       response.resume()
@@ -931,7 +941,7 @@ export class Tunnel {
     })
     socket.on("error", (error) => {
       this.opening.delete(socket)
-      if (opened || run !== this.run) return
+      if (opened || refused || run !== this.run) return
       // A refused upgrade is told by unexpected-response; anything else is the relay unreached.
       if (error.message.startsWith("Unexpected server response")) return
       this.log.info("tunnel.unreached", "Novadeck couldn't reach the relay.", { err: error })
@@ -1092,7 +1102,9 @@ export class Tunnel {
   /** One `open` from the host's own rate, if there's one to take. */
   private takeOpen(): boolean {
     const now = this.now()
-    this.opens = Math.min(openBurst, this.opens + ((now - this.opensAt) / 1_000) * openRate)
+    // A clock set back counts as no time passed, never as opens owed.
+    const elapsed = Math.max(0, now - this.opensAt)
+    this.opens = Math.min(openBurst, this.opens + (elapsed / 1_000) * openRate)
     this.opensAt = now
     if (this.opens < 1) return false
     this.opens -= 1
@@ -1107,19 +1119,20 @@ export class Tunnel {
     const word = reason.split(" ")[0] ?? ""
     this.log.info("tunnel.lost", "The relay's control socket closed.", { data: { code, word } })
     if (this.closed) return
-    // A connection that held starts the backoff over; one closed soon after keeps it growing.
-    if (this.now() - this.admittedAt >= steadyMs) this.attempt = 0
+    // A connection that held starts the backoff over; one closed soon after keeps it growing, and
+    // waits for it: a relay that admits and closes at once is never readmitted at its own pace.
+    const held = this.now() - this.admittedAt >= steadyMs
+    if (held) this.attempt = 0
+    const readmit = (): void =>
+      held ? void this.admit() : this.later(backoff(this.attempt++), () => void this.admit())
     if (code === 4004) {
       this.problem = trouble("replaced")
       return this.later(hourMs, () => void this.connect())
     }
     // Superseded while it was the newest: a race at the relay, not another copy (contract 1,
-    // draft 2): admitted again at once.
-    if (code === 1000 && word === "superseded") {
-      this.attempt = 0
-      return void this.admit()
-    }
-    if (code === 4003 && word === "secret") return void this.admit()
+    // draft 2): admitted again, at once where it held.
+    if (code === 1000 && word === "superseded") return readmit()
+    if (code === 4003 && word === "secret") return readmit()
     if (code === 4003 && (word === "rebound" || word === "not-this-relay")) {
       // Another computer took the relay over (contract 1, §1.9).
       this.binding = "other"
@@ -1142,10 +1155,10 @@ export class Tunnel {
     const retry = /(?:^| )retry=(\d{1,5})(?: |$)/.exec(reason)?.[1]
     const wait =
       code === 4006
-        ? (retry === undefined ? 5 : Number(retry)) * 1_000
-        : code === 1006 || code === 4008
+        ? Math.min(maxRetry, Math.max(minRetry, retry === undefined ? 5 : Number(retry))) * 1_000
+        : (code === 1006 || code === 4008) && held
           ? resetWait()
-          : backoff(this.attempt++)
+          : Math.max(resetWait(), backoff(this.attempt++))
     this.later(wait, () => void this.connect())
   }
 
@@ -1192,6 +1205,8 @@ export class Tunnel {
     try {
       const response = await this.fetch(url, {
         cache: "no-store",
+        // A relay's answer is its own: a redirect would have this computer fetch any address.
+        redirect: "error",
         signal: AbortSignal.timeout(readMs),
       })
       this.readTime(response.headers.get("novadeck-tunnel-time") ?? undefined)
