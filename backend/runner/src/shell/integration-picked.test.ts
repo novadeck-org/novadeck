@@ -29,6 +29,13 @@ const installed = shellsOn(process.platform).filter(
 // Windows has none such, so each test also asks which shell the terminal ran.
 const fallback = windows ? systemShell() : "/bin/sh"
 
+// How long a picked shell may take to start and run its command. Most start in a second, but
+// PowerShell 7's first start in a process tree compiles its own startup code: on a loaded CI
+// runner it drew nothing for over ten seconds once (the screen empty, the command not yet
+// run: the integration runs it itself, not typed ahead of a prompt, so none is lost).
+const startMs = 45_000
+const startTest = { timeout: startMs + 10_000 }
+
 // The shell a terminal's run started, by its name.
 const ran = (manager: Terminals, terminal: string): string | undefined => {
   const records = (manager as unknown as { records: Map<string, { shell: string }> }).records
@@ -72,7 +79,7 @@ it.runIf(process.env.NOVADECK_REQUIRE_FISH === "1" && process.platform === "linu
 describe.skipIf(installed.length === 0)("agents in the shell the person picked", () => {
   for (const id of installed)
     for (const agent of agents) {
-      it(`${agent} resumes its session in ${id}`, async ({ shell }) => {
+      it(`${agent} resumes its session in ${id}`, startTest, async ({ shell }) => {
         const manager = shell.manager({
           shell: fallback,
           shellChoice: () => id,
@@ -81,11 +88,16 @@ describe.skipIf(installed.length === 0)("agents in the shell the person picked",
         const terminal = randomUUID()
         shell.saveSession(terminal, agent, "abc-1")
         await create(manager, shell, { id: terminal, restore: true, resume: agent })
-        await shell.until(manager, terminal, `${agent} args: ${resumeArgs(agent, "abc-1")}`)
+        await shell.until(
+          manager,
+          terminal,
+          `${agent} args: ${resumeArgs(agent, "abc-1")}`,
+          startMs,
+        )
         expect(ran(manager, terminal)).toBe(id)
       })
 
-      it(`${agent} starts with its task's start prompt in ${id}`, async ({ shell }) => {
+      it(`${agent} starts with its task's start prompt in ${id}`, startTest, async ({ shell }) => {
         const manager = shell.manager({
           shell: fallback,
           shellChoice: () => id,
@@ -95,7 +107,12 @@ describe.skipIf(installed.length === 0)("agents in the shell the person picked",
         const line = startLine("Ab12Cd")
         const terminal = await create(manager, shell, { command: commandLine([program, line]) })
         // cmd's echo shows the quotes the word came in.
-        await shell.until(manager, terminal.id, `${agent} args: ${windows ? `"${line}"` : line}`)
+        await shell.until(
+          manager,
+          terminal.id,
+          `${agent} args: ${windows ? `"${line}"` : line}`,
+          startMs,
+        )
         expect(ran(manager, terminal.id)).toBe(id)
       })
     }
@@ -122,7 +139,7 @@ describe.skipIf(installed.length === 0)("agents in the shell the person picked",
     // Two shells start, and the first ends between them: more than one start's time.
     it(
       `keeps ${id} on a restart in place, whatever is picked since, and resumes there`,
-      { timeout: 60_000 },
+      { timeout: 2 * startMs + 10_000 },
       async ({ shell }) => {
         let choice: PickedShell | undefined = id
         const manager = shell.manager({
@@ -134,7 +151,7 @@ describe.skipIf(installed.length === 0)("agents in the shell the person picked",
         shell.saveSession(terminal, "claude", "abc-1")
         await create(manager, shell, { id: terminal, restore: true, resume: "claude" })
         const resumed = `claude args: ${resumeArgs("claude", "abc-1")}`
-        await shell.until(manager, terminal, resumed)
+        await shell.until(manager, terminal, resumed, startMs)
         await end(shell, manager, terminal)
         choice = undefined
         await manager.restart(
@@ -142,7 +159,7 @@ describe.skipIf(installed.length === 0)("agents in the shell the person picked",
           "owner",
         )
         // A restart starts on a clear screen: what it shows is the new run's.
-        await shell.until(manager, terminal, resumed)
+        await shell.until(manager, terminal, resumed, startMs)
         expect(ran(manager, terminal)).toBe(id)
       },
     )
@@ -153,7 +170,7 @@ describe.skipIf(installed.length === 0)("agents in the shell the person picked",
 describe.skipIf(windows || installed.length === 0)(
   "a restart that resumes in a shell that can't",
   () => {
-    it(`starts the picked ${installed[0]} instead`, async ({ shell }) => {
+    it(`starts the picked ${installed[0]} instead`, startTest, async ({ shell }) => {
       const id = installed[0]!
       let choice: PickedShell | undefined
       const manager = shell.manager({
@@ -173,7 +190,7 @@ describe.skipIf(windows || installed.length === 0)(
         { terminalId: terminal, cols: 100, rows: 20, resume: "claude" },
         "owner",
       )
-      await shell.until(manager, terminal, `claude args: ${resumeArgs("claude", "abc-1")}`)
+      await shell.until(manager, terminal, `claude args: ${resumeArgs("claude", "abc-1")}`, startMs)
       expect(ran(manager, terminal)).toBe(id)
     })
   },

@@ -38,7 +38,13 @@ export type Fixture = {
   watch: (
     manager: Terminals,
   ) => (match: (terminal: TerminalSummary) => boolean) => Promise<TerminalSummary>
-  until: (manager: Terminals, terminalId: string, text: string | RegExp) => Promise<string>
+  until: (
+    manager: Terminals,
+    terminalId: string,
+    text: string | RegExp,
+    /** How long to wait for it, in ms: by default ten seconds. */
+    waitMs?: number,
+  ) => Promise<string>
   /** Saves the session `agent` last reported in the terminal, as an earlier runner did. */
   saveSession: (id: string, agent: AgentName, sessionId: string, turn?: AgentTurn) => void
 }
@@ -57,8 +63,14 @@ export const screen = async (terminals: Terminals, terminalId: string) => {
 }
 
 /** Waits until the terminal's screen shows `text`. */
-const until = async (terminals: Terminals, terminalId: string, text: string | RegExp) => {
-  for (let attempt = 0; attempt < 200; attempt += 1) {
+const until = async (
+  terminals: Terminals,
+  terminalId: string,
+  text: string | RegExp,
+  waitMs = 10_000,
+) => {
+  const deadline = Date.now() + waitMs
+  for (let attempt = 0; attempt === 0 || Date.now() < deadline; attempt += 1) {
     // eslint-disable-next-line no-await-in-loop -- Polls the screen until it shows the text.
     const shown = await screen(terminals, terminalId)
     if (shown.includes("stand-in TUI startup failed:"))
