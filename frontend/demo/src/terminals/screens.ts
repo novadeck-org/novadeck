@@ -328,6 +328,10 @@ export const createDemoTerminals = (engine: DemoEngine, setup: DemoTerminalSetup
     holds: (key: TerminalKey): boolean => setup.runtime?.holds?.(key) ?? false,
     setFont: screens.setFont,
     typeInto: screens.typeInto,
+    // Closes every open screen at once, its xterm with it: a screen outlives the mounts that
+    // showed it, parked until its terminal closes, so a page that is going (a test's) ends them
+    // here, or an output still on its way writes to a terminal of a window that is gone.
+    close: (): void => screens.release(() => true),
     link,
     start,
     stop,

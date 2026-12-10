@@ -6,7 +6,7 @@ import type { Machine } from "@novadeck/core/machines"
 import type { Approval, Approvals, Backend, BackendSink, Notice } from "@novadeck/core/port"
 import { createStore, type Store } from "@novadeck/core/store"
 import { terminalKeyOfPath } from "@novadeck/core/types"
-import { createDemoBackend } from "@novadeck/demo"
+import { closeDemoScreens, createDemoBackend } from "@novadeck/demo"
 import { createDemoKeepAwake } from "@novadeck/demo-debug/desktop/keep-awake"
 import {
   createDemoPortable,
@@ -51,6 +51,7 @@ import { babciaCuesOf, type BabciaCues } from "@novadeck/demo/videos/babcia"
 import { visitorDemo } from "@novadeck/demo/visitor/index"
 import { isDemoWorks } from "@novadeck/demo/works"
 import { pageTheme } from "@novadeck/ui/theme/source"
+import { onTestFinished } from "vitest"
 
 // The demo's variants a spec asks for in its address, and the backend that offers them:
 // the one place specs and tests reach the demo, kept out of the file that chooses
@@ -512,6 +513,16 @@ export const createSpecBackend = (): ReturnType<typeof createDemoBackend> => {
   const desktopLike = desktopRequested() ? asDesktop(withApprovals) : withApprovals
   const kind = windowsRequested()
   const backend = kind ? withWindows(desktopLike, kind) : desktopLike
+  // The screens a test's terminals opened outlive its unmounted app, and an output still on its
+  // way writes to them after the test's window is gone (xterm's timers then fail on it, and
+  // Vitest fails the run on the unhandled error): they close once the test, and its app, ends.
+  try {
+    onTestFinished(() => closeDemoScreens(backend))
+  } catch (error) {
+    // Not inside a test (a `beforeAll`): the page goes with the file.
+    if (!(error instanceof Error && error.message.includes("can only be called inside a test")))
+      throw error
+  }
   return {
     ...backend,
     arrange: async () => {},
