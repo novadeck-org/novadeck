@@ -250,6 +250,12 @@ export const demoTerminalsLife = (
   return terminals && { start: terminals.start, stop: terminals.stop }
 }
 
+// Closes the screens of the terminals of a backend `demoBackend` made, however wrapped, which
+// outlive the mounts that showed them; for a page that is going. Nothing for any other backend.
+export const closeDemoScreens = (backend: Backend): void => {
+  terminalsOf.get(backend.mountTerminal)?.close()
+}
+
 // A window's name handed back: the name of what it shows, as a runner gives it. Nothing
 // for an id the workspace holds no window by.
 export const windowReset = (
