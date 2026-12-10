@@ -1581,10 +1581,10 @@
     },
     {
       "id": "specs-xterm-write-after-teardown",
-      "jobs": ["^Test \\(Linux(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "signature": "this\\._coreBrowserService\\.window\\.requestAnimationFrame is not a function",
       "status": "fixed",
-      "cause": "The specs' own: the integration tests that open the app over the spec backend (jsdom) left their terminals' screens open when they ended. A screen outlives the mounts that show it, parked until its terminal closes, and nothing closed them, so an output still on its way wrote to an xterm after the file's window was torn down; xterm's write timer then scrolled, its selection service asked the gone window for requestAnimationFrame, and the TypeError, thrown from a timer outside any test, failed the run with every test passed (9 unhandled errors, one per screen the file's 9 tests left). The spec backend now closes the demo's screens when its test finishes (closeDemoScreens, used in frontend/specs/src/support/backend.ts); a probe that writes to the screens as the file ends raised 9 such errors before it and none after.",
+      "cause": "The specs' own: the integration tests that open the app over the spec backend (jsdom) left their terminals' screens open when they ended. A screen outlives the mounts that show it, parked until its terminal closes, and nothing closed them, so an output still on its way wrote to an xterm after the file's window was torn down; xterm's write timer then scrolled, its selection service asked the gone window for requestAnimationFrame, and the TypeError, thrown from a timer outside any test, failed the run with every test passed (9 unhandled errors; workspace-terminal.test.ts, which Vitest named, has 8 tests, and not every error need come from it). The spec backend now closes the demo's screens when its test finishes (closeDemoScreens, used in frontend/specs/src/support/backend.ts); a probe that writes to the screens as the file ends raised 9 such errors before it and none after.",
       "seen": ["Quality run 48552001036 job 149171596110 (Test (Linux, 3/3)), #1570"]
     }
   ]
