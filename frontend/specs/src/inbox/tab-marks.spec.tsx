@@ -11,10 +11,11 @@ beforeEach(() => localStorage.setItem("novadeck.agent-chat-offer-answered", "tru
 
 const sheet = (title: string): Locator => page.getByRole("dialog", { name: title })
 
-type Kind = "need" | "snoozed" | "done" | "failed"
+type Kind = "unblock" | "ask" | "snoozed" | "done" | "failed"
 
 const shapes: Record<Kind, string> = {
-  need: ".need-mark:not([data-need='snoozed'])",
+  unblock: ".need-mark[data-need='unblock']",
+  ask: ".need-mark[data-need='ask']",
   snoozed: ".need-mark[data-need='snoozed']",
   done: ".phase-glyph:not([data-failed])",
   failed: ".phase-glyph[data-failed]",
@@ -48,7 +49,7 @@ describe("A terminal tab's marks", () => {
     // The demo's Codex in Checkout review waits for permission to run a command.
     await openWorkspace("/?demo=agents")
     await terminalTab("Tests").click()
-    await pressMark("Checkout review", "need")
+    await pressMark("Checkout review", "unblock")
 
     await expect.element(sheet("Checkout review")).toBeVisible()
     await expect.element(sheet("Checkout review")).toMatchTextContent("pnpm test --filter checkout")
@@ -56,18 +57,18 @@ describe("A terminal tab's marks", () => {
     // The press is the mark's: the tab it is on isn't selected for it.
     await expect.element(terminalTab("Tests")).toHaveAttribute("aria-current", "true")
 
-    await pressMark("Checkout review", "need")
+    await pressMark("Checkout review", "unblock")
     await expect.element(sheet("Checkout review")).not.toBeInTheDocument()
   })
 
   it("close on Esc, and as the sidebar shows another panel", async () => {
     await openWorkspace("/?demo=agents")
-    await pressMark("Checkout review", "need")
+    await pressMark("Checkout review", "unblock")
     await expect.element(sheet("Checkout review")).toBeVisible()
     await userEvent.keyboard("{Escape}")
     await expect.element(sheet("Checkout review")).not.toBeInTheDocument()
 
-    await pressMark("Checkout review", "need")
+    await pressMark("Checkout review", "unblock")
     await expect.element(sheet("Checkout review")).toBeVisible()
     await sidebarPanel("Files").click()
     await expect.element(sheet("Checkout review")).not.toBeInTheDocument()
@@ -75,7 +76,7 @@ describe("A terminal tab's marks", () => {
 
   it("close once its entry is snoozed from the sheet, and the bell-off opens it again", async () => {
     await openWorkspace("/?demo=agents")
-    await pressMark("Checkout review", "need")
+    await pressMark("Checkout review", "unblock")
     await sheet("Checkout review").getByRole("button", { name: "Snooze" }).click()
 
     // A one-off: it goes on to no other entry, and the sidebar stays on the terminals.
@@ -88,6 +89,21 @@ describe("A terminal tab's marks", () => {
     await expect
       .element(sheet("Checkout review").getByRole("button", { name: "Unsnooze" }))
       .toBeVisible()
+  })
+
+  it("open a question from its `?`", async () => {
+    // The demo's agent in docs-site asks a question.
+    await openWorkspace("/?demo=agents")
+    await switchTo("docs-site", "Asks a question")
+    const asking = (): string | undefined =>
+      document.querySelector(".terminal-tab[data-terminal-need='ask']")?.querySelector("strong")
+        ?.textContent ?? undefined
+    await expect.poll(asking, { timeout: 10_000 }).toBeTruthy()
+    const name = asking()!
+    await pressMark(name, "ask")
+
+    await expect.element(sheet(name)).toBeVisible()
+    await expect.element(sidebarPanel("Terminals")).toBeChecked()
   })
 
   it("open a done report from its check", async () => {

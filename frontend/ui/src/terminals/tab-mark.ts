@@ -6,7 +6,8 @@ import { markClass } from "../interaction/dom"
 // What draws each mark: the need mark after the program (`!`, `?`, or the bell-off), the phase
 // glyph before it (a check, or a cross on a failure).
 export const markShape: Readonly<Record<MarkKind, string>> = {
-  need: ".need-mark:not([data-need='snoozed'])",
+  unblock: ".need-mark[data-need='unblock']",
+  ask: ".need-mark[data-need='ask']",
   snoozed: ".need-mark[data-need='snoozed']",
   done: ".phase-glyph:not([data-failed])",
   failed: ".phase-glyph[data-failed]",

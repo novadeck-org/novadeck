@@ -52,9 +52,10 @@ export const inboxMarks = (
     : { need: undefined, subject: undefined, dialog: undefined }
 }
 
-// Which of a terminal's marks a click opens the Inbox entry of: its need (`!` or `?`), the
-// bell-off that stands for it snoozed, or its done mark (a check, or a cross on a failure).
-export type MarkKind = "need" | "snoozed" | "done" | "failed"
+// Which of a terminal's marks a click opens the Inbox entry of: its need (`!` for an Unblock,
+// `?` for an Ask), the bell-off that stands for it snoozed, or its done mark (a check, or a cross
+// on a failure).
+export type MarkKind = "unblock" | "ask" | "snoozed" | "done" | "failed"
 
 // A limit past its reset that Novadeck won't resume from, which unblocks as `terminalNeed` says.
 const limitReset = (entry: InboxEntry, now: number): boolean =>
@@ -70,9 +71,10 @@ const newest = (entries: readonly InboxEntry[]): InboxEntry | undefined =>
     undefined,
   )
 
-// The entry behind a terminal's mark, for a click on the mark to open: for its need, the first
-// entry that makes it, as `terminalNeed` ranks them (an Unblock before an Ask); for its bell-off,
-// the first snoozed one that would; for its check, its newest done report, and for its cross, its
+// The entry behind a terminal's mark, for a click on the mark to open: for its `!`, the first
+// Unblock (a limit past its reset among them, as `terminalNeed` counts it), and for its `?`, the
+// first Ask, so a `!` a live dialog makes never opens an Ask; for its bell-off, the first snoozed
+// entry that would make a need, an Unblock before an Ask; for its check, its newest done report, and for its cross, its
 // newest failed turn, read or not. A check shows only for a turn its agent reported, which made
 // the newest report. Undefined where none stands behind it, as a dialog the Inbox doesn't list
 // yet: the mark is then no button.
@@ -93,8 +95,10 @@ export const markEntry = (
     (entry) =>
       !entry.settled && !entry.heldBack && (entry.snoozed === true) === (mark === "snoozed"),
   )
-  return (
-    open.find((entry) => inboxType(entry) === "unblock" || limitReset(entry, now)) ??
-    open.find((entry) => inboxType(entry) === "ask")
-  )
+  const unblock = (): InboxEntry | undefined =>
+    open.find((entry) => inboxType(entry) === "unblock" || limitReset(entry, now))
+  const ask = (): InboxEntry | undefined => open.find((entry) => inboxType(entry) === "ask")
+  if (mark === "unblock") return unblock()
+  if (mark === "ask") return ask()
+  return unblock() ?? ask()
 }

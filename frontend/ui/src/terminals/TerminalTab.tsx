@@ -279,7 +279,8 @@ export const TerminalTab = ({
   // Right after the program: `!` where it can't go on without the person, `?` where it asks,
   // a bell-off where that is snoozed. It and the done mark open their Inbox entry where one
   // stands behind them (tabs.css draws them as buttons under the pointer).
-  const opensNeed = Boolean(onOpenMark && opens?.[snoozed ? "snoozed" : "need"])
+  // Each mark opens only an entry of its own: a `!` an Unblock, a `?` an Ask.
+  const opensNeed = Boolean(onOpenMark && opens?.[snoozed ? "snoozed" : (need ?? "snoozed")])
   const opensDone = Boolean(onOpenMark && opens?.[failed ? "failed" : "done"]) && phase === "done"
   const needMark =
     need || snoozed ? (

@@ -178,15 +178,18 @@ describe("the entry behind a terminal's mark", () => {
   it("is the entry that makes its need, an unblock before an ask", () => {
     const question = ask({ type: "text" })
     const action = ask({ type: "action", command: "x", directory: null, doneLabel: "ok" })
-    expect(markEntry([question, action], at, "need", now)).toBe(action)
-    expect(markEntry([question], at, "need", now)).toBe(question)
+    expect(markEntry([question, action], at, "unblock", now)).toBe(action)
+    expect(markEntry([question, action], at, "ask", now)).toBe(question)
+    // A `!` a live dialog makes, with no Unblock listed yet, never opens the Ask instead.
+    expect(markEntry([question], at, "unblock", now)).toBeUndefined()
+    expect(markEntry([action], at, "ask", now)).toBeUndefined()
   })
 
   it("is a limit past its reset that won't resume, as an unblock", () => {
     const question = ask({ type: "text" })
     const reset = limit(now - 1, false)
-    expect(markEntry([question, reset], at, "need", now)).toBe(reset)
-    expect(markEntry([limit(now + 1, false)], at, "need", now)).toBeUndefined()
+    expect(markEntry([question, reset], at, "unblock", now)).toBe(reset)
+    expect(markEntry([limit(now + 1, false)], at, "unblock", now)).toBeUndefined()
   })
 
   it("is a snoozed entry only for the bell-off, and never a resolved, held or other terminal's", () => {
@@ -211,7 +214,7 @@ describe("the entry behind a terminal's mark", () => {
     )
     expect(markEntry([settled, held, elsewhere, snoozed], at, "snoozed", now)).toBe(snoozed)
     // A `!` a live dialog makes before its entry lists opens no snoozed ask instead.
-    expect(markEntry([settled, held, elsewhere, snoozed], at, "need", now)).toBeUndefined()
+    expect(markEntry([settled, held, elsewhere, snoozed], at, "ask", now)).toBeUndefined()
     expect(markEntry([settled, held, elsewhere], at, "snoozed", now)).toBeUndefined()
   })
 

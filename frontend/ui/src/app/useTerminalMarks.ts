@@ -59,7 +59,8 @@ export const useTerminalInbox = (inbox: Inbox | undefined, at: TerminalKey): Ter
   return {
     marks: inboxMarks(items, at, now),
     opens: {
-      need: markEntry(items, at, "need", now) !== undefined,
+      unblock: markEntry(items, at, "unblock", now) !== undefined,
+      ask: markEntry(items, at, "ask", now) !== undefined,
       snoozed: markEntry(items, at, "snoozed", now) !== undefined,
       done: markEntry(items, at, "done", now) !== undefined,
       failed: markEntry(items, at, "failed", now) !== undefined,
