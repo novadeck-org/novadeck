@@ -42,7 +42,7 @@ export type Fixture = {
     manager: Terminals,
     terminalId: string,
     text: string | RegExp,
-    /** How long to wait for it, in ms: by default ten seconds. */
+    /** How long to wait for it, in ms: by default 200 looks 50 ms apart, about ten seconds. */
     waitMs?: number,
   ) => Promise<string>
   /** Saves the session `agent` last reported in the terminal, as an earlier runner did. */
@@ -67,10 +67,13 @@ const until = async (
   terminals: Terminals,
   terminalId: string,
   text: string | RegExp,
-  waitMs = 10_000,
+  waitMs?: number,
 ) => {
-  const deadline = Date.now() + waitMs
-  for (let attempt = 0; attempt === 0 || Date.now() < deadline; attempt += 1) {
+  // Without a wait given, 200 looks, which stretch as the screen reads slow down under load.
+  const deadline = waitMs === undefined ? undefined : Date.now() + waitMs
+  const more = (attempt: number) =>
+    deadline === undefined ? attempt < 200 : attempt === 0 || Date.now() < deadline
+  for (let attempt = 0; more(attempt); attempt += 1) {
     // eslint-disable-next-line no-await-in-loop -- Polls the screen until it shows the text.
     const shown = await screen(terminals, terminalId)
     if (shown.includes("stand-in TUI startup failed:"))

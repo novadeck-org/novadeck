@@ -34,7 +34,8 @@ const fallback = windows ? systemShell() : "/bin/sh"
 // runner it drew nothing for over ten seconds once (the screen empty, the command not yet
 // run: the integration runs it itself, not typed ahead of a prompt, so none is lost).
 const startMs = 45_000
-const startTest = { timeout: startMs + 10_000 }
+// Above the 60 s Windows gives a test by default, with room for the terminal's start.
+const startTest = { timeout: startMs + 20_000 }
 
 // The shell a terminal's run started, by its name.
 const ran = (manager: Terminals, terminal: string): string | undefined => {
@@ -139,7 +140,8 @@ describe.skipIf(installed.length === 0)("agents in the shell the person picked",
     // Two shells start, and the first ends between them: more than one start's time.
     it(
       `keeps ${id} on a restart in place, whatever is picked since, and resumes there`,
-      { timeout: 2 * startMs + 10_000 },
+      // Two starts, and the end between them, which may take up to 20 s.
+      { timeout: 2 * startMs + 30_000 },
       async ({ shell }) => {
         let choice: PickedShell | undefined = id
         const manager = shell.manager({
