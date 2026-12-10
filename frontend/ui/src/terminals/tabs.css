@@ -37,7 +37,8 @@
    `.terminal-tab-waits` (what a waiting agent waits on, in the same place and fold: each
    row's waiting phase glyph and `.terminal-tab-wait-trail`), `.terminal-tab-passed`
    (the trace of a wake-up that passed),
-   `.terminal-tab-rename`, `.terminal-tab-empty`.
+   `.terminal-tab-rename`, `.terminal-tab-empty`, `.inbox-mark` (a need mark or done glyph that
+   opens its Inbox entry's sheet beside it: a small button under the pointer).
 
    Tokens, each optional (its fallback in brackets); the glyph's, the need mark's and the ended
    hatch's are their recipes':
@@ -282,4 +283,34 @@
    them, whose `animation` would otherwise set them running again. */
 .terminal-tab[data-offscreen] :is(.phase-glyph, .terminal-tab-subagent)::before {
   animation-play-state: paused;
+}
+
+/* A mark that opens its Inbox entry (TerminalTab.tsx): its `?`, `!`, bell-off or done glyph is a
+   small button under the pointer, its press area a little wider than the glyph, and a wash
+   behind it on hover, as an icon button's, without moving the line. */
+.terminal-tab .inbox-mark {
+  position: relative;
+  border-radius: 3px;
+}
+/* Room for the wash of a done glyph, the line's first item, inside the line that clips. */
+.terminal-tab .sidebar-item-detail:has(> .inbox-mark) {
+  margin-left: -4px;
+  padding-left: 4px;
+}
+.terminal-tab .inbox-mark::after {
+  content: "";
+  position: absolute;
+  inset: -3px -4px;
+}
+@media (hover: hover) {
+  .terminal-tab .inbox-mark {
+    cursor: pointer;
+  }
+  .terminal-tab .inbox-mark:hover {
+    --_mark-bg: var(--tab-mark-hover-bg, color-mix(in srgb, var(--color-ink) 12%, transparent));
+    background-color: var(--_mark-bg);
+    box-shadow:
+      -1px 0 0 3px var(--_mark-bg),
+      1px 0 0 3px var(--_mark-bg);
+  }
 }

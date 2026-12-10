@@ -6,6 +6,7 @@ import {
   type InboxState,
 } from "@novadeck/core/inbox"
 import { drafted, untouched, type DialogDraft } from "@novadeck/requests/drafts"
+import type { SheetBounds } from "@novadeck/toolkit/Sheet"
 import {
   createContext,
   useCallback,
@@ -63,6 +64,16 @@ export const started = (draft: Draft | undefined): boolean =>
   draft !== undefined &&
   (draft.text.trim() !== "" || draft.option !== null || drafted(draft.request ?? undefined))
 
+// Where a sheet opened from outside the Inbox's list stands, as beside a terminal tab's mark:
+// what it points at, read each time it places itself, and a key for that place.
+export type SheetPlace = {
+  readonly key: string
+  readonly anchor: () => HTMLElement | SheetBounds | null
+}
+
+// The open sheet's place outside the list, with its entry.
+export type Beside = SheetPlace & { readonly id: string }
+
 export type InboxContextValue = {
   readonly state: InboxState
   // The entries the list shows, and those held back while a sheet is open.
@@ -73,6 +84,9 @@ export type InboxContextValue = {
   // The entry whose sheet is open: as the backend has it (resolved, where it resolved while
   // open), or, once answered and dropped, as it was.
   readonly current: InboxEntry | undefined
+  // Where the open sheet stands when it was opened outside the list (`useInboxBeside`); null
+  // beside its row.
+  readonly beside: Beside | null
   // What the last answer did, which the sheet it moved on to says.
   readonly receipt: Receipt | null
   readonly sent: Readonly<Record<string, Sent>>
@@ -131,6 +145,8 @@ export type OpenOptions = {
   readonly entries?: readonly InboxEntry[]
   // For its entry alone, as a click on a toast or a notice opens it.
   readonly once?: boolean
+  // Where it stands, when not beside its row: the list may not be on screen.
+  readonly beside?: SheetPlace | undefined
   // Puts back what the Inbox took the place of; absent where the Inbox showed already.
   readonly after?: (() => void) | undefined
 }
@@ -150,6 +166,21 @@ export type InboxOpener = (
 const OpenerContext = createContext<InboxOpener | null>(null)
 
 export const useInboxOpener = (): InboxOpener | null => useContext(OpenerContext)
+
+// Opens the entry `pick` finds beside `place`, for its entry alone, while the Inbox's list may be
+// out of sight, as a terminal tab's mark does; opened beside the same place again, it closes.
+// One function for as long as the Inbox lasts, as `InboxOpener` is. None in a view rendered on
+// its own.
+export type BesideOpener = (
+  pick: (entries: readonly InboxEntry[]) => InboxEntry | undefined,
+  place: SheetPlace,
+) => void
+
+const BesideContext = createContext<BesideOpener | null>(null)
+
+export const useInboxBeside = (): BesideOpener | null => useContext(BesideContext)
+
+const noop = (): void => {}
 
 export const useInboxContext = (): InboxContextValue => {
   const value = useContext(InboxContext)
@@ -206,6 +237,7 @@ export const InboxProvider = ({
   const orderStore = inbox.order ?? noOrderStore
   const arranged = useSyncExternalStore(orderStore.subscribe, orderStore.getSnapshot)
   const [view, setView] = useState<InboxView>(initialView)
+  const [beside, setBeside] = useState<Beside | null>(null)
   const [answered, setAnswered] = useState<Readonly<Record<string, Sent>>>({})
   const [receipt, setReceipt] = useState<Receipt | null>(null)
   // The answers the sheet has moved on from, by entry id and when it started waiting (a newer
@@ -273,10 +305,11 @@ export const InboxProvider = ({
     phone,
     ghosts,
     arranged,
+    beside,
     snoozing: undefined as ((entry: InboxEntry, on: boolean) => void) | undefined,
   })
   useLayoutEffect(() => {
-    latest.current = { ...latest.current, state, view, phone, ghosts, arranged }
+    latest.current = { ...latest.current, state, view, phone, ghosts, arranged, beside }
   })
   const heldEntries = useMemo(() => held(view, state.items), [view, state.items])
   // An ask that settles while its sheet is open stays open, settled, to say so; one settled
@@ -285,7 +318,10 @@ export const InboxProvider = ({
   const current = standing ?? (view.open === null ? undefined : sent[view.open]?.entry)
 
   const open = useCallback(
-    (id: string, { entries, once = false, after, here = false }: OpenOptions = {}): void => {
+    (
+      id: string,
+      { entries, once = false, after, here = false, beside: place }: OpenOptions = {},
+    ): void => {
       const { state: snapshot, view: before, phone: screen, arranged: order } = latest.current
       const list = entries ?? snapshot.items
       const found = list.find((entry) => entry.id === id)
@@ -299,6 +335,8 @@ export const InboxProvider = ({
       // Answered entries keep their place, and their answers, until the sheet closes.
       if (before.open !== id) setReceipt(null)
       setView(openEntry(before, id, list, order))
+      // On a phone it opens in the list whatever it was opened from.
+      setBeside(place && !screen ? { ...place, id } : null)
       if (found && !found.seen) inbox.see(id)
       // Opening an update reads it: it stays, resolved, as history.
       if (found?.kind === "update" && !found.settled)
@@ -317,6 +355,7 @@ export const InboxProvider = ({
     oneOff.current = null
     setAnswered({})
     setReceipt(null)
+    setBeside(null)
     movedOn.current.clear()
     setView(closeSheet(before, snapshot.items))
     if (backToList) screen?.showList()
@@ -533,6 +572,8 @@ export const InboxProvider = ({
         return
       }
       if (editable(target)) return
+      // A sheet beside something other than its row has no list to step through.
+      if (latest.current.beside && !sleep) return
       const inSheet = target instanceof Element && target.closest(".inbox-sheet") !== null
       // A phone's open row holds its sheet in the list, where its page is the sheet's.
       const inList =
@@ -580,6 +621,7 @@ export const InboxProvider = ({
       view,
       now,
       current,
+      beside,
       receipt,
       sent,
       drafts,
@@ -609,6 +651,7 @@ export const InboxProvider = ({
       view,
       now,
       current,
+      beside,
       receipt,
       sent,
       drafts,
@@ -643,9 +686,25 @@ export const InboxProvider = ({
     },
     [open, inbox],
   )
+  const besideOpener = useCallback<BesideOpener>(
+    (pick, place) => {
+      const entries = inbox.state.getSnapshot().items
+      const found = pick(entries)
+      if (!found) return
+      const { view: before, beside: was, phone: screen } = latest.current
+      if (before.open === found.id && was?.key === place.key) return close()
+      // A one-off: once answered or snoozed it closes rather than go on to the next, which
+      // stands in a list out of sight. The keyboard goes to it, where Escape closes it.
+      open(found.id, { entries, once: true, after: noop, here: true, beside: place })
+      if (!screen) focusSheetSoon()
+    },
+    [inbox, open, close],
+  )
   return (
     <OpenerContext.Provider value={opener}>
-      <InboxContext.Provider value={value}>{children}</InboxContext.Provider>
+      <BesideContext.Provider value={besideOpener}>
+        <InboxContext.Provider value={value}>{children}</InboxContext.Provider>
+      </BesideContext.Provider>
     </OpenerContext.Provider>
   )
 }

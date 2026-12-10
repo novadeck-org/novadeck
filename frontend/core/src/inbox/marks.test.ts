@@ -1,6 +1,6 @@
 import type { InboxEntry } from "../inbox"
 import { describe, expect, it } from "../test"
-import { inboxMarks } from "./marks"
+import { inboxMarks, markEntry } from "./marks"
 
 const at = { projectId: "p", workspaceSessionId: "initial", terminalId: "01" }
 const now = 1_000_000
@@ -168,5 +168,59 @@ describe("the marks the landed Inbox makes", () => {
       need: "ask",
       snoozedRequests: 1,
     })
+  })
+})
+
+describe("the entry behind a terminal's mark", () => {
+  const failed = (when: number): InboxEntry =>
+    entry({ kind: "trouble", trouble: { type: "failed", error: "boom" } }, { at: when })
+
+  it("is the entry that makes its need, an unblock before an ask", () => {
+    const question = ask({ type: "text" })
+    const action = ask({ type: "action", command: "x", directory: null, doneLabel: "ok" })
+    expect(markEntry([question, action], at, "need", now)).toBe(action)
+    expect(markEntry([question], at, "need", now)).toBe(question)
+  })
+
+  it("is a limit past its reset that won't resume, as an unblock", () => {
+    const question = ask({ type: "text" })
+    const reset = limit(now - 1, false)
+    expect(markEntry([question, reset], at, "need", now)).toBe(reset)
+    expect(markEntry([limit(now + 1, false)], at, "need", now)).toBeUndefined()
+  })
+
+  it("falls back to a snoozed entry, and skips resolved, held and other terminals' ones", () => {
+    const snoozed = { ...ask({ type: "text" }), snoozed: true as const }
+    const settled = { ...ask({ type: "text" }), settled: { how: "answered" as const, at: now } }
+    const held = { ...ask({ type: "text" }), heldBack: true as const }
+    const elsewhere = entry(
+      {
+        kind: "ask",
+        ask: { subject: "", body: "", details: null, hardToUndo: null, shape: { type: "text" } },
+      },
+      {
+        source: {
+          ...at,
+          terminalId: "02",
+          handle: "owl",
+          agent: "codex",
+          title: "T",
+          projectName: "P",
+        },
+      },
+    )
+    expect(markEntry([settled, held, elsewhere, snoozed], at, "need", now)).toBe(snoozed)
+    expect(markEntry([settled, held, elsewhere], at, "need", now)).toBeUndefined()
+  })
+
+  it("is the newest report or failed turn for the done mark, read or not", () => {
+    const report = entry(
+      { kind: "update", update: { type: "done", subject: "Done", body: "" } },
+      { at: now - 10, seen: true, settled: { how: "answered", at: now } },
+    )
+    const failure = failed(now)
+    expect(markEntry([report, failure], at, "done", now)).toBe(failure)
+    expect(markEntry([report], at, "done", now)).toBe(report)
+    expect(markEntry([ask({ type: "text" })], at, "done", now)).toBeUndefined()
   })
 })

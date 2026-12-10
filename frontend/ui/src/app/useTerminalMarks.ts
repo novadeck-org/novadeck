@@ -1,5 +1,5 @@
 import { nextLimitReset, noInbox, type Inbox, type InboxEntry } from "@novadeck/core/inbox"
-import { inboxMarks } from "@novadeck/core/inbox/marks"
+import { inboxMarks, markEntry } from "@novadeck/core/inbox/marks"
 import type { InboxMarks } from "@novadeck/core/terminals/ending"
 import type { TerminalKey } from "@novadeck/core/types"
 import { useEffect, useState } from "react"
@@ -28,9 +28,19 @@ export const useLimitClock = (entries: readonly InboxEntry[]): number => {
 
 const none: readonly InboxEntry[] = []
 
+// A terminal's marks, and which of them stand for an entry, which a click on the mark opens.
+export type TerminalInbox = {
+  readonly marks: InboxMarks
+  readonly opens: { readonly need: boolean; readonly done: boolean }
+}
+
 // Follows an Inbox (the landed one) for one terminal: it re-renders only when that terminal's own items
 // change, and again when one of its limits resets (which makes it an Unblock).
-export const useTerminalMarks = (inbox: Inbox | undefined, at: TerminalKey): InboxMarks => {
+export const useTerminalMarks = (inbox: Inbox | undefined, at: TerminalKey): InboxMarks =>
+  useTerminalInbox(inbox, at).marks
+
+// `useTerminalMarks`, with which of the marks a click opens an entry of.
+export const useTerminalInbox = (inbox: Inbox | undefined, at: TerminalKey): TerminalInbox => {
   const { projectId, workspaceSessionId, terminalId } = at
   const items = useStoreSelector(
     (inbox ?? noInbox).state,
@@ -46,5 +56,11 @@ export const useTerminalMarks = (inbox: Inbox | undefined, at: TerminalKey): Inb
     sameItems,
   )
   const now = useLimitClock(items)
-  return inboxMarks(items, at, now)
+  return {
+    marks: inboxMarks(items, at, now),
+    opens: {
+      need: markEntry(items, at, "need", now) !== undefined,
+      done: markEntry(items, at, "done", now) !== undefined,
+    },
+  }
 }

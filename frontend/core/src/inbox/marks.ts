@@ -51,3 +51,45 @@ export const inboxMarks = (
       }
     : { need: undefined, subject: undefined, dialog: undefined }
 }
+
+// Which of a terminal's marks a click opens the Inbox entry of: its need (`!`, `?`, or the
+// bell-off that stands for it snoozed) or its done mark (a check, or a cross on a failure).
+export type MarkKind = "need" | "done"
+
+// A limit past its reset that Novadeck won't resume from, which unblocks as `terminalNeed` says.
+const limitReset = (entry: InboxEntry, now: number): boolean =>
+  entry.kind === "trouble" &&
+  entry.trouble.type === "limit" &&
+  entry.trouble.resetsAt <= now &&
+  entry.trouble.autoResume !== true
+
+// The entry behind a terminal's mark, for a click on the mark to open: for its need, the first
+// entry that makes it, as `terminalNeed` ranks them (an Unblock before an Ask), else the first
+// snoozed one that would; for its done mark, its newest report or failed turn, read or not.
+// Undefined where none stands behind it, as a dialog the Inbox doesn't list.
+export const markEntry = (
+  entries: readonly InboxEntry[],
+  at: TerminalKey,
+  mark: MarkKind,
+  now: number,
+): InboxEntry | undefined => {
+  const mine = entries.filter((entry) => atTerminal(entry, at))
+  if (mark === "done")
+    return mine
+      .filter(
+        (entry) =>
+          (entry.kind === "update" && entry.update.type === "done") ||
+          (entry.kind === "trouble" && entry.trouble.type === "failed"),
+      )
+      .reduce<InboxEntry | undefined>(
+        (newest, entry) => (newest === undefined || entry.at > newest.at ? entry : newest),
+        undefined,
+      )
+  const open = mine.filter((entry) => !entry.settled && !entry.heldBack)
+  const first = (list: readonly InboxEntry[]): InboxEntry | undefined =>
+    list.find((entry) => inboxType(entry) === "unblock" || limitReset(entry, now)) ??
+    list.find((entry) => inboxType(entry) === "ask")
+  return (
+    first(open.filter((entry) => !entry.snoozed)) ?? first(open.filter((entry) => entry.snoozed))
+  )
+}
