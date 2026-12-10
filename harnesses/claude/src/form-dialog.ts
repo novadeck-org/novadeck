@@ -136,6 +136,22 @@ const formHints = new Set([
   "→ to expand",
   "Space to select",
 ])
+// From 2.1.341 the footer's words are lower case, the navigation first and `esc to cancel` last
+// (2026-12-10 probe: `↑/↓ to navigate · backspace to unset · esc to cancel`), a narrow screen
+// wrapping it onto a second row.
+const lowerHints = new Set([...formHints].map((hint) => hint.toLowerCase()))
+const modernFormFooter = (footer: readonly string[]): boolean => {
+  if (!footer[0]!.startsWith("  ")) return false
+  const words = footer
+    .map((each) => each.trim())
+    .join(" ")
+    .split(" · ")
+  return (
+    words.length >= 2 &&
+    words.at(-1) === "esc to cancel" &&
+    words.slice(0, -1).every((word) => word === "↑/↓ to navigate" || lowerHints.has(word))
+  )
+}
 const formHeading = (server: string): string => `  MCP server “${server}” requests your input`
 // A form's waits take the screen holding still on top of the keys landing.
 const formTimeoutMs = 5000
@@ -238,6 +254,8 @@ const formScreen = (rows: readonly string[], form: Form): FormScreen | undefined
   // The footer: up to 2.1.336 one row, as before; 2.1.337 adds hints to it, which a narrow
   // screen wraps onto a second row, each one it knows.
   const footer = after.slice(at + 1).filter((each) => each !== "")
+  if (!older && footer.length >= 1 && footer.length <= 2 && modernFormFooter(footer))
+    return formScreenOf(states, row)
   if (footer.length < 1 || footer.length > (older ? 1 : 2) || !footer[0]!.startsWith(formFooter))
     return refuse("form.formScreen.6")
   if (older) return formScreenOf(states, row)
