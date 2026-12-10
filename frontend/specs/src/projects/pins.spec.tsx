@@ -402,8 +402,8 @@ describe("A pinned project", () => {
   })
 
   it("hides the pins that don't fit, and the dot covers them again", async () => {
-    // Seven pins in a narrow window: the last, docs-site, has no room, so the dot shows
-    // its question instead of leaving it out.
+    // Seven pins in a narrow window (still the desktop's layout): the last, docs-site, has
+    // no room, so the dot shows its question instead of leaving it out.
     arrange([
       "storefront",
       "api-service",
@@ -413,12 +413,23 @@ describe("A pinned project", () => {
       "dotfiles",
       "docs-site",
     ])
-    await page.viewport(600, 900)
+    await page.viewport(720, 900)
     onTestFinished(() => page.viewport(1440, 900))
     await openWorkspace("/?demo=agents")
     await expect.element(pin("storefront")).toBeVisible()
     await expect.element(pin("docs-site")).not.toBeInTheDocument()
     await expect.element(workspaceSwitcher()).toHaveAttribute("data-project-status", "ask")
+  })
+
+  it("has no bar on a phone, where the switcher's dot covers every project", async () => {
+    // docs-site and api-service are pinned: with no bar to show them, the dot doesn't leave
+    // them out, so it shows the most pressing, api-service's waiting agents.
+    arrange(["docs-site", "api-service"])
+    onTestFinished(() => page.viewport(1440, 900))
+    await page.viewport(390, 844)
+    await openWorkspace("/?demo=agents")
+    await expect.element(workspaceSwitcher()).toHaveAttribute("data-project-status", "unblock")
+    await expect.element(pinsBar()).not.toBeInTheDocument()
   })
 
   it("keeps the other pins where they are when switching", async () => {
@@ -452,7 +463,7 @@ describe("A pinned project", () => {
       "dotfiles",
       "docs-site",
     ])
-    await page.viewport(600, 900)
+    await page.viewport(720, 900)
     onTestFinished(() => page.viewport(1440, 900))
     await openWorkspace("/?demo=agents")
     const shownNames = () =>
