@@ -1587,6 +1587,15 @@
       "status": "fixed",
       "cause": "The specs' own: the integration tests that open the app over the spec backend (jsdom) left their terminals' screens open when they ended. A screen outlives the mounts that show it, parked until its terminal closes, and nothing closed them, so an output still on its way wrote to an xterm after the file's window was torn down; xterm's write timer then scrolled, its selection service asked the gone window for requestAnimationFrame, and the TypeError, thrown from a timer outside any test, failed the run with every test passed (9 unhandled errors; workspace-terminal.test.ts, which Vitest named, has 8 tests, and not every error need come from it). The spec backend now closes the demo's screens when its test finishes (closeDemoScreens, used in frontend/specs/src/support/backend.ts); a probe that writes to the screens as the file ends raised 9 such errors before it and none after.",
       "seen": ["Quality run 48552001036 job 149171596110 (Test (Linux, 3/3)), #1570"]
+    },
+    {
+      "id": "e2e-startup-version-expecting-windows",
+      "jobs": ["^Claude Code \\(Windows(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/e2e/startup.e2e.ts > Claude Code, starting > says none for its commands that start no session",
+      "signature": "expected '(?:claude|codex|agy|opencode|pi)' to be null",
+      "status": "fixed",
+      "cause": "The product's: a terminal opened with `claude --version` said Claude Code was starting. Claude Code's cmd shim (and Antigravity's and Codex's, and the POSIX ones) walked past the flag to the end of the words and reported a session launch (OSC 6973), which the startup watch read as the agent starting until the shell's prompt showed again; it raced the test's two reads, so a retry passed. The shims now run the help and version flags as they are, saying nothing, and the watch ignores a launch report in a terminal opened to run the agent's command that starts no session (`sessionLaunch`). Read from the code and a failing-before unit test; the run's log doesn't say which of the two reads failed.",
+      "seen": ["E2E run 48552000997 job 149171779598 (Claude Code (Windows, 1/3)), passed on retry"]
     }
   ]
 }

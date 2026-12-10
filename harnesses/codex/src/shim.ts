@@ -119,6 +119,8 @@ novadeck_file=$(dirname "$0")/../plugins/codex/${rootsFile}
 for novadeck_arg in "$@"; do
   case $novadeck_arg in
     agents | --remote | --remote=*) exec "$novadeck_real" "$@" ;;
+    # Its help and version flags start no session: it runs as it is, saying none starts.
+    -h | --help | -V | --version) exec "$novadeck_real" "$@" ;;
     # Already without the shared server: only the title is added.
     --no-daemon) novadeck_daemon= ;;
     # A profile's own roots stand, which the setting would replace.
@@ -191,6 +193,7 @@ set "novadeck_arg=%novadeck_arg:"=%"
 shift
 if /i "%novadeck_arg%"=="agents" goto plain
 if /i "%novadeck_arg%"=="--remote" goto plain
+for %%h in (-h --help -V --version) do if "%novadeck_arg%"=="%%h" goto plain
 rem A profile's own roots stand, which the setting would replace, wherever it is named.
 if "%novadeck_arg:~0,2%"=="-p" set "novadeck_add="
 if /i "%novadeck_arg%"=="--profile" set "novadeck_add="
