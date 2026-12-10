@@ -54,6 +54,20 @@ import type { Shown } from "./shown.js"
 // a git branch and a plan's file, each with its own short timeout.
 const driftReadMs = 1_500
 
+/**
+ * What a hook prints where Novadeck has nothing to say. Antigravity's PreToolUse is left to
+ * its relay, which reads the tool: it says "ask" for a shell command and nothing for any other
+ * (1.5.27 shows a dialog for the "ask" of `ask_question` and `invoke_subagent`, which it runs
+ * unasked otherwise; probed 2026-12-10).
+ */
+const silentAnswer = (report: Report): HookAnswer => ({
+  leaseId: null,
+  stdout:
+    report.agent === "agy" && report.event === "PreToolUse"
+      ? null
+      : silentFor(harnesses[report.agent].messaging, report.event),
+})
+
 /** The facts, without the sessions its harness keeps beside its root (`Harness.aside`). */
 export const withoutAside = async (
   events: readonly HarnessEvent[],
@@ -219,10 +233,7 @@ export class Reports {
 
   /** A Stop or prompt-time hook's ask: its report, then what it prints (see `Messaging.ask`). */
   async queueAsk(report: Report, deadline: number, gate?: GateCall): Promise<HookAnswer> {
-    const silent = {
-      leaseId: null,
-      stdout: silentFor(harnesses[report.agent].messaging, report.event),
-    }
+    const silent = silentAnswer(report)
     // A shell command the shipping gate reads, answered first: where it has an opinion that
     // is the hook's answer, and the report below is skipped.
     if (gate) {
@@ -267,10 +278,7 @@ export class Reports {
    * ask, with its hook's `deadline`, then hears what its hook prints.
    */
   async report(report: Report, deadline?: number): Promise<HookAnswer> {
-    const silent = {
-      leaseId: null,
-      stdout: silentFor(harnesses[report.agent].messaging, report.event),
-    }
+    const silent = silentAnswer(report)
     if (this.ignored(report)) return silent
     const record = this.host.records().get(report.terminalId)
     if (!record || record.terminal.exiting || !sameToken(record.token, report.token)) return silent

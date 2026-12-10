@@ -87,8 +87,8 @@ describe("each harness's hook answers", () => {
     })
     expect(line(silentFor(answers, "Stop"))).toEqual({})
     expect(line(silentFor(answers, "PreInvocation"))).toEqual({})
-    // An answer without a decision denies the tool.
-    expect(line(silentFor(answers, "PreToolUse"))).toEqual({ decision: "ask" })
+    // Nothing for a tool: Antigravity's relay says "ask" for a shell command only.
+    expect(silentFor(answers, "PreToolUse")).toBe("")
   })
 })
 

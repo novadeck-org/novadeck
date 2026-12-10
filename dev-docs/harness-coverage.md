@@ -268,7 +268,7 @@ Other facts:
 - Hooks run through `sh`, whose parent is the `agy` process (probed), so the hook's grandparent identifies the Antigravity instance.
 - The hook's environment has `ANTIGRAVITY_CONVERSATION_ID` (probed). It also inherits every ancestor's variables: probed under Claude Code, it carried `CLAUDE_PID`. An environment variable therefore never proves which harness sent a report.
 - Workspace hooks in `.agents/hooks.json` ran without a trust prompt in print mode; the interactive TUI asked to trust the folder first (probed).
-- **A `PreToolUse` answer without a `decision` is a denial** (probed: `{}` denied every tool with "tool call denied by pre-tool hook"). An observing hook must answer `{"decision": "ask"}`, which leaves the person's own permission policy in charge; `force_ask` always shows the confirmation.
+- **A `PreToolUse` answer without a `decision` is a denial** (probed: `{}` denied every tool with "tool call denied by pre-tool hook"). An observing hook answers nothing at all (exit 0, empty output), which leaves the person's own permission policy in charge (probed 2026-12-10, 1.5.25 and 1.5.27); `{"decision": "ask"}` shows a confirmation on 1.5.27 even for tools it runs unasked (`ask_question`, `invoke_subagent`, `manage_task`), so Novadeck answers it only for a shell command (the shipping gate's rules); `force_ask` always shows the confirmation.
 
 **Sessions.**
 
@@ -451,7 +451,7 @@ A mode's word the chat doesn't know shows as it is, so a harness's new mode is s
    - A denial fires nothing in Claude Code and Antigravity. Claude Code's transcript records an interruption, which an approved call interrupted with Esc also leaves, so it ends the request without saying which.
    - A denial fires `Interrupt` in Codex.
    - Otherwise the actor moving on resolves the request with an `unknown` outcome: the root's next turn start or end, or a subagent's stop or its turn's abort. A subagent's next request or its result for another call does not, and one answered with no report waits until its subagent stops (see [Harness adapters](harness-adapters.md) for the per-actor rules).
-3. **Novadeck's Antigravity hook must answer `PreToolUse` with `{"decision": "ask"}`.** An empty answer denies every tool.
+3. **Novadeck's Antigravity hook answers `PreToolUse` with `{"decision": "ask"}` for a shell command and with nothing for any other tool.** `{}` denies every tool; an "ask" for `ask_question` or `invoke_subagent` shows a permission dialog first on 1.5.27.
 4. **Interruption is harness-specific.**
    - Codex fires `Interrupt`.
    - Claude Code fires nothing; its transcript records the interruption and the turn's end.

@@ -28,7 +28,6 @@ import {
   hookDialect,
   installed,
   pluginId,
-  preToolUseAnswer,
 } from "./plugin.js"
 import { statusLineLimit, statusLineSettings } from "./settings.js"
 import { conversational, shapes } from "./shapes.js"
@@ -46,7 +45,8 @@ const messaging: MessagingProfile = {
   // names; a wrong one costs only the grace.
   exitCommands: ["/exit", "/quit"],
   asks: { Stop: "stop", PreInvocation: "prompt" },
-  silent: { PreToolUse: `${preToolUseAnswer}\n`, "*": "{}\n" },
+  // PreToolUse's is nothing, from the relay for every tool but a shell command, which it asks about.
+  silent: { PreToolUse: "", "*": "{}\n" },
   stop: (delivery) => `${JSON.stringify({ decision: "continue", reason: delivery })}\n`,
   prompt: (delivery) => `${JSON.stringify({ injectSteps: [{ ephemeralMessage: delivery }] })}\n`,
   reinjectPerCall: true,
