@@ -569,6 +569,40 @@ describe("the startup watch", () => {
         expect(vi.getTimerCount()).toBe(0)
       })
 
+      it.each([
+        ["claude", "claude --version"],
+        ["claude", "claude.cmd -v"],
+        ["codex", "codex login"],
+        ["codex", "codex --version"],
+        ["agy", "agy --help"],
+        ["opencode", "opencode --version"],
+        ["pi", "pi --version"],
+      ])(
+        "is ignored in a terminal opened to run %s's command that starts no session: %s",
+        async (agent, command) => {
+          record.summary = {
+            ...record.summary,
+            command,
+            expecting: null,
+          } as WatchedRecord["summary"]
+          watch.launched(record, record.terminal.pty, launch(agent))
+          expect(record.summary.expecting ?? null).toBeNull()
+          await pass(8000)
+          expect(stood).toEqual([])
+          expect(record.summary.expecting ?? null).toBeNull()
+        },
+      )
+
+      it("still counts one in a terminal opened with the agent's session or a script", async () => {
+        record.summary = {
+          ...record.summary,
+          command: "claude",
+          expecting: null,
+        } as WatchedRecord["summary"]
+        watch.launched(record, record.terminal.pty, launch())
+        expect(record.summary.expecting).toBe("claude")
+      })
+
       it("takes only the first since the prompt, as its tool shell may start another", async () => {
         watch.launched(record, record.terminal.pty, launch("claude"))
         watch.launched(record, record.terminal.pty, launch("codex"))

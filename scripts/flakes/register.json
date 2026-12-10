@@ -1579,6 +1579,15 @@
       "status": "fixed",
       "cause": "The test's own wait. The first PowerShell 7 start of a run compiles its startup code, and on a loaded runner it drew nothing for over ten seconds (the screen empty), longer than the ten seconds `until` waited; the retry, its start now warm, took 1 s, as every other pwsh row does. Not a lost command: the integration runs the resume itself after the profile, it isn't typed ahead of a prompt. The picked-shell tests now wait up to 45 s for a start (and have a test timeout that holds it). PowerShell isn't installed where this was fixed, so the cold start is read from the run's log, not measured.",
       "seen": ["Quality run 48503421298 job 149003494484 (Test (Linux, 2/3)), passed on retry"]
+    },
+    {
+      "id": "e2e-startup-version-expecting-windows",
+      "jobs": ["^Claude Code \\(Windows(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/e2e/startup.e2e.ts > Claude Code, starting > says none for its commands that start no session",
+      "signature": "expected '(?:claude|codex|agy|opencode|pi)' to be null",
+      "status": "fixed",
+      "cause": "The product's: a terminal opened with `claude --version` said Claude Code was starting. Claude Code's cmd shim (and Antigravity's and Codex's, and the POSIX ones) walked past the flag to the end of the words and reported a session launch (OSC 6973), which the startup watch read as the agent starting until the shell's prompt showed again; it raced the test's two reads, so a retry passed. The shims now run the help and version flags as they are, saying nothing, and the watch ignores a launch report in a terminal opened to run the agent's command that starts no session (`sessionLaunch`). Read from the code and a failing-before unit test; the run's log doesn't say which of the two reads failed.",
+      "seen": ["E2E run 48552000997 job 149171779598 (Claude Code (Windows, 1/3)), passed on retry"]
     }
   ]
 }

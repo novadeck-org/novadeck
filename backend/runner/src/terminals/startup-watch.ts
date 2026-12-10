@@ -11,7 +11,7 @@ import type { BoxProfile } from "@novadeck/tui-input/box"
 
 import { harnesses } from "../harnesses/registry.js"
 import { coalesced } from "./coalesce.js"
-import { sessionLaunch } from "./commands.js"
+import { expectedAgent, sessionLaunch } from "./commands.js"
 import type { Record } from "./record.js"
 import { programOf } from "./sampling.js"
 
@@ -251,12 +251,18 @@ export class StartupWatch<R extends WatchedRecord> {
    * in libraries/terminal): that agent is the one typed there until the shell's prompt shows
    * again, where the platform doesn't name its program. Only one meant for this terminal, from
    * its current run, with no session bound; and only the first since the prompt, as an agent's
-   * own tool shell may start another, which a cmd shim can't tell from the person's. Where the
+   * own tool shell may start another, which a cmd shim can't tell from the person's. Not one in a
+   * terminal opened to run an agent's command that starts no session (`claude --version`). Where the
    * foreground program names another agent, the last one ended with no prompt to say so, as in
    * a nested shell, and the next one counts.
    */
   launched(record: R, run: unknown, launch: Launch): void {
     const { program } = launch
+    // A terminal opened to run an agent's other command, as `claude --version`, starts no
+    // session, whatever a shim without that command's words in view reported.
+    const { command } = record.summary
+    if (command && expectedAgent(command, undefined) !== null && sessionLaunch(command) === null)
+      return
     if (run !== record.terminal.pty || launch.terminal !== record.summary.id) return
     if (record.bound || !isAgentName(program) || this.liveLaunch(record) !== undefined) return
     this.launches.set(trackKey(record), { agent: program, at: this.now() })
