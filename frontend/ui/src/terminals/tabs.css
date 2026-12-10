@@ -49,8 +49,8 @@
    --tab-waiting-fg (muted): the rows under a waiting agent's tab. --tab-passed-opacity (0.6):
    the trace of a wake-up that passed.
    --tab-age-fg (muted): how long ago it finished.
-   --tab-mark-hover-bg (the icon button's hover bg, soft): behind a mark that opens its entry,
-   under the pointer.
+   --tab-mark-hover-bg (the icon button's hover bg, soft; on a teammate's tab, the strong colour
+   at 16%, --tab-team-mark-hover-bg): behind a mark that opens its entry, under the pointer.
    --tab-process-font (mono with the symbols font first, --font-glyphs): the program.
    --tab-active-process-fg (ink): the program while it works, or is done, or while an idle
    agent's reply is unread. A program waiting, paused or idle is muted: ink means the agent
@@ -291,10 +291,19 @@
    a small button under the pointer, with the tab's action buttons' hover (icon-button.css): the
    soft ground on a square at the control radius, here sized to the line, behind the glyph,
    which keeps its colour. On a tab already under the pointer the ground is soft too, so only the
-   pointer changes there, as for Hide, Rename and Close. */
+   pointer changes there, as for Hide, Rename and Close. On a teammate's tab, tinted with the
+   strong colour (the toolkit's team-rows.css), the square is a deeper shade of that tint, as the
+   lead's handle chip is. */
 .terminal-tab .inbox-mark {
+  --_mark-hover-bg: var(--icon-button-hover-bg, var(--color-soft));
   position: relative;
   isolation: isolate;
+}
+.terminal-tab[data-team]:not([data-selected="true"], .dragging, :focus-within) .inbox-mark {
+  --_mark-hover-bg: var(
+    --tab-team-mark-hover-bg,
+    color-mix(in srgb, var(--color-strong) 16%, transparent)
+  );
 }
 .terminal-tab .inbox-mark::after {
   content: "";
@@ -317,6 +326,6 @@
     cursor: pointer;
   }
   .terminal-tab .inbox-mark:hover::after {
-    background-color: var(--tab-mark-hover-bg, var(--icon-button-hover-bg, var(--color-soft)));
+    background-color: var(--tab-mark-hover-bg, var(--_mark-hover-bg));
   }
 }
