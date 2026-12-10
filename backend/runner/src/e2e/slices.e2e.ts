@@ -94,7 +94,26 @@ for (const setup of setups) {
             `A look at the screen found a change the slice hadn't told 5 s after the Down: a draw it missed, or one that came just then. It told\n${rows(told)}\nand the look shows\n${rows(shown)}`,
           )
         keys("\x1b[B")
-        await until("the mark move, a second Down sent", moved)
+        if (!(await waits(moved, 15_000))) {
+          // Twice no draw (seen once, 12-10): a Backspace, which closes the menu, tells whether
+          // opencode still takes keys and draws (stopped moving the mark alone) or neither (its
+          // screen stalled, or its input).
+          const stuck = await t.screen()
+          keys("\x7f")
+          const closes = await waits((latest) => latest?.slice === null, 10_000)
+          // A look of its own, so that a draw the slice missed isn't taken for a stall.
+          const after = closes ? undefined : await look()
+          const then = closes
+            ? "closed the menu"
+            : after === undefined || after.slice === null
+              ? "closed the menu, which the slice never told"
+              : styled(after) === styled(seen.at(-1))
+                ? "drew nothing for 10 s either, a look of the test's own agreeing"
+                : "drew a change the slice never told"
+          throw new Error(
+            `The slice never showed the mark move, a second Down sent; a Backspace then ${then}. Its screen:\n${stuck}`,
+          )
+        }
         // Where the mark settles: a first Down drawn late may come a frame apart from the second.
         await sleep(500)
         // On stderr, which the job's log keeps for a test that passes, as it doesn't the console's.
