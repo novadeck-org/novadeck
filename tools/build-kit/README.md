@@ -44,8 +44,15 @@ policy, so it needs no library fences.
   decoders' there), as most packages keep their licence in a file a bundle leaves behind. A
   package that ships no licence text has it held in `licences/` (`held`, by package name);
   one with neither fails the build. The desktop app's builds use it (its window's page, the
-  served page, its main process and preload), and the server's tarball reads its runner bundle
-  with the same functions (`bundledPackages`, `noticesText`).
+  served page, its main process and preload) and the visitor build's, and the server's tarball
+  reads its runner bundle with the same functions (`bundledPackages`, `noticesText`).
+- `/cargo-notices`, the same for a Rust binary, which the relay's build writes beside it:
+  `linkedCrates(metadata)`, the crates `cargo metadata` (filtered for a target) says it links,
+  by normal dependencies, without procedural macros or what only they use; `readCrate`, each
+  one's licence and licence files (and the file its `license-file` names); and
+  `toolchainPackages`, what the toolchain links in: the standard library, pointed to its own
+  notices (`RUST_LIBRARY_NOTICES.html`, the toolchain's `COPYRIGHT-library.html`), and musl
+  where a target links it statically (its text held in `licences/musl.txt`).
 - `unit()` (`/vitest`), the jsdom `unit` project of the UI's packages' tests and of each app
   with unit tests (its `vitest.config.ts` lists it), written as `.test.ts` or `.test.tsx`
   (`frontend/specs` runs projects of its own, and `frontend/test-kit` has no tests).

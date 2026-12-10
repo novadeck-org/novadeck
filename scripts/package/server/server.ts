@@ -32,7 +32,9 @@ import {
 //   lib/cli.js              the runner, bundled, with its two worker threads beside it, and
 //                           THIRD_PARTY_NOTICES.txt, the licences of the packages it carries
 //   lib/node_modules/       node-pty, external as in the app, with this architecture's prebuild
-//   relay/novadeck-relay    the relay agents start for Novadeck's MCP server and hooks
+//   relay/novadeck-relay    the relay agents start for Novadeck's MCP server and hooks, and
+//                           the licences of what it links (THIRD_PARTY_NOTICES.txt, and the
+//                           Rust standard library's RUST_LIBRARY_NOTICES.html)
 //   web/                    the page the runner serves while Machines is on
 //   tour/                   the tour's seed project and the library its page runs on
 //   install-server.sh       the installer this release renders, which `uninstall` runs
@@ -92,6 +94,9 @@ export const ptyFiles = (arch: Architecture): readonly string[] => [
   "lib",
   `prebuilds/linux-${arch}`,
 ]
+
+/** The licence files the relay's build writes beside it, which ship with it. */
+export const relayNotices = ["THIRD_PARTY_NOTICES.txt", "RUST_LIBRARY_NOTICES.html"] as const
 
 /** The tour's files, from where they sit in the repository to where they go under `tour/`. */
 export const tourFiles: readonly (readonly [from: string, to: string])[] = [
@@ -221,6 +226,15 @@ export const buildServer = async (options: ServerBuild): Promise<string> => {
   mkdirSync(join(stage, "relay"))
   cpSync(relay, join(stage, "relay/novadeck-relay"))
   chmodSync(join(stage, "relay/novadeck-relay"), 0o755)
+  // The relay's build writes the licences of what it links beside it.
+  for (const file of relayNotices) {
+    const from = join(dirname(relay), file)
+    if (!existsSync(from))
+      throw new Error(
+        `No ${file} beside the relay at ${relay}: give the relay in its build's dist folder, where its build writes ${file}`,
+      )
+    cpSync(from, join(stage, "relay", file))
+  }
 
   const web = options.web ?? join(root, "backend/runner/dist/web")
   if (!existsSync(join(web, "index.html")))

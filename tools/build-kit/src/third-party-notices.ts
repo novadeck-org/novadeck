@@ -54,7 +54,7 @@ const licenceFile = /^(?:licen[cs]e|copying|notice)(?:[._-][^/]*)?$/i
 const sourceFile = /\.(?:[cm]?[jt]sx?|json|d\.ts|map)$/i
 
 /** The licence files in `folder`, by name, in order; none where it isn't there. */
-const licenceFiles = (folder: string): string[] =>
+export const licenceFiles = (folder: string): string[] =>
   (existsSync(folder) ? readdirSync(folder) : [])
     .filter((file) => licenceFile.test(file) && !sourceFile.test(file))
     .filter((file) => statSync(join(folder, file)).isFile())
@@ -70,6 +70,9 @@ export const held: Readonly<Record<string, string>> = {
   "@xterm/addon-serialize": "xterm.js.txt",
 }
 const licences = join(import.meta.dirname, "..", "licences")
+
+/** A licence text this repository holds (`../licences`), by its file there. */
+export const heldText = (file: string): string => readFileSync(join(licences, file), "utf8").trim()
 
 /** A `license` field in any of its forms: a string, an array, or `{ type }` objects. */
 const licenseOf = (field: unknown): string => {
@@ -116,7 +119,7 @@ export const readPackage = (folder: string, files: readonly string[] = []): Bund
         ? [
             {
               file: `${own} (held by Novadeck)`,
-              text: readFileSync(join(licences, own), "utf8").trim(),
+              text: heldText(own),
             },
           ]
         : texts,
@@ -159,7 +162,8 @@ const rule = "-".repeat(80)
 export const noticesText = (packages: readonly BundledPackage[]): string =>
   [
     "Third-party software in this part of Novadeck, and the licences it is used under.",
-    "Novadeck itself is under the GNU General Public License, version 3 or later (LICENSE).",
+    "Novadeck itself is under the GNU General Public License, version 3 or later:",
+    "https://github.com/novadeck-org/novadeck/blob/main/LICENSE",
     "",
     ...packages.flatMap((bundled) => [
       rule,

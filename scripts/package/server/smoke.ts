@@ -177,23 +177,32 @@ try {
         ["ws", "zod", "@noble/hashes", "@novadeck/link-client"],
       ],
       ["page", "web/THIRD_PARTY_NOTICES.txt", ["react", "@xterm/xterm"]],
+      [
+        "relay",
+        "relay/THIRD_PARTY_NOTICES.txt",
+        ["serde_json", "tokio", "Rust standard library", "musl libc"],
+      ],
     ] as const) {
       const path = join(folder, file)
       const text = existsSync(path) ? readFileSync(path, "utf8") : ""
       if (!text.startsWith("Third-party software"))
         fail(`The ${label}'s licence notices are missing.`)
-      // A package's heading line: its name, then its version.
+      // A package's heading line: its name, then its version (none for musl, built into Rust's).
       const lines = text.split("\n")
       const missing = carried.filter(
         (name) =>
           !lines.some(
-            (line) => line.startsWith(`${name} `) && /^\d\S*$/.test(line.slice(name.length + 1)),
+            (line) =>
+              line === name ||
+              (line.startsWith(`${name} `) && /^\d\S*$/.test(line.slice(name.length + 1))),
           ),
       )
       if (missing.length > 0)
         fail(`The ${label}'s licence notices leave out ${missing.join(", ")}.`)
       console.log(`The ${label} carries its licence notices.`)
     }
+    if (!existsSync(join(folder, "relay/RUST_LIBRARY_NOTICES.html")))
+      fail("The Rust standard library's notices are missing beside the relay.")
 
     const work = join(scratch, "work")
     mkdirSync(work)
