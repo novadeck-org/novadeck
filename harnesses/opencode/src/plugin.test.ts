@@ -783,6 +783,9 @@ describe("the plugin with the shipping gate on", () => {
 
   it("never reports again a dialog the person answered, wherever they did", async () => {
     const hooks = await start({}, true)
+    // A report of a dialog's reply that comes after every report made before it.
+    const barrier = (requestID: string) =>
+      emit(hooks, "permission.replied", { sessionID: "ses_a", requestID, reply: "once" })
     // Answered while the plugin's own reply was on its way: its reply finds nothing to answer.
     replyAnswer = async () => {
       await emit(hooks, "permission.replied", {
@@ -795,14 +798,17 @@ describe("the plugin with the shipping gate on", () => {
     await answered("PermissionRequest", { reply: "once" })
     await emit(hooks, "permission.asked", asked)
     expect(permissionReplies).toHaveLength(1)
-    // Its two reports, the dialog's and its reply's: a third is never made, and waiting for one
-    // would poll the full five seconds. A moment after them for a second report of either, which
-    // the counts below would then catch.
+    // Its two reports, the dialog's and its reply's, then one more that the plugin's reports, sent
+    // in order, can't overtake: a second report of either, however slow its hook, comes first.
     await settled(2)
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    const told = reports()
+    await barrier("per_barrier_1")
+    const told = await settled(3)
     expect(told.filter(({ event }) => event === "PermissionRequest")).toHaveLength(1)
-    expect(told.filter(({ event }) => event === "PermissionReplied")).toHaveLength(1)
+    expect(
+      told.filter(
+        ({ event, payload }) => event === "PermissionReplied" && payload.request_id === "per_1",
+      ),
+    ).toHaveLength(1)
     // Answered before the answer to the report came back: no reply, and no second report.
     replyAnswer = async () => ({ data: true })
     const slow = { ...asked, id: "per_2" }
@@ -813,10 +819,12 @@ describe("the plugin with the shipping gate on", () => {
       reply: "reject",
     })
     await pending
-    // Its two reports for per_2, the reply's by a hook nothing waited for, then a moment for any
-    // second one: a test that ends with a hook still running has it write as its folder goes.
-    await settled(4)
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    // Its two reports for per_2, the reply's by a hook nothing waited for, then one more behind
+    // any second one, as above: a test that ends with a hook still running has it write as its
+    // folder goes.
+    await settled(5)
+    await barrier("per_barrier_2")
+    await settled(6)
     expect(
       reports().filter(
         ({ event, payload }) => event === "PermissionRequest" && payload.request_id === "per_2",
