@@ -112,6 +112,10 @@ export const InboxHost = ({
   const elsewhere = useUiState(
     (state) => !desktop && (!state.shell.sidebar || state.location.route.panel !== "inbox"),
   )
+  // The panel the sidebar shows, or none, which a sheet beside a mark in it goes with.
+  const panel = useUiState((state) =>
+    state.shell.sidebar ? state.location.route.panel : undefined,
+  )
   const { reveal, select, showInbox, peekInbox } = commands
   const phone = useMemo(() => (desktop ? undefined : { showList: showInbox }), [desktop, showInbox])
   // Only a backend that shows notices has a ping to take an entry held as the person leaves.
@@ -190,7 +194,7 @@ export const InboxHost = ({
           {children}
           <NoticeClicks />
           <HandedPlaces />
-          <InboxSheet active={active} elsewhere={elsewhere} />
+          <InboxSheet active={active} panel={panel} elsewhere={elsewhere} />
         </PlanTextProvider>
         <InboxToasts
           banner={!desktop}
