@@ -1560,6 +1560,15 @@
       "seen": [
         "Pinned E2E night on main run 48474017687 (retry record retried-e2e-Claude Code-Linux-3-1, Claude Code on two linked runners > messages an agent on the other runner by its address), passed on retry"
       ]
+    },
+    {
+      "id": "opencode-plugin-test-windows-polls-for-a-report-never-made",
+      "jobs": ["^Test \\(Windows(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/plugin.test.ts > Novadeck's opencode plugin > starts the next turn without touching the person's box",
+      "signature": "Test timed out in 20000ms\\.",
+      "status": "fixed",
+      "cause": "The test's own. It and \"never reports again a dialog the person answered\" (the shipping-gate group) called settled(3) for a third report that is never made (the plugin makes two), so each polled the whole 5 s `settled` gives before going on, and on Windows, where each hook is a spawned process, the rest of the test made that 12-14 s of a 20 s budget (a slow run passed it: 20000 ms). Both now wait for the two reports they get (the first also for the delivery's prompt) and take 0.2 s and 0.5 s on Linux, down from 5.1 s and 5.5 s.",
+      "seen": ["Quality run 48493088779 job 148968986898 (Test (Windows, 1/3)), passed on retry"]
     }
   ]
 }
