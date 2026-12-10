@@ -593,6 +593,19 @@ describe("the startup watch", () => {
         },
       )
 
+      it("counts one the person typed once the opening command that starts no session ended", async () => {
+        record.summary = {
+          ...record.summary,
+          command: "codex login",
+          expecting: null,
+        } as WatchedRecord["summary"]
+        // `codex login` ran and ended, its shell's prompt back; then the person typed `codex`.
+        record.promptedAt = clock
+        await pass(2000)
+        watch.launched(record, record.terminal.pty, launch("codex"))
+        expect(record.summary.expecting).toBe("codex")
+      })
+
       it("still counts one in a terminal opened with the agent's session or a script", async () => {
         record.summary = {
           ...record.summary,
