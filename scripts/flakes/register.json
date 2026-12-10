@@ -304,6 +304,15 @@
       ]
     },
     {
+      "id": "ui-inbox-phone-scroll-before-settled",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/inbox/inbox.spec.tsx > The Inbox on a phone > keeps the list's scroll for the row to fold back into",
+      "signature": "AssertionError: expected \\d+ to be \\d+",
+      "status": "fixed",
+      "cause": "The spec's own: it scrolled the list to its end and read the place as soon as the Inbox opened, before the demo's last rows arrived (13 of the 15 it settles at). They land above the view, so Chromium's scroll anchoring moved the list down by their height (672 to 816, two 72 px rows) and the list kept that place, as it should: the rows on screen stayed put. Reproduced locally with a 3 s wait after the read: 13 rows and 672, then 15 rows and 816, failing as in CI. The spec now waits for the settled rows before it scrolls, as the file's others do (3 of 3, and the file's 54 in both browser projects).",
+      "seen": ["#1556 run 48394703478 job 148643567606 (macOS, 2/3), retried and passed"]
+    },
+    {
       "id": "ui-workspace-overlays-windows-timeout",
       "jobs": ["^Test \\(Windows(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/workspace/overlays.test.ts > workspace dialogs that load on demand > opens the dialog requested last when an earlier one never finished loading",
@@ -1505,6 +1514,17 @@
       "seen": [
         "#1501 run 47732567114 job 146345331596 (Proof (Windows, relay)), passed on rerun",
         "#1496 run 47757307735 job 146423709209 (Proof (Windows, relay))"
+      ]
+    },
+    {
+      "id": "runner-works-watch-synced-before-first-read",
+      "jobs": ["^Test \\((?:macOS|Linux|Windows)(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/client.test.ts > runner client works > lists a tracked worktree with no owner even with agent worktrees off, and closes it on the person's say",
+      "signature": "AssertionError: expected undefined to match object",
+      "status": "fixed",
+      "cause": "The product's: a works watch told `synced` after one fresh read of every checkout, but a checkout whose first read git failed or timed out on (slow on a loaded Windows runner) has no earlier read to stand in, so its row was left out of the first sequence and came as a later `changed`. The UI could show no worktree for a moment, and the test, which stops at `synced`, found none. Reproduced with a checkout whose first snapshot fails (works.test.ts, 'does not say synced before a checkout whose first read git failed is read'): the old watch listed none. A watch now reads again, within the same waits as before, while a tracked checkout has no read at all (Works.scanUntilAnswered).",
+      "seen": [
+        "Nightly Quality on main run 48468664075 job 148887056207 (Windows, 1/3), passed on retry"
       ]
     },
     {

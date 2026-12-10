@@ -273,7 +273,15 @@ type RootState = {
   stamps: ReadonlyMap<string, Stamp>
   /** Not read again before this time. */
   nextAt: number
+  /** The last read told nothing (git was slow or failed) and none came before it to stand. */
+  unanswered?: boolean
+  /** How many reads in a row told nothing while none had come before: a watch waits on so few. */
+  misses?: number
 }
+
+// The reads a checkout with none yet gets before a watch says synced without it: one that git
+// fails on every time comes later, if ever, and holds no watch up past this.
+const firstReads = 3
 
 /**
  * When the works' poll passes next, from `now`, given when each tracked checkout is due again:
@@ -350,10 +358,9 @@ export class Works {
     // A fresh read of every checkout may take a while; what is not in by then follows. The
     // first one ever is waited for, as nothing read before stands in for it.
     // With others already watching the works are as new as the last poll; else read afresh.
-    const scanning = this.scan(!this.polling())
     const waiting = new AbortController()
     await Promise.race([
-      scanning,
+      this.scanUntilAnswered(waiting.signal),
       sleep(this.passed ? this.first : this.cold, undefined, { signal: waiting.signal }).catch(
         () => {},
       ),
@@ -739,6 +746,29 @@ export class Works {
     return work
   }
 
+  /**
+   * A fresh read of every checkout, then of each that still has no read at all because git was
+   * slow or failed on it, a few times at most: `synced` would say the works are those told, with
+   * that one missing. Ends with the service.
+   */
+  private async scanUntilAnswered(signal: AbortSignal): Promise<void> {
+    await this.scan(!this.polling())
+    const unread = (): Set<string> =>
+      new Set(
+        this.options.tracked().flatMap(({ root }) => {
+          const state = this.roots.get(root)
+          return state?.unanswered && (state.misses ?? 0) < firstReads ? [root] : []
+        }),
+      )
+    for (let roots = unread(); roots.size > 0 && !signal.aborted; roots = unread()) {
+      // eslint-disable-next-line no-await-in-loop -- One pass after another.
+      await sleep(this.every, undefined, { signal }).catch(() => {})
+      if (signal.aborted || this.stopped) return
+      // eslint-disable-next-line no-await-in-loop -- As above.
+      await this.exclusive(() => this.pass(roots)).catch(() => {})
+    }
+  }
+
   /** Reads the works every few seconds while there is a watcher. */
   private poll(): void {
     if (this.polling() || this.stopped) return
@@ -835,6 +865,8 @@ export class Works {
     const started = this.now()
     try {
       const outcome = await this.read(root, state, start)
+      state.unanswered = outcome === "keep" && state.read === undefined
+      state.misses = state.unanswered ? (state.misses ?? 0) + 1 : 0
       if (outcome === "keep") {
         // Not told by this read (git was slow, or failed): what was told stands.
       } else {
@@ -848,6 +880,8 @@ export class Works {
         }
       }
     } catch (error) {
+      state.unanswered = state.read === undefined
+      state.misses = state.unanswered ? (state.misses ?? 0) + 1 : 0
       log.error("works.read-failed", "Reading a checkout failed", { err: error })
     }
     state.nextAt = this.now() + waitAfter(this.now() - started, this.every)

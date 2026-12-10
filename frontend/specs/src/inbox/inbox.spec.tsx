@@ -1007,6 +1007,10 @@ describe("The Inbox on a phone", () => {
   it("keeps the list's scroll for the row to fold back into, from its lines or another panel", async () => {
     await page.viewport(400, 420)
     await openInbox()
+    // The demo's last rows arrive after the Inbox opens, above the bottom: scrolled before them,
+    // the list's scroll anchoring moves the view down by their height, and the place the list
+    // keeps is that one, not the one read here.
+    await expect.element(rows()).toHaveLength(settledRows)
     const list = document.querySelector<HTMLElement>(".inbox-list")!
     list.scrollTop = list.scrollHeight
     await expect.poll(() => list.scrollTop).toBeGreaterThan(40)
