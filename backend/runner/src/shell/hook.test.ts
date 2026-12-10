@@ -390,9 +390,8 @@ describe("agent hook", () => {
       NOVADECK_REPORT: "gone",
       NOVADECK_REPORT_TOKEN: token,
     }
-    expect((await launched(paths.launcher, ["agy", "PreToolUse"], env)).trim()).toBe(
-      '{"decision":"ask"}',
-    )
+    // Nothing, not `{}`, which denies a tool: it leaves the call to the person's policy.
+    expect((await launched(paths.launcher, ["agy", "PreToolUse"], env)).trim()).toBe("")
     expect((await launched(paths.launcher, ["agy", "Stop"], env)).trim()).toBe("{}")
     expect(await launched(paths.launcher, ["claude", "Stop"], env)).toBe("")
   })
@@ -409,9 +408,8 @@ describe("agent hook", () => {
       NOVADECK_REPORT: "gone",
       NOVADECK_REPORT_TOKEN: token,
     }
-    expect((await launched(paths.launcher, ["agy", "PreToolUse"], env)).trim()).toBe(
-      '{"decision":"ask"}',
-    )
+    // Nothing, not `{}`, which denies a tool: it leaves the call to the person's policy.
+    expect((await launched(paths.launcher, ["agy", "PreToolUse"], env)).trim()).toBe("")
   })
 
   it("gives up within its limit when its agent never closes its input", async ({ fixture }) => {

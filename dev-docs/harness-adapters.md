@@ -1763,8 +1763,10 @@ declaration.
   `ANTIGRAVITY_CONVERSATION_ID`. Otherwise a runner started from inside Claude
   Code makes every Claude Code in its terminals a child session, whose
   transcript saving is off.
-- Novadeck's Antigravity hook answers `PreToolUse` with `{"decision": "ask"}`, and
-  a test fails if an empty answer reaches Antigravity.
+- Novadeck's Antigravity hook answers `PreToolUse` with `{"decision": "ask"}` for a
+  shell command and with nothing for any other tool (1.5.27 shows "Grant requested
+  permission?" for the "ask" of `ask_question`, `invoke_subagent` and `manage_task`,
+  which it runs unasked otherwise); never `{}`, which denies the tool.
 
 **Model and clients**
 

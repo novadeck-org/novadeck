@@ -11,10 +11,11 @@ export const Right = "\x1b[C"
 export const Down = "\x1b[B"
 export const Up = "\x1b[A"
 export const Enter = "\r"
+export const Escape = "\x1b"
 export const CtrlEnd = "\x1b[1;5F"
 
 // The pill's hint depends on the platform, the person's keys and the width (2.1.328's
-// bundle): "(ctrl+End) ↓" where `scroll:bottom` has its default key, on macOS, where it has
+// bundle; 2.1.341 writes "(ctrl+end) ↓"): "(ctrl+End) ↓" where `scroll:bottom` has its default key, on macOS, where it has
 // it too, "· fn+↓ to scroll" (Page Down's key, or the one bound to `scroll:pageDown`) or
 // "(click) ↓" with the mouse on, and narrower, " ↓" or nothing after the words. Another key
 // in the brackets is one the person bound to `scroll:bottom` instead, where Ctrl+End may do
@@ -23,7 +24,7 @@ export const CtrlEnd = "\x1b[1;5F"
 // waits for a dialog that never comes into view. The bare words could be a transcript line's
 // end, but the last row is the footer's whenever no pill covers it.
 const waitingPill =
-  /(?:^|\s)Waiting for your answer(?: \((?:ctrl\+End|click)\) ↓| · .+ to scroll| ↓)?$/
+  /(?:^|\s)Waiting for your answer(?: \((?:ctrl\+[Ee]nd|click)\) ↓| · .+ to scroll| ↓)?$/
 
 /**
  * Whether Claude Code's fullscreen renderer (`"tui": "fullscreen"`) holds a dialog below

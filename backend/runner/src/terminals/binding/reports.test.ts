@@ -632,11 +632,11 @@ describe("the shipping gate's answer to a shell command", () => {
     expect(queued).toHaveBeenCalledOnce()
   })
 
-  it("leaves Antigravity to its own dialog, its ask answer, where the gate has no opinion", async () => {
+  it("leaves Antigravity to its relay, which asks for a shell command only, where the gate has no opinion", async () => {
     const { reports, queued } = setup(undefined)
     expect(await reports.queueAsk(hook("PreToolUse", "agy"), 5_000, call)).toEqual({
       leaseId: null,
-      stdout: '{"decision":"ask"}\n',
+      stdout: null,
     })
     expect(queued).toHaveBeenCalledOnce()
   })

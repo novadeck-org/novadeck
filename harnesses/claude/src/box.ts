@@ -40,7 +40,9 @@ export const clearPending = (rows: readonly string[]): boolean =>
  * a session, then how to clear it, or on a narrow screen returns or opens (2.1.316, 2026-11-07),
  * and the text ends as a line in a box would, so only that tells them apart. From 2.1.323 the
  * clear is "esc×2 to clear", or the vim mode outside NORMAL ("-- INSERT --"), and a wide screen
- * may put a hint between ("paste again to expand") (read in its bundle, 2026-11-13). For 800 ms
+ * may put a hint between ("paste again to expand") (read in its bundle, 2026-11-13). 2.1.341
+ * writes "esc twice to clear", and the history search's footer "ctrl+s to change scope" (probed
+ * 2026-12-10, fixtures/box-2-1-341.probe.json). For 800 ms
  * after one Escape there its footer reads "Esc again to clear" alone, as the box's does, which
  * this doesn't tell apart (not probed). Without text the field shows its placeholder, which
  * reads as a draft, whatever the footer. All of it is read under the box (the field), as
@@ -53,10 +55,10 @@ const overlay = (screen: ScreenText): boolean => {
   const under = shown ? screen.rows.slice(shown.last + 1) : footerRows(screen)
   return under.some(
     (row) =>
-      /enter to return · space to reply|Esc to cancel · ctrl\+s to scope|Showing detailed transcript/.test(
+      /enter to return · space to reply|Esc to cancel · ctrl\+s to scope|ctrl\+s to change|Showing detailed transcript/.test(
         row,
       ) ||
-      /^\s*enter to (?:create · (?:[^·\n]+ · )*(?:esc(?:×2)? to clear|-- [A-Z][A-Z ]* --)|(?:return|open|resume) · \? for shortcuts)/.test(
+      /^\s*enter to (?:create · (?:[^·\n]+ · )*(?:esc(?:×2| twice)? to clear|-- [A-Z][A-Z ]* --)|(?:return|open|resume) · \? for shortcuts)/.test(
         row,
       ),
   )

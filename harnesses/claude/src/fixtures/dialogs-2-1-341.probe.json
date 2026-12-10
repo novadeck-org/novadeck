@@ -1,0 +1,325 @@
+{
+  "harness": "claude",
+  "version": "2.1.341",
+  "source": "captured",
+  "how": "a probe of the E2E sandbox (2026-12-10): each dialog's screen at 120x40 and again at 60x20, and the request its PermissionRequest hook told; the sandbox's folder replaced by /sandbox/project",
+  "scenarios": {
+    "write": {
+      "events": [
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "tool_name": "Write",
+            "tool_input": {
+              "file_path": "/sandbox/project/wrote.txt",
+              "content": "x\n"
+            }
+          }
+        }
+      ],
+      "cwd": "/sandbox/project",
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.341",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   /sandbox/project",
+            "6": "❯ Ask now",
+            "8": "● Write(wrote.txt)",
+            "26": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "27": " Create file",
+            "28": " wrote.txt",
+            "30": "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+            "31": "  1 x",
+            "32": "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+            "34": " Do you want to create wrote.txt?",
+            "35": " ❯ 1. Yes",
+            "36": "   2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)",
+            "37": "   3. No",
+            "39": " tab to amend · esc to cancel"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "2": "● Write(wrote.txt)",
+            "4": "────────────────────────────────────────────────────────────",
+            "5": " Create file",
+            "6": " wrote.txt",
+            "8": "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+            "9": "  1 x",
+            "10": "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+            "12": " Do you want to create wrote.txt?",
+            "13": " ❯ 1. Yes",
+            "14": "   2. Yes, and switch to accept edits (auto-approve file",
+            "15": "      edits and common file commands) for this session",
+            "16": "      (shift+tab)",
+            "17": "   3. No",
+            "19": " tab to amend · esc to cancel"
+          }
+        }
+      }
+    },
+    "overwrite": {
+      "events": [
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "tool_name": "Write",
+            "tool_input": {
+              "file_path": "/sandbox/project/notes.txt",
+              "content": "omega\n"
+            }
+          }
+        }
+      ],
+      "cwd": "/sandbox/project",
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.341",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   /sandbox/project",
+            "6": "❯ Ask now",
+            "8": "● Write(notes.txt)",
+            "21": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "22": " Overwrite file",
+            "23": " notes.txt",
+            "25": "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+            "26": "  1 -alpha",
+            "27": "  2 -beta",
+            "28": "  3 -gamma",
+            "29": "  4 -delta",
+            "30": "  5 -epsilon",
+            "31": "  1 +omega",
+            "32": "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+            "34": " Do you want to overwrite notes.txt?",
+            "35": " ❯ 1. Yes",
+            "36": "   2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)",
+            "37": "   3. No",
+            "39": " tab to amend · esc to cancel"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "0": " Overwrite file",
+            "1": " notes.txt",
+            "3": "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+            "4": "  1 -alpha",
+            "5": "  2 -beta",
+            "6": "  3 -gamma",
+            "7": "  4 -delta",
+            "8": "  5 -epsilon",
+            "9": "  1 +omega",
+            "10": "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+            "12": " Do you want to overwrite notes.txt?",
+            "13": " ❯ 1. Yes",
+            "14": "   2. Yes, and switch to accept edits (auto-approve file",
+            "15": "      edits and common file commands) for this session",
+            "16": "      (shift+tab)",
+            "17": "   3. No",
+            "18": " ↑ 1 more line",
+            "19": " tab to amend · esc to cancel"
+          }
+        }
+      }
+    },
+    "edit": {
+      "events": [
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "tool_name": "Edit",
+            "tool_input": {
+              "file_path": "/sandbox/project/notes.txt",
+              "old_string": "beta",
+              "new_string": "BETA",
+              "replace_all": false
+            }
+          }
+        }
+      ],
+      "cwd": "/sandbox/project",
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.341",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   /sandbox/project",
+            "6": "❯ Ask now",
+            "8": "● Update(notes.txt)",
+            "21": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "22": " Edit file",
+            "23": " notes.txt",
+            "25": "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+            "26": " 1  alpha",
+            "27": " 2 -beta",
+            "28": " 2 +BETA",
+            "29": " 3  gamma",
+            "30": " 4  delta",
+            "31": " 5  epsilon",
+            "32": "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+            "34": " Do you want to make this edit to notes.txt?",
+            "35": " ❯ 1. Yes",
+            "36": "   2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)",
+            "37": "   3. No",
+            "39": " tab to amend · esc to cancel"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "0": " Edit file",
+            "1": " notes.txt",
+            "3": "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+            "4": " 1  alpha",
+            "5": " 2 -beta",
+            "6": " 2 +BETA",
+            "7": " 3  gamma",
+            "8": " 4  delta",
+            "9": " 5  epsilon",
+            "10": "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+            "12": " Do you want to make this edit to notes.txt?",
+            "13": " ❯ 1. Yes",
+            "14": "   2. Yes, and switch to accept edits (auto-approve file",
+            "15": "      edits and common file commands) for this session",
+            "16": "      (shift+tab)",
+            "17": "   3. No",
+            "18": " ↑ 1 more line",
+            "19": " tab to amend · esc to cancel"
+          }
+        }
+      }
+    },
+    "bash": {
+      "events": [
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "touch keyed.txt",
+              "description": "Run it"
+            }
+          }
+        }
+      ],
+      "cwd": "/sandbox/project",
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.341",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   /sandbox/project",
+            "6": "❯ Ask now",
+            "8": "● Running 1 shell command…",
+            "9": "  ⎿  $ touch keyed.txt",
+            "26": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "27": " Bash command",
+            "28": " Run it",
+            "30": "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+            "31": " touch keyed.txt",
+            "32": "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+            "34": " Do you want to proceed?",
+            "35": " ❯ 1. Yes",
+            "36": "   2. Yes, and always allow access to /sandbox/project from this project",
+            "37": "   3. No",
+            "39": " tab to amend · esc to cancel"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "2": "  Running 1 shell command…",
+            "3": "  ⎿  $ touch keyed.txt",
+            "5": "────────────────────────────────────────────────────────────",
+            "6": " Bash command",
+            "7": " Run it",
+            "9": "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+            "10": " touch keyed.txt",
+            "11": "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+            "13": " Do you want to proceed?",
+            "14": " ❯ 1. Yes",
+            "15": "   2. Yes, and always allow access to",
+            "16": "      /sandbox/project from this project",
+            "17": "   3. No",
+            "19": " tab to amend · esc to cancel"
+          }
+        }
+      }
+    },
+    "plan": {
+      "events": [
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "tool_name": "ExitPlanMode",
+            "tool_input": {
+              "plan": "# Plan\n\n1. Do the thing\n2. Test it\n",
+              "planFilePath": "/sandbox/home/.claude/plans/ask-now-linear-zebra.md"
+            }
+          }
+        }
+      ],
+      "cwd": "/sandbox/project",
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": "  ⎿  /plan to preview",
+            "2": "▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔",
+            "3": "   Ready to code?",
+            "4": "   Here is Claude's plan:",
+            "6": "  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+            "7": "   Plan",
+            "9": "   1. Do the thing",
+            "10": "   2. Test it",
+            "11": "  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+            "31": "  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "32": "   Would you like to proceed?",
+            "34": "   ❯ 1. Yes, auto-accept edits",
+            "35": "     2. Yes, manually approve edits",
+            "36": "     3. Tell Claude what to change",
+            "37": "        shift+tab to approve with this feedback",
+            "39": "   ctrl+g to edit in Vim · ~/.claude/plans/ask-now-linear-zebra.md · esc to cancel"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "1": "  ⎿  /plan to preview",
+            "2": "▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔",
+            "3": "   Ready to code?",
+            "4": "  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+            "5": "   Plan",
+            "7": "   1. Do the thing",
+            "8": "   2. Test it",
+            "9": "  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+            "12": "  ────────────────────────────────────────────────────────",
+            "13": "   Would you like to proceed?",
+            "14": "   ❯ 1. Yes, auto-accept edits",
+            "15": "     2. Yes, manually approve edits",
+            "16": "     3. Tell Claude what to change",
+            "17": "        shift+tab to approve with this feedback",
+            "19": "   ctrl+g to edit in Vim · …near-zebra.md · esc to cancel"
+          }
+        }
+      }
+    }
+  }
+}
