@@ -169,17 +169,22 @@ export const useInboxOpener = (): InboxOpener | null => useContext(OpenerContext
 
 // Opens the entry `pick` finds beside `place`, for its entry alone, while the Inbox's list may be
 // out of sight, as a terminal tab's mark does; opened beside the same place again, it closes.
-// One function for as long as the Inbox lasts, as `InboxOpener` is. None in a view rendered on
-// its own.
-export type BesideOpener = (
-  pick: (entries: readonly InboxEntry[]) => InboxEntry | undefined,
-  place: SheetPlace,
-) => void
+// False where `pick` found none. `leave` closes a sheet whose place's key starts with `prefix`,
+// as its place goes. The same for as long as the Inbox lasts, as `InboxOpener` is. None in a
+// view rendered on its own.
+export type BesideOpener = {
+  readonly open: (
+    pick: (entries: readonly InboxEntry[]) => InboxEntry | undefined,
+    place: SheetPlace,
+  ) => boolean
+  readonly leave: (prefix: string) => void
+}
 
 const BesideContext = createContext<BesideOpener | null>(null)
 
 export const useInboxBeside = (): BesideOpener | null => useContext(BesideContext)
 
+// What a sheet opened beside a mark puts back once done: nothing, as the list never showed.
 const noop = (): void => {}
 
 export const useInboxContext = (): InboxContextValue => {
@@ -327,8 +332,14 @@ export const InboxProvider = ({
       const found = list.find((entry) => entry.id === id)
       // Handed to another window, this one stays as it was, a peek at the Inbox put back.
       if (found && !here && routeAway?.(found)) return after?.()
+      // A mark's sheet has nothing to put back, so what another one-off puts back takes its place.
+      const putBack = oneOff.current?.after
       const kept = once
-        ? (oneOff.current?.after ?? (before.open === null ? after : undefined))
+        ? putBack !== undefined && putBack !== noop
+          ? putBack
+          : before.open === null || putBack === noop
+            ? after
+            : undefined
         : undefined
       if (kept) oneOff.current = { id, after: kept }
       else if (oneOff.current?.id !== id) oneOff.current = null
@@ -686,18 +697,27 @@ export const InboxProvider = ({
     },
     [open, inbox],
   )
-  const besideOpener = useCallback<BesideOpener>(
-    (pick, place) => {
-      const entries = inbox.state.getSnapshot().items
-      const found = pick(entries)
-      if (!found) return
-      const { view: before, beside: was, phone: screen } = latest.current
-      if (before.open === found.id && was?.key === place.key) return close()
-      // A one-off: once answered or snoozed it closes rather than go on to the next, which
-      // stands in a list out of sight. The keyboard goes to it, where Escape closes it.
-      open(found.id, { entries, once: true, after: noop, here: true, beside: place })
-      if (!screen) focusSheetSoon()
-    },
+  const besideOpener = useMemo<BesideOpener>(
+    () => ({
+      open: (pick, place) => {
+        const entries = inbox.state.getSnapshot().items
+        const found = pick(entries)
+        if (!found) return false
+        const { view: before, beside: was, phone: screen } = latest.current
+        if (before.open === found.id && was?.key === place.key) {
+          close()
+          return true
+        }
+        // A one-off: once answered or snoozed it closes rather than go on to the next, which
+        // stands in a list out of sight. The keyboard goes to it, where Escape closes it.
+        open(found.id, { entries, once: true, after: noop, here: true, beside: place })
+        if (!screen) focusSheetSoon()
+        return true
+      },
+      leave: (prefix) => {
+        if (latest.current.beside?.key.startsWith(prefix)) close()
+      },
+    }),
     [inbox, open, close],
   )
   return (

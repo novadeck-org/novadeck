@@ -11,15 +11,34 @@ beforeEach(() => localStorage.setItem("novadeck.agent-chat-offer-answered", "tru
 
 const sheet = (title: string): Locator => page.getByRole("dialog", { name: title })
 
-// A tab's mark that opens its Inbox entry: its need mark, or its done glyph.
-const mark = (tab: string, kind: "need" | "done"): Element => {
+type Kind = "need" | "snoozed" | "done" | "failed"
+
+const shapes: Record<Kind, string> = {
+  need: ".need-mark:not([data-need='snoozed'])",
+  snoozed: ".need-mark[data-need='snoozed']",
+  done: ".phase-glyph:not([data-failed])",
+  failed: ".phase-glyph[data-failed]",
+}
+
+// A tab's mark that opens its Inbox entry: its `!` or `?`, its bell-off, its check or its cross.
+const mark = (tab: string, kind: Kind): Element => {
   const row = terminalTab(tab).element().closest(".terminal-tab")!
-  const found = row.querySelector(`.inbox-mark.${kind === "need" ? "need-mark" : "phase-glyph"}`)
+  const found = row.querySelector(`.inbox-mark${shapes[kind]}`)
   if (!found) throw new Error(`${tab} has no ${kind} mark that opens its entry`)
   return found
 }
 
-const pressMark = async (tab: string, kind: "need" | "done"): Promise<void> => {
+// Turns the workspace to one of the agents demo's other projects, once it says `status`.
+const switchTo = async (project: string, status: string): Promise<void> => {
+  await workspaceSwitcher().click()
+  const row = page
+    .getByRole("dialog", { name: "Switch workspace" })
+    .getByRole("button", { name: new RegExp(`^${project} `) })
+  await expect.element(row, { timeout: 10_000 }).toHaveAttribute("aria-description", status)
+  await row.click()
+}
+
+const pressMark = async (tab: string, kind: Kind): Promise<void> => {
   await expect.poll(() => mark(tab, kind), { timeout: 10_000 }).toBeTruthy()
   await userEvent.click(mark(tab, kind))
 }
@@ -54,18 +73,44 @@ describe("A terminal tab's marks", () => {
     await expect.element(sheet("Checkout review")).not.toBeInTheDocument()
   })
 
-  it("open a failed turn from its done mark", async () => {
+  it("close once its entry is snoozed from the sheet, and the bell-off opens it again", async () => {
+    await openWorkspace("/?demo=agents")
+    await pressMark("Checkout review", "need")
+    await sheet("Checkout review").getByRole("button", { name: "Snooze" }).click()
+
+    // A one-off: it goes on to no other entry, and the sidebar stays on the terminals.
+    await expect.element(sheet("Checkout review")).not.toBeInTheDocument()
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+    await expect.element(sidebarPanel("Terminals")).toBeChecked()
+
+    await pressMark("Checkout review", "snoozed")
+    await expect.element(sheet("Checkout review")).toBeVisible()
+    await expect
+      .element(sheet("Checkout review").getByRole("button", { name: "Unsnooze" }))
+      .toBeVisible()
+  })
+
+  it("open a done report from its check", async () => {
+    // The demo's agent in design-system finishes with a done report a moment after it opens.
+    await openWorkspace("/?demo=agents")
+    await switchTo("design-system", "Done · reported")
+    const done = (): string | undefined =>
+      document
+        .querySelector(".terminal-tab[data-terminal-phase='done']:not([data-terminal-failed])")
+        ?.querySelector("strong")?.textContent ?? undefined
+    await expect.poll(done, { timeout: 10_000 }).toBeTruthy()
+    const name = done()!
+    await pressMark(name, "done")
+
+    await expect.element(sheet(name)).toBeVisible()
+    await expect.element(sheet(name)).toMatchTextContent(/Has an update/)
+  })
+
+  it("open a failed turn from its cross", async () => {
     // The demo's agent in infra stops on an error a moment after the demo opens.
     await openWorkspace("/?demo=agents")
-    await workspaceSwitcher().click()
-    const infra = page
-      .getByRole("dialog", { name: "Switch workspace" })
-      .getByRole("button", { name: /^infra / })
-    await expect
-      .element(infra, { timeout: 10_000 })
-      .toHaveAttribute("aria-description", "Stopped with an error")
-    await infra.click()
-    await pressMark("Checkout implementation", "done")
+    await switchTo("infra", "Stopped with an error")
+    await pressMark("Checkout implementation", "failed")
 
     await expect.element(sheet("Checkout implementation")).toBeVisible()
     await expect

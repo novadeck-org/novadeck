@@ -3,18 +3,21 @@ import type { SheetBounds } from "@novadeck/toolkit/Sheet"
 
 import { markClass } from "../interaction/dom"
 
-// The recipe class each mark is drawn with: the need mark after the program, the phase glyph
-// before it.
+// What draws each mark: the need mark after the program (`!`, `?`, or the bell-off), the phase
+// glyph before it (a check, or a cross on a failure).
 export const markShape: Readonly<Record<MarkKind, string>> = {
-  need: "need-mark",
-  done: "phase-glyph",
+  need: ".need-mark:not([data-need='snoozed'])",
+  snoozed: ".need-mark[data-need='snoozed']",
+  done: ".phase-glyph:not([data-failed])",
+  failed: ".phase-glyph[data-failed]",
 }
+
+const kinds = Object.keys(markShape) as MarkKind[]
 
 // Which mark a pressed element is, where it is one that opens its entry's sheet.
 export const pressedMark = (target: EventTarget | null): MarkKind | undefined => {
   const mark = target instanceof Element ? target.closest(`.${markClass}`) : null
-  if (!mark) return undefined
-  return mark.classList.contains(markShape.need) ? "need" : "done"
+  return mark ? kinds.find((kind) => mark.matches(markShape[kind])) : undefined
 }
 
 // A terminal's tab in the sidebar, the one in its list rather than a folded teammate's row.
@@ -31,7 +34,7 @@ export const tabMarkBox = (terminalId: string, mark: MarkKind) => (): SheetBound
   const tab = tabOf(terminalId)
   if (!tab) return null
   const at =
-    tab.querySelector<HTMLElement>(`.${markClass}.${markShape[mark]}`) ??
+    tab.querySelector<HTMLElement>(`.${markClass}${markShape[mark]}`) ??
     tab.querySelector<HTMLElement>(".sidebar-item-detail")
   const row = tab.getBoundingClientRect()
   const box = at?.getBoundingClientRect() ?? row

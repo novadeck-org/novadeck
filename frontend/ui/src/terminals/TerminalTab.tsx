@@ -141,9 +141,9 @@ export const TerminalTab = ({
   needSnoozed?: boolean | undefined
   needSnoozedRequests?: number | undefined
   // Which of its marks stand for an Inbox entry, which a click on the mark opens beside it
-  // (`onOpenMark`) instead of selecting the tab.
-  marks?: { readonly need: boolean; readonly done: boolean } | undefined
-  onOpenMark?: ((mark: MarkKind) => void) | undefined
+  // (`onOpenMark`, false where it found none after all, and the click selects the tab).
+  marks?: Readonly<Record<MarkKind, boolean>> | undefined
+  onOpenMark?: ((mark: MarkKind) => boolean) | undefined
   rename: TerminalRename | null
   // What waits for its agent, when anything does: the tab says it in words.
   messageBadge?: MessageBadge | null
@@ -279,8 +279,8 @@ export const TerminalTab = ({
   // Right after the program: `!` where it can't go on without the person, `?` where it asks,
   // a bell-off where that is snoozed. It and the done mark open their Inbox entry where one
   // stands behind them (tabs.css draws them as buttons under the pointer).
-  const opensNeed = Boolean(onOpenMark && opens?.need)
-  const opensDone = Boolean(onOpenMark && opens?.done) && phase === "done"
+  const opensNeed = Boolean(onOpenMark && opens?.[snoozed ? "snoozed" : "need"])
+  const opensDone = Boolean(onOpenMark && opens?.[failed ? "failed" : "done"]) && phase === "done"
   const needMark =
     need || snoozed ? (
       <NeedMark need={need ?? "snoozed"} hidden className={opensNeed ? markClass : ""} />
@@ -292,10 +292,9 @@ export const TerminalTab = ({
       // tab's select button, in capture. Its menu and keyboard select the tab as before.
       onClickCapture={(event) => {
         const mark = pressedMark(event.target)
-        if (!mark || !onOpenMark || editing) return
+        if (!mark || !onOpenMark || editing || !onOpenMark(mark)) return
         event.stopPropagation()
         event.preventDefault()
-        onOpenMark(mark)
       }}
     >
       <SidebarItem

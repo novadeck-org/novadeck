@@ -189,7 +189,7 @@ describe("the entry behind a terminal's mark", () => {
     expect(markEntry([limit(now + 1, false)], at, "need", now)).toBeUndefined()
   })
 
-  it("falls back to a snoozed entry, and skips resolved, held and other terminals' ones", () => {
+  it("is a snoozed entry only for the bell-off, and never a resolved, held or other terminal's", () => {
     const snoozed = { ...ask({ type: "text" }), snoozed: true as const }
     const settled = { ...ask({ type: "text" }), settled: { how: "answered" as const, at: now } }
     const held = { ...ask({ type: "text" }), heldBack: true as const }
@@ -209,18 +209,25 @@ describe("the entry behind a terminal's mark", () => {
         },
       },
     )
-    expect(markEntry([settled, held, elsewhere, snoozed], at, "need", now)).toBe(snoozed)
-    expect(markEntry([settled, held, elsewhere], at, "need", now)).toBeUndefined()
+    expect(markEntry([settled, held, elsewhere, snoozed], at, "snoozed", now)).toBe(snoozed)
+    // A `!` a live dialog makes before its entry lists opens no snoozed ask instead.
+    expect(markEntry([settled, held, elsewhere, snoozed], at, "need", now)).toBeUndefined()
+    expect(markEntry([settled, held, elsewhere], at, "snoozed", now)).toBeUndefined()
   })
 
-  it("is the newest report or failed turn for the done mark, read or not", () => {
-    const report = entry(
-      { kind: "update", update: { type: "done", subject: "Done", body: "" } },
-      { at: now - 10, seen: true, settled: { how: "answered", at: now } },
-    )
+  it("is the newest report for a check and the newest failed turn for a cross, read or not", () => {
+    const report = (when: number): InboxEntry =>
+      entry(
+        { kind: "update", update: { type: "done", subject: "Done", body: "" } },
+        { at: when, seen: true, settled: { how: "answered", at: now } },
+      )
+    const older = report(now - 20)
+    const latest = report(now - 10)
     const failure = failed(now)
-    expect(markEntry([report, failure], at, "done", now)).toBe(failure)
-    expect(markEntry([report], at, "done", now)).toBe(report)
+    // A check never opens a failed turn, though it is newer, nor a cross a report.
+    expect(markEntry([older, latest, failure], at, "done", now)).toBe(latest)
+    expect(markEntry([older, latest, failure], at, "failed", now)).toBe(failure)
+    expect(markEntry([latest], at, "failed", now)).toBeUndefined()
     expect(markEntry([ask({ type: "text" })], at, "done", now)).toBeUndefined()
   })
 })

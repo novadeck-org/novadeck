@@ -1,5 +1,5 @@
 import { nextLimitReset, noInbox, type Inbox, type InboxEntry } from "@novadeck/core/inbox"
-import { inboxMarks, markEntry } from "@novadeck/core/inbox/marks"
+import { inboxMarks, markEntry, type MarkKind } from "@novadeck/core/inbox/marks"
 import type { InboxMarks } from "@novadeck/core/terminals/ending"
 import type { TerminalKey } from "@novadeck/core/types"
 import { useEffect, useState } from "react"
@@ -31,7 +31,7 @@ const none: readonly InboxEntry[] = []
 // A terminal's marks, and which of them stand for an entry, which a click on the mark opens.
 export type TerminalInbox = {
   readonly marks: InboxMarks
-  readonly opens: { readonly need: boolean; readonly done: boolean }
+  readonly opens: Readonly<Record<MarkKind, boolean>>
 }
 
 // Follows an Inbox (the landed one) for one terminal: it re-renders only when that terminal's own items
@@ -60,7 +60,9 @@ export const useTerminalInbox = (inbox: Inbox | undefined, at: TerminalKey): Ter
     marks: inboxMarks(items, at, now),
     opens: {
       need: markEntry(items, at, "need", now) !== undefined,
+      snoozed: markEntry(items, at, "snoozed", now) !== undefined,
       done: markEntry(items, at, "done", now) !== undefined,
+      failed: markEntry(items, at, "failed", now) !== undefined,
     },
   }
 }

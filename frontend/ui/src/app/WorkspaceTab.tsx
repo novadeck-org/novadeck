@@ -6,7 +6,7 @@ import type { Tile } from "@novadeck/core/types"
 import { barMembers, composeBar } from "@novadeck/items/bar"
 import { useHasMessages, useMessageBadge } from "@novadeck/items/messages"
 import { TabKinds } from "@novadeck/items/TabKinds"
-import { memo, useCallback, useMemo } from "react"
+import { memo, useCallback, useEffect, useMemo } from "react"
 
 import { useInboxBeside } from "../inbox/InboxProvider"
 import { terminalProfile, windowProfile } from "../terminals/processes/profiles"
@@ -65,13 +65,15 @@ const TabOfTile = memo(
     const { projectId, workspaceSessionId } = target
     const openMark = useCallback(
       (mark: MarkKind) =>
-        beside?.(
+        beside?.open(
           (entries) =>
             markEntry(entries, { projectId, workspaceSessionId, terminalId: id }, mark, Date.now()),
           { key: `tab:${id}:${mark}`, anchor: tabMarkBox(id, mark) },
-        ),
+        ) ?? false,
       [beside, projectId, workspaceSessionId, id],
     )
+    // Its sheet goes with the tab, as when its terminal closes: nothing is left to point at.
+    useEffect(() => () => beside?.leave(`tab:${id}:`), [beside, id])
     // What a window shows, which its icon says.
     const itemId = isWindow(terminal) ? terminal.itemId : undefined
     const item = useWorkspaceState((workspace) =>
