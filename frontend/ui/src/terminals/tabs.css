@@ -49,6 +49,8 @@
    --tab-waiting-fg (muted): the rows under a waiting agent's tab. --tab-passed-opacity (0.6):
    the trace of a wake-up that passed.
    --tab-age-fg (muted): how long ago it finished.
+   --tab-mark-hover-bg (the icon button's hover bg, soft): behind a mark that opens its entry,
+   under the pointer.
    --tab-process-font (mono with the symbols font first, --font-glyphs): the program.
    --tab-active-process-fg (ink): the program while it works, or is done, or while an idle
    agent's reply is unread. A program waiting, paused or idle is muted: ink means the agent
@@ -285,32 +287,36 @@
   animation-play-state: paused;
 }
 
-/* A mark that opens its Inbox entry (TerminalTab.tsx): its `?`, `!`, bell-off or done glyph is a
-   small button under the pointer, its press area a little wider than the glyph, and a wash
-   behind it on hover, as an icon button's, without moving the line. */
+/* A mark that opens its Inbox entry (TerminalTab.tsx): its `?`, `!`, bell-off or done glyph is
+   a small button under the pointer, with the tab's action buttons' hover (icon-button.css): the
+   soft ground on a square at the control radius, here sized to the line, behind the glyph,
+   which keeps its colour. On a tab already under the pointer the ground is soft too, so only the
+   pointer changes there, as for Hide, Rename and Close. */
 .terminal-tab .inbox-mark {
   position: relative;
-  border-radius: 3px;
-}
-/* Room for the wash of a done glyph, the line's first item, inside the line that clips. */
-.terminal-tab .sidebar-item-detail:has(> .inbox-mark) {
-  margin-left: -4px;
-  padding-left: 4px;
+  isolation: isolate;
 }
 .terminal-tab .inbox-mark::after {
   content: "";
   position: absolute;
-  inset: -3px -4px;
+  top: 50%;
+  left: 50%;
+  z-index: -1;
+  width: 16px;
+  height: 16px;
+  translate: -50% -50%;
+  border-radius: var(--radius-control);
+}
+/* Room for the square of a done glyph, the line's first item, inside the line that clips. */
+.terminal-tab .sidebar-item-detail:has(> .inbox-mark) {
+  margin-left: -5px;
+  padding-left: 5px;
 }
 @media (hover: hover) {
   .terminal-tab .inbox-mark {
     cursor: pointer;
   }
-  .terminal-tab .inbox-mark:hover {
-    --_mark-bg: var(--tab-mark-hover-bg, color-mix(in srgb, var(--color-ink) 12%, transparent));
-    background-color: var(--_mark-bg);
-    box-shadow:
-      -1px 0 0 3px var(--_mark-bg),
-      1px 0 0 3px var(--_mark-bg);
+  .terminal-tab .inbox-mark:hover::after {
+    background-color: var(--tab-mark-hover-bg, var(--icon-button-hover-bg, var(--color-soft)));
   }
 }
