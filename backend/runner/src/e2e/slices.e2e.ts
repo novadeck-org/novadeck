@@ -101,8 +101,17 @@ for (const setup of setups) {
           const stuck = await t.screen()
           keys("\x7f")
           const closes = await waits((latest) => latest?.slice === null, 10_000)
+          // A look of its own, so that a draw the slice missed isn't taken for a stall.
+          const after = closes ? undefined : await look()
+          const then = closes
+            ? "closed the menu"
+            : after === undefined || after.slice === null
+              ? "closed the menu, which the slice never told"
+              : styled(after) === styled(seen.at(-1))
+                ? "drew nothing for 10 s either, a look of the test's own agreeing"
+                : "drew a change the slice never told"
           throw new Error(
-            `The slice never showed the mark move, a second Down sent; a Backspace then ${closes ? "closed the menu" : "drew nothing for 10 s either"}. Its screen:\n${stuck}`,
+            `The slice never showed the mark move, a second Down sent; a Backspace then ${then}. Its screen:\n${stuck}`,
           )
         }
         // Where the mark settles: a first Down drawn late may come a frame apart from the second.

@@ -1230,7 +1230,7 @@
       "seen": [
         "main's E2E dispatch 46412545523 (OpenCode (macOS, 3/3)), passed on retry",
         "main's pinned E2E run 46736864724 on 89e914578 (OpenCode (macOS, 3/3)), passed on retry",
-        "main's pinned E2E run 48539449966 on 35e5d834c (OpenCode (macOS, 2/3)), passed on retry: no draw 5 s after the Down, a look of the test's own found none the slice missed, and a second Down drew nothing for 15 s either, so opencode stopped drawing or taking keys, not lost one Down; the test now sends a Backspace after that to tell which"
+        "main's pinned E2E run 48539449966 on 35e5d834c (OpenCode (macOS, 2/3)), passed on retry: no draw 5 s after the Down, a look of the test's own found none the slice missed, and a second Down drew nothing the slice told for 15 s either, which points to opencode stalling rather than losing one Down (no look checked for a missed draw after the second Down); the test now sends a Backspace after that, then looks itself, to tell which"
       ]
     },
     {
