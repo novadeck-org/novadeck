@@ -212,8 +212,10 @@ describe("Antigravity's PreToolUse answer", () => {
     expect(silentFor(agy.messaging, "PreToolUse")).toBe("")
     // Never one that asks the runner, which could wait on it.
     expect(Object.keys(agy.messaging.asks)).not.toContain("PreToolUse")
-    expect(agy.hook("linux", "PreToolUse")).toContain(`[ -x "$NOVADECK_HOOK" ]`)
-    expect(agy.hook("linux", "PreToolUse")).not.toContain("else echo")
+    // sh's prints nothing without a launcher and always exits 0, as cmd's does below.
+    expect(agy.hook("linux", "PreToolUse")).toBe(
+      `[ -n "$NOVADECK_HOOK" ] && "$NOVADECK_HOOK" agy PreToolUse || true`,
+    )
     // cmd's hold no double quote, which Antigravity escapes where cmd keeps the escape, and
     // PreToolUse's prints nothing without a runnable launcher and always exits 0: an answer
     // that isn't JSON there, or a non-zero exit, let the tool run unasked, where none leaves
