@@ -1,7 +1,7 @@
 {
   "claude": {
     "package": "@anthropic-ai/claude-code",
-    "version": "2.1.337",
+    "version": "2.1.341",
     "bin": "claude"
   },
   "codex": {
