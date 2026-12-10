@@ -318,6 +318,33 @@ describe.skipIf(!hasGit)("the works of tracked worktrees", () => {
     expect([...(await current(works)).keys()]).toEqual([main.root])
   })
 
+  it("does not say synced before a checkout whose first read git failed is read", async ({
+    fixture,
+    resources,
+  }) => {
+    const { main } = fixture
+    const snapshots = snapshotsFor()
+    // Git is slow or fails on the checkout's first snapshot, as on a loaded Windows runner.
+    let failures = 1
+    const use = snapshots.use.bind(snapshots)
+    snapshots.use = (root, run) =>
+      use(root, (checkout) =>
+        run(failures > 0 ? { ...checkout, take: async () => (failures--, undefined) } : checkout),
+      )
+    const works = new Works({
+      tracked: () => [tracked({ terminalId: terminal(1), root: main.root })],
+      presences: async () => [],
+      show: async () => "item",
+      remove: async () => ({ ok: true, branchDeleted: false }),
+      everyMs: 20,
+      firstMs: everything,
+      coldMs: everything,
+      snapshots,
+    })
+    resources.defer(() => works.close())
+    expect([...(await current(works)).keys()]).toEqual([main.root])
+  })
+
   it("lists a worktree identical to main as a work with no files, first seen when it was recorded", async ({
     fixture,
     resources,

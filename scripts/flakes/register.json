@@ -1506,6 +1506,17 @@
         "#1501 run 47732567114 job 146345331596 (Proof (Windows, relay)), passed on rerun",
         "#1496 run 47757307735 job 146423709209 (Proof (Windows, relay))"
       ]
+    },
+    {
+      "id": "runner-works-watch-synced-before-first-read",
+      "jobs": ["^Test \\((?:macOS|Linux|Windows)(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/client.test.ts > runner client works > lists a tracked worktree with no owner even with agent worktrees off, and closes it on the person's say",
+      "signature": "AssertionError: expected undefined to match object",
+      "status": "fixed",
+      "cause": "The product's: a works watch told `synced` after one fresh read of every checkout, but a checkout whose first read git failed or timed out on (slow on a loaded Windows runner) has no earlier read to stand in, so its row was left out of the first sequence and came as a later `changed`. The UI could show no worktree for a moment, and the test, which stops at `synced`, found none. Reproduced with a checkout whose first snapshot fails (works.test.ts, 'does not say synced before a checkout whose first read git failed is read'): the old watch listed none. A watch now reads again, within the same waits as before, while a tracked checkout has no read at all (Works.scanUntilAnswered).",
+      "seen": [
+        "Nightly Quality on main run 48468664075 job 148887056207 (Windows, 1/3), passed on retry"
+      ]
     }
   ]
 }
