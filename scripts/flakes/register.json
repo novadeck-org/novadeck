@@ -1506,6 +1506,20 @@
         "#1501 run 47732567114 job 146345331596 (Proof (Windows, relay)), passed on rerun",
         "#1496 run 47757307735 job 146423709209 (Proof (Windows, relay))"
       ]
+    },
+    {
+      "id": "e2e-links-send-before-peer-roster",
+      "jobs": [
+        "^(?:Claude Code|Codex|Antigravity|OpenCode|opencode|Pi|pi) \\((?:Windows|macOS|Linux)(?:, [1-9][/-][1-9])?\\)$",
+        "^(?:Claude Code|Codex|Antigravity|OpenCode|opencode|Pi|pi)(?: \\([1-9][/-][1-9]\\))?$"
+      ],
+      "test": "src/e2e/links.e2e.ts > ",
+      "signature": "is no terminal's handle in project api\\. No terminal runs there\\.",
+      "status": "fixed",
+      "cause": "The test's own. The laptop runner hears a linked runner's agents over its roster, read again each second (links/messages.ts pollMs); the test waited only for the project `Api` to show in the machines list, which comes with the link's first sync, then prompted the asking agent, whose `send` to moth@api came about 0.5 s after the vps agent's SessionStart, before the laptop's next roster read listed it: `\"moth\" is no terminal's handle in project api. No terminal runs there.` The test now waits until the laptop's messaging can reach moth@api before it prompts. A real sender learns a remote handle from `agents`, which reads the same roster, so it never names one the roster hasn't listed.",
+      "seen": [
+        "Pinned E2E night on main run 48474017687 (retry record retried-e2e-Claude Code-Linux-3-1, Claude Code on two linked runners > messages an agent on the other runner by its address), passed on retry"
+      ]
     }
   ]
 }
