@@ -1370,6 +1370,17 @@
       ]
     },
     {
+      "id": "tui-input-shell-command-hold-real-clock-bound",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, [1-3][/-]3)?\\)$"],
+      "test": "src/prompts.test.ts > prompts > a first prompt the program echoes only once it has moved to its session's screen > hold the next entry after a shell command only where the command starts the session",
+      "signature": "AssertionError: expected \\d+ to be less than 250",
+      "status": "fixed",
+      "cause": "The test's own. It checks a shell command that starts no session isn't held for its echo, and bounded that prompt at 250 ms on the real clock, paste and all, against the 300 ms echo a held one waits for; a loaded Windows runner took 254 ms. The product never looks for that prompt's echo (echoing is false for a shell command that starts nothing, unless the program drops commands mid-turn), so the test now counts the echo's looks: none there, some where the command starts the session (whose 300 ms floor stays). Looking for the echo on every shell command fails it (20 looks). Its sibling, \"wait for a session after a shell command only where it starts one\", bounded the prompt that waits on no bind the same way; the wrong case now has a 3 s bind to wait for, kept under 1.5 s, and waiting on every shell command's bind fails it.",
+      "seen": [
+        "#1557 run 48414357318 (retry record retried-Windows-1-1, Test (Windows, 1/3)), passed on retry"
+      ]
+    },
+    {
       "id": "runner-download-part-opens-late",
       "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/engines/download.test.ts > downloading a file > ",
