@@ -7,6 +7,7 @@ import { playwright } from "@vitest/browser-playwright"
 import { defineConfig, type TestProjectInlineConfiguration } from "vitest/config"
 
 import { retryOnCi } from "../../scripts/flakes/retry/vitest"
+import { LongFirst } from "./long-first"
 import type { Platform } from "./src/support/platform"
 
 // On CI a failed behaviour spec leaves a screenshot in .vitest/attachments/, which the
@@ -146,6 +147,7 @@ const config = defineConfig({
   publicDir: resolve(import.meta.dirname, "../ui/public"),
   test: {
     restoreMocks: true,
+    sequence: { sequencer: LongFirst },
     // Every project runs as the browser's own system but the one `behaviour` sets.
     provide: { platform: undefined, eachPlatform },
     projects: [

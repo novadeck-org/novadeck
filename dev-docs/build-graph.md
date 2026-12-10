@@ -71,7 +71,9 @@ runner's; the first adds the repository checks and the parallel part, the second
 and the third the remaining frontend packages and the apps. Vitest cuts by file count, not time:
 the runner's third with its slow git tests runs in the second part, beside the lighter third of
 the specs (so `test:shard2` runs the runner's `3/3`, and `test:shard3` its `2/3`), and the tour's
-story, the specs' longest, is three files (`agents/tour-story*.spec.tsx`) so no part waits on one.
+story, the specs' longest, is three files (`agents/tour-story*.spec.tsx`) so no part waits on one. The
+specs start the files that take minutes first (`frontend/specs/long-first.ts`): with no timings
+of its own, as on CI, Vitest starts the largest first, and the tour's story files are small.
 
 The serial part is most of a cold run (here about 200 s for the runner's, 120 s for the UI's),
 so this saves little over one package at a time. Running them together too took a cold
