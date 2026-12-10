@@ -478,7 +478,9 @@ send `Esc`, `Ctrl+\`, `Ctrl+^` and other control codes; `Ctrl+Shift+2`, a termin
 Without a pin of that number the key reaches the terminal as usual, and it's left alone
 while you rename a tab or type in another field. The bar slides in with the first pin and
 out with the last, and Zen hides it. Pins that don't fit drop off its end, and the
-switcher's dot covers them again. The order and the pins are kept by the runner, so they
+switcher's dot covers them again. The phone layout (a phone, or a window 700px wide or
+less) has no bar: the switcher lists the pinned projects first, its dot covers them, and
+their shortcuts still work. The order and the pins are kept by the runner, so they
 survive clearing the browser's data; another client of the runner sees a change at its next
 load, not as it happens. An arrangement an older version kept in this browser
 (`novadeck.project-arrangement` in local storage) is sent to the runner at the next load
