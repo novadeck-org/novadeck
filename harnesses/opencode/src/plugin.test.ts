@@ -442,7 +442,14 @@ describe("Novadeck's opencode plugin", () => {
     }) as typeof process.stdout.write
     try {
       await emit(hooks, "session.idle", { sessionID: "ses_a" })
-      await settled(3)
+      // Its two reports (the start and the Stop), no more: asking for a third would poll the full
+      // five seconds `settled` gives, which on Windows, with each hook a spawned process, took 12 s+.
+      await settled(2)
+      for (let tries = 0; tries < 200 && prompted.length < 1; tries++)
+        // eslint-disable-next-line no-await-in-loop -- It polls until the delivery's prompt is in.
+        await new Promise((resolve) => setTimeout(resolve, 25))
+      // A moment for anything the delivery would type on the terminal.
+      await new Promise((resolve) => setTimeout(resolve, 100))
     } finally {
       process.stdout.write = write
     }
@@ -788,7 +795,12 @@ describe("the plugin with the shipping gate on", () => {
     await answered("PermissionRequest", { reply: "once" })
     await emit(hooks, "permission.asked", asked)
     expect(permissionReplies).toHaveLength(1)
-    const told = await settled(3)
+    // Its two reports, the dialog's and its reply's: a third is never made, and waiting for one
+    // would poll the full five seconds. A moment after them for a second report of either, which
+    // the counts below would then catch.
+    await settled(2)
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const told = reports()
     expect(told.filter(({ event }) => event === "PermissionRequest")).toHaveLength(1)
     expect(told.filter(({ event }) => event === "PermissionReplied")).toHaveLength(1)
     // Answered before the answer to the report came back: no reply, and no second report.
