@@ -153,7 +153,8 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
                     // What the code says is checked like a pasted text, and goes nowhere else.
                     is Scanned.Text -> try {
                         add(scanned.text)
-                    } catch (_: IllegalStateException) {
+                    } catch (_: Exception) {
+                        // Nothing above catches here. The shell is told it couldn't be done.
                         null
                     }
                 },
