@@ -94,8 +94,9 @@ get opens `novadeck.link` alone, over https.
 
 A debug build's web views can also be inspected from a computer (`chrome://inspect`), a
 computer's page included: Capacitor turns that on for a debuggable build, and on Android it
-covers the whole app. A release build has it off, and two tests keep the config and the
-sources from turning it on.
+covers the whole app. **A release build must have it off.** Two tests keep the config, the
+manifest and the sources from turning it on; a release is also checked as built (not
+debuggable, no debug socket) before it goes to anyone.
 
 ## The icon
 
