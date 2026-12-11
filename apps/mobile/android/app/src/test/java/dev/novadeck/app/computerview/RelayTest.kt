@@ -1,7 +1,9 @@
 package dev.novadeck.app.computerview
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val slot = "abcdefghijklmnopqrstuvwxyz"
@@ -109,7 +111,49 @@ class RelayTest {
     @Test
     fun `the same shape on another https host is another relay's link, kept as its host alone`() {
         assertEquals(Invite.OtherRelay("$slot.relay.example"), relay.invite("https://$slot.Relay.Example/#$fragment"))
-        assertEquals(Invite.OtherRelay("$slot.novadeck.link"), relay.invite("https://$slot.novadeck.link:8443/#$fragment"))
+        assertEquals(Invite.OtherRelay("relay.example"), relay.invite("https://relay.example:8443/#$fragment"))
+    }
+
+    @Test
+    fun `a damaged link under this app's relay is no link, and no other relay's either`() {
+        for (text in listOf(
+            "https://$slot.novadeck.link:8443/#$fragment",
+            "https://$slot.novadeck.link./#$fragment",
+            "https://not-a-slot.novadeck.link/#$fragment",
+            "https://deeper.$slot.novadeck.link/#$fragment",
+            "https://novadeck.link/#$fragment",
+        )) assertEquals(text, Invite.NotALink, relay.invite(text))
+    }
+
+    @Test
+    fun `everything under a relay's domain is a computer's ground, however a url spells it`() {
+        for (url in listOf(
+            "https://$slot.novadeck.link/",
+            "https://u:p@$slot.novadeck.link/",
+            "https://$slot.novadeck.link./",
+            "https://$slot.NOVADECK.link:8443/x?y#z",
+            "http://anything.novadeck.link/",
+            "https://a.b.novadeck.link/",
+        )) assertTrue(url, relay.underRelay(url))
+        for (url in listOf(
+            "https://novadeck.link/",
+            "https://example.com/",
+            "https://novadeck.link.example.com/",
+            "https://notnovadeck.link/",
+            "https://example.com/?next=https://$slot.novadeck.link/",
+            "https://$slot.localhost:8789/",
+            "about:blank",
+        )) assertFalse(url, relay.underRelay(url))
+        assertTrue(dev.underRelay("http://$slot.localhost:8789/"))
+    }
+
+    @Test
+    fun `a url keeps its origin whatever its path, query or fragment holds`() {
+        val origin = "https://$slot.novadeck.link"
+        for (rest in listOf("/a|b", "/?q=^{x}`", "/#x{y}", "/%zz", "/?q=a\\b", "?x", "#y", ""))
+            assertEquals(rest, origin, relay.originOf("$origin$rest"))
+        assertNull(relay.originOf("$origin\\x/"))
+        assertNull(relay.originOf("$origin/a b"))
     }
 
     @Test

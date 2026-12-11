@@ -115,6 +115,100 @@ class KeeperTest {
     }
 
     @Test
+    fun `a marker that can be read again unblocks the same process, at the next ask`() {
+        val row = paired(g, "key of G")
+        phone.marker = MarkerRead.Unreadable
+        val process = phone.Process()
+        assertEquals(Start.Unreadable, process.keeper.start(true))
+        assertEquals(Blocked.Locked, process.keeper.blocked)
+        // The phone is unlocked.
+        phone.marker = MarkerRead.Value("id1")
+        assertEquals(Start.Match, process.keeper.start(true))
+        assertNull(process.keeper.blocked)
+        assertTrue(process.keeper.mayOpen(row))
+    }
+
+    @Test
+    fun `a start the phone can't write blocks, deletes nothing, and is done again when it can`() {
+        val row = paired(g, "key of G")
+        phone.start().keeper.remove(row.id)
+        phone.full = true
+        val before = phone.log.size
+        val process = phone.Process()
+        assertEquals(Start.Unreadable, process.keeper.start(true))
+        assertEquals(Blocked.Locked, process.keeper.blocked)
+        assertThrows(IllegalStateException::class.java) { process.keeper.add(h) }
+        assertFalse("save" in phone.log.drop(before))
+        phone.full = false
+        assertEquals(Start.Match, process.keeper.start(true))
+        assertNull(process.keeper.blocked)
+        assertEquals(emptyList<Row>(), process.keeper.listed())
+    }
+
+    @Test
+    fun `a start tried twice in one process confirms nothing the first try made`() {
+        val first = phone.start()
+        first.flush()
+        // The computer takes the spare WebView wrote down. The new spare dies unwritten.
+        val row = first.keeper.add(g).row
+        val spare = first.keeper.computers.spare!!
+        val second = phone.Process()
+        phone.full = true
+        // This try makes the spare again, and then can't save.
+        assertEquals(Start.Unreadable, second.keeper.start(true))
+        assertTrue("create $spare" in phone.log)
+        phone.full = false
+        assertEquals(Start.Match, second.keeper.start(true))
+        val stores = second.keeper.computers.stores.associate { it.id to it.confirmed }
+        // WebView lists it now, by this process's own doing: that confirms nothing.
+        assertTrue(spare in second.names())
+        assertEquals(mapOf(row.storeId to true, spare to false), stores)
+    }
+
+    @Test
+    fun `a restore drops a row that was being removed, with the rest of what it retires`() {
+        val kept = paired(g, "key of G")
+        val going = paired(h, "key of H")
+        val process = phone.start()
+        process.write(going.storeId!!, "more of H")
+        assertFalse(process.keeper.remove(going.id))
+        phone.marker = MarkerRead.Absent
+        val restored = phone.start()
+        assertEquals(listOf(kept.id), restored.keeper.computers.rows.map { it.id })
+        phone.start()
+        assertEquals(listOf(kept.id), phone.list!!.rows.map { it.id })
+        assertEquals(emptyList<String>(), phone.list!!.deletions)
+    }
+
+    @Test
+    fun `a confirmed store WebView no longer lists is forgotten, and its computer pairs again`() {
+        val row = paired(g, "key of G")
+        // Confirmed by a later process.
+        phone.start().flush()
+        phone.lose(row.storeId!!)
+        val before = phone.log.size
+        val process = phone.start()
+        // Never made again under its old name: nothing would record the making.
+        assertFalse("create ${row.storeId}" in phone.log.drop(before))
+        val listed = process.keeper.listed().single()
+        assertEquals("pairAgain", listed.state)
+        assertFalse(process.keeper.mayOpen(listed))
+        assertFalse(process.keeper.computers.stores.any { it.id == row.storeId })
+        val again = process.keeper.add(g)
+        assertEquals(row.id, again.row.id)
+        assertNotEquals(row.storeId, again.row.storeId)
+        assertTrue(process.keeper.mayOpen(again.row))
+    }
+
+    @Test
+    fun `a row whose store nothing records can't open`() {
+        val row = paired(g, "key of G")
+        val process = phone.start()
+        assertFalse(process.keeper.mayOpen(row.copy(storeId = "nd-computer-unknown")))
+        assertFalse(process.keeper.mayOpen(row.copy(storeId = "Default")))
+    }
+
+    @Test
     fun `a WebView without profiles blocks everything, and its profiles are never touched`() {
         val process = phone.Process()
         assertEquals(Start.NoProfiles, process.keeper.start(false))
@@ -212,7 +306,7 @@ class KeeperTest {
     }
 
     @Test
-    fun `a new computer never opens with a removed one's key, whenever the process dies`() {
+    fun `a new computer never opens with a removed one's key, through a kill after each step`() {
         // G pairs and the process dies at once. Then G is removed, and H is added.
         val first = phone.start()
         val gone = first.keeper.add(g).row

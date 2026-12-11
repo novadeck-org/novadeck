@@ -50,6 +50,16 @@ jobs:
           key: mobile-gradle-${{ hashFiles('apps/mobile/android/**/*.gradle', 'apps/mobile/android/gradle/wrapper/gradle-wrapper.properties', 'pnpm-lock.yaml') }}
           restore-keys: mobile-gradle-
 
+      # The wrapper is a program in the repository that every build here runs: it must be the
+      # one Gradle published for the version the project names. (The download it then makes is
+      # held to the checksum in gradle-wrapper.properties by the wrapper itself.)
+      - name: Check Gradle Wrapper
+        working-directory: apps/mobile/android
+        run: |
+          version="$(sed -n 's/^distributionUrl=.*gradle-\(.*\)-\(bin\|all\)\.zip$/\1/p' gradle/wrapper/gradle-wrapper.properties)"
+          published="$(curl --fail --silent --show-error --location --retry 3 "https://services.gradle.org/distributions/gradle-$version-wrapper.jar.sha256")"
+          echo "$published  gradle/wrapper/gradle-wrapper.jar" | sha256sum --check -
+
       # The shell built, and copied into the Android project with Capacitor's own Gradle files,
       # which point into node_modules and so aren't committed.
       - name: Build Shell

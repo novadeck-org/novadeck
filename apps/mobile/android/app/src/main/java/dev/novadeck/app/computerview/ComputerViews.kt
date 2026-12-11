@@ -24,6 +24,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewFeature
 import dev.novadeck.app.R
+import java.io.IOException
 import java.util.UUID
 
 /** How an Add ended. */
@@ -92,7 +93,14 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
 
     init {
         activity.onBackPressedDispatcher.addCallback(back)
-        // Once per process, before any computer's web view exists.
+        ready()
+    }
+
+    /**
+     * The keeper's start: once per process, before any computer's web view exists. One that
+     * couldn't read the phone's files is tried again each time the shell asks for the list.
+     */
+    fun ready() {
         keeper.start(WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE))
     }
 
@@ -156,24 +164,37 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
     internal fun marked(from: Page, mark: Mark) {
         if (from !== page) return
         when (mark) {
-            Mark.Paired -> {
-                keeper.paired(from.id)
-                listener.paired(from.id)
-            }
-            Mark.ReachedApp -> {
-                keeper.paired(from.id)
-                listener.reachedApp(from.id)
-            }
+            Mark.Paired -> if (kept(from) { keeper.paired(from.id) }) listener.paired(from.id)
+            Mark.ReachedApp -> if (kept(from) { keeper.paired(from.id) }) listener.reachedApp(from.id)
             // The loader refused this link for good. A paired computer's row ignores it. Not from
             // inside the web view's own callback: this destroys the view.
             Mark.Unpaired -> from.webView.post {
                 val row = keeper.computers.row(from.id)
                 if (from !== page || row == null || (row.permanent && !row.pairAgain)) return@post
+                // The view first: its store can't go while it's up.
                 hide()
-                if (keeper.unpaired(from.id)) listener.closed(from.id, "unpaired")
+                try {
+                    if (keeper.unpaired(from.id)) listener.closed(from.id, "unpaired")
+                } catch (_: IOException) {
+                    listener.failed(from.id, "load")
+                }
             }
         }
     }
+
+    /**
+     * Does a step that saves the list, from a page's own callback, where nothing above catches.
+     * When the phone can't write the file the page ends as a failed load, and the shell isn't
+     * told of a change that wasn't kept. False then.
+     */
+    internal fun kept(from: Page, step: () -> Unit): Boolean =
+        try {
+            step()
+            true
+        } catch (_: IOException) {
+            ended(from, End.Load)
+            false
+        }
 
     internal fun ended(from: Page, why: End) {
         from.webView.post {
@@ -184,7 +205,10 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
     }
 
     internal fun askSystem(permissions: List<String>, answer: (Boolean) -> Unit) {
-        systemAnswer?.invoke(false)
+        // One of Android's prompts at a time. A second request while one is up would be
+        // answered with nothing by Android and take the first one's answer with it, so the
+        // later asker is told no and the prompt on screen keeps its own.
+        if (systemAnswer != null) return answer(false)
         systemAnswer = answer
         systemPrompt.launch(permissions.toTypedArray())
     }

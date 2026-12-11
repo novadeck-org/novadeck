@@ -1,5 +1,7 @@
 package dev.novadeck.app.computerview
 
+import java.io.IOException
+
 /** WebView's profiles, as the keeper needs them. `Stores.kt` is the real one. */
 interface Profiles {
     /** Every profile WebView lists now. */
@@ -27,7 +29,10 @@ interface Marker {
     fun write(id: String)
 }
 
-/** Where the list is kept. `save` is one atomic write. */
+/**
+ * Where the list is kept. `save` is one atomic write. Both throw an `IOException` when the phone
+ * can't read or write the file now. A list that is read and can't be made out loads as no list.
+ */
 interface ListFile {
     fun load(): Computers
     fun save(computers: Computers)
@@ -76,6 +81,9 @@ class Keeper(
     /** Stores made again at this start: WebView hasn't written them down yet. */
     private val repaired = mutableSetOf<String>()
 
+    /** Every store this process made, a first time or again. None of them counts as confirmed in it. */
+    private val made = mutableSetOf<String>()
+
     private fun save(next: Computers) {
         file.save(next)
         computers = next
@@ -87,19 +95,31 @@ class Keeper(
      */
     fun start(multiProfile: Boolean): Start {
         started?.let { return it }
-        computers = file.load()
-        val outcome = when {
-            !multiProfile -> Start.NoProfiles
-            else -> checkMarker()
+        val outcome = try {
+            begin(multiProfile)
+        } catch (_: IOException) {
+            // The phone couldn't read or write a file. Like a marker it can't read: nothing
+            // opens and nothing more is deleted, until a start gets through.
+            Start.Unreadable
         }
-        started = outcome
         blocked = when (outcome) {
             Start.NoProfiles -> Blocked.UpdateWebView
             Start.Unreadable -> Blocked.Locked
             else -> null
         }
-        if (blocked != null) return outcome
+        // A start that couldn't read is tried again the next time anything asks. Every step can
+        // be done twice: each records before it acts.
+        if (outcome != Start.Unreadable) started = outcome
+        return outcome
+    }
+
+    private fun begin(multiProfile: Boolean): Start {
+        computers = file.load()
+        if (!multiProfile) return Start.NoProfiles
+        val outcome = checkMarker()
+        if (outcome == Start.Unreadable) return outcome
         repair()
+        forgetGone()
         retryDeletions()
         reconcile()
         ensureSpare()
@@ -128,7 +148,9 @@ class Keeper(
         save(
             computers.copy(
                 deviceId = id,
-                rows = computers.rows.map { it.copy(storeId = null, pairAgain = true, permanent = true) },
+                // A row that was being removed goes now: its store is retired with the rest.
+                rows = computers.rows.filterNot { it.disabled }
+                    .map { it.copy(storeId = null, pairAgain = true, permanent = true) },
                 deletions = (computers.deletions + computers.rows.mapNotNull { it.storeId } + listOfNotNull(computers.spare))
                     .distinct(),
                 spare = null,
@@ -147,11 +169,13 @@ class Keeper(
         val names = profiles.names()
         val next = computers.stores.map { meta ->
             when {
-                meta.id in names -> meta.copy(confirmed = true)
-                meta.confirmed -> meta
+                // Listed, and not by this process's own doing.
+                meta.id in names && meta.id !in made -> meta.copy(confirmed = true)
+                meta.confirmed || meta.id in made -> meta
                 else -> {
                     profiles.create(meta.id)
                     repaired += meta.id
+                    made += meta.id
                     meta
                 }
             }
@@ -159,15 +183,41 @@ class Keeper(
         if (next != computers.stores) save(computers.copy(stores = next))
     }
 
+    /**
+     * A confirmed store WebView no longer lists is gone: deleted, or lost with WebView's own
+     * data. Its record goes, and a computer that had it pairs again in a fresh store. Opening it
+     * instead would make a profile under its name with no record of the making, which is the
+     * very hole the ledger closes.
+     */
+    private fun forgetGone() {
+        val names = profiles.names()
+        val gone = computers.stores.filter { it.confirmed && it.id !in names }.map { it.id }.toSet()
+        if (gone.isEmpty()) return
+        save(
+            computers.copy(
+                stores = computers.stores.filterNot { it.id in gone },
+                rows = computers.rows.filterNot { it.disabled && it.storeId in gone }
+                    .map { if (it.storeId in gone) it.copy(storeId = null, pairAgain = true) else it },
+                deletions = computers.deletions - gone,
+                spare = computers.spare.takeUnless { it in gone },
+            ),
+        )
+    }
+
     /** One spare store, made ahead of time, and recorded before it's made. */
     private fun ensureSpare() {
         if (computers.spare != null) return
         val id = storePrefix + newId()
         save(computers.copy(stores = computers.stores + StoreMeta(id, false), spare = id))
+        made += id
         profiles.create(id)
     }
 
-    /** A pairing takes the spare, confirmed or not. */
+    /**
+     * A pairing takes the spare, confirmed or not: there is one, and a first pairing can't wait
+     * for the next start. Whether it's confirmed is on its record in the ledger, which the row's
+     * store id names.
+     */
     private fun takeSpare(): String {
         ensureSpare()
         return computers.spare!!
@@ -206,8 +256,13 @@ class Keeper(
     /** The rows the person sees: every one not being removed, in the order they were added. */
     fun listed(): List<Row> = computers.rows.filterNot { it.disabled }
 
-    /** Whether a row may open now: it has a store, it isn't being removed, and nothing blocks the app. */
-    fun mayOpen(row: Row): Boolean = blocked == null && !row.disabled && row.storeId != null
+    /**
+     * Whether a row may open now: nothing blocks the app, the row isn't being removed, and it
+     * has a store the ledger records and WebView lists, so opening it makes nothing.
+     */
+    fun mayOpen(row: Row): Boolean =
+        blocked == null && !row.disabled && row.storeId != null &&
+            computers.stores.any { it.id == row.storeId } && row.storeId in profiles.names()
 
     private fun freeName(): String {
         val taken = listed().map { it.name }.toSet()

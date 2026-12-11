@@ -67,13 +67,17 @@ jobs:
 
       # Electron's group waits for a person, who looks at the WebGL terminal first: a patch
       # release once shrank its glyphs and no test caught it (.github/dependabot.yml). So do
-      # the phone app's groups (`mobile-…`): the Mobile check that builds them isn't a required
-      # one, so auto-merge wouldn't wait for it.
+      # the phone app's updates: the Mobile check that builds them isn't a required one, so
+      # auto-merge wouldn't wait for it. They are known by their groups (`mobile-…`) and, as a
+      # security update comes in no group, by what they update too: anything of Gradle's, which
+      # only the phone app has, and Capacitor's packages.
       - name: Enable Automerge
         if: >-
           steps.readiness.outputs.ready == 'true' &&
           steps.metadata.outputs.dependency-group != 'electron' &&
           !startsWith(steps.metadata.outputs.dependency-group, 'mobile-') &&
+          steps.metadata.outputs.package-ecosystem != 'gradle' &&
+          !contains(steps.metadata.outputs.dependency-names, '@capacitor/') &&
           (steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
           steps.metadata.outputs.update-type == 'version-update:semver-minor')
         env:
@@ -90,6 +94,8 @@ jobs:
           steps.metadata.outcome != 'success' ||
           steps.metadata.outputs.dependency-group == 'electron' ||
           startsWith(steps.metadata.outputs.dependency-group, 'mobile-') ||
+          steps.metadata.outputs.package-ecosystem == 'gradle' ||
+          contains(steps.metadata.outputs.dependency-names, '@capacitor/') ||
           (steps.metadata.outputs.update-type != 'version-update:semver-patch' &&
           steps.metadata.outputs.update-type != 'version-update:semver-minor'))
         env:
