@@ -67,18 +67,20 @@ jobs:
           sudo xcode-select -s "/Applications/Xcode_$XCODE.app"
           xcodebuild -version
 
-      # A simulator's first boot on a runner takes minutes, so it boots while the app builds.
+      # The same tests as the job above, on Apple's own Foundation, which the app runs on.
+      - name: Test ComputerView
+        working-directory: apps/mobile/ios/ComputerView
+        run: swift test
+
+      # A simulator's first boot on a runner takes minutes, so it boots while the app builds. It
+      # starts after the tests: a booting simulator takes the runner's three cores, and beside
+      # one the tests took six minutes.
       - name: Start Simulator
         run: |
           udid="$(apps/mobile/ios/smoke.sh pick)"
           echo "UDID=$udid" >> "$GITHUB_ENV"
           xcrun simctl list devices | grep "$udid"
           nohup xcrun simctl boot "$udid" > "$RUNNER_TEMP/boot.log" 2>&1 &
-
-      # The same tests as the job above, on Apple's own Foundation, which the app runs on.
-      - name: Test ComputerView
-        working-directory: apps/mobile/ios/ComputerView
-        run: swift test
 
       - name: Set Up
         uses: ./.github/actions/setup
