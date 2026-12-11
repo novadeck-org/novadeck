@@ -78,11 +78,27 @@ describe("the Android app's sources", () => {
     expect(page.match(/onConsoleMessage/g)).toHaveLength(1)
   })
 
-  it("write nothing to the system log, where a link's code could end up", () => {
-    const found = sources.filter((file) =>
-      /android\.util\.Log\b|\bLog\.[a-z]+\(|println\(|printStackTrace|Logger\./.test(code(file)),
+  it("write nothing to the system log, where a link's code could end up, but one fixed line", () => {
+    // The one line: that the list's file was damaged. Its words are whole in the source, with
+    // nothing put into them.
+    const said = (file: string): string[] =>
+      [...code(file).matchAll(/\bLog\.[a-z]+\(/g)].map(([call]) => call)
+    const logging = sources.filter((file) => said(file).length > 0)
+    expect(logging.map(named)).toEqual(["main/java/dev/novadeck/app/computerview/ComputerViews.kt"])
+    const views = code(logging[0] ?? "")
+    expect(said(logging[0] ?? "")).toEqual(["Log.w("])
+    const call = views.slice(views.indexOf("Log.w("), views.indexOf("},", views.indexOf("Log.w(")))
+    const words = [...call.matchAll(/"([^"]*)"/g)].map(([, text]) => text)
+    expect(words).toEqual([
+      "Novadeck",
+      "The list of computers was damaged. The copy from one save before is used.",
+      "The list of computers and its copy were damaged. Starting with no computers.",
+    ])
+    expect(call).not.toMatch(/\$|\+ |format\(|toString|\bit\b/)
+    const other = sources.filter((file) =>
+      /println\(|printStackTrace|Logger\.|System\.(out|err)|Timber/.test(code(file)),
     )
-    expect(found.map(named)).toEqual([])
+    expect(other.map(named)).toEqual([])
   })
 
   context("in computerview", () => {

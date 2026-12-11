@@ -92,10 +92,11 @@ data class Computers(
         private fun answer(name: String): Answer = Answer.entries.firstOrNull { it.name == name } ?: Answer.Unset
 
         fun fromJson(text: String): Computers {
+            // Every list ever saved has all three. A file without them isn't one.
             val json = JSONObject(text)
-            val rows = json.optJSONArray("rows") ?: JSONArray()
-            val deletions = json.optJSONArray("deletions") ?: JSONArray()
-            val stores = json.optJSONArray("stores") ?: JSONArray()
+            val rows = json.getJSONArray("rows")
+            val deletions = json.getJSONArray("deletions")
+            val stores = json.getJSONArray("stores")
             return Computers(
                 deviceId = json.optString("deviceId").ifEmpty { null },
                 rows = (0 until rows.length()).map { index ->

@@ -62,6 +62,11 @@ What it keeps, beside the rules above:
   outside either: Paste and the scanner are the only ways in.
 - **A backup carries the list of computers and no computer's store.** A list that arrives
   without this phone's marker came from a backup: every computer in it pairs again.
+- **The list is never half written, and one damaged file doesn't cost every pairing.** A save
+  is a temp file renamed into place, and the list as it stood before is kept beside it
+  (`computers.json.bak`). A file that is read and isn't a list gives way to that copy; only
+  with both damaged does the app start with no computers. Either case is the one line the app
+  writes to the system log, in fixed words.
 - **The scanner reads on the phone and keeps nothing.** CameraX shows the camera and hands over
   frames, and ZXing reads a QR code out of one: no Google Play services, no picture saved, no
   other kind of code read. What a code says is checked like a pasted text.

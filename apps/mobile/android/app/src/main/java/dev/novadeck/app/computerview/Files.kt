@@ -15,28 +15,68 @@ private fun syncFolder(folder: File) {
     }
 }
 
-/** The list in a file of the app's own folder. A save is a temp file, synced, then renamed over it. */
-class ListOnDisk(private val folder: File) : ListFile {
-    private val file get() = File(folder, "computers.json")
+/** What went wrong with the list's file, for the one place that may say so. */
+enum class ListTrouble {
+    /** The file wasn't a list. The copy of the list as it stood one save before was, and is used. */
+    UsedTheOneBefore,
 
-    override fun load(): Computers {
-        if (!file.exists()) return Computers()
-        val text = file.readText()
+    /** Neither was a list: the app starts with none. */
+    StartedOver,
+}
+
+private fun write(to: File, bytes: ByteArray) {
+    FileOutputStream(to).use {
+        it.write(bytes)
+        it.fd.sync()
+    }
+}
+
+/**
+ * The list in a file of the app's own folder. A save is a temp file, synced, then renamed over
+ * it, so the file is always one whole list or another. The list as it stood before each save is
+ * kept beside it (`computers.json.bak`), written the same way, for the day the file is read and
+ * isn't a list all the same.
+ */
+class ListOnDisk(private val folder: File, private val trouble: (ListTrouble) -> Unit = {}) : ListFile {
+    private val file get() = File(folder, "computers.json")
+    private val before get() = File(folder, "computers.json.bak")
+
+    /** A file's list, or null when it's missing or isn't one. A failed read throws. */
+    private fun read(from: File): Computers? {
+        if (!from.exists()) return null
+        val text = from.readText()
         return try {
             Computers.fromJson(text)
         } catch (_: RuntimeException) {
-            // Read, and not a list: there is no knowing which store was whose. It loads as no
-            // list, so every store of the app's is nobody's and goes, and each computer is
-            // added again. The other choices are an app that never starts or one that guesses.
-            Computers()
+            null
         }
+    }
+
+    override fun load(): Computers {
+        if (!file.exists() && !before.exists()) return Computers()
+        read(file)?.let { return it }
+        // One save behind: a store made since is nobody's and goes, and a computer removed
+        // since is back. Far less than every computer pairing again.
+        read(before)?.let {
+            trouble(ListTrouble.UsedTheOneBefore)
+            return it
+        }
+        // There is no knowing which store was whose. Every store of the app's is nobody's and
+        // goes, and each computer is added again. The other choices are an app that never
+        // starts or one that guesses.
+        trouble(ListTrouble.StartedOver)
+        return Computers()
     }
 
     override fun save(computers: Computers) {
         val temp = File(folder, "computers.json.tmp")
-        FileOutputStream(temp).use {
-            it.write(computers.toJson().toByteArray())
-            it.fd.sync()
+        write(temp, computers.toJson().toByteArray())
+        // The list as it stands, kept before it's replaced. Only a good one: a file that isn't
+        // a list never takes the place of the copy that is.
+        if (read(file) != null) {
+            val keep = File(folder, "computers.json.bak.tmp")
+            write(keep, file.readBytes())
+            if (!keep.renameTo(before)) throw IOException("The list's copy couldn't be kept")
         }
         if (!temp.renameTo(file)) throw IOException("The list couldn't be saved")
         syncFolder(folder)
@@ -64,10 +104,7 @@ class MarkerOnDisk(private val folder: File) : Marker {
 
     override fun write(id: String) {
         val temp = File(folder, "install-marker.tmp")
-        FileOutputStream(temp).use {
-            it.write(id.toByteArray())
-            it.fd.sync()
-        }
+        write(temp, id.toByteArray())
         if (!temp.renameTo(file)) throw IOException("The marker couldn't be saved")
         syncFolder(folder)
     }
