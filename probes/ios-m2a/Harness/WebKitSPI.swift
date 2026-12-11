@@ -12,7 +12,7 @@ enum WebKitSPI {
     static func appBoundDomains(_ store: WKWebsiteDataStore) async -> [String]? {
         guard has(store, "_appBoundDomains:") else { return nil }
         return await withCheckedContinuation { continuation in
-            store._appBoundDomains { domains in
+            store.m2aAppBoundDomains { domains in
                 continuation.resume(returning: domains.sorted())
             }
         }
@@ -33,7 +33,7 @@ enum WebKitSPI {
     static func advanceTime(_ store: WKWebsiteDataStore, by seconds: TimeInterval) async -> Bool {
         guard has(store, "_setResourceLoadStatisticsTimeAdvanceForTesting:completionHandler:") else { return false }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            store._setResourceLoadStatisticsTimeAdvanceForTesting(seconds) {
+            store.m2aAdvanceStatisticsTime(seconds) {
                 continuation.resume()
             }
         }
@@ -44,7 +44,7 @@ enum WebKitSPI {
     static func processStatistics(_ store: WKWebsiteDataStore) async -> Bool {
         guard has(store, "_processStatisticsAndDataRecords:") else { return false }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            store._processStatisticsAndDataRecords {
+            store.m2aProcessStatistics {
                 continuation.resume()
             }
         }
@@ -55,7 +55,7 @@ enum WebKitSPI {
     static func logUserInteraction(_ store: WKWebsiteDataStore, _ url: URL) async -> Bool {
         guard has(store, "_logUserInteraction:completionHandler:") else { return false }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            store._logUserInteraction(url) {
+            store.m2aLogUserInteraction(url) {
                 continuation.resume()
             }
         }
