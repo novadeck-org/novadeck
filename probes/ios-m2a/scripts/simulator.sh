@@ -18,4 +18,12 @@ if not match:
 print(sorted(match, key=lambda r: r["version"])[-1]["identifier"])
 ' "$version")"
 
-xcrun simctl create "$name" "$type" "$runtime"
+# On a runner that has only just started, CoreSimulator can answer "Incompatible device" for a
+# pair it accepts a few seconds later (probe run 48786086247), so try a few times.
+for attempt in 1 2 3 4 5; do
+  if xcrun simctl create "$name" "$type" "$runtime"; then exit 0; fi
+  echo "simctl create failed (attempt $attempt) for $type on $runtime" >&2
+  sleep 10
+done
+xcrun simctl list devicetypes >&2
+exit 1
