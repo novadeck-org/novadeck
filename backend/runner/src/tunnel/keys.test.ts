@@ -75,4 +75,13 @@ describe("the channel library this runner ships", () => {
     // Format byte, flags, then the slot key's public half (contract 1, §1.4).
     expect(Buffer.from(bytes.subarray(2, 34)).equals(Buffer.from(slotPub))).toBe(true)
   })
+
+  // What the tunnel reads to give phones the build as its release made it (`signs`, ./tunnel.ts):
+  // a library that didn't say so would be given no signed build, and nothing would show it.
+  it("asks for the signed build, and says so", async () => {
+    const link = (await loadLink(process.env.NOVADECK_LINK_CLIENT))!
+    expect(link.bootstrapOps).toContain("page.signed")
+    expect(link.bootstrapOps).toContain("page.manifest")
+    expect(link.bootstrapOps).toContain("page.file")
+  })
 })
