@@ -6,7 +6,7 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
     <group android:translateX="54" android:translateY="54">
-        <group android:scaleX="0.7165" android:scaleY="0.7165">
+        <group android:scaleX="0.824" android:scaleY="0.824">
             <group android:translateX="-32" android:translateY="-32">
                 <path android:pathData="M46,22 L56,32 L46,42" android:strokeColor="#ffffff" android:strokeWidth="7" />
                 <path android:pathData="M18,22 L8,32 L18,42" android:strokeColor="#ffffff" android:strokeWidth="7" />

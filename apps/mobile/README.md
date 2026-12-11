@@ -106,20 +106,24 @@ debuggable, no debug socket) before it goes to anyone.
 ## The icon
 
 The icon is the desktop app's (`apps/desktop/resources/icon.svg`): the same mark, read out of
-that file, on the same tile colour. Only the tile's shape differs, since each phone's launcher
-cuts its own. `scripts/render-icons.mjs` writes Android's adaptive icon (a flat tile, the mark,
-and the mark in one colour for a themed icon), a square and a round picture at each density
-for a launcher without adaptive icons, and iOS's 1024 px square once there is an `ios/`. The
-app starts on the same mark and tile.
+that file, on the same tile colour. Two things differ: the tile's shape, since each phone's
+launcher cuts its own, and the mark's size. The mark sits 15% larger on a phone's tile than on
+the desktop's (`larger` in `scripts/icons.ts`), because a launcher shows an icon small, among
+icons that fill their tiles.
+
+`scripts/render-icons.mjs` writes Android's adaptive icon (a flat tile, the mark, and the mark
+in one colour for a themed icon), a square and a round picture at each density for a launcher
+without adaptive icons, and iOS's 1024 px square once there is an `ios/`. The app starts on
+the same mark and tile.
 
 ```sh
-node apps/mobile/scripts/render-icons.mjs                      # after the desktop icon changes
+node apps/mobile/scripts/render-icons.mjs                      # after the desktop icon or `larger` changes
 node apps/mobile/scripts/render-icons.mjs --preview <folder>   # and pictures of it as launchers cut it
 ```
 
-`src/icons.test.ts` fails when the vector files here no longer match the desktop icon, or a
-picture has the wrong size. It doesn't compare the pictures' pixels: run the script after the
-desktop icon changes.
+`src/icons.test.ts` fails when the vector files here no longer match the desktop icon and
+`larger`, or a picture has the wrong size. It doesn't compare the pictures' pixels: run the
+script after either changes.
 
 ## Working on it
 

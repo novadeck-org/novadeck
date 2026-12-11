@@ -8,17 +8,20 @@ import {
   androidFiles,
   canvas,
   densities,
+  larger,
   markOf,
   picture,
   reach,
   safe,
+  share,
   shown,
   vector,
 } from "../scripts/icons"
 
 // The app's icon is the desktop app's, redrawn for a phone's launcher by
 // scripts/render-icons.mjs. These hold the files in the repository to the desktop icon as it is
-// now, so a change to the mark there fails here until the script has been run again.
+// now and to the size the script gives the mark, so a change to either fails here until the
+// script has been run again.
 
 const root = join(import.meta.dirname, "../../..")
 const desktop = readFileSync(join(root, "apps/desktop/resources/icon.svg"), "utf8")
@@ -72,9 +75,13 @@ describe("Android's adaptive icon", () => {
   it("keeps the mark inside the circle no launcher cuts into", () => {
     const across = reach(mark) * 2 * adaptiveScale(mark)
     expect(across).toBeLessThan(safe)
-    // And as big on the shown tile as it is on the desktop's.
-    expect((mark.box * adaptiveScale(mark)) / shown).toBeCloseTo(mark.share)
     expect(canvas).toBe(108)
+  })
+
+  it("draws the mark larger on the shown tile than the desktop does on its own, by 15%", () => {
+    expect(larger).toBe(1.15)
+    expect(share(mark)).toBeCloseTo(mark.share * 1.15)
+    expect((mark.box * adaptiveScale(mark)) / shown).toBeCloseTo(share(mark))
   })
 
   it("has the files the script writes, as it would write them now", () => {
