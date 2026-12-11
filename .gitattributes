@@ -18,3 +18,7 @@ backend/runner/src/workspaces/schemas/*.sql text eol=lf
 # platform.
 libraries/viewers/src/frame/frame.html text eol=lf
 frontend/ui/public/viewer-frame.html text eol=lf
+# The shared signed-build vector (novadeck-link's, at the commit its source.json pins) is a build's
+# exact bytes: a signature is over them, and CI holds the copy to that commit byte for byte.
+backend/runner/src/tunnel/vector/** -text
+backend/runner/src/tunnel/vector/source.json text eol=lf

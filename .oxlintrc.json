@@ -449,5 +449,12 @@
       }
     }
   ],
-  "ignorePatterns": ["out", "release", "storybook-static", "coverage", "backend/tour/assets/seed"]
+  "ignorePatterns": [
+    "out",
+    "release",
+    "storybook-static",
+    "coverage",
+    "backend/tour/assets/seed",
+    "backend/runner/src/tunnel/vector"
+  ]
 }

@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -8,6 +8,7 @@ import { afterEach, beforeEach, vi } from "vitest"
 import type { DeviceEnd } from "../devices/devices.js"
 import type { SignIns } from "../devices/sign-in.js"
 import { describe, expect, it } from "../test.js"
+import { writeBuild } from "./build.js"
 import type { Link, LinkHost, LinkHostOptions } from "./link.js"
 import type { TunnelRecord, TunnelRecords } from "./records.js"
 import { keyVerdict, Tunnel, type TunnelOptions, type TunnelSocket } from "./tunnel.js"
@@ -1496,6 +1497,9 @@ describe("the tunnel against its relay", () => {
       await settle()
       controls()[0]!.admit()
       const { bootstrap, origin } = hosts[0]!
+      // A folder with no statement of its build: only the old form, and the library answers
+      // `page.signed` as an operation this computer doesn't know.
+      expect(bootstrap.signed).toBeUndefined()
       const manifest = await bootstrap.manifest("k".repeat(22))
       expect(manifest.files.map((file) => file.path)).toEqual(["index.html"])
       const index = Buffer.from((await bootstrap.file("k".repeat(22), "index.html"))!).toString()
@@ -1513,6 +1517,103 @@ describe("the tunnel against its relay", () => {
       Promise.resolve().then(() => hosts[0]!.bootstrap.manifest("k".repeat(22))),
     ).rejects.toThrow(/no app/)
     tunnel.close()
+  })
+
+  // A folder that comes with its build's statement, as every built page does.
+  const stated = async () => {
+    const root = mkdtempSync(join(tmpdir(), "novadeck-tunnel-build-"))
+    const folder = join(root, "web")
+    mkdirSync(join(folder, "assets"), { recursive: true })
+    writeFileSync(
+      join(folder, "index.html"),
+      `<html><head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ws:" /></head></html>`,
+    )
+    writeFileSync(join(folder, "assets", "app.js"), "console.log(1)")
+    const build = await writeBuild(folder, { version: "1.2.3", commit: "a".repeat(40) })
+    return { root, folder, build }
+  }
+
+  it("gives a phone the build its files state, byte for byte, and each file by that build", async () => {
+    const { root, folder, build } = await stated()
+    try {
+      writeFileSync(join(root, "build.sig"), Buffer.alloc(64, 7))
+      const { tunnel, controls, hosts } = scripted(folder)
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.admit()
+      const { bootstrap, origin } = hosts[0]!
+      const device = "k".repeat(22)
+      const signed = await bootstrap.signed!(device)
+      expect(Buffer.from(signed.statement)).toEqual(readFileSync(join(root, "build.statement")))
+      expect(Buffer.from(signed.manifest)).toEqual(readFileSync(join(root, "build.manifest")))
+      expect(Buffer.from(signed.signature!)).toEqual(Buffer.alloc(64, 7))
+      // Each file by the build that answer named: the index in the form made when it was built,
+      // the same for every slot.
+      const index = Buffer.from((await bootstrap.file(device, "index.html", build.id))!)
+      expect(index).toEqual(readFileSync(join(folder, "index.tunnel.html")))
+      expect(index.toString()).toContain("connect-src 'self' wss:")
+      expect(index.toString()).not.toContain(origin)
+      expect(
+        Buffer.from((await bootstrap.file(device, "assets/app.js", build.id))!).toString(),
+      ).toBe("console.log(1)")
+      expect(await bootstrap.file(device, "missing.js", build.id)).toBeUndefined()
+      expect(await bootstrap.file(device, "index.tunnel.html", build.id)).toBeUndefined()
+      expect(await bootstrap.file(device, "index.html", "0".repeat(64))).toBeUndefined()
+      // The old form is still answered, made for this slot, to a phone that asks for it.
+      const manifest = await bootstrap.manifest(device)
+      expect(manifest.files.map((file) => file.path)).toEqual(["assets/app.js", "index.html"])
+      expect(Buffer.from((await bootstrap.file(device, "index.html"))!).toString()).toContain(
+        `connect-src ${origin} `,
+      )
+      expect(tunnel.status().problem).toBeUndefined()
+      tunnel.close()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it("says on the computer that its files have changed, once it's turned on and when a phone asks", async () => {
+    const { root, folder } = await stated()
+    try {
+      writeFileSync(join(folder, "assets", "app.js"), "console.log(2) // not the build's")
+      const { tunnel, controls, hosts } = scripted(folder)
+      expect(tunnel.status().problem).toBeUndefined()
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.admit()
+      // Checked as it was turned on, before any phone asked.
+      await vi.waitFor(() =>
+        expect(tunnel.status()).toMatchObject({
+          connected: true,
+          reason: "refused",
+          problem:
+            "Phones can't load Novadeck from this computer: its own files have changed. assets/app.js isn't the file this build was made with. Install Novadeck again.",
+        }),
+      )
+      const { bootstrap } = hosts[0]!
+      const device = "k".repeat(22)
+      // The phone reads only that its call failed.
+      await expect(bootstrap.signed!(device)).rejects.toThrow("isn't the build it states")
+      // Put right, and seen to have changed, as a later write leaves the folder.
+      writeFileSync(join(folder, "assets", "app.js"), "console.log(1)")
+      const later = new Date(Date.now() + 60_000)
+      utimesSync(join(folder, "assets"), later, later)
+      expect((await bootstrap.signed!(device)).statement).toEqual(
+        new Uint8Array(readFileSync(join(root, "build.statement"))),
+      )
+      expect(tunnel.status().problem).toBeUndefined()
+      // Not said with the tunnel off.
+      writeFileSync(join(folder, "assets", "app.js"), "console.log(3) // changed again")
+      const last = new Date(later.getTime() + 60_000)
+      utimesSync(join(folder, "assets"), last, last)
+      await expect(bootstrap.signed!(device)).rejects.toThrow()
+      expect(tunnel.status().reason).toBe("refused")
+      tunnel.set({ enabled: false })
+      expect(tunnel.status().problem).toBeUndefined()
+      tunnel.close()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it("closes phones as offline, never 1001, when it stops, restarts or the runner closes", async () => {

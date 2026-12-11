@@ -1,0 +1,4 @@
+{
+  "reaches": "repository",
+  "why": "What Web Build runs on Linux to hold the runner's copy of novadeck-link's signed-build vector to the commit it pins: on a pull request only its own tests read it."
+}

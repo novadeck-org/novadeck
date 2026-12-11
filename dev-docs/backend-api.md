@@ -1217,6 +1217,31 @@ to a runner at 46 whose `tunnel.get` answers.
   100 ms, and never the same twice in a row. It ends with the connection. A UI follows it while
   the setting shows, and reads a runner at 46's `tunnel.status` every few seconds instead.
 
+A phone loads the runner's own page through the relay, over a bootstrap connection of the
+channel library (the workspace's `architecture/signed-builds-rfc.md`, §3). The runner answers
+it two ways:
+
+- `page.signed` (the library from 0.2.0): the page's build as its release made it. The answer
+  is the exact bytes of the `build.statement` and `build.manifest` beside the web folder, and
+  of `build.sig` where a release signed it; nothing is parsed and written again on the way. The
+  connection's `page.file` calls are then answered by that build's id (the SHA-256 of the
+  statement): each path with the file the manifest names for it, `index.html` with
+  `index.tunnel.html`, from the bytes that were hashed. A phone that began with one build ends
+  with its files, though the folder holds the next by then.
+- `page.manifest`: the older form, made by the runner for its slot's origin, and its files. It
+  is still answered, for a loader or a relay from before signed builds. A folder that comes with
+  no `build.statement` (a page built by hand) is served in this form alone: the library then
+  answers `page.signed` as `unknown-op`.
+
+Before the runner answers `page.signed` it holds the folder to the manifest: every file there,
+at its size and hash (the folder check, `tunnel/signed.ts`). It makes the check when the tunnel
+is turned on and when a phone asks, and reads the folder again only once it has changed (the
+statement, the signature, the manifest, the two indexes, and the folder and its `assets/`: a
+file added, taken or replaced). A folder that isn't its build is an install whose files have
+changed: `tunnel.status` says so in `problem` while connected (`reason: refused`, with the file
+and "Install Novadeck again"), the log has `tunnel.damaged`, and the phone's `page.signed`
+fails rather than be handed files its manifest doesn't name.
+
 The runner takes nothing from a relay on trust, as one can be broken or hostile; whatever it
 answers ends at the tunnel, never the runner, which runs the person's terminals too:
 

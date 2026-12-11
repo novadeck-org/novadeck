@@ -30,6 +30,7 @@ import type { Devices } from "../devices/devices.js"
 import { SignIns } from "../devices/sign-in.js"
 import { DomainError } from "../errors.js"
 import { logs } from "../log.js"
+import type { Refused } from "./build.js"
 import {
   defaultRelay,
   hostKeyOf,
@@ -45,6 +46,7 @@ import {
 import type { Link, LinkHost, LinkHostEvent, LinkWebSocket, LinkWireConnection } from "./link.js"
 import { TunnelPage } from "./page.js"
 import type { TunnelRecord, TunnelRecords } from "./records.js"
+import { SignedPage, type Held } from "./signed.js"
 
 /**
  * How the runner dials the relay: a `ws` socket with these request headers, its control socket
@@ -332,6 +334,10 @@ export class Tunnel {
   private closed = false
   private readonly undo: () => void
   private readonly page: TunnelPage
+  // The same build as its release made it (`page.signed`), and what its folder check last found
+  // wrong, in words for the person.
+  private readonly signedPage: SignedPage
+  private damaged: Trouble | undefined
   // The channel library, once loaded: null where this build has none.
   private library: Link | null | undefined
   // Told on each change of what `status` says, gathered for `watchMs` (`watch`).
@@ -388,6 +394,7 @@ export class Tunnel {
     this.fetch = options.fetch ?? fetch
     this.codes = new SignIns(this.now, liveCodes)
     this.page = new TunnelPage(options.web)
+    this.signedPage = new SignedPage(options.web)
     // Revoking a device, by any path, ends its tunnel connections.
     // A replaced device's other tabs read 4008 replaced, as the library closes the one its new
     // key named (client/API.md); the rest 4002, revoked or signed out.
@@ -472,6 +479,10 @@ export class Tunnel {
         : relayChanged && before.rebind !== null && { rebind: null }),
     })
     const after = records.get()!
+    // Turned on: the folder check, so an install whose files have changed is said here and now,
+    // not first by a phone that can't load it.
+    if (after.enabled && !before.enabled) void this.checkPage()
+    if (!after.enabled) this.damaged = undefined
     if (!after.enabled) this.stop("off")
     else if (relayChanged || !before.enabled || change.rebind === true) this.restart()
     // A new secret readmits beside the current connection, which stays until it is admitted.
@@ -583,7 +594,8 @@ export class Tunnel {
         : !enabled
           ? undefined
           : (this.problem ??
-            (this.admitted && this.library != null ? this.unshared(this.library) : undefined))
+            (this.admitted && this.library != null ? this.unshared(this.library) : undefined) ??
+            this.damaged)
     return {
       enabled,
       slot: record === undefined ? null : this.slot(record),
@@ -1389,11 +1401,55 @@ export class Tunnel {
           }
           return manifest
         },
-        file: (_device, path) => this.page.file(origin, path),
+        // The same build as its release made it, where the folder comes with its statement:
+        // without one the library answers `unknown-op`, and the phone asks for the form above.
+        ...(this.signedPage.stated() && {
+          signed: async () => {
+            const held = await this.checkPage()
+            // The phone reads only that its call failed; the computer says why (`status`).
+            if ("refused" in held) throw new Error("This computer's app isn't the build it states.")
+            const { statement, manifest, signature } = held.build
+            return { statement, manifest, ...(signature !== undefined && { signature }) }
+          },
+        }),
+        // By the build the connection's `page.signed` answered with, so a phone's files are that
+        // manifest's whatever the folder holds by now; else the old form's, for this origin.
+        file: (_device, path, buildId) =>
+          buildId === undefined
+            ? this.page.file(origin, path)
+            : this.signedPage.file(buildId, path),
         signOut: (id) => void devices.signOutKey(id),
       },
       onEvent: (event) => this.event(event),
     })
+  }
+
+  /**
+   * The folder check (./signed.ts), and what it found said on the computer: made when the tunnel
+   * is turned on and when a phone asks for the build, and read again only once the folder has
+   * changed.
+   */
+  private async checkPage(): Promise<Held | Refused> {
+    const held = await this.signedPage.check().catch((error: unknown): Refused => ({
+      refused: error instanceof Error ? error.message : "The web build can't be read.",
+    }))
+    const before = this.damaged?.words
+    // A folder with no statement is no damaged build: it is served in the old form.
+    this.damaged =
+      "refused" in held && this.signedPage.stated()
+        ? trouble(
+            "refused",
+            `Phones can't load Novadeck from this computer: its own files have changed. ${held.refused} Install Novadeck again.`,
+          )
+        : undefined
+    if (this.damaged?.words !== before) {
+      if (this.damaged !== undefined)
+        this.log.warn("tunnel.damaged", "The web build isn't the one its files state.", {
+          data: { web: this.options.web ?? null, why: "refused" in held ? held.refused : null },
+        })
+      this.changed()
+    }
+    return held
   }
 
   /** A wire connection, served as every client is, its device's key proof checked in `verify`. */
