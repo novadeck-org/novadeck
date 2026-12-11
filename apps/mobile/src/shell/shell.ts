@@ -95,7 +95,11 @@ export const startShell = async (options: {
   }
 
   const actions: Actions = {
-    open: (id) => once(`open ${id}`, () => computers.open({ id })),
+    // A computer that must pair again has nothing to open: it needs a fresh link.
+    open: (id) =>
+      state.computers?.find((each) => each.id === id)?.state === "pairAgain"
+        ? show(toAdd(state))
+        : once(`open ${id}`, () => computers.open({ id })),
     edit: (id) => show(toRemove(state, id)),
     add: () => show(toAdd(state)),
     back: () => show(toComputers(state)),

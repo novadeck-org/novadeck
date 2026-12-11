@@ -1,0 +1,194 @@
+// @vitest-environment node
+import { readdirSync, readFileSync } from "node:fs"
+import { join, relative } from "node:path"
+
+import { context, describe, expect, it } from "./test"
+
+// What the Android project's own sources must never hold, read as text: no phone is needed to
+// see a line that gives a computer's page a way into native code, takes a link from outside, or
+// lets a backup carry a computer's store. The rules are architecture/mobile-rfc.md's (§3, §6).
+
+const android = join(import.meta.dirname, "../android/app/src")
+const main = join(android, "main")
+
+const filesUnder = (folder: string): string[] =>
+  readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory() ? filesUnder(join(folder, entry.name)) : [join(folder, entry.name)],
+  )
+
+const read = (file: string): string => readFileSync(file, "utf8")
+/** A file as the tests name it, with `/` on every system. */
+const named = (file: string): string => relative(android, file).replaceAll("\\", "/")
+
+/** The sources, without their comments: a comment may name what the code may not do. */
+const code = (file: string): string =>
+  read(file)
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*\/\/.*$/gm, "")
+
+const sources = filesUnder(join(main, "java")).filter((file) => /\.(kt|java)$/.test(file))
+const computerView = sources.filter((file) => named(file).includes("/computerview/"))
+const resource = (name: string, variant = "main"): string =>
+  read(join(android, variant, "res", name)).replace(/<!--[\s\S]*?-->/g, "")
+
+describe("the Android app's sources", () => {
+  it("are there to read", () => {
+    expect(sources.map(named)).toContain("main/java/dev/novadeck/app/computerview/Page.kt")
+    expect(computerView.length).toBeGreaterThan(5)
+  })
+
+  // The scaffold has no channel at all. When the one closed channel arrives (§3.1), its single
+  // `addWebMessageListener` is the only line this may then let through.
+  it("give a page no way into native code, and run nothing in a page", () => {
+    const forbidden = [
+      "addJavascriptInterface",
+      "evaluateJavascript",
+      "evaluateJavaScript",
+      "loadDataWithBaseURL",
+      "loadData(",
+      "addWebMessageListener",
+      "addDocumentStartJavaScript",
+      "createWebMessageChannel",
+      "postWebMessage",
+      "WKUserScript",
+      "javascript:",
+    ]
+    const found = sources.flatMap((file) =>
+      forbidden
+        .filter((each) => code(file).includes(each))
+        .map((each) => `${named(file)}: ${each}`),
+    )
+    expect(found).toEqual([])
+  })
+
+  it("write nothing to the system log, where a link's code could end up", () => {
+    const found = sources.filter((file) =>
+      /android\.util\.Log\b|\bLog\.[a-z]+\(|println\(|printStackTrace|Logger\./.test(code(file)),
+    )
+    expect(found.map(named)).toEqual([])
+  })
+
+  context("in computerview", () => {
+    it("know nothing of Capacitor: a computer's view is plain native code", () => {
+      const found = computerView.filter((file) => /getcapacitor|capacitor/i.test(code(file)))
+      expect(found.map(named)).toEqual([])
+    })
+
+    it("hand a link to another app in one place: a site the page links to, on a tap", () => {
+      const found = sources.filter((file) => code(file).includes("ACTION_VIEW"))
+      expect(found.map(named)).toEqual(["main/java/dev/novadeck/app/computerview/Page.kt"])
+    })
+
+    it("load only what the view's own origin makes", () => {
+      const found = sources.filter((file) => code(file).includes("loadUrl("))
+      expect(found.map(named)).toEqual(["main/java/dev/novadeck/app/computerview/Page.kt"])
+    })
+  })
+})
+
+describe("the Android app's manifest", () => {
+  const manifest = read(join(main, "AndroidManifest.xml")).replace(/<!--[\s\S]*?-->/g, "")
+
+  it("takes no link from outside: the launcher's is its only intent filter", () => {
+    expect(manifest.match(/<intent-filter/g)).toHaveLength(1)
+    expect(manifest).toContain("android.intent.action.MAIN")
+    expect(manifest).not.toMatch(/android\.intent\.action\.VIEW|<data\s|android:scheme|autoVerify/)
+    expect(manifest).not.toMatch(/<provider|<service|<receiver/)
+  })
+
+  it("names the backup rules for old and new Android", () => {
+    expect(manifest).toContain('android:dataExtractionRules="@xml/data_extraction_rules"')
+    expect(manifest).toContain('android:fullBackupContent="@xml/full_backup_content"')
+  })
+
+  it("asks for the network, the camera and the microphone, and nothing else", () => {
+    const asked = [
+      ...manifest.matchAll(/<uses-permission android:name="android\.permission\.([A-Z_]+)"/g),
+    ]
+    expect(asked.map(([, name]) => name).toSorted()).toEqual([
+      "CAMERA",
+      "INTERNET",
+      "MODIFY_AUDIO_SETTINGS",
+      "RECORD_AUDIO",
+    ])
+  })
+})
+
+describe("a backup of the Android app", () => {
+  const excluded = (block: string): string[] =>
+    [...block.matchAll(/<exclude domain="([a-z]+)" path="([^"]+)"/g)].map(
+      ([, domain, path]) => `${domain}:${path}`,
+    )
+  // Web view data, which holds every computer's store, and the shared preferences, where
+  // WebView notes which stores it opened (M1).
+  const needed = ["root:app_webview", "file:webview", "sharedpref:."]
+
+  it("leaves out every computer's store, to the cloud and to a new phone", () => {
+    const rules = resource("xml/data_extraction_rules.xml")
+    for (const section of ["cloud-backup", "device-transfer"]) {
+      const block = rules.slice(rules.indexOf(`<${section}>`), rules.indexOf(`</${section}>`))
+      expect(excluded(block), section).toEqual(expect.arrayContaining(needed))
+    }
+  })
+
+  it("does on Android 11 and older too", () => {
+    expect(excluded(resource("xml/full_backup_content.xml"))).toEqual(
+      expect.arrayContaining(needed),
+    )
+  })
+
+  it("includes nothing by name, so nothing new is carried by mistake", () => {
+    for (const file of ["xml/data_extraction_rules.xml", "xml/full_backup_content.xml"])
+      expect(resource(file)).not.toContain("<include")
+  })
+})
+
+describe("what the Android app loads", () => {
+  it("never travels unencrypted, in the build people get", () => {
+    const config = resource("xml/network_security_config.xml")
+    expect(config).toContain('<base-config cleartextTrafficPermitted="false"')
+    expect(config).not.toContain('cleartextTrafficPermitted="true"')
+    expect(config).not.toContain("<domain")
+  })
+
+  it("may reach a relay on the developer's machine in a debug build, and only there", () => {
+    const config = resource("xml/network_security_config.xml", "debug")
+    expect([...config.matchAll(/<domain\s[^>]*>([^<]+)</g)].map(([, host]) => host)).toEqual([
+      "localhost",
+    ])
+  })
+})
+
+describe("the strip around a computer's page", () => {
+  const css = read(join(import.meta.dirname, "shell/shell.css"))
+  const tokens = (block: string): Record<string, string> =>
+    Object.fromEntries(
+      [...block.matchAll(/--color-([a-z-]+):\s*(#[0-9a-f]{6});/g)].map(([, name, value]) => [
+        name,
+        value,
+      ]),
+    )
+  const dark = css.indexOf("@media (prefers-color-scheme: dark)")
+  const colours = (file: string): Record<string, string> =>
+    Object.fromEntries(
+      [...resource(file).matchAll(/<color name="([a-z]+)">(#[0-9a-f]{6})</g)].map(
+        ([, name, value]) => [name, value],
+      ),
+    )
+
+  it("is in the shell's colours, light and dark", () => {
+    const light = tokens(css.slice(0, dark))
+    const night = tokens(css.slice(dark))
+    const pick = ({
+      paper,
+      ink,
+      muted,
+    }: Record<string, string>): Record<string, string | undefined> => ({
+      paper,
+      ink,
+      muted,
+    })
+    expect(colours("values/colors.xml")).toEqual(pick(light))
+    expect(colours("values-night/colors.xml")).toEqual(pick(night))
+  })
+})

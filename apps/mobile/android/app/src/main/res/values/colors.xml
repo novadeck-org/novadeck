@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The strip around a computer's page, in the shell's colours (apps/mobile/src/shell/shell.css),
+     copied by value. A test compares them. -->
+<resources>
+    <color name="paper">#f5f3ee</color>
+    <color name="ink">#181816</color>
+    <color name="muted">#5c5a55</color>
+</resources>

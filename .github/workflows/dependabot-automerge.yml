@@ -66,11 +66,14 @@ jobs:
           github-token: ${{ github.token }}
 
       # Electron's group waits for a person, who looks at the WebGL terminal first: a patch
-      # release once shrank its glyphs and no test caught it (.github/dependabot.yml).
+      # release once shrank its glyphs and no test caught it (.github/dependabot.yml). So do
+      # the phone app's groups (`mobile-…`): the Mobile check that builds them isn't a required
+      # one, so auto-merge wouldn't wait for it.
       - name: Enable Automerge
         if: >-
           steps.readiness.outputs.ready == 'true' &&
           steps.metadata.outputs.dependency-group != 'electron' &&
+          !startsWith(steps.metadata.outputs.dependency-group, 'mobile-') &&
           (steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
           steps.metadata.outputs.update-type == 'version-update:semver-minor')
         env:
@@ -86,6 +89,7 @@ jobs:
           steps.readiness.outputs.ready != 'true' ||
           steps.metadata.outcome != 'success' ||
           steps.metadata.outputs.dependency-group == 'electron' ||
+          startsWith(steps.metadata.outputs.dependency-group, 'mobile-') ||
           (steps.metadata.outputs.update-type != 'version-update:semver-patch' &&
           steps.metadata.outputs.update-type != 'version-update:semver-minor'))
         env:
