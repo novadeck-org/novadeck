@@ -1,0 +1,32 @@
+{
+  "name": "@novadeck/mobile",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The mobile app: a native shell that lists your computers, around each computer's own page.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "sync": "cap sync",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@capacitor/core": "9.1.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.1.1",
+    "@types/node": "^26.6.6",
+    "jsdom": "^31.0.0",
+    "typescript": "^7.0.2",
+    "vite": "^7.3.8",
+    "vitest": "^5.1.0"
+  },
+  "novadeck": {
+    "platform": "neutral",
+    "reads": [
+      "frontend/ui/src/theme"
+    ]
+  }
+}

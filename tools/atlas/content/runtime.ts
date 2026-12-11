@@ -104,6 +104,15 @@ export const runtime: {
       },
       position: { x: 40, y: 640 },
     },
+    {
+      id: "mobile-shell",
+      title: "Mobile shell",
+      kind: "process",
+      summary:
+        "The mobile app's own page, on a phone (`@novadeck/mobile`). It asks the phone's native code for the list of computers and draws three screens. It reaches no runner: a computer's own page does, in a separate native web view the shell can't see into.",
+      anchor: { file: "apps/mobile/src/shell/shell.ts", text: "export const startShell" },
+      position: { x: 1050, y: 640 },
+    },
   ],
   edges: [
     {

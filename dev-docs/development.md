@@ -1289,7 +1289,7 @@ holds the desk at its first frames: nothing moves on its own and the plan never 
 ## Repository map
 
 This is a TypeScript monorepo using pnpm workspaces and Turborepo. `apps/` holds what
-ships or deploys: the desktop app, the visitor build and the content preview; `frontend/`
+ships or deploys: the desktop app, the visitor build, the content preview and the mobile app; `frontend/`
 the UI, split into packages (the model, the two backend adapters, the terminal views, the
 specs and the test kit); `backend/` the runner, the relay and the tour's runner side; `contract/` the protocol and
 the runner client; `engines/` holds the native inference engines Novadeck downloads once
@@ -1317,6 +1317,7 @@ atlas.
 | `apps/desktop`            | Electron host that starts the runner and loads the packaged UI.                            |
 | `apps/try`                | The visitor build of the demo, which the website embeds.                                   |
 | `apps/previews`           | The content preview: the demo with its debug panel.                                        |
+| `apps/mobile`             | The mobile app's shell: three screens over a native plugin (see its README).               |
 | `backend/runner`          | The runner: shells and metadata, served over WebSocket or port.                            |
 | `backend/relay`           | Rust relay for agents' Novadeck MCP server and hooks.                                      |
 | `backend/tour`            | The tour on the runner's side: its folder and repo, seed project, agents' launch, briefs.  |
