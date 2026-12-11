@@ -50,10 +50,16 @@ jobs:
       - name: Fetch the pinned tools and make the project
         run: scripts/setup.sh
 
-      - name: Make the simulator
+      # Two devices: the second is the one a restore lands on. A new simulator's first boot takes
+      # minutes, so both start now and boot while the app builds.
+      - name: Make the simulators
         run: |
           udid="$(scripts/simulator.sh m2a-probe "${{ matrix.ios }}" "${{ matrix.device }}")"
+          second="$(scripts/simulator.sh m2a-probe-restored "${{ matrix.ios }}" "${{ matrix.device }}")"
           echo "UDID=$udid" >> "$GITHUB_ENV"
+          echo "UDID2=$second" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl boot "$second"
           xcrun simctl list devices | grep m2a-probe
 
       # First, and alone: a compile error ends the job here, in its first minutes.
@@ -71,26 +77,16 @@ jobs:
           fi
           grep -E "\*\* TEST BUILD|warning: .*(M2AProbe|Harness|Tests)/" out/logs/build.log | sort -u | head -40
 
-      - name: Boot the simulator, trust the job's CA, start the server
+      - name: Wait for the simulators, trust the job's CA, start the server
         run: |
-          xcrun simctl boot "$UDID"
-          xcrun simctl bootstatus "$UDID" -b
-          scripts/serve.sh "$UDID"
+          xcrun simctl bootstatus "$UDID" | tail -2
+          xcrun simctl bootstatus "$UDID2" | tail -2
+          scripts/serve.sh "$UDID" "$UDID2"
 
-      # Each line is one launch of the app in one build of it. A finding is recorded, not asserted,
-      # so a run fails only when the harness itself broke.
+      # scripts/probe.sh lists the launches. A finding is recorded, not asserted, so a run fails
+      # only when the harness itself broke.
       - name: Probe
-        run: |
-          failed=0
-          run() { scripts/test.sh "$@" || failed=1; }
-          run main main "$UDID" StoreTests LiveRelayTests ChannelTests \
-            CapacitorTests/testBridgeBesideComputerViews CapacitorTests/testBridgeWithoutTheLimit \
-            ControlTests/testServiceWorkerInAnUnlimitedView
-          run suffix-only suffix-only "$UDID" SuffixTests
-          run suffix-full suffix-full "$UDID" SuffixTests
-          run nokey nokey "$UDID" ControlTests/testServiceWorkerWithoutTheKey CapacitorTests/testBridgeInThisVariant
-          run no-localhost no-localhost "$UDID" CapacitorTests/testBridgeInThisVariant
-          exit $failed
+        run: scripts/probe.sh "$UDID" "$UDID2"
 
       - name: Findings
         if: always()

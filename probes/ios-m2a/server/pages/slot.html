@@ -61,7 +61,8 @@
       }
     }
 
-    const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("")
+    const hex = (bytes) =>
+      [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("")
 
     async function askWorker(result) {
       const answer = await M2A.timeout(fetch(`/__sw/ping?x=${Date.now()}`), 10000, "ping")
@@ -77,13 +78,21 @@
         if (!result.api) return result
         result.ctl0 = !!navigator.serviceWorker.controller
         try {
-          await M2A.timeout(navigator.serviceWorker.register("/sw.js", { scope: "/" }), 15000, "register")
+          await M2A.timeout(
+            navigator.serviceWorker.register("/sw.js", { scope: "/" }),
+            15000,
+            "register",
+          )
           result.reg = true
           await M2A.timeout(navigator.serviceWorker.ready, 15000, "active")
           result.active = true
           if (!navigator.serviceWorker.controller) {
             await M2A.timeout(
-              new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true })),
+              new Promise((resolve) =>
+                navigator.serviceWorker.addEventListener("controllerchange", resolve, {
+                  once: true,
+                }),
+              ),
               10000,
               "control",
             )
@@ -133,7 +142,9 @@
         let pair = await idbGet("devkey")
         const fresh = !pair
         if (fresh) {
-          pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign"])
+          pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
+            "sign",
+          ])
           await idbPut("devkey", pair)
         }
         const spki = await crypto.subtle.exportKey("spki", pair.publicKey)

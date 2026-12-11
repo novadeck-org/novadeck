@@ -16,7 +16,10 @@
         ])
         outcome = `ok:${JSON.stringify(reply)}`
       } catch (error) {
-        outcome = error?.message === "timeout" ? "timeout" : `rej:${String(error?.message ?? error).slice(0, 120)}`
+        outcome =
+          error?.message === "timeout"
+            ? "timeout"
+            : `rej:${String(error?.message ?? error).slice(0, 120)}`
       }
     }
     parent.postMessage({ m2a: 1, tag, outcome, origin: location.origin }, "*")

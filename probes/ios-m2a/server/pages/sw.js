@@ -45,7 +45,9 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url)
   if (url.origin !== self.location.origin) return
   if (url.pathname === "/__sw/ping") {
-    event.respondWith(workerId().then((id) => json({ sw: true, swid: id, scope: self.registration.scope })))
+    event.respondWith(
+      workerId().then((id) => json({ sw: true, swid: id, scope: self.registration.scope })),
+    )
   } else if (url.pathname === "/__sw/app") {
     event.respondWith(
       workerId().then(

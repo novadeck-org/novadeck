@@ -72,7 +72,8 @@ function handle(req, res) {
       "access-control-allow-origin": "*",
     })
   }
-  if (url.pathname.startsWith("/__sw/")) return send(404, types[".json"], JSON.stringify({ sw: false }))
+  if (url.pathname.startsWith("/__sw/"))
+    return send(404, types[".json"], JSON.stringify({ sw: false }))
   const name = files[url.pathname]
   if (!name) return send(404, "text/plain", "not found")
   const body = readFileSync(join(pages, name))

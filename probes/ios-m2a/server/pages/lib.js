@@ -46,7 +46,9 @@ const M2A = {
       const reply = await M2A.timeout(Promise.resolve(pending), 5000, "reply")
       return `ok:${JSON.stringify(reply)}`
     } catch (error) {
-      return String(error?.message ?? error).startsWith("timeout") ? "timeout" : `rej:${M2A.describe(error)}`
+      return String(error?.message ?? error).startsWith("timeout")
+        ? "timeout"
+        : `rej:${M2A.describe(error)}`
     }
   },
 }

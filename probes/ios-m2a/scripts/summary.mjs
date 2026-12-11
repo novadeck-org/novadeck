@@ -19,4 +19,6 @@ for (const row of rows) {
   console.log(`| ${row.item} | ${row.status} | ${row.variant} | ${row.os} |`)
 }
 console.log("")
-console.log(`${rows.length} findings: ${["pass", "fail", "info", "n/a"].map((s) => `${rows.filter((r) => r.status === s).length} ${s}`).join(", ")}.`)
+console.log(
+  `${rows.length} findings: ${["pass", "fail", "info", "n/a"].map((s) => `${rows.filter((r) => r.status === s).length} ${s}`).join(", ")}.`,
+)
