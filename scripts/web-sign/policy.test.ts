@@ -129,9 +129,10 @@ describe("a signed build under the relay's policy", () => {
     })
   })
 
-  // A signed build whose key the policy doesn't list is refused by every updated phone, where
-  // the same build unsigned would be served: so it holds a release back, from the day the live
-  // relay serves a policy, and only warns before.
+  // A signed build whose key the policy doesn't list is refused under `release` or a list of
+  // keys, and under `any` is served only as an unsigned one is. A release's key is to be listed
+  // under any mode: an unlisted one holds a release back, from the day the live relay serves a
+  // policy, and only warns before.
   it("holds a release back only once the live relay serves a policy", async () => {
     const { build, listed } = await signed()
     const unlisted = policy([], { mode: "any" })

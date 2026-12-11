@@ -11,8 +11,10 @@ import { buildId, publicKey, publicKeyOf, sameKey, verified, type PublicKey } fr
 //   node scripts/web-sign/policy.ts --build <build> --signature <build.sig> --public-key <hex>
 //
 // While the live relay serves no policy, it only warns, and exits 0 whatever it finds. From the
-// day the relay's `/version` carries one, what it finds fails the release: a signed build whose
-// key the policy doesn't list is refused by every updated phone, under every mode.
+// day the relay's `/version` carries one, what it finds fails the release. A signed build whose
+// key the policy doesn't list is refused under `release` or a list of keys; under `any` it is
+// served, but only as an unsigned build is. A release is held to more: its key is listed, so the
+// relay takes it as signed under whichever mode it moves to.
 
 /** Where the relay's policy is kept, and where the live relay says what it serves. */
 export const policyUrl =

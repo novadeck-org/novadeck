@@ -185,9 +185,10 @@ It is off until the repository says so. To turn it on, in this order:
    `node -e "const {createPublicKey}=require('node:crypto');console.log(JSON.stringify(createPublicKey(require('node:fs').readFileSync('web-signing.pem')).export({format:'jwk'})))"`.
 5. Set the repository variable `WEB_BUILD_SIGNING` to `true`.
 
-The order matters. A phone's loader refuses a signed build whose key the relay's policy doesn't
-list, under every mode, while it serves the same build unsigned under `any`: a release signed
-with an unlisted key is worse than an unsigned one.
+The order matters. Under `release` or a list of keys, a phone's loader refuses a signed build
+whose key the relay's policy doesn't list; under `any` it serves it, but only as it would an
+unsigned one. A release's key is listed before a release is signed with it, so the relay takes
+its builds as signed under whichever mode it is in.
 
 From then on a release that can't be signed isn't published. With the variable unset, Web Sign
 and Web Publish are skipped, the environment is never touched, and releases ship their build

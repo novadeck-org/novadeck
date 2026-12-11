@@ -318,9 +318,10 @@ jobs:
       # The relay holds phones to the keys, the oldest version and the withdrawn builds its
       # policy names (novadeck-link's policy/relay.json, and what the live relay says it serves):
       # a release every updated phone would refuse shouldn't ship. A signed build whose key the
-      # policy doesn't list is refused under every mode, where the same build unsigned would be
-      # served. Only a warning while the live relay serves no policy; a failure from the day it
-      # does.
+      # policy doesn't list is refused under `release` or a list of keys, and under `any` is
+      # served only as an unsigned one would be: either way the release isn't one the relay
+      # takes as signed. Only a warning while the live relay serves no policy; a failure from
+      # the day it does.
       - name: Check Against Relay Policy
         env:
           PUBLIC_KEY: ${{ needs.web-sign.outputs.public_key }}
