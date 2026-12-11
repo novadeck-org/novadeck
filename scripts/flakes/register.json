@@ -1607,6 +1607,17 @@
       "seen": [
         "#1580 Quality run 48793180411 job 150012146547 (Test (Windows, 2/3)), passed on retry"
       ]
+    },
+    {
+      "id": "runner-windows-transcript-redaction-growth",
+      "jobs": ["^Test \\(Windows(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/terminals/transcriptRedaction.test.ts > masking the secrets in a transcript, and the time it takes > grows with the lines, not their square, for 1000 lines of scrollback of eyJ on 500 columns",
+      "signature": "expected [\\d.]+ to be less than 16\\b",
+      "status": "fixed",
+      "cause": "The timing test divided the fastest long run by the fastest short run, taken separately. One short sample could inflate the ratio, especially on the Windows CPU clock. The recorded ratio was 16.617 and the retry passed. The test now compares adjacent batches covering the same amount of scrollback, then checks the median of three ratios against the original bound of 16.",
+      "seen": [
+        "#1580 Quality run 48797606259 job 150027357907 (Test (Windows, 1/3)), passed on retry"
+      ]
     }
   ]
 }
