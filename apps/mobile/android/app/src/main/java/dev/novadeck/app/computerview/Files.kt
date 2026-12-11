@@ -3,12 +3,34 @@ package dev.novadeck.app.computerview
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption
+
+/** Makes a rename last through a power cut, where the phone's file system lets a folder be synced. */
+private fun syncFolder(folder: File) {
+    try {
+        FileChannel.open(folder.toPath(), StandardOpenOption.READ).use { it.force(true) }
+    } catch (_: IOException) {
+        // Not every file system syncs a folder. The file itself was synced before the rename.
+    }
+}
 
 /** The list in a file of the app's own folder. A save is a temp file, synced, then renamed over it. */
 class ListOnDisk(private val folder: File) : ListFile {
     private val file get() = File(folder, "computers.json")
 
-    override fun load(): Computers = if (file.exists()) Computers.fromJson(file.readText()) else Computers()
+    override fun load(): Computers {
+        if (!file.exists()) return Computers()
+        val text = file.readText()
+        return try {
+            Computers.fromJson(text)
+        } catch (_: RuntimeException) {
+            // Read, and not a list: there is no knowing which store was whose. It loads as no
+            // list, so every store of the app's is nobody's and goes, and each computer is
+            // added again. The other choices are an app that never starts or one that guesses.
+            Computers()
+        }
+    }
 
     override fun save(computers: Computers) {
         val temp = File(folder, "computers.json.tmp")
@@ -17,6 +39,7 @@ class ListOnDisk(private val folder: File) : ListFile {
             it.fd.sync()
         }
         if (!temp.renameTo(file)) throw IOException("The list couldn't be saved")
+        syncFolder(folder)
     }
 }
 
@@ -46,5 +69,6 @@ class MarkerOnDisk(private val folder: File) : Marker {
             it.fd.sync()
         }
         if (!temp.renameTo(file)) throw IOException("The marker couldn't be saved")
+        syncFolder(folder)
     }
 }

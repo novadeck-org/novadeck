@@ -53,6 +53,14 @@ class FilesTest {
     }
 
     @Test
+    fun `a file that isn't a list loads as no list, and the app starts over from it`() {
+        for (text in listOf("", "not json", "[]", "{\"rows\": 5}", "{\"rows\": [{\"id\": \"a\"}]}")) {
+            File(folder.root, "computers.json").writeText(text)
+            assertEquals(text, Computers(), ListOnDisk(folder.root).load())
+        }
+    }
+
+    @Test
     fun `the marker is absent until written, then its id`() {
         val marker = MarkerOnDisk(folder.root)
         assertEquals(MarkerRead.Absent, marker.read())

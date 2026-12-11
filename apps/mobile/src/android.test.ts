@@ -20,7 +20,11 @@ const read = (file: string): string => readFileSync(file, "utf8")
 /** A file as the tests name it, with `/` on every system. */
 const named = (file: string): string => relative(android, file).replaceAll("\\", "/")
 
-/** The sources, without their comments: a comment may name what the code may not do. */
+/**
+ * The sources, without their comments: a comment may name what the code may not do. A `/*`
+ * inside a string would make this drop code up to the next comment's end, so a test below
+ * holds the sources to having none.
+ */
 const code = (file: string): string =>
   read(file)
     .replace(/\/\*[\s\S]*?\*\//g, "")
@@ -59,6 +63,19 @@ describe("the Android app's sources", () => {
         .map((each) => `${named(file)}: ${each}`),
     )
     expect(found).toEqual([])
+  })
+
+  it("hold no comment opener inside a string, which would hide code from these tests", () => {
+    for (const file of sources)
+      for (const line of read(file).split("\n"))
+        expect(/"[^"\n]*\/\*[^"\n]*"/.test(line), `${named(file)}: ${line.trim()}`).toBe(false)
+  })
+
+  it("keep a page's console out of the system log, where WebView would write it", () => {
+    // M1: a page's `console.log(location.href)` reaches Logcat unless the app takes the message.
+    const page = code(join(main, "java/dev/novadeck/app/computerview/Page.kt"))
+    expect(page).toMatch(/override fun onConsoleMessage\(message: ConsoleMessage\): Boolean = true/)
+    expect(page.match(/onConsoleMessage/g)).toHaveLength(1)
   })
 
   it("write nothing to the system log, where a link's code could end up", () => {

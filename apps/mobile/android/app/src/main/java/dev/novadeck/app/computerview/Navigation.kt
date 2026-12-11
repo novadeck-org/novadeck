@@ -27,8 +27,9 @@ class Navigation(private val relay: Relay) {
         val origin = relay.originOf(url)
         return when {
             origin != null && origin == own -> Verdict.Stay
-            // A view never moves to another computer, and never hands one's link to anything.
-            relay.computerOrigin(url) != null -> Verdict.Refuse
+            // A view never moves to another computer, and never hands one's link to anything:
+            // not the browser either, whose launch the phone may log with the link in it.
+            relay.underRelay(url) -> Verdict.Refuse
             relay.schemeOf(url) == "https" && origin != null -> if (gesture) Verdict.Browser else Verdict.Cancel
             else -> Verdict.Refuse
         }

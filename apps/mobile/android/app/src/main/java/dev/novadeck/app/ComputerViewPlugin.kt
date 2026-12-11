@@ -108,6 +108,7 @@ class ComputerViewPlugin : Plugin(), ComputerViews.Listener {
 
     @PluginMethod
     fun list(call: PluginCall) = onMain(call) { views ->
+        views.ready()
         val computers = JSArray()
         for (row in views.keeper.listed()) computers.put(
             JSObject().put("id", row.id).put("origin", row.origin).put("name", row.name)

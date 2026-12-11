@@ -33,6 +33,56 @@ class NavigationTest {
     }
 
     @Test
+    fun `another computer's address is refused however it is spelled`() {
+        val host = other.removePrefix("https://")
+        for (url in listOf(
+            "https://u@$host/?add#t1.key.code",
+            "https://u:p@$host/",
+            "https://$host./?add#t1.key.code",
+            "https://$host:8443/?add#t1.key.code",
+            "https://${host.uppercase()}/#t1.key.code",
+            "https://deeper.$host/",
+            "https://not-a-slot.novadeck.link/#t1.key.code",
+            "http://$host/",
+            // The view's own address, spelled as some other origin.
+            "$own./app/",
+            "$own:8443/app/",
+            "http://${own.removePrefix("https://")}/app/",
+        )) for (gesture in listOf(true, false)) assertEquals(url, Verdict.Refuse, navigation.verdict(own, url, gesture))
+    }
+
+    @Test
+    fun `a page of the view's own origin stays, whatever its path, query or fragment holds`() {
+        for (url in listOf(
+            "$own/app/?q=a|b",
+            "$own/app/?q=^{x}`",
+            "$own/app/#x{y}",
+            "$own/app/%zz",
+            "$own/app/?q=100%",
+            "$own/app/[1]",
+            "https://u@${own.removePrefix("https://")}/app/",
+        )) {
+            assertEquals(url, Verdict.Stay, navigation.verdict(own, url, gesture = false))
+            assertTrue(url, navigation.onOrigin(own, url))
+        }
+        assertEquals(Mark.ReachedApp, navigation.mark(own, "$own/app/?q=a|b#x{y}"))
+    }
+
+    @Test
+    fun `a url the reader can't make out is refused`() {
+        for (url in listOf(
+            "https://exa mple.com/",
+            "https://example.com/a b",
+            "https://example.com/\n",
+            "https://[::1]/",
+            "https://example.com:99999/",
+            "https://example.com:8x/",
+            "https://exa\\mple.com/",
+            "https://example.com\\@$own/",
+        )) for (gesture in listOf(true, false)) assertEquals(url, Verdict.Refuse, navigation.verdict(own, url, gesture))
+    }
+
+    @Test
     fun `every other scheme is refused, with a tap or without`() {
         for (url in listOf(
             "http://example.com/",

@@ -1,5 +1,7 @@
 package dev.novadeck.app.computerview
 
+import java.io.IOException
+
 /**
  * A phone for the keeper's tests: the list's file, the marker's, and a WebView that keeps its
  * profiles the way M1 found the real one does. A new profile takes the next folder and is held in
@@ -16,6 +18,9 @@ class Phone {
     private val folders = mutableMapOf<Int, MutableSet<String>>()
     var list: Computers? = null
     var marker: MarkerRead = MarkerRead.Absent
+
+    /** The phone can't write the list now (a full disk). */
+    var full = false
 
     /** Every write and profile call, in order, across processes. */
     val log = mutableListOf<String>()
@@ -49,6 +54,7 @@ class Phone {
         override fun load(): Computers = list ?: Computers()
 
         override fun save(computers: Computers) {
+            if (full) throw IOException("No space left")
             log += "save"
             list = computers
         }
@@ -79,6 +85,11 @@ class Phone {
 
     /** A cold start: a new process over what the disk holds. The one before is simply gone. */
     fun start(multiProfile: Boolean = true): Process = Process().also { it.keeper.start(multiProfile) }
+
+    /** WebView loses a store it had written down, as when its own data is cleared. */
+    fun lose(store: String) {
+        recorded.remove(store)?.let(folders::remove)
+    }
 
     /** How many folders hold data on disk. */
     fun foldersWithData(): Int = folders.values.count { it.isNotEmpty() }

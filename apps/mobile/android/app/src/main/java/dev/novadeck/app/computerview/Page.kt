@@ -2,6 +2,7 @@ package dev.novadeck.app.computerview
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -52,12 +53,16 @@ internal class Page(
         private set
     private val latched = mutableSetOf<Mark>()
     private var asking: PermissionRequest? = null
+
+    /** Requests the page took back. One is never answered afterwards, whatever is still on its way. */
+    private val withdrawn = java.util.Collections.newSetFromMap(java.util.WeakHashMap<PermissionRequest, Boolean>())
     private var prompt: AlertDialog? = null
     private var choosing: ValueCallback<Array<Uri>>? = null
 
     init {
-        // The store first, before anything else touches the view.
-        ProfileStore.getInstance().getOrCreateProfile(storeId)
+        // The store first, before anything else touches the view. It's there already: the
+        // keeper makes every store, with a record first, and a page only ever loads one.
+        checkNotNull(ProfileStore.getInstance().getProfile(storeId)) { "A computer's store must exist before its page" }
         WebViewCompat.setProfile(webView, storeId)
         webView.settings.apply {
             javaScriptEnabled = true
@@ -214,7 +219,9 @@ internal class Page(
         private fun answer(request: PermissionRequest, camera: Boolean, mic: Boolean, allow: Boolean) {
             if (asking !== request) return
             asking = null
-            views.keeper.remember(id, camera, mic, allow)
+            // An answer that couldn't be kept isn't acted on either: the page ends, and the
+            // prompt comes again next time.
+            if (!views.kept(this@Page) { views.keeper.remember(id, camera, mic, allow) }) return request.deny()
             if (allow) withSystemPermission(request, camera, mic) else request.deny()
         }
 
@@ -231,12 +238,13 @@ internal class Page(
             asking = request
             views.askSystem(needed) { granted ->
                 if (asking === request) asking = null
-                if (closed) return@askSystem
+                if (closed || request in withdrawn) return@askSystem
                 if (granted) request.grant(request.resources) else request.deny()
             }
         }
 
         override fun onPermissionRequestCanceled(request: PermissionRequest) {
+            withdrawn += request
             if (asking !== request) return
             asking = null
             prompt?.dismiss()
@@ -253,7 +261,7 @@ internal class Page(
             val opened = views.pickFile(params.createIntent()) { resultCode, data ->
                 if (closed || choosing !== callback) return@pickFile
                 choosing = null
-                val picked = FileChooserParams.parseResult(resultCode, data)?.toList().orEmpty()
+                val picked = pickedFrom(resultCode, data)
                 // Only what the picker handed over, and never a file of the app's own.
                 val safe = picked.all { it.scheme == "content" && it.authority?.startsWith(views.activity.packageName) != true }
                 callback.onReceiveValue(if (picked.isEmpty() || !safe) null else picked.toTypedArray())
@@ -263,6 +271,13 @@ internal class Page(
                 callback.onReceiveValue(null)
             }
             return true
+        }
+
+        /** What the picker handed over: one file, or several for an input that takes several. */
+        private fun pickedFrom(resultCode: Int, data: Intent?): List<Uri> {
+            if (resultCode != Activity.RESULT_OK || data == null) return emptyList()
+            val several = data.clipData ?: return listOfNotNull(data.data)
+            return (0 until several.itemCount).mapNotNull { several.getItemAt(it).uri }
         }
 
         // A page's `window.open` and `target=_blank` go through the navigation policy, in this
