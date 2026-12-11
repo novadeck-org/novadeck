@@ -1217,6 +1217,45 @@ to a runner at 46 whose `tunnel.get` answers.
   100 ms, and never the same twice in a row. It ends with the connection. A UI follows it while
   the setting shows, and reads a runner at 46's `tunnel.status` every few seconds instead.
 
+A phone loads the runner's own page through the relay, over a bootstrap connection of the
+channel library (the workspace's `architecture/signed-builds-rfc.md`, §3). The runner answers
+it two ways:
+
+- `page.signed` (the library from 0.2.0): the page's build as its release made it. The answer
+  is the exact bytes of the `build.statement` and `build.manifest` beside the web folder, and
+  of `build.sig` where a release signed it; nothing is parsed and written again on the way. The
+  connection's `page.file` calls are then answered by that build's id (the SHA-256 of the
+  statement): each path with the file the manifest names for it, `index.html` with
+  `index.tunnel.html`, from the bytes that were hashed. A phone that began with one build ends
+  with its files, though the folder holds the next by then.
+- `page.manifest`: the older form, made by the runner for its slot's origin, and its files. It
+  is still answered, for a loader or a relay from before signed builds.
+
+The runner ships a library that asks for the signed build (0.2.0, which names `page.signed`
+among its `bootstrapOps`; a test holds it to that). A library from before it (0.1.0, which names
+no bootstrap operations) is given no handler, and for that runner nothing below is done or
+said: its phones load the older form, made from the folder as it is.
+
+Before the runner answers `page.signed` it holds the folder to the manifest: every file there,
+at its size and hash (the folder check, `tunnel/signed.ts`).
+
+- **When the tunnel is turned on**, the folder is read afresh.
+- **When a phone asks**, a folder found right before is read again only once it has changed:
+  the statement, the signature, the manifest, or any file the manifest lists (which file, how
+  long, when last written). A folder found wrong is read again each time, so one put right is
+  seen at once.
+- **When the runner starts with the tunnel on**, it only looks: the files beside the folder, and
+  each listed file there at its size, with none of the page read. That sees what an update that
+  broke off leaves behind; a file changed at the same length waits for the next of the two above.
+
+A folder that isn't its build is an install whose files have changed. `tunnel.status` says so
+in `problem` while connected (`reason: refused`: to install Novadeck again or build its page
+again, and which file), and the log has `tunnel.damaged`. The phone's `page.signed` fails, and it
+is offered no older form in its place: a folder with no `build.statement` is said the same way.
+Files are always answered from the bytes that were hashed, so a phone is never handed one its
+manifest doesn't name. A check that read the folder while it changed still answers its phone,
+and neither says nor takes back anything about the folder: the next one reads it again.
+
 The runner takes nothing from a relay on trust, as one can be broken or hostile; whatever it
 answers ends at the tunnel, never the runner, which runs the person's terminals too:
 

@@ -109,6 +109,17 @@ jobs:
           cat "$RUNNER_TEMP/web-build/build.statement"
           echo "Build $(sha256sum "$RUNNER_TEMP/web-build/build.statement" | cut -d ' ' -f 1)" >> "$GITHUB_STEP_SUMMARY"
 
+      # The build's format is the one novadeck-link's service worker verifies: the runner's
+      # tests read a copy of its shared vector, and this holds the copy to the commit it pins.
+      # On every pull request this job runs for, whether or not there is a page to build: a
+      # change to the check's own script is checked too. Not for a release: what it ships
+      # doesn't wait on another repository being reached.
+      - name: Check Signed Vector
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/signed-vector/check.ts
+
       # Hidden files too (the build's `.vite/` manifest): the packages carry the folder whole.
       - name: Upload Web Build
         if: steps.plan.outputs.package != 'false'

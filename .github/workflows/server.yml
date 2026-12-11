@@ -124,12 +124,14 @@ jobs:
           cache: true
           require-lockfile: true
 
-      # The page the runner serves, as Web Build built it once for every package of this commit.
+      # The page the runner serves, as Web Build built it once for every package of this commit,
+      # with a release's signature (`web-build-signature`, one file) beside its statement.
       - name: Download Web Build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: web-build
+          pattern: web-build*
           path: ${{ runner.temp }}/web-build
+          merge-multiple: true
 
       # The runner's packages and the relay (with the Rust its rust-toolchain.toml names, linked
       # statically against musl), and the page the runner serves, taken from Web Build as it is.
