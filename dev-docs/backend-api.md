@@ -1253,7 +1253,8 @@ in `problem` while connected (`reason: refused`: to install Novadeck again or bu
 again, and which file), and the log has `tunnel.damaged`. The phone's `page.signed` fails, and it
 is offered no older form in its place: a folder with no `build.statement` is said the same way.
 Files are always answered from the bytes that were hashed, so a phone is never handed one its
-manifest doesn't name.
+manifest doesn't name. A check that read the folder while it changed still answers its phone,
+and neither says nor takes back anything about the folder: the next one reads it again.
 
 The runner takes nothing from a relay on trust, as one can be broken or hostile; whatever it
 answers ends at the tunnel, never the runner, which runs the person's terminals too:

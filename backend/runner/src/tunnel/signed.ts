@@ -86,6 +86,15 @@ export class SignedPage {
   }
 
   /**
+   * Whether `held` is the folder's build as last found: read whole while the folder stood
+   * still. A build read while the folder changed under it is right in itself, and is what its
+   * phone is given, but says nothing of the folder as it now is.
+   */
+  current(held: Held): boolean {
+    return this.checked?.held === held
+  }
+
+  /**
    * The file that answers `path` in the build of `id`, as it was hashed; none for another path,
    * or for a build this runner didn't answer `page.signed` with.
    */

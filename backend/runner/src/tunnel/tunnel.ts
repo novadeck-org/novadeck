@@ -1449,7 +1449,9 @@ export class Tunnel {
     const held = await this.signedPage.check(options).catch((error: unknown): Refused => ({
       refused: error instanceof Error ? error.message : "The web build can't be read.",
     }))
-    this.say("refused" in held ? held.refused : undefined)
+    if ("refused" in held) this.say(held.refused)
+    // A build read while the folder changed under it doesn't take back what was found since.
+    else if (this.signedPage.current(held)) this.say(undefined)
     return held
   }
 

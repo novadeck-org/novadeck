@@ -8,7 +8,7 @@ import { afterEach, beforeEach, vi } from "vitest"
 import type { DeviceEnd } from "../devices/devices.js"
 import type { SignIns } from "../devices/sign-in.js"
 import { describe, expect, it } from "../test.js"
-import { readBuild, writeBuild } from "./build.js"
+import { buildFiles, readBuild, writeBuild } from "./build.js"
 import type { Link, LinkHost, LinkHostOptions } from "./link.js"
 import type { TunnelRecord, TunnelRecords } from "./records.js"
 import { keyVerdict, Tunnel, type TunnelOptions, type TunnelSocket } from "./tunnel.js"
@@ -286,6 +286,13 @@ const scripted = (
 const token = (n: number): string => `${n}`.padStart(43, "A")
 
 // Lets the tunnel's awaited reads settle.
+// The folder check's read of the page's files, as it is, so a test can change the folder
+// under it.
+vi.mock("./build.js", async (original) => {
+  const real = await original<typeof import("./build.js")>()
+  return { ...real, buildFiles: vi.fn(real.buildFiles) }
+})
+
 const settle = async (): Promise<void> => {
   // eslint-disable-next-line no-await-in-loop -- Each turn lets the next await go on.
   for (let i = 0; i < 10; i += 1) await vi.advanceTimersByTimeAsync(0)
@@ -1642,11 +1649,12 @@ describe("the tunnel against its relay", () => {
   it("looks at the folder, without reading it, when it starts with the tunnel on", async () => {
     const { root, folder } = await stated()
     try {
-      const { tunnel, controls, records } = scripted(folder, { signed: true })
+      const { tunnel, controls, hosts, records } = scripted(folder, { signed: true })
       tunnel.set({ enabled: true })
       await settle()
       controls()[0]!.admit()
-      await settle()
+      // The check made at turning on is over, and found the folder right.
+      await hosts[0]!.bootstrap.signed!("k".repeat(22))
       expect(tunnel.status().problem).toBeUndefined()
       // As an update that broke off leaves it, found at the next start.
       unlinkSync(join(folder, "assets", "app.js"))
@@ -1661,7 +1669,41 @@ describe("the tunnel against its relay", () => {
     }
   })
 
-  // The library the runner pins until 0.2.0 is published never asks for the signed build:
+  // A check reads every file, and takes its time; what is found while it reads is newer than
+  // what it read. One that began before a file went, and ends after that was said, leaves it said.
+  it("keeps what it found of the folder, though a check that began earlier ends well", async () => {
+    const { root, folder } = await stated()
+    try {
+      const { tunnel, controls } = scripted(folder, { signed: true })
+      const real = vi.mocked(buildFiles).getMockImplementation()!
+      let ended = false
+      // The check made at turning on: its files read, then the folder changes and the runner
+      // starts again, all before the check is over.
+      vi.mocked(buildFiles).mockImplementationOnce(async (web, build) => {
+        const files = await real(web, build)
+        unlinkSync(join(folder, "assets", "app.js"))
+        tunnel.start()
+        await vi.waitFor(() =>
+          expect(tunnel.status().problem).toBe(`${changed} The web build has no assets/app.js.`),
+        )
+        ended = true
+        return files
+      })
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.admit()
+      await vi.waitFor(() => expect(ended).toBe(true))
+      await settle()
+      await readBuild(folder)
+      await settle()
+      expect(tunnel.status().problem).toBe(`${changed} The web build has no assets/app.js.`)
+      tunnel.close()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  // A library from before signed builds (0.1.0) never asks for the signed build:
   // phones load the older form, made from the folder as it is, so nothing is checked or said.
   it("checks nothing, and says nothing, with a library that never asks for the signed build", async () => {
     const { root, folder } = await stated()

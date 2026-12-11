@@ -12,12 +12,19 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { Hono } from "hono"
+import { vi } from "vitest"
 
 import { servePage } from "../page.js"
 import { describe, expect, it as base } from "../test.js"
-import { readBuild, writeBuild } from "./build.js"
+import { buildFiles, readBuild, writeBuild } from "./build.js"
 import { probe } from "./probe.js"
 import { SignedPage } from "./signed.js"
+
+// The folder check's read of the files, as it is, so a test can change the folder under it.
+vi.mock("./build.js", async (original) => {
+  const real = await original<typeof import("./build.js")>()
+  return { ...real, buildFiles: vi.fn(real.buildFiles) }
+})
 
 const it = base.extend<{ build: () => { root: string; web: string } }>({
   build: async ({ resources }, use) => {
@@ -166,6 +173,31 @@ describe("the build a phone loads, as its release made it", () => {
     expect("refused" in later ? later.refused : later.build.id).toBe(second.id)
     expect(page.file(first.id, "index.html")).toBeDefined()
     expect(page.file(second.id, "index.html")).toBeDefined()
+  })
+
+  it("doesn't take a build read while the folder changed under it for the folder's own", async ({
+    build,
+  }) => {
+    const { web } = build()
+    await writeBuild(web, source)
+    const page = new SignedPage(web)
+    const real = vi.mocked(buildFiles).getMockImplementation()!
+    // The file goes once it has been read, before the read is over.
+    vi.mocked(buildFiles).mockImplementationOnce(async (folder, stated) => {
+      const files = await real(folder, stated)
+      unlinkSync(join(web, "assets", "app-1a2b.js"))
+      return files
+    })
+    const read = await held(page)
+    // What its phone is given, whole; and not what the folder now holds.
+    expect(page.file(read.build.id, "assets/app-1a2b.js")).toBeDefined()
+    expect(page.current(read)).toBe(false)
+    expect(await page.check()).toEqual({ refused: "The web build has no assets/app-1a2b.js." })
+    writeFileSync(join(web, "assets", "app-1a2b.js"), "console.log(1)")
+    const again = await held(page)
+    expect(again).not.toBe(read)
+    expect(page.current(again)).toBe(true)
+    expect(page.current(read)).toBe(false)
   })
 
   it("states no build for a folder with no statement, and none without a folder", async ({
