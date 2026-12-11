@@ -11,6 +11,7 @@ import {
   type Facts,
   filters,
   invocations,
+  mobileOnlyPullRequest,
   plan,
   declarationDiffers,
   proofChanges,
@@ -139,6 +140,58 @@ const narrowed = (system: readonly string[]): Facts => ({
 })
 
 describe("Quality's systems", () => {
+  context("when the pull request changes only the mobile app or its workflows", () => {
+    const mobile = [
+      "apps/mobile/android/App.kt",
+      "apps/mobile/ios/App.swift",
+      ".github/workflows/mobile-ios.yml",
+    ]
+
+    it.each([
+      { files: ["apps/mobile/android/App.kt"] },
+      { files: [".github/workflows/mobile.yml"] },
+      { files: mobile },
+    ])("runs every Windows shard and passes the gate without macOS for $files", ({ files }) => {
+      const mobileOnly = mobileOnlyPullRequest("pull_request", files)
+      expect(mobileOnly).toBe(true)
+      for (const draft of [false, true]) {
+        const planned = plan({ tests: { ...all, windows: [] }, mobileOnly, draft }, packages)
+        expect(planned.windowsRows).toEqual(wholeWindows)
+        expect(
+          runGate("quality.yml", {
+            PLAN_RESULT: "success",
+            QUALITY_RESULT: "success",
+            CONTRACT_RESULT: "success",
+            WINDOWS_PLANNED: String(planned.windows),
+            WINDOWS_RESULT: "success",
+            MACOS_PLANNED: String(planned.macos),
+            MACOS_RESULT: "skipped",
+            MACOS_HELD: String(planned.held),
+          }).passed,
+        ).toBe(true)
+      }
+    })
+
+    it.each([
+      "pnpm-lock.yaml",
+      "package.json",
+      "apps/try/src/page.ts",
+      "apps/mobile-tools/App.kt",
+      ".github/workflows/mobile/sub.yml",
+      ".github/workflows/mobile.yaml",
+      ".github/workflows/quality.yml",
+    ])("keeps the usual plan when the diff also includes %s", (shared) =>
+      expect(mobileOnlyPullRequest("pull_request", [...mobile, shared])).toBe(false),
+    )
+
+    it("keeps the usual plan for missing paths, empty diffs and events other than a pull request", () => {
+      expect(mobileOnlyPullRequest("pull_request", undefined)).toBe(false)
+      expect(mobileOnlyPullRequest("pull_request", [])).toBe(false)
+      for (const event of ["push", "release", "merge_group", "schedule", "workflow_dispatch"])
+        expect(mobileOnlyPullRequest(event, mobile)).toBe(false)
+    })
+  })
+
   context("when the plan can't narrow the change, or follows none", () => {
     // `all` is the plan's answer where it couldn't read a fact, the declarations among them.
     it("runs every test on Windows, in three parts, and on macOS, as before", () => {
