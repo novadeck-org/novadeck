@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>frame</title>
+<script src="/lib.js"></script>
+<script>
+  // An ordinary frame: it posts the channel's message, tells its parent how that ended, and with
+  // ?then= navigates itself there afterwards.
+  const tag = M2A.params.get("tag") || "frame"
+  M2A.post(tag).then((outcome) => {
+    parent.postMessage({ m2a: 1, tag, outcome, origin: location.origin }, "*")
+    const then = M2A.params.get("then")
+    if (then) location.replace(then)
+  })
+</script>

@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>viewer frame</title>
+<script>
+  // A stand-in for a viewer frame: sandboxed with scripts only, and served with a policy that
+  // allows nothing but this script (so no lib.js). It tries the channel all the same.
+  ;(async () => {
+    const tag = new URLSearchParams(location.search).get("tag") || "viewer"
+    const handler = window.webkit?.messageHandlers?.channel
+    let outcome = "absent"
+    if (handler) {
+      try {
+        const reply = await Promise.race([
+          handler.postMessage({ v: 1, t: "ping", tag }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 5000)),
+        ])
+        outcome = `ok:${JSON.stringify(reply)}`
+      } catch (error) {
+        outcome = error?.message === "timeout" ? "timeout" : `rej:${String(error?.message ?? error).slice(0, 120)}`
+      }
+    }
+    parent.postMessage({ m2a: 1, tag, outcome, origin: location.origin }, "*")
+  })()
+</script>

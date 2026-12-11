@@ -1,0 +1,182 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>starting</title>
+<body>
+  <p>M2a probe: a stand-in for a computer's page.</p>
+  <script src="/lib.js"></script>
+  <script>
+    // Runs the steps named in ?ops=, in order, and reports them all at once. Steps:
+    //   sw            register /sw.js, wait for it to be active and in control, and ask it a question
+    //   swstate       the same question with no registration: is a worker already in control?
+    //   idbw:<value>  write a marker to IndexedDB        idbr  read it back
+    //   lsw:<value>   write a marker to localStorage     lsr   read it back
+    //   key           make (or find) this store's device key, as the real page keeps one
+    //   persist       navigator.storage.persist(), with persisted() before and after
+    //   est           navigator.storage.estimate()
+
+    const out = {
+      id: M2A.params.get("id") || "",
+      host: location.host,
+      ua: /NovadeckApp\/1/.test(navigator.userAgent),
+      cap: typeof window.Capacitor,
+      bridge: !!window.webkit?.messageHandlers?.bridge,
+    }
+
+    function db() {
+      return new Promise((resolve, reject) => {
+        const open = indexedDB.open("m2a", 1)
+        open.onupgradeneeded = () => open.result.createObjectStore("kv")
+        open.onsuccess = () => resolve(open.result)
+        open.onerror = () => reject(open.error)
+        open.onblocked = () => reject(new Error("blocked"))
+      })
+    }
+
+    async function idbGet(key) {
+      const handle = await db()
+      try {
+        return await new Promise((resolve, reject) => {
+          const request = handle.transaction("kv").objectStore("kv").get(key)
+          request.onsuccess = () => resolve(request.result ?? null)
+          request.onerror = () => reject(request.error)
+        })
+      } finally {
+        handle.close()
+      }
+    }
+
+    async function idbPut(key, value) {
+      const handle = await db()
+      try {
+        await new Promise((resolve, reject) => {
+          const tx = handle.transaction("kv", "readwrite")
+          tx.objectStore("kv").put(value, key)
+          tx.oncomplete = () => resolve()
+          tx.onerror = () => reject(tx.error)
+          tx.onabort = () => reject(tx.error ?? new Error("aborted"))
+        })
+      } finally {
+        handle.close()
+      }
+    }
+
+    const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("")
+
+    async function askWorker(result) {
+      const answer = await M2A.timeout(fetch(`/__sw/ping?x=${Date.now()}`), 10000, "ping")
+      result.ping = answer.status
+      const body = await answer.json().catch(() => null)
+      result.bysw = !!body?.sw
+      result.swid = body?.swid ?? null
+    }
+
+    const steps = {
+      async sw() {
+        const result = { api: "serviceWorker" in navigator }
+        if (!result.api) return result
+        result.ctl0 = !!navigator.serviceWorker.controller
+        try {
+          await M2A.timeout(navigator.serviceWorker.register("/sw.js", { scope: "/" }), 15000, "register")
+          result.reg = true
+          await M2A.timeout(navigator.serviceWorker.ready, 15000, "active")
+          result.active = true
+          if (!navigator.serviceWorker.controller) {
+            await M2A.timeout(
+              new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true })),
+              10000,
+              "control",
+            )
+          }
+          result.ctl = !!navigator.serviceWorker.controller
+          await askWorker(result)
+        } catch (error) {
+          result.err = M2A.describe(error)
+        }
+        return result
+      },
+
+      async swstate() {
+        const result = { api: "serviceWorker" in navigator }
+        if (!result.api) return result
+        result.ctl0 = !!navigator.serviceWorker.controller
+        try {
+          result.regs = (await navigator.serviceWorker.getRegistrations()).length
+          await askWorker(result)
+        } catch (error) {
+          result.err = M2A.describe(error)
+        }
+        return result
+      },
+
+      async idbw(value) {
+        await idbPut("marker", value)
+        return true
+      },
+
+      async idbr() {
+        return idbGet("marker")
+      },
+
+      async lsw(value) {
+        localStorage.setItem("m2a-marker", value)
+        return true
+      },
+
+      async lsr() {
+        return localStorage.getItem("m2a-marker")
+      },
+
+      // The real page keeps a device key that can't be exported. This does the same, so "the
+      // key is still there" and "a fresh store has a fresh key" mean what they will in the app.
+      async key() {
+        let pair = await idbGet("devkey")
+        const fresh = !pair
+        if (fresh) {
+          pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign"])
+          await idbPut("devkey", pair)
+        }
+        const spki = await crypto.subtle.exportKey("spki", pair.publicKey)
+        const id = hex(await crypto.subtle.digest("SHA-256", spki)).slice(0, 16)
+        const signature = await crypto.subtle.sign(
+          { name: "ECDSA", hash: "SHA-256" },
+          pair.privateKey,
+          new TextEncoder().encode("m2a"),
+        )
+        return { id, fresh, signs: signature.byteLength > 0 }
+      },
+
+      async persist() {
+        if (!navigator.storage?.persist) return { api: false }
+        const before = await navigator.storage.persisted()
+        const granted = await navigator.storage.persist()
+        return { api: true, before, granted, after: await navigator.storage.persisted() }
+      },
+
+      async est() {
+        const estimate = await navigator.storage.estimate()
+        return { quota: estimate.quota ?? null, usage: estimate.usage ?? null }
+      },
+    }
+
+    async function run() {
+      const ops = (M2A.params.get("ops") || "").split(",").filter(Boolean)
+      for (const op of ops) {
+        const colon = op.indexOf(":")
+        const name = colon === -1 ? op : op.slice(0, colon)
+        const value = colon === -1 ? undefined : op.slice(colon + 1)
+        try {
+          out[name] = steps[name] ? await steps[name](value) : "unknown step"
+        } catch (error) {
+          out[name] = { err: M2A.describe(error) }
+        }
+      }
+    }
+
+    run()
+      .catch((error) => {
+        out.fatal = M2A.describe(error)
+      })
+      .finally(() => M2A.report(out))
+  </script>
+</body>

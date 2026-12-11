@@ -1,0 +1,118 @@
+# The M2a probe: the mobile RFC's iOS kill questions, answered in the iOS simulator
+# (architecture/mobile-rfc.md, "Probes"). It runs only on pushes to probe/** branches, which are
+# never merged, so it is no check on any pull request and builds nothing that ships.
+#
+# Macs are scarce: one job at a time, a newer push cancels the run before it, and the job stops
+# at 25 minutes.
+name: Probe iOS M2a
+
+on:
+  push:
+    branches: ["probe/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: probe-ios-m2a-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  m2a:
+    name: M2a (iOS ${{ matrix.ios }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          # The pinned image, Xcode and simulator runtime. iOS 27 is what phones run today.
+          - runner: xcode-27
+            xcode: "27.2"
+            ios: "27.2"
+            device: iPhone 17
+    defaults:
+      run:
+        working-directory: probes/ios-m2a
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: probes/ios-m2a
+
+      - name: Select Xcode ${{ matrix.xcode }}
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${{ matrix.xcode }}.app"
+          xcodebuild -version
+          sw_vers
+
+      - name: Fetch the pinned tools and make the project
+        run: scripts/setup.sh
+
+      - name: Make the simulator
+        run: |
+          udid="$(scripts/simulator.sh m2a-probe "${{ matrix.ios }}" "${{ matrix.device }}")"
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl list devices | grep m2a-probe
+
+      # First, and alone: a compile error ends the job here, in its first minutes.
+      - name: Build
+        run: |
+          mkdir -p out/logs
+          if ! xcodebuild build-for-testing \
+            -project M2AProbe.xcodeproj -scheme M2AProbe \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -derivedDataPath build/dd M2A_VARIANT=main > out/logs/build.log 2>&1; then
+            grep -E "error:|BUILD FAILED" out/logs/build.log | sort -u | head -80
+            echo "--- the end of the log"
+            tail -40 out/logs/build.log
+            exit 1
+          fi
+          grep -E "\*\* TEST BUILD|warning: .*(M2AProbe|Harness|Tests)/" out/logs/build.log | sort -u | head -40
+
+      - name: Boot the simulator, trust the job's CA, start the server
+        run: |
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          scripts/serve.sh "$UDID"
+
+      # Each line is one launch of the app in one build of it. A finding is recorded, not asserted,
+      # so a run fails only when the harness itself broke.
+      - name: Probe
+        run: |
+          failed=0
+          run() { scripts/test.sh "$@" || failed=1; }
+          run main main "$UDID" StoreTests LiveRelayTests ChannelTests \
+            CapacitorTests/testBridgeBesideComputerViews CapacitorTests/testBridgeWithoutTheLimit \
+            ControlTests/testServiceWorkerInAnUnlimitedView
+          run suffix-only suffix-only "$UDID" SuffixTests
+          run suffix-full suffix-full "$UDID" SuffixTests
+          run nokey nokey "$UDID" ControlTests/testServiceWorkerWithoutTheKey CapacitorTests/testBridgeInThisVariant
+          run no-localhost no-localhost "$UDID" CapacitorTests/testBridgeInThisVariant
+          exit $failed
+
+      - name: Findings
+        if: always()
+        run: |
+          node scripts/summary.mjs out/results.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -f build/server.pid ]; then kill "$(cat build/server.pid)" 2>/dev/null || true; fi
+          mkdir -p out/crashes
+          cp ~/Library/Logs/DiagnosticReports/M2AProbe* out/crashes/ 2>/dev/null || true
+          cp -R build/plists out/plists 2>/dev/null || true
+
+      # The raw evidence: every finding, every log, every request the server saw. No key material:
+      # the job's CA and certificate stay in build/, which isn't uploaded.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: m2a-ios-${{ matrix.ios }}
+          path: |
+            probes/ios-m2a/out/results.jsonl
+            probes/ios-m2a/out/requests.jsonl
+            probes/ios-m2a/out/server.log
+            probes/ios-m2a/out/logs
+            probes/ios-m2a/out/plists
+            probes/ios-m2a/out/crashes
+          if-no-files-found: warn
+          retention-days: 30

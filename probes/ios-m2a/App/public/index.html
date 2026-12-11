@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>starting</title>
+<body>
+  <p>M2a probe: the shell's stand-in, in Capacitor's own web view.</p>
+  <script>
+    // The positive control. It calls a plugin the harness registered, gets the native side's
+    // answer back, and hands that answer to a second call, so both directions are proven by what
+    // native code saw. The title carries the page's own view of it.
+    ;(async () => {
+      const out = {
+        cap: typeof window.Capacitor,
+        native: !!window.Capacitor?.isNativePlatform?.(),
+        bridge: !!window.webkit?.messageHandlers?.bridge,
+      }
+      try {
+        const call = (method, options) =>
+          Promise.race([
+            window.Capacitor.nativePromise("ProbeEcho", method, options),
+            new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 8000)),
+          ])
+        const echoed = await call("echo", { value: "from-page" })
+        out.echo = echoed?.value ?? null
+        out.nonce = typeof echoed?.nonce === "string"
+        await call("report", { nonce: echoed?.nonce ?? "" })
+        out.reported = true
+      } catch (error) {
+        out.err = String(error?.message ?? error).slice(0, 160)
+      }
+      document.title = `M2A:${JSON.stringify(out)}`
+    })()
+  </script>
+</body>

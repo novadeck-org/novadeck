@@ -1,0 +1,9 @@
+{
+  "appId": "dev.novadeck.probe.m2a",
+  "appName": "M2AProbe",
+  "webDir": "public",
+  "loggingBehavior": "debug",
+  "ios": {
+    "limitsNavigationsToAppBoundDomains": true
+  }
+}

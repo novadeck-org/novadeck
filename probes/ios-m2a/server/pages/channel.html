@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>starting</title>
+<body>
+  <p>M2a probe: the channel page.</p>
+  <script src="/lib.js"></script>
+  <script>
+    // The channel's one harmless message, posted from every place a page could post it:
+    //   main    this page's main frame
+    //   viewer  a sandboxed frame with scripts only, as the viewer frames are
+    //   same    an ordinary frame on this origin
+    //   moved   that same frame after it navigated itself to another origin
+    //   cross   a frame on another origin from the start
+    // ?other= is the other origin. ?frames=0 posts from the main frame only. ?go= posts, then
+    // navigates the main frame there, so the page that reports is the one "elsewhere".
+
+    const other = M2A.params.get("other") || ""
+    const out = { id: M2A.params.get("id") || "", host: location.host, frames: {} }
+    const wanted = M2A.params.get("frames") === "0" ? [] : ["viewer", "same", "moved", "cross"]
+
+    addEventListener("message", (event) => {
+      const data = event.data
+      if (data?.m2a !== 1 || typeof data.tag !== "string") return
+      out.frames[data.tag] = data.outcome
+    })
+
+    function frame(src, sandbox) {
+      const element = document.createElement("iframe")
+      if (sandbox !== undefined) element.setAttribute("sandbox", sandbox)
+      element.src = src
+      document.body.append(element)
+    }
+
+    async function run() {
+      out.main = await M2A.post(M2A.params.get("tag") || "main")
+      const go = M2A.params.get("go")
+      if (go) {
+        location.replace(go)
+        return new Promise(() => {})
+      }
+      if (wanted.length === 0) return
+      frame("/viewer-frame.html?tag=viewer", "allow-scripts")
+      const moved = `${other}/frame.html?tag=moved`
+      frame(`/frame.html?tag=same&then=${encodeURIComponent(moved)}`)
+      frame(`${other}/frame.html?tag=cross`)
+      const deadline = Date.now() + 12000
+      while (Date.now() < deadline && wanted.some((tag) => !(tag in out.frames))) {
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+    }
+
+    run()
+      .catch((error) => {
+        out.fatal = M2A.describe(error)
+      })
+      .finally(() => M2A.report(out))
+  </script>
+</body>

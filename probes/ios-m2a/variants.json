@@ -1,0 +1,7 @@
+{
+  "main": ["localhost", "novadeck.link"],
+  "nokey": null,
+  "suffix-only": ["localhost", "workers.dev"],
+  "suffix-full": ["localhost", "relay.m2a-probe.workers.dev"],
+  "no-localhost": ["novadeck.link"]
+}
