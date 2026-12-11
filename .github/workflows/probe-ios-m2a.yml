@@ -27,15 +27,16 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          # The pinned image, Xcode and simulator runtime. iOS 27 is what phones run today.
-          - runner: xcode-27
-            xcode: "27.2"
-            ios: "27.2"
-            device: iPhone 17
-            # Which parts to run (scripts/probe.sh): "all", or some of stores, phases, kill,
-            # shell, suffix, controls, nolocalhost and restore. Run 48769005747 answered stores,
-            # suffix and nolocalhost, so this run leaves them out.
-            sections: phases kill controls restore
+          # The full probe ran on the xcode-27 image: Xcode 27.2, iOS 27.2, an iPhone 17 (runs
+          # 48769005747, 48778713976 and 48790023427). This entry is the oldest iOS a runner image
+          # has, for the first decision-table row alone. No image has iOS 17.
+          - runner: macos-15
+            xcode: "26.3"
+            ios: "18.6"
+            device: iPhone 16
+            # Which parts to run (scripts/probe.sh): "all", "row1", or some of stores, phases,
+            # kill, shell, suffix, controls, nolocalhost and restore.
+            sections: row1
     defaults:
       run:
         working-directory: probes/ios-m2a
