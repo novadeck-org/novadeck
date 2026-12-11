@@ -3,7 +3,7 @@
 # never merged, so it is no check on any pull request and builds nothing that ships.
 #
 # Macs are scarce: one job at a time, a newer push cancels the run before it, and the job stops
-# at 35 minutes.
+# at 45 minutes; a test that stalls is stopped after three.
 name: Probe iOS M2a
 
 on:
@@ -21,7 +21,7 @@ jobs:
   m2a:
     name: M2a (iOS ${{ matrix.ios }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 35
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -33,9 +33,9 @@ jobs:
             ios: "27.2"
             device: iPhone 17
             # Which parts to run (scripts/probe.sh): "all", or some of stores, phases, kill,
-            # shell, suffix and controls. "phases" needs the second simulator.
-            sections: all
-            second: true
+            # shell, suffix, controls, nolocalhost and restore. Run 48769005747 answered stores,
+            # suffix and nolocalhost, so this run leaves them out.
+            sections: phases kill shell controls restore
     defaults:
       run:
         working-directory: probes/ios-m2a
@@ -54,21 +54,14 @@ jobs:
       - name: Fetch the pinned tools and make the project
         run: scripts/setup.sh
 
-      # Two devices: the second is the one a restore lands on. A new simulator's first boot takes
-      # four or five minutes and `simctl boot` waits for it, so both boot in the background, at
-      # once, while the app builds.
-      - name: Make the simulators
+      # A new simulator's first boot takes four or five minutes and `simctl boot` waits for it,
+      # so it boots in the background while the app builds.
+      - name: Make the simulator
         run: |
           udid="$(scripts/simulator.sh m2a-probe "${{ matrix.ios }}" "${{ matrix.device }}")"
           echo "UDID=$udid" >> "$GITHUB_ENV"
           mkdir -p out/logs
-          nohup xcrun simctl boot "$udid" > out/logs/boot-1.log 2>&1 &
-          if [ "${{ matrix.second }}" = "true" ]; then
-            second="$(scripts/simulator.sh m2a-probe-restored "${{ matrix.ios }}" "${{ matrix.device }}")"
-            echo "UDID2=$second" >> "$GITHUB_ENV"
-            nohup xcrun simctl boot "$second" > out/logs/boot-2.log 2>&1 &
-          fi
-          xcrun simctl list devices | grep m2a-probe
+          nohup xcrun simctl boot "$udid" > out/logs/boot.log 2>&1 &
 
       # First, and alone: a compile error ends the job here, in its first minutes.
       - name: Build
@@ -85,15 +78,16 @@ jobs:
           fi
           grep -E "\*\* TEST BUILD|warning: .*(M2AProbe|Harness|Tests)/" out/logs/build.log | sort -u | head -40
 
-      - name: Wait for the simulators, trust the job's CA, start the server
+      - name: Wait for the simulator, trust the job's CA, start the server
         run: |
-          for udid in "$UDID" ${UDID2:-}; do xcrun simctl bootstatus "$udid" -b | tail -2; done
-          scripts/serve.sh "$UDID" ${UDID2:-}
+          xcrun simctl bootstatus "$UDID" -b | tail -2
+          scripts/serve.sh "$UDID"
+          scripts/settle.sh
 
       # scripts/probe.sh lists the launches. A finding is recorded, not asserted, so a run fails
       # only when the harness itself broke.
       - name: Probe
-        run: scripts/probe.sh "${{ matrix.sections }}" "$UDID" ${UDID2:-}
+        run: scripts/probe.sh "${{ matrix.sections }}" "$UDID" "${{ matrix.ios }}" "${{ matrix.device }}"
 
       - name: Findings
         if: always()

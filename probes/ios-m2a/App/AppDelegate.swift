@@ -9,7 +9,21 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
-        true
+        // The app's own record of leaving and returning to the foreground, in the test log: a
+        // suspended app looks, from a test, like a clock that jumped.
+        let names: [(Notification.Name, String)] = [
+            (UIApplication.didBecomeActiveNotification, "active"),
+            (UIApplication.willResignActiveNotification, "resigning"),
+            (UIApplication.didEnterBackgroundNotification, "background"),
+            (UIApplication.willEnterForegroundNotification, "foreground"),
+            (UIApplication.didReceiveMemoryWarningNotification, "memory-warning"),
+        ]
+        for (name, label) in names {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                print("M2A-APP \(label) \(ISO8601DateFormatter().string(from: Date()))")
+            }
+        }
+        return true
     }
 }
 
