@@ -45,7 +45,7 @@
     "@novadeck/whisper": "workspace:*",
     "@novadeck/wire": "workspace:*",
     "@orpc/server": "catalog:",
-    "hono": "^4.13.17",
+    "hono": "^5.0.0",
     "node-pty": "catalog:",
     "uqr": "0.1.3",
     "ws": "catalog:",
