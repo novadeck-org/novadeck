@@ -49,6 +49,20 @@ export const startShell = async (options: {
   let pasteAt = "null"
   /** The taps whose calls are still out. */
   const out = new Set<string>()
+  /**
+   * The phone's Back (Android). Native code hears it, and knows nothing of the shell's screens:
+   * it is told whether one is over the list. While one is, Back comes here as a `back` event
+   * and returns to the list; on the list Back is the phone's own, and leaves the app.
+   * `over` is what native code was last told.
+   */
+  let over = false
+
+  const tellBack = (): void => {
+    const now = !stopped && state.screen.name !== "computers"
+    if (now === over) return
+    over = now
+    computers.overList({ over }).catch(none)
+  }
 
   // The system's Paste button sits over the Add screen's slot, and goes when the screen does.
   const placePaste = (): void => {
@@ -64,6 +78,7 @@ export const startShell = async (options: {
   const show = (next: State): void => {
     state = next
     if (stopped) return
+    tellBack()
     const now = JSON.stringify(state)
     if (now !== drawn) {
       drawn = now
@@ -91,7 +106,8 @@ export const startShell = async (options: {
 
   const afterAdd = async (result: AddResult): Promise<void> => {
     show(added(state, result))
-    if (result.outcome === "opened") await refresh()
+    // A failed Add may have left a row half made: the list is read again either way.
+    if (result.outcome === "opened" || result.outcome === "failed") await refresh()
   }
 
   const actions: Actions = {
@@ -129,6 +145,7 @@ export const startShell = async (options: {
   // Not waited for: a registration native code never answers would leave the page blank.
   const handles: Promise<ListenerHandle | undefined>[] = [
     computers.addListener("added", (result) => run(() => afterAdd(result))).catch(none),
+    computers.addListener("back", () => show(toComputers(state))).catch(none),
     computers.addListener("paired", () => run(refresh)).catch(none),
     computers.addListener("reachedApp", () => run(refresh)).catch(none),
     computers
@@ -166,6 +183,7 @@ export const startShell = async (options: {
   return {
     stop: async () => {
       stopped = true
+      tellBack()
       window.removeEventListener("resize", moved)
       window.removeEventListener("scroll", moved)
       document.removeEventListener("visibilitychange", back)

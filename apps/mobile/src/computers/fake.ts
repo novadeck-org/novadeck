@@ -22,6 +22,8 @@ export type Fake = ComputerViewPlugin & {
   readonly calls: readonly string[]
   /** The rect of the system's Paste button, where the shell has placed one. */
   readonly pasteRect: () => Rect | null
+  /** Whether the shell last said a screen is over the list. */
+  readonly backIsShells: () => boolean
   /** How the next `scan` or `paste` ends, in place of adding a computer. */
   readonly endNextAdd: (result: AddResult) => void
   /** Raises an event, as native code does. */
@@ -58,6 +60,7 @@ export const fake = (options: FakeOptions = {}): Fake => {
   let stores: Store[] = computers.map(({ id }) => ({ id: `store-of-${id}`, state: "kept" }))
   let next: AddResult | undefined
   let pasteRect: Rect | null = null
+  let over = false
   let count = computers.length
   const calls: string[] = []
   const listeners = new Map<keyof ComputerEvents, Listener[]>()
@@ -78,6 +81,7 @@ export const fake = (options: FakeOptions = {}): Fake => {
   return {
     calls,
     pasteRect: () => pasteRect,
+    backIsShells: () => over,
     endNextAdd: (result) => {
       next = result
     },
@@ -100,6 +104,9 @@ export const fake = (options: FakeOptions = {}): Fake => {
     pasteControl: async ({ rect }) => {
       calls.push(rect ? "pasteControl" : "pasteControl null")
       pasteRect = rect
+    },
+    overList: async (said) => {
+      over = said.over
     },
     openInBrowser: async (...given: unknown[]) => {
       calls.push(bare("openInBrowser", given))

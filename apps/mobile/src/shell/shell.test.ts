@@ -108,6 +108,64 @@ describe("the Computers screen", () => {
   })
 })
 
+describe("the phone's Back", () => {
+  it("is the shell's while a screen is over the list, and the phone's own on the list", async () => {
+    const computers = await start({ computers: [studio] })
+    expect(computers.backIsShells()).toBe(false)
+    await tap(copy.add)
+    expect(computers.backIsShells()).toBe(true)
+    await tap(copy.back)
+    expect(computers.backIsShells()).toBe(false)
+    await tap(copy.edit("Studio"))
+    expect(computers.backIsShells()).toBe(true)
+    await tap(copy.remove)
+    expect(computers.backIsShells()).toBe(true)
+  })
+
+  it("returns to the list from Add and from a computer's screen", async () => {
+    const computers = await start({ computers: [studio] })
+    await tap(copy.add)
+    computers.raise("back", {})
+    await settle()
+    expect(root.dataset.screen).toBe("computers")
+    expect(computers.backIsShells()).toBe(false)
+    await tap(copy.edit("Studio"))
+    await tap(copy.remove)
+    computers.raise("back", {})
+    await settle()
+    expect(root.dataset.screen).toBe("computers")
+    expect(texts(".row-name")).toEqual(["Studio"])
+  })
+
+  it("says the list is shown once a computer was added or the screen left by itself", async () => {
+    const computers = await start()
+    await tap(copy.pair)
+    expect(computers.backIsShells()).toBe(true)
+    await tap(copy.paste)
+    expect(root.dataset.screen).toBe("computers")
+    expect(computers.backIsShells()).toBe(false)
+  })
+
+  it("leaves the page's own history alone", async () => {
+    const before = history.length
+    const computers = await start({ computers: [studio] })
+    await tap(copy.add)
+    await tap(copy.back)
+    await tap(copy.edit("Studio"))
+    computers.raise("back", {})
+    await settle()
+    expect(history.length).toBe(before)
+  })
+
+  it("hands Back to the phone when the shell stops", async () => {
+    const computers = await start({ computers: [studio] })
+    await tap(copy.add)
+    expect(computers.backIsShells()).toBe(true)
+    await shell?.stop()
+    expect(computers.backIsShells()).toBe(false)
+  })
+})
+
 describe("the Add screen", () => {
   it("warns against adding someone else's computer", async () => {
     await start()
@@ -281,6 +339,17 @@ describe("the Add screen", () => {
       computers.raise("added", { outcome: "refused", why: "notALink" })
       await settle()
       expect(texts(".note")[0]).toContain("That isn't a Novadeck pairing link.")
+    })
+
+    it("says so when the phone couldn't keep the computer, over the list as it now is", async () => {
+      const computers = await start({ computers: [studio] }, "ios")
+      await tap(copy.add)
+      computers.put({ ...laptop, state: "notFinished" })
+      computers.raise("added", { outcome: "failed" })
+      await settle()
+      expect(root.dataset.screen).toBe("computers")
+      expect(texts(".note")).toEqual(["That didn't work. Try again."])
+      expect(texts(".row-name")).toEqual(["Studio", "Laptop"])
     })
   })
 })

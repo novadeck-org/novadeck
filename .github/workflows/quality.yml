@@ -24,7 +24,8 @@ jobs:
   # declare themselves `system` (scripts/workspace/platform.ts) and that the change affects,
   # dependents and `reads` included, as their runners are slower and, on macOS, scarce; a change
   # it can't narrow runs every test there. Linux runs every test for every change, and the
-  # nightly run (quality-nightly.yml) runs every test on every system.
+  # nightly run (quality-nightly.yml) runs every test on every system. A mobile-only PR
+  # runs all Linux and Windows tests for workspace consumers and skips the macOS test and proof jobs.
   plan:
     name: Plan Systems
     runs-on: ubuntu-latest

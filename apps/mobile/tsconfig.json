@@ -15,5 +15,11 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "capacitor.config.ts", "vite.config.ts", "vitest.config.ts"]
+  "include": [
+    "src/**/*.ts",
+    "scripts/**/*.ts",
+    "capacitor.config.ts",
+    "vite.config.ts",
+    "vitest.config.ts"
+  ]
 }

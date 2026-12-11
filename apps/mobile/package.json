@@ -28,6 +28,8 @@
   "novadeck": {
     "platform": "neutral",
     "reads": [
+      ".gitattributes",
+      "apps/desktop/resources/icon.svg",
       "frontend/ui/src/theme"
     ]
   }

@@ -54,6 +54,11 @@ export type AddResult =
     }
   | { readonly outcome: "cancelled" }
   /**
+   * The link was good and the phone couldn't keep the computer (its storage is full, say).
+   * For an Add that has no call to reject: iOS's Paste button tells its end by `added` alone.
+   */
+  | { readonly outcome: "failed" }
+  /**
    * Nothing was opened. `otherRelay` names the link's host (never more of the link), which
    * `openInBrowser` then opens.
    */
@@ -87,6 +92,11 @@ export type Failed = { readonly id: string; readonly kind: "load" | "process" }
 export type ComputerEvents = {
   /** An Add that ended on a native control (`pasteControl`), with no call to resolve. */
   readonly added: AddResult
+  /**
+   * Android: the phone's Back, pressed while the shell had said a screen is over the list
+   * (`overList`). Native code then takes the list as shown, until told otherwise.
+   */
+  readonly back: Record<string, never>
   /** The computer's loader signed in. */
   readonly paired: { readonly id: string }
   /** The computer's own page opened. */
@@ -110,6 +120,12 @@ export type ComputerViewPlugin = {
    * shell sends the rect again when its layout moves. A tap ends in an `added` event.
    */
   pasteControl(options: { readonly rect: Rect | null }): Promise<void>
+  /**
+   * Android only: says whether the shell shows a screen over the list. While it does, the
+   * phone's Back raises `back` in place of leaving the app. iOS has no Back and leaves this
+   * unimplemented.
+   */
+  overList(options: { readonly over: boolean }): Promise<void>
   /** Opens the link last refused as `otherRelay` in the phone's browser, once. */
   openInBrowser(): Promise<void>
   /** Opens a listed computer's view. Only ever from the person's tap: see the top of this file. */

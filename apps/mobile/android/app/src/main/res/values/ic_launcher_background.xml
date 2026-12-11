@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Made by apps/mobile/scripts/render-icons.mjs: the desktop icon's tile. Don't edit it here. -->
 <resources>
-    <color name="ic_launcher_background">#FFFFFF</color>
+    <color name="ic_launcher_background">#1d1f23</color>
 </resources>
