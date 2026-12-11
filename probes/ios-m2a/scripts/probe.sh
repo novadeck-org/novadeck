@@ -3,7 +3,8 @@
 # of it. A finding is recorded, not asserted, so this fails only when the harness itself broke.
 # Usage: scripts/probe.sh <sections> <simulator id> <ios version> <device type>
 #   <sections> is "all", or a list such as "stores kill": stores, phases, kill, shell, suffix,
-#   controls, nolocalhost, restore. "restore" needs "phases" before it in the same job.
+#   controls, nolocalhost, restore, row1. "restore" needs "phases" before it in the same job.
+#   "row1" is the first decision-table row alone, for a second iOS version.
 #   The simulator is booted and trusts the job's CA (scripts/serve.sh).
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -23,6 +24,11 @@ keep() { M2A_KEEP_APP=1 scripts/test.sh "$@" || failed=1; }
 # The real build: WKAppBoundDomains = localhost, novadeck.link. Stores and service workers.
 if wants stores; then
   run main main "$udid" StoreTests LiveRelayTests
+fi
+
+# Only the first decision-table row: identifier stores with app-bound domains, and the cap.
+if [ "$sections" = "row1" ]; then
+  run row1 main "$udid" StoreTests
 fi
 
 if wants phases; then
