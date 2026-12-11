@@ -70,6 +70,15 @@ describe("the Computers screen", () => {
       expect(computers.calls).toContain(`open ${laptop.id}`)
     })
 
+    it("asks for a fresh link when the row must pair again, since it has nothing to open", async () => {
+      const computers = await start({ computers: [computer(3, { state: "pairAgain" })] })
+      expect(texts(".row-state")).toEqual(["Pair again"])
+      root.querySelector<HTMLButtonElement>(".row-open")?.click()
+      await settle()
+      expect(root.dataset.screen).toBe("add")
+      expect(computers.calls.filter((call) => call.startsWith("open"))).toEqual([])
+    })
+
     it("draws a name as text, whatever it holds", async () => {
       await start({ computers: [computer(1, { name: "<img src=x onerror=alert(1)>" })] })
       expect(root.querySelector("img")).toBeNull()

@@ -1,0 +1,236 @@
+// @vitest-environment node
+import { readdirSync, readFileSync } from "node:fs"
+import { join, relative } from "node:path"
+
+import { context, describe, expect, it } from "./test"
+
+// What the Android project's own sources must never hold, read as text: no phone is needed to
+// see a line that gives a computer's page a way into native code, takes a link from outside, or
+// lets a backup carry a computer's store. The rules are architecture/mobile-rfc.md's (§3, §6).
+
+const android = join(import.meta.dirname, "../android/app/src")
+const main = join(android, "main")
+
+const filesUnder = (folder: string): string[] =>
+  readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory() ? filesUnder(join(folder, entry.name)) : [join(folder, entry.name)],
+  )
+
+const read = (file: string): string => readFileSync(file, "utf8")
+/** A file as the tests name it, with `/` on every system. */
+const named = (file: string): string => relative(android, file).replaceAll("\\", "/")
+
+/**
+ * The sources, without their comments: a comment may name what the code may not do. A `/*`
+ * inside a string would make this drop code up to the next comment's end, so a test below
+ * holds the sources to having none.
+ */
+const code = (file: string): string =>
+  read(file)
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*\/\/.*$/gm, "")
+
+const sources = filesUnder(join(main, "java")).filter((file) => /\.(kt|java)$/.test(file))
+const computerView = sources.filter((file) => named(file).includes("/computerview/"))
+const resource = (name: string, variant = "main"): string =>
+  read(join(android, variant, "res", name)).replace(/<!--[\s\S]*?-->/g, "")
+
+describe("the Android app's sources", () => {
+  it("are there to read", () => {
+    expect(sources.map(named)).toContain("main/java/dev/novadeck/app/computerview/Page.kt")
+    expect(computerView.length).toBeGreaterThan(5)
+  })
+
+  // The scaffold has no channel at all. When the one closed channel arrives (§3.1), its single
+  // `addWebMessageListener` is the only line this may then let through.
+  it("give a page no way into native code, and run nothing in a page", () => {
+    const forbidden = [
+      "addJavascriptInterface",
+      "evaluateJavascript",
+      "evaluateJavaScript",
+      "loadDataWithBaseURL",
+      "loadData(",
+      "addWebMessageListener",
+      "addDocumentStartJavaScript",
+      "createWebMessageChannel",
+      "postWebMessage",
+      "WKUserScript",
+      "javascript:",
+    ]
+    const found = sources.flatMap((file) =>
+      forbidden
+        .filter((each) => code(file).includes(each))
+        .map((each) => `${named(file)}: ${each}`),
+    )
+    expect(found).toEqual([])
+  })
+
+  it("hold no comment opener inside a string, which would hide code from these tests", () => {
+    for (const file of sources)
+      for (const line of read(file).split("\n"))
+        expect(/"[^"\n]*\/\*[^"\n]*"/.test(line), `${named(file)}: ${line.trim()}`).toBe(false)
+  })
+
+  it("keep a page's console out of the system log, where WebView would write it", () => {
+    // M1: a page's `console.log(location.href)` reaches Logcat unless the app takes the message.
+    const page = code(join(main, "java/dev/novadeck/app/computerview/Page.kt"))
+    expect(page).toMatch(/override fun onConsoleMessage\(message: ConsoleMessage\): Boolean = true/)
+    expect(page.match(/onConsoleMessage/g)).toHaveLength(1)
+  })
+
+  it("write nothing to the system log, where a link's code could end up, but one fixed line", () => {
+    // The one line: that the list's file was damaged. Its words are whole in the source, with
+    // nothing put into them.
+    const said = (file: string): string[] =>
+      [...code(file).matchAll(/\bLog\.[a-z]+\(/g)].map(([call]) => call)
+    const logging = sources.filter((file) => said(file).length > 0)
+    expect(logging.map(named)).toEqual(["main/java/dev/novadeck/app/computerview/ComputerViews.kt"])
+    const views = code(logging[0] ?? "")
+    expect(said(logging[0] ?? "")).toEqual(["Log.w("])
+    const call = views.slice(views.indexOf("Log.w("), views.indexOf("},", views.indexOf("Log.w(")))
+    const words = [...call.matchAll(/"([^"]*)"/g)].map(([, text]) => text)
+    expect(words).toEqual([
+      "Novadeck",
+      "The list of computers was damaged. The copy from one save before is used.",
+      "The list of computers and its copy were damaged. Starting with no computers.",
+    ])
+    expect(call).not.toMatch(/\$|\+ |format\(|toString|\bit\b/)
+    const other = sources.filter((file) =>
+      /println\(|printStackTrace|Logger\.|System\.(out|err)|Timber/.test(code(file)),
+    )
+    expect(other.map(named)).toEqual([])
+  })
+
+  context("in computerview", () => {
+    it("know nothing of Capacitor: a computer's view is plain native code", () => {
+      const found = computerView.filter((file) => /getcapacitor|capacitor/i.test(code(file)))
+      expect(found.map(named)).toEqual([])
+    })
+
+    it("hand a link to another app in one place: a site the page links to, on a tap", () => {
+      const found = sources.filter((file) => code(file).includes("ACTION_VIEW"))
+      expect(found.map(named)).toEqual(["main/java/dev/novadeck/app/computerview/Page.kt"])
+    })
+
+    it("load only what the view's own origin makes", () => {
+      const found = sources.filter((file) => code(file).includes("loadUrl("))
+      expect(found.map(named)).toEqual(["main/java/dev/novadeck/app/computerview/Page.kt"])
+    })
+  })
+})
+
+describe("the Android app's manifest", () => {
+  const manifest = read(join(main, "AndroidManifest.xml")).replace(/<!--[\s\S]*?-->/g, "")
+
+  it("takes no link from outside: the launcher's is its only intent filter", () => {
+    expect(manifest.match(/<intent-filter/g)).toHaveLength(1)
+    expect(manifest).toContain("android.intent.action.MAIN")
+    expect(manifest).not.toMatch(/android\.intent\.action\.VIEW|<data\s|android:scheme|autoVerify/)
+    expect(manifest).not.toMatch(/<provider|<service|<receiver/)
+  })
+
+  // A debuggable app's web views can be read from a computer over USB, a computer's page included
+  // (M4). Only a debug build is one: nothing here says so itself.
+  it("is debuggable in a debug build only", () => {
+    expect(manifest).not.toMatch(/android:debuggable/)
+    expect(read(join(android, "..", "build.gradle"))).not.toMatch(/debuggable/)
+    const found = sources.filter((file) => code(file).includes("setWebContentsDebuggingEnabled"))
+    expect(found.map(named)).toEqual([])
+  })
+
+  it("names the backup rules for old and new Android", () => {
+    expect(manifest).toContain('android:dataExtractionRules="@xml/data_extraction_rules"')
+    expect(manifest).toContain('android:fullBackupContent="@xml/full_backup_content"')
+  })
+
+  it("asks for the network, the camera and the microphone, and nothing else", () => {
+    const asked = [
+      ...manifest.matchAll(/<uses-permission android:name="android\.permission\.([A-Z_]+)"/g),
+    ]
+    expect(asked.map(([, name]) => name).toSorted()).toEqual([
+      "CAMERA",
+      "INTERNET",
+      "MODIFY_AUDIO_SETTINGS",
+      "RECORD_AUDIO",
+    ])
+  })
+})
+
+describe("a backup of the Android app", () => {
+  const excluded = (block: string): string[] =>
+    [...block.matchAll(/<exclude domain="([a-z]+)" path="([^"]+)"/g)].map(
+      ([, domain, path]) => `${domain}:${path}`,
+    )
+  // Web view data, which holds every computer's store, and the shared preferences, where
+  // WebView notes which stores it opened (M1).
+  const needed = ["root:app_webview", "file:webview", "sharedpref:."]
+
+  it("leaves out every computer's store, to the cloud and to a new phone", () => {
+    const rules = resource("xml/data_extraction_rules.xml")
+    for (const section of ["cloud-backup", "device-transfer"]) {
+      const block = rules.slice(rules.indexOf(`<${section}>`), rules.indexOf(`</${section}>`))
+      expect(excluded(block), section).toEqual(expect.arrayContaining(needed))
+    }
+  })
+
+  it("does on Android 11 and older too", () => {
+    expect(excluded(resource("xml/full_backup_content.xml"))).toEqual(
+      expect.arrayContaining(needed),
+    )
+  })
+
+  it("includes nothing by name, so nothing new is carried by mistake", () => {
+    for (const file of ["xml/data_extraction_rules.xml", "xml/full_backup_content.xml"])
+      expect(resource(file)).not.toContain("<include")
+  })
+})
+
+describe("what the Android app loads", () => {
+  it("never travels unencrypted, in the build people get", () => {
+    const config = resource("xml/network_security_config.xml")
+    expect(config).toContain('<base-config cleartextTrafficPermitted="false"')
+    expect(config).not.toContain('cleartextTrafficPermitted="true"')
+    expect(config).not.toContain("<domain")
+  })
+
+  it("may reach a relay on the developer's machine in a debug build, and only there", () => {
+    const config = resource("xml/network_security_config.xml", "debug")
+    expect([...config.matchAll(/<domain\s[^>]*>([^<]+)</g)].map(([, host]) => host)).toEqual([
+      "localhost",
+    ])
+  })
+})
+
+describe("the strip around a computer's page", () => {
+  const css = read(join(import.meta.dirname, "shell/shell.css"))
+  const tokens = (block: string): Record<string, string> =>
+    Object.fromEntries(
+      [...block.matchAll(/--color-([a-z-]+):\s*(#[0-9a-f]{6});/g)].map(([, name, value]) => [
+        name,
+        value,
+      ]),
+    )
+  const dark = css.indexOf("@media (prefers-color-scheme: dark)")
+  const colours = (file: string): Record<string, string> =>
+    Object.fromEntries(
+      [...resource(file).matchAll(/<color name="([a-z]+)">(#[0-9a-f]{6})</g)].map(
+        ([, name, value]) => [name, value],
+      ),
+    )
+
+  it("is in the shell's colours, light and dark", () => {
+    const light = tokens(css.slice(0, dark))
+    const night = tokens(css.slice(dark))
+    const pick = ({
+      paper,
+      ink,
+      muted,
+    }: Record<string, string>): Record<string, string | undefined> => ({
+      paper,
+      ink,
+      muted,
+    })
+    expect(colours("values/colors.xml")).toEqual(pick(light))
+    expect(colours("values-night/colors.xml")).toEqual(pick(night))
+  })
+})

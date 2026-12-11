@@ -19,9 +19,10 @@ workspace's `architecture/mobile-rfc.md`.
 | `index.html`              | The shell's page and its policy.                                              |
 | `capacitor.config.ts`     | The app's id and name, and what its own web view may do.                      |
 | `LICENSE-NOTICE.md`       | The licence, with the permission that lets app stores carry the app.          |
+| `android/`                | The Android app: Capacitor's project, with `ComputerView` in Kotlin.          |
+| `src/android.test.ts`     | What the Android sources may never hold, read as text.                        |
 
-The native projects (`android/`, `ios/`) come next, each with its `ComputerView` in plain Kotlin
-or Swift under a thin Capacitor plugin class.
+The iOS project (`ios/`) comes next, with its `ComputerView` in Swift.
 
 ## Rules the package keeps
 
@@ -37,6 +38,59 @@ or Swift under a thin Capacitor plugin class.
 - **Capacitor is pinned exactly,** every part at one version.
 - **Capacitor logs nothing** (`loggingBehavior: "none"`), in every build.
 
+## The Android app
+
+`android/app/src/main/java/dev/novadeck/app/` holds two things:
+
+- `computerview/`, plain Kotlin that knows nothing of Capacitor. `Relay.kt` says which origins
+  are computers and reads a pairing link. `Navigation.kt` is the policy for a view's
+  navigations and the marks the loader leaves in its URL. `Computers.kt` and `Keeper.kt` keep
+  the list and the store behind each computer in step through any crash: the install marker,
+  the spare store, the ledger of stores and its repair, and Remove, recorded before it's tried.
+  `Page.kt` is one computer's web view, and `ComputerViews.kt` shows it under a native strip.
+- `ComputerViewPlugin.kt`, the Capacitor plugin class, which only carries calls and events.
+
+What it keeps, beside the rules above:
+
+- **A computer's page gets no way into native code.** No JavaScript interface, no message
+  listener, no script run in the page. `src/android.test.ts` fails on any of them.
+- **Each computer has a store of its own** (a WebView profile), which nothing else opens.
+- **A view stays on its computer's origin.** Another site opens in the browser on a tap, and
+  everything else is refused, another computer's origin included.
+- **A link is never logged and never handed to another app.** The app takes no link from
+  outside either: Paste and the scanner are the only ways in.
+- **A backup carries the list of computers and no computer's store.** A list that arrives
+  without this phone's marker came from a backup: every computer in it pairs again.
+- **The list is never half written, and one damaged file doesn't cost every pairing.** A save
+  is a temp file renamed into place, and the list as it stood before is kept beside it
+  (`computers.json.bak`). A file that is read and isn't a list gives way to that copy; only
+  with both damaged does the app start with no computers. Either case is the one line the app
+  writes to the system log, in fixed words.
+
+Not there yet: the scanner (`scan()` is unimplemented, Paste works), and downloads from a
+computer's page.
+
+```sh
+pnpm --filter @novadeck/mobile sync android   # build the shell, copy it in, write Capacitor's Gradle files
+cd apps/mobile/android
+./gradlew :app:assembleDebug                  # needs a JDK (21 or later) and the Android SDK
+./gradlew :app:testDebugUnitTest              # the unit tests: no phone needed
+```
+
+`sync` comes first on a fresh checkout: two of Capacitor's Gradle files point into
+`node_modules` and aren't committed. The Mobile workflow (`.github/workflows/mobile.yml`) runs
+these on a pull request that touches the app.
+
+A debug build also opens computers on a relay on your own machine, as
+`http://<slot>.localhost:<port>`, with `adb reverse tcp:<port> tcp:<port>`. The build people
+get opens `novadeck.link` alone, over https.
+
+A debug build's web views can also be inspected from a computer (`chrome://inspect`), a
+computer's page included: Capacitor turns that on for a debuggable build, and on Android it
+covers the whole app. **A release build must have it off.** Two tests keep the config, the
+manifest and the sources from turning it on; a release is also checked as built (not
+debuggable, no debug socket) before it goes to anyone.
+
 ## Working on it
 
 ```sh
@@ -48,6 +102,10 @@ pnpm --filter @novadeck/mobile build      # dist/, which `cap sync` copies into 
 
 `pnpm dev` serves the shell at http://127.0.0.1:5195 with a list in memory in place of the
 native plugin. A build never carries that list.
+
+Capacitor's packages move together, by hand: a new version comes with changes to the native
+projects. Dependabot opens their update and the Android project's as pull requests of their
+own, and leaves both for a person to merge.
 
 ## Commits and releases
 
