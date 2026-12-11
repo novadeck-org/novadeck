@@ -3,7 +3,10 @@ package dev.novadeck.app.computerview
 /** How a scanned or pasted text reads as a pairing link. */
 sealed interface Invite {
     /** A computer's link: its canonical origin, and the fragment only its own loader may read. */
-    data class Link(val origin: String, val fragment: String) : Invite
+    data class Link(val origin: String, val fragment: String) : Invite {
+        // The fragment is the invite: nothing that prints a link prints it.
+        override fun toString() = "Link($origin)"
+    }
 
     /** A pairing link for a relay this app isn't built for. Only its host is kept. */
     data class OtherRelay(val host: String) : Invite

@@ -85,6 +85,19 @@ describe("the Android app's sources", () => {
       [...code(file).matchAll(/\bLog\.[a-z]+\(/g)].map(([call]) => call)
     const logging = sources.filter((file) => said(file).length > 0)
     expect(logging.map(named)).toEqual(["main/java/dev/novadeck/app/computerview/ComputerViews.kt"])
+    // And by no other name or road: the log is imported once, as itself.
+    const imports = sources.flatMap((file) =>
+      [...code(file).matchAll(/^import android\.util\.Log\b.*$/gm)].map(
+        ([line]) => `${named(file)}: ${line}`,
+      ),
+    )
+    expect(imports).toEqual([
+      "main/java/dev/novadeck/app/computerview/ComputerViews.kt: import android.util.Log",
+    ])
+    for (const file of sources)
+      expect(code(file), named(file)).not.toMatch(
+        /android\.util\.Log\.|\bprintln\(|System\.(out|err)|printStackTrace|Timber/,
+      )
     const views = code(logging[0] ?? "")
     expect(said(logging[0] ?? "")).toEqual(["Log.w("])
     const call = views.slice(views.indexOf("Log.w("), views.indexOf("},", views.indexOf("Log.w(")))
@@ -133,14 +146,43 @@ describe("the Android app's scanner", () => {
   it("reads QR codes and no other kind", () => {
     const all = scanner.map(code).join("\n")
     expect(all).toContain("QRCodeReader()")
-    expect(all).not.toMatch(/MultiFormatReader|oned\.|datamatrix|pdf417|aztec/i)
+    expect(all).not.toMatch(/MultiFormatReader|oned\.|datamatrix|pdf417|aztec|maxicode/i)
+    // Every part of the library the app names, so another reader can't come in wrapped.
+    const zxing = sources.flatMap((file) =>
+      [...code(file).matchAll(/com\.google\.zxing\.[\w.]+/g)].map(([name]) => name),
+    )
+    expect(zxing.toSorted()).toEqual([
+      "com.google.zxing.BinaryBitmap",
+      "com.google.zxing.DecodeHintType",
+      "com.google.zxing.LuminanceSource",
+      "com.google.zxing.PlanarYUVLuminanceSource",
+      "com.google.zxing.ReaderException",
+      "com.google.zxing.common.HybridBinarizer",
+      "com.google.zxing.qrcode.QRCodeReader",
+    ])
   })
 
   it("keeps no picture: frames are looked at and dropped", () => {
+    // ZXing's own name for the bits it reads is the one "bitmap" here.
     for (const file of scanner)
-      expect(code(file), named(file)).not.toMatch(
-        /ImageCapture|VideoCapture|Recorder|\bBitmap\b|\bFile\(|OutputStream|MediaStore|toBitmap/,
+      expect(code(file).replaceAll("BinaryBitmap", ""), named(file)).not.toMatch(
+        /ImageCapture|VideoCapture|Recorder|bitmap|YuvImage|compress|\bFile\(|Files\.|OutputStream|writeBytes|writeText|openFileOutput|MediaStore/i,
       )
+    expect(views).not.toMatch(/bitmap|YuvImage|ImageCapture|VideoCapture|MediaStore/i)
+  })
+
+  // The camera's picture may show the code. Android keeps a picture of an app for its recent
+  // apps, and a screenshot or a recording would hold it too.
+  it("keeps the camera's picture out of screenshots and the recent apps", () => {
+    expect(views).toMatch(
+      /scanner = made\s+activity\.window\.addFlags\(WindowManager\.LayoutParams\.FLAG_SECURE\)/,
+    )
+  })
+
+  it("ends when the app goes out of sight, so the camera never starts again by itself", () => {
+    const plugin = code(join(main, "java/dev/novadeck/app/ComputerViewPlugin.kt"))
+    expect(plugin).toMatch(/override fun handleOnStop\(\) \{\s*views\?\.covered\(\)/)
+    expect(views).toMatch(/fun covered\(\) \{\s*away = true\s*scanner\?\.cancel\(\)/)
   })
 
   it("hands what a code says to the same check a pasted text gets, and nowhere else", () => {
@@ -155,6 +197,26 @@ describe("the Android app's scanner", () => {
     ]
     for (const file of gradle) expect(file).not.toMatch(/com\.google\.android\.gms|mlkit|firebase/i)
     expect(gradle[0]).toContain('implementation "com.google.zxing:core:$zxingVersion"')
+  })
+})
+
+describe("the phone's Back in the shell", () => {
+  const plugin = code(join(main, "java/dev/novadeck/app/ComputerViewPlugin.kt"))
+
+  // On the list Back must be the phone's own, and a shell that doesn't answer must not hold
+  // the person in the app: the callback is off until the shell says a screen is over the
+  // list, and off again as soon as it has passed one Back on.
+  it("is the phone's own unless the shell says otherwise, and after each Back it passes on", () => {
+    expect(plugin).toMatch(/shellBack = object : OnBackPressedCallback\(false\)/)
+    expect(plugin).toMatch(
+      /handleOnBackPressed\(\) \{\s*isEnabled = false\s*notifyListeners\("back", JSObject\(\)\)\s*\}/,
+    )
+    expect(plugin.match(/shellBack\.isEnabled = /g)).toHaveLength(1)
+    expect(plugin).toContain("shellBack.isEnabled = over")
+  })
+
+  it("never moves the shell's page through its history", () => {
+    expect(plugin).not.toMatch(/goBack|canGoBack|goForward/)
   })
 })
 

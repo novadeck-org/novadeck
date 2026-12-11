@@ -50,35 +50,18 @@ export const startShell = async (options: {
   /** The taps whose calls are still out. */
   const out = new Set<string>()
   /**
-   * The phone's Back. A screen over the list has a history entry of its own, so Back returns to
-   * the list, and Back on the list leaves the app. `entry` is whether the history holds ours,
-   * and `leaving` whether a `history.back()` of ours is still on its way to take it.
+   * The phone's Back (Android). Native code hears it, and knows nothing of the shell's screens:
+   * it is told whether one is over the list. While one is, Back comes here as a `back` event
+   * and returns to the list; on the list Back is the phone's own, and leaves the app.
+   * `over` is what native code was last told.
    */
-  let entry = false
-  let leaving = false
+  let over = false
 
-  const followHistory = (): void => {
-    // While our own Back is on its way the history isn't touched: where a push would land then
-    // differs between browsers. `wentBack` catches up once it has landed.
-    if (leaving) return
-    const over = state.screen.name !== "computers"
-    if (over && !entry) {
-      entry = true
-      history.pushState(null, "")
-    } else if (!over && entry) {
-      leaving = true
-      history.back()
-    }
-  }
-
-  const wentBack = (): void => {
-    if (!entry) return
-    entry = false
-    if (leaving) {
-      // Ours: the screen went to the list already, and may have moved on since.
-      leaving = false
-      followHistory()
-    } else show(toComputers(state))
+  const tellBack = (): void => {
+    const now = !stopped && state.screen.name !== "computers"
+    if (now === over) return
+    over = now
+    computers.overList({ over }).catch(none)
   }
 
   // The system's Paste button sits over the Add screen's slot, and goes when the screen does.
@@ -95,7 +78,7 @@ export const startShell = async (options: {
   const show = (next: State): void => {
     state = next
     if (stopped) return
-    followHistory()
+    tellBack()
     const now = JSON.stringify(state)
     if (now !== drawn) {
       drawn = now
@@ -123,7 +106,8 @@ export const startShell = async (options: {
 
   const afterAdd = async (result: AddResult): Promise<void> => {
     show(added(state, result))
-    if (result.outcome === "opened") await refresh()
+    // A failed Add may have left a row half made: the list is read again either way.
+    if (result.outcome === "opened" || result.outcome === "failed") await refresh()
   }
 
   const actions: Actions = {
@@ -161,6 +145,7 @@ export const startShell = async (options: {
   // Not waited for: a registration native code never answers would leave the page blank.
   const handles: Promise<ListenerHandle | undefined>[] = [
     computers.addListener("added", (result) => run(() => afterAdd(result))).catch(none),
+    computers.addListener("back", () => show(toComputers(state))).catch(none),
     computers.addListener("paired", () => run(refresh)).catch(none),
     computers.addListener("reachedApp", () => run(refresh)).catch(none),
     computers
@@ -187,7 +172,6 @@ export const startShell = async (options: {
   const back = (): void => {
     if (document.visibilityState === "visible") run(refresh)
   }
-  window.addEventListener("popstate", wentBack)
   window.addEventListener("resize", moved)
   window.addEventListener("scroll", moved, { passive: true })
   document.addEventListener("visibilitychange", back)
@@ -199,7 +183,7 @@ export const startShell = async (options: {
   return {
     stop: async () => {
       stopped = true
-      window.removeEventListener("popstate", wentBack)
+      tellBack()
       window.removeEventListener("resize", moved)
       window.removeEventListener("scroll", moved)
       document.removeEventListener("visibilitychange", back)

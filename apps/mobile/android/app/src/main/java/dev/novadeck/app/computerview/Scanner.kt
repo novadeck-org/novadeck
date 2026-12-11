@@ -1,6 +1,7 @@
 package dev.novadeck.app.computerview
 
 import android.graphics.Typeface
+import android.util.Size
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -14,6 +15,8 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.UseCase
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
@@ -24,7 +27,10 @@ import java.util.concurrent.Executors
 /** How a scan ended. */
 internal sealed interface Scanned {
     /** A QR code's text. It's the caller's to check: it may be anything. */
-    data class Text(val text: String) : Scanned
+    class Text(val text: String) : Scanned {
+        // It may be a pairing link: nothing that prints this prints it.
+        override fun toString() = "Text"
+    }
     data object Cancelled : Scanned
 
     /** The camera couldn't be used. */
@@ -41,6 +47,7 @@ internal class Scanner(private val activity: AppCompatActivity, private val done
     private val reading: ExecutorService = Executors.newSingleThreadExecutor()
     private var provider: ProcessCameraProvider? = null
     private var bound: List<UseCase> = emptyList()
+    private var frames: ImageAnalysis? = null
 
     @Volatile
     private var ended = false
@@ -60,12 +67,19 @@ internal class Scanner(private val activity: AppCompatActivity, private val done
                     return@addListener
                 }
                 val preview = Preview.Builder().build().also { it.surfaceProvider = picture.surfaceProvider }
-                val frames = ImageAnalysis.Builder()
+                // A link's code is dense: the default 640 by 480 reads it only from close up.
+                val detail = ResolutionSelector.Builder()
+                    .setResolutionStrategy(
+                        ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER),
+                    ).build()
+                val analysis = ImageAnalysis.Builder()
+                    .setResolutionSelector(detail)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
-                frames.setAnalyzer(reading, ::read)
-                found.bindToLifecycle(activity, camera, preview, frames)
+                analysis.setAnalyzer(reading, ::read)
+                found.bindToLifecycle(activity, camera, preview, analysis)
                 provider = found
-                bound = listOf(preview, frames)
+                frames = analysis
+                bound = listOf(preview, analysis)
             } catch (_: Exception) {
                 // The camera is in use, switched off by policy, or broken: all one answer.
                 end(Scanned.NoCamera)
@@ -78,15 +92,7 @@ internal class Scanner(private val activity: AppCompatActivity, private val done
         val text = frame.use {
             if (ended) return
             val plane = it.planes[0]
-            val width = it.width
-            val height = it.height
-            val luminance = ByteArray(width * height)
-            val rows = plane.buffer
-            for (row in 0 until height) {
-                rows.position(row * plane.rowStride)
-                rows.get(luminance, row * width, minOf(width, rows.remaining()))
-            }
-            QrReader.read(luminance, width, height)
+            QrReader.read(plane.buffer, plane.rowStride, it.width, it.height)
         } ?: return
         activity.runOnUiThread { end(Scanned.Text(text)) }
     }
@@ -98,6 +104,8 @@ internal class Scanner(private val activity: AppCompatActivity, private val done
     fun close() {
         if (ended) return
         ended = true
+        frames?.clearAnalyzer()
+        frames = null
         provider?.unbind(*bound.toTypedArray())
         bound = emptyList()
         reading.shutdown()

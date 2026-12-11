@@ -69,11 +69,16 @@ What it keeps, beside the rules above:
   writes to the system log, in fixed words.
 - **The scanner reads on the phone and keeps nothing.** CameraX shows the camera and hands over
   frames, and ZXing reads a QR code out of one: no Google Play services, no picture saved, no
-  other kind of code read. What a code says is checked like a pasted text.
+  other kind of code read. What a code says is checked like a pasted text. While the scanner
+  is up the window is secure, so the camera's picture is in no screenshot, recording or
+  recent-apps picture; and the scanner ends when the app goes out of sight, so the camera
+  only ever starts from a tap.
 - **Back goes where the person came from.** In a computer's page, through the page's own
   history and then to the list; in the scanner and on the Add and Remove screens, back a
-  screen; on the list, out of the app. The shell's screens over the list are entries in its
-  page's history, which is how the phone's Back reaches them.
+  screen; on the list, out of the app. Native code hears Back and doesn't know the shell's
+  screens, so the shell tells it when one is over the list (`overList`), and Back then comes
+  to the shell as a `back` event. The page's history isn't used for it: WebView skips an entry
+  a page adds without a tap, and Back would leave the app from a screen opened that way.
 
 Not there yet: downloads from a computer's page.
 
@@ -112,7 +117,9 @@ node apps/mobile/scripts/render-icons.mjs                      # after the deskt
 node apps/mobile/scripts/render-icons.mjs --preview <folder>   # and pictures of it as launchers cut it
 ```
 
-`src/icons.test.ts` fails when the files here no longer match the desktop icon.
+`src/icons.test.ts` fails when the vector files here no longer match the desktop icon, or a
+picture has the wrong size. It doesn't compare the pictures' pixels: run the script after the
+desktop icon changes.
 
 ## Working on it
 

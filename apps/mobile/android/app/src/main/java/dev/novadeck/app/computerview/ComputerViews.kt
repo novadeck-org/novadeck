@@ -17,6 +17,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
@@ -71,6 +72,9 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
 
     private var page: Page? = null
     private var scanner: Scanner? = null
+
+    /** Whether the app is out of sight. */
+    private var away = false
     private var screen: View? = null
     private var systemAnswer: ((Boolean) -> Unit)? = null
     private var fileAnswer: ((Int, Intent?) -> Unit)? = null
@@ -162,8 +166,26 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
             )
         }
         scanner = made
+        // The camera's picture may show the code: it stays out of screenshots, screen
+        // recordings and the picture Android keeps of the app for its recent apps.
+        activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         cover(made.screen)
         made.start()
+    }
+
+    /**
+     * The app went out of sight (another app, Home, the lock screen). The scanner ends as if
+     * cancelled, so the camera doesn't start again by itself when the app comes back.
+     */
+    fun covered() {
+        away = true
+        scanner?.cancel()
+    }
+
+    /** The app is in sight again. */
+    fun uncovered() {
+        away = false
+        if (scanner == null) activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     /** Paste: the link is read here, from the clipboard, after the person's tap. */
@@ -317,6 +339,9 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
     private fun hide() {
         back.isEnabled = false
         scanner?.close()
+        // While the app is out of sight the window stays secure: Android may take its picture
+        // of the app after this.
+        if (scanner != null && !away) activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         scanner = null
         page?.close()
         page = null

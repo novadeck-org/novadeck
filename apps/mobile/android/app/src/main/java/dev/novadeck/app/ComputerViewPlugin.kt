@@ -22,15 +22,14 @@ import dev.novadeck.app.computerview.state
 class ComputerViewPlugin : Plugin(), ComputerViews.Listener {
     private var views: ComputerViews? = null
 
-    // Back in the shell. A screen over the list is a history entry of the shell's page, so Back
-    // returns to the list; on the list there is none, and Back leaves the app.
-    private val shellBack = object : OnBackPressedCallback(true) {
+    // Back in the shell. The shell says when one of its screens is over the list (`overList`):
+    // only then is this on, and Back goes to the shell as an event. It turns itself off as it
+    // does, so a shell that doesn't answer never holds the person in the app: the next Back is
+    // the phone's own, as it always is on the list.
+    private val shellBack = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            val shell = bridge.webView
-            if (shell.canGoBack()) return shell.goBack()
             isEnabled = false
-            activity.onBackPressedDispatcher.onBackPressed()
-            isEnabled = true
+            notifyListeners("back", JSObject())
         }
     }
 
@@ -38,6 +37,14 @@ class ComputerViewPlugin : Plugin(), ComputerViews.Listener {
         // Before the views' own Back, which comes first while a native screen is up.
         activity.onBackPressedDispatcher.addCallback(shellBack)
         views = ComputerViews(activity, this)
+    }
+
+    override fun handleOnStop() {
+        views?.covered()
+    }
+
+    override fun handleOnStart() {
+        views?.uncovered()
     }
 
     override fun handleOnDestroy() {
@@ -83,6 +90,15 @@ class ComputerViewPlugin : Plugin(), ComputerViews.Listener {
 
     @PluginMethod
     fun paste(call: PluginCall) = onMain(call) { call.resolve(answer(it.paste())) }
+
+    @PluginMethod
+    fun overList(call: PluginCall) {
+        val over = call.getBoolean("over", false) == true
+        activity.runOnUiThread {
+            shellBack.isEnabled = over
+            call.resolve()
+        }
+    }
 
     // iOS only: its system Paste button.
     @PluginMethod
