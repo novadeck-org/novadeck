@@ -13,10 +13,12 @@ import { connect, headerRules, hidden } from "./deploy"
 const root = join(import.meta.dirname, "../../..")
 
 // Each entry's page, whichever app holds it, found rather than listed so that a new app's is
-// read too. Builds and installed packages hold pages that aren't an app's own.
+// read too. Builds and installed packages hold pages that aren't an app's own. The phone app's
+// shell (apps/mobile) isn't the UI: its page is another document under a stricter policy, which
+// its own policy test holds.
 const pages = globSync("apps/**/index.html", {
   cwd: root,
-  exclude: ["**/node_modules", "**/dist*", "**/out", "**/release"],
+  exclude: ["**/node_modules", "**/dist*", "**/out", "**/release", "apps/mobile"],
 })
   .map((path) => ({
     path: path.split("\\").join("/"),
