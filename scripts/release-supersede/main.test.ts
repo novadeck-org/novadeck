@@ -41,6 +41,15 @@ describe("superseded", () => {
     expect(superseded(older(), [{ name: "Prepare", status: "in_progress" }], newer)).toBe(true)
   })
 
+  // The API lists a job once what it needs is done: while the page is built, no package is.
+  it("cancels one still building the page its packages take", () => {
+    const building: Job[] = [
+      { name: "Prepare", status: "completed" },
+      { name: "Web Build / Build", status: "in_progress" },
+    ]
+    expect(superseded(older(), building, newer)).toBe(true)
+  })
+
   it("leaves a run whose macOS package is on a runner or done, so its build isn't thrown away", () => {
     const mac = (status: string) =>
       packaging.map((job) => (job.name === "Package / macOS" ? { ...job, status } : job))

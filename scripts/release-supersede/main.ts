@@ -21,8 +21,12 @@ export type Newer = { readonly headSha: string; readonly createdAt: string }
 /** release.yml's publishing job; the API lists it only once Prepare and Package are done. */
 export const publishJob = "Publish Experimental Release"
 
-/** release.yml's jobs before publishing: Prepare, and the packaging it calls (`Package / macOS`). */
-const builds = (name: string): boolean => name === "Prepare" || name.startsWith("Package /")
+/**
+ * release.yml's jobs before publishing: Prepare, the page's build it calls first
+ * (`Web Build / Build`), and the packaging it calls (`Package / macOS`).
+ */
+const builds = (name: string): boolean =>
+  name === "Prepare" || name.startsWith("Web Build /") || name.startsWith("Package /")
 
 /** The macOS package, the build that waits longest for a runner and takes longest on one. */
 export const macJob = "Package / macOS"

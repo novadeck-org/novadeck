@@ -168,7 +168,8 @@ pnpm package:server --version 1.2.3 --out release
 node scripts/package/server/smoke.ts release/novadeck-server-1.2.3-linux-x64.tar.gz
 ```
 
-`pnpm package:server` runs `pnpm build:server` (the runner's packages, the relay and the page),
+`pnpm package:server` runs `pnpm build:server` (the runner's packages, the relay and the page,
+with `build.manifest` and `build.statement` beside it, which the tarball carries at its top),
 then [scripts/package/server](../scripts/package/server/server.ts), which bundles the runner
 with esbuild as the desktop app does (one `cli.js` and its two worker threads, node-pty left
 external with this architecture's prebuild, and beside them `THIRD_PARTY_NOTICES.txt`, the

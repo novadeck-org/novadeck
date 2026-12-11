@@ -366,13 +366,24 @@ jobs:
           base="$(git merge-base HEAD "$BASE_SHA")"
           node scripts/compatibility/main.ts --peer "$base"
 
+  # The page a runner serves, built once for the packages below, which take it as it is (Web
+  # Build), as a release's do. It builds nothing when the change can't affect the app.
+  web-build:
+    name: Web Build
+    needs: test
+    if: ${{ !cancelled() && needs.test.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/web-build.yml
+
   # The pull request's app packaged for all three systems once every check passes, unless
   # it's a draft or its change can't affect the app (Package's Scope job decides). Not
   # part of the required checks, and never on a merge group, whose pull request packaged it.
   package:
     name: Package
-    needs: test
-    if: ${{ !cancelled() && needs.test.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
+    needs: [test, web-build]
+    if: ${{ !cancelled() && needs.test.result == 'success' && needs.web-build.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
     permissions:
       actions: read
       contents: read
@@ -382,8 +393,8 @@ jobs:
   # of the required checks either.
   server:
     name: Server
-    needs: test
-    if: ${{ !cancelled() && needs.test.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
+    needs: [test, web-build]
+    if: ${{ !cancelled() && needs.test.result == 'success' && needs.web-build.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
     permissions:
       actions: read
       contents: read

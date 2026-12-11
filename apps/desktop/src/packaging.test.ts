@@ -72,13 +72,17 @@ describe("the packaged app's resources", () => {
   })
 
   // The page the app's runner serves other devices, once the person lets them reach it: a build
-  // of its own beside the window's, which the app's build makes and the runner finds as `web`.
-  it("ships the served page the app's build makes, as the runner's web folder", () => {
+  // of its own beside the window's, which the app's build makes or takes, and the runner finds
+  // as `served/web`, with the files that say what it holds beside that folder.
+  it("ships the served page the app's build makes, with its build's files beside it", () => {
     const config = readFileSync(join(app, "electron-builder.yml"), "utf8")
-    expect(config).toMatch(/- from: dist-served\r?\n\s+to: web\r?\n/)
+    expect(config).toMatch(/- from: dist-served\r?\n\s+to: served\r?\n/)
     expect(manifest(app) as { scripts?: Record<string, string> }).toMatchObject({
-      scripts: { build: expect.stringContaining("build-server/web.ts dist-served") },
+      scripts: { build: expect.stringContaining("build-server/web.ts dist-served/web ") },
     })
+    const resources = readFileSync(join(app, "src/main/resources.ts"), "utf8")
+    expect(resources).toContain('join(process.resourcesPath, "served")')
+    expect(resources).toContain('join(app.getAppPath(), "dist-served")')
   })
 
   it("copies each package the app depends on from the folder that dependency resolves to", () => {

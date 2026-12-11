@@ -47,10 +47,12 @@ extraResources:
   - from: dist
     to: ui
   # The page the runner serves to phones, browsers and other machines once the person lets
-  # them reach this computer (Preferences > Machines): the web build, made by the app's
-  # `build` (scripts/build-server/web.ts), whose policy reaches only `'self' wss:`.
+  # them reach this computer (Preferences > Machines): the web build in `web`, whose policy
+  # reaches only `'self' wss:`, and beside it the files that say what it holds (build.manifest,
+  # build.statement, and a release's build.sig). The app's `build` puts them there
+  # (scripts/build-server/web.ts): the build a release made once and signed, or its own.
   - from: dist-served
-    to: web
+    to: served
   # The GPL asks that everyone who gets the app gets a copy of the license with it.
   - from: ../../LICENSE
     to: LICENSE

@@ -129,10 +129,24 @@ jobs:
             echo "version=$version"
           } >> "$GITHUB_OUTPUT"
 
+  # The page a runner serves, built once: Package and Server take its artifact as it is, so
+  # every package of this release carries the same build (architecture/signed-builds-rfc.md, §2).
+  web-build:
+    name: Web Build
+    if: needs.prepare.outputs.package == 'true'
+    needs: prepare
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/web-build.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      source_sha: ${{ needs.prepare.outputs.source_sha }}
+
   package:
     name: Package
     if: needs.prepare.outputs.package == 'true'
-    needs: prepare
+    needs: [prepare, web-build]
     permissions:
       actions: read
       contents: read
@@ -148,7 +162,7 @@ jobs:
   server:
     name: Server
     if: needs.prepare.outputs.package == 'true'
-    needs: prepare
+    needs: [prepare, web-build]
     permissions:
       actions: read
       contents: read

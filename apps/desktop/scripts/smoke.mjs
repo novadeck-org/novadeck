@@ -290,7 +290,11 @@ process.stdout.write(readFileSync(process.argv[2], "utf8"))
       join(resources, "ui", "THIRD_PARTY_NOTICES.txt"),
       ["react", "@xterm/xterm", "three"],
     ],
-    ["served page", join(resources, "web", "THIRD_PARTY_NOTICES.txt"), ["react", "@xterm/xterm"]],
+    [
+      "served page",
+      join(resources, "served", "web", "THIRD_PARTY_NOTICES.txt"),
+      ["react", "@xterm/xterm"],
+    ],
     [
       "relay",
       join(resources, "relay", "THIRD_PARTY_NOTICES.txt"),

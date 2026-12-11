@@ -7,7 +7,7 @@ import { createHash } from "node:crypto"
 import { readdir, readFile, realpath, stat } from "node:fs/promises"
 import { join, relative, resolve, sep } from "node:path"
 
-import { outside, pageHeaders, pagePolicy } from "../page.js"
+import { outside, pageHeaders, pagePolicy, tunnelIndexFile } from "../page.js"
 
 /** A file of the build, as the manifest lists it (the channel library's `ManifestFile`). */
 export type ManifestFile = {
@@ -33,13 +33,13 @@ export const transportMeta = '<meta name="novadeck-transport" content="tunnel" /
 export const viewerFramePath = (hash: string): string => `/loader/viewer-frame/${hash}.html`
 
 // The most files and bytes a build may hold to be served over the tunnel, as the loader takes.
-const maxFiles = 4096
-const maxBytes = 256 * 1024 * 1024
+export const maxFiles = 4096
+export const maxBytes = 256 * 1024 * 1024
 // The most one file may hold: a phone's bootstrap connection takes 40 MiB a message, less room for
 // the answer's own header (the channel library's bootstrapMaxReceive).
-const maxFileBytes = 40 * 1024 * 1024 - 64 * 1024
+export const maxFileBytes = 40 * 1024 * 1024 - 64 * 1024
 // The most the manifest's JSON may hold (contract 1, §2.10; the guest's manifestMax).
-const maxManifestBytes = 4 * 1024 * 1024
+export const maxManifestBytes = 4 * 1024 * 1024
 // The longest path the loader takes (its readManifest's pathOk).
 const maxPath = 512
 
@@ -58,7 +58,16 @@ export const pathOk = (path: string): boolean =>
  * is all the app talks to), and `form-action 'none'` added; every other directive, the build's `frame-src`
  * included, as the build wrote it.
  */
-export const tunnelPolicy = (policy: string, origin: string): string => {
+export const tunnelPolicy = (policy: string, origin: string): string =>
+  // The slot's origin and its sockets' form: browsers differ on whether `https:` covers `wss:`.
+  connecting(policy, `${origin} ${origin.replace(/^http/, "ws")}`)
+
+/**
+ * A policy that connects only to `sources` and posts no form: its own `connect-src`,
+ * `form-action` and `frame-ancestors` (which only a header can say) taken out, every other
+ * directive as the build wrote it.
+ */
+export const connecting = (policy: string, sources: string): string => {
   const directives = policy
     .split(";")
     .map((directive) => directive.trim())
@@ -67,9 +76,7 @@ export const tunnelPolicy = (policy: string, origin: string): string => {
       const name = directive.split(/\s+/)[0]!.toLowerCase()
       return name !== "connect-src" && name !== "form-action" && name !== "frame-ancestors"
     })
-  // The slot's origin and its sockets' form: browsers differ on whether `https:` covers `wss:`.
-  const sockets = origin.replace(/^http/, "ws")
-  return [...directives, `connect-src ${origin} ${sockets}`, "form-action 'none'"].join("; ")
+  return [...directives, `connect-src ${sources}`, "form-action 'none'"].join("; ")
 }
 
 const escaped = (text: string): string =>
@@ -84,10 +91,21 @@ export const tunnelIndex = (
   html: string,
   origin: string,
   viewerFrame: string | undefined,
+): string | undefined => indexWith(html, (policy) => tunnelPolicy(policy, origin), viewerFrame)
+
+/**
+ * A page's tunnel form under the policy `narrow` makes of its own: that policy in its meta tag,
+ * then the transport's meta tag and the viewers' frame's address. None for a page with no meta
+ * policy.
+ */
+export const indexWith = (
+  html: string,
+  narrow: (policy: string) => string,
+  viewerFrame: string | undefined,
 ): string | undefined => {
   const policy = pagePolicy(html)
   if (policy === undefined) return undefined
-  const narrowed = tunnelPolicy(policy, origin)
+  const narrowed = narrow(policy)
   // The first meta tag that sets a policy, wherever its attributes stand; one in a comment is
   // left as it is, as a browser and `pagePolicy` skip it.
   let replaced = false
@@ -219,6 +237,8 @@ export class TunnelPage {
     if (frame !== undefined && "refused" in frame) return refuse(frame.refused)
     const viewerFrame = frame === undefined ? undefined : sha256(frame.body)
     for (const path of paths) {
+      // The index's signed form (./build.ts), which this form never serves: it makes its own.
+      if (path === tunnelIndexFile) continue
       // eslint-disable-next-line no-await-in-loop -- One file at a time, to bound memory.
       const read = await readIn(path)
       if (read !== undefined && "refused" in read) return refuse(read.refused)
@@ -269,7 +289,7 @@ type Built = { readonly manifest: Manifest; readonly files: Map<string, Uint8Arr
 
 // Every regular file under `root`, by its path from there with `/` between parts, sorted; hidden
 // files and folders (the build's `.vite/` manifest) left out.
-const listed = async (root: string): Promise<string[]> => {
+export const listed = async (root: string): Promise<string[]> => {
   const out: string[] = []
   const walk = async (folder: string): Promise<void> => {
     // A folder that can't be read is left out, as its files would 404 alone.

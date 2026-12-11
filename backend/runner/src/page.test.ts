@@ -9,7 +9,7 @@ import { Hono } from "hono"
 import { WebSocket } from "ws"
 
 import { createApp } from "./app.js"
-import { pageIn, pagePolicy, servePage } from "./page.js"
+import { fileOf, pageIn, pagePolicy, servePage } from "./page.js"
 import { startServer } from "./server.js"
 import { describe, expect, it } from "./test.js"
 import type { Resources } from "./testing/resources.js"
@@ -116,6 +116,33 @@ describe("the runner's own page", () => {
     ]
     const statuses = await Promise.all(paths.map(async (path) => (await get(path)).status))
     expect(statuses).toEqual(paths.map(() => 404))
+  })
+
+  it("never serves the index's tunnel form, which is a phone's over the tunnel alone", async ({
+    resources,
+  }) => {
+    const { folder, get } = await built(resources)
+    await writeFile(
+      join(folder, "index.tunnel.html"),
+      `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${policy}" /></head></html>`,
+    )
+    const paths = ["/index.tunnel.html", "/INDEX.TUNNEL.HTML", "//index.tunnel.html/"]
+    const statuses = await Promise.all(paths.map(async (path) => (await get(path)).status))
+    expect(statuses).toEqual(paths.map(() => 404))
+    expect((await get("/index.html")).status).toBe(200)
+    // The names Windows opens the same file by: dots or spaces after it, or its unnamed stream.
+    for (const alias of [
+      "/index.tunnel.html.",
+      "/index.tunnel.html%20",
+      "/Index.Tunnel.html . .",
+      "/index.tunnel.html::$DATA",
+      "/index.tunnel.html:$DATA",
+    ])
+      expect(fileOf(folder, alias), alias).toBeUndefined()
+    expect(fileOf(folder, "/index.tunnel.html.map")).toBe(join(folder, "index.tunnel.html.map"))
+    expect(fileOf(folder, "/assets/index.tunnel.html")).toBe(
+      join(folder, "assets", "index.tunnel.html"),
+    )
   })
 
   it("follows no link out of its folder", async ({ resources }) => {

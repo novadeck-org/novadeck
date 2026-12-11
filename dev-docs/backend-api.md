@@ -131,7 +131,11 @@ only where the transcript key comes from and the desktop's watch on its main pro
   (`/run/secrets/transcript.key`). A lost key loses the saved transcripts, nothing else.
   The desktop app keeps its key behind the system's keychain instead.
 - **Its own page.** `pnpm build:server` builds the runner and the web page it serves at `/`
-  (Experimental, 3b.1), into the runner's `dist/web`; `NOVADECK_WEB` names another folder. The
+  (Experimental, 3b.1), into the runner's `dist/web`; `NOVADECK_WEB` names another folder.
+  Beside that folder go `build.manifest` and `build.statement`, which say what a phone may load
+  of the page over the tunnel, and in it `index.tunnel.html`, the index's tunnel form, which
+  the page's own address never serves. `NOVADECK_WEB_BUILD` names a build made already (CI's
+  Web Build), which is taken as it is in place of building one. The
   page is served only while the person's Experimental Machines switch is on there (the
   `machines` person preference, read at each request; the runner's `sign-in` command turns it
   on), and is 404 otherwise, as it is with no build. The page is the web app built with
@@ -1091,8 +1095,8 @@ the listener is for phones, browsers and other machines.
 - **What comes in.** The server's listener's parts, on a runner it doesn't own (`openRunner`
   in `server.ts`): `/api/rpc` for devices (a page's cookie, a ticket, a device's credential), the
   link path for linked runners, `POST /sign-in` and `/sign-out`, and the runner's own page, the
-  web build the app ships in `resources/web` (`dist-served` in development, made by the app's
-  `build`). No owner's token comes in over the network: the runner has none. While it listens,
+  web build the app ships in `resources/served/web` (`dist-served/web` in development, made or
+  taken by the app's `build`), with the files that say what the build holds beside that folder. No owner's token comes in over the network: the runner has none. While it listens,
   `devices.door()` is the page at `url`, `devices.invite` and `machines.invite` make links
   there, and a second desktop links to this one as to a server. Off, or failed, the door is
   `desktop` again, sessions that came in through it end, and devices stay signed in for when
