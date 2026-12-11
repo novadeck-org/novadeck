@@ -12,6 +12,7 @@
     "coverage",
     "pnpm-lock.yaml",
     "contract/protocol/contract.json",
-    "backend/tour/assets/seed"
+    "backend/tour/assets/seed",
+    "backend/runner/src/tunnel/vector"
   ]
 }

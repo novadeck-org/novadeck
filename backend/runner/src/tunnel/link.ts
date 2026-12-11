@@ -70,11 +70,31 @@ export type LinkManifest = {
   readonly viewerFrame?: string
 }
 
+/** The library's `SignedBuild`: the statement and the manifest as written, and a signature. */
+export type LinkSignedBuild = {
+  readonly statement: Uint8Array
+  readonly manifest: Uint8Array
+  readonly signature?: Uint8Array
+}
+
 export type LinkBootstrapHandlers = {
   device(deviceId: string): LinkDeviceAnswer | Promise<LinkDeviceAnswer>
   signIn(request: LinkSignInRequest): LinkSignInAnswer | Promise<LinkSignInAnswer>
   manifest(deviceId: string): LinkManifest | Promise<LinkManifest>
-  file(deviceId: string, path: string): Uint8Array | undefined | Promise<Uint8Array | undefined>
+  /**
+   * `page.signed` (the library from 0.2.0; an older one never calls it): the build's exact
+   * bytes. Left out, the library answers `unknown-op`, and the phone asks for the old form.
+   */
+  signed?(deviceId: string): LinkSignedBuild | Promise<LinkSignedBuild>
+  /**
+   * `buildId` is the build this connection's `page.signed` answered with (the SHA-256 of its
+   * statement); none on a connection that asked for the old form, or from an older library.
+   */
+  file(
+    deviceId: string,
+    path: string,
+    buildId?: string,
+  ): Uint8Array | undefined | Promise<Uint8Array | undefined>
   signOut(deviceId: string): void | Promise<void>
 }
 
@@ -121,6 +141,11 @@ export type Link = {
   readonly channelVersions: readonly number[]
   /** The oldest channel version the host still accepts from a phone. */
   readonly oldestSafeVersion: number
+  /**
+   * The bootstrap operations the library answers, where it says them. One that names
+   * `page.signed` calls the `signed` handler; one that names none (0.1.0) never does.
+   */
+  readonly bootstrapOps?: readonly string[]
   admissionHeader(options: {
     readonly slotKey: Uint8Array | LinkKeyPair
     readonly hostPublicKey: Uint8Array
