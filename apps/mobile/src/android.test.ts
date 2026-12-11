@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { readdirSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
 
 import { context, describe, expect, it } from "./test"
@@ -86,6 +86,45 @@ describe("the Android app's sources", () => {
   })
 })
 
+describe("the Android app's scanner", () => {
+  const scanner = computerView.filter((file) => /\/(Scanner|QrReader)\.kt$/.test(named(file)))
+  const views = code(join(main, "java/dev/novadeck/app/computerview/ComputerViews.kt"))
+
+  it("is there to read", () => {
+    expect(scanner.map(named).toSorted()).toEqual([
+      "main/java/dev/novadeck/app/computerview/QrReader.kt",
+      "main/java/dev/novadeck/app/computerview/Scanner.kt",
+    ])
+  })
+
+  it("reads QR codes and no other kind", () => {
+    const all = scanner.map(code).join("\n")
+    expect(all).toContain("QRCodeReader()")
+    expect(all).not.toMatch(/MultiFormatReader|oned\.|datamatrix|pdf417|aztec/i)
+  })
+
+  it("keeps no picture: frames are looked at and dropped", () => {
+    for (const file of scanner)
+      expect(code(file), named(file)).not.toMatch(
+        /ImageCapture|VideoCapture|Recorder|\bBitmap\b|\bFile\(|OutputStream|MediaStore|toBitmap/,
+      )
+  })
+
+  it("hands what a code says to the same check a pasted text gets, and nowhere else", () => {
+    expect(views.match(/scanned\.text/g)).toHaveLength(1)
+    expect(views).toMatch(/is Scanned\.Text -> try \{\s*add\(scanned\.text\)/)
+  })
+
+  it("needs no Google Play services", () => {
+    const gradle = [
+      read(join(android, "../build.gradle")),
+      read(join(android, "../../build.gradle")),
+    ]
+    for (const file of gradle) expect(file).not.toMatch(/com\.google\.android\.gms|mlkit|firebase/i)
+    expect(gradle[0]).toContain('implementation "com.google.zxing:core:$zxingVersion"')
+  })
+})
+
 describe("the Android app's manifest", () => {
   const manifest = read(join(main, "AndroidManifest.xml")).replace(/<!--[\s\S]*?-->/g, "")
 
@@ -101,17 +140,48 @@ describe("the Android app's manifest", () => {
     expect(manifest).toContain('android:fullBackupContent="@xml/full_backup_content"')
   })
 
+  const permissions = (xml: string): string[] =>
+    [...xml.matchAll(/<uses-permission\b[^>]*>/g)]
+      .filter(([tag]) => !tag.includes('tools:node="remove"'))
+      .map(([tag]) => /android:name="([^"]+)"/.exec(tag)?.[1] ?? tag)
+      .toSorted()
+  const asked = [
+    "android.permission.CAMERA",
+    "android.permission.INTERNET",
+    "android.permission.MODIFY_AUDIO_SETTINGS",
+    "android.permission.RECORD_AUDIO",
+  ]
+
   it("asks for the network, the camera and the microphone, and nothing else", () => {
-    const asked = [
-      ...manifest.matchAll(/<uses-permission android:name="android\.permission\.([A-Z_]+)"/g),
-    ]
-    expect(asked.map(([, name]) => name).toSorted()).toEqual([
-      "CAMERA",
-      "INTERNET",
-      "MODIFY_AUDIO_SETTINGS",
-      "RECORD_AUDIO",
+    expect(permissions(manifest)).toEqual(asked)
+  })
+
+  it("takes out the one permission a library asks for on its own", () => {
+    expect(manifest.match(/<uses-permission\b[^>]*tools:node="remove"[^>]*>/g)).toEqual([
+      '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />',
     ])
   })
+
+  // The manifest of the app as built, with every library's folded in. It's there after a
+  // Gradle build, which the Mobile workflow runs before this, saying so.
+  const built = join(
+    android,
+    "../build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml",
+  )
+  const expected = process.env.NOVADECK_ANDROID_BUILT === "1"
+
+  it.runIf(expected || existsSync(built))(
+    "asks for no more once built: no library adds a permission",
+    () => {
+      expect(permissions(read(built))).toEqual(
+        [
+          ...asked,
+          // AndroidX's own, for the app's receivers alone: no other app can hold it.
+          "dev.novadeck.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+        ].toSorted(),
+      )
+    },
+  )
 })
 
 describe("a backup of the Android app", () => {

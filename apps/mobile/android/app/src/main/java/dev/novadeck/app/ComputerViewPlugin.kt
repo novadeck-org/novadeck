@@ -1,5 +1,6 @@
 package dev.novadeck.app
 
+import androidx.activity.OnBackPressedCallback
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -21,11 +22,26 @@ import dev.novadeck.app.computerview.state
 class ComputerViewPlugin : Plugin(), ComputerViews.Listener {
     private var views: ComputerViews? = null
 
+    // Back in the shell. A screen over the list is a history entry of the shell's page, so Back
+    // returns to the list; on the list there is none, and Back leaves the app.
+    private val shellBack = object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+            val shell = bridge.webView
+            if (shell.canGoBack()) return shell.goBack()
+            isEnabled = false
+            activity.onBackPressedDispatcher.onBackPressed()
+            isEnabled = true
+        }
+    }
+
     override fun load() {
+        // Before the views' own Back, which comes first while a native screen is up.
+        activity.onBackPressedDispatcher.addCallback(shellBack)
         views = ComputerViews(activity, this)
     }
 
     override fun handleOnDestroy() {
+        shellBack.remove()
         views?.destroy()
         views = null
     }
@@ -50,15 +66,20 @@ class ComputerViewPlugin : Plugin(), ComputerViews.Listener {
     private fun id(call: PluginCall): String = checkNotNull(call.getString("id")) { "No id" }
 
     private fun answer(outcome: AddOutcome): JSObject = when (outcome) {
+        AddOutcome.Cancelled -> JSObject().put("outcome", "cancelled")
         is AddOutcome.Opened -> JSObject().put("outcome", "opened").put("id", outcome.id)
             .put("origin", outcome.origin).put("already", outcome.already)
         is AddOutcome.Refused -> JSObject().put("outcome", "refused").put("why", outcome.why)
             .apply { outcome.host?.let { put("host", it) } }
     }
 
-    // The scanner is its own change. Until then Paste is the way in.
+    // Answers when the scanner's screen has gone: with a computer open, a refusal, or a cancel.
     @PluginMethod
-    fun scan(call: PluginCall) = call.unimplemented("Scanning isn't built yet")
+    fun scan(call: PluginCall) = onMain(call) { views ->
+        views.scan { outcome ->
+            if (outcome == null) call.reject("ComputerView couldn't do that") else call.resolve(answer(outcome))
+        }
+    }
 
     @PluginMethod
     fun paste(call: PluginCall) = onMain(call) { call.resolve(answer(it.paste())) }

@@ -48,6 +48,7 @@ The iOS project (`ios/`) comes next, with its `ComputerView` in Swift.
   the list and the store behind each computer in step through any crash: the install marker,
   the spare store, the ledger of stores and its repair, and Remove, recorded before it's tried.
   `Page.kt` is one computer's web view, and `ComputerViews.kt` shows it under a native strip.
+  `Scanner.kt` is the scanner's screen, and `QrReader.kt` reads a QR code out of a camera frame.
 - `ComputerViewPlugin.kt`, the Capacitor plugin class, which only carries calls and events.
 
 What it keeps, beside the rules above:
@@ -61,9 +62,15 @@ What it keeps, beside the rules above:
   outside either: Paste and the scanner are the only ways in.
 - **A backup carries the list of computers and no computer's store.** A list that arrives
   without this phone's marker came from a backup: every computer in it pairs again.
+- **The scanner reads on the phone and keeps nothing.** CameraX shows the camera and hands over
+  frames, and ZXing reads a QR code out of one: no Google Play services, no picture saved, no
+  other kind of code read. What a code says is checked like a pasted text.
+- **Back goes where the person came from.** In a computer's page, through the page's own
+  history and then to the list; in the scanner and on the Add and Remove screens, back a
+  screen; on the list, out of the app. The shell's screens over the list are entries in its
+  page's history, which is how the phone's Back reaches them.
 
-Not there yet: the scanner (`scan()` is unimplemented, Paste works), and downloads from a
-computer's page.
+Not there yet: downloads from a computer's page.
 
 ```sh
 pnpm --filter @novadeck/mobile sync       # build the shell, copy it in, write Capacitor's Gradle files
@@ -79,6 +86,22 @@ these on a pull request that touches the app.
 A debug build also opens computers on a relay on your own machine, as
 `http://<slot>.localhost:<port>`, with `adb reverse tcp:<port> tcp:<port>`. The build people
 get opens `novadeck.link` alone, over https.
+
+## The icon
+
+The icon is the desktop app's (`apps/desktop/resources/icon.svg`): the same mark, read out of
+that file, on the same tile colour. Only the tile's shape differs, since each phone's launcher
+cuts its own. `scripts/render-icons.mjs` writes Android's adaptive icon (a flat tile, the mark,
+and the mark in one colour for a themed icon), a square and a round picture at each density
+for a launcher without adaptive icons, and iOS's 1024 px square once there is an `ios/`. The
+app starts on the same mark and tile.
+
+```sh
+node apps/mobile/scripts/render-icons.mjs                      # after the desktop icon changes
+node apps/mobile/scripts/render-icons.mjs --preview <folder>   # and pictures of it as launchers cut it
+```
+
+`src/icons.test.ts` fails when the files here no longer match the desktop icon.
 
 ## Working on it
 

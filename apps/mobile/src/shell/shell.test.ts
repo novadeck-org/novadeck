@@ -108,6 +108,66 @@ describe("the Computers screen", () => {
   })
 })
 
+describe("the phone's Back", () => {
+  /** The next time the history has moved, and the shell has answered it. */
+  const landed = async (): Promise<void> => {
+    await new Promise<void>((resolve) => {
+      window.addEventListener("popstate", () => resolve(), { once: true })
+    })
+    await settle()
+  }
+
+  const back = async (): Promise<void> => {
+    const moved = landed()
+    history.back()
+    await moved
+  }
+
+  it("returns to the list from Add and from a computer's screen", async () => {
+    await start({ computers: [studio] })
+    await tap(copy.add)
+    expect(root.dataset.screen).toBe("add")
+    await back()
+    expect(root.dataset.screen).toBe("computers")
+    await tap(copy.edit("Studio"))
+    await tap(copy.remove)
+    await back()
+    expect(root.dataset.screen).toBe("computers")
+  })
+
+  it("has nothing of the shell's left to go back through on the list", async () => {
+    await start({ computers: [studio] })
+    await tap(copy.add)
+    const over = history.length
+    // The screen's own Back takes its entry away with it.
+    const gone = landed()
+    await tap(copy.back)
+    await gone
+    expect(root.dataset.screen).toBe("computers")
+    await tap(copy.add)
+    // The same place in the history again, not one further.
+    expect(history.length).toBe(over)
+    await back()
+    expect(root.dataset.screen).toBe("computers")
+  })
+
+  it("keeps a screen opened while its own Back is still on the way", async () => {
+    await start({ computers: [studio] })
+    await tap(copy.add)
+    const gone = landed()
+    const leave = [...root.querySelectorAll("button")].find(
+      (each) => each.textContent === copy.back,
+    )
+    leave?.click()
+    // Before the history has moved: the person is already on the next screen.
+    root.querySelector<HTMLButtonElement>(".row-edit")?.click()
+    await gone
+    expect(root.dataset.screen).toBe("remove")
+    await back()
+    expect(root.dataset.screen).toBe("computers")
+  })
+})
+
 describe("the Add screen", () => {
   it("warns against adding someone else's computer", async () => {
     await start()

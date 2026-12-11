@@ -49,6 +49,37 @@ export const startShell = async (options: {
   let pasteAt = "null"
   /** The taps whose calls are still out. */
   const out = new Set<string>()
+  /**
+   * The phone's Back. A screen over the list has a history entry of its own, so Back returns to
+   * the list, and Back on the list leaves the app. `entry` is whether the history holds ours,
+   * and `leaving` whether a `history.back()` of ours is still on its way to take it.
+   */
+  let entry = false
+  let leaving = false
+
+  const followHistory = (): void => {
+    // While our own Back is on its way the history isn't touched: where a push would land then
+    // differs between browsers. `wentBack` catches up once it has landed.
+    if (leaving) return
+    const over = state.screen.name !== "computers"
+    if (over && !entry) {
+      entry = true
+      history.pushState(null, "")
+    } else if (!over && entry) {
+      leaving = true
+      history.back()
+    }
+  }
+
+  const wentBack = (): void => {
+    if (!entry) return
+    entry = false
+    if (leaving) {
+      // Ours: the screen went to the list already, and may have moved on since.
+      leaving = false
+      followHistory()
+    } else show(toComputers(state))
+  }
 
   // The system's Paste button sits over the Add screen's slot, and goes when the screen does.
   const placePaste = (): void => {
@@ -64,6 +95,7 @@ export const startShell = async (options: {
   const show = (next: State): void => {
     state = next
     if (stopped) return
+    followHistory()
     const now = JSON.stringify(state)
     if (now !== drawn) {
       drawn = now
@@ -155,6 +187,7 @@ export const startShell = async (options: {
   const back = (): void => {
     if (document.visibilityState === "visible") run(refresh)
   }
+  window.addEventListener("popstate", wentBack)
   window.addEventListener("resize", moved)
   window.addEventListener("scroll", moved, { passive: true })
   document.addEventListener("visibilitychange", back)
@@ -166,6 +199,7 @@ export const startShell = async (options: {
   return {
     stop: async () => {
       stopped = true
+      window.removeEventListener("popstate", wentBack)
       window.removeEventListener("resize", moved)
       window.removeEventListener("scroll", moved)
       document.removeEventListener("visibilitychange", back)

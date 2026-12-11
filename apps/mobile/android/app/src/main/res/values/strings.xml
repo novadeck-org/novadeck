@@ -8,6 +8,10 @@
     <string name="wants_camera">%1$s wants to use the camera</string>
     <string name="wants_microphone">%1$s wants to use the microphone</string>
     <string name="wants_camera_and_microphone">%1$s wants to use the camera and the microphone</string>
+    <!-- The scanner's screen. -->
+    <string name="back_to_add">Back to Add a computer</string>
+    <string name="scan_title">Scan the pairing code</string>
+    <string name="scan_hint">Point the camera at the code your computer\'s Novadeck shows.</string>
     <string name="allow">Allow</string>
     <string name="dont_allow">Don\'t allow</string>
 </resources>

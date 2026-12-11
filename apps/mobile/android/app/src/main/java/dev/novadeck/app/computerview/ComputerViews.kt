@@ -1,10 +1,12 @@
 package dev.novadeck.app.computerview
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.net.Uri
 import android.text.TextUtils
@@ -30,8 +32,14 @@ import java.util.UUID
 sealed interface AddOutcome {
     data class Opened(val id: String, val origin: String, val already: Boolean) : AddOutcome
 
-    /** `why` is `notALink` or `otherRelay`; `host` is all of another relay's link that leaves here. */
+    /**
+     * `why` is `notALink`, `otherRelay` or `noCamera`; `host` is all of another relay's link
+     * that leaves here.
+     */
     data class Refused(val why: String, val host: String? = null) : AddOutcome
+
+    /** The person left the scanner. */
+    data object Cancelled : AddOutcome
 }
 
 /**
@@ -60,6 +68,7 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
     val keeper: Keeper = keeperOf(activity)
 
     private var page: Page? = null
+    private var scanner: Scanner? = null
     private var screen: View? = null
     private var systemAnswer: ((Boolean) -> Unit)? = null
     private var fileAnswer: ((Int, Intent?) -> Unit)? = null
@@ -82,9 +91,11 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
         answer?.invoke(result.resultCode, result.data)
     }
 
-    // Back does the page's own history first, then leaves the page for the list.
+    // Back leaves the scanner. In a computer's page it does the page's own history first, then
+    // leaves the page for the list.
     private val back = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
+            scanner?.let { return it.cancel() }
             val open = page ?: return
             if (!open.back()) leave(open, "back")
         }
@@ -105,6 +116,45 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
     }
 
     // --- what the plugin's calls do ---
+
+    /**
+     * Scan: the link is read here, by the camera, in a native screen. `done` gets how the Add
+     * ended, or null when it couldn't be carried out at all.
+     */
+    fun scan(done: (AddOutcome?) -> Unit) {
+        check(keeper.blocked == null) { "No computer may open" }
+        check(scanner == null && page == null) { "Something is open already" }
+        if (!activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY))
+            return done(AddOutcome.Refused("noCamera"))
+        if (activity.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+            return showScanner(done)
+        // Android's own prompt for the app, the first time.
+        askSystem(listOf(Manifest.permission.CAMERA)) { granted ->
+            if (granted) showScanner(done) else done(AddOutcome.Refused("noCamera"))
+        }
+    }
+
+    private fun showScanner(done: (AddOutcome?) -> Unit) {
+        if (scanner != null || page != null) return done(null)
+        val made = Scanner(activity) { scanned ->
+            hide()
+            done(
+                when (scanned) {
+                    Scanned.Cancelled -> AddOutcome.Cancelled
+                    Scanned.NoCamera -> AddOutcome.Refused("noCamera")
+                    // What the code says is checked like a pasted text, and goes nowhere else.
+                    is Scanned.Text -> try {
+                        add(scanned.text)
+                    } catch (_: IllegalStateException) {
+                        null
+                    }
+                },
+            )
+        }
+        scanner = made
+        cover(made.screen)
+        made.start()
+    }
 
     /** Paste: the link is read here, from the clipboard, after the person's tap. */
     fun paste(): AddOutcome {
@@ -214,20 +264,34 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
         val store = checkNotNull(row.storeId) { "A computer with no store can't open" }
         val opened = Page(this, row.id, row.origin, store)
         page = opened
+        cover(screenOf(row, opened))
+        opened.load(row.origin + path)
+    }
+
+    /** Puts a native screen over the shell: a computer's page, or the scanner. */
+    private fun cover(made: View) {
         val content = activity.findViewById<ViewGroup>(android.R.id.content)
-        val made = screenOf(row, opened)
-        // The shell underneath is neither touched nor read out while a computer's page is up.
+        // The shell underneath is neither touched nor read out while a native screen is up.
         for (index in 0 until content.childCount)
             content.getChildAt(index).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        // Edge to edge: the screen keeps clear of the bars and the keyboard itself, so a page's
+        // own viewport follows the keyboard.
+        ViewCompat.setOnApplyWindowInsetsListener(made) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, keyboard.bottom))
+            WindowInsetsCompat.CONSUMED
+        }
         content.addView(made, MATCH_PARENT, MATCH_PARENT)
         screen = made
         back.isEnabled = true
         ViewCompat.requestApplyInsets(made)
-        opened.load(row.origin + path)
     }
 
     private fun hide() {
         back.isEnabled = false
+        scanner?.close()
+        scanner = null
         page?.close()
         page = null
         val content = activity.findViewById<ViewGroup>(android.R.id.content)
@@ -282,7 +346,7 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
             addView(leave)
             addView(names, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         }
-        val column = LinearLayout(activity).apply {
+        return LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(paper)
             // Nothing passes through to the shell underneath.
@@ -290,15 +354,6 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
             addView(strip, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(opened.webView, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
-        // Edge to edge: the screen keeps clear of the bars and the keyboard itself, so the page's
-        // own viewport follows the keyboard.
-        ViewCompat.setOnApplyWindowInsetsListener(column) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
-            view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, keyboard.bottom))
-            WindowInsetsCompat.CONSUMED
-        }
-        return column
     }
 
     private companion object {
