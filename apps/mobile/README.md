@@ -71,10 +71,10 @@ Not there yet: the scanner (`scan()` is unimplemented, Paste works), and downloa
 computer's page.
 
 ```sh
-pnpm --filter @novadeck/mobile sync       # build the shell, copy it in, write Capacitor's Gradle files
+pnpm --filter @novadeck/mobile sync android   # build the shell, copy it in, write Capacitor's Gradle files
 cd apps/mobile/android
-./gradlew :app:assembleDebug              # needs a JDK (21 or later) and the Android SDK
-./gradlew :app:testDebugUnitTest          # the unit tests: no phone needed
+./gradlew :app:assembleDebug                  # needs a JDK (21 or later) and the Android SDK
+./gradlew :app:testDebugUnitTest              # the unit tests: no phone needed
 ```
 
 `sync` comes first on a fresh checkout: two of Capacitor's Gradle files point into
@@ -84,6 +84,12 @@ these on a pull request that touches the app.
 A debug build also opens computers on a relay on your own machine, as
 `http://<slot>.localhost:<port>`, with `adb reverse tcp:<port> tcp:<port>`. The build people
 get opens `novadeck.link` alone, over https.
+
+A debug build's web views can also be inspected from a computer (`chrome://inspect`), a
+computer's page included: Capacitor turns that on for a debuggable build, and on Android it
+covers the whole app. **A release build must have it off.** Two tests keep the config, the
+manifest and the sources from turning it on; a release is also checked as built (not
+debuggable, no debug socket) before it goes to anyone.
 
 ## The iOS app
 

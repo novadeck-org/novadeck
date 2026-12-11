@@ -129,6 +129,15 @@ describe("the Android app's manifest", () => {
     expect(manifest).not.toMatch(/<provider|<service|<receiver/)
   })
 
+  // A debuggable app's web views can be read from a computer over USB, a computer's page included
+  // (M4). Only a debug build is one: nothing here says so itself.
+  it("is debuggable in a debug build only", () => {
+    expect(manifest).not.toMatch(/android:debuggable/)
+    expect(read(join(android, "..", "build.gradle"))).not.toMatch(/debuggable/)
+    const found = sources.filter((file) => code(file).includes("setWebContentsDebuggingEnabled"))
+    expect(found.map(named)).toEqual([])
+  })
+
   it("names the backup rules for old and new Android", () => {
     expect(manifest).toContain('android:dataExtractionRules="@xml/data_extraction_rules"')
     expect(manifest).toContain('android:fullBackupContent="@xml/full_backup_content"')
