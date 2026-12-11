@@ -8,6 +8,11 @@ engines/whisper/patches/*.patch text eol=lf
 engines/murmur/patches/*.patch text eol=lf
 # The known-flake register's fixtures are CI logs its matcher reads line by line.
 scripts/flakes/fixtures/*.txt text eol=lf
+# The phone app's icon files are held to what their script writes, byte for byte
+# (apps/mobile/src/icons.test.ts), so they keep LF on every platform.
+apps/mobile/android/app/src/main/res/drawable/ic_launcher_*.xml text eol=lf
+apps/mobile/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml text eol=lf
+apps/mobile/android/app/src/main/res/values/ic_launcher_background.xml text eol=lf
 # Schema snapshots the store's tests rewrite line by line keep LF on every platform.
 backend/runner/src/workspaces/schemas/*.sql text eol=lf
 # The workflows' tests (scripts/quality/plan, scripts/e2e/plan) find jobs and steps in them by

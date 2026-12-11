@@ -82,6 +82,22 @@ describe("Android's adaptive icon", () => {
       expect(readFileSync(join(res, name), "utf8"), name).toBe(text)
   })
 
+  // Compared byte for byte, so a Windows checkout mustn't give them its own line endings.
+  it("keeps those files' line endings the same on every system", () => {
+    const rules = readFileSync(join(import.meta.dirname, "../../../.gitattributes"), "utf8")
+    const kept = [
+      ...rules.matchAll(/^apps\/mobile\/android\/app\/src\/main\/res\/(\S+) text eol=lf$/gm),
+    ].map(
+      ([, pattern]) =>
+        new RegExp(`^${(pattern ?? "").replaceAll(".", "\\.").replaceAll("*", "[^/]*")}$`),
+    )
+    for (const name of Object.keys(androidFiles(mark)))
+      expect(
+        kept.some((pattern) => pattern.test(name)),
+        name,
+      ).toBe(true)
+  })
+
   it("has a flat tile, the mark, and the mark in one colour for a themed icon", () => {
     const files = androidFiles(mark)
     expect(files["values/ic_launcher_background.xml"]).toContain(">#1d1f23<")
