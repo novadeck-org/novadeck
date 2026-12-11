@@ -290,7 +290,7 @@ const token = (n: number): string => `${n}`.padStart(43, "A")
 // under it.
 vi.mock("./build.js", async (original) => {
   const real = await original<typeof import("./build.js")>()
-  return { ...real, buildFiles: vi.fn(real.buildFiles) }
+  return { ...real, buildFiles: vi.fn<typeof real.buildFiles>(real.buildFiles) }
 })
 
 const settle = async (): Promise<void> => {

@@ -23,7 +23,7 @@ import { SignedPage } from "./signed.js"
 // The folder check's read of the files, as it is, so a test can change the folder under it.
 vi.mock("./build.js", async (original) => {
   const real = await original<typeof import("./build.js")>()
-  return { ...real, buildFiles: vi.fn(real.buildFiles) }
+  return { ...real, buildFiles: vi.fn<typeof real.buildFiles>(real.buildFiles) }
 })
 
 const it = base.extend<{ build: () => { root: string; web: string } }>({
