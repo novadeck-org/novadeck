@@ -10,20 +10,20 @@ type="${3:-iPhone 17}"
 
 runtime="$(xcrun simctl list runtimes -j | python3 -c '
 import json, sys
-want = sys.argv[1]
+want, device = sys.argv[1], sys.argv[2]
 runtimes = [r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and ".iOS-" in r["identifier"]]
 match = [r for r in runtimes if r["version"] == want or r["version"].startswith(want + ".")]
 if not match:
     sys.exit("no iOS %s runtime; have: %s" % (want, ", ".join(r["version"] for r in runtimes)))
-print(sorted(match, key=lambda r: r["version"])[-1]["identifier"])
-' "$version")"
+# One iOS version can have several runtimes, some for a single new device (such as
+# iOS-27-2-iPhone19-4). Take one that lists the device type; of those, the plainest name.
+fits = [r for r in match if any(d.get("name") == device for d in r.get("supportedDeviceTypes", []))]
+print(sorted(fits or match, key=lambda r: (len(r["identifier"]), r["identifier"]))[0]["identifier"])
+' "$version" "$type")"
+echo "runtime: $runtime" >&2
 
-# On a runner that has only just started, CoreSimulator can answer "Incompatible device" for a
-# pair it accepts a few seconds later (probe run 48786086247), so try a few times.
-for attempt in 1 2 3 4 5; do
-  if xcrun simctl create "$name" "$type" "$runtime"; then exit 0; fi
-  echo "simctl create failed (attempt $attempt) for $type on $runtime" >&2
-  sleep 10
-done
-xcrun simctl list devicetypes >&2
-exit 1
+if ! xcrun simctl create "$name" "$type" "$runtime"; then
+  echo "simctl create failed for $type on $runtime" >&2
+  xcrun simctl list runtimes >&2
+  exit 1
+fi
