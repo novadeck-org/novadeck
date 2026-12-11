@@ -35,7 +35,7 @@ jobs:
             # Which parts to run (scripts/probe.sh): "all", or some of stores, phases, kill,
             # shell, suffix, controls, nolocalhost and restore. Run 48769005747 answered stores,
             # suffix and nolocalhost, so this run leaves them out.
-            sections: phases kill shell controls restore
+            sections: phases kill controls restore
     defaults:
       run:
         working-directory: probes/ios-m2a

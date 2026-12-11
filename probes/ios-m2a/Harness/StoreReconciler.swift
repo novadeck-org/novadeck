@@ -20,8 +20,22 @@ enum StoreReconciler {
         }
     }
 
+    /// WebKit must be running before its stores are listed or removed. On iOS 27.2, listing them
+    /// first thing in a cold start, before any `WKWebView` or store exists in the process,
+    /// crashes inside WebKit (probe run 48778713976). A view on a non-persistent store that loads
+    /// nothing starts WebKit without touching any computer's store.
+    private static var waker: WKWebView?
+
+    static func wake() {
+        guard waker == nil else { return }
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        waker = WKWebView(frame: .zero, configuration: configuration)
+    }
+
     static func allIdentifiers() async -> [UUID] {
-        await withCheckedContinuation { continuation in
+        wake()
+        return await withCheckedContinuation { continuation in
             WKWebsiteDataStore.fetchAllDataStoreIdentifiers { identifiers in
                 continuation.resume(returning: identifiers)
             }
@@ -30,7 +44,8 @@ enum StoreReconciler {
 
     /// Asks WebKit to delete one store. Nil when it says it did.
     static func remove(_ store: UUID) async -> String? {
-        await withCheckedContinuation { continuation in
+        wake()
+        return await withCheckedContinuation { continuation in
             WKWebsiteDataStore.remove(forIdentifier: store) { error in
                 if let error {
                     let ns = error as NSError

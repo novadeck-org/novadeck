@@ -30,6 +30,9 @@ final class KillTests: ProbeCase {
 
     /// The first launch: it ends by killing its own process, as hard as the system would.
     func testWriteThenKill() async throws {
+        // First another store and page, so WebKit's processes are up and the time from making
+        // the store to the kill is the store's own, not a cold start's.
+        let warm = await load(open(Hosts.b, store: .identifier(UUID())), Hosts.b, "/slot.html", ops: "idbw:warm")
         let store = UUID()
         let marker = short()
         let made = Date()
@@ -45,6 +48,7 @@ final class KillTests: ProbeCase {
                 "wrote": (page.json?["idbw"] as? Bool) == true ? "yes" : "no",
                 "secondsFromStoreToWrite": String(format: "%.2f", written),
                 "listedBeforeTheKill": listed ? "yes" : "no",
+                "warmedUp": warm.json != nil ? "yes" : "no",
                 "pathsBeforeTheKill": String(paths.count),
                 "secondsFromStoreToKill": String(format: "%.2f", Date().timeIntervalSince(made)),
             ])

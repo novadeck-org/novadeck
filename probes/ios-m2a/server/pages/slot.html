@@ -14,6 +14,7 @@
     //   key           make (or find) this store's device key, as the real page keeps one
     //   persist       navigator.storage.persist(), with persisted() before and after
     //   est           navigator.storage.estimate()
+    //   poke          focus, scroll and synthetic events from script
 
     const out = {
       id: M2A.params.get("id") || "",
@@ -162,6 +163,30 @@
         const before = await navigator.storage.persisted()
         const granted = await navigator.storage.persist()
         return { api: true, before, granted, after: await navigator.storage.persisted() }
+      },
+
+      // Everything script can do that looks like use, with no person behind it: focus, scroll,
+      // and events script makes itself. ITP should count none of it as an interaction.
+      async poke() {
+        const input = document.createElement("input")
+        document.body.append(input)
+        document.body.style.minHeight = "3000px"
+        input.focus()
+        const focused = document.activeElement === input
+        window.scrollTo(0, 400)
+        await new Promise((resolve) => setTimeout(resolve, 200))
+        input.click()
+        for (const type of ["keydown", "keyup"]) {
+          input.dispatchEvent(new KeyboardEvent(type, { key: "a", bubbles: true }))
+        }
+        for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "click"]) {
+          input.dispatchEvent(new MouseEvent(type, { bubbles: true }))
+        }
+        return {
+          focused,
+          scrollY: Math.round(window.scrollY),
+          active: navigator.userActivation?.hasBeenActive ?? null,
+        }
       },
 
       async est() {

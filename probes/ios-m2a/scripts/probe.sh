@@ -27,7 +27,8 @@ fi
 
 if wants phases; then
   # A fresh install: storage, persist, ITP, and the first launch of the multi-launch cases.
-  run phase1 main "$udid" StorageTests ITPTests/testSevenDayRuleOnAppBoundSlots Phase1Tests
+  run phase1 main "$udid" StorageTests ITPTests/testSevenDayRuleOnAppBoundSlots \
+    ITPTests/testWhatCountsAsInteraction Phase1Tests
 
   # A cold start on that data.
   keep phase2 main "$udid" Phase2Tests

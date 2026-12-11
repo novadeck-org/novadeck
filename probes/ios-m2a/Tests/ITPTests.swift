@@ -11,21 +11,39 @@ import XCTest
 /// is the worst case for a store. And ITP removes nothing until some site in the store has had an
 /// interaction, so each scenario says whether it logged one.
 final class ITPTests: ProbeCase {
+    /// One look at the store: ITP's clock is set to `day` (days since the first write, as the SPI
+    /// takes it), statistics are processed, and the page says what is left. `thenInteract` logs
+    /// an interaction after the look.
+    struct Look {
+        let day: Int
+        var thenInteract = false
+        /// After the look: focus, scroll and synthetic events from script, and a scroll and a
+        /// first-responder change from native code. No person, and no logged interaction.
+        var thenPoke = false
+    }
+
     struct Scenario {
         let name: String
         let host: String
-        let limited: Bool
-        let persist: Bool
-        let interact: Bool
-        let serviceWorker: Bool
+        var limited = true
+        var persist = false
+        var interact = true
+        var serviceWorker = true
+        /// Lists the site through WebKit's private `_persistedSites` before the page asks.
+        var listedAsPersisted = false
+        var looks: [Look] = [Look(day: 8), Look(day: 28), Look(day: 32)]
     }
 
-    private func play(_ scenario: Scenario, days: [Int]) async -> [String: Any] {
+    private func play(_ scenario: Scenario) async -> [String: Any] {
         let store = UUID()
         let dataStore = WKWebsiteDataStore(forIdentifier: store)
         let enabledByDefault = WebKitSPI.statisticsEnabled(dataStore)
         var forcedOn = false
         if enabledByDefault == false { forcedOn = WebKitSPI.setStatisticsEnabled(dataStore, true) }
+        var steps: [String: Any] = [:]
+        if scenario.listedAsPersisted {
+            steps["listedAsPersisted"] = WebKitSPI.setPersistedSites(dataStore, [url(scenario.host, "/")])
+        }
 
         let view = open(scenario.host, store: .identifier(store), limits: scenario.limited)
         let marker = short()
@@ -35,67 +53,103 @@ final class ITPTests: ProbeCase {
         let written = await load(view, scenario.host, "/slot.html", ops: ops)
         let key = keyID(written)
 
-        var steps: [String: Any] = [:]
         if scenario.interact {
-            steps["loggedInteraction"] = await WebKitSPI.logUserInteraction(dataStore, url(scenario.host, "/"))
+            steps["loggedInteractionOnDay0"] = await WebKitSPI.logUserInteraction(dataStore, url(scenario.host, "/"))
         }
-        steps["processedAtDay0"] = await WebKitSPI.processStatistics(dataStore)
+        steps["processedOnDay0"] = await WebKitSPI.processStatistics(dataStore)
 
-        var checkpoints: [[String: Any]] = []
-        var survivedAll = true
-        for day in days {
-            let advanced = await WebKitSPI.advanceTime(dataStore, by: Double(day) * 86400)
+        var looks: [[String: Any]] = []
+        var survivedByDay: [String: Bool] = [:]
+        for look in scenario.looks {
+            let advanced = await WebKitSPI.advanceTime(dataStore, by: Double(look.day) * 86400)
             let processed = await WebKitSPI.processStatistics(dataStore)
             await pause(1.5)
             let page = await load(view, scenario.host, "/slot.html", ops: (scenario.serviceWorker ? "swstate," : "") + "idbr,lsr,key")
-            let idb = page.string("idbr") == marker
-            let local = page.string("lsr") == marker
-            let keyKept = !keyIsFresh(page) && keyID(page) == key
-            let worker = !scenario.serviceWorker || (page.dict("swstate")?.flag("bysw") ?? false)
-            survivedAll = survivedAll && idb && local && keyKept && worker
-            checkpoints.append([
-                "day": day, "clockAdvanced": advanced, "processed": processed,
+            let idb: Bool = page.string("idbr") == marker
+            let local: Bool = page.string("lsr") == marker
+            let keyKept: Bool = keptKey(page, key)
+            let worker: Bool = !scenario.serviceWorker || (page.dict("swstate")?.flag("bysw") ?? false)
+            let survived = all(idb, local, keyKept, worker)
+            survivedByDay["day \(look.day)"] = survived
+            var entry: [String: Any] = [
+                "day": look.day, "clockSet": advanced, "processed": processed, "survived": survived,
                 "indexedDB": idb, "localStorage": local, "deviceKey": keyKept,
                 "serviceWorker": scenario.serviceWorker ? (worker as Any) : ("not used" as Any),
-                "page": page.evidence,
-            ])
+            ]
+            if !survived { entry["page"] = page.evidence }
+            if look.thenInteract {
+                entry["thenLoggedInteraction"] = await WebKitSPI.logUserInteraction(dataStore, url(scenario.host, "/"))
+            }
+            if look.thenPoke {
+                let poked = await load(view, scenario.host, "/slot.html", ops: "poke")
+                view.webView.scrollView.setContentOffset(CGPoint(x: 0, y: 120), animated: false)
+                let responder = view.webView.becomeFirstResponder()
+                await pause(0.5)
+                entry["thenPoked"] = [
+                    "page": poked.dict("poke").map { $0 as Any } ?? poked.evidence,
+                    "nativeScrollY": Double(view.webView.scrollView.contentOffset.y),
+                    "nativeFirstResponder": responder,
+                ]
+                entry["processedAfterPoke"] = await WebKitSPI.processStatistics(dataStore)
+            }
+            looks.append(entry)
         }
         return [
             "scenario": scenario.name, "host": scenario.host, "limitedToAppBound": scenario.limited,
             "itpEnabledByDefault": enabledByDefault.map { $0 as Any } ?? "no SPI", "itpForcedOn": forcedOn,
-            "persist": written.dict("persist").map { $0 as Any } ?? "not asked", "written": written.evidence,
-            "steps": steps, "checkpoints": checkpoints, "everythingSurvived": survivedAll,
+            "persist": written.dict("persist").map { $0 as Any } ?? "not asked",
+            "wrote": written.json != nil, "steps": steps, "looks": looks, "survived": survivedByDay,
         ]
     }
 
     /// `main`: app-bound slots, as the app would run them.
     func testSevenDayRuleOnAppBoundSlots() async throws {
+        let hosts = Hosts.numbered
         let scenarios = [
-            Scenario(name: "interacted on day 0, no persist()", host: Hosts.numbered[0], limited: true, persist: false, interact: true, serviceWorker: true),
-            Scenario(name: "interacted on day 0, persist() called", host: Hosts.numbered[1], limited: true, persist: true, interact: true, serviceWorker: true),
-            Scenario(name: "never interacted", host: Hosts.numbered[2], limited: true, persist: false, interact: false, serviceWorker: true),
+            Scenario(name: "interacted on day 0", host: hosts[0]),
+            Scenario(name: "interacted on day 0, persist() called", host: hosts[1], persist: true),
+            Scenario(name: "never interacted", host: hosts[2], interact: false),
         ]
+        await recordScenarios("7-day rule: app-bound slots, ITP's clock moved with the testing SPI", scenarios)
+    }
+
+    /// What resets the 30 days, and what doesn't.
+    func testWhatCountsAsInteraction() async throws {
+        let hosts = Hosts.numbered
+        let scenarios = [
+            Scenario(
+                name: "interacted on day 0 and again on day 28", host: hosts[3],
+                looks: [Look(day: 28, thenInteract: true), Look(day: 50), Look(day: 62)]),
+            Scenario(
+                name: "interacted on day 0; on day 28 only focus, scroll and synthetic events", host: hosts[4],
+                looks: [Look(day: 28, thenPoke: true), Look(day: 50)]),
+            Scenario(
+                name: "interacted on day 0, listed through the private _persistedSites, persist() called",
+                host: hosts[5], persist: true, listedAsPersisted: true),
+        ]
+        await recordScenarios("7-day rule: what counts as an interaction, and the private persisted list", scenarios)
+    }
+
+    private func recordScenarios(_ item: String, _ scenarios: [Scenario]) async {
         var outcomes: [[String: Any]] = []
-        for scenario in scenarios { outcomes.append(await play(scenario, days: [8, 40])) }
-        let survived = outcomes.map { $0["everythingSurvived"] as? Bool ?? false }
-        Results.record(
-            "7-day rule: app-bound slots, ITP's clock moved 8 and 40 days",
-            survived.allSatisfy { $0 } ? "pass" : "fail",
-            ["survivedByScenario": survived, "scenarios": outcomes])
+        var summary: [String: Any] = [:]
+        for scenario in scenarios {
+            let outcome = await play(scenario)
+            summary[scenario.name] = outcome["survived"] ?? "?"
+            outcomes.append(outcome)
+        }
+        Results.record(item, "info", ["survived": summary, "scenarios": outcomes])
     }
 
     /// `nokey`: the same steps on a site that isn't app-bound, where ITP is expected to delete.
     /// If nothing is deleted here either, the run above can't tell "exempt" from "the SPI did nothing".
     func testSevenDayRuleControl() async throws {
         let scenarios = [
-            Scenario(name: "control: not app-bound, interacted on day 0", host: Hosts.a, limited: false, persist: false, interact: true, serviceWorker: false),
-            Scenario(name: "control: not app-bound, interacted on day 0, persist() called", host: Hosts.b, limited: false, persist: true, interact: true, serviceWorker: false),
+            Scenario(name: "control: not app-bound, interacted on day 0", host: Hosts.a, limited: false, serviceWorker: false),
+            Scenario(
+                name: "control: not app-bound, interacted on day 0, persist() called", host: Hosts.b, limited: false,
+                persist: true, serviceWorker: false),
         ]
-        var outcomes: [[String: Any]] = []
-        for scenario in scenarios { outcomes.append(await play(scenario, days: [8, 40])) }
-        let survived = outcomes.map { $0["everythingSurvived"] as? Bool ?? false }
-        Results.record(
-            "control: 7-day rule on a site that isn't app-bound", "info",
-            ["survivedByScenario": survived, "scenarios": outcomes])
+        await recordScenarios("control: 7-day rule on a site that isn't app-bound", scenarios)
     }
 }
