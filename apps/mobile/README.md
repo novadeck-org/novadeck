@@ -124,6 +124,8 @@ that show in the source):
   clipboard, and iOS asks nothing more. `paste()` itself is unimplemented here.
 - **The install marker is a Keychain item that never leaves the phone**, and each store's
   folder is marked to stay out of backups.
+- **A computer's page is never open to Safari's inspector**, in any build. iOS has that switch
+  per web view, and the app leaves it off for a computer's.
 
 Not there yet: the scanner (`scan()` is unimplemented, Paste works), and downloads from a
 computer's page.
@@ -132,8 +134,7 @@ computer's page.
 cd apps/mobile/ios/ComputerView
 swift test                                # the unit tests: any system with Swift, no Mac needed
 
-pnpm --filter @novadeck/mobile build      # on a Mac, with Xcode:
-pnpm --filter @novadeck/mobile exec cap sync ios
+pnpm --filter @novadeck/mobile sync ios   # on a Mac, with Xcode: build the shell and copy it in
 open apps/mobile/ios/App/App.xcodeproj    # then run the App scheme on a simulator
 ```
 

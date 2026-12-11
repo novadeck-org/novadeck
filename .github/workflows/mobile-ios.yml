@@ -76,9 +76,7 @@ jobs:
       # The shell built, and copied into the iOS project with what else a sync writes: the
       # config, and the way to Capacitor's iOS library in node_modules. None of it is committed.
       - name: Build Shell
-        run: |
-          pnpm --filter @novadeck/mobile build
-          pnpm --filter @novadeck/mobile exec cap sync ios
+        run: pnpm --filter @novadeck/mobile sync ios
 
       # For the simulator, one architecture, unsigned. A policy of a computer's page is an
       # optional method of a WebKit delegate: one whose signature drifted from the SDK's still
