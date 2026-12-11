@@ -1,0 +1,113 @@
+name: Web Build
+
+# The page a runner serves, built once (architecture/signed-builds-rfc.md, §2): its files, the
+# index's tunnel form among them, and beside them `build.manifest` and `build.statement`, which
+# say exactly what a phone may load over the tunnel and what it is a build of. Release calls it
+# for main, with the version and the commit, and Quality for a pull request, before Package and
+# Server, which take its artifact as it is and build no page of their own: every package of a
+# commit then carries the same build, under one id, on every system.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version the build states; a pull request's is 0.0.0.
+        type: string
+        default: ""
+      source_sha:
+        description: The commit to build, when not a pull request's head.
+        type: string
+        default: ""
+
+permissions:
+  actions: read
+  contents: read
+
+# A called run is its caller's to cancel, so it takes a group of its own.
+concurrency:
+  group: web-build-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  web-build:
+    name: Build
+    # Pinned, as Package's Linux job is, so the image doesn't move under the build.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      # The whole history: for a pull request, git diffs its base against its head.
+      - name: Check Out Source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || inputs.source_sha }}
+
+      # Inline, not .github/actions/setup: this checks out the source it builds, so a local
+      # action would be read from that commit, which may be older than the action.
+      - name: Set Up Toolchain
+        id: toolchain
+        continue-on-error: true
+        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        with:
+          runtime: node@26
+          cache: true
+          require-lockfile: true
+
+      # An immediate retry hit the same registry outage in the flake audit.
+      - name: Wait Before Retrying Toolchain
+        if: steps.toolchain.outcome == 'failure'
+        shell: bash
+        run: sleep 180
+
+      - name: Set Up Toolchain Again
+        if: steps.toolchain.outcome == 'failure'
+        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        with:
+          runtime: node@26
+          cache: true
+          require-lockfile: true
+
+      # Whether a pull request's change can affect the packaged app (scripts/package/plan), as
+      # Package's and Server's Scope jobs ask: when it can't, they package nothing, and there
+      # is no page to build for them. A plan that fails builds, as theirs packages.
+      - name: Plan Packaging
+        id: plan
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/package/plan/main.ts
+
+      # The packages the page is built from, in their order. Not the relay, which no page
+      # carries: it is Rust, and built where it is packaged.
+      - name: Build Packages
+        if: steps.plan.outputs.package != 'false'
+        run: pnpm --filter "@novadeck/desktop^..." --filter "!@novadeck/relay" build
+
+      # In an environment of its own, with nothing of this run's but where its tools are: the
+      # page takes no setting from who builds it (scripts/build-server/web.ts drops every
+      # `VITE_*` besides), so the commit alone decides its bytes.
+      - name: Build Page
+        if: steps.plan.outputs.package != 'false'
+        env:
+          VERSION: ${{ inputs.version || '0.0.0' }}
+          COMMIT: ${{ github.event.pull_request.head.sha || inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          env -i PATH="$PATH" HOME="$HOME" CI=true LANG=C.UTF-8 TZ=UTC \
+            node scripts/build-server/web.ts "$RUNNER_TEMP/web-build/web" \
+            --version "$VERSION" --commit "$COMMIT"
+          node scripts/build-server/check.ts "$RUNNER_TEMP/web-build/web"
+          cat "$RUNNER_TEMP/web-build/build.statement"
+          echo "Build $(sha256sum "$RUNNER_TEMP/web-build/build.statement" | cut -d ' ' -f 1)" >> "$GITHUB_STEP_SUMMARY"
+
+      # Hidden files too (the build's `.vite/` manifest): the packages carry the folder whole.
+      - name: Upload Web Build
+        if: steps.plan.outputs.package != 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-build
+          path: ${{ runner.temp }}/web-build
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1

@@ -5,7 +5,8 @@ name: Package
 # so no runner waits on them, a draft's once it is marked ready, which runs Quality again. A
 # called workflow runs in its caller's context: for a pull request, its event, its read-only
 # token and no secrets, so it signs nothing. For a pull request, its Scope job skips the
-# packaging when the change can't affect the packaged app.
+# packaging when the change can't affect the packaged app. Either calls Web Build first: the
+# page the app's runner serves is that build, taken as it is on every system.
 on:
   workflow_call:
     inputs:
@@ -170,6 +171,14 @@ jobs:
 
       - name: Set Package Version
         run: npm --prefix apps/desktop pkg set "version=${{ inputs.version || '0.0.0' }}"
+
+      # The page the app's runner serves, as Web Build built it once for every package of this
+      # commit: the app's build takes it as it is (scripts/build-server/web.ts) and builds none.
+      - name: Download Web Build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-build
+          path: ${{ runner.temp }}/web-build
 
       # Releases from main are signed once the signing credentials are in the repository's
       # secrets and variables; pull requests, and releases before then, are left unsigned.
@@ -729,6 +738,7 @@ jobs:
         shell: bash
         env:
           NOVADECK_RELAY_UNIVERSAL: "1"
+          NOVADECK_WEB_BUILD: ${{ runner.temp }}/web-build
           REPOSITORY: ${{ github.repository }}
           AZURE_TENANT_ID: ${{ matrix.target == 'win' && steps.signing.outputs.signed == 'true' && secrets.AZURE_TENANT_ID || '' }}
           AZURE_CLIENT_ID: ${{ matrix.target == 'win' && steps.signing.outputs.signed == 'true' && secrets.AZURE_CLIENT_ID || '' }}
@@ -763,6 +773,38 @@ jobs:
             echo "::error::The packaged app's update feed does not name $REPOSITORY."
             exit 1
           fi
+
+      # The build-once check (architecture/signed-builds-rfc.md, "Probe S"): the page in what
+      # people download, extracted, is Web Build's byte for byte, with the files that say what it
+      # holds, so this system's package carries the build every other system's does.
+      - name: Check Web Build
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          release=apps/desktop/release
+          out="$RUNNER_TEMP/web-build-check"
+          mkdir -p "$out"
+          case "$TARGET" in
+            linux)
+              artifact="$(realpath "$release/novadeck-linux-x86_64.AppImage")"
+              chmod +x "$artifact"
+              (cd "$out" && "$artifact" --appimage-extract > /dev/null)
+              served="$out/squashfs-root/resources/served"
+              ;;
+            mac)
+              ditto -x -k "$release/novadeck-mac-universal.zip" "$out"
+              bundles=("$out"/*.app)
+              served="${bundles[0]}/Contents/Resources/served"
+              ;;
+            win)
+              "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$release/novadeck-win-x64.zip" -C "$out"
+              served="$out/resources/served"
+              ;;
+          esac
+          node scripts/build-server/check.ts "$served/web" --same-as "$RUNNER_TEMP/web-build"
+          rm -rf "$out"
 
       # electron-updater finds the AppImage to replace in latest-linux.yml.
       - name: Check Linux Update Metadata

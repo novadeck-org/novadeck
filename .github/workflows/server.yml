@@ -5,7 +5,8 @@ name: Server
 # whether or not it passed: a release whose server failed ships without it (release.yml,
 # "Render Installers"), so the server never holds back the desktop app. Quality calls it for a
 # pull request once its checks pass, as it calls Package, and its Scope job skips the build
-# when the change can't affect what is packaged.
+# when the change can't affect what is packaged. Either calls Web Build first: the page the
+# server ships is that build, taken as it is.
 on:
   workflow_call:
     inputs:
@@ -123,9 +124,18 @@ jobs:
           cache: true
           require-lockfile: true
 
-      # The runner's packages, the relay (with the Rust its rust-toolchain.toml names, linked
-      # statically against musl) and the page the runner serves.
+      # The page the runner serves, as Web Build built it once for every package of this commit.
+      - name: Download Web Build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-build
+          path: ${{ runner.temp }}/web-build
+
+      # The runner's packages and the relay (with the Rust its rust-toolchain.toml names, linked
+      # statically against musl), and the page the runner serves, taken from Web Build as it is.
       - name: Build Server
+        env:
+          NOVADECK_WEB_BUILD: ${{ runner.temp }}/web-build
         run: pnpm build:server
 
       - name: Package Server
@@ -133,6 +143,17 @@ jobs:
           VERSION: ${{ inputs.version || '0.0.0' }}
           REPOSITORY: ${{ github.repository }}
         run: node scripts/package/server/main.ts --version "$VERSION" --repository "$REPOSITORY" --out release
+
+      # The build-once check, as Package makes it: the page in the tarball, extracted, is Web
+      # Build's byte for byte, with the files that say what it holds.
+      - name: Check Web Build
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/web-build-check"
+          mkdir -p "$out"
+          tar -xzf release/novadeck-server-*-linux-${{ matrix.arch }}.tar.gz -C "$out" --strip-components=1
+          node scripts/build-server/check.ts "$out/web" --same-as "$RUNNER_TEMP/web-build"
+          rm -rf "$out"
 
       - name: Smoke Test Server
         timeout-minutes: 5

@@ -118,6 +118,20 @@ describe("the runner's own page", () => {
     expect(statuses).toEqual(paths.map(() => 404))
   })
 
+  it("never serves the index's tunnel form, which is a phone's over the tunnel alone", async ({
+    resources,
+  }) => {
+    const { folder, get } = await built(resources)
+    await writeFile(
+      join(folder, "index.tunnel.html"),
+      `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${policy}" /></head></html>`,
+    )
+    const paths = ["/index.tunnel.html", "/INDEX.TUNNEL.HTML", "//index.tunnel.html/"]
+    const statuses = await Promise.all(paths.map(async (path) => (await get(path)).status))
+    expect(statuses).toEqual(paths.map(() => 404))
+    expect((await get("/index.html")).status).toBe(200)
+  })
+
   it("follows no link out of its folder", async ({ resources }) => {
     const { folder, get } = await built(resources)
     await symlink(join(folder, "..", "secret.txt"), join(folder, "link.txt"))
