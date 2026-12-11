@@ -8,6 +8,10 @@ public enum AddOutcome: Equatable {
 
     /// `why` is `notALink` or `otherRelay`; `host` is all of another relay's link that leaves here.
     case refused(why: String, host: String?)
+
+    /// The link was good and the phone couldn't keep the computer or show it: a save failed,
+    /// say. Only the Paste button says this; a call is rejected instead.
+    case failed
 }
 
 /// What the shell is told. Ids only: nothing of a page's content, and never a link.
@@ -122,8 +126,9 @@ public final class ComputerViews {
     /// own button.
     private func pasted(_ text: String?) {
         whenReady { [self] in
-            guard keeper.blocked == nil, let outcome = try? add(text) else { return }
-            tell(.added(outcome))
+            guard keeper.blocked == nil else { return }
+            // No call waits on a tap of the system's button, so a save that fails is told too.
+            tell(.added((try? add(text)) ?? .failed))
         }
     }
 

@@ -14,6 +14,7 @@ final class ComputerViewPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "scan", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "paste", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pasteControl", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "overList", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openInBrowser", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "close", returnType: CAPPluginReturnPromise),
@@ -75,6 +76,8 @@ final class ComputerViewPlugin: CAPPlugin, CAPBridgedPlugin {
             var refused: [String: Any] = ["outcome": "refused", "why": why]
             if let host { refused["host"] = host }
             return refused
+        case .failed:
+            return ["outcome": "failed"]
         }
     }
 
@@ -87,6 +90,11 @@ final class ComputerViewPlugin: CAPPlugin, CAPBridgedPlugin {
     // every time.
     @objc func paste(_ call: CAPPluginCall) {
         call.unimplemented("iOS pastes with the system's Paste button")
+    }
+
+    // Android only: iOS has no Back key to hand to the shell, so there is nothing to keep.
+    @objc func overList(_ call: CAPPluginCall) {
+        call.resolve()
     }
 
     @objc func pasteControl(_ call: CAPPluginCall) {

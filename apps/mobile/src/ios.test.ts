@@ -138,6 +138,40 @@ describe("the iOS app's sources", () => {
     expect(holding("UIPasteControl")).toEqual(["ComputerView/Sources/ComputerView/PasteSlot.swift"])
   })
 
+  it("answer every call the shell can make, each from a method the bridge is told of", () => {
+    const plugin = code(join(app, "ComputerViewPlugin.swift"))
+    const type = read(join(import.meta.dirname, "computers/plugin.ts")).split(
+      "export type ComputerViewPlugin = {",
+    )[1]
+    const calls = [...(type?.split("\n}")[0] ?? "").matchAll(/^ {2}(\w+)\(/gm)]
+      .map((found) => found[1])
+      .filter((name) => name !== "addListener")
+    expect(calls.length).toBeGreaterThan(8)
+    for (const name of calls) {
+      expect(plugin, name).toContain(
+        `CAPPluginMethod(name: "${name}", returnType: CAPPluginReturnPromise)`,
+      )
+      expect(plugin, name).toContain(`@objc func ${name}(_ call: CAPPluginCall)`)
+    }
+  })
+
+  // No call waits on the system's Paste button, so there is none to reject: a tap that ends in
+  // nothing would leave the person looking at a list that didn't change.
+  it("tell the shell when a pasted link's computer couldn't be kept", () => {
+    expect(code(inPackage("ComputerViews.swift"))).toContain(
+      "tell(.added((try? add(text)) ?? .failed))",
+    )
+    expect(code(join(app, "ComputerViewPlugin.swift"))).toContain('return ["outcome": "failed"]')
+  })
+
+  // Android's Back key is the shell's while a screen is over the list. iOS has none, and the
+  // shell tells every phone, so the call must end well and keep nothing.
+  it("take the shell's word that a screen is over the list, and do nothing with it", () => {
+    expect(code(join(app, "ComputerViewPlugin.swift"))).toMatch(
+      /@objc func overList\(_ call: CAPPluginCall\) \{\s*call\.resolve\(\)\s*\}/,
+    )
+  })
+
   context("in ComputerView", () => {
     it("know nothing of Capacitor: a computer's view is plain native code", () => {
       const found = computerView.filter(
