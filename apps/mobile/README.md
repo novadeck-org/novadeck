@@ -111,7 +111,9 @@ that show in the source):
 
 - **Each computer has a store of its own**, a WebKit data store named by a random id, on
   iOS 17 or later. The app writes each id down before its store exists, and never deletes a
-  store it didn't write down.
+  store it didn't write down. The id is saved one write before the computer's row, so a list
+  that lost its last save still knows the store is the app's: a store no computer holds is
+  deleted at the next start.
 - **A computer's view is limited to the app-bound domains** (`WKAppBoundDomains` in
   `Info.plist`: the shell's own `localhost`, and the relay). That is what lets a computer's
   page keep its service worker. There is no relay on your own machine here, in any build.
@@ -128,6 +130,18 @@ that show in the source):
 - **A computer's page is never open to Safari's inspector**, in any build. iOS has that switch
   per web view, and the app leaves it off for a computer's.
 
+Where it differs from Android's app:
+
+- No relay on your own machine, in any build: a computer is always under `novadeck.link`.
+- Paste is `pasteControl()` and the `added` event, not `paste()`.
+- `clear()` answers `gone: false` for a computer opened since the app started. Its store goes
+  at the next start.
+- Another relay's link can be opened in the phone's browser (`openInBrowser()`). Android
+  shows its host and offers nothing.
+- A computer's page can't be inspected in a debug build either.
+- There is no Back key, so a computer's screen has its own way back in the strip.
+- While the app starts it shows the tile's colour alone, with no mark.
+
 Not there yet: the scanner (`scan()` is unimplemented, Paste works), downloads from a
 computer's page, and the Keychain group, which is pinned once the app has a signing team.
 
@@ -141,8 +155,10 @@ open apps/mobile/ios/App/App.xcodeproj    # then run the App scheme on a simulat
 `sync` comes first on a fresh checkout here too: the shell's page, its config and the way to
 Capacitor's iOS library in `node_modules` aren't committed. `swift test` leaves out the files
 that need UIKit or WebKit, which only a build for iOS compiles. The Mobile (iOS) workflow
-(`.github/workflows/mobile-ios.yml`) runs the tests and builds the app for the simulator,
-unsigned, on a pull request that touches `ios/` or Capacitor's version.
+(`.github/workflows/mobile-ios.yml`) runs the tests, builds the app for the simulator and
+starts it there (`ios/smoke.sh`: the app must stay up, write its list of computers and draw
+the shell's first screen), on a pull request that touches `ios/` or Capacitor's version or
+config. No run opens a computer: that takes the relay, and a tap on the Paste button.
 
 The app's icon is the desktop app's mark on its tile colour, as one 1024 px square with no
 corners or shadow: iOS masks it itself. While the app starts it shows that colour alone.

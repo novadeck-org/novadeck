@@ -83,6 +83,42 @@ final class FilesTests: XCTestCase {
         }
     }
 
+    private struct Marked: Marker {
+        func read() -> MarkerRead { .value("device") }
+        func write(_ id: String) throws {}
+    }
+
+    private func keeper(_ said: @escaping (ListTrouble) -> Void = { _ in }) -> Keeper {
+        var ids = 0
+        return Keeper(
+            file: ListOnDisk(folder: folder, trouble: said), marker: Marked(),
+            newId: {
+                ids += 1
+                return "id\(ids)"
+            }, now: { 0 })
+    }
+
+    // The real file under the real keeper: the save a damaged file loses is the row's, and the
+    // copy still says whose the store is.
+    func test_a_store_added_just_before_the_file_was_damaged_is_still_in_the_registry_and_is_deleted() throws {
+        try ListOnDisk(folder: folder).save(Computers(deviceId: "device"))
+        let first = keeper()
+        first.start()
+        let store = try XCTUnwrap(try first.add(origin: "https://gggggggggggggggggggggggggg.novadeck.link").row.storeId)
+        try Data("not a list".utf8).write(to: folder.appendingPathComponent("computers.json"))
+
+        var said: [ListTrouble] = []
+        let next = keeper { said.append($0) }
+        XCTAssertEqual(next.start(), .match)
+        XCTAssertEqual(said, [.usedTheOneBefore])
+        XCTAssertEqual(next.listed(), [])
+        XCTAssertEqual(next.computers.stores, [store])
+        // WebKit lists the store, which a view made: the keeper names it to delete.
+        XCTAssertEqual(try next.settle(listed: [store]), [store])
+        XCTAssertEqual(try next.settle(listed: []), [])
+        XCTAssertEqual(try ListOnDisk(folder: folder).load().stores, [])
+    }
+
     func test_a_damaged_file_never_takes_the_place_of_the_copy_that_is_a_list() throws {
         let list = ListOnDisk(folder: folder)
         try list.save(computers)

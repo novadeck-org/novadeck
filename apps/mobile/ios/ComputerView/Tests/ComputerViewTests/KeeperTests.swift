@@ -195,16 +195,55 @@ final class KeeperTests: XCTestCase {
 
     // Adding.
 
-    func test_a_new_computers_row_and_its_stores_id_are_saved_in_one_write_before_anything_loads() throws {
+    func test_a_new_stores_id_is_saved_to_the_registry_then_its_row_before_anything_loads() throws {
         let process = phone.start()
         let mark = phone.log.count
         let added = try process.keeper.add(origin: g)
         XCTAssertEqual(added, Added(row: Row(id: "id3", name: "Computer 1", origin: g, storeId: "id2", permanent: false, added: 3_000), already: false))
-        XCTAssertEqual(since(mark), ["save"])
+        XCTAssertEqual(since(mark), ["save", "save"])
+        // The registry alone, one save behind; then the row.
+        XCTAssertEqual(phone.before?.stores, ["id2"])
+        XCTAssertEqual(phone.before?.rows, [])
         XCTAssertEqual(phone.list?.stores, ["id2"])
         XCTAssertEqual(phone.list?.rows, [added.row])
         // Nothing was made yet: the store appears when its view opens.
         XCTAssertEqual(process.names, [])
+    }
+
+    func test_a_store_whose_rows_save_was_lost_is_still_the_apps_and_the_next_start_deletes_it() throws {
+        let process = phone.start()
+        let row = try process.keeper.add(origin: g).row
+        process.open(row, writing: "key of G")
+        // The list's file is damaged, and the copy from one save before is the list.
+        phone.list = phone.before
+        let mark = phone.log.count
+        let next = phone.start()
+        XCTAssertEqual(next.keeper.listed(), [])
+        XCTAssertEqual(next.names, [])
+        XCTAssertEqual(since(mark), ["save", "delete id2", "save"])
+        XCTAssertEqual(phone.list?.stores, [])
+        XCTAssertEqual(phone.list?.deletions, [])
+    }
+
+    func test_a_kill_between_the_registrys_save_and_the_rows_leaves_an_id_with_no_store_which_is_cleared() throws {
+        let process = phone.start()
+        _ = try process.keeper.add(origin: g)
+        phone.list = phone.before
+        let next = phone.start()
+        XCTAssertEqual(phone.list?.stores, [])
+        XCTAssertEqual(next.keeper.listed(), [])
+        // The link is as good as new: the computer is added again, in a new store.
+        XCTAssertEqual(try next.keeper.add(origin: g).row.storeId, "id4")
+    }
+
+    func test_a_restored_computers_new_store_is_in_the_registry_one_save_before_its_row_too() throws {
+        _ = try paired(g, key: "key of G")
+        phone.marker = .absent
+        let next = phone.start()
+        let again = try next.keeper.add(origin: g).row
+        XCTAssertEqual(phone.before?.stores.contains(try XCTUnwrap(again.storeId)), true)
+        XCTAssertNil(phone.before?.rows.first?.storeId)
+        XCTAssertEqual(phone.list?.rows.first?.storeId, again.storeId)
     }
 
     func test_one_origin_has_one_row_a_link_for_a_computer_not_finished_reuses_its_row_and_store() throws {

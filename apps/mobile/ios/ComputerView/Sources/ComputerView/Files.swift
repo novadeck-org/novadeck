@@ -41,9 +41,9 @@ public struct ListOnDisk: ListFile {
         guard exists(file) || exists(before) else { return Computers() }
         if let list = try read(file) { return list }
         // One save behind: a computer added since is gone from the list, and one removed since
-        // is back. Far less than every computer pairing again. A store made since stays on the
-        // phone, written down nowhere: nothing can open it, and the app deletes only stores it
-        // wrote down.
+        // is back. Far less than every computer pairing again. A store made since is still in
+        // this copy's registry, which is written one save before the store's row (`Keeper.add`),
+        // so the next start deletes it.
         if let list = try read(before) {
             trouble(.usedTheOneBefore)
             return list

@@ -9,6 +9,8 @@ import Foundation
 final class Phone {
     // On disk: what survives a kill.
     var list: Computers?
+    /// The list one save behind, as the file's copy keeps it (`Files.swift`).
+    var before: Computers?
     var listReadable = true
     var marker = MarkerRead.absent
     var folders: [String: Set<String>] = [:]
@@ -52,6 +54,7 @@ final class Phone {
 
         func save(_ computers: Computers) throws {
             phone.log.append("save")
+            phone.before = phone.list
             phone.list = computers
         }
 

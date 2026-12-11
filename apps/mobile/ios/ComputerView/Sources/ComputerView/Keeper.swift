@@ -224,7 +224,12 @@ public final class Keeper {
     /// The row a link's computer opens in, saved before anything loads, so a key the loader
     /// makes is never orphaned. There is one row for an origin: a computer listed and paired
     /// opens as it is; one not finished takes the new link in the store it has; one that must
-    /// pair again, or a new one, gets a new store, written to the registry in the same write.
+    /// pair again, or a new one, gets a new store.
+    ///
+    /// The new store's id goes into the registry in a write of its own, and the row in the
+    /// next. So by the time the store is made, the list and the copy one save behind it
+    /// (`Files.swift`) both hold its id: if the file is damaged and the copy is used, the store
+    /// is still the app's, no row holds it, and the next start deletes it.
     public func add(origin: String) throws -> Added {
         guard blocked == nil, started != nil else { throw KeeperError.blocked }
         let row = listed().first { $0.origin == origin }
@@ -234,10 +239,10 @@ public final class Keeper {
         let next =
             row?.with { $0.storeId = store }
             ?? Row(id: newId(), name: freeName(), origin: origin, storeId: store, permanent: false, added: now())
+        try save(computers.with { $0.stores = computers.stores + [store] })
         try save(
             computers.with {
                 $0.rows = row == nil ? computers.rows + [next] : computers.rows.map { $0.id == next.id ? next : $0 }
-                $0.stores = computers.stores + [store]
             })
         return Added(row: next, already: false)
     }

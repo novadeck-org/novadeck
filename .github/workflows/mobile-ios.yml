@@ -2,8 +2,9 @@ name: Mobile (iOS)
 
 # The phone app's iOS side (apps/mobile/ios, architecture/mobile-rfc.md §6): `ComputerView`'s
 # unit tests (the origin checks, the navigation policy, the list and its stores, the permission
-# answers), and the app built for the simulator, unsigned. A build is the only check there is
-# of the Swift that needs UIKit and WebKit. Nothing here signs or publishes anything.
+# answers), and the app built for the simulator and started there once. The build and that one
+# start are the only checks there are of the Swift that needs UIKit and WebKit. Nothing here
+# signs for a phone or publishes anything.
 #
 # Macs are scarce and shared, so this runs only for a change to the iOS project itself, or to
 # the version of Capacitor it compiles (apps/mobile/package.json). It isn't a required check: a
@@ -49,7 +50,7 @@ jobs:
           swift test
 
   build:
-    name: Simulator Build
+    name: Simulator
     # Pinned: the image, and the Xcode on it.
     runs-on: macos-26
     timeout-minutes: 20
@@ -66,6 +67,14 @@ jobs:
           sudo xcode-select -s "/Applications/Xcode_$XCODE.app"
           xcodebuild -version
 
+      # A simulator's first boot on a runner takes minutes, so it boots while the app builds.
+      - name: Start Simulator
+        run: |
+          udid="$(apps/mobile/ios/smoke.sh pick)"
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl list devices | grep "$udid"
+          nohup xcrun simctl boot "$udid" > "$RUNNER_TEMP/boot.log" 2>&1 &
+
       # The same tests as the job above, on Apple's own Foundation, which the app runs on.
       - name: Test ComputerView
         working-directory: apps/mobile/ios/ComputerView
@@ -79,7 +88,8 @@ jobs:
       - name: Build Shell
         run: pnpm --filter @novadeck/mobile sync ios
 
-      # For the simulator, one architecture, unsigned. A policy of a computer's page is an
+      # For the simulator, one architecture, signed to run on this machine alone, with no team:
+      # the Keychain refuses an app with no signature at all. A policy of a computer's page is an
       # optional method of a WebKit delegate: one whose signature drifted from the SDK's still
       # compiles, and is then never called. The compiler says so in a warning, which fails here.
       - name: Build App
@@ -90,7 +100,7 @@ jobs:
             -project App.xcodeproj -scheme App -configuration Debug \
             -destination "generic/platform=iOS Simulator" \
             -derivedDataPath "$RUNNER_TEMP/derived" \
-            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > "$log" 2>&1; then
+            ARCHS=arm64 CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= > "$log" 2>&1; then
             grep -E "error:|BUILD FAILED" "$log" | sort -u | head -80
             echo "--- the end of the log"
             tail -40 "$log"
@@ -104,11 +114,30 @@ jobs:
             exit 1
           fi
 
+      # Nothing above runs a line of the code that needs UIKit or WebKit. This starts the app:
+      # it must stay up, write its list of computers and draw the shell's first screen.
+      - name: Launch App
+        run: |
+          apps/mobile/ios/smoke.sh run "$UDID" \
+            "$RUNNER_TEMP/derived/Build/Products/Debug-iphonesimulator/App.app" "$RUNNER_TEMP/launch"
+
+      # The screen as the app left it, and a crash report if it made one.
+      - name: Upload Launch
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mobile-ios-launch
+          path: ${{ runner.temp }}/launch
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Upload Build Log
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mobile-ios-build-log
-          path: ${{ runner.temp }}/build.log
+          path: |
+            ${{ runner.temp }}/build.log
+            ${{ runner.temp }}/boot.log
           if-no-files-found: ignore
           retention-days: 7
