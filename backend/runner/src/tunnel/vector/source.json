@@ -1,6 +1,6 @@
 {
   "repository": "novadeck-org/novadeck-link",
-  "commit": "7560a27bf56bf703d2e6017ff3e729481229d1a4",
+  "commit": "a5ff2a6d6dd318110b0723dfd1a2d494b171de8c",
   "folder": "loader/test/signed/vector",
   "without": [
     "build.sig.der",
