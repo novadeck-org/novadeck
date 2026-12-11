@@ -163,15 +163,17 @@ class ProbeCase: XCTestCase {
     ) async -> PageOutcome {
         let deadline = Date().addingTimeInterval(timeout)
         var failedAt: Date?
-        while Date() < deadline {
-            if let title = currentTitle(), title.hasPrefix("M2A:"),
+        func reported() -> [String: Any]? {
+            guard let title = currentTitle(), title.hasPrefix("M2A:"),
                 let data = String(title.dropFirst(4)).data(using: .utf8),
                 let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-            {
-                let sameID = id == nil || (json["id"] as? String) == id
-                let sameHost = reportingHost == nil || ((json["host"] as? String) ?? "").hasPrefix(reportingHost!)
-                if sameID && sameHost { return .result(json) }
-            }
+            else { return nil }
+            let sameID = id == nil || (json["id"] as? String) == id
+            let sameHost = reportingHost == nil || ((json["host"] as? String) ?? "").hasPrefix(reportingHost!)
+            return sameID && sameHost ? json : nil
+        }
+        while Date() < deadline {
+            if let json = reported() { return .result(json) }
             // A failed navigation can still be followed by a report (a frame's failure, say), so
             // give the page a moment before calling it failed.
             if !failures().isEmpty {
@@ -180,6 +182,8 @@ class ProbeCase: XCTestCase {
             }
             await pause(0.1)
         }
+        // A runner that stalls can pass the deadline between two looks: look once more.
+        if let json = reported() { return .result(json) }
         return .timeout(currentTitle() ?? "")
     }
 

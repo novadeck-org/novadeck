@@ -1,23 +1,25 @@
 #!/bin/bash
 # The probe's launches, in order. Each line of `run` is one launch of the app in one build of it.
 # A finding is recorded, not asserted, so this fails only when the harness itself broke.
-# Usage: scripts/probe.sh <simulator id> <second simulator id>
-#   Both simulators are booted and trust the job's CA (scripts/serve.sh).
+# Usage: scripts/probe.sh full <simulator id> <second simulator id>
+#        scripts/probe.sh row1 <simulator id>
+#   The simulators are booted and trust the job's CA (scripts/serve.sh).
+#   row1 runs only the first decision-table row: identifier stores with app-bound domains.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-udid="$1"
-second="$2"
+mode="$1"
+udid="$2"
+second="${3:-}"
 bundle=dev.novadeck.probe.m2a
 failed=0
 run() { scripts/test.sh "$@" || failed=1; }
 # The same, on the app and data already installed: a cold start.
 keep() { M2A_KEEP_APP=1 scripts/test.sh "$@" || failed=1; }
 
-# 1. The real build: WKAppBoundDomains = localhost, novadeck.link.
-run main main "$udid" StoreTests LiveRelayTests ChannelTests \
-  CapacitorTests/testBridgeBesideComputerViews CapacitorTests/testBridgeWithoutTheLimit \
-  ControlTests/testServiceWorkerInAnUnlimitedView
+# 1. The real build: WKAppBoundDomains = localhost, novadeck.link. Stores and service workers.
+run main main "$udid" StoreTests LiveRelayTests
+if [ "$mode" = "row1" ]; then exit $failed; fi
 
 # 2. A fresh install: storage, persist, ITP, and the first launch of the multi-launch cases.
 run phase1 main "$udid" StorageTests ITPTests/testSevenDayRuleOnAppBoundSlots Phase1Tests
@@ -44,7 +46,11 @@ echo "::endgroup::"
 keep restore main "$second" RestoreTests/testRestoreOntoASecondDevice
 keep restore-cold-start main "$second" RestoreTests/testColdStartAfterTheRestore
 
-# 5. The other builds: the suffix check and the controls.
+# 5. The channel's handler, and the Capacitor shell beside computer views.
+run shell main "$udid" ChannelTests CapacitorTests/testBridgeBesideComputerViews \
+  CapacitorTests/testBridgeWithoutTheLimit ControlTests/testServiceWorkerInAnUnlimitedView
+
+# 6. The other builds: the suffix check and the controls.
 run suffix-only suffix-only "$udid" SuffixTests
 run suffix-full suffix-full "$udid" SuffixTests
 run nokey nokey "$udid" ControlTests/testServiceWorkerWithoutTheKey CapacitorTests/testBridgeInThisVariant \

@@ -11,12 +11,21 @@
     //   same    an ordinary frame on this origin
     //   moved   that same frame after it navigated itself to another origin
     //   cross   a frame on another origin from the start
-    // ?other= is the other origin. ?frames=0 posts from the main frame only. ?go= posts, then
-    // navigates the main frame there, so the page that reports is the one "elsewhere".
+    // ?other= is the other origin. ?frames=0 posts from the main frame only; ?frames=moved makes
+    // only the frame that navigates. ?wait= is how long to wait for the frames, in ms. ?go= posts,
+    // then navigates the main frame there, so the page that reports is the one "elsewhere".
 
     const other = M2A.params.get("other") || ""
     const out = { id: M2A.params.get("id") || "", host: location.host, frames: {} }
-    const wanted = M2A.params.get("frames") === "0" ? [] : ["viewer", "same", "moved", "cross"]
+    const which = M2A.params.get("frames")
+    const wanted =
+      which === "0"
+        ? []
+        : which === "moved"
+          ? ["same", "moved"]
+          : ["viewer", "same", "moved", "cross"]
+    const wait = Number(M2A.params.get("wait")) || 30000
+    const started = Date.now()
 
     addEventListener("message", (event) => {
       const data = event.data
@@ -39,14 +48,15 @@
         return new Promise(() => {})
       }
       if (wanted.length === 0) return
-      frame("/viewer-frame.html?tag=viewer", "allow-scripts")
+      if (wanted.includes("viewer")) frame("/viewer-frame.html?tag=viewer", "allow-scripts")
       const moved = `${other}/frame.html?tag=moved`
       frame(`/frame.html?tag=same&then=${encodeURIComponent(moved)}`)
-      frame(`${other}/frame.html?tag=cross`)
-      const deadline = Date.now() + 12000
+      if (wanted.includes("cross")) frame(`${other}/frame.html?tag=cross`)
+      const deadline = Date.now() + wait
       while (Date.now() < deadline && wanted.some((tag) => !(tag in out.frames))) {
         await new Promise((resolve) => setTimeout(resolve, 100))
       }
+      out.ms = Date.now() - started
     }
 
     run()

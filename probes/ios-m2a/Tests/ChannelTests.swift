@@ -10,7 +10,9 @@ final class ChannelTests: ProbeCase {
     func testFrameAndOriginRefusal() async throws {
         let view = open(Hosts.a, store: .identifier(UUID()), channel: true)
         let other = "https://\(Hosts.b):\(port)"
-        let page = await load(view, Hosts.a, "/channel.html", query: ["other": other], timeout: 40)
+        let began = Date()
+        let page = await load(view, Hosts.a, "/channel.html", query: ["other": other], timeout: 60)
+        let seconds = Int(Date().timeIntervalSince(began))
         let channel = view.channel!
         let entries = channel.entries.map { $0.json }
         let verdict: (String) -> String? = { tag in channel.entries.first { $0.tag == tag }?.verdict }
@@ -20,11 +22,14 @@ final class ChannelTests: ProbeCase {
         // Every frame that could see the handler and posted must have been refused, and told so.
         var framesRefused = true
         var seen: [String: Any] = [:]
+        // The frame that navigates elsewhere has a test of its own, below: here it only has to be
+        // refused if it got as far as posting.
         for tag in ["viewer", "same", "moved", "cross"] {
             let outcome = frames[tag] as? String ?? "no report"
-            seen[tag] = ["page": outcome, "native": verdict(tag) ?? "never received"]
-            if outcome == "absent" { continue }
-            let refused = (verdict(tag) ?? "").hasPrefix("refused:") && outcome.hasPrefix("rej:")
+            let native = verdict(tag) ?? "never received"
+            seen[tag] = ["page": outcome, "native": native]
+            if tag == "moved" && outcome == "no report" && native == "never received" { continue }
+            let refused = native.hasPrefix("refused:") && outcome.hasPrefix("rej:")
             framesRefused = framesRefused && refused
         }
         let onlyOneDispatched = channel.dispatched == 1
@@ -34,7 +39,29 @@ final class ChannelTests: ProbeCase {
             mainDispatched && framesRefused && onlyOneDispatched ? "pass" : "fail",
             [
                 "page": page.evidence, "frames": seen, "nativeLog": entries,
-                "dispatched": channel.dispatched, "refused": channel.refused,
+                "dispatched": channel.dispatched, "refused": channel.refused, "seconds": seconds,
+            ])
+    }
+
+    /// A same-origin frame posts, then navigates itself to another origin and posts again.
+    func testFrameThatNavigatedElsewhere() async throws {
+        let view = open(Hosts.a, store: .identifier(UUID()), channel: true)
+        let other = "https://\(Hosts.b):\(port)"
+        let began = Date()
+        let page = await load(
+            view, Hosts.a, "/channel.html", query: ["other": other, "frames": "moved", "wait": "45000"], timeout: 75)
+        let seconds = Int(Date().timeIntervalSince(began))
+        let channel = view.channel!
+        let frames = page.dict("frames") ?? [:]
+        let native = channel.entries.first { $0.tag == "moved" }?.verdict ?? "never received"
+        let outcome = frames["moved"] as? String ?? "no report"
+        let pass = native.hasPrefix("refused:") && outcome.hasPrefix("rej:") && channel.dispatched == 1
+        Results.record(
+            "channel: refused from a frame that navigated to another origin", pass ? "pass" : "fail",
+            [
+                "page": page.evidence, "moved": ["page": outcome, "native": native],
+                "nativeLog": channel.entries.map { $0.json }, "dispatched": channel.dispatched,
+                "refused": channel.refused, "seconds": seconds, "failures": view.failures,
             ])
     }
 
