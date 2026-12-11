@@ -19,8 +19,8 @@ const restDelay = 400
 const closeDelay = 375
 
 // A tooltip by its trigger: it opens once the pointer rests there, or at once for
-// keyboard focus, and closes a moment after the pointer leaves, as the focus moves, or
-// as it's pressed.
+// keyboard focus, and closes a moment after the pointer moves anywhere else, as the focus
+// moves, or as it's pressed.
 // Its text keeps the lines it's given.
 export const Tooltip = ({
   content,
@@ -40,6 +40,41 @@ export const Tooltip = ({
   const resting = useRestingPointer(restDelay, () => {
     if (onScreen.current && !disabled) setOpen(true)
   })
+  const trigger = useRef<HTMLButtonElement | null>(null)
+  // Ark closes it as the pointer leaves the trigger, but one keyboard focus opened has no
+  // pointer on it to leave, so it stayed while the person went on with the mouse; and a
+  // leave the system loses would hold one the pointer opened. Any move elsewhere counts.
+  const left = useRef(resting.handlers.onPointerLeave)
+  useEffect(() => {
+    left.current = resting.handlers.onPointerLeave
+  })
+  useEffect(() => {
+    if (!open) return undefined
+    let closing: ReturnType<typeof setTimeout> | undefined
+    const away = (): void => {
+      if (closing !== undefined) return
+      left.current()
+      closing = setTimeout(() => setOpen(false), closeDelay)
+    }
+    // A trigger that hides its element from the ref can't tell a move on it from one
+    // elsewhere, so it keeps Ark's leave alone.
+    const moved = (event: PointerEvent): void => {
+      if (event.pointerType === "touch" || !trigger.current) return
+      if (event.target instanceof Node && trigger.current.contains(event.target)) return
+      away()
+    }
+    // Out of the window, where no move comes back to tell.
+    const out = (event: PointerEvent): void => {
+      if (event.pointerType !== "touch" && event.relatedTarget === null) away()
+    }
+    document.addEventListener("pointermove", moved, { capture: true, passive: true })
+    document.addEventListener("pointerout", out, { capture: true, passive: true })
+    return () => {
+      document.removeEventListener("pointermove", moved, { capture: true })
+      document.removeEventListener("pointerout", out, { capture: true })
+      clearTimeout(closing)
+    }
+  }, [open])
   return (
     <ArkTooltip.Root
       disabled={disabled}
@@ -57,6 +92,7 @@ export const Tooltip = ({
     >
       <ArkTooltip.Trigger
         asChild
+        ref={trigger}
         {...resting.handlers}
         // Ark would open it on its own as the pointer moves, at once while another
         // tooltip shows; only resting opens it, so Ark never sees the pointer hover. A
