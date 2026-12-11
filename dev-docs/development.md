@@ -2125,7 +2125,9 @@ which releases upload so installed apps can update themselves; see
 Each package ships the page the runner serves to phones and browsers, and the files that say
 what a phone may load of it over the tunnel (`build.manifest`, the files by path with their
 hashes and headers, and `build.statement`, the version, the commit and the manifest's hash,
-whose SHA-256 is the build's id; the runner's `tunnel/build.ts` writes and reads them). CI
+whose SHA-256 is the build's id; the runner's `tunnel/build.ts` writes and reads them), and,
+from a release that signs it, `build.sig` ([release-signing.md](release-signing.md), "The page's
+build"). CI
 builds it once for a commit, in Web Build (`web-build.yml`), and Package and Server take that
 artifact as it is (`NOVADECK_WEB_BUILD`, read by
 [scripts/build-server/web.ts](../scripts/build-server/web.ts)), so every system's package

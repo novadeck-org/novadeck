@@ -174,11 +174,13 @@ jobs:
 
       # The page the app's runner serves, as Web Build built it once for every package of this
       # commit: the app's build takes it as it is (scripts/build-server/web.ts) and builds none.
+      # A release's signature (`web-build-signature`, one file) lands beside its statement.
       - name: Download Web Build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: web-build
+          pattern: web-build*
           path: ${{ runner.temp }}/web-build
+          merge-multiple: true
 
       # Releases from main are signed once the signing credentials are in the repository's
       # secrets and variables; pull requests, and releases before then, are left unsigned.
