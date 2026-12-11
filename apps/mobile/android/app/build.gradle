@@ -37,7 +37,7 @@ dependencies {
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     // The list is JSON. Android's own org.json is a stub off a phone, so the unit tests bring one.
-    testImplementation "org.json:json:20250517"
+    testImplementation "org.json:json:20260814"
 }
 
 apply from: 'capacitor.build.gradle'
