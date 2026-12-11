@@ -113,6 +113,23 @@ describe("a tooltip", () => {
     expect(open()).toBe(false)
   })
 
+  it("shuts a moment after the pointer quits the window", async () => {
+    const { button } = mount()
+    move(button)
+    await wait(400)
+    act(() => {
+      document.body.dispatchEvent(
+        new PointerEvent("pointerout", {
+          bubbles: true,
+          pointerType: "mouse",
+          relatedTarget: null,
+        }),
+      )
+    })
+    await wait(375)
+    expect(open()).toBe(false)
+  })
+
   it("stays while the pointer moves on its trigger", async () => {
     const { button } = mount()
     move(button)

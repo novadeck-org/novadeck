@@ -51,15 +51,27 @@ export const Tooltip = ({
   useEffect(() => {
     if (!open) return undefined
     let closing: ReturnType<typeof setTimeout> | undefined
-    const moved = (event: PointerEvent): void => {
-      if (event.pointerType === "touch" || closing !== undefined) return
-      if (event.target instanceof Node && trigger.current?.contains(event.target)) return
+    const away = (): void => {
+      if (closing !== undefined) return
       left.current()
       closing = setTimeout(() => setOpen(false), closeDelay)
     }
+    // A trigger that hides its element from the ref can't tell a move on it from one
+    // elsewhere, so it keeps Ark's leave alone.
+    const moved = (event: PointerEvent): void => {
+      if (event.pointerType === "touch" || !trigger.current) return
+      if (event.target instanceof Node && trigger.current.contains(event.target)) return
+      away()
+    }
+    // Out of the window, where no move comes back to tell.
+    const out = (event: PointerEvent): void => {
+      if (event.pointerType !== "touch" && event.relatedTarget === null) away()
+    }
     document.addEventListener("pointermove", moved, { capture: true, passive: true })
+    document.addEventListener("pointerout", out, { capture: true, passive: true })
     return () => {
       document.removeEventListener("pointermove", moved, { capture: true })
+      document.removeEventListener("pointerout", out, { capture: true })
       clearTimeout(closing)
     }
   }, [open])
