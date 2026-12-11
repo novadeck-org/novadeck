@@ -32,8 +32,10 @@ jobs:
             xcode: "27.2"
             ios: "27.2"
             device: iPhone 17
-            # full: every M2a item. row1: only identifier stores with app-bound domains.
-            mode: full
+            # Which parts to run (scripts/probe.sh): "all", or some of stores, phases, kill,
+            # shell, suffix and controls. "phases" needs the second simulator.
+            sections: all
+            second: true
     defaults:
       run:
         working-directory: probes/ios-m2a
@@ -53,16 +55,18 @@ jobs:
         run: scripts/setup.sh
 
       # Two devices: the second is the one a restore lands on. A new simulator's first boot takes
-      # minutes, so both start now and boot while the app builds.
+      # four or five minutes and `simctl boot` waits for it, so both boot in the background, at
+      # once, while the app builds.
       - name: Make the simulators
         run: |
           udid="$(scripts/simulator.sh m2a-probe "${{ matrix.ios }}" "${{ matrix.device }}")"
           echo "UDID=$udid" >> "$GITHUB_ENV"
-          xcrun simctl boot "$udid"
-          if [ "${{ matrix.mode }}" = "full" ]; then
+          mkdir -p out/logs
+          nohup xcrun simctl boot "$udid" > out/logs/boot-1.log 2>&1 &
+          if [ "${{ matrix.second }}" = "true" ]; then
             second="$(scripts/simulator.sh m2a-probe-restored "${{ matrix.ios }}" "${{ matrix.device }}")"
             echo "UDID2=$second" >> "$GITHUB_ENV"
-            xcrun simctl boot "$second"
+            nohup xcrun simctl boot "$second" > out/logs/boot-2.log 2>&1 &
           fi
           xcrun simctl list devices | grep m2a-probe
 
@@ -83,13 +87,13 @@ jobs:
 
       - name: Wait for the simulators, trust the job's CA, start the server
         run: |
-          for udid in "$UDID" ${UDID2:-}; do xcrun simctl bootstatus "$udid" | tail -2; done
+          for udid in "$UDID" ${UDID2:-}; do xcrun simctl bootstatus "$udid" -b | tail -2; done
           scripts/serve.sh "$UDID" ${UDID2:-}
 
       # scripts/probe.sh lists the launches. A finding is recorded, not asserted, so a run fails
       # only when the harness itself broke.
       - name: Probe
-        run: scripts/probe.sh "${{ matrix.mode }}" "$UDID" ${UDID2:-}
+        run: scripts/probe.sh "${{ matrix.sections }}" "$UDID" ${UDID2:-}
 
       - name: Findings
         if: always()
