@@ -8,6 +8,7 @@ import android.content.pm.ApplicationInfo
 import android.graphics.Typeface
 import android.net.Uri
 import android.text.TextUtils
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -333,7 +334,17 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
             kept?.let { return it }
             val app = context.applicationContext
             return Keeper(
-                file = ListOnDisk(app.filesDir),
+                // The one thing the app ever writes to the system log: that its list's file was
+                // damaged, in fixed words. Nothing of the list or of any link is in them.
+                file = ListOnDisk(app.filesDir) { trouble ->
+                    Log.w(
+                        "Novadeck",
+                        when (trouble) {
+                            ListTrouble.UsedTheOneBefore -> "The list of computers was damaged. The copy from one save before is used."
+                            ListTrouble.StartedOver -> "The list of computers and its copy were damaged. Starting with no computers."
+                        },
+                    )
+                },
                 profiles = WebViewProfiles(),
                 // A folder Android never backs up or transfers.
                 marker = MarkerOnDisk(app.noBackupFilesDir),

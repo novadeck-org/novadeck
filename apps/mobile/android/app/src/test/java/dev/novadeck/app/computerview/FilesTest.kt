@@ -34,12 +34,53 @@ class FilesTest {
     }
 
     @Test
-    fun `a save leaves one file, written whole`() {
+    fun `a save leaves the list and the one before it, each written whole`() {
+        val file = ListOnDisk(folder.root)
+        file.save(list)
+        assertEquals(listOf("computers.json"), folder.root.list()!!.toList())
+        file.save(list.copy(spare = null))
+        assertEquals(listOf("computers.json", "computers.json.bak"), folder.root.list()!!.sorted())
+        assertEquals(null, file.load().spare)
+        assertEquals(list, Computers.fromJson(File(folder.root, "computers.json.bak").readText()))
+    }
+
+    @Test
+    fun `a file that isn't a list gives way to the list from one save before, and says so`() {
+        val said = mutableListOf<ListTrouble>()
+        val file = ListOnDisk(folder.root, said::add)
+        file.save(list)
+        file.save(list.copy(spare = null))
+        for (text in listOf("", "not json", "{\"rows\": 5}")) {
+            File(folder.root, "computers.json").writeText(text)
+            assertEquals(text, list, ListOnDisk(folder.root, said::add).load())
+        }
+        assertEquals(List(3) { ListTrouble.UsedTheOneBefore }, said)
+        // A missing file with a copy beside it is the same case, not a first start.
+        File(folder.root, "computers.json").delete()
+        assertEquals(list, file.load())
+    }
+
+    @Test
+    fun `a file that isn't a list never takes the place of the copy that is`() {
         val file = ListOnDisk(folder.root)
         file.save(list)
         file.save(list.copy(spare = null))
-        assertEquals(listOf("computers.json"), folder.root.list()!!.toList())
-        assertEquals(null, file.load().spare)
+        File(folder.root, "computers.json").writeText("not json")
+        val loaded = file.load()
+        file.save(loaded.copy(deviceId = "again"))
+        assertEquals("again", file.load().deviceId)
+        assertEquals(list, Computers.fromJson(File(folder.root, "computers.json.bak").readText()))
+    }
+
+    @Test
+    fun `a good list says nothing`() {
+        val said = mutableListOf<ListTrouble>()
+        val file = ListOnDisk(folder.root, said::add)
+        file.load()
+        file.save(list)
+        file.save(list.copy(spare = null))
+        file.load()
+        assertEquals(emptyList<ListTrouble>(), said)
     }
 
     @Test
@@ -53,11 +94,15 @@ class FilesTest {
     }
 
     @Test
-    fun `a file that isn't a list loads as no list, and the app starts over from it`() {
-        for (text in listOf("", "not json", "[]", "{\"rows\": 5}", "{\"rows\": [{\"id\": \"a\"}]}")) {
+    fun `with no good copy either, a file that isn't a list loads as no list, and says so`() {
+        val said = mutableListOf<ListTrouble>()
+        for (text in listOf("", "not json", "[]", "{}", "{\"rows\": 5}", "{\"rows\": [{\"id\": \"a\"}]}")) {
             File(folder.root, "computers.json").writeText(text)
-            assertEquals(text, Computers(), ListOnDisk(folder.root).load())
+            assertEquals(text, Computers(), ListOnDisk(folder.root, said::add).load())
+            File(folder.root, "computers.json.bak").writeText(text)
+            assertEquals(text, Computers(), ListOnDisk(folder.root, said::add).load())
         }
+        assertEquals(List(12) { ListTrouble.StartedOver }, said)
     }
 
     @Test

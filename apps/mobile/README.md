@@ -61,6 +61,11 @@ What it keeps, beside the rules above:
   outside either: Paste and the scanner are the only ways in.
 - **A backup carries the list of computers and no computer's store.** A list that arrives
   without this phone's marker came from a backup: every computer in it pairs again.
+- **The list is never half written, and one damaged file doesn't cost every pairing.** A save
+  is a temp file renamed into place, and the list as it stood before is kept beside it
+  (`computers.json.bak`). A file that is read and isn't a list gives way to that copy; only
+  with both damaged does the app start with no computers. Either case is the one line the app
+  writes to the system log, in fixed words.
 
 Not there yet: the scanner (`scan()` is unimplemented, Paste works), and downloads from a
 computer's page.
