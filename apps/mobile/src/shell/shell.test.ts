@@ -114,10 +114,7 @@ describe("the Add screen", () => {
     await tap(copy.paste)
     await tap(copy.add)
     await tap(copy.scan)
-    expect(computers.calls.filter((call) => call === "scan" || call === "paste")).toEqual([
-      "paste",
-      "scan",
-    ])
+    expect(computers.calls.filter((call) => /^(scan|paste)/.test(call))).toEqual(["paste", "scan"])
     expect(texts(".row-name")).toEqual(["Computer 1", "Computer 2"])
   })
 
@@ -145,21 +142,76 @@ describe("the Add screen", () => {
     computers.endNextAdd({ outcome: "refused", why: "notALink" })
     await tap(copy.paste)
     expect(texts(".note")).toEqual([
-      "That isn't a Novadeck pairing link. Copy the link from your computer and paste again.",
+      "That isn't a Novadeck pairing link. Use the code or the link your computer shows.",
     ])
     computers.endNextAdd({ outcome: "refused", why: "noCamera" })
     await tap(copy.scan)
-    expect(texts(".note")[0]).toContain("No camera to scan with.")
+    expect(texts(".note")[0]).toContain("Novadeck can't use the camera.")
   })
 
   it("offers the browser for a link to another relay", async () => {
-    const computers = await start()
+    const computers = await start({}, "web")
     await tap(copy.pair)
     computers.endNextAdd({ outcome: "refused", why: "otherRelay", host: "relay.example" })
     await tap(copy.paste)
     expect(texts(".note")[0]).toContain("That link is for relay.example.")
     await tap(copy.openInBrowser)
     expect(computers.calls).toContain("openInBrowser")
+  })
+
+  it("hands a link to nothing on Android, where the system may log it: the person opens it", async () => {
+    const computers = await start({}, "android")
+    await tap(copy.pair)
+    computers.endNextAdd({ outcome: "refused", why: "otherRelay", host: "relay.example" })
+    await tap(copy.paste)
+    expect(texts(".note")).toEqual([
+      "That link is for relay.example. This app opens computers on novadeck.link. Open the link in your phone's browser yourself.",
+    ])
+    expect(texts("button")).not.toContain(copy.openInBrowser)
+    expect(computers.calls).not.toContain("openInBrowser")
+  })
+
+  it("starts one Add for a double tap", async () => {
+    const computers = await start()
+    await tap(copy.pair)
+    const scan = [...root.querySelectorAll("button")].find((each) => each.textContent === copy.scan)
+    scan?.click()
+    scan?.click()
+    await settle()
+    expect(computers.calls.filter((call) => call === "scan")).toEqual(["scan"])
+    expect(texts(".row-name")).toEqual(["Computer 1"])
+  })
+
+  it("keeps the newer screen when the list comes back late", async () => {
+    const computers = await start({ computers: [studio] })
+    await tap(copy.add)
+    const list = computers.list
+    const held: (() => void)[] = []
+    computers.list = async () => {
+      await new Promise<void>((resolve) => held.push(resolve))
+      return list()
+    }
+    await tap(copy.paste)
+    // The loader refuses the link before the list the Add asked for has come back.
+    computers.raise("closed", { id: "computer-2", why: "unpaired" })
+    expect(held.length).toBe(2)
+    for (const answer of held) answer()
+    await settle()
+    expect(root.dataset.screen).toBe("add")
+    expect(texts(".note")).toEqual(["That link didn't work. Get a new one from your computer."])
+  })
+
+  it("adds nothing while no computer may open", async () => {
+    const computers = await start({ blocked: "locked" })
+    computers.raise("closed", { id: "computer-9", why: "unpaired" })
+    await settle()
+    expect(root.dataset.screen).toBe("add")
+    expect(root.textContent).toContain("Unlock your phone")
+    expect(
+      [...root.querySelectorAll("button")]
+        .filter((each) => each.textContent === copy.scan || each.textContent === copy.paste)
+        .map((each) => each.disabled),
+    ).toEqual([true, true])
   })
 
   it("comes back with a note when a computer's loader refuses its link for good", async () => {
@@ -186,12 +238,32 @@ describe("the Add screen", () => {
       expect(computers.pasteRect()).toBeNull()
     })
 
-    it("sends the slot again when the layout moves", async () => {
+    it("sends the slot again when the layout moves it, and not when it stays", async () => {
       const computers = await start({}, "ios")
       await tap(copy.pair)
       const before = computers.calls.length
+      window.dispatchEvent(new Event("scroll"))
+      expect(computers.calls.slice(before)).toEqual([])
+      const slot = root.querySelector(`[${pasteSlot}]`)!
+      slot.getBoundingClientRect = () => new DOMRect(16, 300, 160, 44)
       window.dispatchEvent(new Event("resize"))
       expect(computers.calls.slice(before)).toEqual(["pasteControl"])
+      expect(computers.pasteRect()).toEqual({ x: 16, y: 300, width: 160, height: 44 })
+    })
+
+    it("draws no button while no computer may open, and takes it away when the shell stops", async () => {
+      const computers = await start({ computers: [studio] }, "ios")
+      await tap(copy.add)
+      expect(computers.pasteRect()).not.toBeNull()
+      await shell?.stop()
+      shell = undefined
+      expect(computers.pasteRect()).toBeNull()
+      const blocked = await start({ blocked: "locked" }, "ios")
+      blocked.raise("closed", { id: "computer-9", why: "unpaired" })
+      await settle()
+      expect(root.dataset.screen).toBe("add")
+      expect(root.querySelector(`[${pasteSlot}]`)).toBeNull()
+      expect(blocked.pasteRect()).toBeNull()
     })
 
     it("takes the button's result as an event, since there is no call to resolve", async () => {
@@ -225,6 +297,40 @@ describe("the Remove screen", () => {
     await settle()
     expect(computers.calls).not.toContain(`rename ${studio.id}`)
     expect(root.querySelector("h1")?.textContent).toBe("Studio")
+  })
+
+  it("keeps what the person is typing, and the cursor, when the list comes again", async () => {
+    const computers = await start({ computers: [studio, laptop] })
+    await tap(copy.edit("Studio"))
+    const field = root.querySelector<HTMLInputElement>("input[name=name]")!
+    field.focus()
+    field.value = "Studio at home"
+    field.setSelectionRange(6, 6)
+    // Nothing changed: nothing is drawn again.
+    document.dispatchEvent(new Event("visibilitychange"))
+    await settle()
+    expect(root.querySelector("input[name=name]")).toBe(field)
+    // Another computer finished pairing, and the person asks to remove this one.
+    computers.put({ ...laptop, state: "paired" })
+    computers.raise("paired", { id: laptop.id })
+    await settle()
+    await tap(copy.remove)
+    const after = root.querySelector<HTMLInputElement>("input[name=name]")!
+    expect(after.value).toBe("Studio at home")
+    expect(document.activeElement).toBe(after)
+    expect([after.selectionStart, after.selectionEnd]).toEqual([6, 6])
+  })
+
+  it("starts with the other computer's name on the other computer's screen", async () => {
+    await start({ computers: [studio, laptop] })
+    await tap(copy.edit("Studio"))
+    root.querySelector<HTMLInputElement>("input[name=name]")!.value = "Typed and left"
+    await tap(copy.back)
+    await tap(copy.edit("Laptop"))
+    expect(root.querySelector<HTMLInputElement>("input[name=name]")!.value).toBe("Laptop")
+    await tap(copy.back)
+    await tap(copy.edit("Studio"))
+    expect(root.querySelector<HTMLInputElement>("input[name=name]")!.value).toBe("Studio")
   })
 
   it("asks first, and says the phone stays signed in on the computer", async () => {
@@ -261,6 +367,46 @@ describe("the Remove screen", () => {
   })
 })
 
+describe("removing, while the list comes again", () => {
+  it("still says which computer went, and that its data goes later", async () => {
+    const computers = await start({ computers: [studio], gone: false })
+    await tap(copy.edit("Studio"))
+    await tap(copy.remove)
+    const clear = computers.clear
+    let answer = (): void => undefined
+    computers.clear = async (which) => {
+      const result = await clear(which)
+      await new Promise<void>((resolve) => (answer = resolve))
+      return result
+    }
+    await tap(copy.remove)
+    // Its view closes, and the list, asked again, no longer has it.
+    computers.raise("closed", { id: studio.id, why: "removed" })
+    await settle()
+    answer()
+    await settle()
+    expect(texts(".note")).toEqual([
+      "Studio is removed. Its data goes the next time Novadeck starts.",
+    ])
+  })
+
+  it("removes once for a double tap", async () => {
+    const computers = await start({ computers: [studio, laptop] })
+    await tap(copy.edit("Studio"))
+    await tap(copy.remove)
+    const confirm = [...root.querySelectorAll("button")].find(
+      (each) => each.textContent === copy.remove,
+    )
+    confirm?.click()
+    confirm?.click()
+    await settle()
+    expect(computers.calls.filter((call) => call.startsWith("clear"))).toEqual([
+      `clear ${studio.id}`,
+    ])
+    expect(texts(".note")).toEqual(["Studio is removed."])
+  })
+})
+
 describe("a computer's view", () => {
   it("shows a finished pairing on its row", async () => {
     const computers = await start({ computers: [laptop] })
@@ -289,5 +435,27 @@ describe("a call native code fails", () => {
     await settle()
     expect(texts(".note")).toEqual(["That didn't work. Try again."])
     expect(texts(".row-name")).toEqual(["Studio"])
+  })
+
+  it("doesn't call a list it couldn't load empty, and loads it on Try again", async () => {
+    const computers = fake({ computers: [studio] })
+    const list = computers.list
+    computers.list = () => Promise.reject(new Error("no answer"))
+    shell = await startShell({ root, computers, platform: "android" })
+    expect(root.textContent).not.toContain(copy.empty)
+    expect(texts(".note")).toEqual(["Couldn't load your computers."])
+    expect(texts("button")).toEqual([copy.retry])
+    computers.list = list
+    await tap(copy.retry)
+    expect(texts(".note")).toEqual([])
+    expect(texts(".row-name")).toEqual(["Studio"])
+  })
+
+  it("draws the list even when native code never answers a listener's registration", async () => {
+    const computers = fake({ computers: [studio] })
+    computers.addListener = () => new Promise(() => undefined)
+    shell = await startShell({ root, computers, platform: "android" })
+    expect(texts(".row-name")).toEqual(["Studio"])
+    shell = undefined
   })
 })

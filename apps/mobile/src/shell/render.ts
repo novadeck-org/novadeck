@@ -3,7 +3,8 @@ import { addNoteText, blockedText, copy, listNoteText, stateLabel } from "./copy
 import { shown, type State } from "./state"
 
 // The three screens as DOM, drawn again whole on each change: they are a few elements each.
-// Every string goes in as text, never as markup.
+// A name the person is typing is carried over a redraw. Every string goes in as text, never
+// as markup.
 
 export type Platform = "android" | "ios" | "web"
 
@@ -13,6 +14,8 @@ export type Actions = {
   readonly edit: (id: string) => void
   readonly add: () => void
   readonly back: () => void
+  /** Asks for the list again, after it couldn't load. */
+  readonly retry: () => void
   readonly scan: () => void
   readonly paste: () => void
   readonly openInBrowser: () => void
@@ -80,6 +83,8 @@ export const hostOf = (origin: string): string => {
 /** The longest name a computer takes. */
 export const longestName = 60
 
+const nameField = "input[name=name]"
+
 const row = (computer: Computer, blocked: boolean, actions: Actions): HTMLElement => {
   const label = stateLabel[computer.state]
   return element(
@@ -113,9 +118,13 @@ const row = (computer: Computer, blocked: boolean, actions: Actions): HTMLElemen
 const computers = (state: State, actions: Actions): readonly Node[] => {
   const { screen } = state
   const list = state.computers
-  // Nothing to say until native code has answered: it does within the first frames.
-  if (list === undefined) return []
   const head = element("h1", {}, copy.title)
+  // Nothing to say until native code has answered: it does within the first frames. If it
+  // couldn't, that isn't "no computers": the list is unknown, and can be asked for again.
+  if (list === undefined)
+    return screen.name === "computers" && screen.note
+      ? [head, note(copy.notLoaded), button(copy.retry, actions.retry, "strong")]
+      : []
   const said =
     screen.name === "computers" && screen.note ? note(listNoteText(screen.note)) : undefined
   const blocked = state.blocked ? note(blockedText[state.blocked]) : undefined
@@ -147,22 +156,29 @@ const computers = (state: State, actions: Actions): readonly Node[] => {
 
 const add = (state: State, actions: Actions, platform: Platform): readonly Node[] => {
   const said = state.screen.name === "add" ? state.screen.note : undefined
+  const blocked = state.blocked !== undefined
+  // Android hands a link to the browser as an intent, which the system may log whole, code
+  // included. So there the person opens it themselves.
+  const handsOver = platform !== "android"
   return [
     button(copy.back, actions.back),
     element("h1", {}, copy.addTitle),
     element("p", { class: "hint" }, copy.addHint),
     element("p", { class: "warning" }, copy.addWarning),
-    said ? note(addNoteText(said)) : undefined,
-    said?.kind === "otherRelay" ? button(copy.openInBrowser, actions.openInBrowser) : undefined,
+    state.blocked ? note(blockedText[state.blocked]) : undefined,
+    said ? note(addNoteText(said, handsOver)) : undefined,
+    said?.kind === "otherRelay" && handsOver
+      ? button(copy.openInBrowser, actions.openInBrowser)
+      : undefined,
     element(
       "div",
       { class: "choices" },
-      button(copy.scan, actions.scan, "strong"),
+      button(copy.scan, actions.scan, "strong", blocked),
       // iOS draws its own Paste button here, over this empty slot: reading the clipboard any
-      // other way asks "Allow Paste?" every time.
-      platform === "ios"
+      // other way asks "Allow Paste?" every time. With nothing to add to, it draws none.
+      platform === "ios" && !blocked
         ? element("div", { class: "paste-slot", marker: pasteSlot })
-        : button(copy.paste, actions.paste, "strong"),
+        : button(copy.paste, actions.paste, "strong", blocked),
     ),
   ].filter((each) => each !== undefined)
 }
@@ -217,7 +233,20 @@ export const render = (
 ): void => {
   const computer = shown(state)
   const { screen } = state
+  const about = screen.name === "remove" ? computer?.id : undefined
+  // The same computer's screen again: what the person has typed stays, and so does the cursor.
+  const before =
+    about !== undefined && root.dataset.about === about
+      ? root.querySelector<HTMLInputElement>(nameField)
+      : null
+  const typing = before && {
+    value: before.value,
+    focused: document.activeElement === before,
+    start: before.selectionStart,
+    end: before.selectionEnd,
+  }
   root.dataset.screen = screen.name
+  root.dataset.about = about ?? ""
   root.replaceChildren(
     ...(screen.name === "add"
       ? add(state, actions, platform)
@@ -225,4 +254,10 @@ export const render = (
         ? remove(computer, screen.asked, actions)
         : computers(state, actions)),
   )
+  const field = typing ? root.querySelector<HTMLInputElement>(nameField) : null
+  if (!field || !typing) return
+  field.value = typing.value
+  if (!typing.focused) return
+  field.focus()
+  field.setSelectionRange(typing.start, typing.end)
 }

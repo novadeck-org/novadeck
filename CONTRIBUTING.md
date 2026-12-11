@@ -59,8 +59,9 @@ Squash commits on `main` drive automated versioning. Use `fix`, `perf`, or
 a release unless they declare a breaking change.
 
 The mobile app (`apps/mobile`) has releases of its own: a commit under the `mobile` scope,
-whatever its type, publishes no release here and stays out of the notes, and never declares a
-breaking change.
+whatever its type, publishes no release here and stays out of the notes. It never declares a
+breaking change (`!` or a `BREAKING CHANGE:` footer), and a revert of one keeps the scope
+(`revert(mobile): …`): the release tooling reads both before it reads the scope.
 
 Every release from `main` is a prerelease, and the level counts from the latest
 stable release: the first prerelease after it takes the step its commits call

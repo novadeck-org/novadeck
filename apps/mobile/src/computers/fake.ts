@@ -15,7 +15,10 @@ import type {
 type Listener = (event: never) => void
 
 export type Fake = ComputerViewPlugin & {
-  /** Each call the shell made, as `name` or `name id`, in order. */
+  /**
+   * Each call the shell made, as `name` or `name id`, in order. A call that should carry nothing
+   * (the link is native code's alone) is recorded as `name with arguments` if it carried any.
+   */
   readonly calls: readonly string[]
   /** The rect of the system's Paste button, where the shell has placed one. */
   readonly pasteRect: () => Rect | null
@@ -46,6 +49,9 @@ export const computer = (number: number, fields: Partial<Computer> = {}): Comput
   state: "paired",
   ...fields,
 })
+
+const bare = (name: string, given: readonly unknown[]): string =>
+  given.length === 0 ? name : `${name} with arguments`
 
 export const fake = (options: FakeOptions = {}): Fake => {
   let computers = [...(options.computers ?? [])]
@@ -83,20 +89,20 @@ export const fake = (options: FakeOptions = {}): Fake => {
         ? computers.map((existing) => (existing.id === each.id ? each : existing))
         : [...computers, each]
     },
-    scan: () => {
-      calls.push("scan")
+    scan: (...given: unknown[]) => {
+      calls.push(bare("scan", given))
       return add()
     },
-    paste: () => {
-      calls.push("paste")
+    paste: (...given: unknown[]) => {
+      calls.push(bare("paste", given))
       return add()
     },
     pasteControl: async ({ rect }) => {
       calls.push(rect ? "pasteControl" : "pasteControl null")
       pasteRect = rect
     },
-    openInBrowser: async () => {
-      calls.push("openInBrowser")
+    openInBrowser: async (...given: unknown[]) => {
+      calls.push(bare("openInBrowser", given))
     },
     open: async ({ id }) => {
       calls.push(`open ${id}`)
@@ -128,7 +134,8 @@ export const fake = (options: FakeOptions = {}): Fake => {
       held.push(listener)
       return {
         remove: async () => {
-          held.splice(held.indexOf(listener), 1)
+          const at = held.indexOf(listener)
+          if (at !== -1) held.splice(at, 1)
         },
       }
     },

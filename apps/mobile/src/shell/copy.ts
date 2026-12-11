@@ -13,6 +13,8 @@ export const copy = {
   pair: "Pair a computer",
   add: "Add a computer",
   back: "Back",
+  notLoaded: "Couldn't load your computers.",
+  retry: "Try again",
   edit: (name: string): string => `Name or remove ${name}`,
   addTitle: "Add a computer",
   addHint: "Scan the pairing code your computer's Novadeck shows, or paste its link.",
@@ -41,14 +43,19 @@ export const blockedText: Record<Blocked, string> = {
   locked: "Unlock your phone, then open Novadeck again.",
 }
 
-export const addNoteText = (note: AddNote): string => {
+/** `handsOver` is whether the app offers to open another relay's link in the browser itself. */
+export const addNoteText = (note: AddNote, handsOver: boolean): string => {
   switch (note.kind) {
     case "notALink":
-      return "That isn't a Novadeck pairing link. Copy the link from your computer and paste again."
+      return "That isn't a Novadeck pairing link. Use the code or the link your computer shows."
     case "noCamera":
-      return "No camera to scan with. Allow the camera for Novadeck in your phone's settings, or paste the link."
+      return "Novadeck can't use the camera. Allow it in your phone's settings, or paste the link."
     case "otherRelay":
-      return `That link is for ${note.host ?? "another relay"}. This app opens computers on ${relay}. Open the link in your browser.`
+      return `That link is for ${note.host ?? "another relay"}. This app opens computers on ${relay}. ${
+        handsOver
+          ? "Open the link in your browser."
+          : "Open the link in your phone's browser yourself."
+      }`
     case "linkFailed":
       return "That link didn't work. Get a new one from your computer."
   }

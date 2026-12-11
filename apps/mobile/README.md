@@ -53,5 +53,6 @@ native plugin. A build never carries that list.
 
 The app's releases are its own. A commit under the `mobile` scope publishes no release of the
 desktop app and stays out of its notes (`.release-it.json`, `scripts/release-notes`), so type
-it honestly: `feat(mobile)`, `fix(mobile)`. Never mark one as a breaking change (`!`): the
-release tooling counts that before it reads the scope.
+it honestly: `feat(mobile)`, `fix(mobile)`. Never mark one as a breaking change (`!` or a
+`BREAKING CHANGE:` footer), and undo one as `revert(mobile): …`, not under GitHub's own
+`Revert "…"` title: the release tooling reads both before it reads the scope.

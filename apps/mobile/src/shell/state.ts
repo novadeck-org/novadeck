@@ -16,7 +16,10 @@ export type ListNote =
   | { readonly kind: "alreadyAdded"; readonly name: string }
   | { readonly kind: "removed"; readonly name: string; readonly gone: boolean }
   | { readonly kind: "failed"; readonly name: string; readonly how: Failed["kind"] }
-  /** A call to native code failed, which is a bug: the person can only try again. */
+  /**
+   * A call to native code failed, which is a bug: the person can only try again. With no list
+   * yet, this is the screen that says the list couldn't load.
+   */
   | { readonly kind: "wentWrong" }
 
 export type Screen =
@@ -38,7 +41,8 @@ export const initial: State = {
   screen: { name: "computers" },
 }
 
-const named = (state: State, id: string): string | undefined =>
+/** A listed computer's name. */
+export const named = (state: State, id: string): string | undefined =>
   state.computers?.find((each) => each.id === id)?.name
 
 /** The computer a screen is about, if the list still has it. */
@@ -104,18 +108,21 @@ export const added = (state: State, result: AddResult): State => {
   }
 }
 
-/** A computer was removed: `gone` is whether its data went with it. */
-export const removed = (state: State, id: string, gone: boolean): State => {
-  const name = named(state, id)
-  return {
-    ...state,
-    computers: state.computers?.filter((each) => each.id !== id),
-    screen:
-      name === undefined
-        ? { name: "computers" }
-        : { name: "computers", note: { kind: "removed", name, gone } },
-  }
-}
+/**
+ * A computer was removed: `name` is what it was called when the person confirmed, and `gone` is
+ * whether its data went with it.
+ */
+export const removed = (
+  state: State,
+  was: { readonly id: string; readonly name: string | undefined; readonly gone: boolean },
+): State => ({
+  ...state,
+  computers: state.computers?.filter((each) => each.id !== was.id),
+  screen:
+    was.name === undefined
+      ? { name: "computers" }
+      : { name: "computers", note: { kind: "removed", name: was.name, gone: was.gone } },
+})
 
 /** A computer's view closed. A pairing that failed for good goes back to Add for a new link. */
 export const closed = (state: State, event: Closed): State =>

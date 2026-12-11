@@ -108,13 +108,22 @@ describe("an Add that ended", () => {
 describe("a removed computer", () => {
   it("leaves the list at once, with whether its data went too", () => {
     for (const gone of [true, false]) {
-      const after = removed(toRemove(withTwo, studio.id), studio.id, gone)
+      const after = removed(toRemove(withTwo, studio.id), { id: studio.id, name: "Studio", gone })
       expect(after.computers).toEqual([laptop])
       expect(after.screen).toEqual({
         name: "computers",
         note: { kind: "removed", name: "Studio", gone },
       })
     }
+  })
+
+  it("is named as it was, even once the list has dropped it", () => {
+    const dropped = listed(toRemove(withTwo, studio.id), { computers: [laptop] })
+    expect(dropped.screen).toEqual({ name: "computers" })
+    expect(removed(dropped, { id: studio.id, name: "Studio", gone: false }).screen).toEqual({
+      name: "computers",
+      note: { kind: "removed", name: "Studio", gone: false },
+    })
   })
 })
 

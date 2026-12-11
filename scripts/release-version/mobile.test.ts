@@ -8,10 +8,14 @@ import { describe, expect, it } from "vitest"
 // no release of the desktop app and the server. `.release-it.json` says so with a `hidden` entry
 // per releasing type, ahead of that type's own: the preset takes the first entry whose type and
 // scope fit a commit. This reads the real file through the real preset, with a commit taken
-// apart by the preset's own header pattern, as release-it's step does.
+// apart by the preset's own patterns, as release-it's step does.
 
 type Preset = {
-  readonly parser: { readonly headerPattern: RegExp }
+  readonly parser: {
+    readonly headerPattern: RegExp
+    readonly revertPattern: RegExp
+    readonly noteKeywords: readonly string[]
+  }
   readonly whatBump: (commits: readonly object[]) => { readonly level: number } | null
 }
 
@@ -27,11 +31,22 @@ const preset = (createPreset as (config: object) => Preset)(config)
 
 const levels = ["major", "minor", "patch"] as const
 
-/** What commits with these subjects call for: a release's level, or `undefined` for none. */
-const calledFor = (...subjects: readonly string[]): (typeof levels)[number] | undefined => {
-  const commits = subjects.map((header) => {
+/**
+ * What commits with these messages call for: a release's level, or `undefined` for none. A
+ * message is its subject line, then a body after an empty line if it has one.
+ */
+const calledFor = (...messages: readonly string[]): (typeof levels)[number] | undefined => {
+  const commits = messages.map((message) => {
+    const [header = "", ...body] = message.split("\n")
     const [, type, scope, subject] = preset.parser.headerPattern.exec(header) ?? []
-    return { header, type, scope: scope ?? null, subject, notes: [], revert: null }
+    const notes = body.flatMap((line) =>
+      preset.parser.noteKeywords.flatMap((title) =>
+        line.startsWith(`${title}: `) ? [{ title, text: line.slice(title.length + 2) }] : [],
+      ),
+    )
+    const [, reverted, hash] = preset.parser.revertPattern.exec(message) ?? []
+    const revert = reverted === undefined ? null : { header: reverted, hash }
+    return { header, type: type ?? null, scope: scope ?? null, subject, notes, revert }
   })
   const bump = preset.whatBump(commits)
   return bump ? levels[bump.level] : undefined
@@ -69,6 +84,18 @@ describe("a commit under the mobile scope", () => {
     // The preset counts a breaking change before it reads the type's entry. The mobile app's
     // versions are its own: nothing under this scope is breaking for the desktop app.
     expect(calledFor("feat(mobile)!: a new list (#1)")).toBe("major")
+    expect(calledFor("fix(mobile): a row (#1)\n\nBREAKING CHANGE: rows are gone")).toBe("major")
+  })
+
+  it("publishes a release when it is undone under a title with no scope, so a revert keeps the scope", () => {
+    // A revert's scope is its own title's. GitHub's "Revert" button writes a title with none,
+    // which the pull request title check refuses; `revert(mobile): …` is the one to write.
+    const undone = "This reverts commit 0123abc."
+    expect(calledFor(`revert(mobile): the list of computers (#2)\n\n${undone}`)).toBeUndefined()
+    expect(calledFor(`Revert "feat(mobile): the list of computers (#1)" (#2)\n\n${undone}`)).toBe(
+      "patch",
+    )
+    expect(calledFor(`revert: the list of computers (#2)\n\n${undone}`)).toBe("patch")
   })
 })
 
