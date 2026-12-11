@@ -58,6 +58,10 @@ Squash commits on `main` drive automated versioning. Use `fix`, `perf`, or
 `BREAKING CHANGE` footer for a major release. Other allowed types do not publish
 a release unless they declare a breaking change.
 
+The mobile app (`apps/mobile`) has releases of its own: a commit under the `mobile` scope,
+whatever its type, publishes no release here and stays out of the notes, and never declares a
+breaking change.
+
 Every release from `main` is a prerelease, and the level counts from the latest
 stable release: the first prerelease after it takes the step its commits call
 for (once 1.0.0 is promoted, a `feat` makes 1.1.0), and later ones take the next patch

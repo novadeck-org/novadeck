@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    // `node` too, which `Bundler` resolution leaves out, as every app's does
+    // (dev-docs/build-graph.md): its Vite config runs in Node.
+    "customConditions": ["node"],
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts", "capacitor.config.ts", "vite.config.ts", "vitest.config.ts"]
+}

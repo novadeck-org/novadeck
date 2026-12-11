@@ -16,8 +16,9 @@ export type Commit = {
 }
 
 // The scopes of changes that are not the app: the try demo, the wire between processes, the
-// atlas, the release pipeline, CI, tests and dependencies, and the scripts and harness
-// adapters around the product.
+// atlas, the release pipeline, CI, tests and dependencies, the scripts and harness
+// adapters around the product, and the mobile app, which has releases of its own
+// (.release-it.json keeps its commits from publishing one here).
 export const excludedScopes: ReadonlySet<string> = new Set([
   "demo",
   "wire",
@@ -34,6 +35,7 @@ export const excludedScopes: ReadonlySet<string> = new Set([
   "benchmark",
   "specs",
   "flakes",
+  "mobile",
 ])
 
 const conventional =

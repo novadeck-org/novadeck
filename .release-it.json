@@ -29,6 +29,10 @@
             "section": "Dependencies",
             "type": "build"
           },
+          { "effect": "hidden", "scope": "mobile", "type": "feat" },
+          { "effect": "hidden", "scope": "mobile", "type": "fix" },
+          { "effect": "hidden", "scope": "mobile", "type": "perf" },
+          { "effect": "hidden", "scope": "mobile", "type": "revert" },
           { "effect": "bump", "section": "Features", "type": "feat" },
           { "effect": "bump", "section": "Bug Fixes", "type": "fix" },
           {

@@ -12,6 +12,8 @@
     "coverage",
     "pnpm-lock.yaml",
     "contract/protocol/contract.json",
-    "backend/tour/assets/seed"
+    "backend/tour/assets/seed",
+    "apps/mobile/android",
+    "apps/mobile/ios"
   ]
 }

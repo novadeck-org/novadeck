@@ -65,6 +65,7 @@ export const roots: Root[] = [
   { token: "frontend/chat-contract", dir: "frontend/chat-contract", node: "renderer" },
   { token: "apps/try", dir: "apps/try", node: "renderer" },
   { token: "apps/previews", dir: "apps/previews", node: "renderer" },
+  { token: "apps/mobile", dir: "apps/mobile", node: "mobile-shell" },
   { token: "engines/whisper", dir: "engines/whisper", node: "whisper" },
   { token: "engines/ggml-build", dir: "engines/ggml-build", node: "whisper" },
   { token: "engines/murmur", dir: "engines/murmur", node: "murmur" },
@@ -428,6 +429,14 @@ export const notes: Record<string, Note> = {
   },
   "apps/try": { purpose: "The visitor build of the demo, which the website embeds." },
   "apps/previews": { purpose: "The content preview: the demo with its debug panel." },
+  "apps/mobile": {
+    purpose: "The mobile app's shell: three screens over the phone's native `ComputerView`.",
+    entries: [
+      { file: "apps/mobile/src/computers/plugin.ts", text: "export type ComputerViewPlugin" },
+      { file: "apps/mobile/src/shell/shell.ts", text: "export const startShell" },
+      { file: "apps/mobile/src/shell/state.ts", text: "export type State" },
+    ],
+  },
   "engines/whisper": {
     purpose:
       "Builds whisper.cpp into the downloadable voice engine and its engine.json, with the patches Novadeck applies.",

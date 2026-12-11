@@ -30,6 +30,13 @@ describe("the commits a release is written from", () => {
       ).toBeUndefined()
   })
 
+  it("drops the mobile app's scope, whose releases are its own", () => {
+    for (const type of ["feat", "fix", "perf"])
+      expect(
+        parseCommit({ sha: "a", subject: `${type}(mobile): a thing (#1)`, body: "" }),
+      ).toBeUndefined()
+  })
+
   it("keeps a commit about the chat view, and the sentences of a What that name it", () => {
     expect(
       parseCommit({ sha: "a", subject: "feat(ui): chat shows plans (#1)", body: "" }),

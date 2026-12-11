@@ -1,0 +1,259 @@
+/* The shell's look: a few of the desktop app's colours, copied by value from its default theme
+   (frontend/ui/src/theme/coolant.css), since the shell depends on no other package.
+   tokens.test.ts compares each one to its source, so a change there is carried over here. */
+
+:root {
+  --color-paper: #f5f3ee;
+  --color-ink: #181816;
+  --color-muted: #5c5a55;
+  --color-line-strong: #837e76;
+  --color-strong: #007a72;
+  --color-strong-hover: #00665f;
+  --color-on-strong: #ffffff;
+  --color-danger: #fcdbd7;
+  --color-danger-fg: #af333e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-paper: #1d1f23;
+    --color-ink: #e8e9ed;
+    --color-muted: #a2a6af;
+    --color-line-strong: #6e7179;
+    --color-strong: #00e5d6;
+    --color-strong-hover: #5cefe4;
+    --color-on-strong: #04161a;
+    --color-danger: #3f2422;
+    --color-danger-fg: #f68389;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: light dark;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font:
+    17px/1.45 system-ui,
+    sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 100dvh;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 20px) calc(env(safe-area-inset-right) + 20px)
+    calc(env(safe-area-inset-bottom) + 20px) calc(env(safe-area-inset-left) + 20px);
+}
+
+h1,
+h2,
+p,
+ul {
+  margin: 0;
+}
+
+h1 {
+  font-size: 28px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  font-size: 20px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+.warning {
+  padding: 12px 14px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 12px;
+}
+
+.note {
+  padding: 12px 14px;
+  border-left: 3px solid var(--color-strong);
+  overflow-wrap: anywhere;
+}
+
+.button {
+  min-height: 48px;
+  padding: 0 18px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: 600;
+}
+
+.button.strong {
+  border-color: var(--color-strong);
+  background: var(--color-strong);
+  color: var(--color-on-strong);
+}
+
+.button.strong:active {
+  border-color: var(--color-strong-hover);
+  background: var(--color-strong-hover);
+}
+
+.button.danger {
+  border-color: var(--color-danger-fg);
+  background: var(--color-danger);
+  color: var(--color-danger-fg);
+}
+
+.button:disabled,
+.row-open:disabled {
+  opacity: 0.5;
+}
+
+.button:focus-visible,
+.row-open:focus-visible,
+.row-edit:focus-visible,
+.field:focus-visible {
+  outline: 2px solid var(--color-strong);
+  outline-offset: 2px;
+}
+
+/* Back sits at the top of a screen, as wide as its word. */
+#root > .button.plain:first-child {
+  align-self: flex-start;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.row-open {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.row-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.row-host {
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-state {
+  color: var(--color-strong);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.row-edit {
+  min-width: 56px;
+  border: 0;
+  border-left: 1px solid var(--color-line-strong);
+  background: transparent;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 22px;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12vh;
+}
+
+.empty-fact {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+/* Where iOS draws its own Paste button: the same box as the button beside it. */
+.paste-slot {
+  min-height: 48px;
+}
+
+.name {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.label {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.field {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 17px;
+}
+
+.ask {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--color-danger-fg);
+  border-radius: 12px;
+}

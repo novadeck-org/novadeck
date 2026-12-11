@@ -449,5 +449,13 @@
       }
     }
   ],
-  "ignorePatterns": ["out", "release", "storybook-static", "coverage", "backend/tour/assets/seed"]
+  "ignorePatterns": [
+    "out",
+    "release",
+    "storybook-static",
+    "coverage",
+    "backend/tour/assets/seed",
+    "apps/mobile/android",
+    "apps/mobile/ios"
+  ]
 }
