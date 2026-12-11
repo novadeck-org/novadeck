@@ -50,6 +50,26 @@ const move = (button: HTMLElement) =>
     button.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }))
   })
 
+// React hears a leave as the pointer going out of the trigger to somewhere else.
+const out = (button: HTMLElement) =>
+  button.dispatchEvent(
+    new PointerEvent("pointerout", {
+      bubbles: true,
+      pointerType: "mouse",
+      relatedTarget: document.body,
+    }),
+  )
+
+const leave = (button: HTMLElement) => act(() => void out(button))
+
+// The pointer moves over the page, off the trigger.
+const elsewhere = () =>
+  act(() => {
+    document.body.dispatchEvent(
+      new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }),
+    )
+  })
+
 describe("a tooltip", () => {
   it("opens once the pointer has rested on its trigger, not as it passes", async () => {
     const { button } = mount()
@@ -67,6 +87,51 @@ describe("a tooltip", () => {
     expect(open()).toBe(true)
     view.rerender(tooltip(false))
     await nextFrame()
+    expect(open()).toBe(false)
+  })
+
+  it("shuts a moment after the pointer leaves", async () => {
+    const { button } = mount()
+    move(button)
+    await wait(400)
+    expect(open()).toBe(true)
+    leave(button)
+    await nextFrame()
+    await wait(375)
+    expect(open()).toBe(false)
+  })
+
+  // The system can lose the leave, as it can as the pointer quits the window.
+  it("shuts a moment after the pointer moves elsewhere, though its leave was lost", async () => {
+    const { button } = mount()
+    move(button)
+    await wait(400)
+    elsewhere()
+    await wait(374)
+    expect(open()).toBe(true)
+    await wait(1)
+    expect(open()).toBe(false)
+  })
+
+  it("stays while the pointer moves on its trigger", async () => {
+    const { button } = mount()
+    move(button)
+    await wait(400)
+    move(button)
+    await wait(1000)
+    expect(open()).toBe(true)
+  })
+
+  it("opens for keyboard focus, and shuts as the pointer moves elsewhere", async () => {
+    const { button } = mount()
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }))
+      button.focus()
+    })
+    await nextFrame()
+    expect(open()).toBe(true)
+    elsewhere()
+    await wait(375)
     expect(open()).toBe(false)
   })
 
