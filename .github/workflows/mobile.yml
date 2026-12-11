@@ -61,9 +61,10 @@ jobs:
           echo "$published  gradle/wrapper/gradle-wrapper.jar" | sha256sum --check -
 
       # The shell built, and copied into the Android project with Capacitor's own Gradle files,
-      # which point into node_modules and so aren't committed.
+      # which point into node_modules and so aren't committed. Android alone: an iOS project
+      # is synced on a Mac.
       - name: Build Shell
-        run: pnpm --filter @novadeck/mobile sync
+        run: pnpm --filter @novadeck/mobile sync android
 
       - name: Build App
         working-directory: apps/mobile/android

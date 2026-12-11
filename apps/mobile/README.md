@@ -78,10 +78,10 @@ What it keeps, beside the rules above:
 Not there yet: downloads from a computer's page.
 
 ```sh
-pnpm --filter @novadeck/mobile sync       # build the shell, copy it in, write Capacitor's Gradle files
+pnpm --filter @novadeck/mobile sync android   # build the shell, copy it in, write Capacitor's Gradle files
 cd apps/mobile/android
-./gradlew :app:assembleDebug              # needs a JDK (21 or later) and the Android SDK
-./gradlew :app:testDebugUnitTest          # the unit tests: no phone needed
+./gradlew :app:assembleDebug                  # needs a JDK (21 or later) and the Android SDK
+./gradlew :app:testDebugUnitTest              # the unit tests: no phone needed
 ```
 
 `sync` comes first on a fresh checkout: two of Capacitor's Gradle files point into
