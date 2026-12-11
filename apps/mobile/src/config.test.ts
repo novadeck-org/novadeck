@@ -30,6 +30,12 @@ describe("the app's configuration", () => {
     expect(config.ios?.loggingBehavior).toBeUndefined()
   })
 
+  // Capacitor turns web view debugging on for a debuggable build only, unless the config says
+  // otherwise. On Android the switch is the whole process's, so it would open a computer's page too.
+  it("leaves web view debugging to the build: on in a debug build, off in a release", () => {
+    expect(JSON.stringify(config)).not.toMatch(/webContentsDebuggingEnabled/)
+  })
+
   it("keeps the shell's web view to the app's own domains on iOS", () => {
     expect(config.ios?.limitsNavigationsToAppBoundDomains).toBe(true)
   })

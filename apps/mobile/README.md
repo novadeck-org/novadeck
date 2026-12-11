@@ -92,6 +92,11 @@ A debug build also opens computers on a relay on your own machine, as
 `http://<slot>.localhost:<port>`, with `adb reverse tcp:<port> tcp:<port>`. The build people
 get opens `novadeck.link` alone, over https.
 
+A debug build's web views can also be inspected from a computer (`chrome://inspect`), a
+computer's page included: Capacitor turns that on for a debuggable build, and on Android it
+covers the whole app. A release build has it off, and two tests keep the config and the
+sources from turning it on.
+
 ## The icon
 
 The icon is the desktop app's (`apps/desktop/resources/icon.svg`): the same mark, read out of
