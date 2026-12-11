@@ -110,11 +110,20 @@ export const fileOf = (folder: string, path: string): string | undefined => {
   if (text.includes("\0") || text.includes("\\")) return undefined
   const parts = text.split("/").filter(Boolean)
   if (parts.some((part) => part.startsWith("."))) return undefined
-  // The tunnel's index is no page of this address, under whatever case the disk reads it by.
-  if (parts.length === 1 && parts[0]!.toLowerCase() === tunnelIndexFile) return undefined
+  // The tunnel's index is no page of this address, under whatever name the disk reads it by:
+  // in another case, or, on Windows, with dots or spaces after it or as its unnamed stream.
+  if (parts.length === 1 && diskName(parts[0]!) === tunnelIndexFile) return undefined
   const file = resolve(folder, ...(parts.length === 0 ? ["index.html"] : parts))
   return outside(folder, file) ? undefined : file
 }
+
+// A file's name as the least exact disk reads it: without a stream's name (`name::$DATA`) or
+// the dots and spaces Windows drops from a name's end, in lower case.
+const diskName = (name: string): string =>
+  name
+    .split(":")[0]!
+    .replace(/[. ]+$/, "")
+    .toLowerCase()
 
 // Whether `file` is anywhere but under `folder`.
 export const outside = (folder: string, file: string): boolean => {

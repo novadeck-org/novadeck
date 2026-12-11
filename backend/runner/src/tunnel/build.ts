@@ -167,10 +167,11 @@ export const writeBuild = async (web: string, source: BuildSource): Promise<Buil
   // What a phone is sent in one answer: both, and a signature's 64 bytes.
   if (manifest.byteLength + statement.byteLength + 64 > maxManifestBytes)
     throw new Error("The web build's manifest is over the 4 MiB a phone takes.")
-  await writeFile(beside(root, manifestFile), manifest)
-  await writeFile(beside(root, statementFile), statement)
+  // Beside `web` as it was named, where a reader looks, even when that is a link to the folder.
+  await writeFile(beside(web, manifestFile), manifest)
+  await writeFile(beside(web, statementFile), statement)
   // A signature is of another build's statement.
-  await rm(beside(root, signatureFile), { force: true })
+  await rm(beside(web, signatureFile), { force: true })
   return {
     ...source,
     id: sha256(statement),

@@ -163,6 +163,20 @@ describe("a web build's files", () => {
     expect(await readBuild(web)).not.toHaveProperty("signature")
   })
 
+  it("writes beside the folder as it is named, when that is a link to it", async ({ build }) => {
+    const { root, web } = build()
+    const linked = join(root, "linked")
+    mkdirSync(linked)
+    symlinkSync(web, join(linked, "web"))
+    const written = await writeBuild(join(linked, "web"), source)
+    const read = await readBuild(join(linked, "web"))
+    if ("refused" in read) throw new Error(read.refused)
+    expect(read).toEqual(written)
+    expect(readFileSync(join(linked, "build.statement"))).toEqual(Buffer.from(written.statement))
+    expect(await buildFiles(join(linked, "web"), read)).not.toHaveProperty("refused")
+    expect(await readBuild(web)).toEqual({ refused: `There's no build.statement beside ${web}.` })
+  })
+
   it("says which file of a damaged folder isn't the build's", async ({ build }) => {
     const { root, web } = build()
     const written = await writeBuild(web, source)

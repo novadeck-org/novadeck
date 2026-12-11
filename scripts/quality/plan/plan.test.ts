@@ -684,8 +684,21 @@ describe("Quality's workflow", () => {
     expect(triggers).toContain("workflow_call:")
     expect(triggers).not.toMatch(/pull_request|push:|ready_for_review/)
     expect(workflow.match(/uses: \.\/\.github\/workflows\/package\.yml/g)).toHaveLength(1)
-    expect(job("package")).toContain("needs: test")
+    expect(job("package")).toContain("needs: [test, web-build]")
     expect(job("package")).toContain("needs.test.result == 'success'")
+  })
+
+  // The page the packages carry is built once, by Web Build, which starts from the same gate:
+  // Package and Server take its build, so neither starts before it, nor without it.
+  it("builds the page once the gate passes, before the packages that take it", () => {
+    expect(workflow.match(/uses: \.\/\.github\/workflows\/web-build\.yml/g)).toHaveLength(1)
+    expect(job("web-build")).toContain("needs: test")
+    expect(job("web-build")).toContain("needs.test.result == 'success'")
+    expect(job("web-build")).toContain("github.event.pull_request.draft == false")
+    for (const taker of ["package", "server"]) {
+      expect(job(taker)).toContain("needs: [test, web-build]")
+      expect(job(taker)).toContain("needs.web-build.result == 'success'")
+    }
   })
 
   it("passes a ready pull request's gate when its change needs no macOS", () => {

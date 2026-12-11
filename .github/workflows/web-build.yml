@@ -68,7 +68,10 @@ jobs:
 
       # Whether a pull request's change can affect the packaged app (scripts/package/plan), as
       # Package's and Server's Scope jobs ask: when it can't, they package nothing, and there
-      # is no page to build for them. A plan that fails builds, as theirs packages.
+      # is no page to build for them. A plan that fails builds, as theirs packages. The plan is
+      # read from the run's own commit, the pull request merged into its base, as theirs is: by
+      # the head's copy, an older one, this job could build nothing for a change they package.
+      # That commit brings the base's history too, which the head's alone may not hold.
       - name: Plan Packaging
         id: plan
         if: github.event_name == 'pull_request'
@@ -76,7 +79,12 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node scripts/package/plan/main.ts
+          RUN_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin "$RUN_SHA"
+          git worktree add --quiet --detach "$RUNNER_TEMP/plan" FETCH_HEAD
+          node "$RUNNER_TEMP/plan/scripts/package/plan/main.ts"
 
       # The packages the page is built from, in their order. Not the relay, which no page
       # carries: it is Rust, and built where it is packaged.
