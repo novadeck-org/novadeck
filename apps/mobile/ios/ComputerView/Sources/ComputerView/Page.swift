@@ -21,6 +21,8 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate {
     let store: String
     let webView: WKWebView
     private(set) var closed = false
+    /// Whether any page has come yet.
+    private var arrived = false
 
     private weak var views: ComputerViews?
     private var latched: Set<Mark> = []
@@ -94,7 +96,15 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate {
         // WebKit must hear an answer to everything it asked.
         asking?(.deny)
         asking = nil
-        prompt?.dismiss(animated: false)
+        if let up = prompt {
+            prompt = nil
+            // UIKit drops a dismissal made while the prompt is still on its way up.
+            if up.isBeingPresented, let coming = up.transitionCoordinator {
+                _ = coming.animate(alongsideTransition: nil) { _ in up.dismiss(animated: false) }
+            } else {
+                up.dismiss(animated: false)
+            }
+        }
         webView.stopLoading()
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
@@ -115,22 +125,27 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate {
         views.ended(self, .offOrigin)
     }
 
-    /// A network failure ends the page. A load the app or the page itself stopped does not.
-    private func failed(_ error: Error) {
+    /// A network failure ends the page. A load the app or the page itself stopped does not,
+    /// unless it was the first: then no page ever came, and the screen would stay empty.
+    private func failed(_ error: Error, first: Bool) {
         let failure = error as NSError
-        guard !closed, failure.domain == NSURLErrorDomain, failure.code != NSURLErrorCancelled else { return }
-        views?.ended(self, .load)
+        guard !closed else { return }
+        if failure.domain == NSURLErrorDomain {
+            if failure.code != NSURLErrorCancelled { views?.ended(self, .load) }
+        } else if first {
+            views?.ended(self, .load)
+        }
     }
 
     /// The policy for a navigation of the main frame, or one that asks for a new window: a page's
     /// `window.open` and `target=_blank` go through it too, in this view. Returns whether the
     /// view itself should load it.
-    private func stays(_ action: WKNavigationAction) -> Bool {
+    private func stays(_ action: WKNavigationAction, tapped: Bool? = nil) -> Bool {
         guard !closed, let views, let url = action.request.url else { return false }
         // A download isn't a page. The app saves none yet.
         if action.shouldPerformDownload { return false }
         // WebKit's word that a tap started it. A redirect hop, or a script, reports none.
-        let gesture = action.navigationType == .linkActivated
+        let gesture = tapped ?? (action.navigationType == .linkActivated)
         switch views.navigation.verdict(own: origin, url: url.absoluteString, gesture: gesture) {
         case .stay: return true
         case .browser:
@@ -171,6 +186,7 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        arrived = true
         guardTop(webView.url)
         mark(webView.url)
         views?.keepOutOfBackups(store)
@@ -182,11 +198,11 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        failed(error)
+        failed(error, first: !arrived)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        failed(error)
+        failed(error, first: false)
     }
 
     // A computer's page can't take the app down with it.
@@ -201,21 +217,24 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate {
         _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        if stays(navigationAction), let url = navigationAction.request.url { load(url) }
+        // A page's script gets this far only while a tap is being handled: windows can't open
+        // by themselves (see the configuration). So what it opens is weighed as a tapped link is.
+        if stays(navigationAction, tapped: true), let url = navigationAction.request.url { load(url) }
         return nil
     }
 
     // The camera and the microphone: the app's own prompt, naming the computer, the first time
     // its page asks; the answer is kept per computer. Nothing is ever granted to an origin other
-    // than the page's own. iOS's own prompt for the app comes on top, the first time.
+    // than the page's own: WebKit names the top page's origin here, so the frame that asked is
+    // checked as well, and a frame from elsewhere that the page let ask gets nothing. iOS's own
+    // prompt for the app comes on top, the first time.
     func webView(
         _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo,
         type: WKMediaCaptureType, decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void
     ) {
         let camera = type == .camera || type == .cameraAndMicrophone
         let mic = type == .microphone || type == .cameraAndMicrophone
-        let asker = "\(origin.protocol)://\(origin.host)" + (origin.port == 0 ? "" : ":\(origin.port)")
-        guard !closed, let views, views.navigation.onOrigin(own: self.origin, url: asker), let row = views.keeper.computers.row(id) else {
+        guard !closed, let views, own(origin), own(frame.securityOrigin), let row = views.keeper.computers.row(id) else {
             return decisionHandler(.deny)
         }
         switch decide(row, camera: camera, mic: mic) {
@@ -225,15 +244,21 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
     }
 
+    private func own(_ asker: WKSecurityOrigin) -> Bool {
+        let spelled = "\(asker.protocol)://\(asker.host)" + (asker.port == 0 ? "" : ":\(asker.port)")
+        return views?.navigation.onOrigin(own: origin, url: spelled) == true
+    }
+
     private func ask(_ name: String, camera: Bool, mic: Bool, answer: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void) {
-        // A second request while the first waits: the first is refused, and nothing is remembered.
-        asking?(.deny)
-        prompt?.dismiss(animated: false)
+        // One question at a time. A request while another waits is refused, and nothing is
+        // remembered: a second prompt can't go up over the first.
+        guard asking == nil, let presenter = views?.presenter(for: self) else { return answer(.deny) }
         asking = answer
         let alert = UIAlertController(title: Words.wants(name, camera: camera, mic: mic), message: Address(origin)?.host, preferredStyle: .alert)
         let settle = { [weak self] (allow: Bool) in
             guard let self, let answer = self.asking else { return }
             self.asking = nil
+            self.prompt = nil
             // An answer that couldn't be kept isn't acted on either: the page ends, and the
             // prompt comes again next time.
             guard let views = self.views, views.kept(self, { try views.keeper.remember(self.id, camera: camera, mic: mic, allow: allow) }) else {
@@ -244,10 +269,6 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate {
         alert.addAction(UIAlertAction(title: Words.dontAllow, style: .cancel) { _ in settle(false) })
         alert.addAction(UIAlertAction(title: Words.allow, style: .default) { _ in settle(true) })
         prompt = alert
-        guard let presenter = views?.presenter(for: self) else {
-            asking = nil
-            return answer(.deny)
-        }
         presenter.present(alert, animated: true)
     }
 
@@ -260,6 +281,7 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     // No menu on a long press: its entries hand a link to other apps, or open it in a preview.
+    // With previews off WebKit shows none; should it ask all the same, the answer is none.
     func webView(
         _ webView: WKWebView, contextMenuConfigurationForElement elementInfo: WKContextMenuElementInfo,
         completionHandler: @escaping @MainActor @Sendable (UIContextMenuConfiguration?) -> Void

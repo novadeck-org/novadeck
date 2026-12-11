@@ -30,6 +30,10 @@ public enum Told: Equatable {
 /// A computer's page is shown in a native screen of its own, over the shell: a strip with the
 /// computer's name and host from the native list, and the page below it. Nothing of the shell's
 /// web UI is ever drawn over or around a computer's page.
+///
+/// The screen goes up and comes down at once, as a child of the view controller it covers. No
+/// step here waits for an animation to end, so a page that fails the moment it opens, or a
+/// second tap, finds the screen wholly up or wholly gone.
 @MainActor
 public final class ComputerViews {
     private let host: @MainActor () -> UIViewController?
@@ -48,11 +52,8 @@ public final class ComputerViews {
     private var settled = false
     private var settling = false
     private var waiting: [@MainActor () -> Void] = []
-    /// Screens still on their way out, and what waits for the last of them to be gone.
-    private var leaving = 0
-    private var afterLeaving: [@MainActor () -> Void] = []
 
-    /// `host` is the view controller a computer's screen goes over: the shell's.
+    /// `host` is the view controller a computer's screen covers: the one that holds the shell.
     public init(host: @escaping @MainActor () -> UIViewController?, tell: @escaping @MainActor (Told) -> Void) {
         precondition(Page.intact, "A computer's page has lost one of its policies")
         self.host = host
@@ -164,7 +165,7 @@ public final class ComputerViews {
 
     /// Closes the computer's page if it's the one open. The shell asked, so it isn't told.
     public func close(_ id: String) {
-        if page?.id == id { hide(animated: true) }
+        if page?.id == id { hide() }
     }
 
     /// Remove. The page closes first; then the removal is recorded, and only then tried. `then`
@@ -197,11 +198,11 @@ public final class ComputerViews {
                 guard from === page else { return }
                 do {
                     guard try keeper.unpaired(from.id) else { return }
-                    hide(animated: true)
+                    hide()
                     tell(.closed(id: from.id, why: "unpaired"))
                     keeper.settle(with: stores) { _ in }
                 } catch {
-                    hide(animated: true)
+                    hide()
                     tell(.failed(id: from.id, kind: "load"))
                 }
             }
@@ -224,7 +225,7 @@ public final class ComputerViews {
     func ended(_ from: Page, _ why: End) {
         later { [self] in
             guard from === page else { return }
-            hide(animated: true)
+            hide()
             tell(.failed(id: from.id, kind: why == .process ? "process" : "load"))
         }
     }
@@ -252,13 +253,14 @@ public final class ComputerViews {
 
     private func leave(_ open: Page, why: String) {
         guard open === page else { return }
-        hide(animated: true)
+        hide()
         tell(.closed(id: open.id, why: why))
     }
 
     private func show(_ row: Row, path: String) -> Bool {
-        hide(animated: false)
-        guard let store = row.storeId, let uuid = UUID(uuidString: store), let url = URL(string: row.origin + path), let under = host()
+        hide()
+        guard let store = row.storeId, let uuid = UUID(uuidString: store), let url = URL(string: row.origin + path),
+            let under = host(), let ground = under.view
         else { return false }
         keeper.opening(store)
         let opened = Page(views: self, id: row.id, origin: row.origin, store: uuid)
@@ -267,32 +269,27 @@ public final class ComputerViews {
         }
         page = opened
         screen = made
-        // UIKit refuses a screen while the last one is still on its way out.
-        onceLeft { [self] in
-            if screen === made { under.present(made, animated: true) }
-        }
+        // The shell gives up the keyboard, if it had it.
+        ground.endEditing(true)
+        under.addChild(made)
+        made.view.frame = ground.bounds
+        made.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        ground.addSubview(made.view)
+        made.didMove(toParent: under)
+        UIAccessibility.post(notification: .screenChanged, argument: made.view)
         opened.load(url)
         return true
     }
 
-    private func hide(animated: Bool) {
+    private func hide() {
         page?.close()
         page = nil
         guard let up = screen else { return }
         screen = nil
-        guard let under = up.presentingViewController else { return }
-        leaving += 1
-        under.dismiss(animated: animated) { [self] in
-            leaving -= 1
-            guard leaving == 0 else { return }
-            let steps = afterLeaving
-            afterLeaving = []
-            for step in steps { step() }
-        }
-    }
-
-    private func onceLeft(_ step: @escaping @MainActor () -> Void) {
-        if leaving == 0 { step() } else { afterLeaving.append(step) }
+        up.willMove(toParent: nil)
+        up.view.removeFromSuperview()
+        up.removeFromParent()
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
 }
 #endif

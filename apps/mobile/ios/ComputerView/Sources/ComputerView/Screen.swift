@@ -18,9 +18,6 @@ final class Screen: UIViewController {
         self.page = page
         self.leave = leave
         super.init(nibName: nil, bundle: nil)
-        // It covers the shell whole: nothing of the shell shows around a computer's page, takes
-        // a touch, or is read out, while one is up.
-        modalPresentationStyle = .fullScreen
     }
 
     required init?(coder: NSCoder) {
@@ -29,7 +26,10 @@ final class Screen: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // It covers the shell whole: nothing of the shell shows around a computer's page or
+        // takes a touch while one is up, and nothing of it is read out either.
         view.backgroundColor = Colours.paper
+        view.accessibilityViewIsModal = true
 
         let back = UIButton(type: .system)
         back.setImage(UIImage(systemName: "chevron.backward"), for: .normal)

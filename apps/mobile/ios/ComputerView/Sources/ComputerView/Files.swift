@@ -40,8 +40,10 @@ public struct ListOnDisk: ListFile {
     public func load() throws -> Computers {
         guard exists(file) || exists(before) else { return Computers() }
         if let list = try read(file) { return list }
-        // One save behind: a store made since is nobody's and goes, and a computer removed
-        // since is back. Far less than every computer pairing again.
+        // One save behind: a computer added since is gone from the list, and one removed since
+        // is back. Far less than every computer pairing again. A store made since stays on the
+        // phone, written down nowhere: nothing can open it, and the app deletes only stores it
+        // wrote down.
         if let list = try read(before) {
             trouble(.usedTheOneBefore)
             return list

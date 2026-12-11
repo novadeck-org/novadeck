@@ -37,6 +37,18 @@ final class KeeperTests: XCTestCase {
         XCTAssertEqual(phone.list?.deviceId, "written")
     }
 
+    func test_a_row_whose_store_the_registry_doesnt_record_or_a_deletion_waits_on_never_opens() throws {
+        let row = try paired(g, key: "key of G")
+        let store = try XCTUnwrap(row.storeId)
+        let list = try XCTUnwrap(phone.list)
+        phone.list = list.with { $0.stores = [] }
+        XCTAssertFalse(phone.start().keeper.mayOpen(row))
+        phone.list = list.with { $0.deletions = [store] }
+        XCTAssertFalse(phone.start().keeper.mayOpen(row))
+        phone.list = list
+        XCTAssertTrue(phone.start().keeper.mayOpen(row))
+    }
+
     func test_a_matching_marker_changes_nothing() throws {
         let row = try paired(g, key: "key of G")
         let mark = phone.log.count

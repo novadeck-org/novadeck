@@ -31,7 +31,8 @@ final class ComputerViewPlugin: CAPPlugin, CAPBridgedPlugin {
     override func load() {
         onMain {
             self.views = ComputerViews(
-                host: { [weak self] in self?.bridge?.viewController },
+                // A computer's screen covers the shell from beside it, in what holds the shell.
+                host: { [weak self] in self?.bridge?.viewController?.parent },
                 tell: { [weak self] told in self?.tell(told) })
         }
     }

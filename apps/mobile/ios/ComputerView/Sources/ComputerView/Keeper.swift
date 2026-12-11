@@ -206,10 +206,12 @@ public final class Keeper {
         computers.rows.filter { !$0.disabled }
     }
 
-    /// Whether a row may open now: it has a store, it isn't being removed, and nothing blocks
-    /// the app.
+    /// Whether a row may open now: nothing blocks the app, the row isn't being removed, and its
+    /// store is one the registry records and no deletion waits on. A list that names any other
+    /// store was damaged or edited, and opening it would make a store nobody wrote down.
     public func mayOpen(_ row: Row) -> Bool {
-        blocked == nil && started != nil && !row.disabled && row.storeId != nil
+        guard blocked == nil, started != nil, !row.disabled, let store = row.storeId else { return false }
+        return computers.stores.contains(store) && !computers.deletions.contains(store)
     }
 
     private func freeName() -> String {

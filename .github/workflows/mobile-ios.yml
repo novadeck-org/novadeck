@@ -15,6 +15,7 @@ on:
     paths:
       - "apps/mobile/ios/**"
       - "apps/mobile/package.json"
+      - "apps/mobile/capacitor.config.ts"
       - ".github/workflows/mobile-ios.yml"
   workflow_dispatch:
 

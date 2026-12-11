@@ -77,7 +77,15 @@ describe("the iOS app's sources", () => {
       "takeSnapshot",
       "createWebArchiveData",
       "createPDF",
+      "interactionState",
+      "characterEncodingName",
+      "loadFileRequest",
+      // Safari's inspector, by its switch or by a name the compiler can't see.
       "isInspectable",
+      "developerExtras",
+      "setValue(",
+      "value(forKey",
+      "perform(",
     ]
     const found = sources.flatMap((file) =>
       forbidden
@@ -113,9 +121,16 @@ describe("the iOS app's sources", () => {
   it("take no link from outside: no handler for a URL or an activity", () => {
     expect(
       holding(
-        /onOpenURL|onContinueUserActivity|openURLContexts|continue userActivity|open url: URL|NSUserActivity|handlesURLScheme|setURLSchemeHandler/,
+        /onOpenURL|onContinueUserActivity|openURLContexts|continue userActivity|open url: URL|NSUserActivity|handlesURLScheme|setURLSchemeHandler|connectionOptions|urlContexts|userActivities/,
       ),
     ).toEqual([])
+  })
+
+  it("call a method by a name made at run time in one place: the check of a page's policies", () => {
+    expect(holding(/NSSelectorFromString|NSClassFromString|#selector\(NSSelector/)).toEqual([
+      "ComputerView/Sources/ComputerView/Page.swift",
+    ])
+    expect(count(inPackage("Page.swift"), "NSSelectorFromString")).toBe(1)
   })
 
   it("read the clipboard only through the system's own Paste button", () => {
@@ -139,6 +154,29 @@ describe("the iOS app's sources", () => {
         ),
       ).toEqual(["ComputerView/Sources/ComputerView/ComputerViews.swift"])
       expect(count(inPackage("ComputerViews.swift"), "UIApplication.shared.open(")).toBe(2)
+      // A scene can open a link too. Whatever is opened anywhere is one of these.
+      const opens = sources.flatMap((file) =>
+        [...code(file).matchAll(/[\w.?!]*\.open\(/g)].map(([call]) => call),
+      )
+      expect(opens.toSorted()).toEqual([
+        "UIApplication.shared.open(",
+        "UIApplication.shared.open(",
+        "views.open(",
+      ])
+    })
+
+    it("put a computer's screen up and take it down at once, waiting on no animation", () => {
+      // Only a page's own prompt is presented. A screen presented that way could be asked to
+      // leave while still on its way up, which UIKit drops without a word.
+      expect(holding(/\.present\(|\.dismiss\(|modalPresentationStyle/)).toEqual([
+        "ComputerView/Sources/ComputerView/Page.swift",
+      ])
+      expect(count(inPackage("Page.swift"), ".present(")).toBe(1)
+      expect(code(inPackage("Screen.swift"))).toContain("view.accessibilityViewIsModal = true")
+    })
+
+    it("give the camera to the page's own origin alone, whichever frame asks", () => {
+      expect(code(inPackage("Page.swift"))).toContain("own(origin), own(frame.securityOrigin)")
     })
 
     it("load only what the view's own origin makes", () => {
@@ -186,9 +224,7 @@ describe("the iOS app's sources", () => {
     it("keep the install marker on this phone alone, and each store out of backups", () => {
       const marker = code(inPackage("Marker.swift"))
       expect(marker).toContain("kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly")
-      expect(holding(/kSecAttrSynchronizable|kSecAttrAccessGroup|NSUbiquitous|CloudKit/)).toEqual(
-        [],
-      )
+      expect(holding(/kSecAttrSynchronizable|NSUbiquitous|CloudKit/)).toEqual([])
       expect(code(inPackage("Stores.swift"))).toContain("values.isExcludedFromBackup = true")
     })
 
@@ -231,13 +267,15 @@ describe("the iOS app's Info.plist", () => {
     expect(plist).not.toMatch(
       /CFBundleURLTypes|CFBundleURLSchemes|CFBundleDocumentTypes|LSApplicationQueriesSchemes|NSUserActivityTypes|UTExportedTypeDeclarations|UIApplicationShortcutItems/,
     )
-    // No associated domains either: the app has no entitlements file at all.
-    expect(filesUnder(join(ios, "App")).filter((file) => file.endsWith(".entitlements"))).toEqual(
-      [],
-    )
-    expect(read(join(ios, "App/App.xcodeproj/project.pbxproj"))).not.toContain(
-      "CODE_SIGN_ENTITLEMENTS",
-    )
+    // No associated domains either. The one entitlement the app may come to hold is its
+    // Keychain group, pinned once it has a signing team (mobile-rfc §3.2).
+    for (const file of filesUnder(join(ios, "App")).filter((each) =>
+      each.endsWith(".entitlements"),
+    ))
+      expect(
+        [...read(file).matchAll(/<key>([^<]*)<\/key>/g)].map(([, key]) => key),
+        named(file),
+      ).toEqual(["keychain-access-groups"])
   })
 
   it("loads nothing unencrypted: no exception to App Transport Security", () => {

@@ -103,7 +103,8 @@ debuggable, no debug socket) before it goes to anyone.
   stores the app made, and Remove, recorded before it's tried. `Page.swift` is one computer's
   web view, and `ComputerViews.swift` shows it under a native strip (`Screen.swift`).
 - `App/`, Capacitor's Xcode project. `App/App/ComputerViewPlugin.swift` is the Capacitor
-  plugin class, which only carries calls and events.
+  plugin class, which only carries calls and events. `App/App/CapacitorView.swift` holds the
+  shell and, beside it and over it, the screen of the computer that is open.
 
 It keeps the rules above and Android's, in iOS's own terms (`src/ios.test.ts` holds the ones
 that show in the source):
@@ -127,12 +128,11 @@ that show in the source):
 - **A computer's page is never open to Safari's inspector**, in any build. iOS has that switch
   per web view, and the app leaves it off for a computer's.
 
-Not there yet: the scanner (`scan()` is unimplemented, Paste works), and downloads from a
-computer's page.
+Not there yet: the scanner (`scan()` is unimplemented, Paste works), downloads from a
+computer's page, and the Keychain group, which is pinned once the app has a signing team.
 
 ```sh
-cd apps/mobile/ios/ComputerView
-swift test                                # the unit tests: any system with Swift, no Mac needed
+(cd apps/mobile/ios/ComputerView && swift test)   # the unit tests: any system with Swift, no Mac needed
 
 pnpm --filter @novadeck/mobile sync ios   # on a Mac, with Xcode: build the shell and copy it in
 open apps/mobile/ios/App/App.xcodeproj    # then run the App scheme on a simulator
