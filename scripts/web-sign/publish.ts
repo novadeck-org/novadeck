@@ -10,10 +10,11 @@ import { buildId, publicKey, verified } from "./signature.ts"
 // only for a signature a phone would take: 64 bytes that verify, with WebCrypto, as the given
 // public key's over this build's statement, the build itself being what its manifest says.
 //
-//   node scripts/web-sign/publish.ts --build <build> --signature <base64> --public-key <base64>
+//   node scripts/web-sign/publish.ts --build <build> --signature <base64> --public-key <hex>
 //                                    --out <build.sig>
 //
-// `--public-key` is the key's SPKI, DER, in base64.
+// `--public-key` is the key's SPKI, DER, in hex (in base64 it would hold a line of a PEM private
+// key, and GitHub hands no such output on).
 
 /** Why `signature` isn't one to publish for `statement`, in words, or none when it is. */
 export const refusal = async (
@@ -47,14 +48,14 @@ if (import.meta.main) {
   const { build, signature, out } = values
   if (!build || !signature || !values["public-key"] || !out)
     throw new Error(
-      "Usage: publish.ts --build <build> --signature <base64> --public-key <base64> --out <file>",
+      "Usage: publish.ts --build <build> --signature <base64> --public-key <hex> --out <file>",
     )
   // The folder, its manifest and its statement agree, as Web Build left them.
   const id = checked(join(build, "web"))
   const statement = readFileSync(join(build, "build.statement"))
   if (id !== buildId(statement)) fail("The build's id isn't its statement's hash.")
   const bytes = Buffer.from(signature, "base64")
-  const why = await refusal(statement, bytes, Buffer.from(values["public-key"], "base64"))
+  const why = await refusal(statement, bytes, Buffer.from(values["public-key"], "hex"))
   if (why !== undefined) fail(why)
   mkdirSync(dirname(out), { recursive: true })
   writeFileSync(out, bytes)

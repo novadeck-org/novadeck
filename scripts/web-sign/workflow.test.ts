@@ -84,6 +84,9 @@ describe("a workflow's text, as read here", () => {
   })
 })
 
+// Whether a text names a secret in an expression, up to the expression's own end.
+const named = (text: string): boolean => /\$\{\{(?:(?!\}\}).)*\bsecrets\b/s.test(text)
+
 describe("a secret in a workflow", () => {
   // GitHub writes a script to a file before it runs it, with every `${{ }}` already filled in: a
   // secret written into one is on the runner's disk, and in the script's own text. A step's
@@ -91,7 +94,42 @@ describe("a secret in a workflow", () => {
   it("reaches a script through its step's environment, never written into the script", () => {
     for (const file of files)
       for (const script of scriptsOf(readFileSync(file, "utf8")))
-        expect(/\$\{\{[^}]*\bsecrets\b/.test(script), `${file}: ${script.slice(0, 80)}`).toBe(false)
+        expect(named(script), `${file}: ${script.slice(0, 80)}`).toBe(false)
+  })
+
+  it("is found in an expression however it is written there", () => {
+    for (const script of [
+      "echo ${{ secrets.KEY }}",
+      "echo ${{secrets.KEY}}",
+      "echo ${{ format('{0}', secrets.KEY) }}",
+      "echo ${{ fromJSON('{}') || secrets.KEY }}",
+      "echo ${{ secrets['KEY'] }}",
+      "echo ${{ toJSON(secrets) }}",
+      "echo ${{\n  secrets.KEY }}",
+    ])
+      expect(named(script), script).toBe(true)
+    for (const script of [
+      'echo "$KEY"',
+      "echo secrets.KEY",
+      "echo ${{ vars.secrets_off }} secrets",
+    ])
+      expect(named(script), script).toBe(false)
+  })
+
+  // Every script is one this reads: a step written on one line, in braces, would be missed.
+  it("has no script in a form the check doesn't read", () => {
+    for (const file of files)
+      for (const line of readFileSync(file, "utf8").split("\n"))
+        if (/^\s*(?:- )?[A-Za-z_-]+:/.test(line) || /^\s*- \{/.test(line))
+          expect(/^\s*(?:- )?\{.*\brun\s*:/.test(line), `${file}: ${line}`).toBe(false)
+  })
+
+  // Only as a key's whole value (a step's `env:` or `with:`, a called workflow's `secrets:`).
+  it("is named only as a value of its own, never inside a line of text", () => {
+    for (const file of files)
+      for (const line of readFileSync(file, "utf8").split("\n"))
+        if (named(line))
+          expect(line, file).toMatch(/^\s+[A-Za-z_][A-Za-z0-9_-]*: \$\{\{ [^{}]* \}\}$/)
   })
 })
 
@@ -115,6 +153,9 @@ describe("the job that signs a release's page", () => {
     }
     const sign = job("web-sign")
     expect(sign.text).toMatch(/^ {4}environment: web-signing$/m)
+    // Not the job's own environment, which every step would have.
+    const steps = sign.text.slice(sign.text.search(/^ {4}steps:$/m))
+    expect(sign.text.replace(steps, "")).not.toContain("secrets")
     // In one step's environment, and so no other step's.
     const holding = sign.steps.filter((step) => step.text.includes("secrets."))
     expect(holding.map((step) => step.name)).toEqual(["Sign"])
@@ -127,17 +168,24 @@ describe("the job that signs a release's page", () => {
 
   it("hands the key to openssl alone, on stdin, in an empty environment", () => {
     const script = job("web-sign").steps.find((step) => step.name === "Sign")!.run!
-    const uses = script.split("\n").filter((line) => /\$\{?WEB_BUILD_SIGNING_KEY|unset /.test(line))
-    // Tested for being there, printed by the shell's own printf into a pipe, and unset.
-    expect(uses.map((line) => line.trim())).toEqual([
-      'if [[ -z "${WEB_BUILD_SIGNING_KEY:-}" ]]; then',
-      `printf '%s\\n' "$WEB_BUILD_SIGNING_KEY" | env -i /usr/bin/openssl pkey -pubout -out "$work/public.pem"`,
-      `printf '%s\\n' "$WEB_BUILD_SIGNING_KEY" |`,
+    const lines = script.split("\n").map((line) => line.trim())
+    // Out of the step's environment before any command runs: held in the shell alone.
+    expect(lines.slice(0, 3)).toEqual([
+      "set -euo pipefail",
+      'key="${WEB_BUILD_SIGNING_KEY:-}"',
       "unset WEB_BUILD_SIGNING_KEY",
     ])
-    expect(script).not.toMatch(/set -[a-z]*x/)
-    for (const line of script.split("\n").filter((found) => /\bopenssl\b/.test(found)))
-      if (!line.trim().startsWith("#") && !line.includes("::error::"))
+    expect(lines.slice(3).some((line) => /\$\{?WEB_BUILD_SIGNING_KEY/.test(line))).toBe(false)
+    // Then printed by the shell's own printf into openssl's stdin, and let go.
+    expect(lines.filter((line) => /\$\{?key\b|unset key/.test(line))).toEqual([
+      'if [[ -z "$key" ]]; then',
+      `if ! printf '%s\\n' "$key" | env -i /usr/bin/openssl pkey -pubout -out "$work/public.pem" 2> /dev/null; then`,
+      `printf '%s\\n' "$key" |`,
+      "unset key",
+    ])
+    expect(script).not.toMatch(/set -[a-z]*x|\bexport\b|declare -x/)
+    for (const line of lines.filter((found) => /\bopenssl\b/.test(found)))
+      if (!line.startsWith("#") && !line.includes("::error::"))
         expect(line, line).toContain("env -i /usr/bin/openssl")
   })
 })
@@ -222,12 +270,23 @@ describe.runIf(process.platform === "linux")("the signing job's scripts, run", (
         const signature = Buffer.from(signed.outputs.signature!, "base64")
         expect(signature.byteLength).toBe(64)
         const statement = readFileSync(join(temp, "web-build/build.statement"))
-        const spki = Buffer.from(signed.outputs.public_key!, "base64")
+        expect(signed.outputs.public_key).toMatch(/^[0-9a-f]+$/)
+        const spki = Buffer.from(signed.outputs.public_key!, "hex")
         // eslint-disable-next-line no-await-in-loop -- Each key's signature in turn.
         expect(await refusal(statement, signature, spki)).toBeUndefined()
-        // The key itself is in nothing the step leaves behind.
-        const secret = pem(privateKey, type).split("\n")[1]!
-        expect(signed.said + JSON.stringify(signed.outputs)).not.toContain(secret)
+        // GitHub masks each line of a secret, and hands on no output that holds one: a key's
+        // last PEM line is base64 of part of its public point, so the public half in base64
+        // would never arrive. No line of the key is in what the step says or hands on.
+        const body = pem(privateKey, type)
+          .split("\n")
+          .filter((line) => line !== "" && !line.startsWith("-----"))
+        expect(body.length).toBeGreaterThan(1)
+        for (const line of body) {
+          expect(signed.said).not.toContain(line)
+          for (const value of Object.values(signed.outputs)) expect(value).not.toContain(line)
+        }
+        // The private part is in nothing the step leaves behind.
+        const secret = body[0]!
         for (const name of readdirSync(join(temp, "web-sign")))
           expect(readFileSync(join(temp, "web-sign", name), "latin1")).not.toContain(secret)
         // eslint-disable-next-line no-await-in-loop -- As above.
@@ -237,6 +296,46 @@ describe.runIf(process.platform === "linux")("the signing job's scripts, run", (
       }
     }
   }, 120_000)
+
+  // Every program the step runs, openssl apart, is stood in for by one that writes down the
+  // environment it was started with: the key is in none, not even `env`'s own.
+  it("starts no program with the key in its environment", () => {
+    const temp = built()
+    const bin = join(temp, "bin")
+    const record = join(temp, "record")
+    mkdirSync(bin)
+    mkdirSync(record)
+    const tools = ["env", "mkdir", "sed", "tr", "wc", "od", "base64"]
+    for (const tool of tools) {
+      const real = spawnSync("bash", ["-c", `command -v ${tool}`], { encoding: "utf8" })
+      writeFileSync(
+        join(bin, tool),
+        `#!/bin/bash\n/usr/bin/env > "$RECORD/${tool}.$$.$RANDOM"\nexec ${real.stdout.trim()} "$@"\n`,
+        { mode: 0o755 },
+      )
+    }
+    const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" })
+    const key = pem(privateKey, "pkcs8")
+    const signed = run("Sign", temp, {
+      WEB_BUILD_SIGNING_KEY: key,
+      PATH: `${bin}:${process.env.PATH!}`,
+      RECORD: record,
+    })
+    expect(signed.status, signed.said).toBe(0)
+    const started = readdirSync(record)
+    for (const tool of tools)
+      expect(
+        started.some((name) => name.startsWith(`${tool}.`)),
+        tool,
+      ).toBe(true)
+    for (const name of started) {
+      const environment = readFileSync(join(record, name), "utf8")
+      expect(environment, name).toContain("RUNNER_TEMP=")
+      expect(environment, name).not.toContain("WEB_BUILD_SIGNING_KEY")
+      for (const line of key.split("\n").filter((found) => found !== ""))
+        expect(environment, name).not.toContain(line)
+    }
+  })
 
   it("fails, saying why, with no key or one of another kind", () => {
     const temp = built()
@@ -248,6 +347,12 @@ describe.runIf(process.platform === "linux")("the signing job's scripts, run", (
     expect(other.status).toBe(1)
     expect(other.said).toContain("isn't an ECDSA P-256 key")
     expect(other.outputs).toEqual({})
-    expect(run("Sign", temp, { WEB_BUILD_SIGNING_KEY: "not a key" }).status).not.toBe(0)
+    // Not a key at all, or one with something before it: said, not left to openssl's own words.
+    for (const pasted of ["not a key", `  ${pem(privateKey, "pkcs8")}`]) {
+      const refused = run("Sign", temp, { WEB_BUILD_SIGNING_KEY: pasted })
+      expect(refused.status).toBe(1)
+      expect(refused.said).toContain("::error::The secret isn't a private key openssl reads")
+      expect(refused.outputs).toEqual({})
+    }
   })
 })

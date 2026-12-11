@@ -197,18 +197,22 @@ jobs:
           fi
           echo "Signing build $(sha256sum build.statement | cut -d ' ' -f 1): version $VERSION, commit $COMMIT."
 
-      # The key reaches this step alone, in its environment: never written into the script, never
-      # an argument, never a file. It goes to openssl on stdin, and openssl runs with an empty
-      # environment of its own. ECDSA P-256 over SHA-256 of the statement's bytes. openssl writes
-      # the signature as DER; a browser verifies the two integers as 32 bytes each (P1363), so
-      # that is what is handed on, with the key's public half to check it by.
+      # The key reaches this step alone, in its environment, and leaves that before anything is
+      # run: no command of the step has it in its own environment, an argument or a file. It goes
+      # to openssl on stdin, and openssl runs with an empty environment. ECDSA P-256 over SHA-256
+      # of the statement's bytes. openssl writes the signature as DER; a browser verifies the two
+      # integers as 32 bytes each (P1363), so that is what is handed on, with the key's public
+      # half to check it by. The public half goes in hex: GitHub drops a job's output that holds
+      # any line of a secret, and a PEM key's last line is base64 of part of its public point.
       - name: Sign
         id: sign
         env:
           WEB_BUILD_SIGNING_KEY: ${{ secrets.WEB_BUILD_SIGNING_KEY }}
         run: |
           set -euo pipefail
-          if [[ -z "${WEB_BUILD_SIGNING_KEY:-}" ]]; then
+          key="${WEB_BUILD_SIGNING_KEY:-}"
+          unset WEB_BUILD_SIGNING_KEY
+          if [[ -z "$key" ]]; then
             echo "::error::WEB_BUILD_SIGNING is on, but the web-signing environment holds no WEB_BUILD_SIGNING_KEY."
             exit 1
           fi
@@ -216,15 +220,18 @@ jobs:
           work="$RUNNER_TEMP/web-sign"
           mkdir -p "$work"
 
-          printf '%s\n' "$WEB_BUILD_SIGNING_KEY" | env -i /usr/bin/openssl pkey -pubout -out "$work/public.pem"
-          about="$(env -i /usr/bin/openssl pkey -pubin -in "$work/public.pem" -noout -text)"
-          if [[ "$about" != *"ASN1 OID: prime256v1"* ]]; then
-            echo "::error::WEB_BUILD_SIGNING_KEY isn't an ECDSA P-256 key."
+          if ! printf '%s\n' "$key" | env -i /usr/bin/openssl pkey -pubout -out "$work/public.pem" 2> /dev/null; then
+            echo "::error::The secret isn't a private key openssl reads: it must be the PEM file whole, with nothing before or after it."
             exit 1
           fi
-          printf '%s\n' "$WEB_BUILD_SIGNING_KEY" |
+          about="$(env -i /usr/bin/openssl pkey -pubin -in "$work/public.pem" -noout -text)"
+          if [[ "$about" != *"ASN1 OID: prime256v1"* ]]; then
+            echo "::error::The secret isn't an ECDSA P-256 key."
+            exit 1
+          fi
+          printf '%s\n' "$key" |
             env -i /usr/bin/openssl dgst -sha256 -sign /dev/stdin -out "$work/signature.der" "$statement"
-          unset WEB_BUILD_SIGNING_KEY
+          unset key
           env -i /usr/bin/openssl dgst -sha256 -verify "$work/public.pem" -signature "$work/signature.der" "$statement" > /dev/null
 
           # DER is a sequence of two integers, each as short as its value allows; P1363 is the
@@ -246,7 +253,7 @@ jobs:
           fi
           {
             echo "signature=$(base64 -w0 "$work/signature.p1363")"
-            echo "public_key=$(env -i /usr/bin/openssl pkey -pubin -in "$work/public.pem" -outform DER | base64 -w0)"
+            echo "public_key=$(env -i /usr/bin/openssl pkey -pubin -in "$work/public.pem" -outform DER | od -An -v -tx1 | tr -d ' \n')"
           } >> "$GITHUB_OUTPUT"
 
   # The signature written out as `build.sig`, by a job with no key: it checks the 64 bytes as a
@@ -310,8 +317,10 @@ jobs:
 
       # The relay holds phones to the keys, the oldest version and the withdrawn builds its
       # policy names (novadeck-link's policy/relay.json, and what the live relay says it serves):
-      # a release every updated phone would refuse shouldn't ship. Only a warning for now: it
-      # turns into a failure once the relay serves a policy.
+      # a release every updated phone would refuse shouldn't ship. A signed build whose key the
+      # policy doesn't list is refused under every mode, where the same build unsigned would be
+      # served. Only a warning while the live relay serves no policy; a failure from the day it
+      # does.
       - name: Check Against Relay Policy
         env:
           PUBLIC_KEY: ${{ needs.web-sign.outputs.public_key }}

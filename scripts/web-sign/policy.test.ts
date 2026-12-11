@@ -116,14 +116,46 @@ describe("a signed build under the relay's policy", () => {
       http.get(policyUrl, () => HttpResponse.json(policy([listed]))),
       http.get(versionUrl, () => HttpResponse.json({ policy: { keys: ["release-1"] } })),
     )
-    expect(await check(build)).toEqual([])
+    expect(await check(build)).toEqual({ reasons: [], enforced: true })
     server.use(http.get(versionUrl, () => new HttpResponse(null, { status: 503 })))
-    expect(await check(build)).toEqual([
-      `The live relay's version couldn't be read: ${versionUrl} answered 503.`,
-    ])
+    expect(await check(build)).toEqual({
+      reasons: [`The live relay's version couldn't be read: ${versionUrl} answered 503.`],
+      enforced: false,
+    })
     server.use(http.get(policyUrl, () => new HttpResponse(null, { status: 404 })))
-    expect(await check(build)).toEqual([
-      `The relay's policy couldn't be read: ${policyUrl} answered 404.`,
-    ])
+    expect(await check(build)).toEqual({
+      reasons: [`The relay's policy couldn't be read: ${policyUrl} answered 404.`],
+      enforced: false,
+    })
+  })
+
+  // A signed build whose key the policy doesn't list is refused by every updated phone, where
+  // the same build unsigned would be served: so it holds a release back, from the day the live
+  // relay serves a policy, and only warns before.
+  it("holds a release back only once the live relay serves a policy", async () => {
+    const { build, listed } = await signed()
+    const unlisted = policy([], { mode: "any" })
+    server.use(
+      http.get(policyUrl, () => HttpResponse.json(unlisted)),
+      http.get(versionUrl, () => HttpResponse.json({ relay: "novadeck-link", channels: [1] })),
+    )
+    expect(await check(build)).toEqual({
+      reasons: ["The policy lists no key this build is signed with."],
+      enforced: false,
+    })
+    server.use(http.get(versionUrl, () => HttpResponse.json({ policy: { revision: 1, keys: [] } })))
+    expect(await check(build)).toEqual({
+      reasons: ["The policy lists no key this build is signed with."],
+      enforced: true,
+    })
+    // What it couldn't check holds it back as well, once enforced.
+    server.use(http.get(policyUrl, () => new HttpResponse(null, { status: 500 })))
+    expect(await check(build)).toMatchObject({ enforced: true, reasons: [expect.any(String)] })
+    server.use(http.get(policyUrl, () => HttpResponse.json(policy([listed]))))
+    expect(await check(build)).toEqual({
+      reasons: ["The live relay doesn't serve key release-1 yet."],
+      enforced: true,
+    })
+    expect(new URL(versionUrl).hostname).toMatch(/^[a-z2-7]{26}\.novadeck\.link$/)
   })
 })

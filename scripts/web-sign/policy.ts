@@ -8,15 +8,17 @@ import { buildId, publicKey, publicKeyOf, sameKey, verified, type PublicKey } fr
 // (architecture/signed-builds-rfc.md, §2 and §5): the policy file on novadeck-link's `main`, and
 // what the live relay says it serves. A release every updated phone would refuse shouldn't ship.
 //
-//   node scripts/web-sign/policy.ts --build <build> --signature <build.sig> --public-key <base64>
+//   node scripts/web-sign/policy.ts --build <build> --signature <build.sig> --public-key <hex>
 //
-// For now it only warns, and exits 0 whatever it finds: the relay serves no policy yet. It turns
-// into a failure once it does.
+// While the live relay serves no policy, it only warns, and exits 0 whatever it finds. From the
+// day the relay's `/version` carries one, what it finds fails the release: a signed build whose
+// key the policy doesn't list is refused by every updated phone, under every mode.
 
 /** Where the relay's policy is kept, and where the live relay says what it serves. */
 export const policyUrl =
   "https://raw.githubusercontent.com/novadeck-org/novadeck-link/main/policy/relay.json"
-export const versionUrl = "https://novadeck.link/version"
+// The relay answers at a slot's address, not the bare domain (as novadeck-link's deploy reads it).
+export const versionUrl = "https://aaaaaaaaaaaaaaaaaaaaaaaaaa.novadeck.link/version"
 
 /** A signed build, as release CI holds it. */
 export type Signed = {
@@ -97,20 +99,29 @@ const read = async (url: string): Promise<unknown> => {
   return answer.json()
 }
 
+/** What a check found: the reasons, and whether they hold the release back. */
+export type Found = { readonly reasons: readonly string[]; readonly enforced: boolean }
+
 /**
  * Every reason found now, read from the policy file and the live relay; a source that can't be
- * read is a reason too, as nothing was checked against it.
+ * read is a reason too, as nothing was checked against it. Enforced once the live relay says
+ * it serves a policy.
  */
-export const check = async (build: Signed): Promise<string[]> => {
-  const policy = await read(policyUrl).catch((error: unknown) => error as Error)
-  if (policy instanceof Error) return [`The relay's policy couldn't be read: ${policy.message}.`]
+export const check = async (build: Signed): Promise<Found> => {
   const live = await read(versionUrl).catch((error: unknown) => error as Error)
+  const enforced = !(live instanceof Error) && record(record(live)?.policy) !== undefined
+  const policy = await read(policyUrl).catch((error: unknown) => error as Error)
+  if (policy instanceof Error)
+    return { reasons: [`The relay's policy couldn't be read: ${policy.message}.`], enforced }
   if (live instanceof Error)
-    return [
-      ...(await refusals(build, policy)),
-      `The live relay's version couldn't be read: ${live.message}.`,
-    ]
-  return refusals(build, policy, live)
+    return {
+      reasons: [
+        ...(await refusals(build, policy)),
+        `The live relay's version couldn't be read: ${live.message}.`,
+      ],
+      enforced,
+    }
+  return { reasons: await refusals(build, policy, live), enforced }
 }
 
 if (import.meta.main) {
@@ -123,17 +134,18 @@ if (import.meta.main) {
   })
   const { build, signature } = values
   if (!build || !signature || !values["public-key"])
-    throw new Error("Usage: policy.ts --build <build> --signature <file> --public-key <base64>")
-  const key = await publicKey(Buffer.from(values["public-key"], "base64"))
+    throw new Error("Usage: policy.ts --build <build> --signature <file> --public-key <hex>")
+  const key = await publicKey(Buffer.from(values["public-key"], "hex"))
   if (key === undefined) throw new Error("The public key isn't an ECDSA P-256 key.")
-  const why = await check({
+  const { reasons, enforced } = await check({
     statement: readFileSync(join(build, "build.statement")),
     signature: readFileSync(signature),
     key,
   })
-  for (const reason of why)
+  for (const reason of reasons)
     console.log(
-      `::warning title=Relay policy::${reason} Phones on the relay may refuse this build.`,
+      `::${enforced ? "error" : "warning"} title=Relay policy::${reason} Phones on the relay ${enforced ? "would" : "may"} refuse this build.`,
     )
-  if (why.length === 0) console.log("The relay's policy serves this build.")
+  if (reasons.length === 0) console.log("The relay's policy serves this build.")
+  if (enforced && reasons.length > 0) process.exit(1)
 }

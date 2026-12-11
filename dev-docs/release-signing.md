@@ -168,20 +168,26 @@ signature is over the statement's bytes, which name the version, the commit and 
 hash. Every package carries it beside them as `build.sig`: 64 bytes, the form a browser's
 WebCrypto verifies. A package without one runs a build from source as far as a relay can tell.
 
-It is off until the repository says so. To turn it on:
+It is off until the repository says so. To turn it on, in this order:
 
-1. Make an ECDSA P-256 key, and keep it nowhere else:
-   `openssl ecparam -name prime256v1 -genkey -noout -out web-signing.pem`.
+1. Make an ECDSA P-256 key, in PKCS#8 form, and keep it nowhere else:
+   `openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out web-signing.pem`.
 2. Create an environment named `web-signing` (Settings → Environments). Under **Deployment
    branches and tags**, choose **Selected branches and tags** and add `main` alone. Add no
    required reviewers: a release signs without anyone approving the run.
 3. In that environment, add the secret `WEB_BUILD_SIGNING_KEY`: the text of
-   `web-signing.pem`. An environment secret, not a repository one: a repository secret also
-   reaches the packaging jobs, which run the repository's code and its dependencies.
+   `web-signing.pem`, whole, with nothing before or after it. An environment secret, not a
+   repository one: a repository secret also reaches the packaging jobs, which run the
+   repository's code and its dependencies.
 4. List the key's public half in novadeck-link's `policy/relay.json`, and deploy the relay,
-   before a release is signed with it. As the JWK the policy takes:
+   **before** the next step. Add `{"id": "<a name for the key>", "jwk": <the JWK>}` to `keys`,
+   raise `revision`, and, where `mode` is a list of key ids, add the id there too. The JWK:
    `node -e "const {createPublicKey}=require('node:crypto');console.log(JSON.stringify(createPublicKey(require('node:fs').readFileSync('web-signing.pem')).export({format:'jwk'})))"`.
 5. Set the repository variable `WEB_BUILD_SIGNING` to `true`.
+
+The order matters. A phone's loader refuses a signed build whose key the relay's policy doesn't
+list, under every mode, while it serves the same build unsigned under `any`: a release signed
+with an unlisted key is worse than an unsigned one.
 
 From then on a release that can't be signed isn't published. With the variable unset, Web Sign
 and Web Publish are skipped, the environment is never touched, and releases ship their build
@@ -191,20 +197,23 @@ unsigned, as pull requests always do.
 checkout or install: only its own lines and the runner image's `gh`, `sha256sum` and `openssl`.
 It fetches Web Build's artifact, checks that the statement is byte for byte the one this run's
 version, commit and manifest make, and signs it with `env -i /usr/bin/openssl`. The key is in
-that one step's environment only, piped to `openssl` on stdin: never in a script's text, an
-argument or a file. `openssl` writes DER, so the step converts it to the 64 bytes and hands those
-on, with the public half, as job outputs.
+that one step's environment only, and the step takes it out of there before it runs anything:
+no program is started with it in its environment, an argument or a file. It is piped to
+`openssl` on stdin. `openssl` writes DER, so the step converts it to the 64 bytes and hands those
+on, with the public half, as job outputs. The public half goes in hex: GitHub hands on no output
+that holds a line of a secret, and a PEM key's lines can show up in its public key's base64.
 
 **Web Publish** has no key. It verifies the 64 bytes with WebCrypto against that public half,
 writes `build.sig`, and uploads it for Package and Server to take with the build. It also holds
 the build to the relay's policy (the keys, the floor and the withdrawn builds in
 `policy/relay.json`, and what the live relay's `/version` says it serves), so a release every
-updated phone would refuse doesn't ship: a warning for now, as the relay serves no policy yet.
+updated phone would refuse doesn't ship. While the live relay serves no policy this only warns;
+from the day its `/version` carries one, it fails the release.
 
 The repository's tests hold the job to this (`scripts/web-sign/workflow.test.ts`): no workflow
 writes a secret into a script's text, Web Sign runs no action and is the only place the key and
-its environment are named, and the job's own scripts, run with a key made for the test, make a
-signature WebCrypto verifies.
+its environment are named, and the job's own scripts, run with a key made for the test, start
+no program with the key in its environment and make a signature WebCrypto verifies.
 
 To change the key, list the new one in the policy first, keep both for at least one stable
 release, replace the secret, then take the old one out of the policy.
