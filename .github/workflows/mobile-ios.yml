@@ -1,0 +1,115 @@
+name: Mobile (iOS)
+
+# The phone app's iOS side (apps/mobile/ios, architecture/mobile-rfc.md §6): `ComputerView`'s
+# unit tests (the origin checks, the navigation policy, the list and its stores, the permission
+# answers), and the app built for the simulator, unsigned. A build is the only check there is
+# of the Swift that needs UIKit and WebKit. Nothing here signs or publishes anything.
+#
+# Macs are scarce and shared, so this runs only for a change to the iOS project itself, or to
+# the version of Capacitor it compiles (apps/mobile/package.json). It isn't a required check: a
+# pull request that doesn't touch the iOS project has no run of it to wait for. The shell's own
+# tests, and the rules the iOS sources are held to as text (apps/mobile/src/ios.test.ts), are
+# the package's, and run with Quality's.
+on:
+  pull_request:
+    paths:
+      - "apps/mobile/ios/**"
+      - "apps/mobile/package.json"
+      - ".github/workflows/mobile-ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the pull request replaces the run of the one before.
+concurrency:
+  group: mobile-ios-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  # Everything of `ComputerView` that needs no UIKit, on the image's own Swift: no Mac waits for
+  # a failing origin check.
+  logic:
+    name: ComputerView
+    # Pinned, so the image and the Swift it carries don't move under the tests.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check Out Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/mobile/ios/ComputerView
+
+      - name: Test
+        working-directory: apps/mobile/ios/ComputerView
+        run: |
+          swift --version
+          swift test
+
+  build:
+    name: Simulator Build
+    # Pinned: the image, and the Xcode on it.
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      XCODE: "26.6"
+    steps:
+      - name: Check Out Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_$XCODE.app"
+          xcodebuild -version
+
+      # The same tests as the job above, on Apple's own Foundation, which the app runs on.
+      - name: Test ComputerView
+        working-directory: apps/mobile/ios/ComputerView
+        run: swift test
+
+      - name: Set Up
+        uses: ./.github/actions/setup
+
+      # The shell built, and copied into the iOS project with what else a sync writes: the
+      # config, and the way to Capacitor's iOS library in node_modules. None of it is committed.
+      - name: Build Shell
+        run: |
+          pnpm --filter @novadeck/mobile build
+          pnpm --filter @novadeck/mobile exec cap sync ios
+
+      # For the simulator, one architecture, unsigned. A policy of a computer's page is an
+      # optional method of a WebKit delegate: one whose signature drifted from the SDK's still
+      # compiles, and is then never called. The compiler says so in a warning, which fails here.
+      - name: Build App
+        working-directory: apps/mobile/ios/App
+        run: |
+          log="$RUNNER_TEMP/build.log"
+          if ! xcodebuild build \
+            -project App.xcodeproj -scheme App -configuration Debug \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/derived" \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > "$log" 2>&1; then
+            grep -E "error:|BUILD FAILED" "$log" | sort -u | head -80
+            echo "--- the end of the log"
+            tail -40 "$log"
+            exit 1
+          fi
+          grep -E "\*\* BUILD SUCCEEDED" "$log"
+          ours="(ios/ComputerView|ios/App/App)/"
+          grep -E "warning: .*$ours|$ours.*warning:" "$log" | sort -u | head -60 || true
+          if grep -E "$ours.*(nearly matches|does not match any|will not be used to satisfy)" "$log"; then
+            echo "A delegate method of ours doesn't match its protocol, so WebKit would never call it."
+            exit 1
+          fi
+
+      - name: Upload Build Log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mobile-ios-build-log
+          path: ${{ runner.temp }}/build.log
+          if-no-files-found: ignore
+          retention-days: 7
