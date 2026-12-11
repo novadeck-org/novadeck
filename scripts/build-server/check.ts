@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join, relative, resolve, sep } from "node:path"
 import { parseArgs } from "node:util"
 
-import { buildFiles, checked, signatureFile } from "./web.ts"
+import { buildFiles, checked, served, signatureFile } from "./web.ts"
 
 // The build-once check (architecture/signed-builds-rfc.md, "Probe S"): a package, extracted,
 // holds the page's build byte for byte as it was built, on every system it is packaged on.
@@ -12,6 +12,8 @@ import { buildFiles, checked, signatureFile } from "./web.ts"
 // `web` is the page's folder in the extracted package. It is held to the manifest beside it
 // (the runner's own check, tunnel/build.ts), and, with `--same-as`, to the build it was taken
 // from: the same statement, manifest and signature, and the same files, none more or fewer.
+// Then it is served from there both ways at once, as this network's page and as the tunnel's
+// build (the runner's tunnel/probe.ts): every fetch its own bytes, under its own headers.
 
 // Every file under `folder`, hidden ones too, by its path from there with `/` between parts.
 const files = (folder: string): string[] =>
@@ -53,6 +55,7 @@ if (import.meta.main) {
   let id: string
   try {
     id = checked(web)
+    served(web)
   } catch (error) {
     const why = error instanceof Error && error.cause instanceof Error ? error.cause.message : error
     console.error(`::error::The page in ${web} isn't its build: ${String(why)}`)

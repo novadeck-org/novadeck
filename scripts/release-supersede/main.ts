@@ -23,10 +23,12 @@ export const publishJob = "Publish Experimental Release"
 
 /**
  * release.yml's jobs before publishing: Prepare, the page's build it calls first
- * (`Web Build / Build`), and the packaging it calls (`Package / macOS`).
+ * (`Web Build / Build`), that build's signing, and the packaging it calls (`Package / macOS`).
  */
 const builds = (name: string): boolean =>
-  name === "Prepare" || name.startsWith("Web Build /") || name.startsWith("Package /")
+  ["Prepare", "Web Sign", "Web Publish"].includes(name) ||
+  name.startsWith("Web Build /") ||
+  name.startsWith("Package /")
 
 /** The macOS package, the build that waits longest for a runner and takes longest on one. */
 export const macJob = "Package / macOS"
