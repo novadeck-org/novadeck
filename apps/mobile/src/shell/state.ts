@@ -87,6 +87,7 @@ export const kept = (state: State): State =>
  */
 export const added = (state: State, result: AddResult): State => {
   if (result.outcome === "cancelled") return state
+  if (result.outcome === "failed") return wentWrong(state)
   if (result.outcome === "refused")
     return {
       ...state,

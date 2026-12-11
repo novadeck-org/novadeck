@@ -2,6 +2,8 @@ apply plugin: 'com.android.application'
 
 def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
 def androidxWebkitVersion = rootProject.ext.androidxWebkitVersion
+def cameraxVersion = rootProject.ext.cameraxVersion
+def zxingVersion = rootProject.ext.zxingVersion
 def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
 def junitVersion = rootProject.ext.junitVersion
 
@@ -33,6 +35,12 @@ dependencies {
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     // Each computer's page keeps its data in a WebView profile of its own.
     implementation "androidx.webkit:webkit:$androidxWebkitVersion"
+    // The scanner: the camera's picture and frames (CameraX), and reading a QR code out of a
+    // frame on the phone (ZXing). Both Apache-2.0, and neither needs Google Play services.
+    implementation "androidx.camera:camera-camera2:$cameraxVersion"
+    implementation "androidx.camera:camera-lifecycle:$cameraxVersion"
+    implementation "androidx.camera:camera-view:$cameraxVersion"
+    implementation "com.google.zxing:core:$zxingVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"

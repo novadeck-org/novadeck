@@ -10,5 +10,7 @@ ext {
     coreSplashScreenVersion = '1.2.0'
     androidxWebkitVersion = '1.17.1'
     junitVersion = '4.13.2'
+    cameraxVersion = '1.7.0'
+    zxingVersion = '3.5.4'
     cordovaAndroidVersion = '15.1.0'
 }

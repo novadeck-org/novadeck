@@ -74,6 +74,13 @@ jobs:
         working-directory: apps/mobile/android
         run: ./gradlew --console=plain :app:testDebugUnitTest
 
+      # The sources' own checks again, now with the built app's manifest to read: what the
+      # app asks for with every library's manifest folded in.
+      - name: Check Built App
+        run: pnpm --filter @novadeck/mobile exec vitest run src/android.test.ts
+        env:
+          NOVADECK_ANDROID_BUILT: "1"
+
       - name: Upload Test Report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

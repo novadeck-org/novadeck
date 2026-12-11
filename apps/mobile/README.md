@@ -48,6 +48,7 @@ The iOS project (`ios/`) comes next, with its `ComputerView` in Swift.
   the list and the store behind each computer in step through any crash: the install marker,
   the spare store, the ledger of stores and its repair, and Remove, recorded before it's tried.
   `Page.kt` is one computer's web view, and `ComputerViews.kt` shows it under a native strip.
+  `Scanner.kt` is the scanner's screen, and `QrReader.kt` reads a QR code out of a camera frame.
 - `ComputerViewPlugin.kt`, the Capacitor plugin class, which only carries calls and events.
 
 What it keeps, beside the rules above:
@@ -66,9 +67,20 @@ What it keeps, beside the rules above:
   (`computers.json.bak`). A file that is read and isn't a list gives way to that copy; only
   with both damaged does the app start with no computers. Either case is the one line the app
   writes to the system log, in fixed words.
+- **The scanner reads on the phone and keeps nothing.** CameraX shows the camera and hands over
+  frames, and ZXing reads a QR code out of one: no Google Play services, no picture saved, no
+  other kind of code read. What a code says is checked like a pasted text. While the scanner
+  is up the window is secure, so the camera's picture is in no screenshot, recording or
+  recent-apps picture; and the scanner ends when the app goes out of sight, so the camera
+  only ever starts from a tap.
+- **Back goes where the person came from.** In a computer's page, through the page's own
+  history and then to the list; in the scanner and on the Add and Remove screens, back a
+  screen; on the list, out of the app. Native code hears Back and doesn't know the shell's
+  screens, so the shell tells it when one is over the list (`overList`), and Back then comes
+  to the shell as a `back` event. The page's history isn't used for it: WebView skips an entry
+  a page adds without a tap, and Back would leave the app from a screen opened that way.
 
-Not there yet: the scanner (`scan()` is unimplemented, Paste works), and downloads from a
-computer's page.
+Not there yet: downloads from a computer's page.
 
 ```sh
 pnpm --filter @novadeck/mobile sync android   # build the shell, copy it in, write Capacitor's Gradle files
@@ -90,6 +102,24 @@ computer's page included: Capacitor turns that on for a debuggable build, and on
 covers the whole app. **A release build must have it off.** Two tests keep the config, the
 manifest and the sources from turning it on; a release is also checked as built (not
 debuggable, no debug socket) before it goes to anyone.
+
+## The icon
+
+The icon is the desktop app's (`apps/desktop/resources/icon.svg`): the same mark, read out of
+that file, on the same tile colour. Only the tile's shape differs, since each phone's launcher
+cuts its own. `scripts/render-icons.mjs` writes Android's adaptive icon (a flat tile, the mark,
+and the mark in one colour for a themed icon), a square and a round picture at each density
+for a launcher without adaptive icons, and iOS's 1024 px square once there is an `ios/`. The
+app starts on the same mark and tile.
+
+```sh
+node apps/mobile/scripts/render-icons.mjs                      # after the desktop icon changes
+node apps/mobile/scripts/render-icons.mjs --preview <folder>   # and pictures of it as launchers cut it
+```
+
+`src/icons.test.ts` fails when the vector files here no longer match the desktop icon, or a
+picture has the wrong size. It doesn't compare the pictures' pixels: run the script after the
+desktop icon changes.
 
 ## Working on it
 

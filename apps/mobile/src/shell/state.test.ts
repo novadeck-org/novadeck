@@ -86,6 +86,15 @@ describe("an Add that ended", () => {
     })
   })
 
+  context("with an Add the phone couldn't keep", () => {
+    it("goes to the list and says it didn't work", () => {
+      expect(added(toAdd(withTwo), { outcome: "failed" }).screen).toEqual({
+        name: "computers",
+        note: { kind: "wentWrong" },
+      })
+    })
+  })
+
   context("with a refusal", () => {
     it("stays on Add and says why", () => {
       for (const why of ["notALink", "noCamera"] as const)
