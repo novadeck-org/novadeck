@@ -10,10 +10,10 @@ import {
   densities,
   larger,
   markOf,
+  phoneShare,
   picture,
   reach,
   safe,
-  share,
   shown,
   vector,
 } from "../scripts/icons"
@@ -80,8 +80,13 @@ describe("Android's adaptive icon", () => {
 
   it("draws the mark larger on the shown tile than the desktop does on its own, by 15%", () => {
     expect(larger).toBe(1.15)
-    expect(share(mark)).toBeCloseTo(mark.share * 1.15)
-    expect((mark.box * adaptiveScale(mark)) / shown).toBeCloseTo(share(mark))
+    expect((mark.box * adaptiveScale(mark)) / shown).toBeCloseTo(phoneShare(mark))
+    // The file itself, against the desktop's numbers: its mark is drawn at 8.2 px a unit on a
+    // tile 824 px wide, and the shown tile here is 72 dp.
+    const drawn = /android:scaleX="([\d.]+)"/.exec(
+      readFileSync(join(res, "drawable/ic_launcher_foreground.xml"), "utf8"),
+    )
+    expect(Number(drawn?.[1])).toBeCloseTo(((8.2 * 72) / 824) * 1.15, 3)
   })
 
   it("has the files the script writes, as it would write them now", () => {

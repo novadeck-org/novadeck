@@ -7,8 +7,9 @@
 //   1024 px full-bleed square, which iOS masks itself.
 //
 // Run from the repository's root with `node apps/mobile/scripts/render-icons.mjs` after the
-// desktop icon changes. `--preview <folder>` also writes pictures of the icon as a launcher
-// shows it, to look at; they aren't part of the app.
+// desktop icon changes, or the mark's size here (`larger` in icons.ts). `--preview <folder>`
+// also writes pictures of the icon as a launcher shows it, to look at; they aren't part of the
+// app.
 /* eslint-disable no-await-in-loop -- One page renders each picture in turn. */
 import { existsSync } from "node:fs"
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises"

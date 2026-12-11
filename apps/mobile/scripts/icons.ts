@@ -31,7 +31,7 @@ export type Mark = {
 export const larger = 1.15
 
 /** The mark's box over a phone tile's side: the desktop's share, made larger. */
-export const share = (mark: Mark): number => mark.share * larger
+export const phoneShare = (mark: Mark): number => mark.share * larger
 
 const need = (found: RegExpExecArray | null, what: string): RegExpExecArray => {
   if (!found) throw new Error(`The desktop icon has no ${what}`)
@@ -106,7 +106,7 @@ export const shown = 72
 export const safe = 66
 
 /** Units of the mark to one dp of the adaptive icon: the phone's share of the shown tile. */
-export const adaptiveScale = (mark: Mark): number => (share(mark) * shown) / mark.box
+export const adaptiveScale = (mark: Mark): number => (phoneShare(mark) * shown) / mark.box
 
 const number = (value: number): string => String(Number(value.toFixed(4)))
 
@@ -160,7 +160,7 @@ export const picture = (
   },
 ): string => {
   const { size, tile, mono } = options
-  const scale = (share(mark) * (options.across ?? size)) / mark.box
+  const scale = (phoneShare(mark) * (options.across ?? size)) / mark.box
   const centre = mark.box / 2
   const { block } = mark
   const under =
