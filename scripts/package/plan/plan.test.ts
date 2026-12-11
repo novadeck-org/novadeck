@@ -74,6 +74,8 @@ describe("packaging a pull request", () => {
   it("doesn't package a change outside what the app is built from", () => {
     expect(
       pullRequest([
+        "apps/mobile/ios/App.swift",
+        ".github/workflows/mobile-ios.yml",
         "dev-docs/e2e-testing.md",
         "tools/atlas/content/flows.ts",
         "libraries/viewers/src/code.ts",
