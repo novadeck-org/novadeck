@@ -51,7 +51,6 @@ describe("the build a phone loads, as its release made it", () => {
     const { root, web } = build()
     const written = await writeBuild(web, source)
     const page = new SignedPage(web)
-    expect(page.stated()).toBe(true)
     const { build: read, files } = await held(page)
     // The exact bytes beside the folder, never made again from what was parsed.
     expect(Buffer.from(read.statement)).toEqual(readFileSync(join(root, "build.statement")))
@@ -91,48 +90,95 @@ describe("the build a phone loads, as its release made it", () => {
     expect(page.file(second.id, "assets/app-1a2b.js")).toBeDefined()
   })
 
-  it("reads the folder again only once it has changed", async ({ build }) => {
+  it("reads the folder again only once it has changed, or when asked afresh", async ({ build }) => {
     const { web } = build()
     await writeBuild(web, source)
     const page = new SignedPage(web)
     const [one, two] = await Promise.all([page.check(), page.check()])
     expect(two).toBe(one)
     expect(await page.check()).toBe(one)
+    const fresh = await page.check({ fresh: true })
+    expect(fresh).not.toBe(one)
+    expect(fresh).toEqual(one)
     await writeBuild(web, { ...source, version: "1.2.4" })
-    expect(await page.check()).not.toBe(one)
+    expect(await page.check()).not.toEqual(one)
   })
 
-  it("says, in words, which file of a changed folder isn't the build's", async ({ build }) => {
+  it("says, in words, which file of a changed folder isn't the build's, until it is put right", async ({
+    build,
+  }) => {
     const { root, web } = build()
     await writeBuild(web, source)
     const page = new SignedPage(web)
     const { build: read } = await held(page)
-    // Told once the folder is seen to have changed: a file replaced in it, a moment later (a
-    // disk's clock ticks in milliseconds).
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    unlinkSync(join(web, "assets", "app-1a2b.js"))
+    // Changed where it lies, as a disk or a person's edit leaves it.
     writeFileSync(join(web, "assets", "app-1a2b.js"), "console.log(3) // changed")
+    const wrong = { refused: "assets/app-1a2b.js isn't the file this build was made with." }
+    expect(await page.check()).toEqual(wrong)
+    expect(await page.look()).toEqual(wrong)
+    // A phone that began with the build still ends with its files, as they were hashed.
+    expect(Buffer.from(page.file(read.id, "assets/app-1a2b.js")!).toString()).toBe("console.log(1)")
+    // Put right where it lies: seen at the next check, with no restart between.
+    writeFileSync(join(web, "assets", "app-1a2b.js"), "console.log(1)")
+    expect((await held(page)).build.id).toBe(read.id)
+    expect(await page.look()).toBeUndefined()
+    unlinkSync(join(web, "assets", "app-1a2b.js"))
+    const gone = { refused: "The web build has no assets/app-1a2b.js." }
+    expect(await page.check()).toEqual(gone)
+    expect(await page.look()).toEqual(gone)
+    writeFileSync(join(web, "assets", "app-1a2b.js"), "console.log(1)")
+    writeFileSync(join(root, "build.sig"), "short")
+    const signature = { refused: "build.sig isn't a signature: it holds 5 bytes." }
+    expect(await page.check()).toEqual(signature)
+    expect(await page.look()).toEqual(signature)
+  })
+
+  // A look reads no file of the page: it sees a file gone or of another length, as an update
+  // that broke off leaves one, and not one changed at the same length, which the check does.
+  it("looks at the folder without reading it, where the check reads every file", async ({
+    build,
+  }) => {
+    const { web } = build()
+    await writeBuild(web, source)
+    const page = new SignedPage(web)
+    expect(await page.look()).toBeUndefined()
+    writeFileSync(join(web, "assets", "app-1a2b.js"), "console.log(9)")
+    expect(await page.look()).toBeUndefined()
     expect(await page.check()).toEqual({
       refused: "assets/app-1a2b.js isn't the file this build was made with.",
     })
-    // A phone that began with the build still ends with its files, as they were hashed.
-    expect(Buffer.from(page.file(read.id, "assets/app-1a2b.js")!).toString()).toBe("console.log(1)")
-    writeFileSync(join(root, "build.sig"), "short")
-    expect(await page.check()).toEqual({
-      refused: "build.sig isn't a signature: it holds 5 bytes.",
-    })
+  })
+
+  it("keeps the build it answered with, though the folder changed while it was read", async ({
+    build,
+  }) => {
+    const { web } = build()
+    const first = await writeBuild(web, source)
+    const page = new SignedPage(web)
+    // The check under way when the next build lands is still answered from, by its id.
+    const checking = page.check()
+    const answered = await checking
+    if ("refused" in answered) throw new Error(answered.refused)
+    writeFileSync(join(web, "assets", "app-1a2b.js"), "console.log(2)")
+    const second = await writeBuild(web, { ...source, commit: "d".repeat(40) })
+    const [later, again] = await Promise.all([page.check(), page.check()])
+    expect(again).toBe(later)
+    expect("refused" in later ? later.refused : later.build.id).toBe(second.id)
+    expect(page.file(first.id, "index.html")).toBeDefined()
+    expect(page.file(second.id, "index.html")).toBeDefined()
   })
 
   it("states no build for a folder with no statement, and none without a folder", async ({
     build,
   }) => {
     const { web } = build()
-    expect(new SignedPage(web).stated()).toBe(false)
-    expect(await new SignedPage(web).check()).toEqual({
-      refused: `There's no build.statement beside ${web}.`,
-    })
-    expect(new SignedPage(undefined).stated()).toBe(false)
+    const none = { refused: `There's no build.statement beside ${web}.` }
+    expect(await new SignedPage(web).check()).toEqual(none)
+    expect(await new SignedPage(web).look()).toEqual(none)
     expect(await new SignedPage(undefined).check()).toEqual({
+      refused: "This runner has no web build.",
+    })
+    expect(await new SignedPage(undefined).look()).toEqual({
       refused: "This runner has no web build.",
     })
   })
@@ -163,6 +209,26 @@ describe("the build a phone loads, as its release made it", () => {
     expect(entry.headers["Content-Security-Policy"]).not.toBe(
       lan.headers.get("content-security-policy"),
     )
+    // The manifest's headers are held to the tunnel's own for each file.
+    const manifest = readFileSync(join(web, "..", "build.manifest"), "utf8")
+    const statement = (bytes: string): void => {
+      writeFileSync(join(web, "..", "build.manifest"), bytes)
+      const hash = createHash("sha256").update(bytes).digest("hex")
+      writeFileSync(
+        join(web, "..", "build.statement"),
+        `novadeck-web-build/1\n${JSON.stringify({ ...source, manifest: hash })}\n`,
+      )
+    }
+    statement(manifest.replace('"Cross-Origin-Opener-Policy":"same-origin",', ""))
+    await expect(probe(web)).rejects.toThrow(
+      "The manifest's headers for index.html aren't the tunnel's for that file.",
+    )
+    statement(manifest.replace("public, max-age=31536000, immutable", "no-store"))
+    await expect(probe(web)).rejects.toThrow(
+      "The manifest's headers for assets/app-1a2b.js aren't the tunnel's for that file.",
+    )
+    statement(manifest)
+    expect(await probe(web)).toEqual({ files: 2, rounds: 8 })
     // The network's own index is no file of the tunnel's build; the tunnel's is, and a changed
     // one fails the probe, in words.
     writeFileSync(join(web, "index.html"), `${index}<!-- changed -->`)

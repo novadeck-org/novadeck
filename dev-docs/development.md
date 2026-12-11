@@ -2132,14 +2132,15 @@ artifact as it is (`NOVADECK_WEB_BUILD`, read by
 carries the same build; each then extracts what it packaged and holds the page to the
 artifact byte for byte (`scripts/build-server/check.ts`), and serves it from there both ways at
 once, as this network's page and as the tunnel's build, each fetch its own bytes and headers
-(the runner's `tunnel/probe.ts`). A build on your computer makes its own, in
+(the runner's `tunnel/probe.ts`, which drives the page server and the tunnel's reader, not a
+channel through a relay). A build on your computer makes its own, in
 `apps/desktop/dist-served` (`web/` and the two files beside it) or, for the server, the
 runner's `dist`.
 
 The build's format is shared with novadeck-link, whose service worker verifies it. The runner's
 tests read a copy of novadeck-link's signed-build vector (`backend/runner/src/tunnel/vector`,
 its files kept byte for byte, at the commit `source.json` pins), and Web Build holds the copy to
-that commit on each pull request (`scripts/signed-vector/check.ts`). To move the pin, set
+that commit on each pull request it runs for (`scripts/signed-vector/check.ts`). To move the pin, set
 `commit` there, copy that commit's `loader/test/signed/vector` in (without the files
 `source.json` leaves out), and run the check.
 

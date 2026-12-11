@@ -338,6 +338,8 @@ export class Tunnel {
   // wrong, in words for the person.
   private readonly signedPage: SignedPage
   private damaged: Trouble | undefined
+  // Settled once the library is loaded, or found missing.
+  private readonly loaded: Promise<void>
   // The channel library, once loaded: null where this build has none.
   private library: Link | null | undefined
   // Told on each change of what `status` says, gathered for `watchMs` (`watch`).
@@ -404,7 +406,7 @@ export class Tunnel {
       this.changed()
     })
     // Loaded at once, so whether this build can open the tunnel is known with it off.
-    void options.link().then(
+    this.loaded = options.link().then(
       (link) => {
         this.library = link ?? null
         this.changed()
@@ -479,9 +481,9 @@ export class Tunnel {
         : relayChanged && before.rebind !== null && { rebind: null }),
     })
     const after = records.get()!
-    // Turned on: the folder check, so an install whose files have changed is said here and now,
-    // not first by a phone that can't load it.
-    if (after.enabled && !before.enabled) void this.checkPage()
+    // Turned on: the folder check, read afresh, so an install whose files have changed is said
+    // here and now, not first by a phone that can't load it.
+    if (after.enabled && !before.enabled) void this.checkPage({ fresh: true })
     if (!after.enabled) this.damaged = undefined
     if (!after.enabled) this.stop("off")
     else if (relayChanged || !before.enabled || change.rebind === true) this.restart()
@@ -495,7 +497,12 @@ export class Tunnel {
   start(): void {
     // Off too, so the settings never say a secret is kept for a relay it isn't.
     this.bindSecret()
-    if (this.options.records.get()?.enabled === true) this.restart()
+    if (this.options.records.get()?.enabled === true) {
+      this.restart()
+      // Not the folder check, which reads every file: a look at what is there (./signed.ts),
+      // which sees an install an update left without a file, or with another in its place.
+      void this.lookAtPage()
+    }
     this.changed()
   }
 
@@ -1401,12 +1408,12 @@ export class Tunnel {
           }
           return manifest
         },
-        // The same build as its release made it, where the folder comes with its statement:
-        // without one the library answers `unknown-op`, and the phone asks for the form above.
-        ...(this.signedPage.stated() && {
+        // The same build as its release made it, to a library that asks for it; an older one
+        // never calls this. A folder that isn't its build fails the call, and the phone is
+        // offered no older form in its place: the computer says why (`status`).
+        ...(this.signs(link) && {
           signed: async () => {
             const held = await this.checkPage()
-            // The phone reads only that its call failed; the computer says why (`status`).
             if ("refused" in held) throw new Error("This computer's app isn't the build it states.")
             const { statement, manifest, signature } = held.build
             return { statement, manifest, ...(signature !== undefined && { signature }) }
@@ -1424,32 +1431,54 @@ export class Tunnel {
     })
   }
 
+  // Whether phones are given the build as its release made it: a web build to give, and a
+  // library that asks for it (`page.signed`). Where they aren't, the folder is never checked,
+  // and nothing is said of it: phones load the older form, made from the folder as it is.
+  private signs(link: Link | null | undefined): boolean {
+    return this.options.web !== undefined && link?.bootstrapOps?.includes("page.signed") === true
+  }
+
   /**
-   * The folder check (./signed.ts), and what it found said on the computer: made when the tunnel
-   * is turned on and when a phone asks for the build, and read again only once the folder has
-   * changed.
+   * The folder check (./signed.ts), and what it found said on the computer: made afresh when
+   * the tunnel is turned on, and when a phone asks for the build, where the folder is read again
+   * only once it has changed.
    */
-  private async checkPage(): Promise<Held | Refused> {
-    const held = await this.signedPage.check().catch((error: unknown): Refused => ({
+  private async checkPage(options: { readonly fresh?: boolean } = {}): Promise<Held | Refused> {
+    await this.loaded
+    if (!this.signs(this.library)) return { refused: "This runner gives no signed build." }
+    const held = await this.signedPage.check(options).catch((error: unknown): Refused => ({
       refused: error instanceof Error ? error.message : "The web build can't be read.",
     }))
-    const before = this.damaged?.words
-    // A folder with no statement is no damaged build: it is served in the old form.
-    this.damaged =
-      "refused" in held && this.signedPage.stated()
-        ? trouble(
-            "refused",
-            `Phones can't load Novadeck from this computer: its own files have changed. ${held.refused} Install Novadeck again.`,
-          )
-        : undefined
-    if (this.damaged?.words !== before) {
-      if (this.damaged !== undefined)
-        this.log.warn("tunnel.damaged", "The web build isn't the one its files state.", {
-          data: { web: this.options.web ?? null, why: "refused" in held ? held.refused : null },
-        })
-      this.changed()
-    }
+    this.say("refused" in held ? held.refused : undefined)
     return held
+  }
+
+  // At a start with the tunnel on: what a look at the folder shows wrong, said; a folder that
+  // looks right says nothing either way, as only the check reads it.
+  private async lookAtPage(): Promise<void> {
+    await this.loaded
+    if (!this.signs(this.library)) return
+    const found = await this.signedPage.look().catch(() => undefined)
+    if (found !== undefined && this.options.records.get()?.enabled === true) this.say(found.refused)
+  }
+
+  // What is wrong with the page's folder, in words for the person, or that nothing is.
+  private say(why: string | undefined): void {
+    const before = this.damaged?.words
+    this.damaged =
+      why === undefined || this.options.records.get()?.enabled !== true
+        ? undefined
+        : trouble(
+            "refused",
+            // The advice first: `why` can name a long path, and the words are cut at a length.
+            `Phones can't load Novadeck from this computer until it is installed again, or its page built again: the page isn't the build it came with. ${why}`,
+          )
+    if (this.damaged?.words === before) return
+    if (this.damaged !== undefined)
+      this.log.warn("tunnel.damaged", "The web build isn't the one its files state.", {
+        data: { web: this.options.web ?? null, why: why ?? null },
+      })
+    this.changed()
   }
 
   /** A wire connection, served as every client is, its device's key proof checked in `verify`. */

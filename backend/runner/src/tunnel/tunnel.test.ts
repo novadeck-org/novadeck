@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -8,7 +8,7 @@ import { afterEach, beforeEach, vi } from "vitest"
 import type { DeviceEnd } from "../devices/devices.js"
 import type { SignIns } from "../devices/sign-in.js"
 import { describe, expect, it } from "../test.js"
-import { writeBuild } from "./build.js"
+import { readBuild, writeBuild } from "./build.js"
 import type { Link, LinkHost, LinkHostOptions } from "./link.js"
 import type { TunnelRecord, TunnelRecords } from "./records.js"
 import { keyVerdict, Tunnel, type TunnelOptions, type TunnelSocket } from "./tunnel.js"
@@ -93,7 +93,12 @@ type RelayAnswer =
 
 const scripted = (
   web?: string,
-  build: { readonly library?: boolean; readonly defaultRelay?: string } = {},
+  build: {
+    readonly library?: boolean
+    readonly defaultRelay?: string
+    /** A library that asks for the signed build (`page.signed`, from 0.2.0). */
+    readonly signed?: boolean
+  } = {},
 ) => {
   let record: TunnelRecord | undefined
   const records = {
@@ -187,6 +192,9 @@ const scripted = (
   const link: Link = {
     channelVersions: [1],
     oldestSafeVersion: 1,
+    ...(build.signed === true && {
+      bootstrapOps: ["sign-in", "hello", "page.manifest", "page.signed", "page.file", "sign-out"],
+    }),
     admissionHeader: (options) => {
       if (refusals.admission > 0) {
         refusals.admission -= 1
@@ -1497,8 +1505,7 @@ describe("the tunnel against its relay", () => {
       await settle()
       controls()[0]!.admit()
       const { bootstrap, origin } = hosts[0]!
-      // A folder with no statement of its build: only the old form, and the library answers
-      // `page.signed` as an operation this computer doesn't know.
+      // A library from before signed builds is given no handler for them.
       expect(bootstrap.signed).toBeUndefined()
       const manifest = await bootstrap.manifest("k".repeat(22))
       expect(manifest.files.map((file) => file.path)).toEqual(["index.html"])
@@ -1537,7 +1544,7 @@ describe("the tunnel against its relay", () => {
     const { root, folder, build } = await stated()
     try {
       writeFileSync(join(root, "build.sig"), Buffer.alloc(64, 7))
-      const { tunnel, controls, hosts } = scripted(folder)
+      const { tunnel, controls, hosts } = scripted(folder, { signed: true })
       tunnel.set({ enabled: true })
       await settle()
       controls()[0]!.admit()
@@ -1572,43 +1579,109 @@ describe("the tunnel against its relay", () => {
     }
   })
 
+  const changed =
+    "Phones can't load Novadeck from this computer until it is installed again, or its page built again: the page isn't the build it came with."
+
   it("says on the computer that its files have changed, once it's turned on and when a phone asks", async () => {
     const { root, folder } = await stated()
     try {
       writeFileSync(join(folder, "assets", "app.js"), "console.log(2) // not the build's")
-      const { tunnel, controls, hosts } = scripted(folder)
+      const { tunnel, controls, hosts } = scripted(folder, { signed: true })
       expect(tunnel.status().problem).toBeUndefined()
       tunnel.set({ enabled: true })
       await settle()
       controls()[0]!.admit()
+      const wrong = {
+        connected: true,
+        reason: "refused",
+        problem: `${changed} assets/app.js isn't the file this build was made with.`,
+      }
       // Checked as it was turned on, before any phone asked.
-      await vi.waitFor(() =>
-        expect(tunnel.status()).toMatchObject({
-          connected: true,
-          reason: "refused",
-          problem:
-            "Phones can't load Novadeck from this computer: its own files have changed. assets/app.js isn't the file this build was made with. Install Novadeck again.",
-        }),
-      )
+      await vi.waitFor(() => expect(tunnel.status()).toMatchObject(wrong))
       const { bootstrap } = hosts[0]!
       const device = "k".repeat(22)
-      // The phone reads only that its call failed.
+      // The phone reads only that its call failed, and is offered no older form in its place.
       await expect(bootstrap.signed!(device)).rejects.toThrow("isn't the build it states")
-      // Put right, and seen to have changed, as a later write leaves the folder.
+      // Put right where it lies: seen when the next phone asks.
       writeFileSync(join(folder, "assets", "app.js"), "console.log(1)")
-      const later = new Date(Date.now() + 60_000)
-      utimesSync(join(folder, "assets"), later, later)
       expect((await bootstrap.signed!(device)).statement).toEqual(
         new Uint8Array(readFileSync(join(root, "build.statement"))),
       )
       expect(tunnel.status().problem).toBeUndefined()
-      // Not said with the tunnel off.
       writeFileSync(join(folder, "assets", "app.js"), "console.log(3) // changed again")
-      const last = new Date(later.getTime() + 60_000)
-      utimesSync(join(folder, "assets"), last, last)
       await expect(bootstrap.signed!(device)).rejects.toThrow()
-      expect(tunnel.status().reason).toBe("refused")
+      expect(tunnel.status()).toMatchObject(wrong)
+      // Off, it says nothing; on again, it reads the folder afresh, and says what it finds.
       tunnel.set({ enabled: false })
+      expect(tunnel.status().problem).toBeUndefined()
+      writeFileSync(join(folder, "assets", "app.js"), "console.log(1)")
+      tunnel.set({ enabled: true })
+      await settle()
+      controls().at(-1)!.admit()
+      await expect(hosts.at(-1)!.bootstrap.signed!(device)).resolves.toBeDefined()
+      expect(tunnel.status().problem).toBeUndefined()
+      tunnel.set({ enabled: false })
+      unlinkSync(join(root, "build.statement"))
+      tunnel.set({ enabled: true })
+      await settle()
+      controls().at(-1)!.admit()
+      // A folder with no statement of its build is no older kind of page: it is said too.
+      await vi.waitFor(() =>
+        expect(tunnel.status()).toMatchObject({
+          reason: "refused",
+          problem: `${changed} There's no build.statement beside ${folder}.`,
+        }),
+      )
+      await expect(hosts.at(-1)!.bootstrap.signed!(device)).rejects.toThrow()
+      tunnel.close()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it("looks at the folder, without reading it, when it starts with the tunnel on", async () => {
+    const { root, folder } = await stated()
+    try {
+      const { tunnel, controls, records } = scripted(folder, { signed: true })
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.admit()
+      await settle()
+      expect(tunnel.status().problem).toBeUndefined()
+      // As an update that broke off leaves it, found at the next start.
+      unlinkSync(join(folder, "assets", "app.js"))
+      expect(records.get()!.enabled).toBe(true)
+      tunnel.start()
+      await vi.waitFor(() =>
+        expect(tunnel.status().problem).toBe(`${changed} The web build has no assets/app.js.`),
+      )
+      tunnel.close()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  // The library the runner pins until 0.2.0 is published never asks for the signed build:
+  // phones load the older form, made from the folder as it is, so nothing is checked or said.
+  it("checks nothing, and says nothing, with a library that never asks for the signed build", async () => {
+    const { root, folder } = await stated()
+    try {
+      writeFileSync(join(folder, "assets", "app.js"), "console.log(2) // not the build's")
+      const { tunnel, controls, hosts } = scripted(folder)
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.admit()
+      const { bootstrap } = hosts[0]!
+      expect(bootstrap.signed).toBeUndefined()
+      const manifest = await bootstrap.manifest("k".repeat(22))
+      expect(manifest.files.map((file) => file.path)).toEqual(["assets/app.js", "index.html"])
+      tunnel.start()
+      await settle()
+      controls().at(-1)!.admit()
+      // Time enough for a check to have read the folder, had one been made.
+      await readBuild(folder)
+      await settle()
+      expect(tunnel.status()).toMatchObject({ connected: true })
       expect(tunnel.status().problem).toBeUndefined()
       tunnel.close()
     } finally {

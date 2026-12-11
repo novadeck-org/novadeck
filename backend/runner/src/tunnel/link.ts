@@ -141,6 +141,11 @@ export type Link = {
   readonly channelVersions: readonly number[]
   /** The oldest channel version the host still accepts from a phone. */
   readonly oldestSafeVersion: number
+  /**
+   * The bootstrap operations the library answers, where it says them. One that names
+   * `page.signed` calls the `signed` handler; one that names none (0.1.0) never does.
+   */
+  readonly bootstrapOps?: readonly string[]
   admissionHeader(options: {
     readonly slotKey: Uint8Array | LinkKeyPair
     readonly hostPublicKey: Uint8Array

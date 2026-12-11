@@ -21,17 +21,15 @@ export type Source = {
 
 const copyFolder = resolve(import.meta.dirname, "../../backend/runner/src/tunnel/vector")
 
-const get = async (url: string, token: string | undefined): Promise<Response> => {
+// `token` goes with a request only where `to` says: GitHub's API, never where files are fetched.
+const get = async (url: string, token?: string): Promise<Response> => {
   let last: unknown
   // A fetch that fails is tried again: nothing is concluded from an answer that never came.
   for (let attempt = 0; attempt < 4; attempt += 1) {
     try {
       // eslint-disable-next-line no-await-in-loop -- One try after another.
       const answer = await fetch(url, {
-        headers: {
-          ...(token &&
-            url.startsWith("https://api.github.com/") && { Authorization: `Bearer ${token}` }),
-        },
+        headers: { ...(token && { Authorization: `Bearer ${token}` }) },
         signal: AbortSignal.timeout(30_000),
       })
       if (answer.ok || (answer.status >= 400 && answer.status < 500 && answer.status !== 429))
@@ -87,9 +85,9 @@ export const differences = async (
   const compared = await Promise.all(
     theirs.map(async (path) => {
       if (!ours.includes(path)) return `${path} is in the commit alone.`
+      // With no token: a public repository's files, from a host the token isn't for.
       const answer = await get(
         `${raw}/${source.repository}/${source.commit}/${source.folder}/${path}`,
-        token,
       )
       if (!answer.ok) return `${path} couldn't be fetched (${answer.status}).`
       const bytes = Buffer.from(await answer.arrayBuffer())

@@ -1229,18 +1229,30 @@ it two ways:
   `index.tunnel.html`, from the bytes that were hashed. A phone that began with one build ends
   with its files, though the folder holds the next by then.
 - `page.manifest`: the older form, made by the runner for its slot's origin, and its files. It
-  is still answered, for a loader or a relay from before signed builds. A folder that comes with
-  no `build.statement` (a page built by hand) is served in this form alone: the library then
-  answers `page.signed` as `unknown-op`.
+  is still answered, for a loader or a relay from before signed builds.
+
+A library from before `page.signed` (0.1.0, which names no bootstrap operations) is given no
+handler for it, and for that runner nothing below is done or said: its phones load the older
+form, made from the folder as it is.
 
 Before the runner answers `page.signed` it holds the folder to the manifest: every file there,
-at its size and hash (the folder check, `tunnel/signed.ts`). It makes the check when the tunnel
-is turned on and when a phone asks, and reads the folder again only once it has changed (the
-statement, the signature, the manifest, the two indexes, and the folder and its `assets/`: a
-file added, taken or replaced). A folder that isn't its build is an install whose files have
-changed: `tunnel.status` says so in `problem` while connected (`reason: refused`, with the file
-and "Install Novadeck again"), the log has `tunnel.damaged`, and the phone's `page.signed`
-fails rather than be handed files its manifest doesn't name.
+at its size and hash (the folder check, `tunnel/signed.ts`).
+
+- **When the tunnel is turned on**, the folder is read afresh.
+- **When a phone asks**, a folder found right before is read again only once it has changed:
+  the statement, the signature, the manifest, or any file the manifest lists (which file, how
+  long, when last written). A folder found wrong is read again each time, so one put right is
+  seen at once.
+- **When the runner starts with the tunnel on**, it only looks: the files beside the folder, and
+  each listed file there at its size, with none of the page read. That sees what an update that
+  broke off leaves behind; a file changed at the same length waits for the next of the two above.
+
+A folder that isn't its build is an install whose files have changed. `tunnel.status` says so
+in `problem` while connected (`reason: refused`: to install Novadeck again or build its page
+again, and which file), and the log has `tunnel.damaged`. The phone's `page.signed` fails, and it
+is offered no older form in its place: a folder with no `build.statement` is said the same way.
+Files are always answered from the bytes that were hashed, so a phone is never handed one its
+manifest doesn't name.
 
 The runner takes nothing from a relay on trust, as one can be broken or hostile; whatever it
 answers ends at the tunnel, never the runner, which runs the person's terminals too:

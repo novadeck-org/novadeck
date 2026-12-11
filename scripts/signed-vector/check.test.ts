@@ -25,6 +25,9 @@ const copy = (): string => {
   return folder
 }
 
+// The authorization each request came with, by where it went.
+const seen = { api: [] as (string | null)[], raw: [] as (string | null)[] }
+
 // The commit as GitHub would answer for it: the copy's own files, and those it leaves out.
 const upstream = (more: Record<string, string> = {}, status = 200): void => {
   const files = [
@@ -38,12 +41,11 @@ const upstream = (more: Record<string, string> = {}, status = 200): void => {
     "web/index.tunnel.html",
   ]
   server.use(
-    http.get(`${api}/repos/${source.repository}/git/trees/${source.commit}`, ({ request }) =>
-      status !== 200
+    http.get(`${api}/repos/${source.repository}/git/trees/${source.commit}`, ({ request }) => {
+      seen.api.push(request.headers.get("authorization"))
+      return status !== 200
         ? new HttpResponse(null, { status })
         : HttpResponse.json({
-            // The token goes to GitHub's API alone.
-            token: request.headers.get("authorization"),
             truncated: false,
             tree: [
               { path: source.folder, type: "tree" },
@@ -53,10 +55,10 @@ const upstream = (more: Record<string, string> = {}, status = 200): void => {
                 type: "blob",
               })),
             ],
-          }),
-    ),
+          })
+    }),
     http.get(`${raw}/${source.repository}/${source.commit}/${source.folder}/*`, ({ request }) => {
-      expect(request.headers.get("authorization")).toBeNull()
+      seen.raw.push(request.headers.get("authorization"))
       const path = new URL(request.url).pathname.split(`${source.folder}/`)[1]!
       const bytes = more[path] ?? readFileSync(join(vector, ...path.split("/")))
       return new HttpResponse(new Uint8Array(Buffer.from(bytes)))
@@ -74,9 +76,24 @@ describe("the runner's copy of the shared signed-build vector", () => {
     })
   })
 
-  it("is the commit's folder, byte for byte", async () => {
+  // Against a commit that answers with the copy's own bytes: what the check says of a copy that
+  // is right. That the copy is the real commit's is CI's to show (Web Build's Check Signed Vector).
+  it("finds no difference in a copy that is the commit's folder", async () => {
     upstream()
     expect(await differences(copy(), "token", api, raw)).toEqual([])
+  })
+
+  it("sends its token to GitHub's API alone, never where the files are fetched", async () => {
+    seen.api.length = 0
+    seen.raw.length = 0
+    upstream()
+    await differences(copy(), "a-token", api, raw)
+    expect(seen.api).toEqual(["Bearer a-token"])
+    expect(seen.raw).toHaveLength(8)
+    expect(seen.raw.every((sent) => sent === null)).toBe(true)
+    seen.api.length = 0
+    await differences(copy(), undefined, api, raw)
+    expect(seen.api).toEqual([null])
   })
 
   it("says each file that differs, is missing or is its own", async () => {
