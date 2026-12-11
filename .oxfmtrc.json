@@ -13,6 +13,7 @@
     "pnpm-lock.yaml",
     "contract/protocol/contract.json",
     "backend/tour/assets/seed",
+    "backend/runner/src/tunnel/vector",
     "apps/mobile/android",
     "apps/mobile/ios"
   ]

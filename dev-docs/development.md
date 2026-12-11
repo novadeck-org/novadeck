@@ -2126,14 +2126,26 @@ which releases upload so installed apps can update themselves; see
 Each package ships the page the runner serves to phones and browsers, and the files that say
 what a phone may load of it over the tunnel (`build.manifest`, the files by path with their
 hashes and headers, and `build.statement`, the version, the commit and the manifest's hash,
-whose SHA-256 is the build's id; the runner's `tunnel/build.ts` writes and reads them). CI
+whose SHA-256 is the build's id; the runner's `tunnel/build.ts` writes and reads them), and,
+from a release that signs it, `build.sig` ([release-signing.md](release-signing.md), "The page's
+build"). CI
 builds it once for a commit, in Web Build (`web-build.yml`), and Package and Server take that
 artifact as it is (`NOVADECK_WEB_BUILD`, read by
 [scripts/build-server/web.ts](../scripts/build-server/web.ts)), so every system's package
 carries the same build; each then extracts what it packaged and holds the page to the
-artifact byte for byte (`scripts/build-server/check.ts`). A build on your computer makes its
-own, in `apps/desktop/dist-served` (`web/` and the two files beside it) or, for the server,
-the runner's `dist`.
+artifact byte for byte (`scripts/build-server/check.ts`), and serves it from there both ways at
+once, as this network's page and as the tunnel's build, each fetch its own bytes and headers
+(the runner's `tunnel/probe.ts`, which drives the page server and the tunnel's reader, not a
+channel through a relay). A build on your computer makes its own, in
+`apps/desktop/dist-served` (`web/` and the two files beside it) or, for the server, the
+runner's `dist`.
+
+The build's format is shared with novadeck-link, whose service worker verifies it. The runner's
+tests read a copy of novadeck-link's signed-build vector (`backend/runner/src/tunnel/vector`,
+its files kept byte for byte, at the commit `source.json` pins), and Web Build holds the copy to
+that commit on each pull request it runs for (`scripts/signed-vector/check.ts`). To move the pin, set
+`commit` there, copy that commit's `loader/test/signed/vector` in (without the files
+`source.json` leaves out), and run the check.
 
 Each package also ships the relay agents start for Novadeck's MCP server and hooks, built
 from source with the rest of the app; the Windows packages also ship `novadeck-cmd.exe`, the

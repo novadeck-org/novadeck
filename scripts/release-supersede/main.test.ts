@@ -48,6 +48,16 @@ describe("superseded", () => {
       { name: "Web Build / Build", status: "in_progress" },
     ]
     expect(superseded(older(), building, newer)).toBe(true)
+    const signing: Job[] = [
+      { name: "Prepare", status: "completed" },
+      { name: "Web Build / Build", status: "completed" },
+      { name: "Web Sign", status: "in_progress" },
+    ]
+    expect(superseded(older(), signing, newer)).toBe(true)
+    const publishing = signing.map((job) => ({ ...job, status: "completed" }))
+    expect(
+      superseded(older(), [...publishing, { name: "Web Publish", status: "queued" }], newer),
+    ).toBe(true)
   })
 
   it("leaves a run whose macOS package is on a runner or done, so its build isn't thrown away", () => {

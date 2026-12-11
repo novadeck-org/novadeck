@@ -81,6 +81,19 @@ export const checked = (web: string): string => {
 }
 
 /**
+ * Serves the build at `web` both ways at once, as this network's page and as the tunnel's build
+ * (the runner's tunnel/probe.ts), each fetch held to its own bytes and headers; it throws,
+ * saying how, for one that isn't.
+ */
+export const served = (web: string): void => {
+  try {
+    build(["probe", resolve(web)])
+  } catch (error) {
+    throw new Error(`The web build at ${web} isn't served as its own.`, { cause: error })
+  }
+}
+
+/**
  * Puts the build in `from` (its `web/`, and the files beside it) at `web`, in place of whatever
  * was there, and holds what arrived to its manifest. Its signature comes with it, if it has one.
  */
