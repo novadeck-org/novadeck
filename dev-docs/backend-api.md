@@ -1231,9 +1231,10 @@ it two ways:
 - `page.manifest`: the older form, made by the runner for its slot's origin, and its files. It
   is still answered, for a loader or a relay from before signed builds.
 
-A library from before `page.signed` (0.1.0, which names no bootstrap operations) is given no
-handler for it, and for that runner nothing below is done or said: its phones load the older
-form, made from the folder as it is.
+The runner ships a library that asks for the signed build (0.2.0, which names `page.signed`
+among its `bootstrapOps`; a test holds it to that). A library from before it (0.1.0, which names
+no bootstrap operations) is given no handler, and for that runner nothing below is done or
+said: its phones load the older form, made from the folder as it is.
 
 Before the runner answers `page.signed` it holds the folder to the manifest: every file there,
 at its size and hash (the folder check, `tunnel/signed.ts`).
