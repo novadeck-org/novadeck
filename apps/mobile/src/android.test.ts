@@ -267,12 +267,14 @@ describe("the Android app's manifest", () => {
   })
 
   // The manifest of the app as built, with every library's folded in. It's there after a
-  // Gradle build, which the Mobile workflow runs before this, saying so.
+  // Gradle build, which the Mobile workflow (a debug build) and the Release workflow's Android
+  // job (a release build) run before this, saying so.
+  const variant = process.env.NOVADECK_ANDROID_BUILT === "release" ? "Release" : "Debug"
   const built = join(
     android,
-    "../build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml",
+    `../build/intermediates/merged_manifests/${variant.toLowerCase()}/process${variant}Manifest/AndroidManifest.xml`,
   )
-  const expected = process.env.NOVADECK_ANDROID_BUILT === "1"
+  const expected = ["1", "release"].includes(process.env.NOVADECK_ANDROID_BUILT ?? "")
 
   it.runIf(expected || existsSync(built))(
     "asks for no more once built: no library adds a permission",

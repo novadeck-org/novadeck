@@ -23,10 +23,11 @@ export const publishJob = "Publish Experimental Release"
 
 /**
  * release.yml's jobs before publishing: Prepare, the page's build it calls first
- * (`Web Build / Build`), that build's signing, and the packaging it calls (`Package / macOS`).
+ * (`Web Build / Build`), that build's signing, the packaging it calls (`Package / macOS`), and
+ * the phone app's APK (`Android`).
  */
 const builds = (name: string): boolean =>
-  ["Prepare", "Web Sign", "Web Publish"].includes(name) ||
+  ["Prepare", "Web Sign", "Web Publish", "Android"].includes(name) ||
   name.startsWith("Web Build /") ||
   name.startsWith("Package /")
 

@@ -2110,6 +2110,8 @@ Artifacts go to `apps/desktop/release/`:
 - The headless server for Linux, x64 and arm64: `novadeck-server-<version>-linux-<arch>.tar.gz`,
   built by `pnpm package:server` into `dist/server`, with `install-server.sh` beside it in
   releases; see [server.md](server.md).
+- Android: `novadeck-android.apk`, the phone app, signed, once the Release workflow's Android
+  job is on; see [release-signing.md](release-signing.md#the-android-app).
 
 None of the names carries a version, so `releases/latest/download/<name>` is always the
 newest stable build. The ZIP and the AppImage are not advertised: `install.sh` installs

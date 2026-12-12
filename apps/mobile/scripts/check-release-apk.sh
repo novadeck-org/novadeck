@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Checks a release APK as built, before it goes to anyone (the workspace's
+# architecture/mobile-rfc.md, "A release requirement"): signed with a key that isn't Android's
+# debug key, of the app and version the release names, not debuggable, and with web view
+# debugging off.
+#
+# Web view debugging is one switch for the whole process. Capacitor's Bridge sets it from
+# `android.webContentsDebuggingEnabled` in the app's assets/capacitor.config.json, and with no
+# such key, from whether the app is debuggable (CapConfig.java). So it is off when the shipped
+# config leaves it out or says false, the manifest isn't debuggable, and Bridge's is the one
+# call in the app's code that sets it.
+#
+#   check-release-apk.sh <apk> <version name> <version code>
+#
+# Needs the Android SDK's build-tools (ANDROID_HOME, the newest there) and node.
+set -euo pipefail
+
+if [[ $# -ne 3 ]]; then
+  echo "usage: $0 <apk> <version name> <version code>" >&2
+  exit 2
+fi
+apk="$1"
+name="$2"
+code="$3"
+
+fail() {
+  echo "::error::$1" >&2
+  exit 1
+}
+
+[[ -f "$apk" ]] || fail "No APK at $apk."
+sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+[[ -n "$sdk" && -d "$sdk/build-tools" ]] || fail "No Android SDK: set ANDROID_HOME."
+tools="$sdk/build-tools/$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort -V | tail -n 1)"
+for tool in apksigner aapt2 dexdump; do
+  [[ -x "$tools/$tool" ]] || fail "No $tool in $tools."
+done
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+# Signed, by every scheme the app's oldest Android checks (v2 and later from Android 7), and not
+# with the debug key Android's tools make on any computer.
+if ! "$tools/apksigner" verify --verbose --print-certs "$apk" > "$work/signer.txt"; then
+  cat "$work/signer.txt" >&2
+  fail "apksigner doesn't verify the APK."
+fi
+grep -q '^Verified using v2 scheme (APK Signature Scheme v2): true$' "$work/signer.txt" ||
+  fail "The APK isn't signed with APK Signature Scheme v2."
+signers="$(grep -c '^Signer #[0-9]* certificate DN:' "$work/signer.txt" || true)"
+[[ "$signers" == 1 ]] || fail "The APK has $signers signers, not one."
+grep -q '^Signer #1 certificate DN: .*CN=Android Debug' "$work/signer.txt" &&
+  fail "The APK is signed with Android's debug key."
+grep '^Signer #1 certificate \(DN\|SHA-256 digest\):' "$work/signer.txt"
+
+# The app and version the release names, and not debuggable.
+"$tools/aapt2" dump badging "$apk" > "$work/badging.txt"
+expected="package: name='dev.novadeck.app' versionCode='$code' versionName='$name'"
+head -n 1 "$work/badging.txt" | grep -qF "$expected" ||
+  fail "The APK is $(head -n 1 "$work/badging.txt"), not $expected."
+grep -q '^application-debuggable' "$work/badging.txt" && fail "The APK is debuggable."
+"$tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > "$work/manifest.txt"
+grep -q 'android:debuggable' "$work/manifest.txt" && fail "The APK's manifest names android:debuggable."
+
+# The config Capacitor reads at start, as shipped.
+unzip -p "$apk" assets/capacitor.config.json > "$work/capacitor.config.json" ||
+  fail "The APK has no assets/capacitor.config.json."
+node -e '
+  const config = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"))
+  const set = [config.webContentsDebuggingEnabled, config.android?.webContentsDebuggingEnabled]
+  if (set.some((value) => value !== undefined && value !== false)) {
+    console.error("::error::The APK'"'"'s capacitor.config.json turns web view debugging on.")
+    process.exit(1)
+  }
+' "$work/capacitor.config.json"
+
+# Every call in the app's code that sets the switch. R8 renames Capacitor's classes, but not
+# Android's own method, so each call is found by what it calls. There must be one, Bridge's,
+# which passes a value it has just read from its config (an `iget-boolean` into the register it
+# passes): never a constant.
+unzip -q "$apk" 'classes*.dex' -d "$work/dex"
+for dex in "$work"/dex/classes*.dex; do
+  "$tools/dexdump" -d "$dex" | cut -d '|' -f 2-
+done > "$work/code.txt"
+calls="$(grep -c 'Landroid/webkit/WebView;\.setWebContentsDebuggingEnabled:(Z)V' "$work/code.txt" || true)"
+[[ "$calls" == 1 ]] ||
+  fail "The APK's code sets web view debugging in $calls places; only Capacitor's Bridge may, from its config."
+grep -B 1 'Landroid/webkit/WebView;\.setWebContentsDebuggingEnabled:(Z)V' "$work/code.txt" |
+  awk '
+    NR == 1 && match($0, /iget-boolean v[0-9]+,/) { loaded = substr($0, RSTART + 13, RLENGTH - 14) }
+    NR == 2 && match($0, /invoke-static \{v[0-9]+\}/) { passed = substr($0, RSTART + 15, RLENGTH - 16) }
+    END { exit !(loaded != "" && loaded == passed) }
+  ' || fail "The one call that sets web view debugging doesn't pass a value read from a field just before it."
+
+echo "novadeck-android.apk $name ($code): signed, not debuggable, web view debugging off."

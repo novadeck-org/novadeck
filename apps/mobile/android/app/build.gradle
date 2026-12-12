@@ -7,6 +7,27 @@ def zxingVersion = rootProject.ext.zxingVersion
 def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
 def junitVersion = rootProject.ext.junitVersion
 
+// A release's version, which the Release workflow passes in as Gradle properties: the release's
+// own, and its code, major × 1000000 + minor × 1000 + patch. A local build keeps 1 and "1.0".
+def releaseVersionName = providers.gradleProperty('novadeckVersionName').getOrElse('1.0')
+def releaseVersionCode = providers.gradleProperty('novadeckVersionCode').map { Integer.parseInt(it) }.getOrElse(1)
+
+// The key a release is signed with, from the environment alone (dev-docs/release-signing.md,
+// "The Android app"): the keystore's path (PKCS12), its password, the key's alias and the key's
+// password. All four or none: with none, a release build is unsigned, as it is on a laptop.
+def signingNames = [
+    'NOVADECK_ANDROID_KEYSTORE',
+    'NOVADECK_ANDROID_KEYSTORE_PASSWORD',
+    'NOVADECK_ANDROID_KEY_ALIAS',
+    'NOVADECK_ANDROID_KEY_PASSWORD',
+]
+def signingEnv = signingNames.collectEntries { [(it): providers.environmentVariable(it).getOrElse('')] }
+def signed = signingEnv.values().any { !it.isEmpty() }
+if (signed && signingEnv.values().any { it.isEmpty() }) {
+    def missing = signingEnv.findAll { it.value.isEmpty() }.keySet().join(', ')
+    throw new GradleException("Signing a release takes all four of ${signingNames.join(', ')}. Empty: ${missing}.")
+}
+
 android {
     namespace = "dev.novadeck.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -14,18 +35,32 @@ android {
         applicationId "dev.novadeck.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode releaseVersionCode
+        versionName releaseVersionName
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (signed) {
+            release {
+                storeFile file(signingEnv.NOVADECK_ANDROID_KEYSTORE)
+                storeType 'PKCS12'
+                storePassword signingEnv.NOVADECK_ANDROID_KEYSTORE_PASSWORD
+                keyAlias signingEnv.NOVADECK_ANDROID_KEY_ALIAS
+                keyPassword signingEnv.NOVADECK_ANDROID_KEY_PASSWORD
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (signed) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }
