@@ -574,7 +574,7 @@ export class Calls {
     }
     if (listedOnly) return `${label} doesn't list "${model}".`
     if (!keptWhole(model))
-      return `${label} can't start on "${model}": a model id holds only letters, digits and . _ : @ + = / -.`
+      return `${label} can't start on "${model}" from here: Novadeck starts only a model id of letters, digits and . _ : @ + = / -, which every shell and a resume carry whole.`
     if (effort === undefined) return undefined
     const install = await this.host.install(agent).catch(() => undefined)
     const takes = install

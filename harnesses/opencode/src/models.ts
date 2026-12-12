@@ -124,6 +124,12 @@ const connected = (install: Pick<Install, "plugin">): Promise<boolean> =>
     () => false,
   )
 
+/**
+ * A model the shim gives a variant for: it sets an effort only for a model of these characters
+ * (`shim.ts`, POSIX and cmd alike), and starts any other on its default variant, the effort lost.
+ */
+const variantCarried = /^[A-Za-z0-9._:/-]+$/
+
 /** A model id that every shell Novadeck starts passes whole in a command (`kept-flags.ts`' rule). */
 const plain = /^[A-Za-z0-9_][A-Za-z0-9_.:@+/-]{0,199}$/
 
@@ -180,7 +186,7 @@ export const readModels = async (install: Install): Promise<readonly Model[]> =>
       if (!plain.test(choice)) continue
       const { add, drop } = configured(model)
       const names = [...variantsOf(model), ...add].filter((word) => !drop.includes(word))
-      found.push({ id: choice, efforts: linked ? known(names) : [] })
+      found.push({ id: choice, efforts: linked && variantCarried.test(choice) ? known(names) : [] })
     }
   }
   return found
@@ -188,10 +194,13 @@ export const readModels = async (install: Install): Promise<readonly Model[]> =>
 
 /**
  * The efforts a model it doesn't list takes, such as one of a provider whose key Novadeck can't
- * see: any where Novadeck is connected, as its shim gives the variant; none elsewhere.
+ * see: any where Novadeck is connected and its shim gives the model a variant; none elsewhere.
  */
-export const unlistedEfforts = async (install: Install): Promise<readonly Effort[]> =>
-  (await connected(install)) ? efforts : []
+export const unlistedEfforts = async (
+  install: Install,
+  model: string,
+): Promise<readonly Effort[]> =>
+  (await connected(install)) && variantCarried.test(model) ? efforts : []
 
 /**
  * The words that start opencode on `choice`: its `--model` (cli/cmd/tui.ts:120; `-m` too), and, for an

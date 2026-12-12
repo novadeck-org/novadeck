@@ -541,7 +541,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
           {
             ok: false,
             reason:
-              'Codex can\'t start on "gpt$(id)": a model id holds only letters, digits and . _ : @ + = / -.',
+              'Codex can\'t start on "gpt$(id)" from here: Novadeck starts only a model id of letters, digits and . _ : @ + = / -, which every shell and a resume carry whole.',
           },
         ])
       } finally {

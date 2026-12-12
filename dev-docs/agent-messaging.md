@@ -1072,7 +1072,7 @@ given, for the harness itself to judge, as long as it is one word every shell an
 whole (`keptWhole`). An effort goes with a model, one that model takes; the runner refuses an
 effort without a model or one its model doesn't take, and on a model it doesn't list, one the
 harness's launch can't carry (`unlistedEfforts`: Antigravity only the effort its id ends with,
-opencode none unless Novadeck is connected, the others any). The ids differ by harness, and the
+opencode none unless Novadeck is connected and its shim gives the model a variant, the others any). The ids differ by harness, and the
 runner reads them without running a command: Claude Code's aliases and latest full names and
 Antigravity's ids are fixed in their adapters, Codex's are the listed ones in its
 `models_cache.json`, opencode's those of its cached catalog whose provider has a key or login,
