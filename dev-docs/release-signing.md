@@ -230,9 +230,18 @@ is the release's own. The build number (`CFBundleVersion`) is major × 1000000 +
 the same as the Android app's `versionCode`. Both are set at build time only.
 
 It is off until the repository says so. With `IOS_RELEASE_TESTFLIGHT` unset the job is skipped,
-and releases are as they were. Once it is set, a release whose upload fails isn't published. A
-rerun of a release finds its build on App Store Connect already and uploads nothing, since Apple
-refuses a build number it has.
+and releases are as they were. Once it is set, the job runs after **Publish Experimental Release**,
+from the commit the release's tag names. A version is a release's only once it is tagged, so
+TestFlight never gets a version that no release has: a paused, failed or cancelled release
+uploads nothing.
+
+**A red iOS job after a published release** means the release is out on GitHub and its iPhone
+build isn't on TestFlight. Its log says why: an expired certificate or profile, a refused key,
+App Store Connect being down, or a check the app failed. Fix the cause, then use **Re-run failed
+jobs** on that Release run. The job builds the same commit with the same version again. If the
+upload did reach App Store Connect before the job failed, the rerun finds the build there and
+uploads nothing, since Apple refuses a build number it has. Once a newer release is out, skip the
+rerun: that release's build goes to TestFlight in its place.
 
 To turn it on:
 
@@ -292,7 +301,8 @@ options, and `scripts/ios-release/main.ts check` holds it to what a release may 
   turns it on, which `apps/mobile/src/ios.test.ts` holds the sources to.
 
 Every pull request that changes the iOS project archives the same Release build with no signature
-(`mobile-ios.yml`) and runs the same checks, with the entitlements Xcode wrote for it.
+(`mobile-ios.yml`) and runs the same checks. An app with no signature holds no entitlements, so
+there they are the file the Release configuration names, with the team put in.
 
 **The Keychain group.** The app keeps its install marker in the Keychain (the workspace's
 `architecture/mobile-rfc.md`, §3.2). If the group changed, every computer's store would be retired.

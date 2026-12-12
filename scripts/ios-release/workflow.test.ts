@@ -42,9 +42,7 @@ const secrets = [
 
 describe("the release's iOS job", () => {
   it("is off until the repository says so, and runs in the ios-signing environment alone", () => {
-    expect(ios.text).toContain(
-      "if: needs.prepare.outputs.package == 'true' && vars.IOS_RELEASE_TESTFLIGHT == 'true'",
-    )
+    expect(ios.text).toContain("vars.IOS_RELEASE_TESTFLIGHT == 'true'")
     expect(ios.text).toMatch(/^ {4}environment: ios-signing$/m)
     for (const file of readdirSync(workflows)) {
       const all = uncommented(text(file))
@@ -78,7 +76,7 @@ describe("the release's iOS job", () => {
     expect(at("Check App Store Connect")).toBeLessThan(at("Archive"))
     expect(at("Export")).toBeLessThan(at("Check App"))
     expect(at("Check App")).toBeLessThan(at("Upload to TestFlight"))
-    for (const name of ["Build Shell", "Archive", "Export", "Check App", "Upload to TestFlight"])
+    for (const name of ["Archive", "Export", "Check App", "Upload to TestFlight"])
       expect(ios.steps[at(name)]!.text, name).toContain(
         "if: steps.uploaded.outputs.uploaded == 'false'",
       )
@@ -86,12 +84,22 @@ describe("the release's iOS job", () => {
     expect(ios.steps[at("Check App")]!.text).not.toContain("--entitlements")
   })
 
-  it("holds Publish until its upload succeeded, or it was skipped", () => {
+  // A version is the release's once Publish tags it. Uploaded before then, a run that never
+  // published would leave its version on TestFlight, for a later run to find there and skip.
+  it("uploads once the release is published, from the commit its tag names, and holds nothing back", () => {
+    expect(ios.text).toMatch(/^ {4}needs: \[prepare, release\]$/m)
+    expect(ios.text).toContain("needs.release.result == 'success'")
+    expect(ios.text).toContain("ref: ${{ needs.prepare.outputs.source_sha }}")
     const publish = job("release.yml", "release")
-    expect(publish.text).toMatch(/^ {4}needs: \[.*\bios\b.*\]$/m)
-    expect(publish.text).toContain(
-      "(needs.ios.result == 'success' || needs.ios.result == 'skipped')",
-    )
+    expect(publish.text).not.toMatch(/\bios\b/)
+  })
+
+  it("runs the dependencies' code before any credential is on the runner", () => {
+    const names = ios.steps.map((step) => step.name)
+    expect(names.indexOf("Build Shell")).toBeGreaterThan(-1)
+    expect(names.indexOf("Build Shell")).toBeLessThan(names.indexOf("Set Up Signing"))
+    for (const step of ios.steps.slice(names.indexOf("Set Up Signing")))
+      expect(step.text, step.name).not.toMatch(/\b(?:pnpm|npm|npx)\b/)
   })
 })
 
@@ -105,8 +113,10 @@ describe("a pull request's Release archive", () => {
     expect(step("Archive Release")).toContain("CODE_SIGNING_ALLOWED=NO")
   })
 
-  it("runs the release's checks, on the entitlements Xcode wrote for it", () => {
-    expect(step("Check Release Archive")).toContain("node scripts/ios-release/main.ts check")
-    expect(step("Check Release Archive")).toContain('--entitlements "$entitlements"')
+  it("runs the release's checks, on the entitlements file the Release configuration names", () => {
+    const check = step("Check Release Archive")
+    expect(check).toContain("node scripts/ios-release/main.ts check")
+    expect(check).toContain("-configuration Release")
+    expect(check).toContain('--entitlements "apps/mobile/ios/App/$file"')
   })
 })

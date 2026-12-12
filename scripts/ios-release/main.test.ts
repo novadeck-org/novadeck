@@ -1,7 +1,14 @@
 import { generateKeyPairSync, verify } from "node:crypto"
 
 import { context, describe, expect, it } from "../test"
-import { apiToken, buildNumber, configProblems, entitlementProblems, infoProblems } from "./main.ts"
+import {
+  apiToken,
+  buildNumber,
+  configProblems,
+  entitlementProblems,
+  infoProblems,
+  withTeam,
+} from "./main.ts"
 
 // The checks the iPhone app's release lane holds a built app to (main.ts), on
 // what codesign, plutil and the app's files would give them. The Mac runs them for real: the
@@ -110,7 +117,14 @@ describe("the entitlements of a release", () => {
   })
 
   context("of an archive that isn't signed", () => {
-    it("are the group Xcode wrote from the project, without the profile's id and team", () => {
+    it("are read from the project's file with the team put in, as Xcode does", () => {
+      expect(
+        withTeam({ "keychain-access-groups": ["$(DEVELOPMENT_TEAM).dev.novadeck.app"] }, team),
+      ).toEqual({ "keychain-access-groups": [`${team}.dev.novadeck.app`] })
+      expect(withTeam({ a: ["${DEVELOPMENT_TEAM}.x"] }, team)).toEqual({ a: [`${team}.x`] })
+    })
+
+    it("are the project's group, without the id and team a profile adds", () => {
       expect(
         entitlementProblems(
           { "keychain-access-groups": [`${team}.dev.novadeck.app`] },

@@ -152,22 +152,25 @@ jobs:
           grep -E "\*\* ARCHIVE SUCCEEDED" "$log"
 
       # What a release's checks hold the uploaded app to (scripts/ios-release/main.ts): its id and
-      # version, its entitlements, exactly, none debuggable, and web view inspection off. With no
-      # signature, the entitlements are the ones Xcode wrote for the app from the project.
+      # version, its entitlements, exactly, none debuggable, and web view inspection off. An app
+      # that isn't signed holds no entitlements, and Xcode writes none for it, so they are the
+      # file the Release configuration names, as Xcode resolves its settings, with the team in.
       - name: Check Release Archive
         env:
           TEAM: ABCDE12345
           VERSION: 1.2.3
         run: |
-          entitlements="$(find "$RUNNER_TEMP/release-derived/Build/Intermediates.noindex/ArchiveIntermediates" \
-            -path "*Release-iphoneos/App.build/App.app.xcent" | head -n 1)"
-          if [[ -z "$entitlements" ]]; then
-            echo "::error::Xcode wrote no entitlements for the Release archive (App.app.xcent)."
+          settings="$(xcodebuild -showBuildSettings \
+            -project apps/mobile/ios/App/App.xcodeproj -target App -configuration Release \
+            -sdk iphoneos DEVELOPMENT_TEAM="$TEAM" 2> /dev/null)"
+          file="$(sed -n 's/^ *CODE_SIGN_ENTITLEMENTS = //p' <<< "$settings" | head -n 1)"
+          if [[ -z "$file" ]]; then
+            echo "::error::The Release configuration names no entitlements file (CODE_SIGN_ENTITLEMENTS)."
             exit 1
           fi
           node scripts/ios-release/main.ts check \
             --app "$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app" \
-            --team "$TEAM" --version "$VERSION" --entitlements "$entitlements"
+            --team "$TEAM" --version "$VERSION" --entitlements "apps/mobile/ios/App/$file"
 
       # The screen as the app left it, and a crash report if it made one.
       - name: Upload Launch

@@ -10,8 +10,9 @@
 //     Holds a built app to what a release may ship (the workspace's architecture/mobile-rfc.md,
 //     §3.2 and "A release requirement"): its id and version, the entitlements it is signed with,
 //     exactly, none of them `get-task-allow`, and web view inspection left off. An app that
-//     isn't signed (a pull request's archive) is checked against the entitlements file Xcode
-//     wrote for it, given with --entitlements.
+//     isn't signed (a pull request's archive) holds no entitlements, and Xcode writes none for it:
+//     it is checked against the entitlements file its Release configuration names, given with
+//     --entitlements, with the team put in as Xcode would.
 //   main.ts uploaded --version <version> --key <AuthKey.p8> --key-id <id> --issuer <id>
 //     Prints `true` when App Store Connect already has this version's build, and `false` when it
 //     doesn't. A rerun of a release finds its build there and uploads nothing: Apple refuses a
@@ -147,6 +148,10 @@ const plistAsJson = (file: string): Plist =>
     execFileSync("plutil", ["-convert", "json", "-o", "-", file], { encoding: "utf8" }),
   ) as Plist
 
+/** An entitlements file's values with its team put in, as Xcode does from DEVELOPMENT_TEAM. */
+export const withTeam = (entitlements: Plist, team: string): Plist =>
+  JSON.parse(JSON.stringify(entitlements).replace(/\$[({]DEVELOPMENT_TEAM[)}]/g, team)) as Plist
+
 const signedEntitlements = (app: string): Plist | undefined => {
   try {
     execFileSync("codesign", ["--verify", "--strict", app], { stdio: "pipe" })
@@ -183,9 +188,11 @@ const check = (app: string, team: string, version: string, entitlementsFile?: st
   } else {
     if (signature !== undefined)
       problems.push("The app is signed: check its signature's entitlements, not a file's.")
-    if (!existsSync(entitlementsFile))
-      problems.push(`Xcode wrote no entitlements at ${entitlementsFile}.`)
-    else problems.push(...entitlementProblems(plistAsJson(entitlementsFile), team, false))
+    if (!existsSync(entitlementsFile)) problems.push(`No entitlements file at ${entitlementsFile}.`)
+    else
+      problems.push(
+        ...entitlementProblems(withTeam(plistAsJson(entitlementsFile), team), team, false),
+      )
   }
   return problems
 }
@@ -209,16 +216,21 @@ export const apiToken = (key: string, keyId: string, issuer: string, now = Date.
 const api = "https://api.appstoreconnect.apple.com/v1"
 
 const uploaded = async (version: string, token: string): Promise<boolean> => {
-  const get = async (path: string): Promise<{ data: { id: string }[] }> => {
-    const response = await fetch(`${api}${path}`, { headers: { authorization: `Bearer ${token}` } })
+  type Found = { data: { id: string; attributes?: { bundleId?: string } }[] }
+  const get = async (path: string): Promise<Found> => {
+    const response = await fetch(`${api}${path}`, {
+      headers: { authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(60_000),
+    })
     if (!response.ok)
       throw new Error(
         `App Store Connect answered ${response.status} to ${path.split("?")[0]}: ${await response.text()}`,
       )
-    return (await response.json()) as { data: { id: string }[] }
+    return (await response.json()) as Found
   }
-  const apps = await get(`/apps?filter[bundleId]=${bundleId}&fields[apps]=bundleId&limit=1`)
-  const app = apps.data[0]?.id
+  const apps = await get(`/apps?filter[bundleId]=${bundleId}&fields[apps]=bundleId`)
+  // The filter is the app's own id, but the answer is held to it too.
+  const app = apps.data.find((each) => each.attributes?.bundleId === bundleId)?.id
   if (!app)
     throw new Error(
       `App Store Connect has no app ${bundleId}: create it there first (dev-docs/release-signing.md, "The iPhone app").`,
@@ -258,7 +270,7 @@ const main = async (args: string[]): Promise<void> => {
   } else if (command === "check") {
     const version = need("version")
     const problems = check(need("app"), need("team"), version, values.entitlements)
-    for (const problem of problems) console.log(`::error::${problem}`)
+    for (const problem of problems) console.error(`::error::${problem}`)
     if (problems.length > 0) process.exit(1)
     console.log(
       `The app is ${bundleId} ${version} (${buildNumber(version)}), with exactly its entitlements, none debuggable, and web view inspection off.`,
@@ -275,7 +287,8 @@ if (import.meta.main) {
   try {
     await main(process.argv.slice(2))
   } catch (error) {
-    console.log(`::error::${error instanceof Error ? error.message : String(error)}`)
+    // On stderr: a caller takes stdout as the command's answer.
+    console.error(`::error::${error instanceof Error ? error.message : String(error)}`)
     process.exit(1)
   }
 }
