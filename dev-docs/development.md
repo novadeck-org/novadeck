@@ -224,6 +224,11 @@ Normal development and packaged builds keep their runner behavior.
 
 ### Debug panel
 
+The Machines group exercises From anywhere with a connected relay, an older relay,
+a full address and an unknown relay protocol. Check that pairing is available only
+on the supported, admitted host. A full address differs from a relay that has
+stopped accepting new addresses.
+
 The content-preview demo has a panel for reaching every state of the app on demand,
 including the ones that need a runner to go wrong. Run `pnpm dev:previews`, open
 http://127.0.0.1:5181 and click the Debug handle in the middle of the footer to slide

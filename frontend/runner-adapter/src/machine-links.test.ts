@@ -189,6 +189,28 @@ describe("the runner's tunnel", () => {
     expect(tunnelViewOf(settings, { ...status, reason: "later" as never }).reason).toBe("refused")
   })
 
+  it("distinguishes a full address from new addresses being closed, retaining unknown limits", () => {
+    expect(tunnelViewOf(settings, { ...status, reason: "full" }).reason).toBe("full")
+    expect(
+      tunnelViewOf(settings, { ...status, reason: "full", capacity: "slot-full" }).reason,
+    ).toBe("slot-full")
+    expect(tunnelViewOf(settings, { ...status, reason: "full", capacity: "newer" }).reason).toBe(
+      "full",
+    )
+    expect(tunnelViewOf(settings, { ...status, reason: undefined, capacity: "newer" }).reason).toBe(
+      "refused",
+    )
+  })
+
+  it("keeps both relay protocols and treats a later protocol as unknown", () => {
+    for (const relayProtocol of ["r1", "r2"] as const)
+      expect(tunnelViewOf(settings, { ...status, relayProtocol }).relayProtocol).toBe(relayProtocol)
+    expect(tunnelViewOf(settings, { ...status, relayProtocol: "newer" }).relayProtocol).toBe(
+      "unknown",
+    )
+    expect(tunnelViewOf(settings, status).relayProtocol).toBeUndefined()
+  })
+
   it("follows the status while anyone follows it, and stops with the last", async () => {
     const { tunnel, watched } = tunnelCalls()
     const links = createRunnerMachineLinks(tunnelMachines(), undefined, undefined, {

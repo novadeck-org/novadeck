@@ -88,13 +88,24 @@ export const tunnelViewOf = (settings: TunnelSettings, status: TunnelStatus): Tu
   secret: settings.secret,
   connected: status.connected,
   relayState: status.relayState,
+  ...(status.relayProtocol !== undefined && {
+    relayProtocol:
+      status.relayProtocol === "r1" || status.relayProtocol === "r2"
+        ? status.relayProtocol
+        : "unknown",
+  }),
   mode: status.mode,
   binding: status.binding,
   library: status.library ?? "unknown",
-  ...(status.reason !== undefined && {
-    // A kind a later runner adds reads as a refusal, as the contract's fallback says.
-    reason: reasons.has(status.reason) ? status.reason : ("refused" satisfies TunnelReason),
-  }),
+  ...(status.capacity === "slot-full"
+    ? { reason: "slot-full" as const }
+    : (status.reason !== undefined || status.capacity !== undefined) && {
+        // A kind a later runner adds reads as a refusal, as the contract's fallback says.
+        reason:
+          status.reason !== undefined && reasons.has(status.reason)
+            ? status.reason
+            : ("refused" satisfies TunnelReason),
+      }),
   ...(status.problem !== undefined && { problem: status.problem }),
   phones: status.phones,
   origin: status.origin,

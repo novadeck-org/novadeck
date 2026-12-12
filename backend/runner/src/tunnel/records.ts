@@ -6,6 +6,9 @@ import type { Queries } from "../workspaces/queries.js"
 
 /** The tunnel as the store keeps it (`tunnel`): its two host keys, its relay, and whether it's on. */
 export type TunnelRecord = {
+  readonly founder: string | null
+  readonly origin: string | null
+  readonly epoch: string | null
   /** The slot key's Ed25519 seed (32 bytes): its public key names the slot. */
   readonly slotKey: Uint8Array
   /** The host key's X25519 private key (32 bytes): what a phone's channel checks. */
@@ -38,7 +41,7 @@ export class TunnelRecords {
   /** The tunnel, or none before it was first turned on. */
   get(): TunnelRecord | undefined {
     const row = this.queries.get`
-      SELECT slot_key AS slotKey, host_key AS hostKey, relay, secret, secret_relay AS secretRelay,
+      SELECT slot_key AS slotKey, host_key AS hostKey, relay, secret, secret_relay AS secretRelay, founder, origin, epoch,
         enabled, rebinding, rebind_from AS rebindFrom, created_at AS createdAt
       FROM tunnel WHERE id = 1` as TunnelRow | undefined
     if (row === undefined) return undefined
@@ -79,6 +82,16 @@ export class TunnelRecords {
             AND via_runner IS NULL AND origin = ${wildcardOrigin ?? null}
         )
       ))`
+  }
+
+  /** Existing local pairings work on an old relay before the slot has an epoch.
+   * This is never proof of their issuer or permission to export them. */
+  hasLocalPhone(origin: string): boolean {
+    return (
+      this.queries.get`
+      SELECT 1 FROM devices WHERE public_key IS NOT NULL AND revoked_at IS NULL
+      AND via_runner IS NULL AND key_slot IS NULL AND origin = ${origin} LIMIT 1` !== undefined
+    )
   }
 
   /** One identity per admitted binding. A reconnect keeps it, even across a restart. */

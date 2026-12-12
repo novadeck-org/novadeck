@@ -840,7 +840,7 @@ export const createRouter = (options: {
         if (options.closing()) throw new DomainError("CLOSING")
         return tunnel.set(input)
       }),
-      invite: api.tunnel.invite.handler(() => tunnel.invite()),
+      invite: api.tunnel.invite.handler(({ context }) => tunnel.invite(context.session)),
       forget: api.tunnel.forget.handler(async () => ({ phones: await tunnel.forget() })),
       status: api.tunnel.status.handler(() => tunnel.status()),
       watch: api.tunnel.watch.handler(({ signal }) =>

@@ -1,5 +1,5 @@
 {
-  "revision": 50,
+  "revision": 51,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -77,6 +77,32 @@
     "TERMINAL_EXITED": null,
     "TERMINAL_LIMIT": null,
     "TERMINAL_NOT_FOUND": null,
+    "TUNNEL_UNAVAILABLE": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "enum": ["not-admitted","slot-full","update-relay","outdated","unavailable"],
+          "x-open": {"since":51,"unknown":{"fallback":"unavailable"}}
+        },
+        "issuer": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": {"type":"string","format":"uuid"},
+                "name": {"type":"string","minLength":1,"maxLength":64}
+              },
+              "required": ["id","name"],
+              "additionalProperties": false
+            },
+            {"type":"null"}
+          ]
+        }
+      },
+      "required": ["reason","issuer"],
+      "additionalProperties": false
+    },
     "UNAUTHORIZED": {
       "x-optional": true,
       "type": "object",
@@ -9853,6 +9879,16 @@
             "enum": ["ok","paused","unconfigured","unknown"],
             "x-open": {"since":46,"unknown":{"fallback":"unknown"}}
           },
+          "relayProtocol": {
+            "type": "string",
+            "enum": ["r1","r2","newer"],
+            "x-open": {"since":51,"unknown":"placeholder"}
+          },
+          "capacity": {
+            "type": "string",
+            "enum": ["slot-full","newer"],
+            "x-open": {"since":51,"unknown":"placeholder"}
+          },
           "binding": {
             "anyOf": [
               {
@@ -9933,6 +9969,16 @@
             "type": "string",
             "enum": ["ok","paused","unconfigured","unknown"],
             "x-open": {"since":46,"unknown":{"fallback":"unknown"}}
+          },
+          "relayProtocol": {
+            "type": "string",
+            "enum": ["r1","r2","newer"],
+            "x-open": {"since":51,"unknown":"placeholder"}
+          },
+          "capacity": {
+            "type": "string",
+            "enum": ["slot-full","newer"],
+            "x-open": {"since":51,"unknown":"placeholder"}
           },
           "binding": {
             "anyOf": [

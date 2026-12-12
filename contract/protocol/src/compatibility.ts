@@ -150,7 +150,8 @@ export const compatibility: Compatibility = {
   // newest on its channel, and an update a frontend starts, followed by `server.watch`; a roster
   // tells a linked runner's (`machine.server`). A UI offers it only of a runner at 49.
   // 50: verified link pairing and dial evidence; dormant pool membership and exchange readers.
-  revision: 50,
+  // 51: typed tunnel invite refusals, the discovered relay protocol and per-slot host capacity.
+  revision: 51,
   oldestClient: 11,
   oldestRunner: 12,
 }

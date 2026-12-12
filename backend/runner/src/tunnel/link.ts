@@ -40,6 +40,7 @@ export type LinkWireConnection = {
 export type LinkDeviceAnswer =
   | { readonly publicKey: Uint8Array }
   | { readonly refused: "unknown" }
+  | { readonly refused: "revoked" }
   | { readonly refused: "refused"; readonly words: string }
 
 export type LinkSignInRequest = {
@@ -115,14 +116,26 @@ export type LinkWebSocket = {
   addEventListener(type: string, listener: (event: never) => void): void
 }
 
+/** A committed view for one device: self first, then enrolled peers, and explicit drops. */
+export type LinkPinSet = {
+  readonly add: readonly { readonly runnerId: string; readonly hostKey: Uint8Array }[]
+  readonly drop: readonly Uint8Array[]
+}
+
 export type LinkHostOptions = {
   readonly hostKey: LinkKeyPair
+  /** Enables channel 2; read one synchronous committed snapshot for this device. */
+  readonly pool?: { readonly runnerId: string; pins(deviceId: string): LinkPinSet }
   readonly slot: string
   readonly origin: string
   readonly dataUrl: string
   readonly maxSend: number
   readonly aggregateBudget?: number
   readonly maxConnections?: number
+  readonly maxPending?: number
+  /** Defaults to [1, 2] with pool, [1] otherwise, independently of channelVersions. */
+  readonly versions?: readonly number[]
+  readonly oldestSafe?: number
   readonly dial?: (url: string, headers: Record<string, string>) => LinkWebSocket
   readonly wire: (connection: LinkWireConnection) => void
   readonly bootstrap: LinkBootstrapHandlers
@@ -131,6 +144,12 @@ export type LinkHostOptions = {
 
 export type LinkHost = {
   open(pairToken: string): "dialing" | "busy"
+  /** Pool-capable libraries provide these; older libraries can still load for channel 1. */
+  refreshPins?(deviceId?: string): void
+  /** Cancel unsent views synchronously before voting, including writes under backpressure. */
+  fencePins?(): void
+  /** Refresh survivors from the committed view after the durable decision. */
+  resumePins?(): void
   readonly count: { readonly wire: number; readonly bootstrap: number; readonly pending: number }
   closeDevice(deviceId: string, code?: number, reason?: string): void
   closeAll(code?: number, reason?: string): void
@@ -147,6 +166,8 @@ export type Link = {
    */
   readonly bootstrapOps?: readonly string[]
   admissionHeader(options: {
+    /** The signed format follows the control path; omitted means r1. */
+    readonly protocol?: "r1" | "r2"
     readonly slotKey: Uint8Array | LinkKeyPair
     readonly hostPublicKey: Uint8Array
     readonly origin: string

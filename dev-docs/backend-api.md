@@ -1197,15 +1197,22 @@ to a runner at 46 whose `tunnel.get` answers.
   - It answers the settings as they then are.
 - `tunnel.invite` makes a pairing link, `{ url, expiresAt }`: one use, ten minutes, this slot
   and relay. Only the newest is good: a new one ends the one before it, spent or not, so a link
-  someone else saw stops working once the person makes another. It is a CONFLICT while the tunnel is off, the relay is paused or unreached, or the
-  relay shares no channel version with this runner.
+  someone else saw stops working once the person makes another. Losing admission invalidates it.
+  From caller revision 51 a refusal gives `TUNNEL_UNAVAILABLE` (409) with
+  `{reason,issuer}`. Reasons are `not-admitted`, `slot-full`, `update-relay`, `outdated`
+  and `unavailable`. The issuer is null while each slot has one machine. Earlier
+  callers get `CONFLICT` with the same guidance. The last successful handshake
+  determines the caller revision. A failed handshake keeps the previous one.
 - `tunnel.forget` is "Forget every phone". It makes new host keys, and so a new slot. Every
   phone of the old slot is signed out and its connections end, and unspent links stop working.
   It answers `{ phones }`, how many were signed out.
 - `tunnel.status` answers how it stands:
   - `slot` and `origin`, null before it was first turned on;
   - `relay`, and its `mode` (`open` or `owner`);
-  - `connected`;
+  - `connected` after the control confirms admission. From 51, optional `relayProtocol`
+    gives the control's `r1` or `r2`. An unknown protocol withholds pairing.
+    For a full address the runner includes `capacity:"slot-full"` beside
+    `reason:"full"`. Without capacity, `full` means no new addresses.
   - `relayState`: `ok`, `paused`, `unconfigured` or `unknown`;
   - `binding`: for a relay that serves one computer at a time, `this`, `other` or `none`;
   - `problem`, in words, where something is wrong: only while it's on, except Machines off and
@@ -1262,6 +1269,15 @@ Files are always answered from the bytes that were hashed, so a phone is never h
 manifest doesn't name. A check that read the folder while it changed still answers its phone,
 and neither says nor takes back anything about the folder: the next one reads it again.
 
+Before each control attempt and pairing code, the runner reads an uncached
+`/version` from the slot origin. HTTP 200 must identify `novadeck-link`, list
+distinct protocols and distinct channels (integers 1–65,535). Choose r2 with
+`maxHosts` 1–65 when advertised. Only a sole r1 without a limit permits the
+founder to use r1. The signed format and data path follow the control.
+On r2 the first control message must be `admitted`. On r1 the runner asks
+`admit?`. A solicited pong and fresh matching discovery can serve existing
+phones on a confirmed binding. Pairing and takeover still require `admitted`.
+
 The runner takes nothing from a relay on trust, as one can be broken or hostile; whatever it
 answers ends at the tunnel, never the runner, which runs the person's terminals too:
 
@@ -1283,8 +1299,7 @@ A slot the relay's operator turned away (`DENY_SLOTS`, contract 1, §1.12) answe
 `/version`, `/r1/state` and admission, and closes its sockets `4003 denied`. The runner then says so
 (`refused`: the operator turned this computer away; another relay, or Forget's new address, works
 now) and parks, as for a pause, reading `/r1/state` once an hour, not every 10 minutes, and
-admitting again once it reads the relay lets it in. `tunnel.invite` is a CONFLICT that says the
-same.
+admitting again once it reads the relay lets it in. `tunnel.invite` gives the same explanation.
 
 ### Wire contract
 

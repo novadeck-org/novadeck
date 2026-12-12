@@ -1649,7 +1649,15 @@ describe("tunnel API", () => {
       connected: false,
       phones: 0,
     })
+    const unavailable = {
+      code: "TUNNEL_UNAVAILABLE",
+      data: { reason: "not-admitted", issuer: null },
+    }
+    await expect(client.tunnel.invite()).rejects.toMatchObject(unavailable)
+    await client.wire.handshake({ protocolVersion: 50, token })
     await expect(client.tunnel.invite()).rejects.toMatchObject({ code: "CONFLICT" })
+    await client.wire.handshake({ protocolVersion: 51, token })
+    await expect(client.tunnel.invite()).rejects.toMatchObject(unavailable)
     // Never turned on: nothing to forget.
     expect(await client.tunnel.forget()).toEqual({ phones: 0 })
     // A relay address that isn't one is refused before anything is kept.

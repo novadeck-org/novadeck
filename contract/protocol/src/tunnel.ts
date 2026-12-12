@@ -1,11 +1,44 @@
 import { z } from "zod"
 
+import { runnerRef } from "./machines.js"
 import { openEnum } from "./open.js"
 
 // The tunnel (revision 46): a phone or browser reaches this computer from anywhere through a
 // blind relay, end to end encrypted (architecture/tunnel-design.md). The person turns it on,
 // picks a relay (Novadeck's, or their own with its admission secret), and pairs a phone with a
 // link or QR code. Every call is the owner's alone.
+
+/** The revision that admits typed pairing refusals and reports the relay protocol. */
+export const tunnelInviteSince = 51
+
+/** Why no pairing code can be issued on this machine now. */
+export const tunnelInviteRefusals = [
+  "not-admitted",
+  "slot-full",
+  "update-relay",
+  "outdated",
+  "unavailable",
+] as const
+
+/**
+ * `TUNNEL_UNAVAILABLE` data for an admitted caller at revision 51 or later. An issuer is
+ * named only after a live check confirmed it can issue a code; no code crosses machines.
+ */
+export const tunnelUnavailable = z.strictObject({
+  reason: openEnum(tunnelInviteRefusals, {
+    since: tunnelInviteSince,
+    unknown: { fallback: "unavailable" },
+  }),
+  issuer: runnerRef.nullable(),
+})
+
+/** Relay control protocols; an unknown one cannot establish pairing availability. */
+export const tunnelRelayProtocols = ["r1", "r2"] as const
+
+const relayProtocol = openEnum(tunnelRelayProtocols, {
+  since: tunnelInviteSince,
+  unknown: "placeholder",
+})
 
 /** How the relay last answered: `ok`, `paused` (drained), `unconfigured`, or `unknown` (unreached). */
 export const tunnelRelayStates = ["ok", "paused", "unconfigured", "unknown"] as const
@@ -96,6 +129,14 @@ export const tunnelStatus = z.strictObject({
   }).nullable(),
   connected: z.boolean(),
   relayState: openEnum(tunnelRelayStates, { since: 46, unknown: { fallback: "unknown" } }),
+  // Since 51: absent before discovery or on an older runner. `newer` is unavailable.
+  relayProtocol: relayProtocol.optional(),
+  // Since 51: distinguishes this slot's host limit from the relay's new-slot limit.
+  // Keep reason `full` for older readers whose reason enum cannot grow in this window.
+  capacity: openEnum(["slot-full"], {
+    since: tunnelInviteSince,
+    unknown: "placeholder",
+  }).optional(),
   // An unknown kind is read as this computer's, which offers nothing to do.
   binding: openEnum(tunnelBindings, { since: 46, unknown: { fallback: "this" } }).nullable(),
   /**
@@ -127,3 +168,6 @@ export type TunnelRelayState = (typeof tunnelRelayStates)[number]
 export type TunnelBinding = (typeof tunnelBindings)[number]
 export type TunnelLibrary = (typeof tunnelLibraries)[number]
 export type TunnelReason = (typeof tunnelReasons)[number]
+export type TunnelInviteRefusal = (typeof tunnelInviteRefusals)[number]
+export type TunnelUnavailable = z.infer<typeof tunnelUnavailable>
+export type TunnelRelayProtocol = z.infer<typeof relayProtocol>

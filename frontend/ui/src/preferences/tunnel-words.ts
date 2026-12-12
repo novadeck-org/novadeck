@@ -22,6 +22,9 @@ export const tunnelDescription =
 export const tunnelHostNote =
   "Only while Novadeck is open here and this computer is awake. A server you keep running is the steadier host."
 
+export const tunnelPrivacyNote =
+  "The relay sees IP addresses, timing, data sizes, slot and computer fingerprints, reconnects in one run, and the order of computers your phone offers. It can link those computers even while they're offline. Reused keys, the previous slot sent when taking over a relay, and encrypted membership update sizes can link visits or suggest which computers share access."
+
 // Released builds carry the library; a dev build may not.
 export const noLibraryText =
   "This build of Novadeck doesn't have the tunnel's library, so it can't open the tunnel. Install a release of Novadeck to get it."
@@ -65,7 +68,9 @@ const reasonText = (reason: TunnelReason, own: boolean, connected = false): stri
     case "paused":
       return "The relay is paused: phones can't reach this computer through it for now."
     case "full":
-      return "The relay takes no new computers for now. Novadeck tries again in an hour."
+      return "The relay takes no new addresses for now. Novadeck tries again in an hour."
+    case "slot-full":
+      return "This address has no room for another computer. Novadeck tries again in an hour."
     case "other-computer":
       return "This relay serves another computer. Take it over for this one, or pick another relay."
     case "replaced":
@@ -97,6 +102,7 @@ export const tunnelStatusText = (view: TunnelView): string | null => {
       view.problem ??
       "The relay refused this computer."
     )
+  if (view.relayProtocol === "unknown") return reasonText("update-relay", own)
   // A runner at 46 says a paused relay by its state alone, and other trouble in words.
   if (view.connected && view.relayState === "paused") return reasonText("paused", own)
   if (view.connected)
@@ -110,6 +116,7 @@ export const tunnelStatusText = (view: TunnelView): string | null => {
 // relay that is only out of reach for now.
 export const tunnelTrouble = (view: TunnelView): boolean =>
   view.library === "missing" ||
+  (view.enabled && view.relayProtocol === "unknown") ||
   (view.enabled &&
     view.reason !== undefined &&
     view.reason !== "reconnecting" &&
@@ -124,6 +131,7 @@ export const canPair = (view: TunnelView): boolean =>
   view.enabled &&
   view.connected &&
   view.reason === undefined &&
+  view.relayProtocol !== "unknown" &&
   view.relayState !== "paused" &&
   view.library !== "missing"
 

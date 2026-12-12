@@ -246,6 +246,27 @@ const tunnelGroups = (
           run: () => tunnel.setTunnel({ ...demoTunnelOn, relayState: "paused", reason: "paused" }),
         },
         {
+          label: "Tunnel: relay takes no new addresses",
+          hint: `${anywhere}: "The relay takes no new addresses for now. Novadeck tries again in an hour.", no Pair a phone`,
+          run: () => tunnel.setTunnel({ ...off, reason: "full" }),
+        },
+        {
+          label: "Tunnel: address full",
+          hint: `${anywhere}: "This address has no room for another computer. Novadeck tries again in an hour.", no Pair a phone`,
+          run: () => tunnel.setTunnel({ ...off, reason: "slot-full" }),
+        },
+        {
+          label: "Tunnel: older relay, connected",
+          hint: `${anywhere}: still connected over r1, but the relay needs an update and Pair a phone is gone`,
+          run: () =>
+            tunnel.setTunnel({ ...demoTunnelOn, relayProtocol: "r1", reason: "update-relay" }),
+        },
+        {
+          label: "Tunnel: unknown relay protocol",
+          hint: `${anywhere}: says the relay needs an update, no Pair a phone`,
+          run: () => tunnel.setTunnel({ ...off, relayProtocol: "unknown" }),
+        },
+        {
           label: "Tunnel: relay needs an update",
           hint: `${anywhere}: "Novadeck's relay needs an update. Phones pair again once it has one."`,
           run: () => tunnel.setTunnel({ ...off, reason: "update-relay" }),

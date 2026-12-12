@@ -189,7 +189,14 @@ describe("From anywhere: its words", () => {
   })
 
   it("lets a reason win over connected, and offers no pairing then", () => {
-    for (const reason of ["paused", "limits", "update-relay", "update-novadeck"] as const) {
+    for (const reason of [
+      "paused",
+      "full",
+      "slot-full",
+      "limits",
+      "update-relay",
+      "update-novadeck",
+    ] as const) {
       const view = { ...on, reason }
       expect(tunnelStatusText(view)).not.toContain("Connected")
       expect(canPair(view)).toBe(false)
@@ -204,6 +211,24 @@ describe("From anywhere: its words", () => {
       "The relay is paused: phones can't reach this computer through it for now.",
     )
     expect(canPair(paused)).toBe(false)
+  })
+
+  it("distinguishes an address at its host limit from a relay taking no new addresses", () => {
+    expect(tunnelStatusText({ ...on, reason: "full" })).toBe(
+      "The relay takes no new addresses for now. Novadeck tries again in an hour.",
+    )
+    expect(tunnelStatusText({ ...on, reason: "slot-full" })).toBe(
+      "This address has no room for another computer. Novadeck tries again in an hour.",
+    )
+  })
+
+  it("pairs through either known protocol, but withholds pairing for an unknown protocol", () => {
+    for (const relayProtocol of ["r1", "r2"] as const)
+      expect(canPair({ ...on, relayProtocol })).toBe(true)
+    const unknown = { ...on, relayProtocol: "unknown" as const }
+    expect(canPair(unknown)).toBe(false)
+    expect(tunnelStatusText(unknown)).toContain("relay needs an update")
+    expect(tunnelTrouble(unknown)).toBe(true)
   })
 
   it("says the library is missing whether the tunnel is on or off", () => {
@@ -329,6 +354,26 @@ describe("From anywhere", () => {
     expect(toggle().getAttribute("aria-disabled") ?? toggle().hasAttribute("disabled")).toBeTruthy()
     expect(text()).toContain("doesn't have the tunnel's library, so it can't open the tunnel")
     expect(text()).not.toContain("Relay")
+  })
+
+  it("shows relay metadata privacy before turning the tunnel on", () => {
+    show(fakeTunnel(off).tunnel)
+    expect(text()).toContain("IP addresses, timing, data sizes, slot and computer fingerprints")
+    expect(text()).toContain("reconnects in one run, and the order of computers your phone offers")
+    expect(text()).toContain("even while they're offline")
+    expect(text()).toContain("Reused keys, the previous slot sent when taking over a relay")
+    expect(text()).toContain("encrypted membership update sizes can link visits")
+  })
+
+  it("removes a shown code when this address fills, and preserves the capacity warning", async () => {
+    const { tunnel, view } = fakeTunnel(on)
+    show(tunnel)
+    press("Pair a phone")
+    await eventually(() => expect(text()).toContain(link))
+    act(() => view.update(() => ({ ...on, reason: "slot-full" })))
+    await eventually(() => expect(text()).not.toContain(link))
+    expect(hasButton("Pair a phone")).toBe(false)
+    expect(text()).toContain("This address has no room for another computer")
   })
 
   it("pairs a phone: a QR code, its link, its time left, the promise; gone once a phone pairs", async () => {

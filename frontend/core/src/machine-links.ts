@@ -104,6 +104,7 @@ export type TunnelReason =
   | "secret"
   | "paused"
   | "full"
+  | "slot-full"
   | "other-computer"
   | "replaced"
   | "update-novadeck"
@@ -126,6 +127,8 @@ export type TunnelView = {
   readonly secret: boolean
   readonly connected: boolean
   readonly relayState: "ok" | "paused" | "unconfigured" | "unknown"
+  // Absent on older runners or before discovery; a later protocol can't pair here.
+  readonly relayProtocol?: "r1" | "r2" | "unknown"
   readonly mode: "open" | "owner" | null
   readonly binding: "this" | "other" | "none" | null
   readonly library: "present" | "missing" | "unknown"

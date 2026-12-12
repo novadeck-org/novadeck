@@ -28,6 +28,7 @@ import {
   tunnelDescription,
   tunnelHostNote,
   tunnelLabel,
+  tunnelPrivacyNote,
   tunnelStatusText,
   tunnelTrouble,
 } from "./tunnel-words"
@@ -377,6 +378,7 @@ export const Tunnel = ({
           disabled={busy || (missing && !view.enabled)}
         />
       </div>
+      <p className={`${addonNoteClasses} m-0`}>{tunnelPrivacyNote}</p>
       {canPair(view) ? (
         // A code is good for one address: a new one (forget, a relay change) puts it away.
         <Pairing key={view.origin ?? ""} tunnel={tunnel} view={view} status={status} />

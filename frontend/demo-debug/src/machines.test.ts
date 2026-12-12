@@ -30,6 +30,27 @@ const setup = (selected: typeof key | null = key) => {
 }
 
 describe("the debug panel's Machines group", () => {
+  it("reaches host capacity, new-address limits, and both relay update states", () => {
+    const links = createDemoMachineLinks()
+    const group = machinesGroups({ machineLinks: links }).find(
+      (candidate) => candidate.title === "From anywhere",
+    )!
+    const run = (label: string) =>
+      void group.actions.find((action) => action.label === label)!.run({} as DemoActionContext)
+    run("Tunnel: address full")
+    expect(links.tunnel.view.getSnapshot()).toMatchObject({ reason: "slot-full", connected: false })
+    run("Tunnel: relay takes no new addresses")
+    expect(links.tunnel.view.getSnapshot()).toMatchObject({ reason: "full" })
+    run("Tunnel: older relay, connected")
+    expect(links.tunnel.view.getSnapshot()).toMatchObject({
+      relayProtocol: "r1",
+      connected: true,
+      reason: "update-relay",
+    })
+    run("Tunnel: unknown relay protocol")
+    expect(links.tunnel.view.getSnapshot()).toMatchObject({ relayProtocol: "unknown" })
+  })
+
   it("is absent where the machines aren't the demo's", () => {
     expect(machinesGroups({})).toEqual([])
   })

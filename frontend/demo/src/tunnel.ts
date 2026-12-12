@@ -43,6 +43,7 @@ export const demoTunnelOn: TunnelView = {
   enabled: true,
   connected: true,
   relayState: "ok",
+  relayProtocol: "r2",
   mode: "open",
   phones: 2,
   origin: slotOrigin(demoNovadeckRelay, firstSlot),
@@ -94,6 +95,7 @@ export const createDemoTunnel = (): DemoTunnel => {
           ...rest,
           connected: true,
           relayState: "ok" as const,
+          relayProtocol: "r2" as const,
           origin: next.origin ?? slotOrigin(next.relay ?? demoNovadeckRelay, slot),
         }
       : next.enabled
@@ -117,7 +119,11 @@ export const createDemoTunnel = (): DemoTunnel => {
       const current = now()
       if (!current.connected || current.origin === null)
         throw new Error("The relay doesn't admit this computer now. Try again once it's connected.")
-      if (current.reason !== undefined || current.relayState === "paused")
+      if (
+        current.reason !== undefined ||
+        current.relayState === "paused" ||
+        current.relayProtocol === "unknown"
+      )
         throw new Error("The relay takes no new phones now.")
       return {
         url: `${current.origin}/#t1.Xq3vR8kP2mN7wJ5tL9cB4hF6gD1sA0zY8uE3iO7pQ2w.K7QM-2D9X-PR4T-HV8N`,

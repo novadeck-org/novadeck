@@ -124,7 +124,13 @@ import {
 } from "./terminals.js"
 import { tourPrepared } from "./tour.js"
 import { maxTranscriptImages, transcriptChange, transcriptImageResult } from "./transcripts.js"
-import { tunnelChange, tunnelInvite, tunnelSettings, tunnelStatus } from "./tunnel.js"
+import {
+  tunnelChange,
+  tunnelInvite,
+  tunnelSettings,
+  tunnelStatus,
+  tunnelUnavailable,
+} from "./tunnel.js"
 import {
   originFailing,
   workChange,
@@ -173,6 +179,8 @@ export const errors = {
   WORDS_NOT_SENT: { status: 409 },
   DIALOG_CHANGED: { status: 409 },
   VOICE_UNAVAILABLE: { status: 409, data: voiceUnavailable },
+  // Only for admitted callers at revision 51 or later; older callers receive CONFLICT.
+  TUNNEL_UNAVAILABLE: { status: 409, data: tunnelUnavailable },
   // The agent hasn't listed its models here yet, so its cheapest can't be told: what
   // `tour.prepare` answered until revision 12, when the tour came to run on one model of
   // Novadeck's. No runner raises it now; a UI shows its message like any other refusal.
@@ -1271,8 +1279,8 @@ export const contract = {
     // the settings as they then are.
     set: procedure.meta({ since: 46, scope: "owner" }).input(tunnelChange).output(tunnelSettings),
     // A pairing link for a phone: one use, ten minutes, this slot and relay; a new one ends the one
-    // before it. A CONFLICT while the tunnel is off, the relay is paused or unreached, or shares no
-    // channel version with this runner.
+    // before it. Revision 51 callers get TUNNEL_UNAVAILABLE when no code can be issued, naming
+    // another confirmed issuer if one is ready. Older callers get CONFLICT with the same guidance.
     invite: procedure.meta({ since: 46, scope: "owner" }).input(z.void()).output(tunnelInvite),
     // "Forget every phone": new host keys and so a new slot; every phone of the old slot is
     // signed out and its connections end, and unspent links stop working. Answers how many
