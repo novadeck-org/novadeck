@@ -1,6 +1,7 @@
 // The iPhone app's release lane (.github/workflows/release.yml, job iOS; dev-docs/release-signing.md,
 // "The iPhone app"), and the Release archive every pull request to the iOS project builds
-// (.github/workflows/mobile-ios.yml). Three commands, run with node on the Mac:
+// (.github/workflows/mobile-ios.yml). Four commands, run with node: `plan` on Linux, the
+// rest on the Mac.
 //
 //   main.ts build-number <version>
 //     The build number (CFBundleVersion) of a release version: major × 1000000 + minor × 1000 +
@@ -17,12 +18,19 @@
 //     Prints `true` when App Store Connect already has this version's build, and `false` when it
 //     doesn't. A rerun of a release finds its build there and uploads nothing: Apple refuses a
 //     build number it has. It fails when App Store Connect has no app of this bundle id.
+//   main.ts plan --key-id <id> --issuer <id>
+//     Whether this release uploads the app (plan.ts): `upload=true` or `upload=false` into
+//     $GITHUB_OUTPUT, and why into $GITHUB_STEP_SUMMARY and the log. It reads the key's text
+//     from $APP_STORE_CONNECT_KEY, TestFlight's newest build from App Store Connect, and what
+//     changed from the repository it runs in, whose HEAD is the release's commit.
 
 import { execFileSync } from "node:child_process"
 import { createPrivateKey, sign } from "node:crypto"
-import { existsSync, readFileSync } from "node:fs"
+import { appendFileSync, existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { parseArgs } from "node:util"
+
+import { changesSince, decide, type Newest } from "./plan.ts"
 
 export const bundleId = "dev.novadeck.app"
 
@@ -215,8 +223,17 @@ export const apiToken = (key: string, keyId: string, issuer: string, now = Date.
 
 const api = "https://api.appstoreconnect.apple.com/v1"
 
-const uploaded = async (version: string, token: string): Promise<boolean> => {
-  type Found = { data: { id: string; attributes?: { bundleId?: string } }[] }
+type Found = {
+  data: {
+    id: string
+    attributes?: { bundleId?: string; uploadedDate?: string }
+    relationships?: { preReleaseVersion?: { data?: { id: string } } }
+  }[]
+  included?: { type: string; id: string; attributes?: { version?: string } }[]
+}
+
+/** App Store Connect, read with `token`: a GET, and the app's own id there. */
+const appStoreConnect = (token: string) => {
   const get = async (path: string): Promise<Found> => {
     const response = await fetch(`${api}${path}`, {
       headers: { authorization: `Bearer ${token}` },
@@ -228,13 +245,22 @@ const uploaded = async (version: string, token: string): Promise<boolean> => {
       )
     return (await response.json()) as Found
   }
-  const apps = await get(`/apps?filter[bundleId]=${bundleId}&fields[apps]=bundleId`)
-  // The filter is the app's own id, but the answer is held to it too.
-  const app = apps.data.find((each) => each.attributes?.bundleId === bundleId)?.id
-  if (!app)
-    throw new Error(
-      `App Store Connect has no app ${bundleId}: create it there first (dev-docs/release-signing.md, "The iPhone app").`,
-    )
+  const app = async (): Promise<string> => {
+    const apps = await get(`/apps?filter[bundleId]=${bundleId}&fields[apps]=bundleId`)
+    // The filter is the app's own id, but the answer is held to it too.
+    const id = apps.data.find((each) => each.attributes?.bundleId === bundleId)?.id
+    if (!id)
+      throw new Error(
+        `App Store Connect has no app ${bundleId}: create it there first (dev-docs/release-signing.md, "The iPhone app").`,
+      )
+    return id
+  }
+  return { get, app }
+}
+
+const uploaded = async (version: string, token: string): Promise<boolean> => {
+  const { get, app: appId } = appStoreConnect(token)
+  const app = await appId()
   const query = new URLSearchParams({
     "filter[app]": app,
     "filter[version]": buildNumber(version),
@@ -243,6 +269,35 @@ const uploaded = async (version: string, token: string): Promise<boolean> => {
     limit: "1",
   })
   return (await get(`/builds?${query.toString()}`)).data.length > 0
+}
+
+/**
+ * TestFlight's newest build: the last uploaded that hasn't expired and that Apple hasn't
+ * refused, with its version, or `undefined` where there is none.
+ */
+const newestBuild = async (token: string): Promise<Newest | undefined> => {
+  const { get, app } = appStoreConnect(token)
+  const query = new URLSearchParams({
+    "filter[app]": await app(),
+    "filter[expired]": "false",
+    "filter[processingState]": "PROCESSING,VALID",
+    sort: "-uploadedDate",
+    limit: "1",
+    include: "preReleaseVersion",
+    "fields[builds]": "uploadedDate,preReleaseVersion",
+    "fields[preReleaseVersions]": "version",
+  })
+  const found = await get(`/builds?${query.toString()}`)
+  const build = found.data[0]
+  if (!build) return undefined
+  const versionId = build.relationships?.preReleaseVersion?.data?.id
+  const version = found.included?.find(
+    (each) => each.type === "preReleaseVersions" && each.id === versionId,
+  )?.attributes?.version
+  const uploadedDate = build.attributes?.uploadedDate
+  if (!version || !uploadedDate)
+    throw new Error(`App Store Connect answered build ${build.id} with no version or upload date.`)
+  return { version, uploaded: new Date(uploadedDate) }
 }
 
 const main = async (args: string[]): Promise<void> => {
@@ -278,8 +333,24 @@ const main = async (args: string[]): Promise<void> => {
   } else if (command === "uploaded") {
     const token = apiToken(readFileSync(need("key"), "utf8"), need("key-id"), need("issuer"))
     process.stdout.write(`${await uploaded(need("version"), token)}\n`)
+  } else if (command === "plan") {
+    const key = process.env.APP_STORE_CONNECT_KEY
+    if (!key) throw new Error("plan reads the key's text from APP_STORE_CONNECT_KEY.")
+    const newest = await newestBuild(apiToken(key, need("key-id"), need("issuer")))
+    const [root, head] = execFileSync("git", ["rev-parse", "--show-toplevel", "HEAD"], {
+      encoding: "utf8",
+    })
+      .trim()
+      .split("\n") as [string, string]
+    const plan = decide(newest, new Date(), (tag) => changesSince(root, tag, head))
+    const title = plan.upload ? "Uploading the iPhone app" : "Not uploading the iPhone app"
+    console.log(`${title}. ${plan.reason}`)
+    if (process.env.GITHUB_OUTPUT)
+      appendFileSync(process.env.GITHUB_OUTPUT, `upload=${plan.upload}\n`)
+    if (process.env.GITHUB_STEP_SUMMARY)
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### ${title}\n\n${plan.reason}\n`)
   } else {
-    throw new Error("usage: main.ts build-number <version> | check … | uploaded …")
+    throw new Error("usage: main.ts build-number <version> | check … | uploaded … | plan …")
   }
 }
 

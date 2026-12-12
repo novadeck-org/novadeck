@@ -713,12 +713,67 @@ jobs:
             gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
           fi
 
+  # Whether this release uploads the iPhone app, decided on Linux so a release that leaves the
+  # app as it was costs no Mac time (scripts/ios-release/plan.ts). It uploads when what the app
+  # is built from changed since the version of TestFlight's newest build (its tag against this
+  # release's commit), or when that build is over 60 days old, as TestFlight expires a build at
+  # 90. Otherwise it says why in its summary, succeeds, and the iOS job is skipped. It reads
+  # App Store Connect with the `ios-signing` environment's key, and holds nothing else of it.
+  ios-plan:
+    name: iOS Plan
+    if: >-
+      !cancelled() && needs.prepare.outputs.package == 'true' &&
+      needs.release.result == 'success' && vars.IOS_RELEASE_TESTFLIGHT == 'true'
+    needs: [prepare, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ios-signing
+    permissions:
+      contents: read
+    outputs:
+      upload: ${{ steps.plan.outputs.upload }}
+    steps:
+      # The whole history, with its tags: the newest build's version is compared by its tag.
+      - name: Check Out Source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ needs.prepare.outputs.source_sha }}
+
+      - name: Set Up Node
+        id: toolchain
+        continue-on-error: true
+        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        with:
+          runtime: node@26
+
+      # An immediate retry hit the same registry outage in the flake audit.
+      - name: Wait Before Retrying Node
+        if: steps.toolchain.outcome == 'failure'
+        run: sleep 180
+
+      - name: Set Up Node Again
+        if: steps.toolchain.outcome == 'failure'
+        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        with:
+          runtime: node@26
+
+      - name: Plan Upload
+        id: plan
+        env:
+          APP_STORE_CONNECT_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: node scripts/ios-release/main.ts plan --key-id "$KEY_ID" --issuer "$ISSUER"
+
   # The iPhone app (apps/mobile), signed for the App Store and uploaded to TestFlight, where its
   # testers install it (dev-docs/release-signing.md, "The iPhone app"). It is on once the
   # repository variable IOS_RELEASE_TESTFLIGHT is `true`; until then it is skipped and the
-  # release is as it was. It runs once the release is published, from the commit its tag names:
-  # a version is the release's only once it is tagged, so TestFlight never holds one no release
-  # has, or a build of another commit under a release's version. An upload that fails leaves
+  # release is as it was. It runs only where iOS Plan says the release uploads, once the release
+  # is published, from the commit its tag names: a version is the release's only once it is
+  # tagged, so TestFlight never holds one no release has, or a build of another commit under a
+  # release's version. An upload that fails leaves
   # the release out and the run red; "Re-run failed jobs" tries it again. The credentials are the
   # `ios-signing` environment's, which only `main` may use: the Apple Distribution certificate and
   # the App Store profile it signs with, and the App Store Connect key it uploads with. A rerun
@@ -727,9 +782,9 @@ jobs:
   ios:
     name: iOS
     if: >-
-      !cancelled() && needs.prepare.outputs.package == 'true' &&
-      needs.release.result == 'success' && vars.IOS_RELEASE_TESTFLIGHT == 'true'
-    needs: [prepare, release]
+      !cancelled() && needs.ios-plan.result == 'success' &&
+      needs.ios-plan.outputs.upload == 'true' && vars.IOS_RELEASE_TESTFLIGHT == 'true'
+    needs: [prepare, release, ios-plan]
     # Pinned, as mobile-ios.yml's: the image, and the Xcode on it.
     runs-on: macos-26
     timeout-minutes: 45

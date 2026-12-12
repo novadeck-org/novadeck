@@ -64,6 +64,26 @@ describe("the release's iOS job", () => {
   })
 })
 
+// A release that leaves the app as it was uploads nothing, and that is decided on Linux.
+describe("the release's iOS plan", () => {
+  const plan = job("release.yml", "ios-plan")
+  const step = (name: string): string => plan.steps.find((each) => each.name === name)?.text ?? ""
+
+  it("runs on Linux, with the history and tags it compares", () => {
+    expect(plan.text).toMatch(/^ {4}runs-on: ubuntu-latest$/m)
+    expect(step("Check Out Source")).toContain("fetch-depth: 0")
+    expect(plan.text).toMatch(/^ {6}upload: \$\{\{ steps\.plan\.outputs\.upload \}\}$/m)
+    expect(step("Plan Upload")).toContain("node scripts/ios-release/main.ts plan")
+  })
+
+  it("installs no package beside the key: it runs Node on the repository's own scripts", () => {
+    for (const each of plan.steps) {
+      expect(each.text, each.name).not.toMatch(/\b(?:pnpm|npm|npx) /)
+      expect(each.text, each.name).not.toMatch(/^ {10}cache: true$/m)
+    }
+  })
+})
+
 describe("a pull request's Release archive", () => {
   const simulator = job("mobile-ios.yml", "build")
   const step = (name: string): string =>

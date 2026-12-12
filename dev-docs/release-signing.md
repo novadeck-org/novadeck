@@ -299,8 +299,8 @@ its computers paired again. Losing the key means the same thing.
 
 ## The iPhone app
 
-Every release builds the iPhone app (`apps/mobile`) and uploads it to TestFlight, where its testers
-install it. The **iOS** job in `release.yml` does it: it archives the app with the release's version,
+A release uploads the iPhone app (`apps/mobile`) to TestFlight, where its testers install it, when
+the app changed. The **iOS** job in `release.yml` does it: it archives the app with the release's version,
 signs it with an Apple Distribution certificate and an App Store provisioning profile, and checks
 the signed app before it uploads it with an App Store Connect key. The version (`CFBundleShortVersionString`)
 is the release's own. The build number (`CFBundleVersion`) is major × 1000000 + minor × 1000 + patch,
@@ -312,7 +312,13 @@ from the commit the release's tag names. A version is a release's only once it i
 TestFlight never gets a version that no release has: a paused, failed or cancelled release
 uploads nothing.
 
-**A red iOS job after a published release** means the release is out on GitHub and its iPhone
+**iOS Plan**, a Linux job before it, decides whether a release uploads at all, so a release that
+leaves the app as it was costs no Mac time: it uploads when what the app is built from (`apps/mobile`
+but for `android/`, the lockfile's packages for Capacitor, Vite and the Capacitor CLI, and the iOS
+job itself) changed since the tag of TestFlight's newest build, or when that build is over 60 days
+old (TestFlight expires it at 90). Otherwise its summary says why, and the iOS job is skipped.
+
+**A red iOS job (or iOS Plan) after a published release** means the release is out on GitHub and its iPhone
 build isn't on TestFlight. Its log says why: an expired certificate or profile, a refused key,
 App Store Connect being down, or a check the app failed. Fix the cause, then use **Re-run failed
 jobs** on that Release run. The job builds the same commit with the same version again. If the
@@ -351,7 +357,8 @@ To turn it on:
 7. Add internal testers in App Store Connect (TestFlight → Internal Testing). They get each
    build once Apple has processed it.
 
-TestFlight builds expire 90 days after upload. Outside testers (External Testing) need the
+TestFlight builds expire 90 days after upload: a release past 60 days uploads a new one even with
+the app unchanged, but with no release in 90 days testers lose the app until the next. Outside testers (External Testing) need the
 first build of each version to pass Beta App Review.
 
 The certificate expires a year after it's made, and the profile with it. Before then, run the

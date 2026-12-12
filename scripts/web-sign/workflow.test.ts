@@ -249,38 +249,50 @@ describe("the job that signs the phone app", () => {
   })
 })
 
-describe("the job that uploads the iPhone app", () => {
-  const names = [
+describe("the jobs that upload the iPhone app", () => {
+  const signing = [
     "IOS_DISTRIBUTION_CERTIFICATE",
     "IOS_DISTRIBUTION_CERTIFICATE_PASSWORD",
     "IOS_APP_STORE_PROFILE",
-    "APP_STORE_CONNECT_KEY",
-    "APP_STORE_CONNECT_KEY_ID",
-    "APP_STORE_CONNECT_ISSUER_ID",
   ]
+  const key = ["APP_STORE_CONNECT_KEY", "APP_STORE_CONNECT_KEY_ID", "APP_STORE_CONNECT_ISSUER_ID"]
 
-  it("is off until the repository says so, and the only place its keys or environment are named", () => {
-    const ios = job("ios")
-    expect(ios.text.match(/^\s*environment:.*$/gm)).toEqual(["    environment: ios-signing"])
-    expect(ios.text).toContain("vars.IOS_RELEASE_TESTFLIGHT == 'true'")
+  it("are off until the repository says so, and the only place their keys or environment are named", () => {
+    for (const id of ["ios-plan", "ios"]) {
+      const each = job(id)
+      expect(each.text.match(/^\s*environment:.*$/gm), id).toEqual(["    environment: ios-signing"])
+      expect(each.text, id).toContain("vars.IOS_RELEASE_TESTFLIGHT == 'true'")
+    }
     for (const file of files) {
       const text = readFileSync(file, "utf8")
-      const elsewhere = file === join(workflows, "release.yml") ? text.replace(ios.text, "") : text
+      const elsewhere =
+        file === join(workflows, "release.yml")
+          ? text.replace(job("ios-plan").text, "").replace(job("ios").text, "")
+          : text
       expect(elsewhere, file).not.toMatch(/\bsecrets\.(?:IOS_|APP_STORE_CONNECT_)/)
       expect(elsewhere, file).not.toMatch(/environment: ios-signing/)
     }
   })
 
-  it("hands its certificate, profile and key to one step", () => {
-    const ios = job("ios")
-    const steps = ios.text.slice(ios.text.search(/^ {4}steps:$/m))
-    expect(ios.text.replace(steps, "")).not.toContain("secrets")
-    const holding = ios.steps.filter((step) => step.text.includes("secrets."))
-    expect(holding.map((step) => step.name)).toEqual(["Set Up Signing"])
-    for (const name of names) expect(holding[0]!.text).toContain(`\${{ secrets.${name} }}`)
+  it("hand the key alone to the plan's one step, and the certificate, profile and key to the build's one step", () => {
+    for (const [id, step, names] of [
+      ["ios-plan", "Plan Upload", key],
+      ["ios", "Set Up Signing", [...signing, ...key]],
+    ] as const) {
+      const each = job(id)
+      const steps = each.text.slice(each.text.search(/^ {4}steps:$/m))
+      expect(each.text.replace(steps, ""), id).not.toContain("secrets")
+      const holding = each.steps.filter((found) => found.text.includes("secrets."))
+      expect(
+        holding.map((found) => found.name),
+        id,
+      ).toEqual([step])
+      for (const name of names) expect(holding[0]!.text).toContain(`\${{ secrets.${name} }}`)
+      expect(holding[0]!.text.match(/secrets\./g), id).toHaveLength(names.length)
+    }
   })
 
-  it("removes the keychain, the profiles and the key whatever happened", () => {
+  it("remove the keychain, the profiles and the key whatever happened", () => {
     const ios = job("ios")
     const remove = ios.steps.find((step) => step.name === "Remove Signing Credentials")!
     expect(remove.text).toContain("        if: always()")
@@ -289,12 +301,17 @@ describe("the job that uploads the iPhone app", () => {
     expect(ios.text).not.toMatch(/actions\/cache/)
   })
 
-  it("uploads once Publish has tagged the release, and never holds Publish back", () => {
+  it("upload once Publish has tagged the release, and never hold Publish back", () => {
+    const plan = job("ios-plan")
+    expect(plan.text).toContain("needs: [prepare, release]")
+    expect(plan.text).toContain("needs.release.result == 'success'")
     const ios = job("ios")
-    expect(ios.text).toContain("needs: [prepare, release]")
-    expect(ios.text).toContain("needs.release.result == 'success'")
-    expect(ios.text).toContain("ref: ${{ needs.prepare.outputs.source_sha }}")
-    expect(job("release").text).not.toMatch(/needs\.ios\b|^ {4}needs:.*\bios\b/m)
+    expect(ios.text).toContain("needs: [prepare, release, ios-plan]")
+    expect(ios.text).toContain("needs.ios-plan.result == 'success'")
+    expect(ios.text).toContain("needs.ios-plan.outputs.upload == 'true'")
+    for (const each of [plan, ios])
+      expect(each.text).toContain("ref: ${{ needs.prepare.outputs.source_sha }}")
+    expect(job("release").text).not.toMatch(/needs\.ios\b|^ {4}needs:.*\bios/m)
   })
 })
 
