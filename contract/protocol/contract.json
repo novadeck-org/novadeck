@@ -11536,7 +11536,24 @@
                   {"pattern":"^[0-9a-f-]{36}$"}
                 ]
               },
-              "digest": {"type":"string","pattern":"^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"}
+              "digest": {"type":"string","pattern":"^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"},
+              "contender": {
+                "type": "object",
+                "properties": {
+                  "tx": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
+                  "coordinator": {
+                    "type": "string",
+                    "allOf": [
+                      {
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {"pattern":"^[0-9a-f-]{36}$"}
+                    ]
+                  }
+                },
+                "required": ["tx","coordinator"],
+                "additionalProperties": false
+              }
             },
             "required": ["kind","tx","coordinator","to","digest"],
             "additionalProperties": false
@@ -11726,6 +11743,23 @@
           },
           "version": {
             "anyOf": [{"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},{"type":"null"}]
+          },
+          "held": {
+            "type": "object",
+            "properties": {
+              "tx": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
+              "coordinator": {
+                "type": "string",
+                "allOf": [
+                  {
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {"pattern":"^[0-9a-f-]{36}$"}
+                ]
+              }
+            },
+            "required": ["tx","coordinator"],
+            "additionalProperties": false
           }
         },
         "required": ["result"],

@@ -250,6 +250,24 @@ describe("revision 50 pool readers", () => {
       expect(linkTunnelInput.safeParse(invalid).success).toBe(false)
   })
 
+  it("binds both sides of a collision to the competing transaction and coordinator", () => {
+    const ref = { tx: id(9), coordinator: runner(2) }
+    const status = { kind: "status", ...change, contender: ref }
+    const conflict = { result: "conflict", held: ref }
+    expect(linkTunnelInput.parse(status)).toEqual(status)
+    expect(linkTunnelAnswer.parse(conflict)).toEqual(conflict)
+    expect(linkTunnelAnswer.safeParse({ ...conflict, result: "kept" }).success).toBe(false)
+    for (const bad of [
+      { ...ref, tx: "bad" },
+      { ...ref, coordinator: "bad" },
+      { ...ref, extra: true },
+      { tx: ref.tx },
+    ]) {
+      expect(linkTunnelInput.safeParse({ ...status, contender: bad }).success).toBe(false)
+      expect(linkTunnelAnswer.safeParse({ ...conflict, held: bad }).success).toBe(false)
+    }
+  })
+
   it("reads an unknown answer safely and requires complete vote identities", () => {
     const vote = { tx, coordinator: runner(1), digest: hash, by: runner(2), version: id(2) }
     for (const result of ["prepared", "committed", "aborted"]) {
@@ -260,6 +278,8 @@ describe("revision 50 pool readers", () => {
     expect(linkTunnelAnswer.safeParse({ result: "unknown", ...vote, version: null }).success).toBe(
       true,
     )
+    expect(linkTunnelAnswer.safeParse({ result: "unknown" }).success).toBe(false)
+    expect(linkTunnelAnswer.safeParse({ result: "unknown", ...vote }).success).toBe(false)
     expect(linkTunnelAnswer.safeParse({ result: "kept", tx }).success).toBe(false)
     expect(linkTunnelAnswer.safeParse({ result: "kept", seed: key(7n) }).success).toBe(false)
     expect(readerOf(linkTunnelAnswer)!({ result: "future-vote", ...vote })).toEqual({

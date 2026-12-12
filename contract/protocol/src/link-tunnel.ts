@@ -126,7 +126,8 @@ export const poolProposal = z
     "A proposal names its target and includes join details only for a join.",
   )
 
-const change = { tx: poolId, coordinator: poolRunnerId, to: poolRunnerId, digest: poolHash }
+const poolChangeRef = z.strictObject({ tx: poolId, coordinator: poolRunnerId })
+const change = { ...poolChangeRef.shape, to: poolRunnerId, digest: poolHash }
 const origin = pageOrigin.refine((text) => {
   try {
     const url = new URL(text)
@@ -181,7 +182,7 @@ export const linkTunnelInput = inputUnion(
     z.strictObject({ kind: z.literal("prepare"), ...change, proposal: poolProposal }),
     z.strictObject({ kind: z.literal("commit"), ...change }),
     z.strictObject({ kind: z.literal("abort"), ...change }),
-    z.strictObject({ kind: z.literal("status"), ...change }),
+    z.strictObject({ kind: z.literal("status"), ...change, contender: poolChangeRef.optional() }),
     z.strictObject({
       kind: z.literal("barrier"),
       tx: poolId,
@@ -261,14 +262,16 @@ export const linkTunnelAnswer = z
     digest: poolHash.optional(),
     by: poolRunnerId.optional(),
     version: poolId.nullable().optional(),
+    held: poolChangeRef.optional(),
   })
   .refine((answer) => {
+    if (answer.held !== undefined && answer.result !== "conflict") return false
     const fields = [answer.tx, answer.coordinator, answer.digest, answer.by, answer.version]
     const count = fields.filter((field) => field !== undefined).length
     if (count !== 0 && count !== fields.length) return false
     if (["prepared", "committed", "aborted"].includes(answer.result))
       return count === fields.length && answer.version !== null
-    return answer.result !== "unknown" || count === 0 || answer.version === null
+    return answer.result !== "unknown" || (count === fields.length && answer.version === null)
   }, "A change answer includes every recorded identity and its input version.")
 
 export type PoolHead = z.infer<typeof poolHead>
