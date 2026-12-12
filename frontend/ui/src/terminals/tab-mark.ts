@@ -22,7 +22,7 @@ export const pressedMark = (target: EventTarget | null): MarkKind | undefined =>
 }
 
 // A terminal's tab in the sidebar, the one in its list rather than a folded teammate's row.
-const tabOf = (terminalId: string): HTMLElement | null =>
+export const terminalTabOf = (terminalId: string): HTMLElement | null =>
   document.querySelector<HTMLElement>(
     `.terminal-tab[data-terminal-tab-id="${CSS.escape(terminalId)}"]`,
   )
@@ -32,7 +32,7 @@ const tabOf = (terminalId: string): HTMLElement | null =>
 // the mark has gone, as its need is answered in the terminal, at its detail line's; none once
 // the tab has gone.
 export const tabMarkBox = (terminalId: string, mark: MarkKind) => (): SheetBounds | null => {
-  const tab = tabOf(terminalId)
+  const tab = terminalTabOf(terminalId)
   if (!tab) return null
   const at =
     tab.querySelector<HTMLElement>(`.${markClass}${markShape[mark]}`) ??

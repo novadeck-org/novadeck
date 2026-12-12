@@ -168,14 +168,15 @@ const OpenerContext = createContext<InboxOpener | null>(null)
 export const useInboxOpener = (): InboxOpener | null => useContext(OpenerContext)
 
 // Opens the entry `pick` finds beside `place`, for its entry alone, while the Inbox's list may be
-// out of sight, as a terminal tab's mark does; opened beside the same place again, it closes.
-// False where `pick` found none. `leave` closes a sheet whose place's key starts with `prefix`,
+// out of sight, as a terminal tab's mark does; opened beside the same place again, it closes,
+// unless `toggle` is false, as from a toast, which only ever opens. False where `pick` found none. `leave` closes a sheet whose place's key starts with `prefix`,
 // as its place goes. The same for as long as the Inbox lasts, as `InboxOpener` is. None in a
 // view rendered on its own.
 export type BesideOpener = {
   readonly open: (
     pick: (entries: readonly InboxEntry[]) => InboxEntry | undefined,
     place: SheetPlace,
+    options?: { readonly toggle?: boolean },
   ) => boolean
   readonly leave: (prefix: string) => void
 }
@@ -699,13 +700,13 @@ export const InboxProvider = ({
   )
   const besideOpener = useMemo<BesideOpener>(
     () => ({
-      open: (pick, place) => {
+      open: (pick, place, { toggle = true } = {}) => {
         const entries = inbox.state.getSnapshot().items
         const found = pick(entries)
         if (!found) return false
         const { view: before, beside: was, phone: screen } = latest.current
         if (before.open === found.id && was?.key === place.key) {
-          close()
+          if (toggle) close()
           return true
         }
         // A one-off: once answered or snoozed it closes rather than go on to the next, which

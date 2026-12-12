@@ -40,6 +40,7 @@ import {
   Monitor,
   Moon,
   Palette,
+  PanelLeft,
   PawPrint,
   Scaling,
   ScrollText,
@@ -1817,8 +1818,8 @@ export const Preferences = ({
                       label="When an agent needs you"
                       description={
                         notices
-                          ? "A question, an approval, or trouble that stopped it. You get a toast while you're in Novadeck, or a desktop notification while Novadeck is in the background. Either one opens the Inbox."
-                          : "A question, an approval, or trouble that stopped it. You get a toast in the corner. It opens the Inbox."
+                          ? "A question, an approval, or trouble that stopped it. You get a toast while you're in Novadeck, or a desktop notification while Novadeck is in the background. A notification opens the Inbox."
+                          : "A question, an approval, or trouble that stopped it. You get a toast in the corner."
                       }
                       descriptionId="notify-needs-description"
                     />
@@ -1829,6 +1830,25 @@ export const Preferences = ({
                       describedBy="notify-needs-description"
                     />
                   </div>
+                  {/* A phone has no room beside a tab: its toast always opens the Inbox. */}
+                  {!phone && (
+                    <div className={`preference-row ${settingRowClasses}`}>
+                      <SettingText
+                        id="toast-beside-label"
+                        icon={PanelLeft}
+                        label="Open toasts beside their tab"
+                        description="Clicking a toast takes you to its terminal and opens the question beside its tab. Off, it opens in the Inbox and you stay where you are."
+                        descriptionId="toast-beside-description"
+                      />
+                      <Switch
+                        checked={value.toastBeside !== false}
+                        onChange={(toastBeside) => onChange({ ...value, toastBeside })}
+                        labelledBy="toast-beside-label"
+                        describedBy="toast-beside-description"
+                        disabled={!value.notifyNeeds}
+                      />
+                    </div>
+                  )}
                   <div className={`preference-row ${settingRowClasses}`}>
                     <SettingText
                       id="notify-finished-label"

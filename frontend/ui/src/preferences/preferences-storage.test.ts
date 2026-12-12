@@ -125,6 +125,16 @@ describe("readPreferences", () => {
     expect(readPreferences().agentAvatars).toBe(true)
   })
 
+  it("opens toasts beside their tab unless that was turned off, for people who never chose", () => {
+    expect(readPreferences().toastBeside).toBe(true)
+    localStorage.setItem(preferencesStorageKey, JSON.stringify({ notifyNeeds: true }))
+    expect(readPreferences().toastBeside).toBe(true)
+    localStorage.setItem(preferencesStorageKey, JSON.stringify({ toastBeside: "no" }))
+    expect(readPreferences().toastBeside).toBe(true)
+    localStorage.setItem(preferencesStorageKey, JSON.stringify({ toastBeside: false }))
+    expect(readPreferences().toastBeside).toBe(false)
+  })
+
   it("keeps Keep awake off unless it was turned on", () => {
     expect(readPreferences().stayAwake).toBe(false)
     localStorage.setItem(preferencesStorageKey, JSON.stringify({ stayAwake: "yes" }))

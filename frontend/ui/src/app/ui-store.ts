@@ -466,6 +466,10 @@ export const revealExperimental = (ui: UiStore): void =>
 export const agentAvatarsOn = (state: Pick<UiState, "preferences">): boolean =>
   state.preferences.agentAvatars
 
+// Whether a click on a toast opens its entry beside its terminal's tab (see `toastBeside`).
+export const toastBesideOn = (state: Pick<UiState, "preferences">): boolean =>
+  state.preferences.toastBeside !== false
+
 // Whether the desktop app keeps the computer awake while agents work: Agents > Running's switch.
 export const keepAwakeOn = (state: Pick<UiState, "preferences">): boolean =>
   state.preferences.stayAwake

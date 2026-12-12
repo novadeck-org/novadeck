@@ -42,6 +42,9 @@ const inboxRow = (subject: RegExp | string) => {
   })
 }
 
+// The tab of the terminal the webhook ask comes from, in api-service, another project.
+const webhookTab = '.terminal-tab[data-terminal-tab-id="api-service-initial-02"]'
+
 const open = async (extra?: string): Promise<void> => {
   await openWorkspace(route(extra))
 }
@@ -84,7 +87,7 @@ describe("The Inbox's toasts", () => {
       await expect.element(inboxRow(/Webhook|retry|webhook/i).first()).toBeVisible()
     })
 
-    it("opens the entry in the Inbox at a click", async () => {
+    it("opens the entry beside its terminal's tab at a click, in that terminal's project", async () => {
       await open()
       desktopWindow.arrive(demoInboxIds.webhook)
       await expect.poll(toastTexts, rings).toHaveLength(1)
@@ -93,8 +96,18 @@ describe("The Inbox's toasts", () => {
 
       await userEvent.click(page.elementLocator(document.querySelector('.toast[data-rank="0"]')!))
 
-      await expect.element(sidebarPanel("Inbox")).toBeChecked()
-      await expect.element(page.getByRole("dialog", { name: /\S/ })).toBeVisible()
+      // Its project, api-service, is in front, its terminal selected, and the sidebar on Terminals.
+      const tabOf = (): Element | null => document.querySelector(webhookTab)
+      await expect.poll(() => tabOf()?.querySelector('[aria-current="true"]')).toBeTruthy()
+      await expect.element(sidebarPanel("Terminals")).toBeChecked()
+      // Its entry's sheet, named by the terminal the ask comes from.
+      const sheet = page.getByRole("dialog", { name: "Dev server" })
+      await expect.element(sheet).toBeVisible()
+      const tab = tabOf()!
+      // Beside the tab, past the sidebar's edge, as a click on its mark opens it.
+      expect(sheet.element().getBoundingClientRect().left).toBeGreaterThanOrEqual(
+        tab.getBoundingClientRect().right - 1,
+      )
       await expect.poll(toastTexts).toHaveLength(0)
     })
 
@@ -117,7 +130,7 @@ describe("The Inbox's toasts", () => {
       await expect.element(field).toHaveFocus()
     })
 
-    it("opens its entry alone: once answered, the sidebar goes back to what it showed", async () => {
+    it("opens its entry alone: once answered, the sheet goes and the tabs stay", async () => {
       await open()
       await expect.element(sidebarPanel("Terminals")).toBeChecked()
       desktopWindow.arrive(demoInboxIds.codexPermission)
@@ -126,7 +139,8 @@ describe("The Inbox's toasts", () => {
 
       await userEvent.click(page.elementLocator(document.querySelector('.toast[data-rank="0"]')!))
       const sheet = page.getByRole("dialog", { name: /\S/ })
-      await expect.element(sidebarPanel("Inbox")).toBeChecked()
+      await expect.element(sheet).toBeVisible()
+      await expect.element(sidebarPanel("Terminals")).toBeChecked()
       // Another ask comes in while it is open, which a sheet opened from the list goes on to.
       desktopWindow.arrive(demoInboxIds.webhook)
       // The agent's context over the card comes in late, and a click is held back for a moment
@@ -134,8 +148,8 @@ describe("The Inbox's toasts", () => {
       await new Promise((resolve) => setTimeout(resolve, 600))
       await sheet.getByRole("button", { name: "Yes, proceed", exact: true }).click()
 
-      await expect.element(sidebarPanel("Terminals")).toBeChecked()
       await expect.element(sheet).not.toBeInTheDocument()
+      await expect.element(sidebarPanel("Terminals")).toBeChecked()
     })
 
     it("shows three of four and counts the rest in a pill, which opens the Inbox", async () => {
@@ -278,6 +292,49 @@ describe("The Inbox's toasts", () => {
       await userEvent.keyboard("{Escape}")
 
       await expect.poll(toastTexts, rings).toHaveLength(1)
+    })
+  })
+
+  context("where the person opens toasts in the Inbox", () => {
+    const openInInbox = async (): Promise<void> => {
+      localStorage.setItem("novadeck.preferences", JSON.stringify({ toastBeside: false }))
+      await open()
+    }
+
+    it("opens the entry in the Inbox at a click, in the project they're on", async () => {
+      await openInInbox()
+      desktopWindow.arrive(demoInboxIds.webhook)
+      await expect.poll(toastTexts, rings).toHaveLength(1)
+      await new Promise((resolve) => setTimeout(resolve, 600))
+
+      await userEvent.click(page.elementLocator(document.querySelector('.toast[data-rank="0"]')!))
+
+      await expect.element(sidebarPanel("Inbox")).toBeChecked()
+      await expect.element(page.getByRole("dialog", { name: /\S/ })).toBeVisible()
+      // The project they were on stays in front.
+      expect(document.querySelector(webhookTab)).toBeNull()
+      await expect.poll(toastTexts).toHaveLength(0)
+    })
+
+    it("opens its entry alone: once answered, the sidebar goes back to what it showed", async () => {
+      await openInInbox()
+      await expect.element(sidebarPanel("Terminals")).toBeChecked()
+      desktopWindow.arrive(demoInboxIds.codexPermission)
+      await expect.poll(toastTexts, rings).toHaveLength(1)
+      await new Promise((resolve) => setTimeout(resolve, 600))
+
+      await userEvent.click(page.elementLocator(document.querySelector('.toast[data-rank="0"]')!))
+      const sheet = page.getByRole("dialog", { name: /\S/ })
+      await expect.element(sidebarPanel("Inbox")).toBeChecked()
+      // Another ask comes in while it is open, which a sheet opened from the list goes on to.
+      desktopWindow.arrive(demoInboxIds.webhook)
+      // The agent's context over the card comes in late, and a click is held back for a moment
+      // after it moved the card.
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      await sheet.getByRole("button", { name: "Yes, proceed", exact: true }).click()
+
+      await expect.element(sidebarPanel("Terminals")).toBeChecked()
+      await expect.element(sheet).not.toBeInTheDocument()
     })
   })
 

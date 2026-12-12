@@ -9,7 +9,7 @@ import { useEffect, useMemo } from "react"
 import { focusSheetSoon } from "./inbox-dom"
 import { iconOf } from "./inbox-icons"
 import { waitLabel } from "./inbox-text"
-import { useInboxContext } from "./InboxProvider"
+import { useInboxBeside, useInboxContext, type BesideOpener } from "./InboxProvider"
 import { toastText, type ToastText } from "./toast-text"
 
 // What shows the Inbox's toasts: one per terminal.
@@ -252,7 +252,8 @@ const showText = (waiting: ShowWaiting, now: number): ToastText => ({
 // when on the board it's given, and draws them as a stack over the header's right end (on a
 // phone, a banner over the top of the screen). A
 // click on one shows the Inbox on its entry, for that entry alone: once it is answered the sidebar
-// goes back to what it showed (`peekInbox`). The pill that counts the rest shows the Inbox.
+// goes back to what it showed (`peekInbox`); where `openAtTab` takes it, it opens beside its
+// terminal's tab instead. The pill that counts the rest shows the Inbox.
 // Closing a toast or letting it run out leaves its entry in the Inbox.
 export const InboxToasts = ({
   follow,
@@ -263,6 +264,7 @@ export const InboxToasts = ({
   showInbox,
   peekInbox,
   showTerminal,
+  openAtTab,
   banner,
 }: {
   // Rings the Inbox's toasts on the board until the returned stop.
@@ -280,10 +282,16 @@ export const InboxToasts = ({
   readonly peekInbox: () => (() => void) | undefined
   // Brings the terminal into view, selected, which opens what waits on it.
   readonly showTerminal: (terminalId: string) => void
+  // Opens an Inbox entry's sheet beside its terminal's tab, calling `fallback` where it can't;
+  // absent where a click shows the Inbox (the person turned it off, or on a phone).
+  readonly openAtTab?:
+    | ((entry: InboxEntry, beside: BesideOpener, fallback: () => void) => void)
+    | undefined
   // A phone's: one toast at a time, a banner over the top of the screen.
   readonly banner: boolean
 }): React.JSX.Element => {
   const { open, now } = useInboxContext()
+  const beside = useInboxBeside()
   const toasts = useMemo(() => createToasts<Toast>(), [])
   useEffect(() => {
     // The entry each terminal's toast shows.
@@ -339,9 +347,15 @@ export const InboxToasts = ({
         if (toast.kind === "moved") return toast.moved.failed ? undefined : toast.moved.go()
         if (toast.kind === "told") return toasts.close(toldKey)
         if (toast.kind === "lost") return toasts.close(lostKey(toast.lost.agent))
-        open(toast.entry.id, { once: true, after: peekInbox() })
-        // From the keyboard, on to the sheet that opens, as from a row.
-        if (keyboard) focusSheetSoon()
+        const { entry } = toast
+        const inInbox = (): void => {
+          open(entry.id, { once: true, after: peekInbox() })
+          // From the keyboard, on to the sheet that opens, as from a row.
+          if (keyboard) focusSheetSoon()
+        }
+        // Beside its tab the sheet takes the keyboard however it was opened, as from a mark.
+        if (openAtTab && beside) openAtTab(entry, beside, inInbox)
+        else inInbox()
       }}
       onMore={showInbox}
       spreadLabel={(count) => {

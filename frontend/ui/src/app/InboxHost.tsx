@@ -1,8 +1,9 @@
 import type { InboxEntry } from "@novadeck/core/inbox"
+import { terminalOf } from "@novadeck/core/inbox/history"
 import { useCallback, useEffect, useMemo, type ReactNode } from "react"
 
 import { AgentContextProvider } from "../inbox/agent-context"
-import { InboxProvider, useInboxOpener } from "../inbox/InboxProvider"
+import { InboxProvider, useInboxOpener, type BesideOpener } from "../inbox/InboxProvider"
 import { InboxSheet } from "../inbox/InboxSheet"
 import {
   InboxToasts,
@@ -25,7 +26,9 @@ import { watchLostToasts } from "./lost-toasts"
 import { watchMoveToasts } from "./move-toasts"
 import { currentState, modalOpen } from "./selectors"
 import { focusWhenReady, watchShowToasts } from "./show-toasts"
+import { openBesideTab } from "./toast-beside"
 import { watchToldToasts } from "./told-toasts"
+import { toastBesideOn } from "./ui-store"
 
 // The Inbox: the backend's, as it lands (see `inbox-landing.ts`), or, where the backend has
 // none, one that lists nothing.
@@ -116,7 +119,7 @@ export const InboxHost = ({
   const panel = useUiState((state) =>
     state.shell.sidebar ? state.location.route.panel : undefined,
   )
-  const { reveal, select, showInbox, peekInbox } = commands
+  const { reveal, select, showInbox, peekInbox, showTerminals } = commands
   const phone = useMemo(() => (desktop ? undefined : { showList: showInbox }), [desktop, showInbox])
   // Only a backend that shows notices has a ping to take an entry held as the person leaves.
   const pings = backend.notices !== undefined
@@ -165,6 +168,24 @@ export const InboxHost = ({
   )
   // An entry about a project another window shows opens its sheet there.
   const { handOffEntry } = commands
+  // A click on a toast goes to its terminal's tab and opens the entry beside it, unless the
+  // person turned that off; a phone has no room beside a tab, and shows the Inbox.
+  const besideTab = useUiState(toastBesideOn)
+  const openAtTab = useCallback(
+    (entry: InboxEntry, beside: BesideOpener, fallback: () => void) =>
+      openBesideTab(
+        entry,
+        {
+          handOffEntry,
+          open: (source) => terminalOf(workspace.getSnapshot(), source) !== undefined,
+          reveal,
+          showTerminals,
+          beside,
+        },
+        fallback,
+      ),
+    [handOffEntry, workspace, reveal, showTerminals],
+  )
   const routeAway = useCallback(
     (entry: InboxEntry) => handOffEntry({ id: entry.id, terminalId: entry.source.terminalId }),
     [handOffEntry],
@@ -206,6 +227,7 @@ export const InboxHost = ({
           showInbox={showInbox}
           peekInbox={peekInbox}
           showTerminal={showTerminal}
+          openAtTab={besideTab && desktop ? openAtTab : undefined}
         />
       </InboxProvider>
     </AgentContextProvider>
