@@ -788,6 +788,15 @@
       "seen": ["#1547 run 48338467979 job 148426664835 (Windows, 1/3), retried and passed"]
     },
     {
+      "id": "harness-nova-launcher-in-place-windows-timeout",
+      "jobs": ["^Test \\(Windows(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/launcher.test.ts > Nova launcher > starts pi in place without fetching it again",
+      "signature": "Test timed out in \\d+ms",
+      "status": "fixed",
+      "cause": "Windows only, two launches in one test. The test launched Nova once to fetch pi and again to start it in place, and each launch (cmd, the relay's .cmd, pi's .cmd) takes a Windows runner 2 to 9 s: on #1598's Windows run (Quality run for 0c961d7d5) it took 14.0 s of its 20 s with the file's one-launch tests at 6.7 to 7.4 s, and on #1600's (run 48997194874 job 150705469507, Windows 1/3) the file's one-launch tests took 8.5 to 9.4 s, so the two launches ran past 20 s twice and passed on the third try (50.9 s in all). A loaded runner, as harness-nova-shim-windows-timeout's, doubling a test already at 70% of its limit. Fixed: it and \"starts nothing while Nova is switched off, though it is in place\" put pi in place as a fetch leaves it, with no launch, so each makes one launch; the assertions are unchanged, and the in-place one also checks pi ran. A failure prints each launch's time beside the worker's CPU (NOVA_LAUNCH_STEPS).",
+      "seen": ["#1600 run 48997194874 job 150705469507 (Windows, 1/3), retried twice and passed"]
+    },
+    {
       "id": "harness-pi-bundled-powershell-windows",
       "jobs": ["^Test \\(Windows(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/launcher.test.ts > Nova launcher > ",

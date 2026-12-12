@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process"
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { chmod, copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 import { promisify } from "node:util"
@@ -40,9 +40,11 @@ describe("Nova launcher", () => {
   let root: string
   let pi: NovaFiles
   let launcher: string
+  let step: (name: string) => void
   const windows = process.platform === "win32"
 
   beforeEach(async () => {
+    step = stepTimes("NOVA_LAUNCH_STEPS")
     root = await mkdtemp(join(tmpdir(), "nova-"))
     const program = join(root, "data", "nova", "1.6.0-abc", windows ? "pi.cmd" : "pi")
     // A relay that answers as the runner does: refused where the folder `off` exists (switched
@@ -70,12 +72,14 @@ describe("Nova launcher", () => {
     await writeFile(launcher, windows ? file.content.replaceAll("\n", "\r\n") : file.content, {
       mode: file.mode ?? 0o644,
     })
+    step("set up")
   })
 
   afterEach(() => rm(root, { recursive: true, force: true }))
 
-  const launch = (args: readonly string[], env: NodeJS.ProcessEnv = {}) =>
-    windows
+  const launch = (args: readonly string[], env: NodeJS.ProcessEnv = {}) => {
+    step(`launch ${args.join(" ") || "(none)"}`)
+    const launched = windows
       ? // cmd by its full path: a test's own PATH may not hold it.
         run(process.env.ComSpec ?? "cmd.exe", ["/d", "/c", launcher, ...args], {
           env: { ...over(process.env, env), NOVADECK_TERMINAL_ID: "t1" },
@@ -83,6 +87,18 @@ describe("Nova launcher", () => {
       : run(launcher, args, {
           env: { PATH: "/usr/bin:/bin", NOVADECK_TERMINAL_ID: "t1", ...env },
         })
+    return launched.finally(() => step("launched"))
+  }
+
+  // pi in place, as a fetch leaves it, with no launch to fetch it: a launch takes a Windows
+  // runner 2 to 9 s (cmd, the relay's .cmd, pi's), and two in one test ran past its 20 s
+  // (harness-nova-launcher-in-place-windows-timeout).
+  const inPlace = async () => {
+    await mkdir(join(pi.program, ".."), { recursive: true })
+    await copyFile(join(root, windows ? "fake.cmd" : "fake"), pi.program)
+    await chmod(pi.program, 0o755)
+    step("pi in place")
+  }
 
   const lines = (text: string) =>
     text
@@ -127,12 +143,13 @@ describe("Nova launcher", () => {
   })
 
   it("starts pi in place without fetching it again", async () => {
-    await launch([])
+    await inPlace()
     await mkdir(join(root, "offline"))
 
-    const { stderr } = await launch(["again"])
+    const { stdout, stderr } = await launch(["again"])
 
     expect(stderr).not.toContain("fetching")
+    expect(lines(stdout)).toContain("again")
   })
 
   it("stops with the fetch's reason, and starts nothing, where pi can't be fetched", async () => {
@@ -149,7 +166,7 @@ describe("Nova launcher", () => {
   })
 
   it("starts nothing while Nova is switched off, though it is in place", async () => {
-    await launch([])
+    await inPlace()
     await mkdir(join(root, "off"))
 
     const failed = await launch(["go"]).then(
@@ -280,10 +297,11 @@ describe("Nova launcher's text", () => {
   })
 })
 
-// Each step's time since the test began, beside this process's CPU, printed only when the test
-// fails: on a loaded Windows runner one of these has run past its timeout where it takes 2 to 3 s
-// (harness-nova-shim-windows-timeout), and the steps say whether the time went to work or waiting.
-const stepTimes = () => {
+// Each step's time since the test began, beside this process's CPU, printed under `label` only
+// when the test fails: on a loaded Windows runner a launch here has run past its timeout where it
+// takes 2 to 3 s (harness-nova-shim-windows-timeout, harness-nova-launcher-in-place-windows-timeout),
+// and the steps say whether the time went to work or waiting.
+const stepTimes = (label: string) => {
   const began = performance.now()
   const cpu = process.cpuUsage()
   const steps: string[] = []
@@ -296,7 +314,7 @@ const stepTimes = () => {
   onTestFinished(({ task }) => {
     if (task.result?.state !== "fail") return
     step("failure")
-    console.error("NOVA_SHIM_STEPS", steps.join("; "))
+    console.error(label, steps.join("; "))
   })
   return step
 }
@@ -307,7 +325,7 @@ describe("nova, in the shims' folder", () => {
   let step: (name: string) => void
 
   beforeEach(async () => {
-    step = stepTimes()
+    step = stepTimes("NOVA_SHIM_STEPS")
     root = await mkdtemp(join(tmpdir(), "nova-shim-"))
     step("folder made")
   })
