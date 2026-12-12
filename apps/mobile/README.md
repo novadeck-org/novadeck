@@ -105,8 +105,9 @@ computer's page included: Capacitor turns that on for a debuggable build, and on
 covers the whole app. **A release build must have it off.** Two tests keep the config, the
 manifest and the sources from turning it on; a release is also checked as built
 (`scripts/check-release-apk.sh`: not debuggable, the shipped config leaves it off, and Capacitor's
-is the one call that sets it) before it goes to anyone. An emulator can't show it off: its
-system image is a debug build of Android, where WebView opens the debug socket for every app.
+is the one call that sets it) before it goes to anyone, and the Mobile workflow builds and
+checks one on every pull request. A Google APIs emulator can't show it off: its system image is
+a debug build of Android (userdebug), where WebView opens the debug socket for every app.
 
 ## The iOS app
 

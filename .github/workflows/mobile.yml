@@ -3,7 +3,9 @@ name: Mobile
 # The phone app's native side (apps/mobile, architecture/mobile-rfc.md §6): the Android app built
 # as a debug build, and its unit tests (the origin checks, the navigation policy, the list and
 # its stores, the permission answers). The shell's own tests are the package's, and run with
-# Quality's. Nothing here signs or publishes anything.
+# Quality's. It also builds a release as the Release workflow's Android job does, minified and
+# signed, but with a key made for the run and thrown away, and checks it the same way
+# (apps/mobile/scripts/check-release-apk.sh). Nothing here publishes anything.
 #
 # Only for a change that can reach the app, and not a required check: a pull request that
 # doesn't touch the app has no run of it to wait for.
@@ -80,6 +82,28 @@ jobs:
         run: pnpm --filter @novadeck/mobile exec vitest run src/android.test.ts
         env:
           NOVADECK_ANDROID_BUILT: "1"
+
+      # A release build, so a change that breaks R8's build or the APK's checks fails here and
+      # not in a release. The key is made for this run, valid a day, and has no secret behind it.
+      - name: Build Release
+        working-directory: apps/mobile/android
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/throwaway-key"
+          mkdir -p "$key"
+          openssl rand -hex 32 | tr -d '\n' > "$key/password"
+          "$JAVA_HOME/bin/keytool" -genkeypair -storetype PKCS12 -keystore "$key/release.p12" \
+            -alias throwaway -keyalg RSA -keysize 2048 -validity 1 -dname CN=Throwaway \
+            -storepass:file "$key/password" -keypass:file "$key/password"
+          password="$(cat "$key/password")"
+          NOVADECK_ANDROID_KEYSTORE="$key/release.p12" NOVADECK_ANDROID_KEYSTORE_PASSWORD="$password" \
+            NOVADECK_ANDROID_KEY_ALIAS=throwaway NOVADECK_ANDROID_KEY_PASSWORD="$password" \
+            ./gradlew --console=plain :app:assembleRelease
+
+      # Local builds keep version 1.0, code 1.
+      - name: Check Release APK
+        run: apps/mobile/scripts/check-release-apk.sh apps/mobile/android/app/build/outputs/apk/release/app-release.apk 1.0 1
 
       - name: Upload Test Report
         if: failure()

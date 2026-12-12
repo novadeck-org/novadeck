@@ -383,7 +383,9 @@ jobs:
   #
   # Gradle signs, so the build's own code runs while the key is on the runner: the keystore is a
   # file in RUNNER_TEMP from Write Keystore until Remove Keystore, which runs whatever happened,
-  # and its passwords are in Build App's environment alone. No cache is restored or saved here.
+  # and its passwords are in Build App's environment alone. No Gradle cache is restored or saved
+  # here. The Mobile workflow builds and checks a release the same way on every pull request that
+  # touches the app, with a key made for the run.
   android:
     name: Android
     if: needs.prepare.outputs.package == 'true' && vars.ANDROID_RELEASE_SIGNING == 'true'

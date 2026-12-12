@@ -75,21 +75,36 @@ node -e '
 ' "$work/capacitor.config.json"
 
 # Every call in the app's code that sets the switch. R8 renames Capacitor's classes, but not
-# Android's own method, so each call is found by what it calls. There must be one, Bridge's,
-# which passes a value it has just read from its config (an `iget-boolean` into the register it
-# passes): never a constant.
+# Android's own method, so each call is found by what it calls. There must be one, Bridge's, and
+# what it passes must be a value read at run time: the last instruction before the call that
+# writes the register it passes is a field read (`iget-boolean`, `sget-boolean`) or a call's
+# result (`move-result`, where R8 didn't inline CapConfig's getter), never a constant.
 unzip -q "$apk" 'classes*.dex' -d "$work/dex"
 for dex in "$work"/dex/classes*.dex; do
   "$tools/dexdump" -d "$dex" | cut -d '|' -f 2-
 done > "$work/code.txt"
-calls="$(grep -c 'Landroid/webkit/WebView;\.setWebContentsDebuggingEnabled:(Z)V' "$work/code.txt" || true)"
+call='Landroid/webkit/WebView;\.setWebContentsDebuggingEnabled:(Z)V'
+calls="$(grep -c "$call" "$work/code.txt" || true)"
 [[ "$calls" == 1 ]] ||
   fail "The APK's code sets web view debugging in $calls places; only Capacitor's Bridge may, from its config."
-grep -B 1 'Landroid/webkit/WebView;\.setWebContentsDebuggingEnabled:(Z)V' "$work/code.txt" |
+grep -B 40 "$call" "$work/code.txt" |
   awk '
-    NR == 1 && match($0, /iget-boolean v[0-9]+,/) { loaded = substr($0, RSTART + 13, RLENGTH - 14) }
-    NR == 2 && match($0, /invoke-static \{v[0-9]+\}/) { passed = substr($0, RSTART + 15, RLENGTH - 16) }
-    END { exit !(loaded != "" && loaded == passed) }
-  ' || fail "The one call that sets web view debugging doesn't pass a value read from a field just before it."
+    { lines[NR] = $0 }
+    END {
+      if (!match(lines[NR], /\{v[0-9]+( \.\. v[0-9]+)?\}/)) exit 1
+      register = substr(lines[NR], RSTART + 1, RLENGTH - 2)
+      sub(/ .*/, "", register)
+      for (at = NR - 1; at >= 1; at--) {
+        split(lines[at], word, /[ ,]+/)
+        # dexdump writes an instruction as "<4-digit offset>: <op> <dest>, ...".
+        op = word[2]; dest = word[3]
+        if (dest != register) continue
+        if (op ~ /^(iget-boolean|sget-boolean|move-result)$/) exit 0
+        if (op ~ /^(invoke|if-|goto|return|throw|check-cast|instance-of|fill|switch)/) continue
+        exit 1
+      }
+      exit 1
+    }
+  ' || fail "The one call that sets web view debugging doesn't pass a value read from a field or a call's result."
 
 echo "novadeck-android.apk $name ($code): signed, not debuggable, web view debugging off."

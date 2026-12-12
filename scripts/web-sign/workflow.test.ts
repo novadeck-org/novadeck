@@ -146,13 +146,11 @@ describe("the job that signs a release's page", () => {
   it("is the only place the signing key or its environment is named", () => {
     for (const file of files) {
       const text = readFileSync(file, "utf8")
-      // The phone app's job has an environment of its own (below).
+      // Other jobs may have environments of their own (the phone app's, below), never this one.
       const elsewhere =
-        file === join(workflows, "release.yml")
-          ? text.replace(job("web-sign").text, "").replace(job("android").text, "")
-          : text
+        file === join(workflows, "release.yml") ? text.replace(job("web-sign").text, "") : text
       expect(elsewhere, file).not.toContain("secrets.WEB_BUILD_SIGNING_KEY")
-      expect(elsewhere, file).not.toMatch(/^\s*environment:/m)
+      expect(elsewhere, file).not.toMatch(/^\s*environment:\s*web-signing\s*$/m)
     }
     const sign = job("web-sign")
     expect(sign.text).toMatch(/^ {4}environment: web-signing$/m)
@@ -203,7 +201,7 @@ describe("the job that signs the phone app", () => {
 
   it("is off until the repository says so, and the only place its key or environment is named", () => {
     const android = job("android")
-    expect(android.text).toMatch(/^ {4}environment: android-signing$/m)
+    expect(android.text.match(/^\s*environment:.*$/gm)).toEqual(["    environment: android-signing"])
     expect(android.text).toContain(
       "if: needs.prepare.outputs.package == 'true' && vars.ANDROID_RELEASE_SIGNING == 'true'",
     )
@@ -236,7 +234,7 @@ describe("the job that signs the phone app", () => {
     expect(android.steps[at - 1]!.name).toBe("Build App")
     expect(android.steps[at]!.text).toContain("        if: always()")
     expect(android.steps[at]!.run).toBe('rm -rf "$RUNNER_TEMP/android-signing"')
-    // No cache to restore a poisoned build from, or to carry the build's files out.
+    // No Gradle cache to restore a poisoned build from, or to carry the build's files out.
     expect(android.text).not.toMatch(/actions\/cache/)
   })
 

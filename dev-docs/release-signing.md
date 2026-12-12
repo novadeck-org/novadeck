@@ -257,11 +257,13 @@ release names; not debuggable (`aapt2 dump badging` and the manifest); and web v
 off. Capacitor turns that on from `android.webContentsDebuggingEnabled` in the app's
 `capacitor.config.json`, and without the key, when the app is debuggable: so the check reads
 the config the APK ships, and finds, in its code, exactly one call that sets the switch,
-passing a value read from a field. The source tests then run again on the release build's
-merged manifest.
+passing a value read at run time (a field, or a call's result), never a constant. The source
+tests then run again on the release build's merged manifest. The Mobile workflow builds and
+checks a release the same way on every pull request that touches the app, with a key made for
+the run, so a change that would fail this job fails there first.
 
-A phone can't show this for you: an emulator's system image is a debug build of Android, on
-which WebView opens its debug socket for every app whatever the app says.
+A Google APIs emulator can't show it at run time: its system image is a debug build of Android
+(userdebug), on which WebView opens its debug socket for every app whatever the app says.
 
 To turn it on, in this order:
 
