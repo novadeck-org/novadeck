@@ -201,6 +201,11 @@ export type TerminalOptions = {
    */
   openPolicy?: (terminalId: string) => OpenPolicy
   /**
+   * Whether the agent in a terminal asks the person in the dialog at once, rather than in their
+   * Inbox first: the tour's, whose steps point at the dialog.
+   */
+  asksAtOnce?: (terminalId: string) => boolean
+  /**
    * Whether Novadeck's hooks run for the harness in a folder, where it runs them only
    * once the person trusts them (`Harness.hooksTrusted`); asked of the harness itself when
    * omitted. Undefined, or a failure, is unknown.

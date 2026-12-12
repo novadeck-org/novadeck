@@ -460,6 +460,9 @@ const tourApprovals = (): {
             from: from.terminalId,
             terminalId: from.terminalId,
             action: { type: "run", command, cwd },
+            // The tour's steps point at the dialog: its lead asks there at once, as the runner's does.
+            stage: "confirm",
+            at: Date.now(),
           },
         ])
       }),

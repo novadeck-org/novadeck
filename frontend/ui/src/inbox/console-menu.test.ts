@@ -1,5 +1,6 @@
 import type { ChatAnswer, ChatDialogOption, ChatRequest } from "@novadeck/core/conversation"
 import { noteSource, type InboxEntry, type Trouble } from "@novadeck/core/inbox"
+import type { Approval } from "@novadeck/core/port"
 
 import { context, describe, expect, it } from "../test"
 import { menuOf, requestReceipt, type MenuRow, type OwnEntry } from "./console-menu"
@@ -367,6 +368,40 @@ describe("A sheet's menu of its own", () => {
 
       expect(labels(rows)).toEqual(["Take back", "Go to terminal"])
       expect(rows[0]).toMatchObject({ answer: { kind: "permit", action: "take-back" } })
+    })
+  })
+
+  context("an agent's request for approval", () => {
+    const asking = (action: Approval["action"]): OwnEntry => ({
+      ...base,
+      stopped: false,
+      kind: "approval",
+      approval: { requestId: "r", from: "t", terminalId: "u", action, stage: "ask", at: 0 },
+      target: { handle: "fox", name: "Review", process: "claude" },
+    })
+
+    it("lets it in the dialog's words, armed first, or keeps things as they are", () => {
+      const { rows } = menuOf(asking({ type: "close" }), 0)
+
+      expect(labels(rows)).toEqual(["Close terminal", "Keep open", "Go to terminal"])
+      expect(rows[0]).toMatchObject({
+        answer: { kind: "approval", approved: true },
+        hard: true,
+        effect: "@crow is told.",
+      })
+      expect(rows[1]).toMatchObject({ answer: { kind: "approval", approved: false } })
+      expect(rows[1]).not.toHaveProperty("hard")
+    })
+
+    it("lets a command run only once it was read to its end", () => {
+      const run = asking({ type: "run", command: "rm -rf build", cwd: "/w" })
+
+      expect(menuOf(run, 0).rows[0]).toMatchObject({ label: "Run command", blocked: true })
+      expect(menuOf(run, 0, { commandSeen: true }).rows[0]).not.toHaveProperty("blocked")
+    })
+
+    it("offers no answer to a newer Novadeck's request", () => {
+      expect(labels(menuOf(asking({ type: "newer" }), 0).rows)).toEqual(["Go to terminal"])
     })
   })
 

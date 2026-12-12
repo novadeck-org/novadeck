@@ -212,13 +212,14 @@ const setup = (terminals: {
     saved,
     dropped,
     agents,
-    lead: (from: string, to: string, message = "Review the diff.") =>
-      leads.lead(call("lead", from, { to, message })),
+    lead: (from: string, to: string, message = "Review the diff.", why?: string) =>
+      leads.lead(call("lead", from, { to, message, ...(why !== undefined && { why }) })),
     release: (from: string, to: string) => leads.release(call("release", from, { to })),
     join: (from: string, to: string, request: object = {}) =>
       teams.join(call("join", from, { to, ...request })),
-    leave: (from: string) => teams.leave(call("leave", from, {})),
-    hand: (from: string, to: string) => teams.hand(call("handLead", from, { to })),
+    leave: (from: string, request: object = {}) => teams.leave(call("leave", from, request)),
+    hand: (from: string, to: string, why?: string) =>
+      teams.hand(call("handLead", from, { to, ...(why !== undefined && { why }) })),
     mode: (next: AgentMode) => (mode = next),
     introduced,
     sending: (next: Sending) => (sending = next),
@@ -242,9 +243,15 @@ const setup = (terminals: {
 
 // The client following the approvals, collecting what it is sent.
 const person = (approvals: Approvals) => {
-  const items: { type: string; requestId: string; action?: unknown }[] = []
+  const items: {
+    type: string
+    requestId: string
+    action?: unknown
+    stage?: string
+    why?: string
+  }[] = []
   void (async () => {
-    for await (const item of approvals.follow("person")) items.push(item)
+    for await (const item of approvals.follow("person")) items.push(item as (typeof items)[number])
   })()
   return items
 }
@@ -303,6 +310,8 @@ describe("an agent asking to lead another terminal's agent", () => {
         terminalId: "id-fox",
         sessionId: "session",
         action: { type: "lead", brief: "Review the diff." },
+        stage: "ask",
+        at: expect.any(Number),
       },
     ])
     expect(run.records.get("id-fox")!.summary.ledBy).toBeNull()
@@ -370,7 +379,7 @@ describe("an agent asking to lead another terminal's agent", () => {
     expect(run.saved).toEqual([])
   })
 
-  it("refuses while an approval already waits for that terminal, asked yet or not", async () => {
+  it("refuses while the caller's other request about that terminal waits, asked yet or not", async () => {
     const run = setup({
       moth: { agent: "claude" },
       fox: { agent: "codex" },
@@ -378,13 +387,23 @@ describe("an agent asking to lead another terminal's agent", () => {
     })
     // No window is open: the person is asked in the first that opens.
     await expect(run.lead("moth", "fox")).resolves.toMatchObject({ ok: true, asked: true })
-    await expect(run.lead("owl", "fox")).resolves.toEqual({
+    // Another agent's request about it doesn't hold this one back.
+    await expect(run.lead("owl", "fox")).resolves.toMatchObject({ ok: true, asked: true })
+    run.approvals.request(
+      { from: "id-owl", terminalId: "id-moth", sessionId: "session", action: { type: "close" } },
+      () => undefined,
+    )
+    await expect(run.lead("owl", "moth")).resolves.toEqual({
       ok: false,
-      reason: "@fox is already waiting for the user's approval.",
+      reason: "Your other request about @moth is still waiting for the user's approval.",
     })
     const asked = person(run.approvals)
     await settle()
-    expect(asked).toMatchObject([{ from: "id-moth", action: { type: "lead" } }])
+    expect(asked).toMatchObject([
+      { from: "id-moth", action: { type: "lead" } },
+      { from: "id-owl", action: { type: "lead" } },
+      { from: "id-owl", action: { type: "close" } },
+    ])
   })
 
   it("refuses a brief over 4 KB, and a request with anything else", async () => {
@@ -709,13 +728,26 @@ describe("the person answering a request to lead", () => {
     expect(closed.run.notices).toEqual([
       { to: "id-moth", always: true, text: leadNotice.vanished("fox") },
     ])
-    const gone = await asking()
-    gone.run.approvals.release("person")
+  })
+
+  it("keeps the ask for the next window when the window goes, and links once they approve there", async () => {
+    const run = setup({ moth: { agent: "claude" }, fox: { agent: "codex" } })
+    const first = person(run.approvals)
+    await run.lead("moth", "fox")
     await settle()
-    expect(gone.run.notices).toEqual([
-      { to: "id-moth", always: true, text: leadNotice.gone("fox") },
-    ])
-    expect(gone.run.records.get("id-fox")!.summary.ledBy).toBeNull()
+    run.approvals.release("person")
+    await settle()
+    expect(run.notices).toEqual([])
+    expect(run.records.get("id-fox")!.summary.ledBy).toBeNull()
+    const next: typeof first = []
+    void (async () => {
+      for await (const item of run.approvals.follow("next")) next.push(item as never)
+    })()
+    await settle()
+    expect(next).toMatchObject([{ type: "request", stage: "ask", terminalId: "id-fox" }])
+    run.approvals.answer({ requestId: next[0]!.requestId, approved: true }, "next")
+    await settle()
+    expect(run.records.get("id-fox")!.summary.ledBy).toBe("id-moth")
   })
 
   it("links nothing when the terminal was replaced before the person approved", async () => {
@@ -978,6 +1010,8 @@ describe("an agent joining another terminal's team", () => {
         terminalId: "id-fox",
         sessionId: "session",
         action: { type: "join", message: "I work on the API." },
+        stage: "ask",
+        at: expect.any(Number),
       },
     ])
     expect(run.records.get("id-moth")!.summary.ledBy).toBeNull()
@@ -1458,12 +1492,12 @@ describe("teams with agents that sleep", () => {
     expect(run.records.get("id-fox")!.summary.ledBy).toBeNull()
   })
 
-  it("says a question is waiting about the lead, not that the lead waits for the user, when it has its own", async () => {
+  it("says the caller's own request about the lead waits, not that the lead waits for the user", async () => {
     const run = setup({ moth: { agent: "claude", ledBy: "fox" }, fox: { agent: "codex" } })
     person(run.approvals)
     run.approvals.request(
       {
-        from: "id-fox",
+        from: "id-moth",
         terminalId: "id-fox",
         sessionId: "session",
         action: { type: "lead" } as never,
@@ -1473,7 +1507,95 @@ describe("teams with agents that sleep", () => {
     expect(await run.leave("moth")).toEqual({
       ok: false,
       reason:
-        "A question about @fox is still waiting for the user's answer, so nothing changed. Try again once it is answered.",
+        "Your other request about @fox is still waiting for the user's answer, so nothing changed. Try again once it is answered.",
     })
+  })
+})
+
+describe("an agent asking again for what waits in the person's Inbox", () => {
+  // Each gated ask, made with a reason, in a world where it is asked rather than done.
+  const asks = {
+    lead: {
+      world: () => setup({ moth: { agent: "claude" }, fox: { agent: "codex" } }),
+      ask: (run: ReturnType<typeof setup>, why?: string) =>
+        run.lead("moth", "fox", "Review the diff.", why),
+      action: { type: "lead" },
+    },
+    join: {
+      world: () => setup({ moth: { agent: "claude" }, fox: { agent: "codex" } }),
+      ask: (run: ReturnType<typeof setup>, why?: string) =>
+        run.join("moth", "fox", { message: "I work on the API.", ...(why && { why }) }),
+      action: { type: "join", message: "I work on the API." },
+    },
+    leave: {
+      world: () => setup({ moth: { agent: "claude", ledBy: "fox" }, fox: { agent: "codex" } }),
+      ask: (run: ReturnType<typeof setup>, why?: string) => run.leave("moth", why ? { why } : {}),
+      action: { type: "leave" },
+    },
+    hand: {
+      world: () =>
+        setup({
+          moth: { agent: "claude" },
+          fox: { agent: "codex", ledBy: "moth" },
+          owl: { agent: "agy", ledBy: "moth" },
+        }),
+      ask: (run: ReturnType<typeof setup>, why?: string) => run.hand("moth", "fox", why),
+      action: { type: "hand" },
+    },
+  }
+
+  it.each(Object.entries(asks))(
+    "%s: carries the why, and asked again raises the one request to confirm",
+    async (_name, { world, ask, action }) => {
+      const run = world()
+      const asked = person(run.approvals)
+      await expect(ask(run, "to get the work done")).resolves.toMatchObject({
+        ok: true,
+        asked: true,
+        handle: "fox",
+      })
+      await settle()
+      expect(asked).toMatchObject([{ action, stage: "ask", why: "to get the work done" }])
+      const again = await ask(run, "the user told me yes")
+      expect(again).toMatchObject({ ok: true, asked: true, confirming: true, handle: "fox" })
+      await settle()
+      expect(asked).toHaveLength(2)
+      expect(asked[1]).toMatchObject({
+        requestId: asked[0]!.requestId,
+        stage: "confirm",
+        why: "the user told me yes",
+      })
+      // A third call asks nothing more.
+      expect(await ask(run)).toMatchObject({ confirming: true })
+      await settle()
+      expect(asked).toHaveLength(2)
+      expect(run.notices).toEqual([])
+      run.approvals.answer({ requestId: asked[0]!.requestId, approved: false }, "person")
+      await settle()
+      expect(run.notices).toHaveLength(1)
+    },
+  )
+
+  it.each(Object.entries(asks))(
+    "%s: asks with no why for one left blank",
+    async (_name, { world, ask }) => {
+      const run = world()
+      const asked = person(run.approvals)
+      expect(await ask(run, " ")).toMatchObject({ ok: true, asked: true })
+      await settle()
+      expect(asked).toHaveLength(1)
+      expect(asked[0]!.why).toBeUndefined()
+    },
+  )
+
+  it("matches a lead asked again with the brief worded anew", async () => {
+    const run = setup({ moth: { agent: "claude" }, fox: { agent: "codex" } })
+    const asked = person(run.approvals)
+    await run.lead("moth", "fox", "Review the diff.")
+    expect(await run.lead("moth", "fox", "Review the diff, please.")).toMatchObject({
+      confirming: true,
+    })
+    await settle()
+    expect(asked).toMatchObject([{ stage: "ask" }, { stage: "confirm" }])
   })
 })

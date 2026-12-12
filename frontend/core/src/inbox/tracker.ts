@@ -270,6 +270,8 @@ export type InboxActions = {
   // Takes back a shipping permit that stands for the key's agent; rejects with why not, also
   // where it no longer stood.
   readonly takeBack: (key: TerminalKey, permit: string) => Promise<unknown>
+  // Answers an agent's approval: `approved` lets it act. The backend notes how it ended.
+  readonly approve: (requestId: string, approved: boolean) => void
   // The entry's terminal now, to see whether its agent works.
   readonly terminal: (key: TerminalKey) => TerminalMetadata | undefined
 }
@@ -307,6 +309,13 @@ export const answerEntry = (
   }
   if (entry.kind === "permit" && given.kind === "permit")
     return tracker.call(id, () => actions.takeBack(key, entry.permit.id), { settles: true })
+  if (entry.kind === "approval" && given.kind === "approval") {
+    // A newer Novadeck's request is never answered from here.
+    if (entry.approval.action.type === "newer")
+      return tracker.fail(id, "Update Novadeck to answer it.")
+    tracker.forgive(id)
+    return actions.approve(entry.approval.requestId, given.approved)
+  }
   if (entry.kind === "trouble" && given.kind === "trouble") {
     const { action } = given
     const settles = { settles: true }

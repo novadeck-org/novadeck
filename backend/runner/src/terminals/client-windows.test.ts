@@ -108,7 +108,7 @@ describe("an approval's client", () => {
     const clients = windows()
     clients.report("showing", "p1")
     clients.report("newer", "p2")
-    const approvals = new Approvals(() => clients)
+    const approvals = new Approvals(() => ({ clients }))
     const reads: Approval[] = []
     const stream = approvals.follow("showing")
     void (async () => {

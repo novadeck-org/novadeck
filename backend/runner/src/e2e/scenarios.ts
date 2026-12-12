@@ -368,7 +368,10 @@ export const releases = (text: string, to: string): Rule =>
 /** Whether the call is the agent's next look after its `lead` asked the person about `handle`. */
 export const askedToLead = (call: Call, handle: string): boolean => {
   const last = call.turns.at(-1)
-  return last?.role === "tool" && lead("Asked the user to let you lead ", handle).test(last.text)
+  return (
+    last?.role === "tool" &&
+    lead("Asked the user, in their Inbox, to let you lead ", handle).test(last.text)
+  )
 }
 
 /** Whether the call is the agent's next look after its `release` ended its lead of `handle`. */
@@ -417,10 +420,13 @@ export const closed = (call: Call, handle: string): boolean => {
   return last?.role === "tool" && lead("Closed ", handle).test(last.text)
 }
 
-/** Whether the call is the agent's next look after its `close_terminal` asked the person to confirm closing `handle`. */
+/** Whether the call is the agent's next look after its `close_terminal` asked the person, in their Inbox, to let it close `handle`. */
 export const askedToClose = (call: Call, handle: string): boolean => {
   const last = call.turns.at(-1)
-  return last?.role === "tool" && lead("Asked the user to confirm closing ", handle).test(last.text)
+  return (
+    last?.role === "tool" &&
+    lead("Asked the user, in their Inbox, to let you close ", handle).test(last.text)
+  )
 }
 
 /** Whether the call is the agent's next look after its `close_terminal` closed its own terminal, `handle`. */

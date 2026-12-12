@@ -272,7 +272,7 @@ export const createDebugDemo = (launch: DemoLaunch): Backend => {
     // The lead's command waits in the panel's own approvals, which the person answers there.
     tour.approver(
       (from, command, cwd) =>
-        new Promise((resolve) => approvals.askToRun(from, command, cwd, resolve)),
+        new Promise((resolve) => approvals.askToRun(from, command, cwd, resolve, "confirm")),
     )
   }
   const backend: Backend = installs.wrap({
@@ -312,7 +312,10 @@ export const createDebugDemo = (launch: DemoLaunch): Backend => {
     },
     connection,
     crashLoop: { crashes, retry },
-    approvals: approvals.approvals,
+    // The Inbox lists them first, and says how each ended, the dialog's answers too.
+    approvals: isDemoInbox(inner.inbox)
+      ? inner.inbox.followApprovals(approvals.approvals)
+      : approvals.approvals,
     releaseLead: approvals.release,
     ...(launch.slowAttach ? { boot } : {}),
     agents: states.agents,

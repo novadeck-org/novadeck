@@ -1,5 +1,5 @@
 {
-  "revision": 49,
+  "revision": 50,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -1986,7 +1986,10 @@
                   }
                 ],
                 "x-open": {"since":3,"unknown":"placeholder"}
-              }
+              },
+              "stage": {"type":"string","enum":["ask","confirm"]},
+              "why": {"type":"string","minLength":1,"maxLength":1024},
+              "at": {"type":"integer","minimum":0,"maximum":9007199254740991}
             },
             "required": ["type","requestId","from","terminalId","sessionId","action"],
             "additionalProperties": false

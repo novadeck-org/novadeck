@@ -10,6 +10,7 @@ import {
   type MessageThread,
   type TerminalThreads,
 } from "../messages"
+import type { Approval } from "../port"
 import { createTerminalState } from "../state"
 import { describe, expect, it } from "../test"
 import type { AgentStatus, AgentTurnEnd, TerminalMetadata, Workspace } from "../types"
@@ -217,6 +218,50 @@ describe("The Inbox's entries", () => {
     })
     expect(entryOf(agentTerminal(1, undefined, "pi")).source).not.toHaveProperty("nova")
     expect(entryOf({ ...agentTerminal(1), nova: true }).source).not.toHaveProperty("nova")
+  })
+
+  describe("an agent's request for the person's approval", () => {
+    const approval = (change: Partial<Approval> = {}): Approval => ({
+      requestId: "r1",
+      from: "01",
+      terminalId: "02",
+      action: { type: "close" },
+      stage: "ask",
+      why: "Its review is done.",
+      at: 3000,
+      ...change,
+    })
+    const both = workspaceOf(agentTerminal(1), agentTerminal(2, undefined, "codex"))
+
+    it("makes one by the terminal that asked, which names the terminal as it is now", () => {
+      const [entry, ...rest] = inboxEntries(inputs(both, { approvals: [approval()] }))
+
+      expect(rest).toEqual([])
+      expect(entry).toMatchObject({
+        id: "approval:r1",
+        kind: "approval",
+        at: 3000,
+        stopped: false,
+        approval: { requestId: "r1", why: "Its review is done." },
+        target: { handle: "fox", name: "Terminal 2", process: "codex" },
+        source: { terminalId: "01", handle: "moth" },
+      })
+      expect(inboxType(entry!)).toBe("unblock")
+    })
+
+    // It is asked nowhere else: a terminal whose agent the app can't name still asks.
+    it("makes one while the asking terminal is there, agent named or not", () => {
+      const shell = workspaceOf(agentTerminal(1, undefined, "bash"), agentTerminal(2))
+      expect(inboxEntries(inputs(shell, { approvals: [approval()] }))).toHaveLength(1)
+      expect(inboxEntries(inputs(both, { approvals: [approval({ from: "09" })] }))).toEqual([])
+    })
+
+    it("names no target the workspace doesn't have", () => {
+      const alone = workspaceOf(agentTerminal(1))
+      expect(inboxEntries(inputs(alone, { approvals: [approval()] }))[0]).toMatchObject({
+        target: null,
+      })
+    })
   })
 
   describe("a standing permit of the shipping gate", () => {

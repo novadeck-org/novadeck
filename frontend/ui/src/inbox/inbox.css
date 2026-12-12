@@ -391,6 +391,23 @@
   overflow-y: auto;
 }
 
+/* An agent's request for approval (`.inbox-approval`) shows the dialog's parts in the card: the
+   strip naming who asks what of which terminal, flush with the card's edges, its words where the
+   card's start, and the brief or command it carries (`.inbox-approval-body`) set in as they are. */
+.inbox-approval .modal-subject {
+  margin: 0 0 calc(var(--_lh) / 2);
+  padding: 0 var(--_pad) 0 var(--_inset);
+  border-top: var(--border-width) solid
+    var(--modal-subject-border-color, var(--window-header-border-color, var(--color-line)));
+  border-radius: 0;
+}
+.inbox-approval-body {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: calc(var(--_lh) / 2);
+  padding: 0 var(--_pad) 0 var(--_inset);
+}
+
 /* The head: the kind tag, `project / title`, the handle, Show terminal and close. */
 .console-tag[data-tint="muted"] {
   background-color: var(--color-soft);

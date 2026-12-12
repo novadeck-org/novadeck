@@ -14,6 +14,7 @@ import {
   Repeat2,
   ShieldCheck,
   ShieldQuestionMark,
+  ShieldUser,
   SquareTerminal,
   type LucideIcon,
 } from "lucide-react"
@@ -39,6 +40,7 @@ export type IconKey =
   | "told"
   | "newer"
   | "permit"
+  | "approval"
   | "signed-in"
 
 export const icons: Readonly<Record<IconKey, LucideIcon>> = {
@@ -56,6 +58,7 @@ export const icons: Readonly<Record<IconKey, LucideIcon>> = {
   told: MessageSquareText,
   newer: CircleDashed,
   permit: ShieldCheck,
+  approval: ShieldUser,
   "signed-in": LogIn,
 }
 
@@ -78,6 +81,8 @@ export const iconKey = (entry: InboxEntry): IconKey => {
       return entry.update.type
     case "permit":
       return "permit"
+    case "approval":
+      return "approval"
   }
 }
 
@@ -95,6 +100,7 @@ export const tintOf = (entry: InboxEntry): Tint => {
     case "request":
     case "held":
     case "ask":
+    case "approval":
       return "attention"
     case "trouble":
       return entry.trouble.type === "limit" || entry.trouble.type === "waits" ? "note" : "danger"

@@ -162,7 +162,7 @@ export class Terminals {
     (request, owner) => openAlone(this, this.options.creatingIn, request, owner),
   )
   /** Agents' requests to close a terminal, on their way to the client that asks the person. */
-  private readonly confirms = new Approvals(() => this.options.clients)
+  private readonly confirms = new Approvals(() => this.options)
   /** Samples running terminals' foreground processes. */
   private readonly sampler: Sampler<Record>
   /** The host's CPU and memory and who uses them, for agents' listings and strain notices. */
@@ -344,6 +344,7 @@ export class Terminals {
       install: options.install ?? (() => Promise.resolve(undefined)),
       models: options.models ?? (() => Promise.resolve([])),
       openPolicy: options.openPolicy ?? (() => ({})),
+      asksAtOnce: options.asksAtOnce ?? (() => false),
       hooksTrusted: options.hooksTrusted,
       items: options.items,
       platform: options.platform ?? process.platform,

@@ -1,5 +1,6 @@
 import { inboxType, type InboxEntry, type InboxType, type SettledHow } from "@novadeck/core/inbox"
 
+import { approvalWord } from "./approval-entry"
 import { tintOf, type Tint } from "./inbox-icons"
 import { actionOf } from "./inbox-text"
 
@@ -19,6 +20,11 @@ export type TagWord =
   | "Stuck"
   | "Undelivered"
   | "Update"
+  | "Close"
+  | "Lead"
+  | "Worktree"
+  | "Team"
+  | "Newer"
   | "Allowed"
   | "Taken back"
   | "Answered"
@@ -73,6 +79,8 @@ const wordOf = (entry: InboxEntry): TagWord => {
       return "Update"
     case "permit":
       return "Allowed"
+    case "approval":
+      return approvalWord(entry)
   }
 }
 

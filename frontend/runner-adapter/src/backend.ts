@@ -1644,11 +1644,38 @@ export const runnerSlice = (
   )
   // The Inbox: built from the terminals' statuses, the messages and the requests of the
   // agents that ask, once the app binds it to its workspace. Every runner backend has it.
+  // The person's answer to an approval, from its Inbox entry or its dialog.
+  // The requests the person answered whose answer is still on its way: the runner may send one
+  // again meanwhile, raised as its agent asked again, which is answered already.
+  const answering = new Set<string>()
+  const answerApproval = (requestId: string, approved: boolean): void => {
+    const shown = approvals.getSnapshot().find((each) => each.requestId === requestId)
+    approvals.update((waiting) => waiting.filter((each) => each.requestId !== requestId))
+    answering.add(requestId)
+    // Sent again while too many calls are in flight, as a quit waits for it. A runner that
+    // no longer waits for the answer, as once the link dropped, needs none.
+    void track(
+      untilAnswered(() => runner.terminals.answerApproval({ requestId, approved }), {
+        done: ["NOT_FOUND"],
+      }),
+    )
+      .finally(() => answering.delete(requestId))
+      .catch((error: unknown) => {
+        if (error instanceof Cancelled) return
+        reportCaught(error)
+        // Refused, and still waiting on the person: it is theirs to answer again.
+        if (shown && lastStatus?.state === "connected")
+          approvals.update((waiting) =>
+            waiting.some((each) => each.requestId === requestId) ? waiting : [...waiting, shown],
+          )
+      })
+  }
   const inbox = createRunnerInbox(
     {
       inbox: runner.inbox,
       detail: (terminalId) => runner.agents.detail(terminalId),
       ...(takeBack && switches.shippingGate && { takeBack, gate: switches.shippingGate.enabled }),
+      approvals: { pending: approvals, answer: answerApproval },
       answer: (key, request, answer) => conversations.answer(key, request, answer),
       send: (key, text, sending) => conversations.send(key, text, sending),
       interrupt: async (key) => (await conversations.interrupt(key)).words,
@@ -2309,8 +2336,8 @@ export const runnerSlice = (
     const onStatus = (status: WireStatus): void => {
       if (!live) return
       lastStatus = status
-      // The runner settles a client's approval requests once its link drops and sends none
-      // again, so none of them can still be answered.
+      // What waits is cleared while the link is down, as nothing can be answered then: the
+      // runner keeps a client's approval requests and sends them again once one follows.
       if (status.state !== "connected")
         approvals.update((waiting) => (waiting.length ? [] : waiting))
       showConnection()
@@ -2380,22 +2407,29 @@ export const runnerSlice = (
     // A request waits on the person until they answer or the runner takes it back.
     const onApproval = (item: RunnerApproval): void => {
       if (!live) return
-      // One still on its way as the link dropped was settled with the rest: never show it.
+      // One still on its way as the link dropped is sent again once a client follows: not now.
       if (item.type === "request" && lastStatus && lastStatus.state !== "connected") return
+      // One the person answered, raised again before the runner had the answer: answered.
+      if (item.type === "request" && answering.has(item.requestId)) return
+      if (item.type === "withdrawn") {
+        approvals.update((waiting) => waiting.filter((each) => each.requestId !== item.requestId))
+        return
+      }
+      // A runner before revision 50 asks only in the dialog, and says nothing of when.
+      const approval: Approval = {
+        requestId: item.requestId,
+        from: item.from,
+        terminalId: item.terminalId,
+        action: item.action,
+        stage: item.stage ?? "confirm",
+        ...(item.why !== undefined && { why: item.why }),
+        at: item.at ?? now(),
+      }
+      // The same request again is raised to the dialog: it keeps its place.
       approvals.update((waiting) =>
-        item.type === "withdrawn"
-          ? waiting.filter((each) => each.requestId !== item.requestId)
-          : waiting.some((each) => each.requestId === item.requestId)
-            ? waiting
-            : [
-                ...waiting,
-                {
-                  requestId: item.requestId,
-                  from: item.from,
-                  terminalId: item.terminalId,
-                  action: item.action,
-                },
-              ],
+        waiting.some((each) => each.requestId === item.requestId)
+          ? waiting.map((each) => (each.requestId === item.requestId ? approval : each))
+          : [...waiting, approval],
       )
     }
     // What a stop cut off, or the runner refused, is asked for again.
@@ -2572,24 +2606,10 @@ export const runnerSlice = (
     ),
     approvals: {
       pending: approvals,
+      // The dialog's answer: the Inbox entry it resolves says how it ended.
       answer: (requestId, approved) => {
-        const shown = approvals.getSnapshot().find((each) => each.requestId === requestId)
-        approvals.update((waiting) => waiting.filter((each) => each.requestId !== requestId))
-        // Sent again while too many calls are in flight, as a quit waits for it. A runner that
-        // no longer waits for the answer, as once the link dropped, needs none.
-        void track(
-          untilAnswered(() => runner.terminals.answerApproval({ requestId, approved }), {
-            done: ["NOT_FOUND"],
-          }),
-        ).catch((error: unknown) => {
-          if (error instanceof Cancelled) return
-          reportCaught(error)
-          // Refused, and still waiting on the person: it is theirs to answer again.
-          if (shown && lastStatus?.state === "connected")
-            approvals.update((waiting) =>
-              waiting.some((each) => each.requestId === requestId) ? waiting : [...waiting, shown],
-            )
-        })
+        inbox.approved(requestId, approved)
+        answerApproval(requestId, approved)
       },
     },
     releaseLead: ({ terminalId }) => {

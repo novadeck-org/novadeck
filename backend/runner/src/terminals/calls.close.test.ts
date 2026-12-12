@@ -6,7 +6,7 @@ import type { PeerAnswer } from "../messaging/sending.js"
 import { describe, expect, it } from "../test.js"
 import { Approvals } from "./approvals.js"
 import { Calls, type CallsHost } from "./calls.js"
-import { closeNotice, selfCloseMs, spentRefusal } from "./closes.js"
+import { closeNotice, selfCloseMs, spentRefusal, waitingRefusal } from "./closes.js"
 import type { Record } from "./record.js"
 
 const token = "t".repeat(48)
@@ -108,8 +108,13 @@ const setup = (
     closingNow: () => false,
   } as unknown as CallsHost
   const calls = new Calls(1_000, host)
-  const close = (from: string, to: string) =>
-    calls.closePeer({ type: "close", terminalId: `id-${from}`, token, request: { to } })
+  const close = (from: string, to: string, why?: string) =>
+    calls.closePeer({
+      type: "close",
+      terminalId: `id-${from}`,
+      token,
+      request: { to, ...(why !== undefined && { why }) },
+    })
   return {
     calls,
     approvals,
@@ -125,10 +130,11 @@ const setup = (
 }
 
 // The client following the approvals, collecting what it is sent.
-const person = (approvals: Approvals) => {
-  const items: { type: string; requestId: string }[] = []
+const person = (approvals: Approvals, owner = "person", signal?: AbortSignal) => {
+  const items: { type: string; requestId: string; stage?: string; why?: string }[] = []
   void (async () => {
-    for await (const item of approvals.follow("person")) items.push(item)
+    for await (const item of approvals.follow(owner, signal))
+      items.push(item as (typeof items)[number])
   })()
   return items
 }
@@ -362,9 +368,73 @@ describe("an agent closing another agent's terminal", () => {
         terminalId: "id-fox",
         sessionId: "session",
         action: { type: "close" },
+        stage: "ask",
+        at: expect.any(Number),
       },
     ])
     expect(run.steps).toEqual([])
+  })
+
+  it("gives the person the agent's why, and asks again to confirm without a second request", async () => {
+    const run = setup({ moth: "claude", fox: "codex" })
+    const requested = person(run.approvals)
+    await run.close("moth", "fox", "its work is done")
+    await settle()
+    expect(requested).toMatchObject([{ stage: "ask", why: "its work is done" }])
+    await expect(run.close("moth", "fox", "the user said yes")).resolves.toEqual({
+      ok: true,
+      asked: true,
+      confirming: true,
+      handle: "fox",
+      title: "Terminal",
+      ran: "Codex",
+    })
+    await settle()
+    expect(requested).toHaveLength(2)
+    expect(requested[1]).toMatchObject({
+      type: "request",
+      requestId: requested[0]!.requestId,
+      stage: "confirm",
+      why: "the user said yes",
+    })
+    // A third call changes nothing more, and the one answer settles it.
+    await expect(run.close("moth", "fox")).resolves.toMatchObject({ asked: true, confirming: true })
+    await settle()
+    expect(requested).toHaveLength(2)
+    run.approvals.answer({ requestId: requested[0]!.requestId, approved: true }, "person")
+    await settle()
+    expect(run.steps).toContain("closing fox")
+    expect(run.notices).toHaveLength(1)
+  })
+
+  it("does not charge the close budget for asking again", async () => {
+    const targets = ["a0", "a1", "a2", "a3", "a4", "a5"]
+    const run = setup({
+      moth: "claude",
+      ...Object.fromEntries(targets.map((each) => [each, "codex"])),
+    })
+    person(run.approvals)
+    await run.close("moth", "a0")
+    for (let again = 0; again < 6; again++)
+      // eslint-disable-next-line no-await-in-loop -- Asked in turn.
+      await expect(run.close("moth", "a0")).resolves.toMatchObject({ confirming: true })
+    for (const each of targets.slice(1, 5))
+      // eslint-disable-next-line no-await-in-loop -- Asked in turn.
+      await expect(run.close("moth", each)).resolves.toMatchObject({ ok: true, asked: true })
+    await expect(run.close("moth", "a5")).resolves.toMatchObject({ ok: false })
+  })
+
+  it("refuses a why that is too long, and asks with none for one left blank", async () => {
+    const run = setup({ moth: "claude", fox: "codex" })
+    const asked = person(run.approvals)
+    await expect(run.close("moth", "fox", "x".repeat(1025))).resolves.toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("`why`"),
+    })
+    await expect(run.close("moth", "fox", "")).resolves.toMatchObject({ ok: true, asked: true })
+    await settle()
+    expect(asked).toHaveLength(1)
+    expect(asked[0]!.why).toBeUndefined()
   })
 
   it("closes it once the person confirms, and tells the agent that asked", async () => {
@@ -462,7 +532,7 @@ describe("an agent closing another agent's terminal", () => {
     expect(run.steps).toEqual([])
   })
 
-  it("tells the agent nothing closed when the client goes away before the person answers", async () => {
+  it("keeps the ask for the next client when its client goes away before the person answers", async () => {
     const run = setup({ moth: "claude", fox: "codex" })
     person(run.approvals)
     await run.close("moth", "fox")
@@ -470,7 +540,13 @@ describe("an agent closing another agent's terminal", () => {
     run.approvals.release("person")
     await settle()
     expect(run.steps).toEqual([])
-    expect(run.notices).toEqual([{ to: "id-moth", always: true, text: closeNotice.gone("fox") }])
+    expect(run.notices).toEqual([])
+    const next = person(run.approvals, "next")
+    await settle()
+    expect(next).toMatchObject([{ type: "request", terminalId: "id-fox", stage: "ask" }])
+    run.approvals.answer({ requestId: next[0]!.requestId, approved: true }, "next")
+    await settle()
+    expect(run.steps).toContain("closing fox")
   })
 
   it("asks the person in the first window that opens, where none is open now", async () => {
@@ -486,14 +562,28 @@ describe("an agent closing another agent's terminal", () => {
     expect(run.steps).toContain("closing fox")
   })
 
-  it("refuses a second ask for a terminal already waiting for the person", async () => {
+  // A request waits in the Inbox for as long as the person leaves it: another agent still asks
+  // about the same terminal, and only the asker's own other request about it holds it back.
+  it("lets another agent ask about a terminal that waits, and refuses the asker's other request", async () => {
     const run = setup({ moth: "claude", fox: "codex", owl: "claude" })
-    person(run.approvals)
+    const asked = person(run.approvals)
     await expect(run.close("moth", "fox")).resolves.toMatchObject({ ok: true, asked: true })
-    await expect(run.close("owl", "fox")).resolves.toEqual({
+    await expect(run.close("owl", "fox")).resolves.toMatchObject({ ok: true, asked: true })
+    run.approvals.request(
+      {
+        from: "id-owl",
+        terminalId: "id-moth",
+        sessionId: "session",
+        action: { type: "lead" } as never,
+      },
+      () => undefined,
+    )
+    await expect(run.close("owl", "moth")).resolves.toEqual({
       ok: false,
-      reason: "@fox is already waiting for the user's confirmation to close.",
+      reason: waitingRefusal("moth"),
     })
+    await settle()
+    expect(asked).toMatchObject([{ from: "id-moth" }, { from: "id-owl" }, { from: "id-owl" }])
   })
 
   it("charges the close budget at ask time, so agents can't spam the person", async () => {

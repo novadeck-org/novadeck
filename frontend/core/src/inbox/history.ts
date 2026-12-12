@@ -151,6 +151,10 @@ const endedHow = (entry: InboxEntry, { workspace, messages }: HistoryFacts): Set
     // The person's taking back is noted; any other end is the permit's own.
     case "permit":
       return "lapsed"
+    // The person's answer is noted, here or in the dialog: any other end took it back, as the
+    // terminal it named closed.
+    case "approval":
+      return "gone"
     default:
       return "ended"
   }
@@ -192,6 +196,17 @@ export const answerLine = (request: ChatRequest, answer: ChatAnswer): string => 
 
 // What a saved entry must hold to be read back: a newer or older build's entries that don't are
 // left out.
+// The kinds of entry this build draws: one a newer build saved, of a kind it added, is left out.
+const kinds: ReadonlySet<string> = new Set<InboxEntry["kind"]>([
+  "request",
+  "held",
+  "ask",
+  "trouble",
+  "update",
+  "permit",
+  "approval",
+])
+
 const readable = (value: unknown): value is InboxEntry => {
   if (typeof value !== "object" || value === null) return false
   const entry = value as Partial<Record<keyof InboxEntry, unknown>>
@@ -199,6 +214,7 @@ const readable = (value: unknown): value is InboxEntry => {
   return (
     typeof entry.id === "string" &&
     typeof entry.kind === "string" &&
+    kinds.has(entry.kind) &&
     typeof entry.at === "number" &&
     typeof source === "object" &&
     source !== null &&
@@ -255,7 +271,8 @@ const derived = (entry: InboxEntry): boolean =>
   entry.kind === "request" ||
   entry.kind === "held" ||
   entry.kind === "trouble" ||
-  entry.kind === "permit"
+  entry.kind === "permit" ||
+  entry.kind === "approval"
 
 export const createInboxHistory = ({
   saved = [],
@@ -293,12 +310,15 @@ export const createInboxHistory = ({
     } as InboxEntry)
   }
 
-  // Saves the resolved entries and the open ones, as many as fit, when they changed.
+  // Saves the resolved entries and the open ones, as many as fit, when they changed: not
+  // approvals, which this window keeps only while it runs, as the runner's history is read by
+  // every client of it, and one older than approvals in the Inbox can't draw them.
   const persist = (open: readonly InboxEntry[]): void => {
-    const entries = fitted([
-      ...history,
-      ...open.filter(derived).slice(-maxKeptOpen).map(trimmedEntry),
-    ])
+    const entries = fitted(
+      [...history, ...open.filter(derived).slice(-maxKeptOpen).map(trimmedEntry)].filter(
+        (entry) => entry.kind !== "approval",
+      ),
+    )
     const text = JSON.stringify(entries.map(keptEntry))
     if (text === lastSaved) return
     lastSaved = text

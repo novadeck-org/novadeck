@@ -9,7 +9,7 @@ import { unboundNote } from "../messaging/peers.js"
 import { refusalOfText, type SendAnswer } from "../messaging/sending.js"
 import { unansweredCalls } from "../shell/reports.js"
 import type { Call } from "../shell/reports.js"
-import type { Approvals, ApprovalOutcome } from "./approvals.js"
+import { approvalWhy, type Approvals, type ApprovalOutcome } from "./approvals.js"
 import type { Bindings } from "./binding/facts.js"
 import { callerOf } from "./callers.js"
 import { bareHandle, mention } from "./handles.js"
@@ -25,6 +25,7 @@ import type { Sleepers } from "./sleepers.js"
 const leadRequest = z.strictObject({
   to: z.string().min(1).max(65).transform(bareHandle),
   message: z.string().min(1),
+  why: approvalWhy,
 })
 
 /** What a lead asks to release: the terminal it leads, by its exact handle. */
@@ -44,6 +45,8 @@ type LeadAnswer =
   | {
       readonly ok: true
       readonly asked: true
+      /** Asked again while the person's answer waited: they are asked to confirm now. */
+      readonly confirming?: true
       readonly handle: string
       /** Its title, as the person sees it. */
       readonly title: string
@@ -353,9 +356,9 @@ export class Leads {
     if (!parsed.success)
       return refused(
         "A lead needs `to`, the exact handle of a terminal, and `message`, the brief for its " +
-          "agent, and nothing else.",
+          "agent, and takes only `why`, a reason up to 1024 characters, besides.",
       )
-    const { to } = parsed.data
+    const { to, why } = parsed.data
     // Its own agent session must be bound: the request is re-checked against it on approval.
     const own = this.identity(caller)
     if (!own || own.sessionId === null) return refused(`Nothing asked: ${unboundNote}`)
@@ -401,15 +404,35 @@ export class Leads {
       }
     }
     const seen: Seen = { caller: own, target: targetAgent }
-    const waiting = host.approvals().refusal(led.summary.id)
+    // Asked again while it waits in the Inbox: the person told it yes, so they confirm now.
+    if (
+      host.approvals().again({
+        from: caller.summary.id,
+        terminalId: id,
+        action: { type: "lead", brief: message },
+        why,
+      }) !== undefined
+    )
+      return {
+        ok: true,
+        asked: true,
+        confirming: true,
+        handle,
+        title,
+        ...(ran !== undefined && { ran }),
+      }
+    const waiting = host.approvals().refusal(caller.summary.id, led.summary.id)
     if (waiting === "waiting")
-      return refused(`${mention(target.handle)} is already waiting for the user's approval.`)
+      return refused(
+        `Your other request about ${mention(target.handle)} is still waiting for the user's approval.`,
+      )
     host.approvals().request(
       {
         from: caller.summary.id,
         terminalId: id,
         sessionId,
         action: { type: "lead", brief: message },
+        why,
       },
       (outcome) => {
         void this.leadRequested(caller, led, message, seen, outcome).catch(() => undefined)

@@ -15,11 +15,19 @@ import {
   type SettledHow,
   type InboxTurn,
 } from "@novadeck/core/inbox"
-import { dialogMs, inboxEntries, type Asked, type WrittenEntry } from "@novadeck/core/inbox/entries"
+import {
+  approvalEntryId,
+  approvalLine,
+  dialogMs,
+  inboxEntries,
+  type Asked,
+  type WrittenEntry,
+} from "@novadeck/core/inbox/entries"
 import { answerLine, createInboxHistory } from "@novadeck/core/inbox/history"
 import { questionsWords } from "@novadeck/core/inbox/questions"
 import { answerEntry, createInboxTracker, keepInbox, keyOf } from "@novadeck/core/inbox/tracker"
 import { noMessages, type InboxHistory, type Messages } from "@novadeck/core/messages"
+import type { Approvals } from "@novadeck/core/port"
 import { createStore, type Store } from "@novadeck/core/store"
 import { terminalKeyId } from "@novadeck/core/terminals/registry"
 import type { TerminalKey, TerminalMetadata, Workspace } from "@novadeck/core/types"
@@ -57,6 +65,9 @@ export type DemoInbox = Inbox & {
   // The conversations the debug panel layers over the agents' (`PermitHolders`): the Inbox lists
   // the shipping permits they hold, and takes them back through them.
   readonly holdPermits: (conversations: Conversations & PermitHolders) => void
+  // Lists the agents' approvals as entries, answered through `approvals`, as the runner's Inbox
+  // does; the approvals the app's dialog answers, which say how each entry ended.
+  readonly followApprovals: (approvals: Approvals) => Approvals
 }
 
 // Whether a backend's Inbox is the demo's, which the debug panel adds entries to.
@@ -310,6 +321,8 @@ export const createDemoInbox = (
   >()
   // The conversations that hold shipping permits, once the debug panel layers them over.
   let permitting: (Conversations & PermitHolders) | undefined
+  // The agents' approvals, once the debug panel gives its own.
+  let approving: Approvals | undefined
   const follow = (workspace: Workspace): void => {
     if (!sources) return
     const holders = permitting?.permitHolders.getSnapshot()
@@ -373,6 +386,7 @@ export const createDemoInbox = (
       })),
       requests,
       permits,
+      approvals: approving?.pending.getSnapshot() ?? [],
       now: at,
       // The demo's messages wait for no idle agent long.
       longHoldMs: null,
@@ -431,6 +445,10 @@ export const createDemoInbox = (
           throw error
         })
       },
+      approve: (requestId, approved) => {
+        history.note(target.id, "answered", approvalLine(approved))
+        approving?.answer(requestId, approved)
+      },
       terminal: (key) => terminalOf(workspace.getSnapshot(), key),
     })
   }
@@ -450,6 +468,18 @@ export const createDemoInbox = (
       dropTurns((entry) =>
         read.has(`${entry.projectId}/${entry.workspaceSessionId}/${entry.terminalId}`),
       )
+    },
+    followApprovals: (next) => {
+      approving = next
+      next.pending.subscribe(() => recompute())
+      recompute()
+      return {
+        pending: next.pending,
+        answer: (requestId, approved) => {
+          history.note(approvalEntryId(requestId), "answered", approvalLine(approved))
+          next.answer(requestId, approved)
+        },
+      }
     },
     holdPermits: (next) => {
       permitting = next

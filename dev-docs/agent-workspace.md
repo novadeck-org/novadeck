@@ -899,7 +899,7 @@ with every safety check again at that time:
   in `cwd` (absolute, or from the terminal's directory, which is the default), named
   `title`, and can start `command` at the new shell's first prompt, one line as the
   person would type it, such as `npm run dev`, which opens only once the person approves
-  it (an approval dialog shows the exact command, the folder and the asking agent; the call
+  it (an approval, below, shows the exact command, the folder and the asking agent; the call
   answers at once that they were asked, and a notice later tells the agent their answer);
   `focus` brings it into view only when the person asked to see it. `open_terminal` starts no agent: every agent, with or without a
   task (and optionally a `model`, `effort` or a session to `resume`), is started by
@@ -940,8 +940,8 @@ with every safety check again at that time:
   session, as `open_agent` makes the caller lead a terminal it opens. It is refused at
   once, with a sentence to act on, for the caller itself, a handle not there, a terminal
   that runs no agent (use `open_agent`), one the caller already leads, one with another
-  running lead, one that leads the caller directly or up the chain, one an approval
-  already waits for. Otherwise the request goes to the
+  running lead, one that leads the caller directly or up the chain, one the
+  caller's other approval already waits for. Otherwise the request goes to the
   client that subscribed last to `terminals.approvals`, or, with none following, waits for
   the first that follows (whatever project it shows), whose Inbox then shows it, and for the
   next if that one goes away unanswered; meanwhile neither terminal is put to rest, with the action
@@ -958,6 +958,30 @@ with every safety check again at that time:
   were not delivered yet (their sender is told the user released it). The brief is cleaned as
   any message is before the person is asked, so they approve exactly what is delivered, and
   the approval holds only while both terminals run the same agent sessions they did when asked.
+- **Approvals** are what an agent asks the person to allow: closing a terminal, leading or
+  joining one, leaving or handing on a team, taking a worktree another terminal owns, and
+  running a command in a new terminal. Each gated tool takes an optional `why` (up to
+  1 KB), the agent's reason in a sentence or two. The runner (`terminals/approvals.ts`) sends
+  the request on `terminals.approvals` to the client that subscribed last in the asker's
+  window, or keeps it for the next client to follow, and for the next again if that one goes
+  away unanswered; it settles `gone` only when a terminal it names ends. A request starts at
+  stage `ask`: the app lists it in the Inbox (an `approval` entry, keyed by the asking
+  terminal, with the target as it was when asked), where the person answers it from its sheet
+  when they choose. The sheet shows the dialog's parts (`terminals/approval-view.tsx`): who
+  asks what of which terminal, the agent's `why`, what it would do, and the brief, worktree or
+  command it carries; Allow arms first, and a command answers only once read to its end. The
+  agent goes on meanwhile and hears the outcome as a notice. An agent that calls the same tool
+  again for the same thing while it waits (`sameAction`: a run by its command and folder, a
+  take by its path, the rest by their kind), as after the person told it yes in its terminal,
+  raises it to stage `confirm`: the request is sent again, same id, with the new `why`, and
+  the app asks in the approval dialog at once. Its call answers `confirming` and spends no rate
+  limit; a reworded brief or introduction leaves the first, which the person read. An agent's
+  other request about a terminal it already asks about is refused until that one is answered;
+  other agents' requests about it, and the terminal's own, are not, as one may wait in the
+  Inbox for hours. A blank `why` is none. Approvals aren't saved in the runner's Inbox history,
+  which clients older than them read. The tour's terminals (`asksAtOnce`) ask at `confirm` from
+  the start, as its steps point at the dialog. A UI older than revision 50 sees no stage and asks in the dialog, as
+  before.
 - **Closing terminals** comes from the same server's `close_terminal`, listed only
   inside Novadeck's terminals like the others. An agent closes another terminal of its
   project and session, an agent's or a plain shell, by its exact handle, as `send`
@@ -965,13 +989,10 @@ with every safety check again at that time:
   `send` refuses one. Its own terminal closes a half second after the answer, which ends
   its session; a teammate it leads, and a terminal that runs no agent, close at once;
   any other terminal that runs an agent closes only once the person confirms. That request
-  goes to the client that subscribed last to `terminals.approvals` (refused with none),
-  one at a time for each terminal, and the call answers at once, as Codex's tool call
-  would time out waiting; the person's `terminals.answerApproval` closes it or keeps it,
-  and Novadeck tells the asking agent either way with a notice. The request is withdrawn
-  when either terminal closes, and settled with a notice that nothing closed when the
-  client goes away; a client that resubscribes is not sent the requests of its earlier
-  stream. Its description tells agents to close only a terminal they are done with or
+  is an approval (below), and the call answers at once, as
+  Codex's tool call would time out waiting; the person's `terminals.answerApproval` closes it
+  or keeps it, and Novadeck tells the asking agent either way with a notice. The request is
+  withdrawn when either terminal closes. Its description tells agents to close only a terminal they are done with or
   the person asked about, as closing ends whatever runs there. The runner checks the
   token, reads the request strictly, and closes it as the person's close does: it ends
   the shell, removes the terminal and forgets it, even while a window controls it (it

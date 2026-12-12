@@ -44,9 +44,26 @@ describe("demo approvals", () => {
     const { controls, run } = setup()
     run("Ask to close selected")
     run("Ask to close selected")
+    // In the Inbox first, with a reason, as an agent's ask waits there.
     expect(controls.approvals.pending.getSnapshot()).toEqual([
-      { requestId: "approval-1", from: "b", terminalId: "a", action: { type: "close" } },
-      { requestId: "approval-2", from: "b", terminalId: "a", action: { type: "close" } },
+      expect.objectContaining({
+        requestId: "approval-1",
+        from: "b",
+        terminalId: "a",
+        action: { type: "close" },
+        stage: "ask",
+        why: expect.any(String),
+      }),
+      expect.objectContaining({ requestId: "approval-2", stage: "ask" }),
+    ])
+  })
+
+  it("raises what waits in the Inbox to the dialog, as an agent that asks again", () => {
+    const { controls, run } = setup()
+    run("Ask to close selected")
+    run("Raise approvals to the dialog")
+    expect(controls.approvals.pending.getSnapshot()).toEqual([
+      expect.objectContaining({ requestId: "approval-1", stage: "confirm" }),
     ])
   })
 

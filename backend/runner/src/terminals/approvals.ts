@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 
 import type { AgentName, Approval, ApprovalAction, ApprovalAnswer } from "@novadeck/protocol"
+import { z } from "zod"
 
 import { DomainError } from "../errors.js"
 import type { ClientWindows } from "./client-windows.js"
@@ -44,6 +45,30 @@ export const closeWay = (input: {
 }
 
 /**
+ * An agent's reason for what it asks the person to approve, in its own words, as the tools that
+ * ask take it: shown to the person with the request. One left blank, as a model may fill an
+ * optional field, is none.
+ */
+export const approvalWhy = z
+  .string()
+  .trim()
+  .max(1024)
+  .transform((why) => (why === "" ? undefined : why))
+  .optional()
+
+/**
+ * Whether an agent asking for `next` asks for what it already asked for, `asked`: the same kind
+ * of act, to the same worktree or with the same command where it names one. A lead's brief or
+ * a join's introduction may be worded again: the first stays, as the person read it.
+ */
+export const sameAction = (asked: ApprovalAction, next: ApprovalAction): boolean => {
+  if (next.type === "run")
+    return asked.type === "run" && asked.command === next.command && asked.cwd === next.cwd
+  if (next.type === "take") return asked.type === "take" && asked.path === next.path
+  return asked.type === next.type
+}
+
+/**
  * Agents' requests to close a terminal that runs an agent they don't lead or a program of its
  * own, to lead one, to join, leave or hand on a team, to take a worktree, or to open a terminal
  * that runs a command, on
@@ -57,7 +82,17 @@ export class Approvals {
   /** Each client's stream, oldest first. */
   private readonly followers = new Followers<Approval>()
 
-  constructor(private readonly windows: () => ClientWindows | undefined = () => undefined) {}
+  /**
+   * `host` reads, as each request comes: the client windows, which pick the client a request
+   * goes to, and whether the agent in a terminal asks in the dialog at once (the tour's), not
+   * the Inbox.
+   */
+  constructor(
+    private readonly host: () => {
+      readonly clients?: ClientWindows | undefined
+      readonly asksAtOnce?: (terminalId: string) => boolean
+    } = () => ({}),
+  ) {}
 
   /** Requests waiting for the person, by id, with the client each went to, if any yet. */
   private readonly pending = new Map<
@@ -65,9 +100,13 @@ export class Approvals {
     {
       /** The client it went to; none while it waits for one to follow. */
       follower: Follower<Approval> | undefined
-      /** Made while no client followed: kept for the next one if its client goes unanswered. */
+      /**
+       * Kept for the next client if its client goes unanswered: one made while no client
+       * followed, or one that waits in the Inbox, which the person answers when they choose.
+       */
       readonly kept: boolean
-      readonly approval: Approval
+      /** As the client was last sent it: its stage rises from `ask` to `confirm`. */
+      approval: Approval & { readonly type: "request" }
       readonly from: string
       readonly terminalId: string
       readonly settle: (outcome: ApprovalOutcome) => void
@@ -87,18 +126,63 @@ export class Approvals {
     )
   }
 
-  /** Why no request can be made for `terminalId` now, as one waits for it; undefined when one can. */
-  refusal(terminalId: string): "waiting" | undefined {
-    if ([...this.pending.values()].some((waiting) => waiting.terminalId === terminalId))
+  /**
+   * Why the agent in `from` can't ask about `terminalId` now, as a request of its own about it
+   * still waits; undefined when it can. Others' requests about the terminal don't stop it: one
+   * waits in the Inbox for as long as the person leaves it, and the runner checks each again
+   * when it is answered.
+   */
+  refusal(from: string, terminalId: string): "waiting" | undefined {
+    if (
+      [...this.pending.values()].some(
+        (waiting) => waiting.terminalId === terminalId && waiting.approval.from === from,
+      )
+    )
       return "waiting"
     return undefined
   }
 
   /**
+   * The agent in `from` asks again for what a request of its own still waits on: one in the
+   * Inbox (`ask`) is raised to the dialog that asks the person at once (`confirm`), as they told
+   * the agent yes in its terminal, and its client is sent it again; `raised` then, `confirming`
+   * when it already asks at once, undefined when none waits. A `why` given now replaces the
+   * first one. Call it before `refusal`, which this request would otherwise meet.
+   */
+  again(item: {
+    readonly from: string
+    readonly terminalId: string
+    readonly action: ApprovalAction
+    readonly why?: string | undefined
+  }): "raised" | "confirming" | undefined {
+    for (const waiting of this.pending.values()) {
+      const { approval } = waiting
+      if (
+        approval.from !== item.from ||
+        approval.terminalId !== item.terminalId ||
+        !sameAction(approval.action, item.action)
+      )
+        continue
+      if (approval.stage === "confirm") return "confirming"
+      waiting.approval = {
+        ...approval,
+        stage: "confirm",
+        ...(item.why !== undefined && { why: item.why }),
+      }
+      waiting.follower?.push(waiting.approval)
+      return "raised"
+    }
+    return undefined
+  }
+
+  /**
    * Sends the client that shows the asking terminal's project, else the one used last, else the
-   * newest, the request for `from` to do `action` to `terminalId`, in `sessionId`, or keeps it
-   * for the first client to follow; `settled` hears how it went, once. Call `refusal` first:
-   * with one already waiting for `terminalId`, nothing is sent and `settled` hears `gone`.
+   * newest, the request for `from` to do `action` to `terminalId`, in `sessionId`, with the
+   * agent's `why`, or keeps it for the first client to follow; `settled` hears how it went,
+   * once. It waits in the person's Inbox (`ask`) until they answer it there, or the agent asks
+   * `again`; an agent the host's `asksAtOnce` names (the tour's) asks in the dialog
+   * (`confirm`) from the start. Call `refusal` first: with one already waiting for
+   * `terminalId`, nothing is sent and `settled` hears `gone`.
    */
   request(
     item: {
@@ -106,16 +190,25 @@ export class Approvals {
       readonly terminalId: string
       readonly sessionId: string
       readonly action: ApprovalAction
+      readonly why?: string | undefined
     },
     settled: (outcome: ApprovalOutcome) => void,
   ): void {
-    if (this.refusal(item.terminalId)) return settled("gone")
-    const follower = this.followers.newest(this.windows()?.choosing(item.sessionId))
+    if (this.refusal(item.from, item.terminalId)) return settled("gone")
+    const follower = this.followers.newest(this.host().clients?.choosing(item.sessionId))
     const requestId = randomUUID()
-    const approval: Approval = { type: "request", requestId, ...item }
+    const { why, ...rest } = item
+    const approval: Approval & { readonly type: "request" } = {
+      type: "request",
+      requestId,
+      ...rest,
+      stage: this.host().asksAtOnce?.(item.from) ? "confirm" : "ask",
+      ...(why !== undefined && { why }),
+      at: Date.now(),
+    }
     const waiting = {
       follower,
-      kept: follower === undefined,
+      kept: true,
       approval,
       from: item.from,
       terminalId: item.terminalId,

@@ -238,14 +238,23 @@ export type ApprovalAction =
   // told it needs a newer Novadeck to answer, and nothing is answered from here.
   | { readonly type: "newer" }
 
+// Where an approval waits on the person: `ask`, an Inbox entry they answer when they choose;
+// `confirm`, a dialog that asks them at once, as the agent asked again for the same thing once
+// they told it yes in its terminal.
+export type ApprovalStage = "ask" | "confirm"
+
 // An agent in terminal `from` asked for `action` on `terminalId`, so the app asks the person
-// first. It waits, with no time limit, until the person answers or the backend takes it
-// back, as when either terminal closed meanwhile.
+// first, with the agent's own `why` where it gave one; `at` when it asked. It waits, with no
+// time limit, until the person answers or the backend takes it back, as when either terminal
+// closed meanwhile.
 export type Approval = {
   readonly requestId: string
   readonly from: string
   readonly terminalId: string
   readonly action: ApprovalAction
+  readonly stage: ApprovalStage
+  readonly why?: string | undefined
+  readonly at: number
 }
 
 export type Approvals = {

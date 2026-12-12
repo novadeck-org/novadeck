@@ -6,6 +6,7 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "exports": {
+    "./approval-view": "./src/approval-view.tsx",
     "./Detail": "./src/Detail.tsx",
     "./drafts": "./src/drafts.ts",
     "./Hint": "./src/Hint.tsx",
@@ -16,7 +17,8 @@
     "./requests.css": "./src/requests.css",
     "./shown-controls": "./src/shown-controls.ts",
     "./submit-on-enter": "./src/submit-on-enter.ts",
-    "./use-mounted": "./src/use-mounted.ts"
+    "./use-mounted": "./src/use-mounted.ts",
+    "./visible-text": "./src/visible-text.ts"
   },
   "scripts": {
     "test": "vitest run",

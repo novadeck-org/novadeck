@@ -13,6 +13,12 @@ import {
 } from "@novadeck/core/inbox"
 import { askAnswerOf, askDialog } from "@novadeck/core/inbox/questions"
 import { unsaidWaits, waitsText } from "@novadeck/core/messages"
+import {
+  approvalBar,
+  approvalBody,
+  approvalDescription,
+  approvalTitle,
+} from "@novadeck/requests/approval-view"
 import { Detail } from "@novadeck/requests/Detail"
 import type { DialogDraft } from "@novadeck/requests/drafts"
 import { answerWordsLimit, Menu, type MenuHandle, type MenuItem } from "@novadeck/requests/Menu"
@@ -29,6 +35,7 @@ import { Markdown } from "@novadeck/toolkit/Markdown"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { useAgentContext, useDiagnostics, useRefused } from "./agent-context"
+import { namedView, type ApprovalEntry } from "./approval-entry"
 import {
   menuOf,
   requestReceipt,
@@ -230,6 +237,8 @@ const titleOf = (entry: OwnEntry): string => {
       return entry.update.type === "signed-in" ? "Signed in" : "Has an update"
     case "permit":
       return "Allowed"
+    case "approval":
+      return "Asks for your OK"
   }
 }
 
@@ -321,8 +330,42 @@ const TroubleThing = ({
   }
 }
 
+// An agent's request for approval, as its dialog shows it: who asks what of which terminal,
+// what that would do, and the brief, introduction, worktree or command it carries; with the
+// agent's own reason first, in its words.
+const ApprovalThing = ({
+  entry,
+  seen,
+}: {
+  readonly entry: ApprovalEntry
+  readonly seen: { readonly id: string; readonly mark: (id: string) => void }
+}): React.JSX.Element => {
+  const view = namedView(entry)
+  const description = approvalDescription(view)
+  const body = approvalBody(view, seen)
+  return (
+    <div className="inbox-approval">
+      {approvalBar(view)}
+      <p className="request-subject">
+        <Text text={approvalTitle(view)} />
+      </p>
+      {entry.approval.why ? <Prose text={entry.approval.why} /> : <Note>It didn't say why.</Note>}
+      {description && <Note>{description}</Note>}
+      {body && <div className="inbox-approval-body">{body}</div>}
+    </div>
+  )
+}
+
 // What the entry is about, word for word.
-const Thing = ({ entry, now }: { readonly entry: OwnEntry; readonly now: number }) => {
+const Thing = ({
+  entry,
+  now,
+  seen,
+}: {
+  readonly entry: OwnEntry
+  readonly now: number
+  readonly seen: { readonly id: string; readonly mark: (id: string) => void }
+}) => {
   switch (entry.kind) {
     case "held":
       return <Held held={entry.held} />
@@ -366,6 +409,8 @@ const Thing = ({ entry, now }: { readonly entry: OwnEntry; readonly now: number 
       return <Prose text={entry.update.body} />
     case "permit":
       return <PermitFacts permit={entry.permit} now={now} />
+    case "approval":
+      return <ApprovalThing entry={entry} seen={seen} />
   }
 }
 
@@ -457,6 +502,7 @@ const OwnMenu = ({
     if (!menuRow) return
     if (menuRow.type === "reveal") return reveal()
     if (menuRow.type === "toggle") return change(menuRow.change)
+    if (menuRow.type === "answer" && menuRow.blocked) return
     setPressed(at)
     if (menuRow.type === "answer") {
       submit(menuRow.answer, menuRow.receipt)
@@ -553,7 +599,11 @@ const OwnCard = ({
 }): React.JSX.Element => {
   const { now } = useInboxContext()
   const title = titleOf(entry)
-  const model = menuOf(entry, now)
+  // The request whose command the person has read to its end, as the dialog's run waits for.
+  const [seen, setSeen] = useState("")
+  const model = menuOf(entry, now, {
+    commandSeen: entry.kind === "approval" && seen === entry.approval.requestId,
+  })
   // An ask of several questions holds a request's own dialog, and takes the keyboard to it as a
   // request's card does.
   const questions = entry.kind === "ask" && entry.ask.shape.type === "questions" && !settled
@@ -569,7 +619,7 @@ const OwnCard = ({
       title={title}
       busy={props.answering}
     >
-      <Thing entry={entry} now={now} />
+      <Thing entry={entry} now={now} seen={{ id: seen, mark: setSeen }} />
       {settled ? (
         <p className="request-note" role="status">
           {settled}

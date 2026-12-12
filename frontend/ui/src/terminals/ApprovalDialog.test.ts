@@ -534,6 +534,8 @@ describe("approval view", () => {
     from: "01",
     terminalId: "02",
     action: { type: "close" },
+    stage: "confirm",
+    at: 0,
   }
 
   it("finds the terminals in any session", () => {

@@ -2,15 +2,18 @@ import { z } from "zod"
 
 import { clock } from "../messaging/messages.js"
 import { noticeText } from "../messaging/notice-format.js"
+import { approvalWhy } from "./approvals.js"
 import { bareHandle, mention } from "./handles.js"
 import { allowOpen } from "./opens.js"
 
 /**
  * What an agent asks to close, through Novadeck's MCP server: another terminal of its
- * project and session, by its exact handle, as `send` names its recipient.
+ * project and session, by its exact handle, as `send` names its recipient, and why, which the
+ * person reads when they are asked.
  */
 const closeRequest = z.strictObject({
   to: z.string().min(1).max(65).transform(bareHandle),
+  why: approvalWhy,
 })
 
 type CloseRequest = z.infer<typeof closeRequest>
@@ -37,8 +40,10 @@ export type CloseAnswer =
       readonly ran?: string
       /** The caller's own terminal, which closes a moment after this answer. */
       readonly self?: true
-      /** The person was asked to confirm; the terminal is still open. */
+      /** The person was asked, in their Inbox; the terminal is still open. */
       readonly asked?: true
+      /** Asked again while that waited: the person is asked to confirm it now. */
+      readonly confirming?: true
       readonly gone?: readonly {
         readonly id: string
         readonly to: string
@@ -107,7 +112,10 @@ export const readCloseRequest = (
 ): { readonly ok: true; readonly request: CloseRequest } | CloseFailure => {
   const parsed = closeRequest.safeParse(value)
   if (parsed.success) return { ok: true, request: parsed.data }
-  return refused("A close needs `to`, the exact handle of a terminal, and nothing else.")
+  return refused(
+    "A close needs `to`, the exact handle of a terminal, and may give `why`, a reason up to 1024 " +
+      "characters; nothing else.",
+  )
 }
 
 /**
@@ -119,7 +127,8 @@ export const selfCloseMs = 1_500
 
 /** What an agent hears when it asks to close a terminal already waiting for the person. */
 export const waitingRefusal = (handle: string): string =>
-  `${mention(handle)} is already waiting for the user's confirmation to close.`
+  `Your other request about ${mention(handle)} is still waiting for the user's answer, so ` +
+  "nothing changed. Try again once it is answered."
 
 /** How the terminal reads in a notice: its handle, title and the agent that ran there. */
 const named = (handle: string, title: string, ran: string | undefined): string =>

@@ -345,7 +345,19 @@ export class Calls {
     // window opens: with one question already waiting from this terminal, nothing is charged
     // or asked.
     const asks = request.command !== undefined
-    if (asks && this.host.approvals().refusal(call.terminalId)) return refused(waitingToRun)
+    // Asked again while it waits in the Inbox: the person told it yes, so they confirm now.
+    if (
+      request.command !== undefined &&
+      this.host.approvals().again({
+        from: call.terminalId,
+        terminalId: call.terminalId,
+        action: { type: "run", command: request.command, cwd },
+        why: request.why,
+      }) !== undefined
+    )
+      return { ok: true, asked: true, confirming: true, cwd, command: request.command }
+    if (asks && this.host.approvals().refusal(call.terminalId, call.terminalId))
+      return refused(waitingToRun)
     let started: { command?: string | undefined; prompted: boolean; nonce?: string }
     try {
       started =
@@ -370,7 +382,8 @@ export class Calls {
     if (this.host.stopping() || this.host.records().get(call.terminalId) !== record)
       return unansweredCalls.open
     // Another question may have been asked meanwhile, from here or about this terminal.
-    if (asks && this.host.approvals().refusal(call.terminalId)) return refused(waitingToRun)
+    if (asks && this.host.approvals().refusal(call.terminalId, call.terminalId))
+      return refused(waitingToRun)
     const now = Date.now()
     const charged = this.openers.get(call.terminalId) ?? call.terminalId
     prune(this.opened, now, openLimit.windowMs)
@@ -483,49 +496,54 @@ export class Calls {
       readonly request: {
         readonly title?: string | undefined
         readonly focus?: boolean | undefined
+        readonly why?: string | undefined
       }
     },
   ): OpenAnswer {
     const { cwd, command, request } = run
     const { id, sessionId, handle } = caller.summary
     const tell = (text: string) => this.host.messaging().notice(id, text, { always: true })
-    this.host
-      .approvals()
-      .request(
-        { from: id, terminalId: id, sessionId, action: { type: "run", command, cwd } },
-        (outcome) => {
-          void (async () => {
-            if (this.host.stopping() || this.host.records().get(id) !== caller) return
-            if (outcome === "declined") return tell(runNotice.declined(command))
-            if (outcome !== "confirmed") return tell(runNotice.gone(command))
-            const adopt = (terminalId: string) => {
-              this.openers.set(terminalId, charged)
-              this.host.peers().introduce(id, terminalId)
-            }
-            const asked = await this.host.opens().request(
-              { from: id, sessionId, cwd, command, focus: request.focus === true },
-              this.openMs,
-              {
-                by: id,
-                handle,
-                ...(request.title !== undefined && { title: request.title }),
-                command,
-                leads: false,
-              },
-              adopt,
-            )
-            if (this.host.stopping() || this.host.records().get(id) !== caller) return
-            if (asked.type === "answered" && "terminalId" in asked.answer)
-              adopt(asked.answer.terminalId)
-            const answer = this.opening(asked, cwd, command)
-            tell(
-              answer.ok && "handle" in answer && answer.handle !== undefined
-                ? runNotice.opened(answer.handle, command)
-                : runNotice.refused(command, answer.ok ? "it did not open." : answer.reason),
-            )
-          })().catch(() => undefined)
-        },
-      )
+    this.host.approvals().request(
+      {
+        from: id,
+        terminalId: id,
+        sessionId,
+        action: { type: "run", command, cwd },
+        why: request.why,
+      },
+      (outcome) => {
+        void (async () => {
+          if (this.host.stopping() || this.host.records().get(id) !== caller) return
+          if (outcome === "declined") return tell(runNotice.declined(command))
+          if (outcome !== "confirmed") return tell(runNotice.gone(command))
+          const adopt = (terminalId: string) => {
+            this.openers.set(terminalId, charged)
+            this.host.peers().introduce(id, terminalId)
+          }
+          const asked = await this.host.opens().request(
+            { from: id, sessionId, cwd, command, focus: request.focus === true },
+            this.openMs,
+            {
+              by: id,
+              handle,
+              ...(request.title !== undefined && { title: request.title }),
+              command,
+              leads: false,
+            },
+            adopt,
+          )
+          if (this.host.stopping() || this.host.records().get(id) !== caller) return
+          if (asked.type === "answered" && "terminalId" in asked.answer)
+            adopt(asked.answer.terminalId)
+          const answer = this.opening(asked, cwd, command)
+          tell(
+            answer.ok && "handle" in answer && answer.handle !== undefined
+              ? runNotice.opened(answer.handle, command)
+              : runNotice.refused(command, answer.ok ? "it did not open." : answer.reason),
+          )
+        })().catch(() => undefined)
+      },
+    )
     return { ok: true, asked: true, cwd, command }
   }
 
@@ -639,7 +657,7 @@ export class Calls {
     if (!record) return unansweredCalls.close
     const read = readCloseRequest(call.request)
     if (!read.ok) return read
-    const { to } = read.request
+    const { to, why } = read.request
     if (to === record.summary.handle) return this.closeSelf(record)
     // Already on its way out, and forgotten, as another close ended its shell.
     if (this.closingHere(record.summary.sessionId, to))
@@ -671,7 +689,26 @@ export class Calls {
       byPerson: closing.openedBy === null,
       swarm: this.host.agentMode() === "swarm",
     })
-    if (way === "request" && this.host.approvals().refusal(target.terminalId))
+    // Asked again while its request waits in the Inbox: the person told it yes, so they confirm.
+    const again =
+      way === "request"
+        ? this.host.approvals().again({
+            from: record.summary.id,
+            terminalId: target.terminalId,
+            action: { type: "close" },
+            why,
+          })
+        : undefined
+    if (again !== undefined)
+      return {
+        ok: true,
+        asked: true,
+        confirming: true,
+        handle: target.handle,
+        title: closing.summary.title,
+        ...(target.agent !== null && { ran: agentLabelOf(target.agent, closing.summary.nova) }),
+      }
+    if (way === "request" && this.host.approvals().refusal(call.terminalId, target.terminalId))
       return refused(waitingRefusal(target.handle))
     const now = Date.now()
     const charged = this.openers.get(call.terminalId) ?? call.terminalId
@@ -686,7 +723,7 @@ export class Calls {
     this.closed.set(charged, times)
     this.allClosed = all
     const { agent } = target
-    if (way === "request") return this.requestClose(record, closing, agent)
+    if (way === "request") return this.requestClose(record, closing, agent, why)
     const others = this.host.messaging().waitingFor(target.terminalId, call.terminalId)
     const coming = onTheWay(this.host.messaging().onTheWay(target.terminalId, call.terminalId))
     // The runner began to stop meanwhile: the terminal is closed all the same, but the
@@ -734,21 +771,23 @@ export class Calls {
   }
 
   /**
-   * Asks the person, through the client that follows `approvals`, to confirm closing a
-   * terminal that runs an agent the caller doesn't lead. The call doesn't wait for them:
-   * it answers `asked` at once, and the caller hears the outcome as a notice.
+   * Asks the person, in the Inbox of the client that follows `approvals`, to let the caller
+   * close a terminal that runs an agent it doesn't lead, for the agent's `why`. The call
+   * doesn't wait for them: it answers `asked` at once, and the caller hears the outcome as a
+   * notice.
    */
   private requestClose(
     caller: Record,
     closing: Record | Sleeper,
     agent: AgentName | null,
+    why: string | undefined,
   ): CloseAnswer {
     const { id, handle, title, sessionId } = closing.summary
     const ran = agent === null ? undefined : agentLabelOf(agent, closing.summary.nova)
     this.host
       .approvals()
       .request(
-        { from: caller.summary.id, terminalId: id, sessionId, action: { type: "close" } },
+        { from: caller.summary.id, terminalId: id, sessionId, action: { type: "close" }, why },
         (outcome) => {
           void this.closeRequested(
             caller.summary.id,

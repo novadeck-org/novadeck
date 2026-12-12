@@ -7,6 +7,7 @@ import { unboundNote } from "../messaging/peers.js"
 import { refusalOfText, type SendAnswer } from "../messaging/sending.js"
 import { unansweredCalls } from "../shell/reports.js"
 import type { Call } from "../shell/reports.js"
+import { approvalWhy } from "./approvals.js"
 import { callerOf } from "./callers.js"
 import { bareHandle, mention } from "./handles.js"
 import {
@@ -25,15 +26,17 @@ import type { Record } from "./record.js"
 const joinRequest = z.strictObject({
   to: z.string().min(1).max(65).transform(bareHandle),
   message: z.string().min(1).optional(),
+  why: approvalWhy,
 })
 
 /** What a lead asks to hand its team to: one of the terminals it leads. */
 const handRequest = z.strictObject({
   to: z.string().min(1).max(65).transform(bareHandle),
+  why: approvalWhy,
 })
 
-/** Leaving takes nothing. */
-const leaveRequest = z.strictObject({})
+/** Leaving takes only why, which the person reads when asked. */
+const leaveRequest = z.strictObject({ why: approvalWhy })
 
 type Failure = OpenFailure
 
@@ -62,7 +65,12 @@ type Named = {
  * agents decide for themselves (Swarm).
  */
 export type TeamChangeAnswer =
-  | ({ readonly ok: true; readonly asked: true } & Named)
+  | ({
+      readonly ok: true
+      readonly asked: true
+      /** Asked again while the person's answer waited: they are asked to confirm now. */
+      readonly confirming?: true
+    } & Named)
   | ({
       readonly ok: true
       readonly joined: true
@@ -197,6 +205,8 @@ type Asked = {
   /** The terminal named as the request's target. */
   readonly target: Party
   readonly action: ApprovalAction
+  /** The agent's reason, shown to the person. */
+  readonly why: string | undefined
   readonly seen: Seen
   /** Why what was asked no longer holds once the person approved; undefined while it does. */
   readonly unfit: () => string | undefined
@@ -288,6 +298,7 @@ export class Teams {
         terminalId: target.summary.id,
         sessionId: target.summary.sessionId,
         action: asked.action,
+        why: asked.why,
       },
       (outcome) => {
         if (host.stopping()) return
@@ -306,12 +317,25 @@ export class Teams {
     )
   }
 
+  /**
+   * Whether the caller asked again for what still waits on the person in their Inbox: raised
+   * then to the dialog that asks them at once, as they told it yes in its terminal.
+   */
+  private again(caller: Record, target: Party, action: ApprovalAction, why?: string): boolean {
+    return (
+      this.host
+        .approvals()
+        .again({ from: caller.summary.id, terminalId: target.summary.id, action, why }) !==
+      undefined
+    )
+  }
+
   /** Why the person can't be asked about `target` now, as a refusal; undefined when they can. */
-  private unaskable(handle: string, target: Party): Failure | undefined {
-    if (!this.host.approvals().refusal(target.summary.id)) return undefined
+  private unaskable(caller: Party, handle: string, target: Party): Failure | undefined {
+    if (!this.host.approvals().refusal(caller.summary.id, target.summary.id)) return undefined
     return refused(
-      `A question about ${mention(handle)} is still waiting for the user's answer, so nothing ` +
-        "changed. Try again once it is answered.",
+      `Your other request about ${mention(handle)} is still waiting for the user's answer, so ` +
+        "nothing changed. Try again once it is answered.",
     )
   }
 
@@ -338,9 +362,9 @@ export class Teams {
     if (!parsed.success)
       return refused(
         "A join needs `to`, the exact handle of the terminal whose team you join, and takes " +
-          "only `message`, your introduction, besides.",
+          "only `message`, your introduction, and `why`, a reason up to 1024 characters, besides.",
       )
-    const { to } = parsed.data
+    const { to, why } = parsed.data
     const own = this.leads.identity(caller)
     if (!own || own.sessionId === null) return refused(`Nothing asked: ${unboundNote}`)
     // The person approves exactly the text that is delivered.
@@ -385,12 +409,16 @@ export class Teams {
         ...(introduction && { introduction }),
       }
     }
-    const unaskable = this.unaskable(handle, lead)
+    const action = { type: "join" as const, ...(message !== undefined && { message }) }
+    if (this.again(caller, lead, action, why))
+      return { ok: true, asked: true, confirming: true, ...named }
+    const unaskable = this.unaskable(caller, handle, lead)
     if (unaskable) return unaskable
     this.ask({
       caller,
       target: lead,
-      action: { type: "join", ...(message !== undefined && { message }) },
+      action,
+      why,
       seen,
       unfit: () => this.unfitJoin(caller, lead),
       done: () => teamNotice.nowJoined(handle, title, joined(true)),
@@ -415,7 +443,9 @@ export class Teams {
     const { host } = this
     const caller = callerOf(host.records(), call)
     if (!caller) return unansweredCalls.leave
-    if (!leaveRequest.safeParse(call.request).success) return refused("A leave takes nothing.")
+    const parsed = leaveRequest.safeParse(call.request)
+    if (!parsed.success) return refused("A leave takes only `why`, a reason up to 1024 characters.")
+    const { why } = parsed.data
     const lead = this.leaving(caller)
     if (typeof lead === "string") return refused(lead)
     if (host.stopping()) return unansweredCalls.leave
@@ -439,7 +469,9 @@ export class Teams {
       left(false)
       return { ok: true, left: true, ...named }
     }
-    const unaskable = this.unaskable(handle, lead)
+    if (this.again(caller, lead, { type: "leave" }, why))
+      return { ok: true, asked: true, confirming: true, ...named }
+    const unaskable = this.unaskable(caller, handle, lead)
     if (unaskable) return unaskable
     const own = this.leads.identity(caller)
     const seen = own && this.seenIn(own, lead)
@@ -448,6 +480,7 @@ export class Teams {
       caller,
       target: lead,
       action: { type: "leave" },
+      why,
       seen,
       unfit: () =>
         host.messaging().leadOf(caller.summary.id)?.terminalId === lead.summary.id
@@ -484,9 +517,10 @@ export class Teams {
     const parsed = handRequest.safeParse(call.request)
     if (!parsed.success)
       return refused(
-        "A hand_lead needs `to`, the exact handle of a terminal you lead, and nothing else.",
+        "A hand_lead needs `to`, the exact handle of a terminal you lead, and takes only `why`, " +
+          "a reason up to 1024 characters, besides.",
       )
-    const { to } = parsed.data
+    const { to, why } = parsed.data
     if (to === caller.summary.handle) return refused("You can't hand your team to yourself.")
     const target = await host.peers().target(peerOf(caller), to)
     if (!target.ok) return target
@@ -547,7 +581,9 @@ export class Teams {
         ...(under && { under }),
       }
     }
-    const unaskable = this.unaskable(handle, heir)
+    if (this.again(caller, heir, { type: "hand" }, why))
+      return { ok: true, asked: true, confirming: true, ...named }
+    const unaskable = this.unaskable(caller, handle, heir)
     if (unaskable) return unaskable
     const own = this.leads.identity(caller)
     const seen = own && this.seenIn(own, heir)
@@ -556,6 +592,7 @@ export class Teams {
       caller,
       target: heir,
       action: { type: "hand" },
+      why,
       seen,
       unfit: () => this.unfitHand(caller, heir),
       done: () => teamNotice.nowHanded(handle, handed(true).handles),

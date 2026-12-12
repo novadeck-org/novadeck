@@ -1,5 +1,6 @@
-/* The brief an agent sends when it asks to lead a terminal (ApprovalDialog.tsx): plain text in a
-   quiet box under the question, scrolled when long.
+/* The brief an agent sends when it asks to lead a terminal, and the command it asks to run
+   (`approval-view.tsx` in @novadeck/requests, drawn by ApprovalDialog.tsx and the Inbox's sheet):
+   plain text in a quiet box under the question, scrolled when long.
 
    Tokens, each optional (its fallback in brackets):
    --approval-brief-bg (shell), --approval-brief-fg (ink): its fill and text.
