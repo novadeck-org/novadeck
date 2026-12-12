@@ -3,15 +3,14 @@
 //
 // - Android (android/app/src/main/res): the adaptive icon's layers as vector drawables, its
 //   tile colour, and a square and a round PNG at each density.
-// - iOS (ios/App/App/Assets.xcassets/AppIcon.appiconset, once the project is there): one
-//   1024 px full-bleed square, which iOS masks itself.
+// - iOS (ios/App/App/Assets.xcassets/AppIcon.appiconset): one 1024 px full-bleed square,
+//   which iOS masks itself.
 //
 // Run from the repository's root with `node apps/mobile/scripts/render-icons.mjs` after the
 // desktop icon changes, or the mark's size here (`larger` in icons.ts). `--preview <folder>`
 // also writes pictures of the icon as a launcher shows it, to look at; they aren't part of the
 // app.
 /* eslint-disable no-await-in-loop -- One page renders each picture in turn. */
-import { existsSync } from "node:fs"
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -64,9 +63,7 @@ try {
     )
   }
 
-  if (existsSync(join(here, "../ios")))
-    await draw(join(ios, "AppIcon-1024.png"), picture(mark, { size: 1024, tile: "square" }), 1024)
-  else console.log("No ios/ project yet: its icon is drawn once there is one.")
+  await draw(join(ios, "AppIcon-1024.png"), picture(mark, { size: 1024, tile: "square" }), 1024)
 
   if (preview) {
     // The adaptive icon as launchers cut it: the canvas's middle 72 dp, under each mask.

@@ -186,8 +186,8 @@ icons that fill their tiles.
 
 `scripts/render-icons.mjs` writes Android's adaptive icon (a flat tile, the mark, and the mark
 in one colour for a themed icon), a square and a round picture at each density for a launcher
-without adaptive icons, and iOS's 1024 px square once there is an `ios/`. The app starts on
-the same mark and tile.
+without adaptive icons, and iOS's 1024 px square. On Android the app starts on the same mark
+and tile; on iOS, on the tile's colour alone.
 
 ```sh
 node apps/mobile/scripts/render-icons.mjs                      # after the desktop icon or `larger` changes
