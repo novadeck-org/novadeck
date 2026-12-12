@@ -221,6 +221,26 @@ describe("createSessions", () => {
     await expect(client.echo("hi")).resolves.toBe("hi")
   })
 
+  it("records the admitted caller's revision independently of the server's reply", async () => {
+    const { session, client } = serve().open()
+    expect(session.callerRevision).toBeUndefined()
+    await expect(
+      client.wire.handshake({ protocolVersion: revision + 2, token: "wrong" }),
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" })
+    expect(session.callerRevision).toBeUndefined()
+    await expect(
+      client.wire.handshake({ protocolVersion: oldestClient - 1, token: "secret" }),
+    ).rejects.toMatchObject({ code: "INCOMPATIBLE_PROTOCOL" })
+    expect(session.callerRevision).toBeUndefined()
+    await expect(
+      client.wire.handshake({ protocolVersion: revision + 0.5, token: "secret" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" })
+    expect(session.callerRevision).toBeUndefined()
+    const answer = await client.wire.handshake({ protocolVersion: revision + 2, token: "secret" })
+    expect(answer.protocolVersion).toBe(revision)
+    expect(session.callerRevision).toBe(revision + 2)
+  })
+
   it("refuses a client older than it serves, telling it its window", async () => {
     const { open } = serve()
     const { client } = open()
@@ -281,6 +301,7 @@ describe("createSessions", () => {
     await expect(handshake()).rejects.toMatchObject({ code: "NOT_YET", status: 409 })
     expect(admitted).toEqual([session])
     expect(session.authenticated).toBe(false)
+    expect(session.callerRevision).toBeUndefined()
     await expect(client.echo("hi")).rejects.toMatchObject({ code: "UNAUTHORIZED" })
   })
 
@@ -304,8 +325,14 @@ describe("createSessions", () => {
   })
 
   it("hands a client's state over from its older session, ending that one", async () => {
+    let admitting = true
     const closed = vi.fn<(session: Session) => void>()
-    const { open } = serve({ closed })
+    const { open } = serve({
+      closed,
+      admit: () => {
+        if (!admitting) throw new ORPCError("FULL", { status: 429 })
+      },
+    })
     const clientId = crypto.randomUUID()
     const old = open()
     await old.handshake(clientId)
@@ -314,7 +341,16 @@ describe("createSessions", () => {
     const other = open()
     await other.handshake(crypto.randomUUID())
     const fresh = open()
-    await fresh.handshake(clientId)
+    const replacement = { protocolVersion: revision + 2, token: "secret", clientId }
+    admitting = false
+    await expect(fresh.client.wire.handshake(replacement)).rejects.toMatchObject({ code: "FULL" })
+    expect(fresh.session.callerRevision).toBeUndefined()
+    expect(old.session.closed).toBe(false)
+    expect(old.session.callerRevision).toBe(revision)
+    admitting = true
+    await fresh.client.wire.handshake(replacement)
+    expect(fresh.session.callerRevision).toBe(revision + 2)
+    expect(old.session.callerRevision).toBe(revision)
     expect(closed.mock.calls).toEqual([[old.session]])
     expect(old.session.closed).toBe(true)
     expect(old.terminate).toHaveBeenCalledOnce()
@@ -500,8 +536,10 @@ describe("createSessions", () => {
       token === "phone" ? { device: { id: "d1", name: "Phone" } } : token === "secret"
     const phone = open({ verify })
     expect(phone.session.principal).toBeUndefined()
-    await phone.client.wire.handshake({ protocolVersion: revision, token: "phone" })
+    expect(phone.session.callerRevision).toBeUndefined()
+    await phone.client.wire.handshake({ protocolVersion: revision + 2, token: "phone" })
     expect(phone.session.principal).toEqual({ device: { id: "d1", name: "Phone" } })
+    expect(phone.session.callerRevision).toBe(revision + 2)
     const owner = open({ verify })
     await owner.handshake()
     expect(owner.session.principal).toEqual({ owner: true })
@@ -513,6 +551,7 @@ describe("createSessions", () => {
     // A session that proves itself again is whoever its latest token proves.
     await phone.handshake()
     expect(phone.session.principal).toEqual({ owner: true })
+    expect(phone.session.callerRevision).toBe(revision)
   })
 
   it("keeps whom a session was when the app refuses its handshake again", async () => {
@@ -528,9 +567,10 @@ describe("createSessions", () => {
     await handshake()
     admitting = false
     await expect(
-      client.wire.handshake({ protocolVersion: revision, token: "phone" }),
+      client.wire.handshake({ protocolVersion: revision + 2, token: "phone" }),
     ).rejects.toMatchObject({ code: "FULL" })
     expect(session.principal).toEqual({ owner: true })
+    expect(session.callerRevision).toBe(revision)
   })
 
   it("keeps whom a session was, and serves it as before, when a second handshake is refused", async () => {
@@ -541,12 +581,13 @@ describe("createSessions", () => {
     await client.wire.handshake({ protocolVersion: revision, token: "phone" })
     // A token it doesn't know, then a revision it doesn't serve: neither proves anyone else.
     await expect(
-      client.wire.handshake({ protocolVersion: revision, token: "stranger" }),
+      client.wire.handshake({ protocolVersion: revision + 2, token: "stranger" }),
     ).rejects.toMatchObject({ code: "UNAUTHORIZED" })
     await expect(
       client.wire.handshake({ protocolVersion: oldestClient - 1, token: "phone" }),
     ).rejects.toMatchObject({ code: "INCOMPATIBLE_PROTOCOL" })
     expect(session.principal).toEqual({ device: { id: "d1", name: "Phone" } })
+    expect(session.callerRevision).toBe(revision)
     expect(session.authenticated).toBe(true)
     await expect(client.echo("hi")).resolves.toBe("hi")
   })
