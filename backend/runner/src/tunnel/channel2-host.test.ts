@@ -1,6 +1,4 @@
 import { createHash, createPublicKey, randomBytes, randomUUID, verify } from "node:crypto"
-import { join } from "node:path"
-import { pathToFileURL } from "node:url"
 
 import { WebSocket, WebSocketServer } from "ws"
 
@@ -16,11 +14,8 @@ import {
   type LinkWebSocket,
 } from "./link.js"
 
-// Opt in against a built channel-2 host: NOVADECK_LINK_CLIENT=/path/to/client.
-// The production guest still offers channel 1, so this test guest uses the built Noise
-// initiator directly and independently reads the decrypted pin frame's bytes.
-const folder = process.env.NOVADECK_LINK_CLIENT
-
+// The released guest still offers channel 1. This test negotiates channel 2 directly
+// with the handshake implementation in the same pinned package as the host.
 type GuestSocket = {
   onOpen(listener: () => void): void
   onText(listener: (text: string) => void): void
@@ -41,7 +36,8 @@ type Established = {
 }
 
 const runtime = async () => {
-  const module = (name: string) => import(pathToFileURL(join(folder!, "dist", name)).href)
+  const host = import.meta.resolve("@novadeck/link-client/host")
+  const module = (name: string) => import(new URL(`../${name}`, host).href)
   const [relay, handshake] = await Promise.all([module("relay.js"), module("handshake.js")])
   return {
     socket: (socket: WebSocket): GuestSocket => new relay.RelaySocket(socket) as GuestSocket,
@@ -200,157 +196,152 @@ const pinFrame = (
   expect(frame.subarray(72)).toEqual(Buffer.concat(drops.map((key) => Buffer.from(key))))
 }
 
-describe("the opt-in channel 2 host artifact", () => {
-  it.skipIf(folder === undefined)(
-    "signs r2 format and the exact slot, origin, knock and run",
-    async () => {
-      const link = (await loadLink(folder))!
-      expect(link).toBeDefined()
-      const keys = newKeys()
-      const publicKey = slotKeyOf(keys.slotKey).publicKey
-      const options = {
-        slotKey: keys.slotKey,
-        hostPublicKey: hostKeyOf(keys.hostKey).publicKey,
-        origin: "https://slot.relay.example.com",
-        instance: randomBytes(16),
-        minute: 7,
-        nonce: randomBytes(16),
-        secret: "test-owner-secret",
-      }
-      const old = Buffer.from(link.admissionHeader(options), "base64url")
-      const bytes = Buffer.from(link.admissionHeader({ ...options, protocol: "r2" }), "base64url")
-      expect(old[0]).toBe(1)
-      expect(bytes[0]).toBe(2)
-      expect(bytes.subarray(1, 102)).toEqual(old.subarray(1, 102))
-      expect(bytes.subarray(2, 34)).toEqual(Buffer.from(publicKey))
-      expect(bytes.readUInt32BE(34)).toBe(options.minute)
-      expect(bytes.subarray(38, 54)).toEqual(options.nonce)
-      expect(bytes.subarray(54, 70)).toEqual(options.instance)
-      expect(bytes.subarray(70, 102)).toEqual(Buffer.from(knockOf(options.hostPublicKey)))
-      const origin = Buffer.from(options.origin)
-      const length = Buffer.alloc(2)
-      length.writeUInt16BE(origin.length)
-      const message = Buffer.concat([
-        Buffer.from("novadeck-tunnel admit"),
-        length,
-        origin,
-        bytes.subarray(0, 102),
-      ])
-      const verifier = createPublicKey({
-        format: "jwk",
-        key: { kty: "OKP", crv: "Ed25519", x: Buffer.from(publicKey).toString("base64url") },
-      })
-      expect(verify(null, message, verifier, bytes.subarray(102, 166))).toBe(true)
-      message[message.length - 102] = 1
-      expect(verify(null, message, verifier, bytes.subarray(102, 166))).toBe(false)
-      expect(bytes.readUInt16BE(166)).toBe(options.secret.length)
-      expect(bytes.subarray(168).toString()).toBe(options.secret)
-    },
-  )
+describe("the pinned channel 2 host", () => {
+  it("signs r2 format and the exact slot, origin, knock and run", async () => {
+    const link = (await loadLink())!
+    expect(link).toBeDefined()
+    const keys = newKeys()
+    const publicKey = slotKeyOf(keys.slotKey).publicKey
+    const options = {
+      slotKey: keys.slotKey,
+      hostPublicKey: hostKeyOf(keys.hostKey).publicKey,
+      origin: "https://slot.relay.example.com",
+      instance: randomBytes(16),
+      minute: 7,
+      nonce: randomBytes(16),
+      secret: "test-owner-secret",
+    }
+    const old = Buffer.from(link.admissionHeader(options), "base64url")
+    const bytes = Buffer.from(link.admissionHeader({ ...options, protocol: "r2" }), "base64url")
+    expect(old[0]).toBe(1)
+    expect(bytes[0]).toBe(2)
+    expect(bytes.subarray(1, 102)).toEqual(old.subarray(1, 102))
+    expect(bytes.subarray(2, 34)).toEqual(Buffer.from(publicKey))
+    expect(bytes.readUInt32BE(34)).toBe(options.minute)
+    expect(bytes.subarray(38, 54)).toEqual(options.nonce)
+    expect(bytes.subarray(54, 70)).toEqual(options.instance)
+    expect(bytes.subarray(70, 102)).toEqual(Buffer.from(knockOf(options.hostPublicKey)))
+    const origin = Buffer.from(options.origin)
+    const length = Buffer.alloc(2)
+    length.writeUInt16BE(origin.length)
+    const message = Buffer.concat([
+      Buffer.from("novadeck-tunnel admit"),
+      length,
+      origin,
+      bytes.subarray(0, 102),
+    ])
+    const verifier = createPublicKey({
+      format: "jwk",
+      key: { kty: "OKP", crv: "Ed25519", x: Buffer.from(publicKey).toString("base64url") },
+    })
+    expect(verify(null, message, verifier, bytes.subarray(102, 166))).toBe(true)
+    message[message.length - 102] = 1
+    expect(verify(null, message, verifier, bytes.subarray(102, 166))).toBe(false)
+    expect(bytes.readUInt16BE(166)).toBe(options.secret.length)
+    expect(bytes.subarray(168).toString()).toBe(options.secret)
+  })
 
-  it.skipIf(folder === undefined)(
-    "authenticates channel 2 with initial pins before wire success and fences refreshes",
-    async ({ resources }) => {
-      const link = (await loadLink(folder))!
-      const code = await runtime()
-      const keys = newKeys()
-      const hostKey = hostKeyOf(keys.hostKey)
-      const slot = slotOf(slotKeyOf(keys.slotKey).publicKey)
-      const origin = "https://slot.relay.example.com"
-      const self = { runnerId: randomUUID(), hostKey: hostKey.publicKey }
-      let view: LinkPinSet = { add: [self], drop: [] }
-      const reads: string[] = []
-      const device = await crypto.subtle.generateKey(
-        { name: "ECDSA", namedCurve: "P-256" },
-        false,
-        ["sign", "verify"],
-      )
-      const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", device.publicKey))
-      const deviceId = createHash("sha256")
-        .update(publicKey)
-        .digest()
-        .subarray(0, 16)
-        .toString("base64url")
-      const relay = await splice(
-        link,
-        {
-          hostKey,
-          slot,
-          origin,
-          maxSend: 1024 * 1024,
-          pool: {
-            runnerId: self.runnerId,
-            pins: (id) => {
-              reads.push(id)
-              return view
-            },
+  it("authenticates channel 2 with initial pins before wire success and fences refreshes", async ({
+    resources,
+  }) => {
+    const link = (await loadLink())!
+    const code = await runtime()
+    const keys = newKeys()
+    const hostKey = hostKeyOf(keys.hostKey)
+    const slot = slotOf(slotKeyOf(keys.slotKey).publicKey)
+    const origin = "https://slot.relay.example.com"
+    const self = { runnerId: randomUUID(), hostKey: hostKey.publicKey }
+    let view: LinkPinSet = { add: [self], drop: [] }
+    const reads: string[] = []
+    const device = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
+      "sign",
+      "verify",
+    ])
+    const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", device.publicKey))
+    const deviceId = createHash("sha256")
+      .update(publicKey)
+      .digest()
+      .subarray(0, 16)
+      .toString("base64url")
+    const relay = await splice(
+      link,
+      {
+        hostKey,
+        slot,
+        origin,
+        maxSend: 1024 * 1024,
+        pool: {
+          runnerId: self.runnerId,
+          pins: (id) => {
+            reads.push(id)
+            return view
           },
-          bootstrap: {
-            device: () => ({ refused: "unknown" }),
-            signIn: () => ({ refused: "code" }),
-            manifest: () => ({ build: "test", files: [] }),
-            file: () => undefined,
-            signOut: () => {},
-          },
-          wire: (connection) =>
-            connection.channel.listen((message) => {
-              const proof = connection.checkToken(String(message), (id) =>
-                id === deviceId ? publicKey : undefined,
-              )
-              if (proof !== null && connection.bind(proof)) connection.channel.send("accepted")
-            }),
         },
+        bootstrap: {
+          device: () => ({ refused: "unknown" }),
+          signIn: () => ({ refused: "code" }),
+          manifest: () => ({ build: "test", files: [] }),
+          file: () => undefined,
+          signOut: () => {},
+        },
+        wire: (connection) =>
+          connection.channel.listen((message) => {
+            const proof = connection.checkToken(String(message), (id) =>
+              id === deviceId ? publicKey : undefined,
+            )
+            if (proof !== null && connection.bind(proof)) connection.channel.send("accepted")
+          }),
+      },
+      resources,
+    )
+    const connect = async (versions: readonly number[]) => {
+      const connection = await guest(
+        code,
+        relay.url,
+        { hostKey: hostKey.publicKey, slot, origin, versions },
         resources,
       )
-      const connect = async (versions: readonly number[]) => {
-        const connection = await guest(
-          code,
-          relay.url,
-          { hostKey: hostKey.publicKey, slot, origin, versions },
-          resources,
-        )
-        connection.write(new Uint8Array([1, 1]))
-        const signed = Buffer.concat([Buffer.from("wire"), connection.handshakeHash])
-        const signature = Buffer.from(
-          await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, device.privateKey, signed),
-        )
-        const reply = connection.next(2)
-        const close = connection.next(6)
-        connection.write(textFrame(`k1.${deviceId}.${signature.toString("base64url")}`))
-        return { connection, reply, close }
-      }
-      // The exported default remains [1]; pool support is demonstrated by actual negotiation.
-      expect(link.channelVersions).toContain(1)
-      const first = await connect([1, 2])
-      expect(first.connection.version).toBe(2)
-      expect((await first.reply).subarray(6).toString()).toBe("accepted")
-      expect(first.connection.frames.map((frame) => frame[0])).toEqual([7, 2])
-      pinFrame(first.connection.frames[0]!, self)
-      expect(reads).toEqual([deviceId])
-      expect(relay.dials).toEqual(["/r2/data"])
-      expect(relay.host.fencePins).toBeTypeOf("function")
-      expect(relay.host.resumePins).toBeTypeOf("function")
-      expect(relay.host.refreshPins).toBeTypeOf("function")
-      relay.host.fencePins!()
-      const drop = hostKeyOf(newKeys().hostKey).publicKey
-      view = { add: [self], drop: [drop] }
-      relay.host.refreshPins!(deviceId)
-      const fenced = await connect([1, 2])
-      const refused = await fenced.close
-      expect(refused.readUInt16BE(1)).toBe(1001)
-      expect(refused.subarray(3).toString()).toBe("off")
-      expect(fenced.connection.frames.map((frame) => frame[0])).toEqual([6])
-      expect(reads).toEqual([deviceId])
-      expect(first.connection.frames.map((frame) => frame[0])).toEqual([7, 2])
-      const refreshed = first.connection.next(7)
-      relay.host.resumePins!()
-      pinFrame(await refreshed, self, [drop])
-      expect(reads).toEqual([deviceId, deviceId])
-      const legacy = await connect([1])
-      expect(legacy.connection.version).toBe(1)
-      expect((await legacy.reply).subarray(6).toString()).toBe("accepted")
-      expect(legacy.connection.frames.map((frame) => frame[0])).toEqual([2])
-      expect(reads).toEqual([deviceId, deviceId])
-    },
-  )
+      connection.write(new Uint8Array([1, 1]))
+      const signed = Buffer.concat([Buffer.from("wire"), connection.handshakeHash])
+      const signature = Buffer.from(
+        await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, device.privateKey, signed),
+      )
+      const reply = connection.next(2)
+      const close = connection.next(6)
+      connection.write(textFrame(`k1.${deviceId}.${signature.toString("base64url")}`))
+      return { connection, reply, close }
+    }
+    // The exported default remains [1]; pool support is demonstrated by actual negotiation.
+    expect(link.channelVersions).toContain(1)
+    const first = await connect([1, 2])
+    expect(first.connection.version).toBe(2)
+    expect((await first.reply).subarray(6).toString()).toBe("accepted")
+    expect(first.connection.frames.map((frame) => frame[0])).toEqual([7, 2])
+    pinFrame(first.connection.frames[0]!, self)
+    expect(reads).toEqual([deviceId])
+    expect(relay.dials).toEqual(["/r2/data"])
+    expect(relay.host.fencePins).toBeTypeOf("function")
+    expect(relay.host.resumePins).toBeTypeOf("function")
+    expect(relay.host.refreshPins).toBeTypeOf("function")
+    relay.host.fencePins!()
+    const drop = hostKeyOf(newKeys().hostKey).publicKey
+    view = { add: [self], drop: [drop] }
+    relay.host.refreshPins!(deviceId)
+    const fenced = await connect([1, 2])
+    const refused = await fenced.close
+    expect(refused.readUInt16BE(1)).toBe(1001)
+    expect(refused.subarray(3).toString()).toBe("off")
+    expect(fenced.connection.frames.map((frame) => frame[0])).toEqual([6])
+    expect(reads).toEqual([deviceId])
+    expect(first.connection.frames.map((frame) => frame[0])).toEqual([7, 2])
+    const refreshed = first.connection.next(7)
+    relay.host.resumePins!()
+    pinFrame(await refreshed, self, [drop])
+    expect(reads).toEqual([deviceId, deviceId])
+    const legacy = await connect([1])
+    expect(legacy.connection.version).toBe(1)
+    expect((await legacy.reply).subarray(6).toString()).toBe("accepted")
+    expect(legacy.connection.frames.map((frame) => frame[0])).toEqual([2])
+    expect(reads).toEqual([deviceId, deviceId])
+  })
 })
