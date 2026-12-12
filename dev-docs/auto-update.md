@@ -83,7 +83,7 @@ launched, and answers with that file from GitHub: `stable` the latest release's,
 the newest release, prereleases included, which the website asks GitHub for (its answer
 kept a minute in each of Cloudflare's data centres) or, should GitHub not say, takes from
 its own build. It rewrites the file's download addresses to the whole GitHub address at
-that release, so the update itself downloads from GitHub directly. The app checks that: an answer naming any file outside `https://github.com/<owner>/<repo>/releases/download/` (or none) is refused, logged and offered as `available`, so the website alone cannot ship code to Linux or Windows copies, which check no signature (`NOVADECK_UPDATE_URL`'s own computer is the one other address let through). It allows any release under that prefix, so a compromised website could still offer an older genuine release or a prerelease. When the website's answer is refused, the check asks GitHub itself at once and applies the same test to that answer. The Windows portable-to-installed download (`install/windows.ts`) is a separate path, fixed to the repository's GitHub downloads. Should the website not
+that release, so the update itself downloads from GitHub directly. The app checks that: an answer naming any file outside `https://github.com/<owner>/<repo>/releases/download/` (or none) is refused, logged and offered as `available`, so the website alone cannot ship code to Linux copies, which check no signature, or to Windows copies, which check the installer's signer only once installed from a signed build ([release-signing.md](release-signing.md), "The publisher name and updates") (`NOVADECK_UPDATE_URL`'s own computer is the one other address let through). It allows any release under that prefix, so a compromised website could still offer an older genuine release or a prerelease. When the website's answer is refused, the check asks GitHub itself at once and applies the same test to that answer. The Windows portable-to-installed download (`install/windows.ts`) is a separate path, fixed to the repository's GitHub downloads. Should the website not
 know the newest release for `experimental`, or not answer at all, the check fails and the app
 checks GitHub itself (below);
 should its counting not run, it redirects the checks to GitHub uncounted (novadeck-website,
@@ -787,8 +787,8 @@ keeps the workspace.
   `taskkill /IM novadeck.exe`, which closes the portable copy. The guard narrows this and
   cannot remove it.
 - **Limits.** Only a real Windows run proves this end to end. Smart App Control blocks an
-  unsigned installer and, once signing is in place, SmartScreen may still warn about a fresh
-  publisher; see [release-signing.md](release-signing.md). The block happens when the setup is
+  unsigned installer (a build before v1.21.0), and SmartScreen may still warn about a signed one
+  from a fresh publisher; see [release-signing.md](release-signing.md). The block happens when the setup is
   started; this copy is still running, so the answer is `failed` and nothing else changes. A
   silent setup that fails midway (a locked file, a full disk) is caught by the check of what
   it left, not by its exit.

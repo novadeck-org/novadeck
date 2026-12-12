@@ -253,12 +253,13 @@ To check by hand: `gh attestation verify <file> --repo novadeck-org/novadeck`.
 
 There is no GPG signature today: the workflow signs `SHA256SUMS` as `SHA256SUMS.asc` only once
 a release key is configured (`dev-docs/release-signing.md`), and none exists yet. macOS builds are
-signed and notarized when the Apple credentials are set. Windows builds are unsigned until
-Azure signing is set up, so Windows shows SmartScreen's warning. The desktop app's own
+signed and notarized when the Apple credentials are set. Windows builds are signed through
+Azure Artifact Signing from v1.21.0 on; SmartScreen may still warn until the publisher has a
+reputation. The desktop app's own
 updates come from GitHub: it downloads only files under
 `https://github.com/<owner>/<repo>/releases/download/`, whatever novadeck.dev's feed says, and
-on macOS also checks the new app's code signature. The check allows any release under that prefix, so a compromised website could still offer an older genuine release or a prerelease. Linux and Windows check the feed's SHA-512
-of the file and nothing else, so the attestation, not the app, is where a release's origin is
+on macOS also checks the new app's code signature, and on Windows, in a copy installed from a signed build, the installer's signer. The check allows any release under that prefix, so a compromised website could still offer an older genuine release or a prerelease. Linux, and a Windows copy installed from an unsigned build, check the feed's SHA-512
+of the file and nothing else, so there the attestation, not the app, is where a release's origin is
 proven.
 
 ## Pasted Files

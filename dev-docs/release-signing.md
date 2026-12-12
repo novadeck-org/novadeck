@@ -13,8 +13,9 @@ built unsigned, as before. Pull requests are never signed.
 | All      | The page a runner serves to phones over the tunnel, through its build's statement                                                                      | ECDSA P-256, `build.sig` in every package          |
 | Android  | The phone app, `novadeck-android.apk`                                                                                                                  | The app's own key, APK Signature Scheme v2         |
 
-Today only the attestations are on for every release: no GPG key is configured, so there
-is no `SHA256SUMS.asc`, and Windows builds stay unsigned until Azure signing is set up.
+Today the attestations are on for every release, macOS builds are signed and notarized, and
+Windows builds are signed from v1.21.0 on (2026-12-10); earlier Windows builds are unsigned.
+No GPG key is configured, so there is no `SHA256SUMS.asc`.
 `install.sh` runs `gh attestation verify` when the GitHub CLI is there, and says plainly that
 only the checksums were checked when it is not (SECURITY.md, "Release Verification").
 
@@ -90,7 +91,27 @@ Polish sole proprietorship validates as an organization, with its CEIDG name.
 | `AZURE_SIGNING_PUBLISHER` | Variable | The certificate's subject, such as `CN=…, O=…, C=PL` |
 
 A client secret expires; renew it in the app registration before then and update
-`AZURE_CLIENT_SECRET`.
+`AZURE_CLIENT_SECRET`. The identity validation expires too, and is renewed in the account.
+
+Novadeck's own setup: the account `novadeck` in Poland Central and the certificate profile
+`release`. The app registration's secret runs until 2028-10-16 and the identity validation
+until 2029-01-20. The certificate names "Mateusz Pietrzak" as the publisher.
+
+### The publisher name and updates
+
+`AZURE_SIGNING_PUBLISHER` becomes `publisherName` in the installed app's
+`resources/app-update.yml`. From then on an installed copy installs an update only when its
+installer's signature is valid and the signer's subject has every part that name lists; an
+update signed by anyone else, or by no one, is refused (`ERR_UPDATER_INVALID_SIGNATURE`). A
+copy installed from an unsigned build has no `publisherName` and checks no signer until it
+has updated to a signed one.
+
+The name need not list every part of the subject. Novadeck's is
+`CN=Mateusz Pietrzak, O=Mateusz Pietrzak, C=PL`: it leaves out the city and region, whose
+`Ł` and `ź` would have to come through every step between the variable and PowerShell's
+answer on a person's computer unchanged. Before the certificate's name changes (another
+identity, or a company), ship releases whose `publisherName` lists both names, so the copies
+people have accept the first installer signed with the new one.
 
 ### The signing tools
 
