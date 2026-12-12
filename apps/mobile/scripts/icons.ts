@@ -1,7 +1,7 @@
 // The app's icon, worked out from the desktop app's (apps/desktop/resources/icon.svg): the same
-// Nova mark, copied as it is drawn there, on the same tile colour. Only the tile's shape changes,
-// to what each phone's launcher masks. Nothing here draws: `render-icons.mjs` does, and a test
-// holds the committed files to what this gives.
+// Nova mark, copied as it is drawn there, on the same tile colour. Two things change: the tile's
+// shape, to what each phone's launcher masks, and the mark's size on it (`larger`). Nothing here
+// draws: `render-icons.mjs` does, and a test holds the committed files to what this gives.
 
 /** The mark as the desktop icon draws it, in the mark's own units. */
 export type Mark = {
@@ -20,9 +20,18 @@ export type Mark = {
   readonly blockFill: string
   /** The tile's colour. */
   readonly tile: string
-  /** The mark's box over the tile's side: how big the mark sits on its tile. */
+  /** The mark's box over the tile's side: how big the mark sits on the desktop's tile. */
   readonly share: number
 }
+
+/**
+ * How much larger the mark sits on a phone's tile than on the desktop's. A launcher shows an
+ * icon small, among icons that fill their tiles, and the desktop's size looks slight there.
+ */
+export const larger = 1.15
+
+/** The mark's box over a phone tile's side: the desktop's share, made larger. */
+export const phoneShare = (mark: Mark): number => mark.share * larger
 
 const need = (found: RegExpExecArray | null, what: string): RegExpExecArray => {
   if (!found) throw new Error(`The desktop icon has no ${what}`)
@@ -96,8 +105,8 @@ export const canvas = 108
 export const shown = 72
 export const safe = 66
 
-/** Units of the mark to one dp of the adaptive icon: the desktop's share of the shown tile. */
-export const adaptiveScale = (mark: Mark): number => (mark.share * shown) / mark.box
+/** Units of the mark to one dp of the adaptive icon: the phone's share of the shown tile. */
+export const adaptiveScale = (mark: Mark): number => (phoneShare(mark) * shown) / mark.box
 
 const number = (value: number): string => String(Number(value.toFixed(4)))
 
@@ -139,7 +148,7 @@ export type Tile = "square" | "round" | "none"
 
 /**
  * The mark as an SVG picture `size` px a side, on a tile `across` px wide (the whole picture
- * unless said), with the mark at the desktop's share of that tile.
+ * unless said), with the mark at the phone's share of that tile.
  */
 export const picture = (
   mark: Mark,
@@ -151,7 +160,7 @@ export const picture = (
   },
 ): string => {
   const { size, tile, mono } = options
-  const scale = (mark.share * (options.across ?? size)) / mark.box
+  const scale = (phoneShare(mark) * (options.across ?? size)) / mark.box
   const centre = mark.box / 2
   const { block } = mark
   const under =

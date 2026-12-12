@@ -8,7 +8,9 @@ import {
   androidFiles,
   canvas,
   densities,
+  larger,
   markOf,
+  phoneShare,
   picture,
   reach,
   safe,
@@ -18,7 +20,8 @@ import {
 
 // The app's icon is the desktop app's, redrawn for a phone's launcher by
 // scripts/render-icons.mjs. These hold the files in the repository to the desktop icon as it is
-// now, so a change to the mark there fails here until the script has been run again.
+// now and to the size the script gives the mark, so a change to either fails here until the
+// script has been run again.
 
 const root = join(import.meta.dirname, "../../..")
 const desktop = readFileSync(join(root, "apps/desktop/resources/icon.svg"), "utf8")
@@ -72,9 +75,18 @@ describe("Android's adaptive icon", () => {
   it("keeps the mark inside the circle no launcher cuts into", () => {
     const across = reach(mark) * 2 * adaptiveScale(mark)
     expect(across).toBeLessThan(safe)
-    // And as big on the shown tile as it is on the desktop's.
-    expect((mark.box * adaptiveScale(mark)) / shown).toBeCloseTo(mark.share)
     expect(canvas).toBe(108)
+  })
+
+  it("draws the mark larger on the shown tile than the desktop does on its own, by 15%", () => {
+    expect(larger).toBe(1.15)
+    expect((mark.box * adaptiveScale(mark)) / shown).toBeCloseTo(phoneShare(mark))
+    // The file itself, against the desktop's numbers: its mark is drawn at 8.2 px a unit on a
+    // tile 824 px wide, and the shown tile here is 72 dp.
+    const drawn = /android:scaleX="([\d.]+)"/.exec(
+      readFileSync(join(res, "drawable/ic_launcher_foreground.xml"), "utf8"),
+    )
+    expect(Number(drawn?.[1])).toBeCloseTo(((8.2 * 72) / 824) * 1.15, 3)
   })
 
   it("has the files the script writes, as it would write them now", () => {

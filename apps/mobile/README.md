@@ -173,26 +173,31 @@ starts it there (`ios/smoke.sh`: the app must stay up, write its list of compute
 the shell's first screen), on a pull request that touches `ios/` or Capacitor's version or
 config. No run opens a computer: that takes the relay, and a tap on the Paste button.
 
-The app's icon is the desktop app's mark on its tile colour, as one 1024 px square with no
-corners or shadow: iOS masks it itself. While the app starts it shows that colour alone.
+The app's icon is the desktop app's mark on its tile colour, at the size [the icon](#the-icon)
+gives it on a phone, as one 1024 px square with no corners or shadow: iOS masks it itself.
+While the app starts it shows that colour alone.
 
 ## The icon
 
 The icon is the desktop app's (`apps/desktop/resources/icon.svg`): the same mark, read out of
-that file, on the same tile colour. Only the tile's shape differs, since each phone's launcher
-cuts its own. `scripts/render-icons.mjs` writes Android's adaptive icon (a flat tile, the mark,
-and the mark in one colour for a themed icon), a square and a round picture at each density
-for a launcher without adaptive icons, and iOS's 1024 px square once there is an `ios/`. The
-app starts on the same mark and tile.
+that file, on the same tile colour. Two things differ: the tile's shape, since each phone's
+launcher cuts its own, and the mark's size. The mark sits 15% larger on a phone's tile than on
+the desktop's (`larger` in `scripts/icons.ts`), because a launcher shows an icon small, among
+icons that fill their tiles.
+
+`scripts/render-icons.mjs` writes Android's adaptive icon (a flat tile, the mark, and the mark
+in one colour for a themed icon), a square and a round picture at each density for a launcher
+without adaptive icons, and iOS's 1024 px square. On Android the app starts on the same mark
+and tile; on iOS, on the tile's colour alone.
 
 ```sh
-node apps/mobile/scripts/render-icons.mjs                      # after the desktop icon changes
+node apps/mobile/scripts/render-icons.mjs                      # after the desktop icon or `larger` changes
 node apps/mobile/scripts/render-icons.mjs --preview <folder>   # and pictures of it as launchers cut it
 ```
 
-`src/icons.test.ts` fails when the vector files here no longer match the desktop icon, or a
-picture has the wrong size. It doesn't compare the pictures' pixels: run the script after the
-desktop icon changes.
+`src/icons.test.ts` fails when the vector files here no longer match the desktop icon and
+`larger`, or a picture has the wrong size. It doesn't compare the pictures' pixels: run the
+script after either changes.
 
 ## Working on it
 
