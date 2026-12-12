@@ -1,8 +1,8 @@
 /* Messages flowing (FlowPulse.tsx): as an agent receives a message, a short lit stretch runs
    along the wire from its sender to it, in the team wire's own lit colour and glow, never a
    colour of its own, over a faint trace of the way it takes, which shows for the moment it
-   runs (so two agents with no team wire between them have one while it does), and the last
-   stretch, into the receiver, lights as it lands. Nothing stays behind. The rail
+   runs (so two agents with no team wire between them have one while it does). In Grid and
+   Canvas the last stretch lights as it lands. Nothing stays behind. The rail
    (`.message-flow`, over the workspace body like `.team-wire`, with `.message-flow-view` in the
    list's room, which clips it), Grid (`.grid-message-flow`, in the grid's frame) and Canvas
    (`.canvas-message-flow`, in its viewport) each draw a `.message-flow-pulse` per message along
@@ -44,6 +44,14 @@
 }
 .canvas-viewport[data-arranging] .canvas-message-flow {
   visibility: hidden;
+}
+/* Dim each view's flows together so overlapping messages stay as quiet as a single one. */
+@media (forced-colors: none) {
+  .message-flow,
+  .grid-message-flow,
+  .canvas-message-flow {
+    opacity: 0.55;
+  }
 }
 .message-flow-pulse {
   --_fg: var(--team-wire-fg, var(--color-strong));
@@ -88,6 +96,9 @@
   stroke-width: calc(var(--_px) * 1px);
   opacity: 0;
   filter: drop-shadow(var(--_glow));
+}
+/* On the rail the pulse already runs into the tab. Don't light that short stretch twice. */
+:is(.grid-message-flow, .canvas-message-flow) .message-flow-landing {
   animation: message-flow-landing var(--_flow-ms) linear forwards;
 }
 .message-flow-pulse[data-lands-only] > .message-flow-landing {
