@@ -765,7 +765,10 @@ jobs:
           APP_STORE_CONNECT_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
           KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-        run: node scripts/ios-release/main.ts plan --key-id "$KEY_ID" --issuer "$ISSUER"
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          node scripts/ios-release/main.ts plan \
+            --version "$VERSION" --key-id "$KEY_ID" --issuer "$ISSUER"
 
   # The iPhone app (apps/mobile), signed for the App Store and uploaded to TestFlight, where its
   # testers install it (dev-docs/release-signing.md, "The iPhone app"). It is on once the

@@ -18,7 +18,7 @@
 //     Prints `true` when App Store Connect already has this version's build, and `false` when it
 //     doesn't. A rerun of a release finds its build there and uploads nothing: Apple refuses a
 //     build number it has. It fails when App Store Connect has no app of this bundle id.
-//   main.ts plan --key-id <id> --issuer <id>
+//   main.ts plan --version <version> --key-id <id> --issuer <id>
 //     Whether this release uploads the app (plan.ts): `upload=true` or `upload=false` into
 //     $GITHUB_OUTPUT, and why into $GITHUB_STEP_SUMMARY and the log. It reads the key's text
 //     from $APP_STORE_CONNECT_KEY, TestFlight's newest build from App Store Connect, and what
@@ -335,14 +335,18 @@ const main = async (args: string[]): Promise<void> => {
     process.stdout.write(`${await uploaded(need("version"), token)}\n`)
   } else if (command === "plan") {
     const key = process.env.APP_STORE_CONNECT_KEY
-    if (!key) throw new Error("plan reads the key's text from APP_STORE_CONNECT_KEY.")
+    if (!key || !values["key-id"] || !values.issuer)
+      throw new Error(
+        'plan needs the ios-signing environment\'s APP_STORE_CONNECT_KEY, APP_STORE_CONNECT_KEY_ID and APP_STORE_CONNECT_ISSUER_ID (dev-docs/release-signing.md, "The iPhone app").',
+      )
+    const version = need("version")
     const newest = await newestBuild(apiToken(key, need("key-id"), need("issuer")))
     const [root, head] = execFileSync("git", ["rev-parse", "--show-toplevel", "HEAD"], {
       encoding: "utf8",
     })
       .trim()
       .split("\n") as [string, string]
-    const plan = decide(newest, new Date(), (tag) => changesSince(root, tag, head))
+    const plan = decide(version, newest, new Date(), (tag) => changesSince(root, tag, head))
     const title = plan.upload ? "Uploading the iPhone app" : "Not uploading the iPhone app"
     console.log(`${title}. ${plan.reason}`)
     if (process.env.GITHUB_OUTPUT)

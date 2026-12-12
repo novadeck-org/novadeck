@@ -14,6 +14,7 @@ import {
   jobText,
   lockedPackages,
   maxAgeDays,
+  newer,
   type Newest,
 } from "./plan.ts"
 
@@ -46,6 +47,9 @@ importers:
       vite:
         specifier: ^${vite}
         version: ${vite}(yaml@2.9.1)
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
       vitest:
         specifier: ^5.1.0
         version: 5.1.0
@@ -73,9 +77,13 @@ snapshots:
     dependencies:
       '@capacitor/core': 9.1.1
 
-  left-pad@${other}: {}
+  left-pad@${other}:
+    dependencies:
+      local-thing: link:../local-thing
 
   string-width@4.2.3: {}
+
+  typescript@7.0.2: {}
 
   vite@${vite}(yaml@2.9.1):
     dependencies:
@@ -98,6 +106,7 @@ describe("what the iPhone app is built from", () => {
       "@capacitor/ios@9.1.1(@capacitor/core@9.1.1)",
       "fsevents@2.3.3",
       "string-width@4.2.3",
+      "typescript@7.0.2",
       "vite@7.3.8(yaml@2.9.1)",
       "yaml@2.9.1",
     ])
@@ -107,6 +116,11 @@ describe("what the iPhone app is built from", () => {
     expect(lockedPackages(lockfile({ ios: "9.1.2" }))).not.toEqual(lockedPackages(lockfile()))
     expect(lockedPackages(lockfile({ vite: "7.3.9" }))).not.toEqual(lockedPackages(lockfile()))
     expect(lockedPackages(lockfile({ other: "2.0.0" }))).toEqual(lockedPackages(lockfile()))
+  })
+
+  it("reads past what isn't the app's: another package's link is none of its own", () => {
+    expect(lockfile()).toContain("local-thing: link:")
+    expect(lockedPackages(lockfile())).not.toContain("left-pad@1.0.0")
   })
 
   it("fails where it can't follow the lockfile, rather than see no change", () => {
@@ -127,13 +141,19 @@ describe("what the iPhone app is built from", () => {
   it("follows the repository's own lockfile to Capacitor's iOS sources and Vite, and leaves the tests' tools out", () => {
     const packages = lockedPackages(readFileSync(join(root, "pnpm-lock.yaml"), "utf8"))
     const named = (name: string) => packages.filter((each) => each.startsWith(`${name}@`))
-    for (const name of ["@capacitor/ios", "@capacitor/core", "@capacitor/cli", "vite"])
+    for (const name of [
+      "@capacitor/ios",
+      "@capacitor/core",
+      "@capacitor/cli",
+      "vite",
+      "typescript",
+    ])
       expect(named(name), name).toHaveLength(1)
     for (const name of ["vitest", "jsdom"]) expect(named(name), name).toEqual([])
   })
 
   context("as the app has it", () => {
-    it("builds with Vite and the Capacitor CLI alone", () => {
+    it("builds with Vite and the Capacitor CLI alone, which compiles its config with TypeScript", () => {
       expect(manifest.scripts.sync).toBe("vite build && cap sync")
       for (const tool of buildTools) expect(manifest.devDependencies[tool], tool).toBeDefined()
     })
@@ -288,12 +308,12 @@ describe("whether a release uploads the iPhone app", () => {
   const unchanged = () => []
 
   it("uploads when TestFlight has no build", () => {
-    expect(decide(undefined, now, unchanged)).toMatchObject({ upload: true })
+    expect(decide("1.2.4", undefined, now, unchanged)).toMatchObject({ upload: true })
   })
 
   it("uploads when the newest build is past 60 days, and not on the 60th", () => {
-    expect(decide(ago(maxAgeDays + 1), now, unchanged)).toMatchObject({ upload: true })
-    expect(decide(ago(maxAgeDays), now, unchanged)).toMatchObject({ upload: false })
+    expect(decide("1.2.4", ago(maxAgeDays + 1), now, unchanged)).toMatchObject({ upload: true })
+    expect(decide("1.2.4", ago(maxAgeDays), now, unchanged)).toMatchObject({ upload: false })
   })
 
   it("compares with the newest build's tag, and uploads where it changed or can't be told", () => {
@@ -302,15 +322,25 @@ describe("whether a release uploads the iPhone app", () => {
       asked.push(tag)
       return ["apps/mobile/index.html"]
     }
-    const plan = decide(ago(3), now, changed)
+    const plan = decide("1.2.4", ago(3), now, changed)
     expect(asked).toEqual(["v1.2.3"])
     expect(plan).toMatchObject({ upload: true })
     expect(plan.reason).toContain("\n- apps/mobile/index.html")
-    expect(decide(ago(3), now, () => undefined)).toMatchObject({ upload: true })
+    expect(decide("1.2.4", ago(3), now, () => undefined)).toMatchObject({ upload: true })
+  })
+
+  it("skips a rerun of an older release, whose version TestFlight has gone past", () => {
+    const plan = decide("1.2.2", ago(maxAgeDays + 10), now, () => ["apps/mobile/index.html"])
+    expect(plan).toMatchObject({ upload: false })
+    expect(plan.reason).toContain("later version than 1.2.2")
+    expect(newer("1.10.0", "1.9.9")).toBe(true)
+    expect(newer("1.2.3", "1.2.3")).toBe(false)
+    expect(newer("1.0", "1.0.1")).toBe(false)
+    expect(newer("1.0 beta", "0.1.0")).toBe(false)
   })
 
   it("skips when nothing changed, and says until when", () => {
-    const plan = decide(ago(3), now, unchanged)
+    const plan = decide("1.2.4", ago(3), now, unchanged)
     expect(plan.upload).toBe(false)
     expect(plan.reason).toContain("since v1.2.3")
     expect(plan.reason).toContain("2027-02-07")

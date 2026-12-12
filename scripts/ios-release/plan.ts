@@ -13,7 +13,8 @@
 // - apps/mobile, but for its Android project: the page Vite builds, the configs, the Xcode
 //   project, its Info.plist, entitlements and assets;
 // - the packages the lockfile resolves for the app's dependencies (Capacitor, whose iOS sources
-//   Xcode compiles) and for the two tools its build runs (Vite and the Capacitor CLI), with
+//   Xcode compiles) and for the tools its build runs (Vite, the Capacitor CLI, and TypeScript,
+//   which the CLI compiles capacitor.config.ts with), with
 //   everything they depend on: the lockfile's entries, not its text, which changes with every
 //   package's dependencies;
 // - the iOS job in release.yml, without its comments: the Xcode it builds with, and how.
@@ -28,7 +29,8 @@ export const appFolder = "apps/mobile"
 export const appPaths = [appFolder, `:(exclude)${appFolder}/android`]
 
 /** The packages the build runs, beside the app's own dependencies. */
-export const buildTools = ["vite", "@capacitor/cli"]
+// TypeScript too: `cap sync` compiles capacitor.config.ts with the app's own.
+export const buildTools = ["vite", "@capacitor/cli", "typescript"]
 
 /** A build older than this is replaced, well before TestFlight expires it at 90 days. */
 export const maxAgeDays = 60
@@ -94,8 +96,9 @@ export const lockedPackages = (
       throw new Error(`${importer} doesn't depend on ${tool}, which its build runs.`)
 
   // Each snapshot, two spaces in, with what it depends on, six spaces in.
-  const snapshots = new Map<string, string[]>()
-  let current: string[] | undefined
+  // Resolved only as the walk reaches them: another package's oddity is none of the app's.
+  const snapshots = new Map<string, [string, string][]>()
+  let current: [string, string][] | undefined
   for (const line of section(lines, "snapshots")) {
     const key = /^ {2}(\S.*?):(?:\s*\{\})?\s*$/.exec(line)
     if (key) {
@@ -104,7 +107,7 @@ export const lockedPackages = (
       continue
     }
     const dependency = /^ {6}(\S.*?):\s*(\S.*)$/.exec(line)
-    if (dependency && current) current.push(entry(unquote(dependency[1]!), unquote(dependency[2]!)))
+    if (dependency && current) current.push([unquote(dependency[1]!), unquote(dependency[2]!)])
   }
 
   const seen = new Set<string>()
@@ -115,7 +118,7 @@ export const lockedPackages = (
     const dependencies = snapshots.get(next)
     if (!dependencies) throw new Error(`The lockfile has no snapshot ${next}.`)
     seen.add(next)
-    queue.push(...dependencies)
+    queue.push(...dependencies.map(([dependency, version]) => entry(dependency, version)))
   }
   return [...seen].toSorted()
 }
@@ -193,11 +196,26 @@ export type Plan = { readonly upload: boolean; readonly reason: string }
 
 const date = (when: Date): string => when.toISOString().slice(0, 10)
 
+const parts = (version: string): number[] | undefined =>
+  /^\d+(\.\d+)*$/.test(version) ? version.split(".").map(Number) : undefined
+
+/** Whether version `a` comes after `b`, each as dot-separated numbers; `false` where either isn't. */
+export const newer = (a: string, b: string): boolean => {
+  const [left, right] = [parts(a), parts(b)]
+  if (!left || !right) return false
+  for (let at = 0; at < Math.max(left.length, right.length); at++) {
+    const difference = (left[at] ?? 0) - (right[at] ?? 0)
+    if (difference !== 0) return difference > 0
+  }
+  return false
+}
+
 /**
- * Whether to upload, and why, from TestFlight's newest build, the time, and what changed since
+ * Whether release `version` uploads, and why, from TestFlight's newest build, the time, and what changed since
  * that build's tag (`changes(tag)`, as changesSince).
  */
 export const decide = (
+  version: string,
   newest: Newest | undefined,
   now: Date,
   changes: (tag: string) => readonly string[] | undefined,
@@ -206,6 +224,9 @@ export const decide = (
     return { upload: true, reason: "TestFlight has no build of the app that hasn't expired." }
   const age = Math.floor((now.getTime() - newest.uploaded.getTime()) / day)
   const build = `TestFlight's newest build, ${newest.version}, uploaded ${date(newest.uploaded)}`
+  // A rerun of an older release's run: TestFlight already has a later release's build.
+  if (newer(newest.version, version))
+    return { upload: false, reason: `${build}, is of a later version than ${version}.` }
   if (age > maxAgeDays)
     return {
       upload: true,

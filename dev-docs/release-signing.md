@@ -314,7 +314,7 @@ uploads nothing.
 
 **iOS Plan**, a Linux job before it, decides whether a release uploads at all, so a release that
 leaves the app as it was costs no Mac time: it uploads when what the app is built from (`apps/mobile`
-but for `android/`, the lockfile's packages for Capacitor, Vite and the Capacitor CLI, and the iOS
+but for `android/`, the lockfile's packages for Capacitor, Vite, the Capacitor CLI and TypeScript, and the iOS
 job itself) changed since the tag of TestFlight's newest build, or when that build is over 60 days
 old (TestFlight expires it at 90). Otherwise its summary says why, and the iOS job is skipped.
 
