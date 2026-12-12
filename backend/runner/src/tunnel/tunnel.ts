@@ -610,7 +610,9 @@ export class Tunnel {
     if (!this.admitted)
       throw new DomainError(
         "CONFLICT",
-        this.problem?.words ?? "Novadeck isn't connected to the relay yet.",
+        this.problem?.reason === "update-relay" || this.problem?.reason === "slot-full"
+          ? this.problem.words
+          : "Novadeck isn't connected to the relay yet.",
       )
     const control = this.control
     // A Forget, a relay change or off while it reads: no link for keys or a relay gone.

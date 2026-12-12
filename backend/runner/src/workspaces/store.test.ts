@@ -2911,6 +2911,9 @@ main...feature', 'changes', '/p',
     migrated.tunnel.keys(keys, 5)
     expect(migrated.tunnel.get()).toEqual({
       ...keys,
+      founder: null,
+      origin: null,
+      epoch: null,
       relay: null,
       secret: null,
       secretRelay: null,
