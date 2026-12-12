@@ -122,6 +122,9 @@ export const lists: ShapeLists = {
     // 2.1.326 and 2.1.329, in sessions the E2E doesn't make; fixtures/route.probe.json).
     "record:derived-from",
     "record:data-flow-records",
+    // A data-flow record the session couldn't complete, by its codes alone (`{"v":1,
+    // "codes":[9]}`): bookkeeping, none of the conversation (seen from 2.1.345, 2026-12-12).
+    "record:data-flow-incomplete",
     // Attachments of context, hooks and bookkeeping: none holds the person's words (a
     // prompt a turn took in is `queued_command`, read above). Seen in transcripts, or named
     // in the 2.1.316 binary as an attachment's type.
@@ -130,6 +133,7 @@ export const lists: ShapeLists = {
     "attachment:async_hook_response",
     "attachment:auto_mode",
     "attachment:auto_mode_exit",
+    "attachment:auto_mode_rules",
     "attachment:bash_output_audience_note",
     "attachment:batching_reminder_sent",
     "attachment:command_permissions",

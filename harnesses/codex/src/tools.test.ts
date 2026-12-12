@@ -261,6 +261,24 @@ suite("what Codex's subagent tools were", () => {
     })
   })
 
+  it("reads the question and goal tools in their namespaces, as 0.177.3 records them", () => {
+    expect(
+      run("message_user__request_user_input", { questions: [{ question: "Which color?" }] }),
+    ).toEqual({ kind: "plan", title: "Asked", detail: "Which color?" })
+    expect(run("message_user.request_user_input", { questions: [] }).title).toBe("Asked")
+    expect(run("goals__create_goal", { objective: "Ship" })).toMatchObject({
+      title: "Set a goal",
+      detail: "Ship",
+    })
+    expect(run("goals.update_goal", { status: "done" }).title).toBe("Updated the goal")
+    expect(run("goals__get_goal", {}).title).toBe("Read the goal")
+    expect(run("list_agent_models", {})).toEqual({
+      kind: "agent",
+      title: "Listed subagent models",
+      detail: "",
+    })
+  })
+
   it("reads web_search, the goal tools and request_permissions", () => {
     expect(run("web_search", { query: "vitest" })).toEqual({
       kind: "web",

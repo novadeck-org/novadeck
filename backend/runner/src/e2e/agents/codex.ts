@@ -166,14 +166,15 @@ export const codex: AgentSetup = {
     deny: "\x1b",
     denied: /✗ You canceled the request to run/,
   },
-  // request_user_input, in Plan mode only, one option per question.
+  // request_user_input, in Plan mode only, one option per question; from 0.177.3 in the
+  // namespace `message_user`, where a model calls it.
   asking: {
     multiSelect: false,
     enter: planMode,
     questions: (_call, questions) => ({
       calls: [
         {
-          name: "request_user_input",
+          name: "message_user.request_user_input",
           input: {
             questions: questions.map((question, index) => ({
               id: `q${index + 1}`,
