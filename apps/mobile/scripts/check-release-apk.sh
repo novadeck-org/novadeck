@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Checks a release APK as built, before it goes to anyone (the workspace's
 # architecture/mobile-rfc.md, "A release requirement"): signed with a key that isn't Android's
-# debug key, of the app and version the release names, not debuggable, and with web view
-# debugging off.
+# debug key (and, when one is given, with the release's own certificate), of the app and version
+# the release names, not debuggable, and with web view debugging off.
 #
 # Web view debugging is one switch for the whole process. Capacitor's Bridge sets it from
 # `android.webContentsDebuggingEnabled` in the app's assets/capacitor.config.json, and with no
@@ -10,18 +10,26 @@
 # config leaves it out or says false, the manifest isn't debuggable, and Bridge's is the one
 # call in the app's code that sets it.
 #
-#   check-release-apk.sh <apk> <version name> <version code>
+#   check-release-apk.sh <apk> <version name> <version code> [<certificate SHA-256>]
+#
+# The certificate's SHA-256 is hex, with or without colons, in either case: a release passes
+# ANDROID_RELEASE_CERT_SHA256, so an APK signed with any other key fails, a replaced one included.
 #
 # Needs the Android SDK's build-tools (ANDROID_HOME, the newest there) and node.
 set -euo pipefail
 
-if [[ $# -ne 3 ]]; then
-  echo "usage: $0 <apk> <version name> <version code>" >&2
+if [[ $# -ne 3 && $# -ne 4 ]]; then
+  echo "usage: $0 <apk> <version name> <version code> [<certificate SHA-256>]" >&2
   exit 2
 fi
 apk="$1"
 name="$2"
 code="$3"
+pinned="$(printf '%s' "${4:-}" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+if [[ $# -eq 4 && ! "$pinned" =~ ^[0-9a-f]{64}$ ]]; then
+  echo "::error::The certificate SHA-256 given isn't 64 hex digits." >&2
+  exit 1
+fi
 
 fail() {
   echo "::error::$1" >&2
@@ -59,6 +67,11 @@ fi
 grep -q 'Signer.*certificate DN: .*CN=Android Debug' "$work/signer.txt" &&
   fail "The APK is signed with Android's debug key."
 grep -m 2 'Signer.*certificate \(DN\|SHA-256 digest\):' "$work/signer.txt"
+if [[ -n "$pinned" ]]; then
+  signer="$(awk '/Signer.*certificate SHA-256 digest: / { print $NF; exit }' "$work/signer.txt")"
+  [[ "$signer" == "$pinned" ]] ||
+    fail "The APK is signed with certificate $signer, not the release's $pinned (ANDROID_RELEASE_CERT_SHA256)."
+fi
 
 # The app and version the release names, and not debuggable.
 "$tools/aapt2" dump badging "$apk" > "$work/badging.txt"
