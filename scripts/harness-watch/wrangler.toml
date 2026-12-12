@@ -1,0 +1,23 @@
+# The harness release watch (scripts/harness-watch/worker.ts, dev-docs/e2e-testing.md
+# "Harness release watch"): every 15 minutes it reads each harness's newest release and
+# dispatches Harness Release for one it hasn't seen. GitHub's own crons start hours late, so
+# this runs on Cloudflare. It answers no request: no fetch handler, no routes and no
+# workers.dev address. Deployed by .github/workflows/harness-watch.yml, which adds the KV
+# namespace (`SEEN`, found or made by scripts/harness-watch/deploy.ts) and the GITHUB_TOKEN
+# secret.
+name = "novadeck-harness-watch"
+main = "worker.ts"
+compatibility_date = "2026-10-07"
+workers_dev = false
+preview_urls = false
+
+[triggers]
+crons = ["*/15 * * * *"]
+
+[vars]
+REPOSITORY = "novadeck-org/novadeck"
+WORKFLOW = "harness-release.yml"
+
+# Its ticks' lines (what it dispatched, and what it couldn't read), in the dashboard's logs.
+[observability]
+enabled = true
