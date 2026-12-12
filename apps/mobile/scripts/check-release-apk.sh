@@ -32,6 +32,7 @@ fail() {
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 [[ -n "$sdk" && -d "$sdk/build-tools" ]] || fail "No Android SDK: set ANDROID_HOME."
 tools="$sdk/build-tools/$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort -V | tail -n 1)"
+echo "Checking with $tools."
 for tool in apksigner aapt2 dexdump; do
   [[ -x "$tools/$tool" ]] || fail "No $tool in $tools."
 done
@@ -47,11 +48,17 @@ if ! "$tools/apksigner" verify --verbose --print-certs "$apk" > "$work/signer.tx
 fi
 grep -q '^Verified using v2 scheme (APK Signature Scheme v2): true$' "$work/signer.txt" ||
   fail "The APK isn't signed with APK Signature Scheme v2."
-signers="$(grep -c '^Signer #[0-9]* certificate DN:' "$work/signer.txt" || true)"
-[[ "$signers" == 1 ]] || fail "The APK has $signers signers, not one."
-grep -q '^Signer #1 certificate DN: .*CN=Android Debug' "$work/signer.txt" &&
+# apksigner names a signer as its version has it ("Signer #1 certificate …" in 36, "V2 Signer:
+# certificate …" in 37), and may list one key once per scheme, so the keys are counted by their
+# certificates' digests.
+signers="$(awk '/Signer.*certificate SHA-256 digest: / { print $NF }' "$work/signer.txt" | sort -u | wc -l)"
+if [[ "$signers" != 1 ]]; then
+  grep 'Signer\|^Verified' "$work/signer.txt" >&2 || cat "$work/signer.txt" >&2
+  fail "The APK is signed with $signers keys, not one."
+fi
+grep -q 'Signer.*certificate DN: .*CN=Android Debug' "$work/signer.txt" &&
   fail "The APK is signed with Android's debug key."
-grep '^Signer #1 certificate \(DN\|SHA-256 digest\):' "$work/signer.txt"
+grep -m 2 'Signer.*certificate \(DN\|SHA-256 digest\):' "$work/signer.txt"
 
 # The app and version the release names, and not debuggable.
 "$tools/aapt2" dump badging "$apk" > "$work/badging.txt"
