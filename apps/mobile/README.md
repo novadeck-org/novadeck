@@ -173,8 +173,9 @@ starts it there (`ios/smoke.sh`: the app must stay up, write its list of compute
 the shell's first screen), on a pull request that touches `ios/` or Capacitor's version or
 config. No run opens a computer: that takes the relay, and a tap on the Paste button.
 
-The app's icon is the desktop app's mark on its tile colour, as one 1024 px square with no
-corners or shadow: iOS masks it itself. While the app starts it shows that colour alone.
+The app's icon is the desktop app's mark on its tile colour, at the size [the icon](#the-icon)
+gives it on a phone, as one 1024 px square with no corners or shadow: iOS masks it itself.
+While the app starts it shows that colour alone.
 
 ## The icon
 
