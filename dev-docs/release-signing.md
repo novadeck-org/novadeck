@@ -12,6 +12,7 @@ built unsigned, as before. Pull requests are never signed.
 | All      | `SHA256SUMS`, the checksums of every asset                                                                                                             | A detached GPG signature, `SHA256SUMS.asc`         |
 | All      | The page a runner serves to phones over the tunnel, through its build's statement                                                                      | ECDSA P-256, `build.sig` in every package          |
 | Android  | The phone app, `novadeck-android.apk`                                                                                                                  | The app's own key, APK Signature Scheme v2         |
+| iPhone   | The app, uploaded to TestFlight                                                                                                                        | Apple Distribution, an App Store profile           |
 
 Today only the attestations are on for every release: no GPG key is configured, so there
 is no `SHA256SUMS.asc`, and Windows builds stay unsigned until Azure signing is set up.
@@ -307,3 +308,109 @@ the key the app was installed with, so the key can't be rotated in place: a new 
 app id (`dev.novadeck.app` becomes another), which every phone installs as a separate app, with
 its computers paired again, and a new `ANDROID_RELEASE_CERT_SHA256` for the new key's
 certificate, set in the same change that moves the app id. Losing the key means the same thing.
+
+## The iPhone app
+
+A release uploads the iPhone app (`apps/mobile`) to TestFlight, where its testers install it, when
+the app changed. The **iOS** job in `release.yml` does it: it archives the app with the release's version,
+signs it with an Apple Distribution certificate and an App Store provisioning profile, and checks
+the signed app before it uploads it with an App Store Connect key. The version (`CFBundleShortVersionString`)
+is the release's own. The build number (`CFBundleVersion`) is major × 1000000 + minor × 1000 + patch,
+the same as the Android app's `versionCode`. Both are set at build time only.
+
+It is off until the repository says so. With `IOS_RELEASE_TESTFLIGHT` unset the job is skipped,
+and releases are as they were. Once it is set, the job runs after **Publish Experimental Release**,
+from the commit the release's tag names. A version is a release's only once it is tagged, so
+TestFlight never gets a version that no release has: a paused, failed or cancelled release
+uploads nothing.
+
+**iOS Plan**, a Linux job before it, decides whether a release uploads at all, so a release that
+leaves the app as it was costs no Mac time: it uploads when what the app is built from (`apps/mobile`
+but for `android/`, the lockfile's packages for Capacitor, Vite, the Capacitor CLI and TypeScript, and the iOS
+job itself) changed since the tag of TestFlight's newest build, or when that build is over 60 days
+old (TestFlight expires it at 90). Otherwise its summary says why, and the iOS job is skipped.
+
+**A red iOS job (or iOS Plan) after a published release** means the release is out on GitHub and its iPhone
+build isn't on TestFlight. Its log says why: an expired certificate or profile, a refused key,
+App Store Connect being down, or a check the app failed. Fix the cause, then use **Re-run failed
+jobs** on that Release run. The job builds the same commit with the same version again. If the
+upload did reach App Store Connect before the job failed, the rerun finds the build there and
+uploads nothing, since Apple refuses a build number it has. Once a newer release is out, skip the
+rerun: that release's build goes to TestFlight in its place.
+
+To turn it on:
+
+1. Join the [Apple Developer Program](https://developer.apple.com/programs/enroll/) (the same
+   membership as macOS signing's).
+2. Register the bundle id `dev.novadeck.app` (Certificates, Identifiers & Profiles → Identifiers →
+   App IDs). It needs no capabilities.
+3. Create the app in [App Store Connect](https://appstoreconnect.apple.com) (Apps → New App), with
+   that bundle id.
+4. Create a team API key with the **App Manager** role (Users and Access → Integrations → App Store
+   Connect API). Download the `.p8`, which Apple offers only once, and note its key id and the
+   issuer id.
+5. Run the workspace's `architecture/scripts/ios-signing-setup.sh` with the `.p8`, the key id, the
+   issuer id, the team id and a folder for a backup. It makes the certificate's private key on
+   your computer and stops twice for you on developer.apple.com. Apple lets only the Account Holder
+   or an Admin create a distribution certificate, which the App Manager key can't:
+   - it gives you a signing request, which you turn into an **Apple Distribution** certificate
+     and download;
+   - you make an **App Store Connect** distribution profile for `dev.novadeck.app` with that
+     certificate, named exactly `Novadeck App Store`, and download it.
+
+   It then creates the `ios-signing` environment (`main` only, no reviewers) and sets its secrets
+   from files and stdin: `IOS_DISTRIBUTION_CERTIFICATE` (the `.p12`, base64),
+   `IOS_DISTRIBUTION_CERTIFICATE_PASSWORD`, `IOS_APP_STORE_PROFILE` (the `.mobileprovision`,
+   base64), `APP_STORE_CONNECT_KEY` (the `.p8`'s text), `APP_STORE_CONNECT_KEY_ID` and
+   `APP_STORE_CONNECT_ISSUER_ID`. It also sets the environment's variable `APPLE_TEAM_ID`. The
+   `.p12` and its password go into your backup folder too.
+
+6. Set the repository variable `IOS_RELEASE_TESTFLIGHT` to `true`.
+7. Add internal testers in App Store Connect (TestFlight → Internal Testing). They get each
+   build once Apple has processed it.
+
+TestFlight builds expire 90 days after upload: a release past 60 days uploads a new one even with
+the app unchanged, but with no release in 90 days testers lose the app until the next. Outside testers (External Testing) need the
+first build of each version to pass Beta App Review.
+
+The certificate expires a year after it's made, and the profile with it. Before then, run the
+script again: it makes a new certificate and profile and replaces the secrets. Delete the old
+profile first, so the new one can take its name. Don't revoke the old certificate: let it expire.
+Builds already uploaded and installed keep working. Revoking a certificate, by contrast, invalidates
+its profile and can mark uploaded builds that haven't gone to review as Invalid Binary
+([Apple](https://developer.apple.com/help/account/certificates/certificates-overview)).
+
+The app's Release configuration signs by hand with the profile `Novadeck App Store` and the
+`Apple Distribution` identity, so a Release build on your own Mac needs both too. A Debug build
+signs automatically, as before. Signing automatically isn't used for releases: on a fresh runner
+it makes a new development certificate every time, and its cloud signing needs an Admin key.
+
+**What the job checks before it uploads.** The app is exported to an IPA with the upload's own
+options, and `scripts/ios-release/main.ts check` holds it to what a release may ship:
+
+- the id `dev.novadeck.app`, the release's version and build number;
+- the entitlements it is signed with, exactly: its id, its team, its Keychain group, and what an
+  App Store profile adds (`get-task-allow` false, `beta-reports-active` true), so it is never
+  debuggable;
+- web view inspection off. Capacitor turns its web view's `isInspectable` on only in a DEBUG
+  build, or when the config says so, and the shipped config doesn't. A computer's view never
+  turns it on, which `apps/mobile/src/ios.test.ts` holds the sources to.
+
+Every pull request that changes the iOS project archives the same Release build with no signature
+(`mobile-ios.yml`) and runs the same checks. An app with no signature holds no entitlements, so
+there they are the file the Release configuration names, with the team put in.
+
+**The Keychain group.** The app keeps its install marker in the Keychain (the workspace's
+`architecture/mobile-rfc.md`, §3.2). If the group changed, every computer's store would be retired.
+So a release names its group in `App/App.entitlements`: the team's prefix, from `APPLE_TEAM_ID`,
+and `dev.novadeck.app`. A change of team is a change of group. A Debug or Simulator build has no
+entitlements and uses the default group.
+
+**Export compliance.** `Info.plist` sets `ITSAppUsesNonExemptEncryption` to `false`, so no upload
+waits on the export question. The app's only encryption is the system's: HTTPS and WebCrypto in
+WebKit. Apple: set NO "if it only uses forms of encryption that are exempt", and encryption
+"built into the operating system" is typically exempt
+([Complying with encryption export regulations](https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations)).
+An app whose encryption is limited to the operating system's needs no documentation in App Store
+Connect ([Apple](https://developer.apple.com/help/app-store-connect/reference/export-compliance-documentation-for-encryption)).
+An app that adds its own cryptography (a library bundled in the shell, say) must answer again.
