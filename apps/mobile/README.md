@@ -217,8 +217,7 @@ own, and leaves both for a person to merge.
 
 ## Commits and releases
 
-The app's releases are its own. A commit under the `mobile` scope publishes no release of the
-desktop app and stays out of its notes (`.release-it.json`, `scripts/release-notes`), so type
-it honestly: `feat(mobile)`, `fix(mobile)`. Never mark one as a breaking change (`!` or a
-`BREAKING CHANGE:` footer), and undo one as `revert(mobile): …`, not under GitHub's own
-`Revert "…"` title: the release tooling reads both before it reads the scope.
+The app ships with Novadeck's own releases, so a commit under the `mobile` scope releases like
+any other (CONTRIBUTING.md): `feat(mobile)` makes a minor release, `fix(mobile)` and
+`perf(mobile)` a patch, and the notes tell their changes as the phone app's. `build(mobile)`
+publishes nothing, so type a change honestly.
