@@ -1,10 +1,12 @@
-import { readdirSync, readFileSync } from "node:fs"
+import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { describe, expect, it } from "../test"
 
 // The iPhone app's release lane as release.yml has it (dev-docs/release-signing.md, "The iPhone
 // app"), and the Release archive mobile-ios.yml builds for every pull request to the iOS project.
+// Where its credentials may go, and that it runs after Publish, web-sign's workflow.test.ts pins
+// beside the Android job's.
 
 const workflows = join(import.meta.dirname, "../../.github/workflows")
 const text = (name: string): string =>
@@ -31,43 +33,12 @@ const job = (name: string, id: string): Job => {
 }
 
 const ios = job("release.yml", "ios")
-const secrets = [
-  "IOS_DISTRIBUTION_CERTIFICATE",
-  "IOS_DISTRIBUTION_CERTIFICATE_PASSWORD",
-  "IOS_APP_STORE_PROFILE",
-  "APP_STORE_CONNECT_KEY",
-  "APP_STORE_CONNECT_KEY_ID",
-  "APP_STORE_CONNECT_ISSUER_ID",
-]
 
 describe("the release's iOS job", () => {
-  it("is off until the repository says so, and runs in the ios-signing environment alone", () => {
-    expect(ios.text).toContain("vars.IOS_RELEASE_TESTFLIGHT == 'true'")
-    expect(ios.text).toMatch(/^ {4}environment: ios-signing$/m)
-    for (const file of readdirSync(workflows)) {
-      const all = uncommented(text(file))
-      const other = file === "release.yml" ? all.replace(ios.text, "") : all
-      expect(other, file).not.toContain("ios-signing")
-      for (const secret of secrets) expect(other, file).not.toContain(`secrets.${secret}`)
-    }
-  })
-
   it("builds on the image and Xcode the pull requests' iOS checks build on", () => {
     const simulator = job("mobile-ios.yml", "build")
     for (const pinned of [/^ {4}runs-on: (.+)$/m, /^ {6}XCODE: (.+)$/m])
       expect(pinned.exec(ios.text)?.[1]).toBe(pinned.exec(simulator.text)?.[1])
-  })
-
-  it("hands its secrets to one step, and takes what that step leaves away whatever happens", () => {
-    const holding = ios.steps.filter((step) => step.text.includes("secrets."))
-    expect(holding.map((step) => step.name)).toEqual(["Set Up Signing"])
-    for (const secret of secrets) expect(holding[0]!.text).toContain(`secrets.${secret} }}`)
-    const steps = ios.text.slice(ios.text.search(/^ {4}steps:$/m))
-    expect(ios.text.replace(steps, "")).not.toContain("secrets")
-    const remove = ios.steps.find((step) => step.name === "Remove Signing Credentials")
-    expect(remove?.text).toMatch(/^ {8}if: always\(\)$/m)
-    expect(remove?.text).toContain('security delete-keychain "$SIGNING/signing.keychain-db"')
-    expect(remove?.text).toContain('rm -rf "$SIGNING"')
   })
 
   it("checks the app it exported before it uploads, and uploads nothing App Store Connect has", () => {
@@ -82,16 +53,6 @@ describe("the release's iOS job", () => {
       )
     expect(ios.steps[at("Check App")]!.text).toContain('--app "$RUNNER_TEMP/ipa/Payload/App.app"')
     expect(ios.steps[at("Check App")]!.text).not.toContain("--entitlements")
-  })
-
-  // A version is the release's once Publish tags it. Uploaded before then, a run that never
-  // published would leave its version on TestFlight, for a later run to find there and skip.
-  it("uploads once the release is published, from the commit its tag names, and holds nothing back", () => {
-    expect(ios.text).toMatch(/^ {4}needs: \[prepare, release\]$/m)
-    expect(ios.text).toContain("needs.release.result == 'success'")
-    expect(ios.text).toContain("ref: ${{ needs.prepare.outputs.source_sha }}")
-    const publish = job("release.yml", "release")
-    expect(publish.text).not.toMatch(/\bios\b/)
   })
 
   it("runs the dependencies' code before any credential is on the runner", () => {

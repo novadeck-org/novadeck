@@ -374,6 +374,138 @@ jobs:
       version: ${{ needs.prepare.outputs.version }}
       source_sha: ${{ needs.prepare.outputs.source_sha }}
 
+  # The phone app (apps/mobile) as `novadeck-android.apk`, signed with the release's key, on every
+  # release and prerelease. The key is the `android-signing` environment's, which only `main` may
+  # use, and this is the only job that names it. It is on once the repository variable
+  # ANDROID_RELEASE_SIGNING is `true` (dev-docs/release-signing.md, "The Android app"); until then
+  # the job is skipped, the environment is never touched, and releases ship without an APK. Once
+  # it is on, a release whose APK doesn't build or pass its checks isn't published.
+  #
+  # Gradle signs, so the build's own code runs while the key is on the runner: the keystore is a
+  # file in RUNNER_TEMP from Write Keystore until Remove Keystore, which runs whatever happened,
+  # and its passwords are in Build App's environment alone. No Gradle cache is restored or saved
+  # here. The Mobile workflow builds and checks a release the same way on every pull request that
+  # touches the app, with a key made for the run.
+  android:
+    name: Android
+    if: needs.prepare.outputs.package == 'true' && vars.ANDROID_RELEASE_SIGNING == 'true'
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: android-signing
+    permissions:
+      contents: read
+    steps:
+      - name: Check Out Source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.source_sha }}
+
+      - name: Set Up
+        uses: ./.github/actions/setup
+
+      # The image's own JDK 21, as the Mobile workflow builds with.
+      - name: Use JDK 21
+        run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+
+      # The wrapper must be the one Gradle published for the version the project names, as in
+      # the Mobile workflow.
+      - name: Check Gradle Wrapper
+        working-directory: apps/mobile/android
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^distributionUrl=.*gradle-\(.*\)-\(bin\|all\)\.zip$/\1/p' gradle/wrapper/gradle-wrapper.properties)"
+          published="$(curl --fail --silent --show-error --location --retry 3 "https://services.gradle.org/distributions/gradle-$version-wrapper.jar.sha256")"
+          echo "$published  gradle/wrapper/gradle-wrapper.jar" | sha256sum --check -
+
+      - name: Build Shell
+        run: pnpm --filter @novadeck/mobile sync android
+
+      # The release's version, and its code for Android: major × 1000000 + minor × 1000 + patch,
+      # which grows with every release while minor and patch stay under 1000.
+      - name: Plan Version
+        id: version
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]]; then
+            echo "::error::$VERSION isn't a version Android's code can hold: major.minor.patch, each under 1000."
+            exit 1
+          fi
+          code=$((BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 1000 + BASH_REMATCH[3]))
+          {
+            echo "name=$VERSION"
+            echo "code=$code"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Write Keystore
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${ANDROID_KEYSTORE:-}" ]]; then
+            echo "::error::ANDROID_RELEASE_SIGNING is on, but the android-signing environment holds no ANDROID_KEYSTORE."
+            exit 1
+          fi
+          umask 077
+          mkdir -p "$RUNNER_TEMP/android-signing"
+          if ! printf '%s' "$ANDROID_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/android-signing/release.p12"; then
+            echo "::error::ANDROID_KEYSTORE isn't base64."
+            exit 1
+          fi
+
+      - name: Build App
+        working-directory: apps/mobile/android
+        env:
+          NOVADECK_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          NOVADECK_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          NOVADECK_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -euo pipefail
+          for name in NOVADECK_ANDROID_KEYSTORE_PASSWORD NOVADECK_ANDROID_KEY_ALIAS NOVADECK_ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::The android-signing environment is missing ${name#NOVADECK_}."
+              exit 1
+            fi
+          done
+          NOVADECK_ANDROID_KEYSTORE="$RUNNER_TEMP/android-signing/release.p12" ./gradlew --console=plain --no-daemon \
+            -PnovadeckVersionName="$VERSION_NAME" -PnovadeckVersionCode="$VERSION_CODE" :app:assembleRelease
+          mkdir -p "$RUNNER_TEMP/android"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/android/novadeck-android.apk"
+
+      - name: Remove Keystore
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/android-signing"
+
+      # The APK as built: signed with the release's key, this release's version, not debuggable,
+      # and with web view debugging off (apps/mobile/scripts/check-release-apk.sh).
+      - name: Check APK
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: apps/mobile/scripts/check-release-apk.sh "$RUNNER_TEMP/android/novadeck-android.apk" "$VERSION_NAME" "$VERSION_CODE"
+
+      # The sources' own checks again, with the release build's manifest to read.
+      - name: Check Built App
+        run: pnpm --filter @novadeck/mobile exec vitest run src/android.test.ts
+        env:
+          NOVADECK_ANDROID_BUILT: release
+
+      # Downloaded with the packages (`novadeck-*`) by Publish, which puts it in the release.
+      - name: Upload APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: novadeck-android
+          path: ${{ runner.temp }}/android/novadeck-android.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  # The iPhone app's job (ios) comes after Publish, at the end: it uploads only a published
+  # version, so it never holds a release back.
+
   release:
     name: Publish Experimental Release
     # By the results it needs, not by skips inside Package (its Scope is skipped for main).
@@ -383,8 +515,9 @@ jobs:
     if: >-
       !cancelled() && needs.prepare.outputs.package == 'true' &&
       needs.prepare.result == 'success' && needs.package.result == 'success' &&
+      (needs.android.result == 'skipped' || needs.android.result == 'success') &&
       vars.PAUSE_EXPERIMENTAL_RELEASES != 'true'
-    needs: [prepare, package, server]
+    needs: [prepare, package, server, android]
     runs-on: ubuntu-latest
     timeout-minutes: 18
     permissions:
@@ -463,23 +596,28 @@ jobs:
             shellcheck -s sh "release-assets/$name"
           done
 
-      # Everything install.sh, the installers and promoting a release look up by name, and
-      # install-server.sh's when the server was built.
+      # Everything install.sh, the installers and promoting a release look up by name,
+      # install-server.sh's when the server was built, and the phone app's APK when Android ran.
       - name: Check Release Assets
         working-directory: release-assets
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
           SERVER: ${{ steps.installers.outputs.server }}
+          ANDROID: ${{ needs.android.result }}
         run: |
           server=()
           if [[ "$SERVER" == true ]]; then
             server=("novadeck-server-$VERSION-linux-x64.tar.gz" "novadeck-server-$VERSION-linux-arm64.tar.gz" install-server.sh)
           fi
+          android=()
+          if [[ "$ANDROID" == success ]]; then
+            android=(novadeck-android.apk)
+          fi
           for name in \
             novadeck-mac-universal.dmg novadeck-mac-universal.zip \
             novadeck-win-x64-setup.exe novadeck-win-x64.zip \
             novadeck-linux-x86_64.AppImage \
-            latest.yml latest-mac.yml latest-linux.yml install.sh "${server[@]}"; do
+            latest.yml latest-mac.yml latest-linux.yml install.sh "${server[@]}" "${android[@]}"; do
             if [[ ! -f "$name" ]]; then
               echo "::error::The release is missing $name."
               exit 1

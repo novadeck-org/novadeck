@@ -146,6 +146,7 @@ describe("the job that signs a release's page", () => {
   it("is the only place the signing key or its environment is named", () => {
     for (const file of files) {
       const text = readFileSync(file, "utf8")
+      // Other jobs may have environments of their own (the phone app's, below), never this one.
       const elsewhere =
         file === join(workflows, "release.yml") ? text.replace(job("web-sign").text, "") : text
       expect(elsewhere, file).not.toContain("secrets.WEB_BUILD_SIGNING_KEY")
@@ -187,6 +188,113 @@ describe("the job that signs a release's page", () => {
     for (const line of lines.filter((found) => /\bopenssl\b/.test(found)))
       if (!line.startsWith("#") && !line.includes("::error::"))
         expect(line, line).toContain("env -i /usr/bin/openssl")
+  })
+})
+
+describe("the job that signs the phone app", () => {
+  const names = [
+    "ANDROID_KEYSTORE",
+    "ANDROID_KEYSTORE_PASSWORD",
+    "ANDROID_KEY_ALIAS",
+    "ANDROID_KEY_PASSWORD",
+  ]
+
+  it("is off until the repository says so, and the only place its key or environment is named", () => {
+    const android = job("android")
+    expect(android.text.match(/^\s*environment:.*$/gm)).toEqual([
+      "    environment: android-signing",
+    ])
+    expect(android.text).toContain(
+      "if: needs.prepare.outputs.package == 'true' && vars.ANDROID_RELEASE_SIGNING == 'true'",
+    )
+    for (const file of files) {
+      const text = readFileSync(file, "utf8")
+      const elsewhere =
+        file === join(workflows, "release.yml") ? text.replace(android.text, "") : text
+      expect(elsewhere, file).not.toMatch(/\bsecrets\.ANDROID_/)
+      expect(elsewhere, file).not.toMatch(/environment: android-signing/)
+    }
+  })
+
+  it("hands the keystore to one step and its passwords to the build alone", () => {
+    const android = job("android")
+    const steps = android.text.slice(android.text.search(/^ {4}steps:$/m))
+    expect(android.text.replace(steps, "")).not.toContain("secrets")
+    const holding = android.steps.filter((step) => step.text.includes("secrets."))
+    expect(holding.map((step) => step.name)).toEqual(["Write Keystore", "Build App"])
+    const [write, build] = holding.map((step) => step.text)
+    expect(write).toContain("          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}")
+    expect(write).not.toMatch(/secrets\.ANDROID_KEY_|ANDROID_KEYSTORE_PASSWORD/)
+    for (const name of names.slice(1))
+      expect(build).toContain(`          NOVADECK_${name}: \${{ secrets.${name} }}`)
+    expect(build).not.toContain("secrets.ANDROID_KEYSTORE }}")
+  })
+
+  it("removes the keystore whatever happened, right after the build", () => {
+    const android = job("android")
+    const at = android.steps.findIndex((step) => step.name === "Remove Keystore")
+    expect(android.steps[at - 1]!.name).toBe("Build App")
+    expect(android.steps[at]!.text).toContain("        if: always()")
+    expect(android.steps[at]!.run).toBe('rm -rf "$RUNNER_TEMP/android-signing"')
+    // No Gradle cache to restore a poisoned build from, or to carry the build's files out.
+    expect(android.text).not.toMatch(/actions\/cache/)
+  })
+
+  it("holds Publish back when the APK fails, and only then", () => {
+    const publish = job("release")
+    expect(publish.text).toContain("needs: [prepare, package, server, android]")
+    expect(publish.text).toContain(
+      "(needs.android.result == 'skipped' || needs.android.result == 'success')",
+    )
+  })
+})
+
+describe("the job that uploads the iPhone app", () => {
+  const names = [
+    "IOS_DISTRIBUTION_CERTIFICATE",
+    "IOS_DISTRIBUTION_CERTIFICATE_PASSWORD",
+    "IOS_APP_STORE_PROFILE",
+    "APP_STORE_CONNECT_KEY",
+    "APP_STORE_CONNECT_KEY_ID",
+    "APP_STORE_CONNECT_ISSUER_ID",
+  ]
+
+  it("is off until the repository says so, and the only place its keys or environment are named", () => {
+    const ios = job("ios")
+    expect(ios.text.match(/^\s*environment:.*$/gm)).toEqual(["    environment: ios-signing"])
+    expect(ios.text).toContain("vars.IOS_RELEASE_TESTFLIGHT == 'true'")
+    for (const file of files) {
+      const text = readFileSync(file, "utf8")
+      const elsewhere = file === join(workflows, "release.yml") ? text.replace(ios.text, "") : text
+      expect(elsewhere, file).not.toMatch(/\bsecrets\.(?:IOS_|APP_STORE_CONNECT_)/)
+      expect(elsewhere, file).not.toMatch(/environment: ios-signing/)
+    }
+  })
+
+  it("hands its certificate, profile and key to one step", () => {
+    const ios = job("ios")
+    const steps = ios.text.slice(ios.text.search(/^ {4}steps:$/m))
+    expect(ios.text.replace(steps, "")).not.toContain("secrets")
+    const holding = ios.steps.filter((step) => step.text.includes("secrets."))
+    expect(holding.map((step) => step.name)).toEqual(["Set Up Signing"])
+    for (const name of names) expect(holding[0]!.text).toContain(`\${{ secrets.${name} }}`)
+  })
+
+  it("removes the keychain, the profiles and the key whatever happened", () => {
+    const ios = job("ios")
+    const remove = ios.steps.find((step) => step.name === "Remove Signing Credentials")!
+    expect(remove.text).toContain("        if: always()")
+    expect(remove.run).toContain('security delete-keychain "$SIGNING/signing.keychain-db"')
+    expect(remove.run).toContain('rm -rf "$SIGNING"')
+    expect(ios.text).not.toMatch(/actions\/cache/)
+  })
+
+  it("uploads once Publish has tagged the release, and never holds Publish back", () => {
+    const ios = job("ios")
+    expect(ios.text).toContain("needs: [prepare, release]")
+    expect(ios.text).toContain("needs.release.result == 'success'")
+    expect(ios.text).toContain("ref: ${{ needs.prepare.outputs.source_sha }}")
+    expect(job("release").text).not.toMatch(/needs\.ios\b|^ {4}needs:.*\bios\b/m)
   })
 })
 

@@ -36,6 +36,9 @@ Name a feature by what a person sees in the app, not by the code that makes it: 
 Saves module" but "terminals come back after a restart". If you cannot tell what a person
 would see, leave the change out.
 
+A change under the `mobile` scope is to the phone app, Novadeck on a phone: start its line
+with "Phone app: ", as in "Phone app: pair a computer by scanning its code".
+
 ## How to write it
 
 The reader uses Novadeck every day and has never seen its code, its pull requests or the
