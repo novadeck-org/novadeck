@@ -17,8 +17,10 @@ import type { WebSocket } from "ws"
 
 import { linkCredential, mintCredential, readCredential } from "../devices/credential.js"
 import { permits } from "../permits.js"
+import { serveWired, wire } from "../runner.js"
 import { describe, expect, it } from "../test.js"
 import type { Resources } from "../testing/resources.js"
+import { newKeys } from "../tunnel/keys.js"
 import { WorkspaceStore } from "../workspaces/store.js"
 import { linkUrl, Links, type LinksOptions } from "./links.js"
 import type { LinkRecords } from "./records.js"
@@ -160,7 +162,7 @@ const proxy = async (resources: Resources, peer: Peer) => {
 }
 
 // Wait on the link's change event, without a repeated status check.
-const changedUntil = (peer: Peer, ready: () => boolean) =>
+const changedUntil = (peer: Pick<Peer, "links">, ready: () => boolean) =>
   new Promise<void>((resolve, reject) => {
     const signal = AbortSignal.timeout(10_000)
     const stop = peer.links.subscribe(() => inspect())
@@ -193,6 +195,87 @@ const allowed = (peer: Peer) => {
 }
 
 describe("pool link transport evidence", () => {
+  it("keeps the production pool route dormant after verified pairing and both greetings", async ({
+    resources,
+  }) => {
+    const peer = await makePeer(resources, "listener", { tls: true })
+    const options = { name: "desk", linkSocket: { ca: cert } }
+    const parts = wire(options)
+    const runner = serveWired(options, parts)
+    resources.defer(() => runner.close())
+    const links = runner.links
+    if (!(links instanceof Links)) throw new Error("Missing runner links")
+    const runnerId = runner.id
+    if (runnerId === null) throw new Error("Missing runner identity")
+    const invite = peer.links.invite()
+    await links.join(invite.url, invite.invite)
+    await changedUntil(peer, () => peer.links.poolSession(runnerId) !== undefined)
+    await changedUntil({ links }, () => links.poolSession(peer.self.id) !== undefined)
+    const { client } = peer.links.poolSession(runnerId)!
+    const store = parts.store
+    store.tunnel.keys(newKeys(), 123)
+    store.devices.add({
+      id: "A".repeat(22),
+      name: "Phone",
+      publicKey: new Uint8Array(65),
+      origin: "https://phone.example",
+      createdAt: 456,
+    })
+    const fingerprint = () =>
+      [
+        "tunnel",
+        "devices",
+        "tunnel_members",
+        "tunnel_edges",
+        "tunnel_drops",
+        "tunnel_work",
+        "tunnel_lock",
+      ].map((table) => store["database"].prepare(`SELECT * FROM ${table}`).all())
+    const before = fingerprint()
+    const slot = "a".repeat(26)
+    const tx = "A".repeat(22)
+    const digest = "A".repeat(43)
+    const expected = { result: "outdated" }
+    await expect(client.link.tunnel({ kind: "check", tx, slot, runnerId })).resolves.toEqual(
+      expected,
+    )
+    await expect(
+      client.link.tunnel({
+        kind: "prepare",
+        tx,
+        coordinator: peer.self.id,
+        to: runnerId,
+        digest,
+        proposal: {
+          action: "edge",
+          target: null,
+          before: [digest],
+          after: [digest],
+          participants: [runnerId, peer.self.id].toSorted(),
+        },
+      }),
+    ).resolves.toEqual(expected)
+    await expect(
+      client.link.tunnel({
+        kind: "state",
+        tx,
+        head: { slot, founder: peer.self.id, born: 1 },
+        version: tx,
+        seed: digest,
+        enabled: true,
+        enabledAt: 1,
+        relay: "https://relay.example",
+        secret: null,
+        relayAt: 1,
+        origin: null,
+        epoch: null,
+        nextEpoch: null,
+        retired: null,
+      }),
+    ).resolves.toEqual(expected)
+    expect(fingerprint()).toEqual(before)
+  })
+
   it("fails closed when the opened socket has no valid URL", () => {
     expect(verifiedWss({ url: "not a URL" } as WebSocket)).toBe(false)
     expect(verifiedWss({ url: "wss://localhost" } as WebSocket)).toBe(false)
