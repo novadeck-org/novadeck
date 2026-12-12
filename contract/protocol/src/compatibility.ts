@@ -149,7 +149,8 @@ export const compatibility: Compatibility = {
   // 49: a headless server's updates (`server.*`, the owner's and a device's): its release, the
   // newest on its channel, and an update a frontend starts, followed by `server.watch`; a roster
   // tells a linked runner's (`machine.server`). A UI offers it only of a runner at 49.
-  revision: 49,
+  // 50: verified link pairing and dial evidence; dormant pool membership and exchange readers.
+  revision: 50,
   oldestClient: 11,
   oldestRunner: 12,
 }

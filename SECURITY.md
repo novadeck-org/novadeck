@@ -377,6 +377,13 @@ device is otherwise the person's own, as on a server: it can run commands, or tu
 which stops the listener too. Anyone who can reach the port on this computer, such as another local account, meets
 the same checks as over the network, as with a server bound to loopback.
 
+For phone sharing a linked runner records whether the dialler verified the TLS certificate
+and hostname on the pairing socket. The dialler repeats that check on each connection. A
+listener behind a TLS proxy trusts the authenticated dialler's report, so this cannot protect
+against a dishonest member. Forwarding headers and advertised URLs prove nothing. Earlier
+credentials and plain connections keep their ordinary link calls. They cannot establish
+sharing eligibility without a new verified pairing. Revision 50 accepts no shared changes.
+
 The runner bounds connections, messages, terminal counts, replay history, and
 per-viewer pending output. Heartbeats release dead connections; a slow viewer is
 detached without killing its terminal. These limits do not constrain shell CPU,

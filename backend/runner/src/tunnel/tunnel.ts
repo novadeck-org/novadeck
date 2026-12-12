@@ -75,6 +75,7 @@ const relayVersion = z.object({
 type RelayVersion = z.infer<typeof relayVersion>
 
 export type TunnelOptions = {
+  readonly runnerId: string
   readonly records: TunnelRecords
   readonly devices: Pick<
     Devices,
@@ -463,23 +464,26 @@ export class Tunnel {
       this.boundSlot = undefined
       this.binding = null
     }
-    records.set({
-      ...(change.relay !== undefined && { relay: change.relay }),
-      // A relay's secret is its own, kept with the relay it's for: a change of relay forgets it,
-      // unless it sets the new one's.
-      ...(change.secret !== undefined
-        ? {
-            secret: change.secret,
-            secretRelay: change.secret === null ? null : (relayAfter ?? this.defaultRelay),
-          }
-        : relayChanged && before.secret !== null && { secret: null, secretRelay: null }),
-      ...(change.enabled !== undefined && { enabled: change.enabled }),
-      // Asked for: kept until the relay admits it, whichever it then serves. A takeover asked of
-      // one relay is never carried to another.
-      ...(change.rebind === true
-        ? { rebind: { from: null } }
-        : relayChanged && before.rebind !== null && { rebind: null }),
-    })
+    records.set(
+      {
+        ...(change.relay !== undefined && { relay: change.relay }),
+        // A relay's secret is its own, kept with the relay it's for: a change of relay forgets it,
+        // unless it sets the new one's.
+        ...(change.secret !== undefined
+          ? {
+              secret: change.secret,
+              secretRelay: change.secret === null ? null : (relayAfter ?? this.defaultRelay),
+            }
+          : relayChanged && before.secret !== null && { secret: null, secretRelay: null }),
+        ...(change.enabled !== undefined && { enabled: change.enabled }),
+        // Asked for: kept until the relay admits it, whichever it then serves. A takeover asked of
+        // one relay is never carried to another.
+        ...(change.rebind === true
+          ? { rebind: { from: null } }
+          : relayChanged && before.rebind !== null && { rebind: null }),
+      },
+      change.enabled === true ? { at: this.now(), runner: this.options.runnerId } : undefined,
+    )
     const after = records.get()!
     // Turned on: the folder check, read afresh, so an install whose files have changed is said
     // here and now, not first by a phone that can't load it.
@@ -497,7 +501,12 @@ export class Tunnel {
   start(): void {
     // Off too, so the settings never say a secret is kept for a relay it isn't.
     this.bindSecret()
-    if (this.options.records.get()?.enabled === true) {
+    const record = this.options.records.get()
+    if (record !== undefined) {
+      const wildcard = slotPlace(this.relayOf(record), this.slot(record), "wildcard")
+      this.options.records.started(this.options.runnerId, wildcard?.origin)
+    }
+    if (record?.enabled === true) {
       this.restart()
       // Not the folder check, which reads every file: a look at what is there (./signed.ts),
       // which sees an install an update left without a file, or with another in its place.
@@ -569,7 +578,7 @@ export class Tunnel {
       records.set({ rebind: { from: this.slot(before) } })
     // Never delayed by the relay: the phones go now (tunnel-design.md §1).
     const phones = devices.revokeKeys()
-    records.keys(newKeys(), this.now())
+    records.keys(newKeys(), this.now(), this.options.runnerId)
     this.codes = new SignIns(this.now, liveCodes)
     this.log.info("tunnel.forgotten", "Every phone was forgotten, and the slot is new.", {
       data: { phones },
@@ -1361,9 +1370,14 @@ export class Tunnel {
     const hostKey: KeyPair = hostKeyOf(record.hostKey)
     const { origin } = place
     const { devices } = this.options
-    return link.createHost({
-      hostKey,
+    const binding = {
       slot: this.slot(record),
+      epoch: this.options.records.admitted(origin),
+      pairedBy: this.options.runnerId,
+    }
+    const host: LinkHost = link.createHost({
+      hostKey,
+      slot: binding.slot,
       origin,
       dataUrl: place.dataUrl,
       maxSend: this.options.snapshotBytes + 8 * 1024 * 1024,
@@ -1378,7 +1392,9 @@ export class Tunnel {
           return refusedWords(verdict) ?? { publicKey }
         },
         signIn: (request) => {
-          const answer = devices.signInKey(request, origin, this.codes)
+          // A delayed callback from the previous host can't use the new slot's codes.
+          if (this.host !== host) return { refused: "code" }
+          const answer = devices.signInKey(request, origin, this.codes, binding)
           if ("device" in answer) {
             // One more phone.
             this.changed()
@@ -1429,6 +1445,7 @@ export class Tunnel {
       },
       onEvent: (event) => this.event(event),
     })
+    return host
   }
 
   // Whether phones are given the build as its release made it: a web build to give, and a

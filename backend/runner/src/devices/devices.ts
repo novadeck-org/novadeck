@@ -18,7 +18,7 @@ import { DomainError } from "../errors.js"
 import { logs } from "../log.js"
 import { mintCredential, proves, readCredential, secretHash } from "./credential.js"
 import { keyId, keyShaped, keyTokenPrefix } from "./key.js"
-import type { DeviceRecord, DeviceRecords, Via } from "./records.js"
+import type { DeviceRecord, DeviceRecords, KeyBinding, Via } from "./records.js"
 import { pageOf, SignIns, Tickets } from "./sign-in.js"
 
 /**
@@ -101,7 +101,7 @@ export type SignInCodes = Pick<SignIns, "find" | "spend">
 // cookie; or a phone's key over the tunnel.
 type Signer =
   | { readonly kind: "page"; readonly cookie: string | undefined }
-  | { readonly kind: "key"; readonly request: KeySignIn }
+  | { readonly kind: "key"; readonly request: KeySignIn; readonly binding: KeyBinding }
 
 // What the sign-in core makes: the device kept, and a page's credential.
 type Core =
@@ -393,10 +393,16 @@ export class Devices {
    * tunnel's own invites) for a device bound to the slot's origin `origin`. The tunnel has checked
    * the key's signature over its connection; the rest is `signIn`'s, in the same order.
    */
-  signInKey(request: KeySignIn, origin: string, codes: SignInCodes): KeySignedIn {
+  signInKey(
+    request: KeySignIn,
+    origin: string,
+    codes: SignInCodes,
+    binding: KeyBinding,
+  ): KeySignedIn {
     const made = this.signInCore(request.code, request.name, origin, codes, {
       kind: "key",
       request,
+      binding,
     })
     return "refused" in made ? made : { device: made.id }
   }
@@ -543,7 +549,14 @@ export class Devices {
       this.records.add({ id, name, secretHash: secretHash(credential), createdAt, origin })
     } else {
       id = signer.request.deviceId
-      this.records.add({ id, name, publicKey: signer.request.publicKey, createdAt, origin })
+      this.records.add({
+        id,
+        name,
+        publicKey: signer.request.publicKey,
+        createdAt,
+        origin,
+        binding: signer.binding,
+      })
     }
     // Spent once the device is kept, so a store that can't write it leaves the code good.
     codes.spend(code)

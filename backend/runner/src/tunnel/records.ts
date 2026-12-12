@@ -1,3 +1,7 @@
+import { randomBytes } from "node:crypto"
+
+import { maxStamp } from "@novadeck/protocol"
+
 import type { Queries } from "../workspaces/queries.js"
 
 /** The tunnel as the store keeps it (`tunnel`): its two host keys, its relay, and whether it's on. */
@@ -50,12 +54,42 @@ export class TunnelRecords {
    * Keeps new host keys, as the tunnel is first turned on or "Forget every phone" makes a new
    * slot; its relay, secret and switch stay as they were.
    */
-  keys(keys: { readonly slotKey: Uint8Array; readonly hostKey: Uint8Array }, at: number): void {
+  keys(
+    keys: { readonly slotKey: Uint8Array; readonly hostKey: Uint8Array },
+    at: number,
+    founder?: string,
+  ): void {
     void this.queries.run`
-      INSERT INTO tunnel (id, slot_key, host_key, created_at)
-      VALUES (1, ${keys.slotKey}, ${keys.hostKey}, ${at})
+      INSERT INTO tunnel (id, slot_key, host_key, created_at, born, founder)
+      VALUES (1, ${keys.slotKey}, ${keys.hostKey}, ${at}, ${founder === undefined ? null : at}, ${founder ?? null})
       ON CONFLICT (id) DO UPDATE SET slot_key = excluded.slot_key, host_key = excluded.host_key,
-        created_at = excluded.created_at`
+        created_at = excluded.created_at, born = excluded.born, founder = excluded.founder,
+        origin = NULL, epoch = NULL, next_epoch = NULL, retired = NULL, legacy_issuer = NULL,
+        roster_version = NULL`
+  }
+
+  /** A legacy slot may already have been switched off. A live local pairing on the slot's
+   * own hostname proves it was enabled. A single relay's bare origin cannot prove that. */
+  started(runner: string, wildcardOrigin?: string): void {
+    void this.queries.run`
+      UPDATE tunnel SET born = min(${maxStamp}, max(0, CAST(created_at AS INTEGER))), founder = ${runner}
+      WHERE id = 1 AND born IS NULL AND (enabled = 1 OR (
+        legacy_issuer IS NOT NULL AND EXISTS (
+          SELECT 1 FROM devices WHERE public_key IS NOT NULL AND revoked_at IS NULL
+            AND via_runner IS NULL AND origin = ${wildcardOrigin ?? null}
+        )
+      ))`
+  }
+
+  /** One identity per admitted binding. A reconnect keeps it, even across a restart. */
+  admitted(origin: string): string {
+    const binding = this.queries.get`
+      SELECT epoch FROM tunnel WHERE id = 1 AND origin = ${origin} AND epoch IS NOT NULL`
+    if (typeof binding?.epoch === "string") return binding.epoch
+    const epoch = randomBytes(16).toString("base64url")
+    void this.queries.run`
+      UPDATE tunnel SET origin = ${origin}, retired = epoch, epoch = ${epoch} WHERE id = 1`
+    return epoch
   }
 
   /**
@@ -64,6 +98,7 @@ export class TunnelRecords {
    */
   set(
     change: Partial<Pick<TunnelRecord, "relay" | "secret" | "secretRelay" | "enabled" | "rebind">>,
+    firstEnable?: { readonly at: number; readonly runner: string },
   ): void {
     const now = this.get()
     if (now === undefined) throw new Error("The tunnel has no keys yet.")
@@ -75,6 +110,8 @@ export class TunnelRecords {
     void this.queries.run`
       UPDATE tunnel SET relay = ${relay}, secret = ${secret}, secret_relay = ${secretRelay},
         enabled = ${enabled},
+        born = coalesce(born, ${firstEnable?.at ?? null}),
+        founder = coalesce(founder, ${firstEnable?.runner ?? null}),
         rebinding = ${rebind === null ? 0 : 1}, rebind_from = ${rebind?.from ?? null}
       WHERE id = 1`
   }

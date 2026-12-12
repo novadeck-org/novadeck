@@ -60,6 +60,11 @@ const setUp = () => {
       },
       extra.origin ?? slot,
       codes,
+      {
+        slot: "cc5gqlek2e2rhfy6rnliqgvlrp",
+        epoch: "A".repeat(22),
+        pairedBy: store.settings.runnerId(),
+      },
     )
     return { answer, id: keyId(publicKey), publicKey }
   }
@@ -77,6 +82,23 @@ const setUp = () => {
 }
 
 describe("a phone's key on the tunnel", () => {
+  it("keeps the host's pairing evidence with the key even after revocation", () => {
+    const { store, devices, signIn } = setUp()
+    const { id } = signIn()
+    const evidence = () =>
+      store["database"]
+        .prepare("SELECT key_slot, key_epoch, paired_by FROM devices WHERE id = ?")
+        .get(id)
+    const expected = {
+      key_slot: "cc5gqlek2e2rhfy6rnliqgvlrp",
+      key_epoch: "A".repeat(22),
+      paired_by: store.settings.runnerId(),
+    }
+    expect(evidence()).toEqual(expected)
+    expect(devices.signOutKey(id)).toBe(true)
+    expect(evidence()).toEqual(expected)
+  })
+
   it("is seen only once its proof checked out: a lookup before it notes nothing", () => {
     const { devices, signIn, later } = setUp()
     const { id } = signIn()

@@ -111,6 +111,7 @@ describe("what each principal may call", () => {
       all.filter((path) => path.startsWith("link.")).toSorted(),
     )
     expect(linkScoped).toContain("link.hello")
+    expect(linkScoped).toContain("link.tunnel")
   })
 
   it("never serves a link an invite's call or the person's, even once its hello passed", () => {

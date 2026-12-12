@@ -22,6 +22,7 @@ import {
   type SessionPatch,
   type WorkspaceSession,
 } from "@novadeck/protocol"
+import { z } from "zod"
 
 import type { ItemRecord, ItemRecords, Placed, WindowRecord } from "../companions/records.js"
 import { DeviceRecords } from "../devices/records.js"
@@ -137,7 +138,9 @@ const projectOf = ({ pinned, ...project }: ProjectRow): Project => ({
 // 32: the tunnel keeps its host keys and relay (`tunnel`).
 // 33: the tunnel keeps the relay its secret was set for (`tunnel.secret_relay`), so a secret
 // never goes to another.
-const schemaVersion = 33
+// 34: secure link pairing evidence, tunnel membership and durable change records, and each
+// phone sign-in's slot, epoch and pairing runner. Old keys keep their unknown provenance.
+const schemaVersion = 34
 const schema = `
   CREATE TABLE projects (
     position INTEGER PRIMARY KEY,
@@ -515,6 +518,10 @@ const schema = `
     -- A phone's device on the tunnel: its P-256 public key, the uncompressed SEC1 point, whose
     -- signature proves it on each connection. Null for a credential's device.
     public_key BLOB CHECK(public_key IS NULL OR length(public_key) = 65),
+    -- A proved tunnel sign-in: the slot, its confirmed binding epoch and the pairing runner.
+    key_slot TEXT CHECK(key_slot IS NULL OR (length(key_slot) = 26 AND key_slot NOT GLOB '*[^a-z2-7]*')),
+    key_epoch TEXT CHECK(key_epoch IS NULL OR (length(key_epoch) = 22 AND key_epoch NOT GLOB '*[^A-Za-z0-9_-]*')),
+    paired_by TEXT CHECK(paired_by IS NULL OR length(paired_by) = 36),
     -- One kind or the other.
     CHECK ((secret_hash IS NULL) <> (public_key IS NULL))
   ) STRICT;
@@ -538,7 +545,18 @@ const schema = `
     created_at REAL NOT NULL,
     -- The relay's address that its secret was set for, the only one it's sent to; null with no
     -- secret.
-    secret_relay TEXT CHECK(secret_relay IS NULL OR length(secret_relay) BETWEEN 1 AND 2048)
+    secret_relay TEXT CHECK(secret_relay IS NULL OR length(secret_relay) BETWEEN 1 AND 2048),
+    born INTEGER CHECK(born IS NULL OR born BETWEEN 0 AND 8640000000000000),
+    founder TEXT CHECK(founder IS NULL OR length(founder) = 36),
+    roster_version TEXT CHECK(roster_version IS NULL OR (length(roster_version) = 22 AND roster_version NOT GLOB '*[^A-Za-z0-9_-]*')),
+    origin TEXT CHECK(origin IS NULL OR length(origin) BETWEEN 1 AND 256),
+    epoch TEXT CHECK(epoch IS NULL OR (length(epoch) = 22 AND epoch NOT GLOB '*[^A-Za-z0-9_-]*')),
+    next_epoch TEXT CHECK(next_epoch IS NULL OR (length(next_epoch) = 22 AND next_epoch NOT GLOB '*[^A-Za-z0-9_-]*')),
+    retired TEXT CHECK(retired IS NULL OR (length(retired) = 22 AND retired NOT GLOB '*[^A-Za-z0-9_-]*')),
+    legacy_issuer TEXT CHECK(legacy_issuer IS NULL OR length(legacy_issuer) = 36),
+    enabled_at INTEGER NOT NULL DEFAULT 0 CHECK(enabled_at BETWEEN 0 AND 8640000000000000),
+    relay_at INTEGER NOT NULL DEFAULT 0 CHECK(relay_at BETWEEN 0 AND 8640000000000000),
+    rotation_pending INTEGER NOT NULL DEFAULT 0 CHECK(rotation_pending IN (0, 1))
   ) STRICT;
   -- The phones and browsers signed in here, to tell the person of once (devices.signIns):
   -- the newest only, as many as maxDeviceSignIns; read once a frontend marks it so or its device
@@ -571,10 +589,52 @@ const schema = `
     -- When the person removed it here, while it is yet to be told to forget the link too: such
     -- a link is no longer a machine, and goes by its runner id, which frees its word.
     removed_at REAL,
+    -- Evidence for this credential only; existing credentials remain ineligible.
+    secure_pair INTEGER NOT NULL DEFAULT 0 CHECK(secure_pair IN (0, 1)),
     CHECK ((url IS NULL) = (outbound IS NULL)),
     CHECK ((key_id IS NULL) = (secret_hash IS NULL)),
     -- One end dials, the other is dialled.
     CHECK ((url IS NULL) <> (key_id IS NULL))
+  ) STRICT;
+  -- Committed membership and exclusions; a disconnected member keeps its place.
+  CREATE TABLE tunnel_members (
+    member TEXT PRIMARY KEY CHECK(length(member) = 22 AND member NOT GLOB '*[^A-Za-z0-9_-]*'),
+    runner_id TEXT NOT NULL UNIQUE CHECK(length(runner_id) = 36),
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    host_key BLOB UNIQUE CHECK(host_key IS NULL OR length(host_key) = 32),
+    revision INTEGER CHECK(revision IS NULL OR revision BETWEEN 1 AND 9007199254740991),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 64)
+  ) STRICT;
+  CREATE TABLE tunnel_edges (
+    edge TEXT PRIMARY KEY CHECK(length(edge) = 22 AND edge NOT GLOB '*[^A-Za-z0-9_-]*'),
+    a TEXT NOT NULL REFERENCES tunnel_members(member),
+    b TEXT NOT NULL REFERENCES tunnel_members(member),
+    CHECK(a <> b)
+  ) STRICT;
+  CREATE TABLE tunnel_drops (
+    member TEXT NOT NULL CHECK(length(member) = 22 AND member NOT GLOB '*[^A-Za-z0-9_-]*'),
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    runner_id TEXT NOT NULL CHECK(length(runner_id) = 36),
+    host_key BLOB CHECK(host_key IS NULL OR length(host_key) = 32),
+    notify_until INTEGER NOT NULL CHECK(notify_until BETWEEN 0 AND 8640000000000000),
+    PRIMARY KEY(member, slot)
+  ) STRICT;
+  -- Exact proposals, votes, decisions, fences and routed acknowledgements survive restart.
+  CREATE TABLE tunnel_work (
+    tx TEXT PRIMARY KEY CHECK(length(tx) = 22 AND tx NOT GLOB '*[^A-Za-z0-9_-]*'),
+    coordinator TEXT NOT NULL CHECK(length(coordinator) = 36),
+    digest TEXT NOT NULL CHECK(length(digest) = 43 AND digest NOT GLOB '*[^A-Za-z0-9_-]*'),
+    required_revision INTEGER NOT NULL CHECK(required_revision BETWEEN 1 AND 9007199254740991),
+    phase TEXT NOT NULL CHECK(length(phase) BETWEEN 1 AND 32),
+    graph TEXT NOT NULL CHECK(length(CAST(graph AS BLOB)) <= 196608 AND json_valid(graph) AND json_type(graph) = 'object'),
+    decision TEXT CHECK(decision IS NULL OR (length(CAST(decision AS BLOB)) <= 196608 AND json_valid(decision) AND json_type(decision) = 'object')),
+    pending TEXT NOT NULL CHECK(length(CAST(pending AS BLOB)) <= 196608 AND json_valid(pending) AND json_type(pending) = 'object')
+  ) STRICT;
+  -- One unresolved input version and lock holder for this runner's local pool.
+  CREATE TABLE tunnel_lock (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    tx TEXT NOT NULL REFERENCES tunnel_work(tx),
+    input_version TEXT NOT NULL CHECK(length(input_version) = 22 AND input_version NOT GLOB '*[^A-Za-z0-9_-]*')
   ) STRICT;
 `
 /**
@@ -1657,6 +1717,75 @@ const migrations: Readonly<Record<number, Step>> = {
     UPDATE tunnel SET secret_relay = relay WHERE secret IS NOT NULL AND relay IS NOT NULL;
     UPDATE tunnel SET secret = NULL WHERE relay IS NULL;
   `,
+  // Preserve the saved identity before startup can mint one. It proves no key's issuer by
+  // itself: old device provenance stays null until the original binding can be verified.
+  33: (database) => {
+    const identity = database
+      .prepare("SELECT value FROM settings WHERE key = 'identity.id'")
+      .get()?.value
+    const issuer =
+      typeof identity === "string" && z.uuid().safeParse(identity).success ? identity : null
+    database.exec(`
+    ALTER TABLE devices ADD COLUMN key_slot TEXT
+      CHECK(key_slot IS NULL OR (length(key_slot) = 26 AND key_slot NOT GLOB '*[^a-z2-7]*'));
+    ALTER TABLE devices ADD COLUMN key_epoch TEXT
+      CHECK(key_epoch IS NULL OR (length(key_epoch) = 22 AND key_epoch NOT GLOB '*[^A-Za-z0-9_-]*'));
+    ALTER TABLE devices ADD COLUMN paired_by TEXT CHECK(paired_by IS NULL OR length(paired_by) = 36);
+    ALTER TABLE links ADD COLUMN secure_pair INTEGER NOT NULL DEFAULT 0 CHECK(secure_pair IN (0, 1));
+    ALTER TABLE tunnel ADD COLUMN born INTEGER CHECK(born IS NULL OR born BETWEEN 0 AND 8640000000000000);
+    ALTER TABLE tunnel ADD COLUMN founder TEXT CHECK(founder IS NULL OR length(founder) = 36);
+    ALTER TABLE tunnel ADD COLUMN roster_version TEXT CHECK(roster_version IS NULL OR (length(roster_version) = 22 AND roster_version NOT GLOB '*[^A-Za-z0-9_-]*'));
+    ALTER TABLE tunnel ADD COLUMN origin TEXT CHECK(origin IS NULL OR length(origin) BETWEEN 1 AND 256);
+    ALTER TABLE tunnel ADD COLUMN epoch TEXT CHECK(epoch IS NULL OR (length(epoch) = 22 AND epoch NOT GLOB '*[^A-Za-z0-9_-]*'));
+    ALTER TABLE tunnel ADD COLUMN next_epoch TEXT CHECK(next_epoch IS NULL OR (length(next_epoch) = 22 AND next_epoch NOT GLOB '*[^A-Za-z0-9_-]*'));
+    ALTER TABLE tunnel ADD COLUMN retired TEXT CHECK(retired IS NULL OR (length(retired) = 22 AND retired NOT GLOB '*[^A-Za-z0-9_-]*'));
+    ALTER TABLE tunnel ADD COLUMN legacy_issuer TEXT CHECK(legacy_issuer IS NULL OR length(legacy_issuer) = 36);
+    ALTER TABLE tunnel ADD COLUMN enabled_at INTEGER NOT NULL DEFAULT 0 CHECK(enabled_at BETWEEN 0 AND 8640000000000000);
+    ALTER TABLE tunnel ADD COLUMN relay_at INTEGER NOT NULL DEFAULT 0 CHECK(relay_at BETWEEN 0 AND 8640000000000000);
+    ALTER TABLE tunnel ADD COLUMN rotation_pending INTEGER NOT NULL DEFAULT 0 CHECK(rotation_pending IN (0, 1));
+  -- Committed membership and exclusions; a disconnected member keeps its place.
+  CREATE TABLE tunnel_members (
+    member TEXT PRIMARY KEY CHECK(length(member) = 22 AND member NOT GLOB '*[^A-Za-z0-9_-]*'),
+    runner_id TEXT NOT NULL UNIQUE CHECK(length(runner_id) = 36),
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    host_key BLOB UNIQUE CHECK(host_key IS NULL OR length(host_key) = 32),
+    revision INTEGER CHECK(revision IS NULL OR revision BETWEEN 1 AND 9007199254740991),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 64)
+  ) STRICT;
+  CREATE TABLE tunnel_edges (
+    edge TEXT PRIMARY KEY CHECK(length(edge) = 22 AND edge NOT GLOB '*[^A-Za-z0-9_-]*'),
+    a TEXT NOT NULL REFERENCES tunnel_members(member),
+    b TEXT NOT NULL REFERENCES tunnel_members(member),
+    CHECK(a <> b)
+  ) STRICT;
+  CREATE TABLE tunnel_drops (
+    member TEXT NOT NULL CHECK(length(member) = 22 AND member NOT GLOB '*[^A-Za-z0-9_-]*'),
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    runner_id TEXT NOT NULL CHECK(length(runner_id) = 36),
+    host_key BLOB CHECK(host_key IS NULL OR length(host_key) = 32),
+    notify_until INTEGER NOT NULL CHECK(notify_until BETWEEN 0 AND 8640000000000000),
+    PRIMARY KEY(member, slot)
+  ) STRICT;
+  -- Exact proposals, votes, decisions, fences and routed acknowledgements survive restart.
+  CREATE TABLE tunnel_work (
+    tx TEXT PRIMARY KEY CHECK(length(tx) = 22 AND tx NOT GLOB '*[^A-Za-z0-9_-]*'),
+    coordinator TEXT NOT NULL CHECK(length(coordinator) = 36),
+    digest TEXT NOT NULL CHECK(length(digest) = 43 AND digest NOT GLOB '*[^A-Za-z0-9_-]*'),
+    required_revision INTEGER NOT NULL CHECK(required_revision BETWEEN 1 AND 9007199254740991),
+    phase TEXT NOT NULL CHECK(length(phase) BETWEEN 1 AND 32),
+    graph TEXT NOT NULL CHECK(length(CAST(graph AS BLOB)) <= 196608 AND json_valid(graph) AND json_type(graph) = 'object'),
+    decision TEXT CHECK(decision IS NULL OR (length(CAST(decision AS BLOB)) <= 196608 AND json_valid(decision) AND json_type(decision) = 'object')),
+    pending TEXT NOT NULL CHECK(length(CAST(pending AS BLOB)) <= 196608 AND json_valid(pending) AND json_type(pending) = 'object')
+  ) STRICT;
+  -- One unresolved input version and lock holder for this runner's local pool.
+  CREATE TABLE tunnel_lock (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    tx TEXT NOT NULL REFERENCES tunnel_work(tx),
+    input_version TEXT NOT NULL CHECK(length(input_version) = 22 AND input_version NOT GLOB '*[^A-Za-z0-9_-]*')
+  ) STRICT;
+    `)
+    database.prepare("UPDATE tunnel SET legacy_issuer = ? WHERE id = 1").run(issuer)
+  },
 }
 // SQLite's primary result codes that say a step doesn't fit the database it met, or that
 // it is damaged, as against a full disk, an I/O error or a lock, after which a later start

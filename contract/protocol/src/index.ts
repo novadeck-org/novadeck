@@ -289,6 +289,30 @@ export {
 } from "./devices.js"
 export { hostLaunch, hostTranscriptKey, type HostLaunch } from "./host.js"
 export {
+  linkTunnelSince,
+  maxLinkTunnelBytes,
+  maxPoolMembers,
+  maxPoolEdges,
+  maxPoolDrops,
+  poolId,
+  poolHash,
+  poolRunnerId,
+  poolSlot,
+  poolHostKey,
+  poolHead,
+  poolMember,
+  poolRoster,
+  poolProposal,
+  linkTunnelInput,
+  linkTunnelAnswer,
+  type PoolHead,
+  type PoolMember,
+  type PoolRoster,
+  type PoolProposal,
+  type LinkTunnelInput,
+  type LinkTunnelAnswer,
+} from "./link-tunnel.js"
+export {
   followChange,
   linkedAgent,
   linkMessagingSince,

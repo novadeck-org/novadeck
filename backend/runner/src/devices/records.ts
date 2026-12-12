@@ -1,5 +1,12 @@
 import type { Queries } from "../workspaces/queries.js"
 
+/** The binding the host witnessed at sign-in. Never taken from the phone's request. */
+export type KeyBinding = {
+  readonly slot: string
+  readonly epoch: string
+  readonly pairedBy: string
+}
+
 /**
  * A device as the store keeps it: the hash of its credential's secret, never the secret; or, for
  * a phone's key on the tunnel, its public key.
@@ -66,17 +73,22 @@ export class DeviceRecords {
    */
   add(
     device: Pick<DeviceRecord, "id" | "name" | "createdAt"> &
-      ({ readonly secretHash: Uint8Array } | { readonly publicKey: Uint8Array }) &
+      (
+        | { readonly secretHash: Uint8Array }
+        | { readonly publicKey: Uint8Array; readonly binding?: KeyBinding }
+      ) &
       Partial<Pick<DeviceRecord, "expiresAt" | "via" | "origin">>,
   ): void {
     const secretHash = "secretHash" in device ? device.secretHash : null
     const publicKey = "publicKey" in device ? device.publicKey : null
+    const binding = "binding" in device ? device.binding : undefined
     void this.queries.run`
       INSERT INTO devices (id, name, secret_hash, public_key, created_at, expires_at, via_runner,
-        via_device, origin)
+        via_device, origin, key_slot, key_epoch, paired_by)
       VALUES (${device.id}, ${device.name}, ${secretHash}, ${publicKey}, ${device.createdAt},
         ${device.expiresAt ?? null}, ${device.via?.runner ?? null}, ${device.via?.device ?? null},
-        ${device.origin ?? null})`
+        ${device.origin ?? null}, ${binding?.slot ?? null}, ${binding?.epoch ?? null},
+        ${binding?.pairedBy ?? null})`
   }
 
   /** The key devices not revoked, by id, with the slot origin each is bound to. */

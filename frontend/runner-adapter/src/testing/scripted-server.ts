@@ -466,6 +466,7 @@ export const scriptedRunner = ({
     link: {
       pair: api.link.pair.handler(unplayed("link.pair")),
       hello: api.link.hello.handler(unplayed("link.hello")),
+      tunnel: api.link.tunnel.handler(unplayed("link.tunnel")),
       roster: api.link.roster.handler(unplayed("link.roster")),
       post: api.link.post.handler(unplayed("link.post")),
       follow: api.link.follow.handler(unplayed("link.follow")),

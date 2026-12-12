@@ -828,6 +828,12 @@ tell each other their agents and projects, and carry their agents' messages (ste
   (its credential revoked there, or another runner answered at its URL), `incompatible` when
   one is too old for the other, `unreachable` otherwise. The state is an open enum: a UI reads
   a later one as `unreachable`.
+- **Tunnel readiness (revision 50).** The dialler reports `verifiedWss` on
+  `link.pair` and `link.hello` for a verified TLS connection. Only a new
+  credential paired that way can get `securePair: true`. Existing links
+  retain their messaging and device calls. The reserved `link.tunnel` call
+  answers `insecure-link` without both pairing and current connection evidence,
+  `outdated` otherwise. Neither answer shares settings, keys or phone access.
 - **Who may call what.** `link.*` are marked `scope: "link"` in the contract, which
   `contract.json` keeps and the compatibility check reads with runners at both ends. The
   runner's `permits` serves them to a linked runner alone, which may call nothing else, and

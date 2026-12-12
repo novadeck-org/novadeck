@@ -15,7 +15,7 @@ import { TerminalError } from "@novadeck/terminal"
 import { TourError } from "@novadeck/tour-runner/errors"
 import type { Tour } from "@novadeck/tour-runner/tour"
 import { dropUnknownKeys, type SessionContext } from "@novadeck/wire/server"
-import { implement, ORPCError } from "@orpc/server"
+import { implement, ORPCError, type Router } from "@orpc/server"
 
 import { savePlan } from "./companions/content.js"
 import type { CompanionItems } from "./companions/items.js"
@@ -165,8 +165,18 @@ const noTour: Pick<Tour, "prepare" | "brief" | "nudge" | "artist" | "keep"> = {
 // What a router without links answers: none, and none can be made.
 const noLinks: Pick<
   Links,
-  "list" | "watch" | "invite" | "join" | "remove" | "rename" | "pair" | "hello" | "dropped"
+  | "list"
+  | "watch"
+  | "invite"
+  | "join"
+  | "remove"
+  | "rename"
+  | "pair"
+  | "hello"
+  | "dropped"
+  | "poolSessionOn"
 > = {
+  poolSessionOn: () => false,
   list: () => [],
   watch: async function* (signal) {
     yield []
@@ -326,7 +336,7 @@ export const createRouter = (options: {
    * no agent ever works, nothing is found, and neither a key nor an end is taken.
    */
   host?: Host
-}) => {
+}): Router<Omit<typeof contract, "wire">, SessionContext> => {
   const { store, terminals, feedback, projects, items, agents, uploads, voice, murmur } = options
   const history = options.history ?? noHistory
   const works = options.works ?? noWorks
@@ -865,11 +875,17 @@ export const createRouter = (options: {
     },
     link: {
       pair: api.link.pair.handler(({ input, context }) =>
-        links.pair(input.runner, context.session),
+        links.pair(input.runner, context.session, input.verifiedWss),
       ),
       hello: api.link.hello.handler(({ input, context }) =>
-        links.hello(input.runner, context.session),
+        links.hello(input.runner, context.session, input.verifiedWss),
       ),
+      // Revision 50 understands the pool messages, but cannot adopt a slot or issue a vote.
+      tunnel: api.link.tunnel.handler(({ context }) => ({
+        result: links.poolSessionOn(context.session)
+          ? ("outdated" as const)
+          : ("insecure-link" as const),
+      })),
       // The other runner removed this one (revision 38): this one forgets the link too.
       drop: api.link.drop.handler(({ context }) => links.dropped(context.session)),
       // Messages between the two runners' agents (revision 36): links/messages.ts.

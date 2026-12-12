@@ -95,6 +95,20 @@ describe("the runner's links", () => {
     expect(links.reach(randomUUID(), again)).toBe(false)
   })
 
+  it("keeps secure evidence only for the exact newly paired credential", () => {
+    const { links } = new WorkspaceStore()
+    const first = { ...dialledHere("ubuntu", 1), securePair: true as const }
+    links.add(first)
+    expect(links.find(first.runnerId)?.securePair).toBe(true)
+    links.insecure(first.runnerId)
+    expect(links.find(first.runnerId)?.securePair).toBeUndefined()
+    const fresh = dialledHere("ubuntu", 2).reach
+    links.reach(first.runnerId, fresh, true)
+    expect(links.find(first.runnerId)?.securePair).toBe(true)
+    links.reach(first.runnerId, dialsOut("ubuntu", 3).reach)
+    expect(links.find(first.runnerId)?.securePair).toBeUndefined()
+  })
+
   it("keeps the name the other gives itself apart from the word it goes by here", () => {
     const { links } = new WorkspaceStore()
     const link = dialsOut("ubuntu", 1)

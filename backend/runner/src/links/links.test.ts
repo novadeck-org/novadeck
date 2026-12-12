@@ -398,6 +398,27 @@ describe("two runners linking", () => {
     )
   })
 
+  it("keeps the pool closed to an invite and a plain link, even after hello", async ({
+    resources,
+  }) => {
+    const a = await listener(resources, "laptop")
+    const invite = await a.client.machines.invite()
+    const pairing = await pairingWith(resources, invite)
+    const desk = { id: randomUUID(), name: "desk" }
+    const check = {
+      kind: "check" as const,
+      tx: "A".repeat(22),
+      slot: "a".repeat(26),
+      runnerId: desk.id,
+    }
+    await expect(pairing.link.tunnel(check)).rejects.toMatchObject({ code: "FORBIDDEN" })
+    const { credential } = await pairing.link.pair({ runner: desk })
+    const peer = await pairingWith(resources, { url: invite.url, invite: credential })
+    await expect(peer.link.tunnel(check)).rejects.toMatchObject({ code: "FORBIDDEN" })
+    await peer.link.hello({ runner: desk })
+    await expect(peer.link.tunnel(check)).resolves.toEqual({ result: "insecure-link" })
+  })
+
   it("never lets an invite take over a machine linked already, by naming its id", async ({
     resources,
   }) => {

@@ -92,6 +92,8 @@ export const machineInvite = z.strictObject({
 export const pairedLink = z.strictObject({
   runner: runnerRef,
   credential: z.string().min(1).max(512),
+  // Since 50: this newly issued credential was paired over the dialler's verified wss.
+  securePair: z.literal(true).optional(),
 })
 
 /** Why a frontend got no credential on a linked machine (`machineCredential.refused`). */

@@ -41,6 +41,7 @@ import { DomainError } from "../errors.js"
 import { logs } from "../log.js"
 import { projectWord } from "../messaging/addresses.js"
 import type { LinkReach, LinkRecord, LinkRecords } from "./records.js"
+import { verifiedWss as socketVerifiedWss } from "./transport.js"
 
 /** An invite's credential: shaped as a link's, kept in memory only. */
 export const inviteCredential: CredentialKind = { prefix: "ndi_", label: "invite" }
@@ -91,13 +92,22 @@ type Invite = {
   keyId?: string
 }
 
+// The two halves of one socket, tied to the exact credential that opened it.
+type Connection = {
+  readonly channel: Channel
+  readonly incoming: Session
+  readonly keyId: string
+  readonly verifiedWss: boolean
+}
+
 // A link as it runs: the connection this runner calls the other on, and how that went.
 type Live = {
   readonly wire: Wire
   // Set while the listener waits for the dialler: hands its next socket's half to `wire`.
-  readonly arrive?: (half: Channel) => void
+  readonly arrive?: (half: Channel, session: Session) => void
   // This runner's `link.hello` on the current connection: passed, or what refused it.
   hello: "passed" | WireError | undefined
+  connection?: Connection
   // Whether the wire was ever tried: before, the link is `connecting`.
   tried: boolean
   readonly stop: AbortController
@@ -163,6 +173,7 @@ export class Links {
   private readonly invites = new Map<string, Invite>()
   // The sessions whose `link.hello` passed, by session id: each the link's other direction.
   private readonly greeted = new Map<string, string>()
+  private readonly secureGreetings = new Set<string>()
   private readonly listeners = new Set<() => void>()
   private attachment: LinkAttachment | undefined
   // What goes to a removed machine before it is told to forget the link, as the revokes waiting
@@ -219,7 +230,7 @@ export class Links {
   arrived(half: Channel, session: Session): void {
     const principal = session.principal
     if (principal === undefined || !("link" in principal)) return
-    this.live.get(principal.link.runnerId)?.arrive?.(half)
+    this.live.get(principal.link.runnerId)?.arrive?.(half, session)
   }
 
   // ---- machines.* ------------------------------------------------------------------------
@@ -301,11 +312,15 @@ export class Links {
   private async joinOnce(address: string, invite: string): Promise<Machine> {
     const url = linkUrl(address)
     const signal = AbortSignal.timeout(joinMs)
+    let verifiedWss = false
     const wire = connect({
       contract,
       transport: dial(url, {
         ...guards,
         token: invite,
+        opened: (socket) => {
+          verifiedWss = socketVerifiedWss(socket)
+        },
         // Nothing is served on a pairing socket: the other side calls back only on a link's.
         serve: () => {},
         ...(this.options.socket !== undefined && { socket: this.options.socket }),
@@ -342,7 +357,7 @@ export class Links {
           `This runner is linked to ${maxMachines} machines; remove one first.`,
         )
       const paired = await session.client.link
-        .pair({ runner: this.self() }, { signal })
+        .pair({ runner: this.self(), ...(session.revision >= 50 && { verifiedWss }) }, { signal })
         .catch((error: unknown) => {
           const refused = this.joinFailed(error)
           // It still holds the link this runner removed, not having heard yet.
@@ -359,7 +374,11 @@ export class Links {
       // stands, and this join gives way rather than replace it.
       if (this.machine(server.id) !== undefined)
         throw new DomainError("CONFLICT", "That runner linked to this one meanwhile, by an invite.")
-      const record = this.keep(paired.runner, { dials: true, url, outbound: paired.credential })
+      const record = this.keep(
+        paired.runner,
+        { dials: true, url, outbound: paired.credential },
+        verifiedWss && paired.securePair === true,
+      )
       this.log.info("link.joined", "This runner linked to another, which it dials.", {
         data: { runner: record.runnerId, word: record.word },
       })
@@ -406,7 +425,11 @@ export class Links {
   // ---- link.* -----------------------------------------------------------------------------
 
   /** Trades the invite `session` proved itself with for a credential bound to `runner`. */
-  pair(runner: RunnerRef, session: Session): { runner: RunnerRef; credential: string } {
+  pair(
+    runner: RunnerRef,
+    session: Session,
+    verifiedWss?: boolean,
+  ): { runner: RunnerRef; credential: string; securePair?: true } {
     const principal = session.principal
     const id = principal !== undefined && "invite" in principal ? principal.invite.id : undefined
     const invite = id === undefined ? undefined : this.invites.get(id)
@@ -424,21 +447,29 @@ export class Links {
         "This runner is linked to that machine already: remove it there first to link it again.",
       )
     const credential = mintCredential(linkCredential)
-    this.keep(runner, {
-      dials: false,
-      keyId: credential.id,
-      secretHash: new Uint8Array(secretHash(credential, linkCredential)),
-    })
+    this.keep(
+      runner,
+      {
+        dials: false,
+        keyId: credential.id,
+        secretHash: new Uint8Array(secretHash(credential, linkCredential)),
+      },
+      verifiedWss === true,
+    )
     invite.runnerId = runner.id
     invite.keyId = credential.id
     this.log.info("link.paired", "Another runner paired with an invite, and dials here.", {
       data: { runner: runner.id },
     })
-    return { runner: this.self(), credential: credential.token }
+    return {
+      runner: this.self(),
+      credential: credential.token,
+      ...(verifiedWss === true && { securePair: true }),
+    }
   }
 
   /** The other runner's greeting on a connection: who it is, by its credential, and its name. */
-  hello(runner: RunnerRef, session: Session): { runner: RunnerRef } {
+  hello(runner: RunnerRef, session: Session, verifiedWss?: boolean): { runner: RunnerRef } {
     const principal = session.principal
     const link = principal !== undefined && "link" in principal ? principal.link : undefined
     if (link === undefined || link.runnerId !== runner.id)
@@ -448,7 +479,13 @@ export class Links {
     const record = this.machine(runner.id)
     if (record === undefined)
       throw new DomainError("FORBIDDEN", "This runner isn't linked to that one.")
+    // Only the dialler attests to TLS, including when a trusted proxy terminates it.
+    if (!record.reach.dials && verifiedWss !== true) this.options.records.insecure(runner.id)
     if (record.name !== runner.name) this.options.records.named(runner.id, runner.name)
+    if (!record.reach.dials) {
+      if (verifiedWss === true) this.secureGreetings.add(session.id)
+      else this.secureGreetings.delete(session.id)
+    }
     this.greeted.set(session.id, runner.id)
     this.changed()
     return { runner: this.self() }
@@ -457,6 +494,50 @@ export class Links {
   /** Whether `session`'s `link.hello` passed: until it has, no other `link.*` call is served. */
   greetedOn(session: Session): boolean {
     return this.greeted.has(session.id)
+  }
+
+  /** Whether this exact live session may carry pool calls now; recheck before committing. */
+  poolSessionOn(session: Session): boolean {
+    const principal = session.principal
+    if (
+      !session.authenticated ||
+      session.closed ||
+      principal === undefined ||
+      !("link" in principal)
+    )
+      return false
+    const runnerId = principal.link.runnerId
+    const live = this.live.get(runnerId)
+    const connection = live?.connection
+    return connection?.incoming === session && this.poolSession(runnerId) !== undefined
+  }
+
+  /** A pool send's current session. Pass queued work's session to reject a replaced socket. */
+  poolSession(runnerId: string, expected?: LinkSession): LinkSession | undefined {
+    const record = this.machine(runnerId)
+    const live = this.live.get(runnerId)
+    const connection = live?.connection
+    const session = this.session(runnerId)
+    if (
+      record?.securePair !== true ||
+      connection === undefined ||
+      session === undefined ||
+      (expected !== undefined && expected !== session) ||
+      session.channel !== connection.channel ||
+      !connection.channel.open ||
+      connection.incoming.closed ||
+      !connection.incoming.authenticated ||
+      this.greeted.get(connection.incoming.id) !== runnerId ||
+      credentialId(record.reach) !== connection.keyId ||
+      (record.reach.dials
+        ? !connection.verifiedWss
+        : !this.secureGreetings.has(connection.incoming.id))
+    )
+      return undefined
+    const principal = connection.incoming.principal
+    return principal !== undefined && "link" in principal && principal.link.runnerId === runnerId
+      ? session
+      : undefined
   }
 
   /**
@@ -486,6 +567,7 @@ export class Links {
 
   /** A session ended: a link's way in, if its hello had passed. */
   ended(session: Session): void {
+    this.secureGreetings.delete(session.id)
     if (this.greeted.delete(session.id)) this.changed()
   }
 
@@ -566,7 +648,7 @@ export class Links {
 
   // Keeps a link to `runner` reached as `reach`: a new one, or one paired again, which drops
   // the earlier credential and connection.
-  private keep(runner: RunnerRef, reach: LinkReach): LinkRecord {
+  private keep(runner: RunnerRef, reach: LinkReach, securePair = false): LinkRecord {
     const { records } = this.options
     const earlier = records.find(runner.id)
     if (earlier === undefined) {
@@ -581,6 +663,7 @@ export class Links {
         word: wordFor(runner.name, records.words()),
         reach,
         createdAt: this.now(),
+        ...(securePair && { securePair: true }),
       })
       // What still runs of an earlier link to it, forgotten moments ago (`dropped`), ends.
       if (this.live.has(runner.id)) {
@@ -588,7 +671,7 @@ export class Links {
         this.sessions?.revokeLink(runner.id)
       }
     } else {
-      records.reach(runner.id, reach)
+      records.reach(runner.id, reach, securePair)
       if (earlier.name !== runner.name) records.named(runner.id, runner.name)
       // Removed here, the other runner not yet told: a machine again.
       if (earlier.removedAt !== undefined)
@@ -608,27 +691,66 @@ export class Links {
     const runnerId = record.runnerId
     const stop = new AbortController()
     let transport: Transport
-    let arrive: ((half: Channel) => void) | undefined
+    let arrive: ((half: Channel, session: Session) => void) | undefined
+    const incoming = new WeakMap<Channel, Session>()
+    let served: Session | undefined
+    let verifiedWss = false
     if (record.reach.dials) {
       transport = dial(record.reach.url, {
         ...guards,
         token: record.reach.outbound,
         server: runnerId,
+        opened: (socket) => {
+          verifiedWss = socketVerifiedWss(socket)
+        },
         // The other runner's calls come back on the socket this one opened: they are the link's.
-        serve: (half) =>
-          void serveChannel(sessions, half, {
+        serve: (half) => {
+          served = serveChannel(sessions, half, {
             verify: () => {
               const current = this.options.records.find(runnerId)
-              return current !== undefined && { link: { runnerId, name: current.name } }
+              return (
+                current !== undefined &&
+                credentialId(current.reach) === credentialId(record.reach) && {
+                  link: { runnerId, name: current.name },
+                }
+              )
             },
             maxCalls: 32,
-          }),
+          })
+        },
         ...(this.options.socket !== undefined && { socket: this.options.socket }),
       })
     } else {
       const door = inbound()
       transport = door
-      arrive = (half) => door.arrive(half)
+      arrive = (half, session) => {
+        incoming.set(half, session)
+        door.arrive(half)
+      }
+    }
+    const base = transport
+    transport = {
+      ...(base.token !== undefined && { token: base.token }),
+      connect: async (signal) => {
+        const channel = await base.connect(signal)
+        // Refuse before the credential handshake, even if socket options followed a redirect.
+        if (record.reach.dials && record.securePair === true && !verifiedWss) {
+          channel.close()
+          throw new WireError("FORBIDDEN", "A secure link requires verified TLS.")
+        }
+        return channel
+      },
+      opened: (channel, answer) => {
+        base.opened?.(channel, answer)
+        const session = record.reach.dials ? served : incoming.get(channel)
+        if (session === undefined) throw new WireError("DISCONNECTED", "No matching link socket.")
+        live.connection = {
+          channel,
+          incoming: session,
+          keyId: credentialId(record.reach),
+          verifiedWss,
+        }
+      },
     }
     const wire = keep({
       contract,
@@ -671,7 +793,20 @@ export class Links {
         try {
           const session = wire.session()
           // eslint-disable-next-line no-await-in-loop -- One greeting per connection, in turn.
-          const answer = await session.client.link.hello({ runner: this.self() })
+          const answer = await session.client.link.hello({
+            runner: this.self(),
+            ...(session.revision >= 50 &&
+              this.options.records.find(runnerId)?.reach.dials === true && {
+                verifiedWss: live.connection?.verifiedWss === true,
+              }),
+          })
+          // A replaced socket's late greeting grants nothing to its successor.
+          if (
+            this.live.get(runnerId) !== live ||
+            !session.channel.open ||
+            wire.session() !== session
+          )
+            continue
           if (answer.runner.id !== runnerId)
             throw new WireError("UNAUTHORIZED", "Another runner answered.", {
               data: { reason: otherServer },
@@ -837,6 +972,9 @@ export class Links {
   }
   private shown = ""
 }
+
+const credentialId = (reach: LinkReach): string =>
+  reach.dials ? (readCredential(reach.outbound, linkCredential)?.id ?? "") : reach.keyId
 
 const aborted = (signal: AbortSignal) =>
   new Promise<void>((resolve) => {

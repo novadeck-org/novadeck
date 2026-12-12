@@ -259,7 +259,7 @@ describe("workspace metadata", () => {
     expect(first.id).toMatch(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(33)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(34)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       expect(() =>
         database
@@ -496,13 +496,13 @@ describe("workspace metadata", () => {
     const path = join(directory(), "workspace.sqlite")
     const future = new DatabaseSync(path)
     future.exec(
-      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 34",
+      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 35",
     )
     future.close()
     expect(() => new WorkspaceStore(path)).toThrow(/newer/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(34)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(35)
       expect(database.prepare("SELECT value FROM future_data").get()?.value).toBe("saved")
     } finally {
       database.close()
@@ -554,7 +554,7 @@ describe("workspace metadata", () => {
     new WorkspaceStore(path).close()
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(33)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(34)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       // Every old table is gone, and so are the old names.
       expect(Object.keys(rowsOf(database)).toSorted()).toEqual(
@@ -576,6 +576,11 @@ describe("workspace metadata", () => {
           "settings",
           "terminals",
           "tunnel",
+          "tunnel_drops",
+          "tunnel_edges",
+          "tunnel_lock",
+          "tunnel_members",
+          "tunnel_work",
           "worktrees",
         ].toSorted(),
       )
@@ -1968,8 +1973,8 @@ describe("workspace metadata", () => {
       // and adds a step in store.ts's migrations, from schemas/<version before>.sql, which
       // is added for it. Then record the new digest here.
       expect({ version, digest }).toEqual({
-        version: 33,
-        digest: "7a2c08c30bf4fe9123a9a766af46f10b28851332d0c70bae00fd297d75e0274a",
+        version: 34,
+        digest: "92a9fadcec795b704c1329c7ca74cf79f6d94d23ec53b5f4c0acb68efb032b08",
       })
     } finally {
       database.close()
@@ -2669,6 +2674,166 @@ main...feature', 'changes', '/p',
     expect(carried).toEqual(created)
   })
 
+  it("carries populated version 33 workspaces without inventing phone provenance", ({
+    directory,
+  }) => {
+    const issuer = randomUUID()
+    const peer = randomUUID()
+    const fresh = join(directory(), "fresh.sqlite")
+    new WorkspaceStore(fresh).close()
+    const reference = new DatabaseSync(fresh)
+    const expectedSchema = normalisedSchemaOf(reference)
+    reference.close()
+    for (const [identity, enabled, rebinding, tunnel] of [
+      [issuer, 1, 0, true],
+      [issuer, 0, 0, true],
+      [issuer, 0, 1, true],
+      [null, 1, 0, true],
+      ["not-a-uuid", 0, 0, true],
+      [issuer, 0, 0, false],
+    ] as const) {
+      const folder = directory()
+      const path = join(folder, "workspace.sqlite")
+      const old = new DatabaseSync(path)
+      old.exec(`${readFileSync(new URL("schemas/33.sql", import.meta.url), "utf8")}
+        PRAGMA user_version = 33;
+        INSERT INTO projects (id, name, cwd) VALUES ('p', 'Shop', '/shop');
+        INSERT INTO sessions (id, project_id, name) VALUES ('s', 'p', 'Main');
+        INSERT INTO terminals (id, session_id, handle, cwd, agent_reports, saved_at)
+          VALUES ('t', 's', 'moth', '/shop', '{}', 3);
+        INSERT INTO messages (id, project_id, hop, from_kind, to_terminal, to_handle, to_agent,
+          text, sent_at, state, notified, stopped, from_lead, to_lead)
+          VALUES ('m', 'p', 1, 'novadeck', 't', 'moth', 'claude', 'Kept', 3, 'held', 0, 0, 0, 0);
+        INSERT INTO devices (id, name, secret_hash, created_at, via_runner, via_device)
+          VALUES ('${"c".repeat(22)}', 'Credential', randomblob(32), 1, '${peer}', '${"v".repeat(22)}');
+        INSERT INTO devices (id, name, public_key, created_at, revoked_at, origin) VALUES
+          ('${"a".repeat(22)}', 'Active wildcard', randomblob(65), 2, NULL, 'https://oldslot.relay.example.com'),
+          ('${"r".repeat(22)}', 'Revoked wildcard', randomblob(65), 1, 3, 'https://oldslot.relay.example.com'),
+          ('${"s".repeat(22)}', 'Active single', randomblob(65), 4, NULL, 'https://single.example.com'),
+          ('${"u".repeat(22)}', 'Revoked single', randomblob(65), 1, 2, 'https://single.example.com');
+        INSERT INTO links (runner_id, name, word, key_id, secret_hash, created_at, revokes)
+          VALUES ('${peer}', 'Łódź', 'vps', '${"k".repeat(22)}', randomblob(32), 1, '["old-revoke"]');`)
+      if (identity !== null)
+        old.prepare("INSERT INTO settings (key, value) VALUES ('identity.id', ?)").run(identity)
+      if (tunnel)
+        old
+          .prepare(`INSERT INTO tunnel (id, slot_key, host_key, relay, secret, secret_relay,
+          enabled, rebinding, rebind_from, created_at) VALUES
+          (1, randomblob(32), randomblob(32), 'https://relay.example.com', 'kept-secret',
+            'https://relay.example.com', ?, ?, ?, 9)`)
+          .run(enabled, rebinding, rebinding ? "a".repeat(26) : null)
+      const before = rowsOf(old)
+      const columns: Record<string, readonly string[]> = Object.fromEntries(
+        Object.keys(before).map((table) => [
+          table,
+          (old.prepare(`PRAGMA table_info("${table}")`).all() as { name: string }[]).map(
+            ({ name }) => name,
+          ),
+        ]),
+      )
+      old.close()
+      for (let reopen = 0; reopen < 2; reopen += 1) {
+        const carried = new WorkspaceStore(path)
+        // A newly generated identity cannot become evidence about an earlier pairing.
+        carried.settings.runnerId()
+        carried.close()
+        const after = new DatabaseSync(path)
+        try {
+          expect(after.prepare("PRAGMA user_version").get()?.user_version).toBe(34)
+          expect(normalisedSchemaOf(after)).toEqual(expectedSchema)
+          for (const [table, names] of Object.entries(columns)) {
+            if (table === "settings") continue
+            expect(
+              after
+                .prepare(`SELECT ${names.map((name) => `"${name}"`).join(", ")} FROM "${table}"`)
+                .all()
+                .map((row) => JSON.stringify(row))
+                .toSorted(),
+            ).toEqual(before[table])
+          }
+          expect(
+            after.prepare("SELECT DISTINCT key_slot, key_epoch, paired_by FROM devices").all(),
+          ).toEqual([{ key_slot: null, key_epoch: null, paired_by: null }])
+          expect(after.prepare("SELECT secure_pair FROM links").get()?.secure_pair).toBe(0)
+          expect(
+            after.prepare("SELECT born, founder, origin, epoch, legacy_issuer FROM tunnel").all(),
+          ).toEqual(
+            tunnel
+              ? [
+                  {
+                    born: null,
+                    founder: null,
+                    origin: null,
+                    epoch: null,
+                    legacy_issuer: identity === issuer ? issuer : null,
+                  },
+                ]
+              : [],
+          )
+          for (const table of [
+            "tunnel_members",
+            "tunnel_edges",
+            "tunnel_drops",
+            "tunnel_work",
+            "tunnel_lock",
+          ])
+            expect(after.prepare(`SELECT * FROM ${table}`).all()).toEqual([])
+        } finally {
+          after.close()
+        }
+      }
+      expect(readdirSync(folder).some((file) => file.includes(".earlier-"))).toBe(false)
+    }
+  })
+
+  it("keeps strict membership, change records and one unresolved pool lock", ({ store }) => {
+    const database = store()["database"]
+    const runner = randomUUID()
+    const second = randomUUID()
+    const member = "a".repeat(22)
+    const other = "b".repeat(22)
+    const slot = "a".repeat(26)
+    const tx = "t".repeat(22)
+    database
+      .prepare(`INSERT INTO tunnel_members (member, runner_id, slot, host_key, revision, name)
+      VALUES (?, ?, ?, ?, 50, 'Łódź')`)
+      .run(member, runner, slot, new Uint8Array(32).fill(1))
+    const add =
+      database.prepare(`INSERT INTO tunnel_members (member, runner_id, slot, host_key, name)
+      VALUES (?, ?, ?, ?, 'Phone')`)
+    expect(() => add.run(other, runner, slot, new Uint8Array(32).fill(2))).toThrow(/UNIQUE/)
+    expect(() => add.run(other, second, slot, new Uint8Array(32).fill(1))).toThrow(/UNIQUE/)
+    add.run(other, second, slot, null)
+    expect(() =>
+      database.prepare("INSERT INTO tunnel_edges VALUES (?, ?, ?)").run(tx, member, member),
+    ).toThrow(/CHECK/)
+    expect(() =>
+      database.prepare("INSERT INTO tunnel_edges VALUES (?, ?, ?)").run(tx, member, "x".repeat(22)),
+    ).toThrow(/FOREIGN KEY/)
+    database.prepare("INSERT INTO tunnel_edges VALUES (?, ?, ?)").run(tx, member, other)
+    const work = database.prepare(`INSERT INTO tunnel_work
+      (tx, coordinator, digest, required_revision, phase, graph, pending)
+      VALUES (?, ?, ?, 50, 'prepared', ?, '{}')`)
+    for (const graph of ["not json", "[]", JSON.stringify({ text: "é".repeat(100_000) })])
+      expect(() => work.run(tx, runner, "d".repeat(43), graph)).toThrow()
+    work.run(tx, runner, "d".repeat(43), "{}")
+    database.prepare("INSERT INTO tunnel_lock VALUES (1, ?, ?)").run(tx, "v".repeat(22))
+    expect(() =>
+      database.prepare("INSERT INTO tunnel_lock VALUES (2, ?, ?)").run(tx, "v".repeat(22)),
+    ).toThrow(/CHECK/)
+    expect(() => database.exec("UPDATE tunnel_work SET decision = '[]'")).toThrow(/CHECK/)
+    expect(() => database.exec("UPDATE tunnel_work SET pending = 'null'")).toThrow(/CHECK/)
+    expect(() => database.exec("UPDATE tunnel_members SET slot = 'invalid'")).toThrow(/CHECK/)
+    expect(() => database.exec("UPDATE tunnel_members SET host_key = zeroblob(31)")).toThrow(
+      /CHECK/,
+    )
+    database.prepare(`INSERT INTO tunnel_drops VALUES (?, ?, ?, NULL, 0)`).run(member, slot, runner)
+    database
+      .prepare(`INSERT INTO tunnel_drops VALUES (?, ?, ?, NULL, 0)`)
+      .run(member, "b".repeat(26), runner)
+    expect(database.prepare("SELECT count(*) AS count FROM tunnel_drops").get()?.count).toBe(2)
+  })
+
   it("carries a version 32 database forward, a secret kept for the relay it names and dropped for the default", ({
     directory,
   }) => {
@@ -2779,7 +2944,9 @@ main...feature', 'changes', '/p',
     migrated.close()
     const after = new DatabaseSync(path)
     try {
-      expect(after.prepare("SELECT * FROM devices ORDER BY rowid").all()).toEqual(before)
+      expect(after.prepare("SELECT * FROM devices ORDER BY rowid").all()).toEqual(
+        before.map((row) => ({ ...row, key_slot: null, key_epoch: null, paired_by: null })),
+      )
       // One row only, and keys of 32 bytes.
       expect(() =>
         after.exec(`INSERT INTO tunnel (id, slot_key, host_key, created_at)
@@ -2851,7 +3018,7 @@ main...feature', 'changes', '/p',
             expect(key).toBeNull()
             return row
           }),
-      ).toEqual(before)
+      ).toEqual(before.map((row) => ({ ...row, key_slot: null, key_epoch: null, paired_by: null })))
     } finally {
       after.close()
     }

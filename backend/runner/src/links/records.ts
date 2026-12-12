@@ -19,6 +19,8 @@ export type LinkRecord = {
   readonly word: string
   readonly reach: LinkReach
   readonly createdAt: number
+  /** This exact credential was paired over the dialler's verified TLS connection. */
+  readonly securePair?: true
   /**
    * When the person removed it here, while the other runner is yet to be told to forget it
    * too (`link.drop`): no longer a machine, it goes by its runner id meanwhile.
@@ -36,6 +38,7 @@ type LinkRow = {
   readonly secretHash: Uint8Array | null
   readonly createdAt: number
   readonly removedAt: number | null
+  readonly securePair: number
 }
 
 const linkOf = (row: LinkRow): LinkRecord => ({
@@ -47,6 +50,7 @@ const linkOf = (row: LinkRow): LinkRecord => ({
       ? { dials: true, url: row.url, outbound: row.outbound }
       : { dials: false, keyId: row.keyId!, secretHash: row.secretHash! },
   createdAt: row.createdAt,
+  ...(row.securePair === 1 && { securePair: true }),
   ...(row.removedAt !== null && { removedAt: row.removedAt }),
 })
 
@@ -64,16 +68,17 @@ export class LinkRecords {
   add(link: LinkRecord): void {
     const { url, outbound, keyId, secretHash } = columns(link.reach)
     void this.queries.run`
-      INSERT INTO links (runner_id, name, word, url, outbound, key_id, secret_hash, created_at)
+      INSERT INTO links (runner_id, name, word, url, outbound, key_id, secret_hash, created_at, secure_pair)
       VALUES (${link.runnerId}, ${link.name}, ${link.word}, ${url}, ${outbound}, ${keyId},
-        ${secretHash}, ${link.createdAt})`
+        ${secretHash}, ${link.createdAt}, ${link.securePair === true ? 1 : 0})`
   }
 
   /** The link to `runnerId`. */
   find(runnerId: string): LinkRecord | undefined {
     const row = this.queries.get`
       SELECT runner_id AS runnerId, name, word, url, outbound, key_id AS keyId,
-        secret_hash AS secretHash, created_at AS createdAt, removed_at AS removedAt
+        secret_hash AS secretHash, created_at AS createdAt, removed_at AS removedAt,
+        secure_pair AS securePair
       FROM links WHERE runner_id = ${runnerId}` as LinkRow | undefined
     return row && linkOf(row)
   }
@@ -82,7 +87,8 @@ export class LinkRecords {
   byKey(keyId: string): LinkRecord | undefined {
     const row = this.queries.get`
       SELECT runner_id AS runnerId, name, word, url, outbound, key_id AS keyId,
-        secret_hash AS secretHash, created_at AS createdAt, removed_at AS removedAt
+        secret_hash AS secretHash, created_at AS createdAt, removed_at AS removedAt,
+        secure_pair AS securePair
       FROM links WHERE key_id = ${keyId}` as LinkRow | undefined
     return row && linkOf(row)
   }
@@ -91,7 +97,8 @@ export class LinkRecords {
   all(): LinkRecord[] {
     const rows = this.queries.all`
       SELECT runner_id AS runnerId, name, word, url, outbound, key_id AS keyId,
-        secret_hash AS secretHash, created_at AS createdAt, removed_at AS removedAt
+        secret_hash AS secretHash, created_at AS createdAt, removed_at AS removedAt,
+        secure_pair AS securePair
       FROM links ORDER BY created_at, rowid` as LinkRow[]
     return rows.map(linkOf)
   }
@@ -103,13 +110,18 @@ export class LinkRecords {
   }
 
   /** Gives the link a new way to reach, as pairing again does; whether there was one. */
-  reach(runnerId: string, reach: LinkReach): boolean {
+  reach(runnerId: string, reach: LinkReach, securePair = false): boolean {
     const { url, outbound, keyId, secretHash } = columns(reach)
     const { changes } = this.queries.run`
       UPDATE links SET url = ${url}, outbound = ${outbound}, key_id = ${keyId},
-        secret_hash = ${secretHash}
+        secret_hash = ${secretHash}, secure_pair = ${securePair ? 1 : 0}
       WHERE runner_id = ${runnerId}`
     return Number(changes) > 0
+  }
+
+  /** Missing or plaintext dial evidence permanently disqualifies this credential. */
+  insecure(runnerId: string): void {
+    void this.queries.run`UPDATE links SET secure_pair = 0 WHERE runner_id = ${runnerId}`
   }
 
   /** Keeps the name the other runner gave of itself; whether the link was there. */

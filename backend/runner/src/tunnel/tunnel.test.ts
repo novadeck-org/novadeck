@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { afterEach, beforeEach, vi } from "vitest"
 
 import type { DeviceEnd } from "../devices/devices.js"
+import type { KeyBinding } from "../devices/records.js"
 import type { SignIns } from "../devices/sign-in.js"
 import { describe, expect, it } from "../test.js"
 import { buildFiles, readBuild, writeBuild } from "./build.js"
@@ -103,6 +104,8 @@ const scripted = (
   let record: TunnelRecord | undefined
   const records = {
     get: () => record,
+    started: () => {},
+    admitted: () => "A".repeat(22),
     keys: (keys: { slotKey: Uint8Array; hostKey: Uint8Array }, at: number) => {
       record = {
         relay: null,
@@ -212,7 +215,7 @@ const scripted = (
         throw new Error("no host")
       }
       hosts.push(options)
-      return host
+      return { ...host }
     },
   }
   // The devices: what a sign-in answers, the devices signed out, and the revocation listener.
@@ -221,6 +224,7 @@ const scripted = (
     signedOut: [] as string[],
     // The unspent links the last sign-in was checked against.
     codes: undefined as SignIns | undefined,
+    binding: undefined as KeyBinding | undefined,
     // Each revokeKeys: the origin it kept, or null for every key.
     revoked: [] as (string | null)[],
     ended: undefined as ((device: string, why: DeviceEnd) => void) | undefined,
@@ -237,8 +241,9 @@ const scripted = (
     ),
     // The devices noted seen, once their proof checked out.
     seenKey: (device: string) => void people.seen.push(device),
-    signInKey: (_request: unknown, _origin: string, codes: SignIns) => (
+    signInKey: (_request: unknown, _origin: string, codes: SignIns, binding: KeyBinding) => (
       (people.codes = codes),
+      (people.binding = binding),
       people.signIn
     ),
     signOutKey: (device: string) => (people.signedOut.push(device), true),
@@ -252,6 +257,7 @@ const scripted = (
   // Whether the tunnel may run now (the Machines switch).
   const machines = { on: true }
   const tunnel = new Tunnel({
+    runnerId: "5fb9425c-19a7-42d2-b8b5-4588d3a893a8",
     records,
     devices,
     sessions: () => undefined,
@@ -1095,6 +1101,11 @@ describe("the tunnel against its relay", () => {
     }
     people.signIn = { device: { id: "k".repeat(22) } }
     expect(await bootstrap.signIn(request)).toEqual({ ok: true })
+    expect(people.binding).toEqual({
+      slot: hosts[0]!.slot,
+      epoch: "A".repeat(22),
+      pairedBy: "5fb9425c-19a7-42d2-b8b5-4588d3a893a8",
+    })
     people.signIn = { refused: "known-key" }
     expect(await bootstrap.signIn(request)).toEqual({ refused: "known-key" })
     people.signIn = { refused: "full" }
@@ -1146,6 +1157,14 @@ describe("the tunnel against its relay", () => {
     controls()[1]!.admit()
     await hosts.at(-1)!.bootstrap.signIn(request)
     expect(people.codes!.find(code)).toBeUndefined()
+    // A delayed callback from the previous host can't spend a fresh code on its old binding.
+    const fresh = (await tunnel.invite()).url.split(".").at(-1)!
+    people.signIn = { device: request.deviceId }
+    expect(await hosts[0]!.bootstrap.signIn({ ...request, code: fresh })).toEqual({
+      refused: "code",
+    })
+    expect(await hosts.at(-1)!.bootstrap.signIn({ ...request, code: fresh })).toEqual({ ok: true })
+    expect(people.binding?.slot).toBe(after.slot)
     tunnel.close()
   })
 

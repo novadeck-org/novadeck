@@ -1147,6 +1147,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
   // person's Machines switch; a server's runs as its owner set it.
   let linkLoaded: Promise<Link | undefined> | undefined
   const tunnel = new Tunnel({
+    runnerId: identity.id.toLowerCase(),
     records: store.tunnel,
     devices,
     sessions: () => served?.sessions,

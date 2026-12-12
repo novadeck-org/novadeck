@@ -65,6 +65,7 @@ import { forgeIntegration, forgeName } from "./forges.js"
 import { closedTerminal, historyChange } from "./history.js"
 import { hostLaunch, hostTranscriptKey } from "./host.js"
 import { askAnswer, inboxEntry, questionsAnswer } from "./inbox.js"
+import { linkTunnelAnswer, linkTunnelInput, linkTunnelSince } from "./link-tunnel.js"
 import {
   followChange,
   linkMessagingSince,
@@ -1379,15 +1380,21 @@ export const contract = {
     // A runner linked already, by another invite, is a CONFLICT. The only call an invite may make.
     pair: procedure
       .meta({ since: 35, scope: "link" })
-      .input(z.strictObject({ runner: runnerRef }))
+      .input(z.strictObject({ runner: runnerRef, verifiedWss: z.boolean().optional() }))
       .output(pairedLink),
     // The first call of every connection, both ways: who calls, by the id its credential is
     // bound to (another is FORBIDDEN) and its name now. Until it passes, any other `link.*` on
     // the connection is FORBIDDEN.
     hello: procedure
       .meta({ since: 35, scope: "link" })
-      .input(z.strictObject({ runner: runnerRef }))
+      .input(z.strictObject({ runner: runnerRef, verifiedWss: z.boolean().optional() }))
       .output(z.strictObject({ runner: runnerRef })),
+    // Revision 50 readers, dormant until sharing's all-member gate. Only a current link
+    // principal with matching greetings and verified pairing/dial evidence may call this.
+    tunnel: procedure
+      .meta({ since: linkTunnelSince, scope: "link" })
+      .input(linkTunnelInput)
+      .output(linkTunnelAnswer),
     // This runner's agents, its projects and their handles: everything, `synced`, then each
     // change (an agent's at most once a second); a reconnect starts over. Ends with the link.
     roster: procedure
