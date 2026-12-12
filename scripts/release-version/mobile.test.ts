@@ -4,11 +4,10 @@ import { join } from "node:path"
 import createPreset from "conventional-changelog-conventionalcommits"
 import { describe, expect, it } from "vitest"
 
-// The mobile app (apps/mobile) has releases of its own, so a commit under its scope publishes
-// no release of the desktop app and the server. `.release-it.json` says so with a `hidden` entry
-// per releasing type, ahead of that type's own: the preset takes the first entry whose type and
-// scope fit a commit. This reads the real file through the real preset, with a commit taken
-// apart by the preset's own patterns, as release-it's step does.
+// The phone app (apps/mobile) ships in every release, as novadeck-android.apk, so a commit under
+// its scope releases like any other: `.release-it.json` gives the `mobile` scope no entry of its
+// own. This reads the real file through the real preset, with a commit taken apart by the
+// preset's own patterns, as release-it's step does.
 
 type Preset = {
   readonly parser: {
@@ -53,49 +52,32 @@ const calledFor = (...messages: readonly string[]): (typeof levels)[number] | un
 }
 
 describe("a commit under the mobile scope", () => {
-  it("publishes no release, whatever its type", () => {
+  it("publishes a minor release for a feature, and a patch for a fix or a speed-up", () => {
+    expect(calledFor("feat(mobile): the list of computers (#1)")).toBe("minor")
+    expect(calledFor("fix(mobile): a row that stayed after Remove (#2)")).toBe("patch")
+    expect(calledFor("perf(mobile): a faster first screen (#3)")).toBe("patch")
+    expect(calledFor("revert(mobile): the list of computers (#4)")).toBe("patch")
+  })
+
+  it("publishes nothing for the build or CI", () => {
+    expect(calledFor("build(mobile): the package (#1)")).toBeUndefined()
+    expect(calledFor("ci(mobile): the Android job (#2)")).toBeUndefined()
     expect(
-      calledFor(
-        "feat(mobile): the list of computers (#1)",
-        "fix(mobile): a row that stayed after Remove (#2)",
-        "perf(mobile): a faster first screen (#3)",
-        "revert(mobile): the list of computers (#4)",
-        "build(mobile): the package (#5)",
-      ),
+      calledFor("ci: the Mobile workflow (#3)", "docs(mobile): the readme (#4)"),
     ).toBeUndefined()
   })
 
-  it("leaves the commits beside it to publish what they call for", () => {
-    expect(calledFor("feat(mobile): the list of computers (#1)", "fix(ui): a tab (#2)")).toBe(
-      "patch",
-    )
+  it("takes the largest step among the commits beside it", () => {
+    expect(calledFor("feat(mobile): the list (#1)", "fix(ui): a tab (#2)")).toBe("minor")
     expect(calledFor("fix(mobile): a row (#1)", "feat(chat): a composer (#2)")).toBe("minor")
-    expect(calledFor("feat(mobile): the list (#1)", "build(deps): bump the npm group (#2)")).toBe(
+    expect(calledFor("fix(mobile): a row (#1)", "build(deps): bump the npm group (#2)")).toBe(
       "patch",
     )
   })
 
-  it("is told from a scope that only starts or ends with it", () => {
-    expect(calledFor("fix(mobile-web): the phone layout (#1)")).toBe("patch")
-    expect(calledFor("feat(ui,mobile): both (#1)")).toBe("minor")
-  })
-
-  it("still publishes a major release when it declares a breaking change, so it never does", () => {
-    // The preset counts a breaking change before it reads the type's entry. The mobile app's
-    // versions are its own: nothing under this scope is breaking for the desktop app.
+  it("publishes a major release when it declares a breaking change, as any scope does", () => {
     expect(calledFor("feat(mobile)!: a new list (#1)")).toBe("major")
     expect(calledFor("fix(mobile): a row (#1)\n\nBREAKING CHANGE: rows are gone")).toBe("major")
-  })
-
-  it("publishes a release when it is undone under a title with no scope, so a revert keeps the scope", () => {
-    // A revert's scope is its own title's. GitHub's "Revert" button writes a title with none,
-    // which the pull request title check refuses; `revert(mobile): …` is the one to write.
-    const undone = "This reverts commit 0123abc."
-    expect(calledFor(`revert(mobile): the list of computers (#2)\n\n${undone}`)).toBeUndefined()
-    expect(calledFor(`Revert "feat(mobile): the list of computers (#1)" (#2)\n\n${undone}`)).toBe(
-      "patch",
-    )
-    expect(calledFor(`revert: the list of computers (#2)\n\n${undone}`)).toBe("patch")
   })
 })
 
