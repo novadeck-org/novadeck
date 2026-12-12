@@ -24,7 +24,7 @@ const ask: InboxEntry = {
 }
 
 // The trip's commands, recorded in order, with frames run by hand.
-const setup = ({ tabAfter = 0, handsOff = false, closed = false } = {}) => {
+const setup = ({ tabAfter = 0, handsOff = false, closed = false, movedOn = false } = {}) => {
   const calls: string[] = []
   const frames: (() => void)[] = []
   const opened: { entry: InboxEntry | undefined; place: SheetPlace; toggle: unknown }[] = []
@@ -47,6 +47,7 @@ const setup = ({ tabAfter = 0, handsOff = false, closed = false } = {}) => {
           return handsOff
         },
         open: () => !closed,
+        here: () => !movedOn,
         reveal: (id, panel) => calls.push(`reveal ${id} on ${panel}`),
         showTerminals: () => calls.push("terminals"),
         beside,
@@ -118,6 +119,18 @@ describe("A toast's trip to its terminal's tab", () => {
       expect(first.opened).toEqual([])
       expect(first.fallback).not.toHaveBeenCalled()
       expect(second.opened).toHaveLength(1)
+    })
+  })
+
+  context("where the person moved on while it waited for the tab", () => {
+    it("gives up, and opens nothing over where they went", () => {
+      const trip = setup({ tabAfter: 99, movedOn: true })
+
+      trip.go()
+      trip.runFrames()
+
+      expect(trip.opened).toEqual([])
+      expect(trip.fallback).not.toHaveBeenCalled()
     })
   })
 

@@ -108,7 +108,30 @@ describe("The Inbox's toasts", () => {
       expect(sheet.element().getBoundingClientRect().left).toBeGreaterThanOrEqual(
         tab.getBoundingClientRect().right - 1,
       )
+      // The keyboard goes to it, where Escape closes it, as from a mark.
+      await expect
+        .poll(() => document.activeElement?.closest(".inbox-sheet") ?? null)
+        .not.toBeNull()
       await expect.poll(toastTexts).toHaveLength(0)
+    })
+
+    it("opens the sidebar for it where the person had hidden it", async () => {
+      await open()
+      // The open panel's own button hides the sidebar.
+      await sidebarPanel("Terminals").click()
+      await expect
+        .poll(() => document.querySelector(".terminal-tab")?.checkVisibility() ?? false)
+        .toBe(false)
+      desktopWindow.arrive(demoInboxIds.webhook)
+      await expect.poll(toastTexts, rings).toHaveLength(1)
+      await new Promise((resolve) => setTimeout(resolve, 600))
+
+      await userEvent.click(page.elementLocator(document.querySelector('.toast[data-rank="0"]')!))
+
+      await expect
+        .poll(() => document.querySelector(webhookTab)?.checkVisibility() ?? false)
+        .toBe(true)
+      await expect.element(page.getByRole("dialog", { name: "Dev server" })).toBeVisible()
     })
 
     it("rings an Antigravity ask, whose entry names Antigravity in its words for it", async () => {

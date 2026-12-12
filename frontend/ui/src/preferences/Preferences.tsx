@@ -1837,7 +1837,7 @@ export const Preferences = ({
                         id="toast-beside-label"
                         icon={PanelLeft}
                         label="Open toasts beside their tab"
-                        description="Clicking a toast takes you to its terminal and opens the question beside its tab. Off, it opens in the Inbox and you stay where you are."
+                        description="Clicking a toast takes you to its terminal and opens it beside its tab. Off, it opens in the Inbox and you stay where you are."
                         descriptionId="toast-beside-description"
                       />
                       <Switch

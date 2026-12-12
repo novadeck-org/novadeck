@@ -18,8 +18,11 @@ export const markOfEntry = (entry: InboxEntry): MarkKind => {
 export type TabTrip = {
   // Gives the entry to another window where one shows its project; true when it did.
   readonly handOffEntry: (entry: { readonly id: string; readonly terminalId: string }) => boolean
-  // Whether the entry's terminal is still open, which `reveal` can bring into view.
-  readonly open: (source: InboxEntry["source"]) => boolean
+  // Whether the terminal is still open, in any session, which `reveal` can bring into view.
+  readonly open: (terminalId: string) => boolean
+  // Whether the person is still where the trip took them: the terminal selected. Once they move
+  // on while it waits for the tab, it gives up, rather than open the Inbox over where they went.
+  readonly here: (terminalId: string) => boolean
   // Brings the terminal into view, selected, its project and session in front, with the sidebar
   // turned to `panel` in the same step (one step for Back).
   readonly reveal: (terminalId: string, panel: "terminals") => void
@@ -48,7 +51,7 @@ export const openBesideTab = (entry: InboxEntry, trip: TabTrip, fallback: () => 
   const own = ++latestTrip
   if (trip.handOffEntry({ id: entry.id, terminalId })) return
   // A terminal closed since has no tab to go to: the Inbox, as before, with nothing moved.
-  if (!trip.open(entry.source)) return fallback()
+  if (!trip.open(terminalId)) return fallback()
   const {
     tabOf = terminalTabOf,
     frame = (next: () => void) => void requestAnimationFrame(next),
@@ -59,7 +62,7 @@ export const openBesideTab = (entry: InboxEntry, trip: TabTrip, fallback: () => 
   const mark = markOfEntry(entry)
   const place = { key: `tab:${terminalId}:${mark}`, anchor: tabMarkBox(terminalId, mark) }
   const attempt = (left: number): void => {
-    if (own !== latestTrip) return
+    if (own !== latestTrip || !trip.here(terminalId)) return
     const tab = tabOf(terminalId)
     if (tab) {
       // A long list may have it out of sight, where the sheet's arrow would point at nothing.

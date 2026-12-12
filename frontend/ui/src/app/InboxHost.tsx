@@ -1,5 +1,4 @@
 import type { InboxEntry } from "@novadeck/core/inbox"
-import { terminalOf } from "@novadeck/core/inbox/history"
 import { useCallback, useEffect, useMemo, type ReactNode } from "react"
 
 import { AgentContextProvider } from "../inbox/agent-context"
@@ -177,14 +176,23 @@ export const InboxHost = ({
         entry,
         {
           handOffEntry,
-          open: (source) => terminalOf(workspace.getSnapshot(), source) !== undefined,
+          // Anywhere it is: a terminal moved to another session keeps its entries.
+          open: (terminalId) =>
+            workspace
+              .getSnapshot()
+              .projects.some((project) =>
+                project.history.some((session) =>
+                  session.state.roster.terminals.some((each) => each.id === terminalId),
+                ),
+              ),
+          here: (terminalId) => ui.getSnapshot().location.route.terminal === terminalId,
           reveal,
           showTerminals,
           beside,
         },
         fallback,
       ),
-    [handOffEntry, workspace, reveal, showTerminals],
+    [handOffEntry, workspace, ui, reveal, showTerminals],
   )
   const routeAway = useCallback(
     (entry: InboxEntry) => handOffEntry({ id: entry.id, terminalId: entry.source.terminalId }),
