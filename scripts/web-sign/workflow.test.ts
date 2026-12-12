@@ -240,6 +240,18 @@ describe("the job that signs the phone app", () => {
     expect(android.text).not.toMatch(/actions\/cache/)
   })
 
+  // A replaced key would sign an update no installed phone takes: the check holds the APK to
+  // the certificate the repository pins, and fails with no pin rather than check less.
+  it("holds the APK to the release's pinned certificate", () => {
+    const check = job("android").steps.find((step) => step.name === "Check APK")!
+    expect(check.text).toContain("          CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}")
+    const lines = check.run!.split("\n")
+    expect(lines.slice(0, 2)).toEqual(["set -euo pipefail", 'if [[ -z "${CERT_SHA256:-}" ]]; then'])
+    expect(lines.at(-1)).toMatch(
+      /^apps\/mobile\/scripts\/check-release-apk\.sh .* "\$CERT_SHA256"$/,
+    )
+  })
+
   it("holds Publish back when the APK fails, and only then", () => {
     const publish = job("release")
     expect(publish.text).toContain("needs: [prepare, package, server, android]")

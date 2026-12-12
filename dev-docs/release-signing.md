@@ -252,8 +252,8 @@ set, the job is skipped and releases ship without an APK; once it is, a release 
 isn't published.
 
 The APK is checked as built (`apps/mobile/scripts/check-release-apk.sh`) before it's uploaded:
-`apksigner verify`, with one signer that isn't Android's debug key; the package and version the
-release names; not debuggable (`aapt2 dump badging` and the manifest); and web view debugging
+`apksigner verify`, with one signer, whose certificate's SHA-256 is the one the repository
+variable `ANDROID_RELEASE_CERT_SHA256` pins; the package and version the release names; not debuggable (`aapt2 dump badging` and the manifest); and web view debugging
 off. Capacitor turns that on from `android.webContentsDebuggingEnabled` in the app's
 `capacitor.config.json`, and without the key, when the app is debuggable: so the check reads
 the config the APK ships, and finds, in its code, exactly one call that sets the switch,
@@ -271,7 +271,9 @@ To turn it on, in this order:
    `gh` signed in as the repository's owner. It makes the key (RSA 4096, valid 30 years,
    `CN=Novadeck`, in a PKCS12 keystore with random passwords), copies the keystore and its
    passwords into the folder you name, creates the `android-signing` environment for `main`
-   alone, with no reviewers, and sets its four secrets. It prints the certificate's SHA-256.
+   alone, with no reviewers, sets its four secrets, and pins the key's certificate in the
+   repository variable `ANDROID_RELEASE_CERT_SHA256` (64 hex digits, as apksigner prints it). It
+   refuses to run once either the keystore secret or the pin is there.
 2. Move the backup folder somewhere safe and off this computer. A secret can be replaced but
    not read back, and the key can't be replaced: see below.
 3. Set the repository variable `ANDROID_RELEASE_SIGNING` to `true`.
@@ -282,6 +284,11 @@ To turn it on, in this order:
 | `ANDROID_KEYSTORE_PASSWORD`   | The keystore's password                   |
 | `ANDROID_KEY_ALIAS`           | The key's alias in it                     |
 | `ANDROID_KEY_PASSWORD`        | The key's password (PKCS12: the same one) |
+
+The pin is a repository variable, not a secret, so it shows in the job's log and in its
+error messages; a certificate's digest is public, as it is in every APK. A release with
+signing on and no pin fails, as does one whose APK is signed with any other certificate: a
+secret replaced by mistake can't ship an update no installed phone would take.
 
 The keystore is written to `$RUNNER_TEMP` just before the build, and **Remove Keystore**
 deletes it however the build ends; the passwords are in the build step's environment alone. Unlike
@@ -294,4 +301,5 @@ unsigned without them.
 **Android ties an app to its key for good.** A phone installs an update only if it's signed with
 the key the app was installed with, so the key can't be rotated in place: a new key means a new
 app id (`dev.novadeck.app` becomes another), which every phone installs as a separate app, with
-its computers paired again. Losing the key means the same thing.
+its computers paired again, and a new `ANDROID_RELEASE_CERT_SHA256` for the new key's
+certificate, set in the same change that moves the app id. Losing the key means the same thing.
