@@ -34,6 +34,13 @@ export const sweepMs = 60_000
  */
 export const baselineMs = 10_000
 
+/**
+ * The longest the listing that records an agent's processes is waited for, in milliseconds.
+ * It is read once, so where `ps` is slow, as on a busy Mac, the usual bound (`listMs`, 300 ms)
+ * would leave the agent with no baseline and awake for good; a sweep's read comes again.
+ */
+export const baselineListMs = 10_000
+
 /** The longest the terminal's screen is waited for before its agent is stopped, in milliseconds. */
 export const screenMs = 2_000
 
@@ -434,12 +441,16 @@ export class Hibernation {
     if (bound.activity.state === "working") this.record(record, baseline)
   }
 
-  /** Reads the processes under the agent now, once, as its baseline. */
+  /**
+   * Reads the processes under the agent now, once, as its baseline: by a listing of its own,
+   * begun now, never a sweep's, which may have begun before the agent was there.
+   */
   private record(record: Record, baseline: Baseline): void {
     clearTimeout(baseline.timer)
     if (baseline.begun) return
     baseline.begun = true
-    void this.read(record)
+    const listing = processListing(process.platform, 0, baselineListMs)
+    void readTree(record, this.host.trees(), listing)
       .then((tree) => {
         if (tree?.placed) baseline.taken = tree.below
       })

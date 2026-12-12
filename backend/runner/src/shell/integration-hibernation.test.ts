@@ -166,6 +166,25 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       expect(unsealed(shell.store.terminal(id)?.transcript, id)).toContain("hib-agent reported")
     })
 
+    it("rests all the same when a listing runs past its bound as its first turn starts", async ({
+      shell,
+    }) => {
+      const bin = standIn(shell.home, "hib-session-10")
+      const manager = hibernating(shell, bin)
+      // The sweeps' listing gives none until the turn has ended, as `ps` past its 300 ms does
+      // on a busy Mac: the read that records the agent's processes, once, mustn't be it.
+      const inner = (manager as unknown as { hibernation: { listing: () => Promise<unknown> } })
+        .hibernation
+      const listing = inner.listing
+      let ended = false
+      inner.listing = () => (ended ? listing() : Promise.resolve(undefined))
+      const id = await started(shell, manager)
+      ended = true
+      await vi.waitFor(() => expect(listed(manager, shell, id)?.sleeping).toBe(true), {
+        timeout: 15_000,
+      })
+    })
+
     it("does not announce an exit while it stops, nor list the terminal as gone", async ({
       shell,
     }) => {
