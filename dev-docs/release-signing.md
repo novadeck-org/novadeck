@@ -288,7 +288,11 @@ To turn it on, in this order:
 The pin is a repository variable, not a secret, so it shows in the job's log and in its
 error messages; a certificate's digest is public, as it is in every APK. A release with
 signing on and no pin fails, as does one whose APK is signed with any other certificate: a
-secret replaced by mistake can't ship an update no installed phone would take.
+secret replaced by mistake can't ship an update no installed phone would take. If the script
+stops after the secrets with the pin unset, set it by hand from the backup's `certificate
+SHA-256` line: `gh variable set ANDROID_RELEASE_CERT_SHA256 --body <digest>`. Keep it a
+repository variable alone: a variable of the same name in `android-signing` would take its place
+in the job.
 
 The keystore is written to `$RUNNER_TEMP` just before the build, and **Remove Keystore**
 deletes it however the build ends; the passwords are in the build step's environment alone. Unlike
