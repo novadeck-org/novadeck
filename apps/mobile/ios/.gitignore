@@ -1,0 +1,16 @@
+App/build
+App/Pods
+App/output
+App/App/public
+DerivedData
+xcuserdata
+.build
+.swiftpm
+
+# Cordova plugins for Capacitor
+capacitor-cordova-ios-plugins
+
+# What `cap sync` writes: the shell, its config, and the way into node_modules
+App/App/capacitor.config.json
+App/App/config.xml
+App/CapApp-SPM/symlinks

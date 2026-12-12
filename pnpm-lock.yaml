@@ -215,6 +215,9 @@ importers:
       '@capacitor/core':
         specifier: 9.1.1
         version: 9.1.1
+      '@capacitor/ios':
+        specifier: 9.1.1
+        version: 9.1.1(@capacitor/core@9.1.1)
     devDependencies:
       '@capacitor/cli':
         specifier: 9.1.1
@@ -1924,6 +1927,11 @@ packages:
 
   '@capacitor/core@9.1.1':
     resolution: {integrity: sha512-0gHa12oHr3CPG7MzzPY9psCKDJlcyCNNRE3PEJ7ZaiH+TZs9lZM8kve9p/sJM2YPGLSnOzCNUoCoJH2+JtZqzQ==}
+
+  '@capacitor/ios@9.1.1':
+    resolution: {integrity: sha512-fg4ylRnk52MsxcHdwZrXqw8+TT1oULDXX+eowHIwu68aUahBuz+Wgj1WzM/T+SHc0k6gEsKMNBNLnyeZQ+F2xg==}
+    peerDependencies:
+      '@capacitor/core': ^9.1.0
 
   '@codemirror/commands@6.11.1':
     resolution: {integrity: sha512-O/4hG3SC1YwcmQ0d2UVNDs+AsaNWd1iHVxbTeEBuqH+6bExAiPK3iS/BvpY6rZGURALv4ZD3sIgcCmRvw3ehBg==}
@@ -6600,6 +6608,10 @@ snapshots:
   '@capacitor/core@9.1.1':
     dependencies:
       tslib: 2.9.1
+
+  '@capacitor/ios@9.1.1(@capacitor/core@9.1.1)':
+    dependencies:
+      '@capacitor/core': 9.1.1
 
   '@codemirror/commands@6.11.1':
     dependencies:

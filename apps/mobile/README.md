@@ -21,8 +21,8 @@ workspace's `architecture/mobile-rfc.md`.
 | `LICENSE-NOTICE.md`       | The licence, with the permission that lets app stores carry the app.          |
 | `android/`                | The Android app: Capacitor's project, with `ComputerView` in Kotlin.          |
 | `src/android.test.ts`     | What the Android sources may never hold, read as text.                        |
-
-The iOS project (`ios/`) comes next, with its `ComputerView` in Swift.
+| `ios/`                    | The iOS app: Capacitor's project, with `ComputerView` in Swift.               |
+| `src/ios.test.ts`         | What the iOS sources may never hold, read as text.                            |
 
 ## Rules the package keeps
 
@@ -102,6 +102,79 @@ computer's page included: Capacitor turns that on for a debuggable build, and on
 covers the whole app. **A release build must have it off.** Two tests keep the config, the
 manifest and the sources from turning it on; a release is also checked as built (not
 debuggable, no debug socket) before it goes to anyone.
+
+## The iOS app
+
+`ios/` holds two things:
+
+- `ComputerView/`, a Swift package that knows nothing of Capacitor, with the same parts under
+  the same names as Android's. `Relay.swift` says which origins are computers and reads a
+  pairing link. `Navigation.swift` is the policy for a view's navigations and the marks the
+  loader leaves in its URL. `Computers.swift` and `Keeper.swift` keep the list and the store
+  behind each computer in step through any crash: the install marker, the registry of the
+  stores the app made, and Remove, recorded before it's tried. `Page.swift` is one computer's
+  web view, and `ComputerViews.swift` shows it under a native strip (`Screen.swift`).
+- `App/`, Capacitor's Xcode project. `App/App/ComputerViewPlugin.swift` is the Capacitor
+  plugin class, which only carries calls and events. `App/App/CapacitorView.swift` holds the
+  shell and, beside it and over it, the screen of the computer that is open.
+
+It keeps the rules above and Android's, in iOS's own terms (`src/ios.test.ts` holds the ones
+that show in the source):
+
+- **Each computer has a store of its own**, a WebKit data store named by a random id, on
+  iOS 17 or later. The app writes each id down before its store exists, and never deletes a
+  store it didn't write down. The id is saved one write before the computer's row, so a list
+  that lost its last save still knows the store is the app's: a store no computer holds is
+  deleted at the next start.
+- **A computer's view is limited to the app-bound domains** (`WKAppBoundDomains` in
+  `Info.plist`: the shell's own `localhost`, and the relay). That is what lets a computer's
+  page keep its service worker. There is no relay on your own machine here, in any build.
+- **A removed computer's store goes at the next start.** WebKit refuses to delete a store a
+  view opened since the app started, so the removal is recorded first and tried again at each
+  start, before any store opens. `clear()` says `gone: false` until then.
+- **WebKit is started before its stores are listed.** Listing them as the first WebKit call
+  of a process crashes inside WebKit.
+- **Paste is the system's own button.** The shell leaves an empty slot beside Scan, and native
+  code draws `UIPasteControl` over it: a tap there is the person's leave to read the
+  clipboard, and iOS asks nothing more. `paste()` itself is unimplemented here.
+- **The install marker is a Keychain item that never leaves the phone**, and each store's
+  folder is marked to stay out of backups.
+- **A computer's page is never open to Safari's inspector**, in any build. iOS has that switch
+  per web view, and the app leaves it off for a computer's.
+
+Where it differs from Android's app:
+
+- No relay on your own machine, in any build: a computer is always under `novadeck.link`.
+- Paste is `pasteControl()` and the `added` event, not `paste()`.
+- `clear()` answers `gone: false` for a computer opened since the app started. Its store goes
+  at the next start.
+- Another relay's link can be opened in the phone's browser (`openInBrowser()`). Android
+  shows its host and offers nothing.
+- A computer's page can't be inspected in a debug build either.
+- There is no Back key, so a computer's screen has its own way back in the strip. `overList()`
+  does nothing here, and no `back` event is ever sent.
+- While the app starts it shows the tile's colour alone, with no mark.
+
+Not there yet: the scanner (`scan()` is unimplemented, Paste works), downloads from a
+computer's page, and the Keychain group, which is pinned once the app has a signing team.
+
+```sh
+(cd apps/mobile/ios/ComputerView && swift test)   # the unit tests: any system with Swift, no Mac needed
+
+pnpm --filter @novadeck/mobile sync ios   # on a Mac, with Xcode: build the shell and copy it in
+open apps/mobile/ios/App/App.xcodeproj    # then run the App scheme on a simulator
+```
+
+`sync` comes first on a fresh checkout here too: the shell's page, its config and the way to
+Capacitor's iOS library in `node_modules` aren't committed. `swift test` leaves out the files
+that need UIKit or WebKit, which only a build for iOS compiles. The Mobile (iOS) workflow
+(`.github/workflows/mobile-ios.yml`) runs the tests, builds the app for the simulator and
+starts it there (`ios/smoke.sh`: the app must stay up, write its list of computers and draw
+the shell's first screen), on a pull request that touches `ios/` or Capacitor's version or
+config. No run opens a computer: that takes the relay, and a tap on the Paste button.
+
+The app's icon is the desktop app's mark on its tile colour, as one 1024 px square with no
+corners or shadow: iOS masks it itself. While the app starts it shows that colour alone.
 
 ## The icon
 

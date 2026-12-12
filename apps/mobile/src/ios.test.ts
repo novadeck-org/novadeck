@@ -1,0 +1,445 @@
+// @vitest-environment node
+import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { join, relative } from "node:path"
+
+import { context, describe, expect, it } from "./test"
+
+// What the iOS project's own sources must never hold, read as text: no Mac is needed to see a
+// line that gives a computer's page a way into native code, takes a link from outside, or lets
+// a computer's store be shared or carried off. The rules are architecture/mobile-rfc.md's (§3,
+// §6), with what the iOS probe (M2a) added.
+
+const ios = join(import.meta.dirname, "../ios")
+const packageSources = join(ios, "ComputerView/Sources/ComputerView")
+const app = join(ios, "App/App")
+
+const filesUnder = (folder: string): string[] =>
+  readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory() ? filesUnder(join(folder, entry.name)) : [join(folder, entry.name)],
+  )
+
+const read = (file: string): string => readFileSync(file, "utf8").replaceAll("\r\n", "\n")
+/** A file as the tests name it, with `/` on every system. */
+const named = (file: string): string => relative(ios, file).replaceAll("\\", "/")
+
+/**
+ * The sources, without their comments: a comment may name what the code may not do. A `/*`
+ * inside a string would make this drop code up to the next comment's end, so a test below
+ * holds the sources to having none.
+ */
+const code = (file: string): string =>
+  read(file)
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*\/\/.*$/gm, "")
+
+const swift = (folder: string): string[] =>
+  filesUnder(folder).filter((file) => file.endsWith(".swift"))
+const computerView = swift(packageSources)
+const sources = [...computerView, ...swift(app)]
+const inPackage = (name: string): string => join(packageSources, name)
+const holding = (text: string | RegExp): string[] =>
+  sources
+    .filter((file) =>
+      typeof text === "string" ? code(file).includes(text) : text.test(code(file)),
+    )
+    .map(named)
+const count = (file: string, text: string): number => code(file).split(text).length - 1
+
+describe("the iOS app's sources", () => {
+  it("are there to read", () => {
+    expect(sources.map(named)).toContain("ComputerView/Sources/ComputerView/Page.swift")
+    expect(sources.map(named)).toContain("App/App/ComputerViewPlugin.swift")
+    expect(computerView.length).toBeGreaterThan(8)
+  })
+
+  // The scaffold has no channel at all. When the one closed channel arrives (§3.1), its single
+  // message handler is the only line this may then let through.
+  it("give a page no way into native code, run nothing in a page, and read nothing it keeps", () => {
+    const forbidden = [
+      "addJavascriptInterface",
+      "evaluateJavascript",
+      "evaluateJavaScript",
+      "callAsyncJavaScript",
+      "WKUserScript",
+      "addUserScript",
+      "WKContentWorld",
+      "WKScriptMessage",
+      "userContentController",
+      "loadDataWithBaseURL",
+      "loadHTMLString",
+      "loadSimulatedRequest",
+      "loadFileURL",
+      "javascript:",
+      // Reading what a page keeps or shows.
+      "httpCookieStore",
+      "fetchDataRecords",
+      "removeData(",
+      "takeSnapshot",
+      "createWebArchiveData",
+      "createPDF",
+      "interactionState",
+      "characterEncodingName",
+      "loadFileRequest",
+      // Safari's inspector, by its switch or by a name the compiler can't see.
+      "isInspectable",
+      "developerExtras",
+      "setValue(",
+      "value(forKey",
+      "perform(",
+    ]
+    const found = sources.flatMap((file) =>
+      forbidden
+        .filter((each) => code(file).includes(each))
+        .map((each) => `${named(file)}: ${each}`),
+    )
+    expect(found).toEqual([])
+  })
+
+  it("hold no comment opener inside a string, which would hide code from these tests", () => {
+    for (const file of sources)
+      for (const line of read(file).split("\n"))
+        expect(/"[^"\n]*\/\*[^"\n]*"/.test(line), `${named(file)}: ${line.trim()}`).toBe(false)
+  })
+
+  it("write nothing to the system log, where a link's code could end up, but one fixed line", () => {
+    // The one line: that the list's file was damaged. Its words are whole in the source, with
+    // nothing put into them. The same words as Android's.
+    const said = (file: string): string[] =>
+      [...code(file).matchAll(/\bNSLog\(([^\n]*)\)\s*$/gm)].map(([, words]) => words ?? "")
+    const logging = sources.filter((file) => code(file).includes("NSLog"))
+    expect(logging.map(named)).toEqual(["ComputerView/Sources/ComputerView/ComputerViews.swift"])
+    expect(said(logging[0] ?? "")).toEqual([
+      '"The list of computers was damaged. The copy from one save before is used."',
+      '"The list of computers and its copy were damaged. Starting with no computers."',
+    ])
+    expect(count(logging[0] ?? "", "NSLog")).toBe(2)
+    expect(
+      holding(/\bprint\(|debugPrint\(|\bdump\(|os_log|\bLogger\b|OSLog|CAPLog|os_signpost/),
+    ).toEqual([])
+  })
+
+  it("take no link from outside: no handler for a URL or an activity", () => {
+    expect(
+      holding(
+        /onOpenURL|onContinueUserActivity|openURLContexts|continue userActivity|open url: URL|NSUserActivity|handlesURLScheme|setURLSchemeHandler|connectionOptions|urlContexts|userActivities/,
+      ),
+    ).toEqual([])
+  })
+
+  it("call a method by a name made at run time in one place: the check of a page's policies", () => {
+    expect(holding(/NSSelectorFromString|NSClassFromString|#selector\(NSSelector/)).toEqual([
+      "ComputerView/Sources/ComputerView/Page.swift",
+    ])
+    expect(count(inPackage("Page.swift"), "NSSelectorFromString")).toBe(1)
+  })
+
+  it("read the clipboard only through the system's own Paste button", () => {
+    expect(holding("UIPasteboard")).toEqual([])
+    expect(holding("UIPasteControl")).toEqual(["ComputerView/Sources/ComputerView/PasteSlot.swift"])
+  })
+
+  it("answer every call the shell can make, each from a method the bridge is told of", () => {
+    const plugin = code(join(app, "ComputerViewPlugin.swift"))
+    const type = read(join(import.meta.dirname, "computers/plugin.ts")).split(
+      "export type ComputerViewPlugin = {",
+    )[1]
+    const calls = [...(type?.split("\n}")[0] ?? "").matchAll(/^ {2}(\w+)\(/gm)]
+      .map((found) => found[1])
+      .filter((name) => name !== "addListener")
+    expect(calls.length).toBeGreaterThan(8)
+    for (const name of calls) {
+      expect(plugin, name).toContain(
+        `CAPPluginMethod(name: "${name}", returnType: CAPPluginReturnPromise)`,
+      )
+      expect(plugin, name).toContain(`@objc func ${name}(_ call: CAPPluginCall)`)
+    }
+  })
+
+  // No call waits on the system's Paste button, so there is none to reject: a tap that ends in
+  // nothing would leave the person looking at a list that didn't change.
+  it("tell the shell when a pasted link's computer couldn't be kept", () => {
+    expect(code(inPackage("ComputerViews.swift"))).toContain(
+      "tell(.added((try? add(text)) ?? .failed))",
+    )
+    expect(code(join(app, "ComputerViewPlugin.swift"))).toContain('return ["outcome": "failed"]')
+  })
+
+  // Android's Back key is the shell's while a screen is over the list. iOS has none, and the
+  // shell tells every phone, so the call must end well and keep nothing.
+  it("take the shell's word that a screen is over the list, and do nothing with it", () => {
+    expect(code(join(app, "ComputerViewPlugin.swift"))).toMatch(
+      /@objc func overList\(_ call: CAPPluginCall\) \{\s*call\.resolve\(\)\s*\}/,
+    )
+  })
+
+  context("in ComputerView", () => {
+    it("know nothing of Capacitor: a computer's view is plain native code", () => {
+      const found = computerView.filter(
+        (file) => /capacitor/i.test(code(file)) || /\bCAP[A-Z]/.test(code(file)),
+      )
+      expect(found.map(named)).toEqual([])
+      expect(code(join(ios, "ComputerView/Package.swift"))).not.toMatch(/\.package\(|capacitor/i)
+    })
+
+    it("hand a link to another app in one file: a site the page links to, and another relay's link, on a tap", () => {
+      expect(
+        holding(
+          /UIApplication\.shared|openURL|UIActivityViewController|SFSafariViewController|UIDocumentInteractionController|NSExtensionContext/,
+        ),
+      ).toEqual(["ComputerView/Sources/ComputerView/ComputerViews.swift"])
+      expect(count(inPackage("ComputerViews.swift"), "UIApplication.shared.open(")).toBe(2)
+      // A scene can open a link too. Whatever is opened anywhere is one of these.
+      const opens = sources.flatMap((file) =>
+        [...code(file).matchAll(/[\w.?!]*\.open\(/g)].map(([call]) => call),
+      )
+      expect(opens.toSorted()).toEqual([
+        "UIApplication.shared.open(",
+        "UIApplication.shared.open(",
+        "views.open(",
+      ])
+    })
+
+    it("put a computer's screen up and take it down at once, waiting on no animation", () => {
+      // Only a page's own prompt is presented. A screen presented that way could be asked to
+      // leave while still on its way up, which UIKit drops without a word.
+      expect(holding(/\.present\(|\.dismiss\(|modalPresentationStyle/)).toEqual([
+        "ComputerView/Sources/ComputerView/Page.swift",
+      ])
+      expect(count(inPackage("Page.swift"), ".present(")).toBe(1)
+      expect(code(inPackage("Screen.swift"))).toContain("view.accessibilityViewIsModal = true")
+    })
+
+    it("give the camera to the page's own origin alone, whichever frame asks", () => {
+      expect(code(inPackage("Page.swift"))).toContain("own(origin), own(frame.securityOrigin)")
+    })
+
+    it("load only what the view's own origin makes", () => {
+      // One request, made in one place, for a URL built from the row's own origin.
+      expect(holding(/URLRequest|\bwebView\.load/)).toEqual([
+        "ComputerView/Sources/ComputerView/Page.swift",
+      ])
+      expect(count(inPackage("Page.swift"), "webView.load(URLRequest(url: url))")).toBe(1)
+      expect(count(inPackage("Page.swift"), "URLRequest")).toBe(1)
+    })
+
+    it("give each computer a store of its own, and never the app's shared one", () => {
+      expect(holding("WKWebsiteDataStore(forIdentifier:")).toEqual([
+        "ComputerView/Sources/ComputerView/Page.swift",
+      ])
+      expect(holding(/WKWebsiteDataStore\.default|\.default\(\)|WKProcessPool/)).toEqual([])
+      // A store that keeps nothing is only ever the one that starts WebKit, with nothing loaded.
+      expect(holding(".nonPersistent()")).toEqual([
+        "ComputerView/Sources/ComputerView/Stores.swift",
+      ])
+    })
+
+    it("limit a computer's view to the app-bound domains, which is what gives it service workers", () => {
+      const page = code(inPackage("Page.swift"))
+      expect(page).toContain("configuration.limitsNavigationsToAppBoundDomains = true")
+      expect(holding("limitsNavigationsToAppBoundDomains = false")).toEqual([])
+    })
+
+    it("make no second view for a page, and show it no preview or menu that hands a link on", () => {
+      const page = code(inPackage("Page.swift"))
+      expect(page).toContain("webView.allowsLinkPreview = false")
+      expect(page).toContain("javaScriptCanOpenWindowsAutomatically = false")
+      expect(count(inPackage("Page.swift"), "WKWebView(")).toBe(1)
+    })
+
+    it("start WebKit before its stores are listed or removed (M2a: listing first crashes it)", () => {
+      const stores = code(inPackage("Stores.swift"))
+      for (const call of ["fetchAllDataStoreIdentifiers", "remove(forIdentifier:"]) {
+        expect(holding(call)).toEqual(["ComputerView/Sources/ComputerView/Stores.swift"])
+        const at = stores.indexOf(call)
+        expect(stores.slice(stores.lastIndexOf("func ", at), at), call).toContain("wake()")
+      }
+    })
+
+    it("keep the install marker on this phone alone, and each store out of backups", () => {
+      const marker = code(inPackage("Marker.swift"))
+      expect(marker).toContain("kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly")
+      expect(holding(/kSecAttrSynchronizable|NSUbiquitous|CloudKit/)).toEqual([])
+      expect(code(inPackage("Stores.swift"))).toContain("values.isExcludedFromBackup = true")
+    })
+
+    it("check that every policy of a page is really there, before the app shows anything", () => {
+      const page = code(inPackage("Page.swift"))
+      const listed = [...page.matchAll(/^\s+"(webView[A-Za-z:]*)",$/gm)].map(([, name]) => name)
+      expect(listed.length).toBeGreaterThanOrEqual(11)
+      // Each name in the list is a method the file declares, by its first two labels.
+      for (const selector of listed) {
+        const labels = (selector ?? "").split(":").filter(Boolean)
+        const second = (labels[1] ?? "").replace(
+          /(For|With)?(Navigation|NavigationAction|NavigationResponse|Origin|Configuration|Element)$/,
+          "",
+        )
+        expect(page, selector).toMatch(
+          labels.length === 1
+            ? new RegExp(`func ${labels[0]}\\(_ webView: WKWebView\\)`)
+            : new RegExp(`func webView\\(\\s*_ webView: WKWebView,\\s*${second}`),
+        )
+      }
+      expect(code(inPackage("ComputerViews.swift"))).toContain("precondition(Page.intact")
+    })
+  })
+})
+
+describe("the iOS app's Info.plist", () => {
+  const plist = read(join(app, "Info.plist")).replace(/<!--[\s\S]*?-->/g, "")
+  const strings = (key: string): string[] => {
+    const at = plist.indexOf(`<key>${key}</key>`)
+    if (at < 0) return []
+    const block = plist.slice(at, plist.indexOf("</array>", at))
+    return [...block.matchAll(/<string>([^<]*)<\/string>/g)].map(([, value]) => value ?? "")
+  }
+
+  it("binds the app to its own page and the relay, and nothing else", () => {
+    expect(strings("WKAppBoundDomains")).toEqual(["localhost", "novadeck.link"])
+  })
+
+  it("takes no link from outside: no URL scheme, no document type, no shared-in content", () => {
+    expect(plist).not.toMatch(
+      /CFBundleURLTypes|CFBundleURLSchemes|CFBundleDocumentTypes|LSApplicationQueriesSchemes|NSUserActivityTypes|UTExportedTypeDeclarations|UIApplicationShortcutItems/,
+    )
+    // No associated domains either. The one entitlement the app may come to hold is its
+    // Keychain group, pinned once it has a signing team (mobile-rfc §3.2).
+    for (const file of filesUnder(join(ios, "App")).filter((each) =>
+      each.endsWith(".entitlements"),
+    ))
+      expect(
+        [...read(file).matchAll(/<key>([^<]*)<\/key>/g)].map(([, key]) => key),
+        named(file),
+      ).toEqual(["keychain-access-groups"])
+  })
+
+  it("loads nothing unencrypted: no exception to App Transport Security", () => {
+    expect(plist).not.toMatch(/NSAppTransportSecurity|NSAllowsArbitraryLoads|NSExceptionDomains/)
+  })
+
+  it("asks for the camera and the microphone, and nothing else", () => {
+    const asked = [...plist.matchAll(/<key>(NS[A-Za-z]+UsageDescription)<\/key>/g)]
+    expect(asked.map(([, key]) => key).toSorted()).toEqual([
+      "NSCameraUsageDescription",
+      "NSMicrophoneUsageDescription",
+    ])
+    expect(plist).not.toMatch(
+      /UIBackgroundModes|UIFileSharingEnabled|LSSupportsOpeningDocumentsInPlace/,
+    )
+  })
+})
+
+describe("the iOS project", () => {
+  const project = read(join(ios, "App/App.xcodeproj/project.pbxproj"))
+
+  it("builds for iOS 17, the first with a store per computer", () => {
+    const targets = [...project.matchAll(/IPHONEOS_DEPLOYMENT_TARGET = ([0-9.]+);/g)]
+    expect(targets.map(([, version]) => version)).toEqual(["17.0", "17.0", "17.0", "17.0"])
+    expect(read(join(ios, "ComputerView/Package.swift"))).toContain(".iOS(.v17)")
+  })
+
+  it("holds every Swift file of the app", () => {
+    for (const file of swift(app))
+      expect(project, named(file)).toContain(`path = ${relative(app, file)};`)
+  })
+
+  it("commits nothing a sync writes", () => {
+    const ignored = read(join(ios, ".gitignore"))
+    for (const each of [
+      "App/App/public",
+      "App/App/capacitor.config.json",
+      "App/App/config.xml",
+      "App/CapApp-SPM/symlinks",
+    ])
+      expect(ignored.split("\n"), each).toContain(each)
+  })
+})
+
+describe("the iOS app's icon", () => {
+  const assets = join(app, "Assets.xcassets")
+  const set = join(assets, "AppIcon.appiconset")
+
+  it("is one 1024 px square with no transparency, which iOS masks itself", () => {
+    const contents = JSON.parse(read(join(set, "Contents.json"))) as {
+      images: { filename: string; size: string }[]
+    }
+    expect(contents.images.map(({ filename, size }) => [filename, size])).toEqual([
+      ["AppIcon-1024.png", "1024x1024"],
+    ])
+    expect(readdirSync(set).toSorted()).toEqual(["AppIcon-1024.png", "Contents.json"])
+    const png = readFileSync(join(set, "AppIcon-1024.png"))
+    expect(png.subarray(1, 4).toString("latin1")).toBe("PNG")
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1024, 1024])
+    // Colour type 2 is RGB with no alpha channel: the App Store refuses an icon with one.
+    expect(png.readUInt8(25)).toBe(2)
+  })
+
+  it("leaves nothing of the template's splash: the app starts on the icon's tile colour", () => {
+    expect(readdirSync(assets).toSorted()).toEqual(["AppIcon.appiconset", "Contents.json"])
+    const launch = read(join(app, "Base.lproj/LaunchScreen.storyboard"))
+    expect(launch).not.toMatch(/<image|Splash/)
+    // #1d1f23, as the storyboard writes a colour.
+    const parts =
+      /<color key="backgroundColor" red="([\d.]+)" green="([\d.]+)" blue="([\d.]+)" alpha="1"/.exec(
+        launch,
+      )
+    expect(parts?.slice(1).map((part) => Math.round(Number(part) * 255))).toEqual([
+      0x1d, 0x1f, 0x23,
+    ])
+  })
+})
+
+describe("the iOS app's words and colours", () => {
+  const css = read(join(import.meta.dirname, "shell/shell.css"))
+  const tokens = (block: string): Record<string, string> =>
+    Object.fromEntries(
+      [...block.matchAll(/--color-([a-z-]+):\s*(#[0-9a-f]{6});/g)].map(([, name, value]) => [
+        name,
+        value,
+      ]),
+    )
+  const dark = css.indexOf("@media (prefers-color-scheme: dark)")
+
+  it("are the shell's colours, light and dark", () => {
+    const colours = code(inPackage("Colours.swift"))
+    const native = [
+      ...colours.matchAll(
+        /static let ([A-Za-z]+) = dynamic\(light: 0x([0-9a-f]{6}), dark: 0x([0-9a-f]{6})\)/g,
+      ),
+    ]
+    const light = tokens(css.slice(0, dark))
+    const night = tokens(css.slice(dark))
+    const token: Record<string, string> = {
+      paper: "paper",
+      ink: "ink",
+      muted: "muted",
+      strong: "strong",
+      onStrong: "on-strong",
+    }
+    expect(native.map(([, name]) => name).toSorted()).toEqual(Object.keys(token).toSorted())
+    for (const [, name, day, nightly] of native) {
+      expect(`#${day}`, name).toBe(light[token[name ?? ""] ?? ""])
+      expect(`#${nightly}`, name).toBe(night[token[name ?? ""] ?? ""])
+    }
+  })
+
+  it("are the words Android shows around a computer's page", () => {
+    const strings = join(ios, "../android/app/src/main/res/values/strings.xml")
+    if (!existsSync(strings)) throw new Error("The Android strings moved")
+    const android = Object.fromEntries(
+      [...read(strings).matchAll(/<string name="([a-z_]+)">([^<]*)</g)].map(([, name, text]) => [
+        name,
+        (text ?? "").replaceAll("\\'", "'").replaceAll("%1$s", "\\(name)"),
+      ]),
+    )
+    const words = code(inPackage("Words.swift"))
+    for (const name of [
+      "back_to_computers",
+      "wants_camera",
+      "wants_microphone",
+      "wants_camera_and_microphone",
+      "allow",
+      "dont_allow",
+    ])
+      expect(words, name).toContain(`"${android[name]}"`)
+  })
+})
