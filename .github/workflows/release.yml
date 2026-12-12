@@ -480,13 +480,22 @@ jobs:
         if: always()
         run: rm -rf "$RUNNER_TEMP/android-signing"
 
-      # The APK as built: signed with the release's key, this release's version, not debuggable,
-      # and with web view debugging off (apps/mobile/scripts/check-release-apk.sh).
+      # The APK as built: signed with the release's own certificate, which the repository variable
+      # ANDROID_RELEASE_CERT_SHA256 pins (a key that isn't the one every installed phone has is
+      # refused, a replaced secret included), this release's version, not debuggable, and with
+      # web view debugging off (apps/mobile/scripts/check-release-apk.sh).
       - name: Check APK
         env:
           VERSION_NAME: ${{ steps.version.outputs.name }}
           VERSION_CODE: ${{ steps.version.outputs.code }}
-        run: apps/mobile/scripts/check-release-apk.sh "$RUNNER_TEMP/android/novadeck-android.apk" "$VERSION_NAME" "$VERSION_CODE"
+          CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${CERT_SHA256:-}" ]]; then
+            echo "::error::ANDROID_RELEASE_SIGNING is on, but the repository variable ANDROID_RELEASE_CERT_SHA256 isn't set: it pins the certificate releases are signed with (dev-docs/release-signing.md, \"The Android app\")."
+            exit 1
+          fi
+          apps/mobile/scripts/check-release-apk.sh "$RUNNER_TEMP/android/novadeck-android.apk" "$VERSION_NAME" "$VERSION_CODE" "$CERT_SHA256"
 
       # The sources' own checks again, with the release build's manifest to read.
       - name: Check Built App
