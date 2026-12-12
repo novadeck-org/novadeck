@@ -18,7 +18,7 @@ import { dialogs } from "./dialogs.js"
 import { antigravityHome } from "./home.js"
 import { fallbacks, installer } from "./install.js"
 import { followHolds } from "./listing.js"
-import { models } from "./models.js"
+import { models, unlistedEfforts } from "./models.js"
 import {
   connect,
   connected,
@@ -164,6 +164,7 @@ const launch: LaunchProfile = {
   forgets: (words) => forgottenUnits(words, kept),
   chosen: (words) => chosenFlags(words, kept),
   models: () => Promise.resolve(models),
+  unlistedEfforts,
   choose: ({ model, effort }) => [
     ...(model !== undefined ? ["--model", model] : []),
     ...(effort !== undefined ? ["--effort", effort] : []),

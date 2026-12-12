@@ -50,6 +50,12 @@ export const parseModels = (text: string): readonly Model[] => {
   return found
 }
 
+/**
+ * The efforts a model it doesn't list takes, such as one named before pi first ran here, or by
+ * pi's own fuzzy pattern (`sonnet`): any, as pi clamps `--thinking` to what the model takes.
+ */
+export const unlistedEfforts = () => Promise.resolve(efforts)
+
 /** The models from the extension's file, in the plugin's folder. */
 export const readModels: Harness["launch"]["models"] = async (install) =>
   parseModels(await readFile(join(install.plugin, modelsFile), "utf8").catch(() => ""))

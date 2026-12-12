@@ -19,7 +19,7 @@ import { decode } from "./decode.js"
 import { dialogs } from "./dialogs.js"
 import { claudeHome } from "./home.js"
 import { fallbacks, installer } from "./install.js"
-import { models } from "./models.js"
+import { models, unlistedEfforts } from "./models.js"
 import { connect, connected, disconnect, files, hook, hookDialect } from "./plugin.js"
 import { conversational, shapes } from "./shapes.js"
 import { cmdShim, commands, many, posixShim, valued } from "./shim.js"
@@ -123,6 +123,7 @@ const launch: LaunchProfile = {
   forgets: (words) => forgottenUnits(words, kept),
   chosen: (words) => chosenFlags(words, kept),
   models: () => Promise.resolve(models),
+  unlistedEfforts,
   choose: ({ model, effort }) => [
     ...(model !== undefined ? ["--model", model] : []),
     ...(effort !== undefined ? ["--effort", effort] : []),

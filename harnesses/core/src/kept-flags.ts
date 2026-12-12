@@ -46,6 +46,9 @@ export type KeptFlags = {
  */
 const plain = /^[A-Za-z0-9_][A-Za-z0-9_.:@+=/-]{0,199}$/
 
+/** Whether a value, as a model or an effort, is one a launch and its resume both carry whole. */
+export const keptWhole = (value: string): boolean => plain.test(value)
+
 const usable = (value: string | undefined): value is string =>
   value !== undefined && plain.test(value)
 

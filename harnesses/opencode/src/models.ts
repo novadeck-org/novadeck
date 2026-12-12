@@ -117,6 +117,13 @@ const configured = (
   }
 }
 
+/** Whether Novadeck is connected, so its shim takes the `--variant` word an effort is (`choose`). */
+const connected = (install: Pick<Install, "plugin">): Promise<boolean> =>
+  access(join(install.plugin, "connected")).then(
+    () => true,
+    () => false,
+  )
+
 /** A model id that every shell Novadeck starts passes whole in a command (`kept-flags.ts`' rule). */
 const plain = /^[A-Za-z0-9_][A-Za-z0-9_.:@+/-]{0,199}$/
 
@@ -137,10 +144,7 @@ export const readModels = async (install: Install): Promise<readonly Model[]> =>
   const rules = rulesOf(install)
   const { data, cache } = dirs(install)
   const { env } = install
-  const linked = await access(join(install.plugin, "connected")).then(
-    () => true,
-    () => false,
-  )
+  const linked = await connected(install)
   const catalog = await readJson(env.OPENCODE_MODELS_PATH || rules.join(cache, "models.json"))
   if (!catalog) return []
   const auth = (await readJson(rules.join(data, "auth.json"))) ?? {}
@@ -181,6 +185,13 @@ export const readModels = async (install: Install): Promise<readonly Model[]> =>
   }
   return found
 }
+
+/**
+ * The efforts a model it doesn't list takes, such as one of a provider whose key Novadeck can't
+ * see: any where Novadeck is connected, as its shim gives the variant; none elsewhere.
+ */
+export const unlistedEfforts = async (install: Install): Promise<readonly Effort[]> =>
+  (await connected(install)) ? efforts : []
 
 /**
  * The words that start opencode on `choice`: its `--model` (cli/cmd/tui.ts:120; `-m` too), and, for an

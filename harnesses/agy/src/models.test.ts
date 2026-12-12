@@ -11,8 +11,14 @@ describe("Antigravity's models", () => {
     expect(models).toContainEqual({ id: "gemini-4-hydrogen-low", efforts: ["low"] })
     expect(models).toContainEqual({ id: "gemini-3.8-flash-high", efforts: ["high"] })
     expect(models).toContainEqual({ id: "gemini-3.8-flash-low", efforts: ["low"] })
-    expect(models).toContainEqual({ id: "gpt-oss-120b-medium", efforts: ["medium"] })
-    expect(models).toContainEqual({ id: "claude-opus-4-6-thinking", efforts: [] })
+    expect(models).toContainEqual({ id: "claude-opus-5-5-max", efforts: ["max"] })
+    expect(models).toContainEqual({ id: "claude-sonnet-5-5-medium", efforts: ["medium"] })
+  })
+
+  it("take on a model they don't list only the effort its id ends in", async () => {
+    const { unlistedEfforts } = agy.launch
+    expect(await unlistedEfforts(install, "gemini-4-neon-xhigh")).toEqual(["xhigh"])
+    expect(await unlistedEfforts(install, "gemini-4-neon")).toEqual([])
   })
 
   it("start with the model and the effort as flags", () => {

@@ -26,6 +26,12 @@ export const parseModels = (text: string): readonly Model[] => {
   return models
 }
 
+/**
+ * The efforts a model its cache doesn't list takes, such as one it hides: any, as
+ * `model_reasoning_effort` goes with every model, which then judges it.
+ */
+export const unlistedEfforts = () => Promise.resolve(efforts)
+
 /** The models in the cache Codex keeps in `home`; none where it is missing or unreadable. */
 export const readModels = async (home: string): Promise<readonly Model[]> =>
   parseModels(await readFile(join(home, "models_cache.json"), "utf8").catch(() => ""))

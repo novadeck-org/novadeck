@@ -1,6 +1,7 @@
 import { resolve as resolvePath } from "node:path"
 
 import type { Choice, Effort, Install, Model } from "@novadeck/harness-core/harness"
+import { keptWhole } from "@novadeck/harness-core/kept-flags"
 import { commandLine, startLine } from "@novadeck/harness-core/prompts"
 import { isAgentName, type AgentName } from "@novadeck/protocol"
 import type { Trees } from "@novadeck/terminal/pty"
@@ -234,8 +235,8 @@ export class Calls {
           ...(request.effort !== undefined && { effort: request.effort }),
         }
     // A call that names neither starts a caller's own harness on the caller's model and effort,
-    // read off the flags it was launched with. A model its harness no longer offers falls back
-    // to the user's defaults, where one asked for would be refused.
+    // read off the flags it was launched with. A model its harness no longer lists falls back
+    // to the user's defaults, where one asked for would start as named.
     const inherited =
       request.agent !== undefined &&
       request.resume === undefined &&
@@ -246,7 +247,7 @@ export class Calls {
         ? this.inheritedChoice(request.agent, record.agents[request.agent]?.launch)
         : {}
     const choice =
-      request.agent !== undefined && !(await this.unfitChoice(request.agent, inherited))
+      request.agent !== undefined && !(await this.unfitChoice(request.agent, inherited, true))
         ? { ...named, ...inherited }
         : named
     if (request.agent !== undefined) {
@@ -549,30 +550,42 @@ export class Calls {
   /**
    * Why the model and effort asked for can't start `agent`, in a sentence the agent can
    * act on; undefined when they can, or none was asked for. An effort needs a model, as
-   * which efforts a model takes depends on it.
+   * which efforts a model takes depends on it. The harness's list of models is a hint: a
+   * model it doesn't list starts as named, for the harness to judge, with an effort its
+   * launch can carry for one (`unlistedEfforts`); `listedOnly` refuses it instead.
    */
   private async unfitChoice(
     agent: AgentName,
     { model, effort }: { readonly model?: string; readonly effort?: Effort },
+    listedOnly = false,
   ): Promise<string | undefined> {
     if (model === undefined && effort === undefined) return undefined
     const label = agentLabel(agent)
     if (model === undefined)
       return `Give a model with effort: ${label}'s efforts depend on the model.`
     const models = await this.host.models(agent).catch((): readonly Model[] => [])
-    if (models.length === 0)
-      return `${label}'s models can't be listed here, so leave the model out and it starts with its own.`
     const found = models.find(({ id }) => id === model)
-    if (!found)
-      return `${label} has no model "${model}" here: give one of ${list(
-        models.map(({ id }) => id),
-        "or",
-      )}, or leave model out to start on its default.`
-    if (effort !== undefined && !found.efforts.includes(effort))
-      return found.efforts.length === 0
-        ? `${label}'s model "${model}" takes no effort; leave it out.`
-        : `${label}'s model "${model}" has no effort "${effort}"; its efforts are ${list(found.efforts)}.`
-    return undefined
+    if (found) {
+      if (effort !== undefined && !found.efforts.includes(effort))
+        return found.efforts.length === 0
+          ? `${label}'s model "${model}" takes no effort; leave it out.`
+          : `${label}'s model "${model}" has no effort "${effort}"; its efforts are ${list(found.efforts)}.`
+      return undefined
+    }
+    if (listedOnly) return `${label} doesn't list "${model}".`
+    if (!keptWhole(model))
+      return `${label} can't start on "${model}": a model id holds only letters, digits and . _ : @ + = / -.`
+    if (effort === undefined) return undefined
+    const install = await this.host.install(agent).catch(() => undefined)
+    const takes = install
+      ? await harnesses[agent].launch
+          .unlistedEfforts(install, model)
+          .catch((): readonly Effort[] => [])
+      : []
+    if (takes.includes(effort)) return undefined
+    return takes.length === 0
+      ? `${label} takes no effort with "${model}", a model it doesn't list here; leave effort out.`
+      : `${label} has no effort "${effort}" for "${model}", a model it doesn't list here; its efforts are ${list(takes)}.`
   }
 
   /**

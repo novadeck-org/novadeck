@@ -499,10 +499,14 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
           openAgent({ agent: "codex", model: "gpt-a", effort: "high", ...task }),
           openAgent({ agent: "agy", cwd: "trusted", model: "flash-high", effort: "high", ...task }),
           openAgent({ agent: "agy", model: "sonnet", ...task }),
-          openAgent({ agent: "codex", model: "nope", ...task }),
+          // Models the harness doesn't list start as named, with an effort it can carry.
+          openAgent({ agent: "codex", model: "gpt-hidden", effort: "low", ...task }),
+          openAgent({ agent: "agy", model: "gemini-9-pro-high", effort: "high", ...task }),
           openAgent({ agent: "codex", model: "gpt-a", effort: "max", ...task }),
           openAgent({ agent: "claude", effort: "low", ...task }),
           openAgent({ agent: "agy", model: "sonnet", effort: "low", ...task }),
+          openAgent({ agent: "agy", model: "gemini-9-pro", effort: "high", ...task }),
+          openAgent({ agent: "codex", model: "gpt$(id)", ...task }),
         ])) as { ok: boolean; reason?: string }[]
         const line = `"<novadeck-doorbell from='' ring='[A-Za-z0-9]{6}'/>"`
         expect(requests.map(({ command }) => command)).toEqual([
@@ -513,14 +517,13 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
           // Antigravity always starts plain, its task rung once its tools are listed.
           "agy --model flash-high --effort high",
           "agy --model sonnet",
+          expect.stringMatching(
+            new RegExp(`^codex --model gpt-hidden -c "model_reasoning_effort=low" ${line}$`),
+          ),
+          "agy --model gemini-9-pro-high --effort high",
         ])
-        expect(answers.slice(0, 4).map(({ ok }) => ok)).toEqual([true, true, true, true])
-        expect(answers.slice(4)).toEqual([
-          {
-            ok: false,
-            reason:
-              'Codex has no model "nope" here: give one of gpt-a, gpt-b or gpt-c, or leave model out to start on its default.',
-          },
+        expect(answers.slice(0, 6).map(({ ok }) => ok)).toEqual(Array(6).fill(true))
+        expect(answers.slice(6)).toEqual([
           {
             ok: false,
             reason: 'Codex\'s model "gpt-a" has no effort "max"; its efforts are low and high.',
@@ -530,6 +533,16 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
             reason: "Give a model with effort: Claude Code's efforts depend on the model.",
           },
           { ok: false, reason: 'Antigravity\'s model "sonnet" takes no effort; leave it out.' },
+          {
+            ok: false,
+            reason:
+              'Antigravity takes no effort with "gemini-9-pro", a model it doesn\'t list here; leave effort out.',
+          },
+          {
+            ok: false,
+            reason:
+              'Codex can\'t start on "gpt$(id)": a model id holds only letters, digits and . _ : @ + = / -.',
+          },
         ])
       } finally {
         controller.abort()

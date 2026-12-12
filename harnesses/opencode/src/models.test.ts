@@ -5,7 +5,7 @@ import { join } from "node:path"
 import type { Install } from "@novadeck/harness-core/harness"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
-import { choose, launchConfig, readModels, stripJsonc } from "./models.js"
+import { choose, launchConfig, readModels, stripJsonc, unlistedEfforts } from "./models.js"
 
 let home: string
 beforeEach(() => {
@@ -160,6 +160,12 @@ describe("starting on a model and effort", () => {
       id: "anthropic/claude-opus-4-8",
       efforts: [],
     })
+  })
+
+  it("takes any effort on a model it doesn't list only where Novadeck is connected", async () => {
+    expect(await unlistedEfforts(install())).toEqual([])
+    catalog()
+    expect(await unlistedEfforts(install())).toEqual(["low", "medium", "high", "xhigh", "max"])
   })
 
   it("sets the effort as the variant of its agents, with the model that makes it count", () => {

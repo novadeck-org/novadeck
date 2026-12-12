@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { choose, parseModels } from "./models.js"
+import { choose, parseModels, unlistedEfforts } from "./models.js"
 
 describe("pi's models, as Novadeck's extension writes them", () => {
   it("offers each model by provider and id, with the efforts among its thinking levels", () => {
@@ -32,6 +32,10 @@ describe("pi's models, as Novadeck's extension writes them", () => {
   it("has none before pi ran once in Novadeck, nor from a file it can't read", () => {
     expect(parseModels("")).toEqual([])
     expect(parseModels("{")).toEqual([])
+  })
+
+  it("takes any effort on a model it doesn't list, as pi clamps it to the model's", async () => {
+    expect(await unlistedEfforts()).toEqual(["low", "medium", "high", "xhigh", "max"])
   })
 
   it("starts pi on a model and an effort with its own flags", () => {

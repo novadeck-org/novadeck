@@ -17,7 +17,7 @@ import { dirs, home } from "./home.js"
 import { fallbacks, installer } from "./install.js"
 import { limited } from "./limited.js"
 import { messaging } from "./messaging.js"
-import { choose, readModels } from "./models.js"
+import { choose, readModels, unlistedEfforts } from "./models.js"
 import { connected, connectedFile, files, hook, hookDialect } from "./plugin.js"
 import { conversational, shapes } from "./shapes.js"
 import { commands, hooksTrusted, info, kept, makeCmdShim, posixShim, valued } from "./shim.js"
@@ -56,6 +56,7 @@ const launch: LaunchProfile = {
   forgets: (words) => forgottenUnits(words, kept),
   chosen: (words) => chosenFlags(words, kept),
   models: readModels,
+  unlistedEfforts,
   choose,
 }
 
