@@ -13,6 +13,7 @@ import type { LookupFunction } from "node:net"
 import type { Log } from "@novadeck/log"
 import {
   maxDevices,
+  pageOrigin,
   type TunnelBinding,
   type TunnelChange,
   type TunnelInvite,
@@ -877,6 +878,12 @@ export class Tunnel {
       this.problem = trouble("unreachable")
       return this.later(backoff(this.attempt++), () => void this.connect())
     }
+    // Validate the resolved origin, including the slot prefix only for a wildcard relay.
+    // A single-layout relay can still fit even when a hypothetical prefix would not.
+    if (!pageOrigin.safeParse(place.origin).success) {
+      this.problem = trouble("bad-address")
+      return
+    }
     const denied = await this.readVersion(place)
     if (run !== this.run) return
     if (denied) return this.deny()
@@ -926,6 +933,11 @@ export class Tunnel {
     // A layout not read yet (the relay unreachable): the connect loop reads it and admits.
     const place = this.place(record)
     if (place === undefined) return
+    // Secret retries also enter here directly, without running the connect loop.
+    if (!pageOrigin.safeParse(place.origin).success) {
+      this.problem = trouble("bad-address")
+      return
+    }
     // The kept secret goes only to the relay it was set for (bindSecret keeps them so).
     const kept = record.secretRelay === this.relayOf(record) ? record.secret : null
     const secrets = [kept ?? undefined, this.admittedSecret].filter(

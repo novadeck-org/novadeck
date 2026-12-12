@@ -9,7 +9,9 @@ import type { DeviceEnd } from "../devices/devices.js"
 import type { KeyBinding } from "../devices/records.js"
 import type { SignIns } from "../devices/sign-in.js"
 import { describe, expect, it } from "../test.js"
+import { WorkspaceStore } from "../workspaces/store.js"
 import { buildFiles, readBuild, writeBuild } from "./build.js"
+import { newKeys } from "./keys.js"
 import type { Link, LinkHost, LinkHostOptions } from "./link.js"
 import type { TunnelRecord, TunnelRecords } from "./records.js"
 import { keyVerdict, Tunnel, type TunnelOptions, type TunnelSocket } from "./tunnel.js"
@@ -97,6 +99,7 @@ const scripted = (
   build: {
     readonly library?: boolean
     readonly defaultRelay?: string
+    readonly records?: TunnelRecords
     /** A library that asks for the signed build (`page.signed`, from 0.2.0). */
     readonly signed?: boolean
   } = {},
@@ -258,7 +261,7 @@ const scripted = (
   const machines = { on: true }
   const tunnel = new Tunnel({
     runnerId: "5fb9425c-19a7-42d2-b8b5-4588d3a893a8",
-    records,
+    records: build.records ?? records,
     devices,
     sessions: () => undefined,
     link: async () => (build.library === false ? undefined : link),
@@ -311,6 +314,55 @@ describe("the tunnel against its relay", () => {
   afterEach(() => {
     vi.useRealTimers()
   })
+
+  for (const layout of ["wildcard", "single"] as const) {
+    for (const length of [256, 257]) {
+      it(`checks the resolved ${layout} origin of length ${length} before admission`, async ({
+        resources,
+      }) => {
+        const store = new WorkspaceStore()
+        resources.defer(() => store.close())
+        const previous = "https://previous.example"
+        store.tunnel.keys(newKeys(), 1)
+        const epoch = store.tunnel.admitted(previous)
+        const prefix =
+          "https://" + "a".repeat(60) + "." + "b".repeat(60) + "." + "c".repeat(60) + "."
+        const base =
+          prefix +
+          "d".repeat(length - prefix.length - 8 - (layout === "wildcard" ? 27 : 0)) +
+          ".example"
+        const { tunnel, controls, people, relay } = scripted(undefined, {
+          records: store.tunnel,
+          defaultRelay: base,
+        })
+        resources.defer(() => tunnel.close())
+        relay.layout = layout
+        store.tunnel.set({
+          enabled: true,
+          relay: layout === "single" ? base : null,
+          rebind: { from: "b".repeat(26) },
+        })
+        tunnel.start()
+        await settle()
+        const saved = () => store["database"].prepare("SELECT origin, epoch FROM tunnel").get()
+        expect(tunnel.status().origin).toHaveLength(length)
+        if (length === 256) {
+          expect(controls()).toHaveLength(1)
+          controls()[0]!.admit()
+          expect(saved()?.origin).toBe(tunnel.status().origin)
+          expect(tunnel.status().connected).toBe(true)
+        } else {
+          expect(tunnel.status().reason).toBe("bad-address")
+          tunnel.set({ secret: "a".repeat(32) })
+          await settle()
+          expect(controls()).toHaveLength(0)
+          expect(saved()).toEqual({ origin: previous, epoch })
+          expect(store.tunnel.get()?.rebind).toEqual({ from: "b".repeat(26) })
+          expect(people.revoked).toEqual([])
+        }
+      })
+    }
+  }
 
   it("is admitted, says so, and dials on `open` or answers busy", async () => {
     const { tunnel, controls, opened, hosts } = scripted()
