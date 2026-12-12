@@ -201,7 +201,9 @@ describe("the job that signs the phone app", () => {
 
   it("is off until the repository says so, and the only place its key or environment is named", () => {
     const android = job("android")
-    expect(android.text.match(/^\s*environment:.*$/gm)).toEqual(["    environment: android-signing"])
+    expect(android.text.match(/^\s*environment:.*$/gm)).toEqual([
+      "    environment: android-signing",
+    ])
     expect(android.text).toContain(
       "if: needs.prepare.outputs.package == 'true' && vars.ANDROID_RELEASE_SIGNING == 'true'",
     )
