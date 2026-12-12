@@ -301,15 +301,67 @@ describe("the iOS app's Info.plist", () => {
     expect(plist).not.toMatch(
       /CFBundleURLTypes|CFBundleURLSchemes|CFBundleDocumentTypes|LSApplicationQueriesSchemes|NSUserActivityTypes|UTExportedTypeDeclarations|UIApplicationShortcutItems/,
     )
-    // No associated domains either. The one entitlement the app may come to hold is its
-    // Keychain group, pinned once it has a signing team (mobile-rfc §3.2).
-    for (const file of filesUnder(join(ios, "App")).filter((each) =>
-      each.endsWith(".entitlements"),
-    ))
-      expect(
-        [...read(file).matchAll(/<key>([^<]*)<\/key>/g)].map(([, key]) => key),
-        named(file),
-      ).toEqual(["keychain-access-groups"])
+    // No associated domains either: the app's one entitlement is its Keychain group.
+    expect(
+      filesUnder(join(ios, "App"))
+        .filter((each) => each.endsWith(".entitlements"))
+        .map(named),
+    ).toEqual(["App/App/App.entitlements"])
+  })
+
+  // The install marker lives in the app's Keychain group, and a change of group reads as "no
+  // marker", which retires every computer's store (mobile-rfc §3.2). So a release names the group
+  // itself, the signing team's prefix and the app's id, rather than taking the default its
+  // signature would give. The team comes in at build time (DEVELOPMENT_TEAM, from the release's
+  // APPLE_TEAM_ID); a Debug or Simulator build has no entitlements and keeps the default.
+  it("pins a release's Keychain group to its team and the app's id, and holds nothing else", () => {
+    const entitlements = read(join(app, "App.entitlements")).replace(/<!--[\s\S]*?-->/g, "")
+    expect([...entitlements.matchAll(/<key>([^<]*)<\/key>/g)].map(([, key]) => key)).toEqual([
+      "keychain-access-groups",
+    ])
+    expect(
+      [...entitlements.matchAll(/<string>([^<]*)<\/string>/g)].map(([, value]) => value),
+    ).toEqual(["$(DEVELOPMENT_TEAM).dev.novadeck.app"])
+    const project = read(join(ios, "App/App.xcodeproj/project.pbxproj"))
+    const files = [...project.matchAll(/CODE_SIGN_ENTITLEMENTS = ([^;]+);/g)].map(
+      ([, file]) => file,
+    )
+    expect(files).toEqual(["App/App.entitlements"])
+    const release = project.slice(project.indexOf("504EC3181FED79650016851F /* Release */ = {"))
+    expect(release.slice(0, release.indexOf("name = Release;"))).toContain(
+      "CODE_SIGN_ENTITLEMENTS = App/App.entitlements;",
+    )
+  })
+
+  // A release signs by hand, with the certificate and profile the release lane installs
+  // (dev-docs/release-signing.md, "The iPhone app"): signing automatically on a fresh runner
+  // makes a new development certificate every time. In the project rather than on xcodebuild's
+  // command line, which would give the profile to Capacitor's package targets too. A Debug
+  // build keeps signing automatically.
+  it("signs a release by hand with the App Store profile, and a Debug build automatically", () => {
+    const project = read(join(ios, "App/App.xcodeproj/project.pbxproj"))
+    const settings = (id: string, name: string): string => {
+      const block = project.slice(project.indexOf(`${id} /* ${name} */ = {`))
+      return block.slice(0, block.indexOf(`name = ${name};`))
+    }
+    const release = settings("504EC3181FED79650016851F", "Release")
+    expect(release).toContain("CODE_SIGN_STYLE = Manual;")
+    expect(release).toContain('"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Distribution";')
+    expect(release).toContain(
+      '"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "Novadeck App Store";',
+    )
+    expect(release).not.toMatch(/DEVELOPMENT_TEAM/)
+    const debug = settings("504EC3171FED79650016851F", "Debug")
+    expect(debug).toContain("CODE_SIGN_STYLE = Automatic;")
+    expect(debug).not.toMatch(/PROVISIONING_PROFILE|CODE_SIGN_ENTITLEMENTS/)
+  })
+
+  // Apple's rule: NO when the app uses no encryption but what is exempt, which the system's own
+  // HTTPS is. The app's shell and its computers' pages reach the network through WebKit, with
+  // the system's TLS and WebCrypto, and the app ships no encryption of its own.
+  // https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations
+  it("declares no encryption but the system's own, so no upload waits on the export question", () => {
+    expect(plist).toMatch(/<key>ITSAppUsesNonExemptEncryption<\/key>\s*<false\/>/)
   })
 
   it("loads nothing unencrypted: no exception to App Transport Security", () => {

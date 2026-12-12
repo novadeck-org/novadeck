@@ -149,7 +149,7 @@ describe("the job that signs a release's page", () => {
       const elsewhere =
         file === join(workflows, "release.yml") ? text.replace(job("web-sign").text, "") : text
       expect(elsewhere, file).not.toContain("secrets.WEB_BUILD_SIGNING_KEY")
-      expect(elsewhere, file).not.toMatch(/^\s*environment:/m)
+      expect(elsewhere, file).not.toMatch(/^\s*environment:\s*web-signing\s*$/m)
     }
     const sign = job("web-sign")
     expect(sign.text).toMatch(/^ {4}environment: web-signing$/m)

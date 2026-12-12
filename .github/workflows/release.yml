@@ -374,17 +374,250 @@ jobs:
       version: ${{ needs.prepare.outputs.version }}
       source_sha: ${{ needs.prepare.outputs.source_sha }}
 
+  # The iPhone app (apps/mobile), signed for the App Store and uploaded to TestFlight, where its
+  # testers install it (dev-docs/release-signing.md, "The iPhone app"). It is on once the
+  # repository variable IOS_RELEASE_TESTFLIGHT is `true`; until then it is skipped and the
+  # release is as it was. Once it is on, Publish waits for it: a release whose upload failed
+  # isn't published. The credentials are the `ios-signing` environment's, which only `main` may
+  # use: the Apple Distribution certificate and the App Store profile it signs with, and the App
+  # Store Connect key it uploads with. A rerun of a release finds its build on App Store Connect
+  # already and uploads nothing, since Apple refuses a build number it has.
+  ios:
+    name: iOS
+    if: needs.prepare.outputs.package == 'true' && vars.IOS_RELEASE_TESTFLIGHT == 'true'
+    needs: prepare
+    # Pinned, as mobile-ios.yml's: the image, and the Xcode on it.
+    runs-on: macos-26
+    timeout-minutes: 45
+    environment: ios-signing
+    permissions:
+      contents: read
+    env:
+      XCODE: "26.6"
+      VERSION: ${{ needs.prepare.outputs.version }}
+      TEAM: ${{ vars.APPLE_TEAM_ID }}
+    steps:
+      - name: Check Out Source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.prepare.outputs.source_sha }}
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_$XCODE.app"
+          xcodebuild -version
+
+      - name: Set Up
+        uses: ./.github/actions/setup
+
+      # The certificate goes into a keychain of its own, first in the search list, where only
+      # codesign may use its key and nothing can export it; the profile where Xcode looks; the
+      # App Store Connect key into a file. All of it under the runner's temp folder, and gone in
+      # Remove Signing Credentials, whatever happens in between. The profile is checked first:
+      # an App Store one, for this app and team, that hasn't expired.
+      - name: Set Up Signing
+        env:
+          CERTIFICATE: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_APP_STORE_PROFILE }}
+          KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          missing=""
+          for name in TEAM CERTIFICATE CERTIFICATE_PASSWORD PROFILE KEY KEY_ID ISSUER; do
+            [[ -n "${!name:-}" ]] || missing="$missing $name"
+          done
+          if [[ -n "$missing" ]]; then
+            echo "::error::IOS_RELEASE_TESTFLIGHT is on, but the ios-signing environment lacks:$missing (APPLE_TEAM_ID, IOS_DISTRIBUTION_CERTIFICATE, IOS_DISTRIBUTION_CERTIFICATE_PASSWORD, IOS_APP_STORE_PROFILE and the three APP_STORE_CONNECT_ ones)."
+            exit 1
+          fi
+          if [[ ! "$TEAM" =~ ^[A-Z0-9]{10}$ || ! "$KEY_ID" =~ ^[A-Z0-9]{10}$ ]]; then
+            echo "::error::APPLE_TEAM_ID and APP_STORE_CONNECT_KEY_ID are each ten capitals and digits."
+            exit 1
+          fi
+          signing="$RUNNER_TEMP/ios-signing"
+          mkdir -m 700 "$signing"
+          echo "SIGNING=$signing" >> "$GITHUB_ENV"
+
+          printf '%s' "$PROFILE" | base64 --decode -o "$signing/profile.mobileprovision"
+          security cms -D -i "$signing/profile.mobileprovision" -o "$signing/profile.plist"
+          field() { plutil -extract "$1" raw -o - "$signing/profile.plist"; }
+          if [[ "$(field Name)" != "Novadeck App Store" ||
+            "$(field Entitlements.application-identifier)" != "$TEAM.dev.novadeck.app" ||
+            "$(field TeamIdentifier.0)" != "$TEAM" ||
+            "$(field Entitlements.get-task-allow)" != false ]] ||
+            plutil -extract ProvisionedDevices raw -o - "$signing/profile.plist" > /dev/null 2>&1 ||
+            plutil -extract ProvisionsAllDevices raw -o - "$signing/profile.plist" > /dev/null 2>&1; then
+            echo "::error::IOS_APP_STORE_PROFILE isn't the App Store profile \"Novadeck App Store\" for $TEAM.dev.novadeck.app."
+            exit 1
+          fi
+          expires="$(field ExpirationDate)"
+          if [[ "$(date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$expires" +%s)" -le "$(date -u +%s)" ]]; then
+            echo "::error::The App Store profile expired on $expires: make it again (dev-docs/release-signing.md, \"The iPhone app\")."
+            exit 1
+          fi
+          uuid="$(field UUID)"
+          for folder in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"; do
+            mkdir -p "$folder"
+            cp "$signing/profile.mobileprovision" "$folder/$uuid.mobileprovision"
+            echo "$folder/$uuid.mobileprovision" >> "$signing/installed"
+          done
+
+          keychain="$signing/signing.keychain-db"
+          password="$(openssl rand -hex 24)"
+          printf '%s' "$CERTIFICATE" | base64 --decode -o "$signing/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$signing/certificate.p12" -P "$CERTIFICATE_PASSWORD" -x -T /usr/bin/codesign -t cert -f pkcs12 -k "$keychain"
+          rm "$signing/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" > /dev/null
+          # The runner's keychain paths hold no spaces; they stay searched after this one.
+          # shellcheck disable=SC2046
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          if ! security find-identity -v -p codesigning "$keychain" | grep -q "\"Apple Distribution: .*($TEAM)\""; then
+            echo "::error::IOS_DISTRIBUTION_CERTIFICATE holds no Apple Distribution identity of team $TEAM."
+            exit 1
+          fi
+
+          (umask 077 && printf '%s\n' "$KEY" > "$signing/AuthKey_$KEY_ID.p8")
+          {
+            echo "KEY_PATH=$signing/AuthKey_$KEY_ID.p8"
+            echo "KEY_ID=$KEY_ID"
+            echo "ISSUER=$ISSUER"
+          } >> "$GITHUB_ENV"
+
+      # Also the check that App Store Connect has the app, before any build.
+      - name: Check App Store Connect
+        id: uploaded
+        run: |
+          set -euo pipefail
+          uploaded="$(node scripts/ios-release/main.ts uploaded \
+            --version "$VERSION" --key "$KEY_PATH" --key-id "$KEY_ID" --issuer "$ISSUER")"
+          echo "uploaded=$uploaded" >> "$GITHUB_OUTPUT"
+          if [[ "$uploaded" == true ]]; then
+            echo "App Store Connect has $VERSION ($(node scripts/ios-release/main.ts build-number "$VERSION")) already; nothing to upload."
+          fi
+
+      # The shell built, and copied into the iOS project with what else a sync writes.
+      - name: Build Shell
+        if: steps.uploaded.outputs.uploaded == 'false'
+        run: pnpm --filter @novadeck/mobile sync ios
+
+      # The project's Release configuration signs by hand with the profile "Novadeck App Store"
+      # and the Apple Distribution identity; the team, which also names the app's Keychain
+      # group, and the version come in here.
+      - name: Archive
+        if: steps.uploaded.outputs.uploaded == 'false'
+        working-directory: apps/mobile/ios/App
+        run: |
+          set -euo pipefail
+          build="$(node "$GITHUB_WORKSPACE/scripts/ios-release/main.ts" build-number "$VERSION")"
+          log="$RUNNER_TEMP/archive.log"
+          if ! xcodebuild archive \
+            -project App.xcodeproj -scheme App -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -derivedDataPath "$RUNNER_TEMP/derived" \
+            DEVELOPMENT_TEAM="$TEAM" MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$build" > "$log" 2>&1; then
+            grep -E "error:|ARCHIVE FAILED" "$log" | sort -u | head -80
+            echo "--- the end of the log"
+            tail -40 "$log"
+            exit 1
+          fi
+          grep -E "\*\* ARCHIVE SUCCEEDED" "$log"
+
+      # The IPA exactly as the upload below exports it, written out to be checked first: the
+      # same archive, options, identity and profile.
+      - name: Export
+        if: steps.uploaded.outputs.uploaded == 'false'
+        run: |
+          set -euo pipefail
+          for destination in export upload; do
+            cat > "$RUNNER_TEMP/export-$destination.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>$destination</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key>
+            <dict><key>dev.novadeck.app</key><string>Novadeck App Store</string></dict>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          PLIST
+            plutil -lint "$RUNNER_TEMP/export-$destination.plist"
+          done
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export-export.plist" \
+            -exportPath "$RUNNER_TEMP/export"
+          mkdir "$RUNNER_TEMP/ipa"
+          ditto -x -k "$RUNNER_TEMP/export/App.ipa" "$RUNNER_TEMP/ipa"
+
+      # What the release may ship (scripts/ios-release/main.ts): the app's id and
+      # version, the entitlements it is signed with, exactly, none debuggable, and web view
+      # inspection off.
+      - name: Check App
+        if: steps.uploaded.outputs.uploaded == 'false'
+        run: |
+          node scripts/ios-release/main.ts check \
+            --app "$RUNNER_TEMP/ipa/Payload/App.app" --team "$TEAM" --version "$VERSION"
+
+      - name: Upload to TestFlight
+        if: steps.uploaded.outputs.uploaded == 'false'
+        run: |
+          set -euo pipefail
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export-upload.plist" \
+            -exportPath "$RUNNER_TEMP/upload" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER"
+
+      - name: Remove Signing Credentials
+        if: always()
+        run: |
+          if [[ -n "${SIGNING:-}" && -d "$SIGNING" ]]; then
+            security delete-keychain "$SIGNING/signing.keychain-db" 2> /dev/null || true
+            if [[ -f "$SIGNING/installed" ]]; then
+              while IFS= read -r profile; do rm -f "$profile"; done < "$SIGNING/installed"
+            fi
+            rm -rf "$SIGNING"
+          fi
+
+      - name: Upload Build Log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-archive-log
+          path: ${{ runner.temp }}/archive.log
+          if-no-files-found: ignore
+          retention-days: 7
+
   release:
     name: Publish Experimental Release
     # By the results it needs, not by skips inside Package (its Scope is skipped for main).
     # The repository variable PAUSE_EXPERIMENTAL_RELEASES=true holds publishing, and with it the
     # update feed installs follow, while builds are still packaged and signed. Unset it and
     # rerun the latest Release to publish the newest build; installs then catch up to it.
+    # Once the iPhone app's lane is on, its upload must have succeeded too.
     if: >-
       !cancelled() && needs.prepare.outputs.package == 'true' &&
       needs.prepare.result == 'success' && needs.package.result == 'success' &&
+      (needs.ios.result == 'success' || needs.ios.result == 'skipped') &&
       vars.PAUSE_EXPERIMENTAL_RELEASES != 'true'
-    needs: [prepare, package, server]
+    needs: [prepare, package, server, ios]
     runs-on: ubuntu-latest
     timeout-minutes: 18
     permissions:
