@@ -11,6 +11,7 @@ built unsigned, as before. Pull requests are never signed.
 | All      | Every release asset                                                                                                                                    | GitHub build provenance attestations               |
 | All      | `SHA256SUMS`, the checksums of every asset                                                                                                             | A detached GPG signature, `SHA256SUMS.asc`         |
 | All      | The page a runner serves to phones over the tunnel, through its build's statement                                                                      | ECDSA P-256, `build.sig` in every package          |
+| Android  | The phone app, `novadeck-android.apk`                                                                                                                  | The app's own key, APK Signature Scheme v2         |
 
 Today only the attestations are on for every release: no GPG key is configured, so there
 is no `SHA256SUMS.asc`, and Windows builds stay unsigned until Azure signing is set up.
@@ -239,3 +240,58 @@ key says.
 The engines aren't notarized: the runner downloads them with its own HTTP client, so macOS
 doesn't quarantine them and Gatekeeper doesn't assess them. Their Developer ID signature is
 what lets it run on Apple silicon, and what still stands if macOS ever asks for more.
+
+## The Android app
+
+Every release and prerelease carries the phone app (`apps/mobile`) as `novadeck-android.apk`,
+with its SHA-256 in `SHA256SUMS` like every other asset, once the repository says so. The
+**Android** job in `release.yml` builds `:app:assembleRelease` with the release's version
+(`versionName`, and `versionCode` = major × 1000000 + minor × 1000 + patch), signed with a key
+in the `android-signing` environment, which only `main` may use. Until the variable below is
+set, the job is skipped and releases ship without an APK; once it is, a release whose APK fails
+isn't published.
+
+The APK is checked as built (`apps/mobile/scripts/check-release-apk.sh`) before it's uploaded:
+`apksigner verify`, with one signer that isn't Android's debug key; the package and version the
+release names; not debuggable (`aapt2 dump badging` and the manifest); and web view debugging
+off. Capacitor turns that on from `android.webContentsDebuggingEnabled` in the app's
+`capacitor.config.json`, and without the key, when the app is debuggable: so the check reads
+the config the APK ships, and finds, in its code, exactly one call that sets the switch,
+passing a value read at run time (a field, or a call's result), never a constant. The source
+tests then run again on the release build's merged manifest. The Mobile workflow builds and
+checks a release the same way on every pull request that touches the app, with a key made for
+the run, so a change that would fail this job fails there first.
+
+A Google APIs emulator can't show it at run time: its system image is a debug build of Android
+(userdebug), on which WebView opens its debug socket for every app whatever the app says.
+
+To turn it on, in this order:
+
+1. Run the workspace's `architecture/scripts/android-signing-setup.sh <backup folder>`, with
+   `gh` signed in as the repository's owner. It makes the key (RSA 4096, valid 30 years,
+   `CN=Novadeck`, in a PKCS12 keystore with random passwords), copies the keystore and its
+   passwords into the folder you name, creates the `android-signing` environment for `main`
+   alone, with no reviewers, and sets its four secrets. It prints the certificate's SHA-256.
+2. Move the backup folder somewhere safe and off this computer. A secret can be replaced but
+   not read back, and the key can't be replaced: see below.
+3. Set the repository variable `ANDROID_RELEASE_SIGNING` to `true`.
+
+| Secret (in `android-signing`) | Value                                     |
+| ----------------------------- | ----------------------------------------- |
+| `ANDROID_KEYSTORE`            | The PKCS12 keystore, base64-encoded       |
+| `ANDROID_KEYSTORE_PASSWORD`   | The keystore's password                   |
+| `ANDROID_KEY_ALIAS`           | The key's alias in it                     |
+| `ANDROID_KEY_PASSWORD`        | The key's password (PKCS12: the same one) |
+
+The keystore is written to `$RUNNER_TEMP` just before the build, and **Remove Keystore**
+deletes it however the build ends; the passwords are in the build step's environment alone. Unlike
+Web Sign, Gradle does the signing, so the build's own code (Gradle, its plugins, Capacitor's
+Gradle files) runs while the key is on the runner. A local build reads the same four values from
+`NOVADECK_ANDROID_KEYSTORE` (the keystore's path), `NOVADECK_ANDROID_KEYSTORE_PASSWORD`,
+`NOVADECK_ANDROID_KEY_ALIAS` and `NOVADECK_ANDROID_KEY_PASSWORD`, all four or none, and is
+unsigned without them.
+
+**Android ties an app to its key for good.** A phone installs an update only if it's signed with
+the key the app was installed with, so the key can't be rotated in place: a new key means a new
+app id (`dev.novadeck.app` becomes another), which every phone installs as a separate app, with
+its computers paired again. Losing the key means the same thing.

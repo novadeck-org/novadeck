@@ -89,6 +89,9 @@ cd apps/mobile/android
 ./gradlew :app:testDebugUnitTest              # the unit tests: no phone needed
 ```
 
+The APK people install is `novadeck-android.apk` on each [release](https://github.com/novadeck-org/novadeck/releases),
+built and signed by the Release workflow (`dev-docs/release-signing.md`, "The Android app").
+
 `sync` comes first on a fresh checkout: two of Capacitor's Gradle files point into
 `node_modules` and aren't committed. The Mobile workflow (`.github/workflows/mobile.yml`) runs
 these on a pull request that touches the app.
@@ -100,8 +103,11 @@ get opens `novadeck.link` alone, over https.
 A debug build's web views can also be inspected from a computer (`chrome://inspect`), a
 computer's page included: Capacitor turns that on for a debuggable build, and on Android it
 covers the whole app. **A release build must have it off.** Two tests keep the config, the
-manifest and the sources from turning it on; a release is also checked as built (not
-debuggable, no debug socket) before it goes to anyone.
+manifest and the sources from turning it on; a release is also checked as built
+(`scripts/check-release-apk.sh`: not debuggable, the shipped config leaves it off, and Capacitor's
+is the one call that sets it) before it goes to anyone, and the Mobile workflow builds and
+checks one on every pull request. A Google APIs emulator can't show it off: its system image is
+a debug build of Android (userdebug), where WebView opens the debug socket for every app.
 
 ## The iOS app
 
