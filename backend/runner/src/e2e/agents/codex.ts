@@ -1,6 +1,8 @@
 import { execFile, spawn } from "node:child_process"
+import { existsSync } from "node:fs"
 import { mkdir, open, readdir, stat, writeFile } from "node:fs/promises"
 import { join, relative } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import { promisify } from "node:util"
 
 import { trustedIn } from "@novadeck/harness-codex/trust"
@@ -58,6 +60,24 @@ export const catalog = JSON.stringify({
     modelEntry("gpt-6-luna", 2, []),
   ],
 })
+
+// Codex 0.177.3 creates five databases before answering initialize. Switching
+// each new file to WAL costs six extra syncs, enough to outlast even the retry
+// on a slow CI disk. Seed only empty WAL files in this test's own home. Codex
+// still creates every table and runs every migration with its own sync settings.
+const seedDatabases = (home: string): void => {
+  for (const name of ["state_5", "logs_2", "goals_1", "memories_1", "queue_1"]) {
+    const path = join(home, name + ".sqlite")
+    if (existsSync(path)) continue
+    const db = new DatabaseSync(path)
+    try {
+      // synchronous is local to this connection, journal_mode persists on disk.
+      db.exec("PRAGMA synchronous = OFF; PRAGMA journal_mode = WAL")
+    } finally {
+      db.close()
+    }
+  }
+}
 
 const config = (
   sandbox: Sandbox,
@@ -280,6 +300,7 @@ export const codex: AgentSetup = {
   prepare: async (sandbox, model, _installed, seed) => {
     const home = join(sandbox.home, ".codex")
     await mkdir(home, { recursive: true, mode: 0o700 })
+    seedDatabases(home)
     const catalogFile = join(home, "models.json")
     await writeFile(catalogFile, catalog)
     await writeFile(

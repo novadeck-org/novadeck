@@ -1222,6 +1222,12 @@ transcript says.
   `prefix_rule(pattern = ["codex", "exec"], decision = "allow")`) lets `codex exec` run
   unasked, for `shell`; so allowed, the nested Codex reached the fake model and wrote its
   rollout in its home.
+- **First start.** Each test gets a fresh home. Before `codex app-server` starts,
+  the fixture creates empty SQLite databases in WAL mode. Codex 0.177.3 otherwise
+  makes six extra sync calls per database before answering `initialize`. The fixture
+  closes its connections before launch, so Codex runs its own migrations with its
+  usual durability settings. When changing the pin, check the database names in
+  `seedDatabases` against the files the new version creates in a fresh home.
 - **Its startup screens.** Seeded `folderTrusted: false`, the project is made a Git
   repository: Codex 0.160.1 and later ask "Trust this folder?" only in one, where
   0.159.3 asked of any folder. Codex draws that question and "Hooks need review" before
