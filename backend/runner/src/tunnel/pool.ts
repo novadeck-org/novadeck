@@ -83,6 +83,13 @@ const conflict = (): never => {
 const forbidden = (): never => {
   throw new DomainError("FORBIDDEN", "This request needs the current authorized pool connection.")
 }
+type LinkAttempt = {
+  session: LinkSession
+  version: string
+  timer?: NodeJS.Timeout
+  due?: boolean
+  refusal?: { reason: string; delay: number }
+}
 class EdgeRefusal extends Error {}
 const missing = { result: "pending" } as const
 const outdated = { result: "outdated" } as const
@@ -109,10 +116,7 @@ export class Pool implements PoolHost {
   private readonly probes = new Map<string, Probe>()
   private readonly barriers: PoolAutoJoins
   private readonly problems = new Map<string, Machine["pool"] | Machine["poolProblem"]>()
-  private readonly attempts = new Map<
-    string,
-    { session: LinkSession; version: string; timer?: ReturnType<typeof setTimeout> }
-  >()
+  private readonly attempts = new Map<string, LinkAttempt>()
   private addingEdge = false
   private readonly retries = new Map<
     string,
@@ -249,12 +253,29 @@ export class Pool implements PoolHost {
         if (this.problems.get(id) === value) return
         if (value) {
           this.problems.set(id, value)
-          // A definitive refusal is not a lost packet. Retry only after
-          // this session or the local roster changes.
           const session = links.poolSession(id)
           if (session) {
-            clearTimeout(this.attempts.get(id)?.timer)
-            this.attempts.set(id, { session, version: journal.current()?.roster.version ?? "" })
+            const previous = this.attempts.get(id)
+            clearTimeout(previous?.timer)
+            const held: LinkAttempt = { session, version: journal.current()?.roster.version ?? "" }
+            this.attempts.set(id, held)
+            if (
+              this.peer(id)?.redeemer === here &&
+              value !== "link-again" &&
+              value !== "sharing-settings"
+            ) {
+              // A remote change can clear a refusal without a new session.
+              // Back off in case the issuer's nudge never arrives.
+              const prior = previous?.refusal
+              const delay =
+                prior?.reason === value
+                  ? Math.min(prior.delay * 2, 900_000)
+                  : value === "admission-full"
+                    ? 15_000
+                    : 90_000
+              held.refusal = { reason: value, delay }
+              this.retryLink(id, held, delay)
+            }
           }
         } else this.problems.delete(id)
         this.changed()
@@ -617,6 +638,7 @@ export class Pool implements PoolHost {
   private minimum(input: LinkTunnelInput): number {
     if (
       input.kind === "linkIntent" ||
+      input.kind === "linkRetry" ||
       input.kind === "confirmJoin" ||
       (input.kind === "joinRequest" && input.linked) ||
       (input.kind === "preview" && input.attempt)
@@ -1420,6 +1442,30 @@ export class Pool implements PoolHost {
     )
       return forbidden()
     try {
+      if (input.kind === "linkRetry") {
+        // This is a hint to repeat our own negotiation on the same live
+        // credential. It carries no authorization or membership data.
+        const peer = this.peer(id)
+        if (
+          !peer?.securePair ||
+          peer.edge !== input.edge ||
+          peer.issuer !== id ||
+          peer.redeemer !== this.here
+        )
+          return forbidden()
+        const attempt = this.attempts.get(id)
+        if (
+          !attempt?.refusal ||
+          !this.problems.has(id) ||
+          attempt.session !== links.poolSession(id) ||
+          !this.automatic(peer)
+        )
+          return { result: "stale" }
+        clearTimeout(attempt.timer)
+        attempt.due = true
+        this.schedule()
+        return { result: "kept" }
+      }
       if (isAdmissionInput(input)) {
         if (
           this.options.adoption &&
@@ -1428,6 +1474,11 @@ export class Pool implements PoolHost {
         )
           return missing
         if (!this.options.adoption || !this.options.enabled() || this.locked()) return outdated
+        if (
+          (input.kind === "linkIntent" || (input.kind === "joinRequest" && input.linked)) &&
+          this.barriers.unreadable
+        )
+          return { result: "sharing-settings" }
         return this.admissions.receive(id, input)
       }
       if ((input.kind === "offer" || input.kind === "drop") && !this.memberSession(id)) {
@@ -1778,6 +1829,8 @@ export class Pool implements PoolHost {
     const candidate = this.options.adoption && !roster?.members.some((m) => m.runnerId === id)
     if (candidate) {
       const record = this.options.store.links.find(id)
+      if (record?.securePair && this.barriers.unreadable)
+        return { pool: "conflict", poolProblem: "sharing-settings" }
       if (
         this.cut(id) ||
         (record?.securePair && !this.barriers.allowed(id, credentialId(record.reach)))
@@ -1787,7 +1840,12 @@ export class Pool implements PoolHost {
     const pool = this.peerStatus(id, roster)
     if (candidate && pool === "pending") {
       const problem = this.problems.get(id)
-      if (problem === "link-again" || problem === "member-limit" || problem === "admission-full")
+      if (
+        problem === "sharing-settings" ||
+        problem === "link-again" ||
+        problem === "member-limit" ||
+        problem === "admission-full"
+      )
         return { pool: "conflict", poolProblem: problem }
       if (problem) return { pool: problem }
     }
@@ -1926,6 +1984,14 @@ export class Pool implements PoolHost {
     )
   }
 
+  private retryLink(id: string, attempt: LinkAttempt, delay: number): void {
+    attempt.timer = setTimeout(() => {
+      if (this.attempts.get(id) !== attempt) return
+      attempt.due = true
+      this.schedule()
+    }, delay).unref()
+  }
+
   /** One negotiation per current link. Retry lost requests, stale previews
    * and peers that were not yet ready when the link came up. */
   private connectLinks(base: PoolSnapshot | undefined): void {
@@ -1933,11 +1999,19 @@ export class Pool implements PoolHost {
     const { links } = this.options
     const version = base?.roster.version ?? ""
     for (const [id, retry] of this.attempts) {
-      if (
-        links.poolSession(id) !== retry.session ||
-        retry.version !== version ||
-        (base && includes(base, id))
-      ) {
+      const sameSession = links.poolSession(id) === retry.session
+      const member = base && includes(base, id)
+      if (sameSession && !member && retry.version !== version && this.problems.has(id)) {
+        const peer = this.peer(id)
+        if (
+          peer?.issuer === this.here &&
+          peer.securePair &&
+          peer.revision >= poolLinkSince &&
+          this.automatic(peer)
+        )
+          void this.send(id, { kind: "linkRetry", edge: peer.edge })
+      }
+      if (!sameSession || retry.version !== version || member) {
         clearTimeout(retry.timer)
         this.attempts.delete(id)
         this.problems.delete(id)
@@ -1945,7 +2019,8 @@ export class Pool implements PoolHost {
     }
     if (this.locked() || this.starting || this.blocked || !this.options.enabled()) return
     for (const id of links.runners()) {
-      if (this.attempts.has(id) || (base && includes(base, id))) continue
+      const previous = this.attempts.get(id)
+      if ((previous && !previous.due) || (base && includes(base, id))) continue
       const peer = this.peer(id)
       if (
         !peer ||
@@ -1957,15 +2032,14 @@ export class Pool implements PoolHost {
         continue
       const session = links.poolSession(id)
       if (!session) continue
-      const attempt = {
+      const attempt: LinkAttempt = {
         session,
         version,
-        timer: setTimeout(() => {
-          this.attempts.delete(id)
-          this.schedule()
-        }, 15_000).unref(),
+        ...(previous?.refusal && { refusal: previous.refusal }),
       }
       this.attempts.set(id, attempt)
+      this.retryLink(id, attempt, 15_000)
+      if (this.problems.delete(id)) this.changed()
       void this.admissions.connect(id).catch(() => this.views.changed())
     }
   }

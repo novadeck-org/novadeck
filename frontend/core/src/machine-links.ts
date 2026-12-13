@@ -41,6 +41,7 @@ export type MachinePoolState =
   | "update-relay"
   | "slot-full"
   | "link-again"
+  | "sharing-settings"
   | "member-limit"
   | "admission-full"
   | "conflict"

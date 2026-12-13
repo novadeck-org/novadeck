@@ -279,7 +279,7 @@ describe("pool plans and confirmations", () => {
         { ...vps, pool: "outdated", blocking: invite.runner },
       ]),
     )
-    const problems = ["link-again", "member-limit", "admission-full"] as const
+    const problems = ["link-again", "sharing-settings", "member-limit", "admission-full"] as const
     watched.push(
       problems.map((poolProblem) => ({ ...vps, id: poolProblem, pool: "conflict", poolProblem })),
     )

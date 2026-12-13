@@ -867,8 +867,12 @@ tell each other their agents and projects, and carry their agents' messages (ste
   checks the proposal before acknowledging a linked request. Other
   `poolProblem` values distinguish a roster at its `member-limit` and a busy
   admission queue (`admission-full`). Only the relay reports `slot-full`.
-  A definitive refusal stops automatic retries for this session and
-  roster. A missing capability exchange can still retry.
+  A runner that cannot read its exclusions reports `sharing-settings`
+  and keeps automatic sharing off. A fresh credential cannot repair that.
+  When the issuer's roster changes it sends `linkRetry` on a held link.
+  The redeemer checks the live credential and repeats its own negotiation.
+  It also retries after 90 seconds (15 for a full queue), doubling the
+  interval up to 15 minutes. Exclusions and unreadable settings stay put.
 - **Who may call what.** `link.*` are marked `scope: "link"` in the contract, which
   `contract.json` keeps and the compatibility check reads with runners at both ends. The
   runner's `permits` serves them to a linked runner alone, which may call nothing else, and

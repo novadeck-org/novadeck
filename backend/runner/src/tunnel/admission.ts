@@ -93,6 +93,7 @@ type LinkProblem =
   | "admission-full"
   | "member-limit"
   | "link-again"
+  | "sharing-settings"
   | "conflict"
   | "outdated"
 
@@ -542,6 +543,7 @@ export class PoolAdmissions {
         this.options.problem?.(id, "admission-full")
         return true
       case "link-again":
+      case "sharing-settings":
       case "merge-required":
       case "member-limit":
       case "outdated":

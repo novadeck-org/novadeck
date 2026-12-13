@@ -11,7 +11,7 @@ import { vi } from "vitest"
 import { Links } from "../links/links.js"
 import { cert, key } from "../links/transport.fixture.js"
 import { serveWired, wire } from "../runner.js"
-import { describe, expect, it } from "../test.js"
+import { describe, expect, it as base } from "../test.js"
 import type { Resources } from "../testing/resources.js"
 import { PoolAdmissions } from "./admission.js"
 import { proposalDigest } from "./graph.js"
@@ -19,6 +19,34 @@ import { PoolJournal } from "./journal.js"
 import { newKeys } from "./keys.js"
 import { Pool } from "./pool.js"
 import { poolChangeId, PoolState } from "./state.js"
+
+// Preserve the pending stage at timeout, before fixture cleanup can finish a late exchange.
+// Vitest alone supplies the budget; no stage starts its own timer.
+type Waiting = (kind: string, received: () => string) => () => void
+const it = base.extend<{ waiting: Waiting }>({
+  waiting: async ({ signal, onTestFailed }, use) => {
+    const pending = new Set<() => string>()
+    let aborted: readonly string[] | undefined
+    signal.addEventListener(
+      "abort",
+      () => {
+        aborted = [...pending].map((detail) => detail())
+      },
+      { once: true },
+    )
+    onTestFailed(() => {
+      const details = aborted ?? [...pending].map((detail) => detail())
+      if (details.length) throw new Error(details.join("\n"))
+    })
+    await use((kind, received) => {
+      const detail = () => `Missing ${kind} after ${received() || "(nothing received)"}`
+      pending.add(detail)
+      return () => {
+        pending.delete(detail)
+      }
+    })
+  },
+})
 
 const machine = async (
   resources: Resources,
@@ -91,20 +119,22 @@ const machine = async (
   return { id: runner.id, client, connect, store, links, journal: new PoolJournal(store.queries) }
 }
 type Machine = Awaited<ReturnType<typeof machine>>
-const greeted = (a: Machine, b: Machine) =>
+const greeted = (a: Machine, b: Machine, waiting: Waiting) =>
   new Promise<void>((resolve) => {
+    const done = waiting(`greeting from ${b.id} on ${a.id}`, () => JSON.stringify(a.links.list()))
     const stop = a.links.subscribe(() => inspect())
     const inspect = () => {
       if (!a.links.poolSession(b.id)) return
       stop()
+      done()
       resolve()
     }
     inspect()
   })
-const pair = async (a: Machine, b: Machine) => {
+const pair = async (a: Machine, b: Machine, waiting: Waiting) => {
   const invite = a.links.invite()
   await b.links.join(invite.url, invite.invite)
-  await Promise.all([greeted(a, b), greeted(b, a)])
+  await Promise.all([greeted(a, b, waiting), greeted(b, a, waiting)])
 }
 
 // Exercise the revision 53 two-decision flow independently of the link scheduler.
@@ -237,11 +267,12 @@ describe("shared phones through the production router", () => {
 
   it("updates a watch on admission alone without treating the watch as a preview", async ({
     resources,
+    waiting,
   }) => {
     explicit(resources)
     const a = await machine(resources, "desk", true)
     const b = await machine(resources, "server", false)
-    await pair(a, b)
+    await pair(a, b, waiting)
     const watch = a.client.machines.watchPool()
     expect((await watch.next()).value).toMatchObject({ admissions: [] })
     const update = watch.next()
@@ -303,11 +334,14 @@ describe("shared phones through the production router", () => {
     await watch.return?.()
   })
 
-  it("wakes another owner's watch when the approving session closes", async ({ resources }) => {
+  it("wakes another owner's watch when the approving session closes", async ({
+    resources,
+    waiting,
+  }) => {
     explicit(resources)
     const a = await machine(resources, "desk", true)
     const b = await machine(resources, "server", false)
-    await pair(a, b)
+    await pair(a, b, waiting)
     const observer = await a.connect()
     const watch = observer.machines.watchPool()
     await watch.next()
@@ -332,10 +366,10 @@ describe("shared phones through the production router", () => {
     await watch.return?.()
   })
 
-  it("keeps adoption dormant after both greetings", async ({ resources }) => {
+  it("keeps adoption dormant after both greetings", async ({ resources, waiting }) => {
     const a = await machine(resources, "desk", true, false)
     const b = await machine(resources, "laptop", false, false)
-    await pair(a, b)
+    await pair(a, b, waiting)
     await expect(b.client.machines.joinPlan(a.id)).rejects.toMatchObject({ code: "CONFLICT" })
     expect(a.journal.current()).toBeUndefined()
     expect(b.journal.current()).toBeUndefined()
@@ -351,11 +385,12 @@ describe("shared phones through the production router", () => {
   for (const action of ["remove", "forget", "split", "edge", "surrender"] as const)
     it(`requires both owner decisions, withholds an unadmitted seed, then applies ${action}`, async ({
       resources,
+      waiting,
     }) => {
       const a = await machine(resources, "desk", true)
       explicit(resources)
       const b = await machine(resources, "laptop", action === "surrender")
-      await pair(a, b)
+      await pair(a, b, waiting)
       const received: string[] = []
       let third: Machine | undefined
       const events = new EventTarget()
@@ -388,7 +423,15 @@ describe("shared phones through the production router", () => {
       // exchange, including the last commit across all three live runners.
       const heard = (kind: string) =>
         new Promise<void>((resolve) => {
-          events.addEventListener(kind, () => resolve(), { once: true })
+          const done = waiting(kind, () => received.join(", "))
+          events.addEventListener(
+            kind,
+            () => {
+              done()
+              resolve()
+            },
+            { once: true },
+          )
         })
       const preview = heard("preview")
       const requestPreview =
@@ -425,7 +468,7 @@ describe("shared phones through the production router", () => {
       }
       if (action === "split" || action === "edge") {
         const c = await machine(resources, "server", false)
-        await pair(b, c)
+        await pair(b, c, waiting)
         const nextPreview = heard("preview")
         await expect(c.client.machines.joinPlan(b.id)).rejects.toMatchObject({ code: "CONFLICT" })
         await nextPreview
@@ -448,7 +491,7 @@ describe("shared phones through the production router", () => {
         if (action === "edge") {
           third = c
           const triangle = heard("triangle")
-          await pair(a, c)
+          await pair(a, c, waiting)
           await triangle
           third = undefined
           expect(a.journal.current()?.roster.head).toEqual(before.roster.head)

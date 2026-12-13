@@ -42,6 +42,10 @@ export class PoolAutoJoins {
     })
   }
 
+  get unreadable(): boolean {
+    return this.read() === null
+  }
+
   allowed(peer: string, edge: string): boolean {
     if (!poolRunnerId.safeParse(peer).success || !poolId.safeParse(edge).success) return false
     try {

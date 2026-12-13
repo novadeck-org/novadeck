@@ -349,6 +349,8 @@ export const linkTunnelInput = inputUnion(
       configured: z.boolean(),
       members: z.number().int().min(1).max(65),
     }),
+    // A changed issuer can wake the redeemer. This carries no admission or consent.
+    z.strictObject({ kind: z.literal("linkRetry"), edge: poolId }),
     z.strictObject({
       kind: z.literal("confirmJoin"),
       edge: poolId,
@@ -426,6 +428,7 @@ export const linkTunnelInput = inputUnion(
       receipt: poolRecoverySince,
       release: poolRecoverySince,
       linkIntent: poolLinkSince,
+      linkRetry: poolLinkSince,
       confirmJoin: poolLinkSince,
       askJoin: poolRecoverySince,
       joinRequest: poolRecoverySince,
@@ -453,6 +456,7 @@ export const linkTunnelAnswer = z
         "full",
         "member-limit",
         "link-again",
+        "sharing-settings",
         "merge-required",
         "outdated",
         "insecure-link",

@@ -22,7 +22,7 @@ import { describe, expect, it } from "../test.js"
 import { fakeClock } from "../testing/clock.js"
 import type { Resources } from "../testing/resources.js"
 import { WorkspaceStore } from "../workspaces/store.js"
-import { dropHash, proposalDigest, removePool, snapshotOf } from "./graph.js"
+import { dropHash, PoolGraphError, proposalDigest, removePool, snapshotOf } from "./graph.js"
 import { PoolJournal } from "./journal.js"
 import { hostKeyOf, newKeys, slotKeyOf, slotOf } from "./keys.js"
 import { Pool } from "./pool.js"
@@ -346,6 +346,33 @@ const network = (resources: Resources, ring = false, joiner?: JoinFixture) => {
     sync,
     oldPeers,
   }
+}
+
+const shareIssuerPool = (net: ReturnType<typeof network>) => {
+  const { node, connect } = net
+  const issuer = node(4),
+    other = node(5)
+  const single = issuer.journal.current()!
+  const { slotKey } = issuer.store.tunnel.get()!
+  const { hostKey } = other.store.tunnel.get()!
+  other.store.tunnel.keys({ hostKey, slotKey }, 2, id(4))
+  const edge = poolNonce()
+  connect(4, 5, edge)
+  connect(5, 4, edge)
+  const line = snapshotOf(
+    {
+      ...single.roster,
+      version: poolNonce(),
+      members: [...single.roster.members, ...other.journal.current()!.roster.members],
+      edges: [[0, 1, edge]],
+    },
+    single.drops,
+  )
+  for (const n of [4, 5]) {
+    node(n).journal.install(line)
+    node(n).changed()
+  }
+  return line
 }
 
 const phoneOn = ({ store, journal }: Node, runner: number) => {
@@ -1658,7 +1685,7 @@ describe("automatic admission over a verified revision 54 machine link", () => {
     }
   })
 
-  it("reports an outdated bridge on both rows and stops retrying a refused proposal", async ({
+  it("reports an outdated bridge on both rows and backs off repeated refused proposals", async ({
     resources,
   }) => {
     const { node, calls, base } = network(resources, false, {
@@ -1667,12 +1694,27 @@ describe("automatic admission over a verified revision 54 machine link", () => {
       revision: 54,
       older: 2,
     })
+    const attempts = () => calls.filter(({ input }) => input.kind === "linkIntent").length
+    const proposed = node(1).pool["options"].links.poolSession(id(4))!
     await tick(65_000)
-    expect(calls.filter(({ input }) => input.kind === "linkIntent")).toHaveLength(1)
+    expect(attempts()).toBe(1)
     expect(calls.filter(({ input }) => input.kind === "joinRequest")).toHaveLength(1)
     expect(node(1).pool["status"](id(4)).pool).toBe("outdated")
     expect(node(4).pool["status"](id(1)).pool).toBe("outdated")
     expect(node(1).journal.current()).toEqual(base)
+    await tick(26_000)
+    expect(attempts()).toBe(2)
+    expect(calls.filter(({ input }) => input.kind === "joinRequest")).toHaveLength(2)
+    await tick(178_000)
+    expect(attempts()).toBe(2)
+    expect(node(1).journal.current()).toEqual(base)
+    await tick(2_000)
+    expect(attempts()).toBe(3)
+    expect(calls.filter(({ input }) => input.kind === "joinRequest")).toHaveLength(3)
+    expect(node(1).pool["status"](id(4)).pool).toBe("outdated")
+    expect(node(4).pool["status"](id(1)).pool).toBe("outdated")
+    expect(node(1).journal.current()).toEqual(base)
+    expect(node(1).pool["options"].links.poolSession(id(4))).toBe(proposed)
   })
 
   it("uses the existing admission and vote protocol through a revision 53 member", async ({
@@ -1753,6 +1795,187 @@ describe("automatic admission over a verified revision 54 machine link", () => {
     for (const n of [4, 5]) expect(node(n).journal.current()).toEqual(line)
     for (const n of [1, 2, 3, 4, 5])
       expect(node(n).store.queries.all`SELECT tx FROM tunnel_work`).toEqual([])
+  })
+
+  for (const loseNudge of [false, true])
+    it(`retries after the issuer Forgets its other member without reconnecting (lost nudge: ${loseNudge})`, async ({
+      resources,
+    }) => {
+      const net = network(resources, false, {
+        born: 2,
+        multi: true,
+        issuer: 4,
+        revision: 54,
+        previousPeers: 1,
+      })
+      const { node, calls, faults, base } = net
+      const line = shareIssuerPool(net)
+      await tick(1_000)
+      expect(node(1).pool["status"](id(4)).pool).toBe("merge-required")
+      expect(node(4).pool["status"](id(1)).pool).toBe("merge-required")
+      expect(node(1).journal.current()).toEqual(base)
+      expect(node(4).journal.current()).toEqual(line)
+      const session = node(1).pool["options"].links.poolSession(id(4))!
+      const issuerSession = node(4).pool["options"].links.poolSession(id(1))!
+      const paired = node(4).store.links.find(id(1))!.reach
+      if (paired.dials) throw new Error("Node 4 must be the original issuer")
+      const cut = calls.length
+      faults.lose = ({ from, to, input }) =>
+        loseNudge && from === 4 && to === 1 && input.kind === "linkRetry"
+      const started = Date.now()
+      const frontend = owner(54),
+        pool = node(4).pool
+      resources.defer(() => pool.endSession(frontend, "closed"))
+      const caller = pool.session(frontend)
+      const plan = pool.removals.forgetPlan(caller, [id(5)])
+      const prepared = pool.removals.prepareConfirmed(caller, plan.tx)
+      await tick(1_000)
+      await prepared
+      const forgotten = pool.removals.forgetPool(caller, plan.tx)
+      await tick(31_000)
+      await forgotten
+      const nudges = calls
+        .slice(cut)
+        .filter(({ from, to, input }) => from === 4 && to === 1 && input.kind === "linkRetry")
+      expect(nudges.length).toBeGreaterThan(0)
+      expect(nudges.every(({ input }) => "edge" in input && input.edge === paired.keyId)).toBe(true)
+      if (loseNudge) {
+        expect(node(1).journal.current()).toEqual(base)
+        expect(
+          node(4)
+            .journal.current()!
+            .roster.members.map((member) => member.runnerId),
+        ).toEqual([id(4)])
+        expect(
+          calls
+            .slice(cut)
+            .some(({ from, to, input }) => from === 1 && to === 4 && input.kind === "linkIntent"),
+        ).toBe(false)
+        await tick(90_000)
+      } else expect(Date.now() - started).toBeLessThan(60_000)
+      const current = node(1).journal.current()!
+      expect(current.roster.members.map((member) => member.runnerId)).toEqual([
+        id(1),
+        id(2),
+        id(3),
+        id(4),
+      ])
+      expect(current.roster.head).toEqual(base.roster.head)
+      expect(node(4).journal.current()).toEqual(current)
+      expect(node(5).journal.current()).toEqual(line)
+      expect(node(1).pool["options"].links.poolSession(id(4))).toBe(session)
+      expect(node(4).pool["options"].links.poolSession(id(1))).toBe(issuerSession)
+    })
+
+  it("retries a member-limit refusal when the destination actually shrinks", async ({
+    resources,
+  }) => {
+    const { node, calls, base, pair } = network(resources, false, {
+      born: 2,
+      multi: true,
+      revision: 54,
+      pair: false,
+    })
+    // Establish the destination's capable graph before testing its capacity refusal.
+    for (const n of [1, 2, 3]) node(n).changed()
+    await tick(1_000)
+    const options = node(1).pool.admissions["options"]
+    const original = options.propose
+    const sizes: number[] = []
+    const limited = vi.spyOn(options, "propose").mockImplementation(async (peer, request) => {
+      const size = node(1).journal.current()!.roster.members.length
+      sizes.push(size)
+      if (size >= 3) throw new PoolGraphError("full")
+      return original(peer, request)
+    })
+    resources.defer(() => limited.mockRestore())
+    pair(1, 4)
+    node(1).changed()
+    node(4).changed()
+    await tick(1_000)
+    expect(
+      sizes,
+      JSON.stringify({
+        packets: calls
+          .filter(({ input }) => ["linkIntent", "joinRequest"].includes(input.kind))
+          .map(({ from, to, input }) => [from, to, input.kind]),
+        sponsor: node(1).pool["status"](id(4)),
+        joining: node(4).pool["status"](id(1)),
+      }),
+    ).toContain(3)
+    expect(node(1).pool["status"](id(4))).toEqual({ pool: "conflict", poolProblem: "member-limit" })
+    expect(node(4).pool["status"](id(1))).toEqual({ pool: "conflict", poolProblem: "member-limit" })
+    const cut = calls.length,
+      started = Date.now()
+    const removed = node(1).pool.legacyRemove(owner(54), id(3))
+    await tick(31_000)
+    await removed
+    expect(Date.now() - started).toBeLessThan(60_000)
+    expect(sizes).toContain(2)
+    expect(
+      calls
+        .slice(cut)
+        .some(({ from, to, input }) => from === 1 && to === 4 && input.kind === "linkRetry"),
+    ).toBe(true)
+    const current = node(1).journal.current()!
+    expect(current.roster.head).toEqual(base.roster.head)
+    expect(current.roster.members.map((member) => member.runnerId)).toEqual([id(1), id(2), id(4)])
+    expect(node(4).journal.current()).toEqual(current)
+  })
+
+  it("retries a busy admission queue after 15 seconds without reconnecting", async ({
+    resources,
+  }) => {
+    const { node, pair, calls } = network(resources, false, { born: 2, revision: 54, pair: false })
+    const busy = vi.spyOn(node(1).pool.admissions["pending"], "size", "get").mockReturnValue(64)
+    resources.defer(() => busy.mockRestore())
+    pair(1, 4)
+    node(1).changed()
+    node(4).changed()
+    await tick(1_000)
+    expect(node(4).pool["status"](id(1))).toEqual({
+      pool: "conflict",
+      poolProblem: "admission-full",
+    })
+    expect(calls.filter(({ input }) => input.kind === "linkIntent")).toHaveLength(1)
+    await tick(13_000)
+    expect(calls.filter(({ input }) => input.kind === "linkIntent")).toHaveLength(1)
+    busy.mockRestore()
+    await tick(18_000)
+    expect(calls.filter(({ input }) => input.kind === "linkIntent")).toHaveLength(2)
+    expect(
+      node(1)
+        .journal.current()!
+        .roster.members.map((member) => member.runnerId),
+    ).toEqual([id(1), id(4)])
+    expect(node(4).journal.current()).toEqual(node(1).journal.current())
+  })
+
+  it("reports unreadable automatic-sharing metadata locally and to the secure redeemer", async ({
+    resources,
+  }) => {
+    const { node, faults, base } = network(resources, false, { born: 2, revision: 54 })
+    const old = node(4).journal.current()!
+    void node(1).store.queries.run`UPDATE settings SET value='not JSON' WHERE key='pool.auto-joins'`
+    const answers: LinkTunnelAnswer[] = []
+    faults.after = ({ from, to, input }, answer) => {
+      if (from === 4 && to === 1 && input.kind === "linkIntent") answers.push(answer)
+    }
+    await tick(1_000)
+    for (const [from, to] of [
+      [1, 4],
+      [4, 1],
+    ] as const)
+      expect(node(from).pool["status"](id(to))).toEqual({
+        pool: "conflict",
+        poolProblem: "sharing-settings",
+      })
+    expect(answers.some((answer) => answer.result === "sharing-settings")).toBe(true)
+    expect(node(1).journal.current()).toEqual(base)
+    expect(node(4).journal.current()).toEqual(old)
+    expect(
+      node(1).store.queries.get`SELECT value FROM settings WHERE key='pool.auto-joins'`,
+    ).toEqual({ value: "not JSON" })
   })
 
   it("leaves an insecure proposed link usable only for ordinary traffic", async ({ resources }) => {
@@ -2007,6 +2230,46 @@ describe("automatic phone-move confirmation authority", () => {
       expect(current.devices.verify(minted.credential)).toBeTruthy()
     })
   }
+
+  it("closes a confirmed phone move when its joining owner disappears before release", async ({
+    resources,
+  }) => {
+    const { node, calls, faults } = network(resources, false, { born: 2, revision: 54 })
+    const losing = phoneOn(node(4), 4)
+    const old = node(4).journal.current()!
+    await tick(1_000)
+    const pool = node(4).pool,
+      frontend = owner(54)
+    resources.defer(() => pool.endSession(frontend, "closed"))
+    const caller = pool.session(frontend)
+    const plan = pool.joining().linkPlan(caller, id(1))
+    faults.lose = ({ from, to, input }) => from === 1 && to === 4 && input.kind === "surrender"
+    await pool.joining().confirmLink(caller, plan.request.tx, plan.request.digest)
+    await tick()
+    expect(
+      calls.some(({ from, to, input }) => from === 1 && to === 4 && input.kind === "surrender"),
+    ).toBe(true)
+    const released = calls.length
+    pool.endSession(frontend, "closed")
+    await tick()
+    delete faults.lose
+    await tick(32_000)
+    expect(node(4).journal.current()).toEqual(old)
+    expect(node(4).store.devices.find(losing)?.revokedAt).toBeNull()
+    expect(
+      calls
+        .slice(released)
+        .some(
+          ({ from, to, input }) =>
+            from === 4 && to === 1 && ["offer", "drop", "snapshot"].includes(input.kind),
+        ),
+    ).toBe(false)
+    expect(
+      node(4)
+        .pool.views.read(owner(54))
+        .confirmations?.some((row) => row.tx === plan.request.tx) ?? false,
+    ).toBe(false)
+  })
 
   it("admits a zero-phone link without an owner confirmation and preserves the direct device credential", async ({
     resources,

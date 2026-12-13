@@ -11744,7 +11744,7 @@
             },
             "poolProblem": {
               "type": "string",
-              "enum": ["link-again","member-limit","admission-full","conflict"],
+              "enum": ["link-again","sharing-settings","member-limit","admission-full","conflict"],
               "x-open": {"since":54,"unknown":{"fallback":"conflict"}}
             },
             "blocking": {
@@ -11928,7 +11928,7 @@
             },
             "poolProblem": {
               "type": "string",
-              "enum": ["link-again","member-limit","admission-full","conflict"],
+              "enum": ["link-again","sharing-settings","member-limit","admission-full","conflict"],
               "x-open": {"since":54,"unknown":{"fallback":"conflict"}}
             },
             "blocking": {
@@ -12140,7 +12140,7 @@
           },
           "poolProblem": {
             "type": "string",
-            "enum": ["link-again","member-limit","admission-full","conflict"],
+            "enum": ["link-again","sharing-settings","member-limit","admission-full","conflict"],
             "x-open": {"since":54,"unknown":{"fallback":"conflict"}}
           },
           "blocking": {
@@ -12735,7 +12735,7 @@
           },
           "poolProblem": {
             "type": "string",
-            "enum": ["link-again","member-limit","admission-full","conflict"],
+            "enum": ["link-again","sharing-settings","member-limit","admission-full","conflict"],
             "x-open": {"since":54,"unknown":{"fallback":"conflict"}}
           },
           "blocking": {
@@ -13853,6 +13853,15 @@
           {
             "type": "object",
             "properties": {
+              "kind": {"type":"string","const":"linkRetry"},
+              "edge": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"}
+            },
+            "required": ["kind","edge"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
               "kind": {"type":"string","const":"confirmJoin"},
               "edge": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
               "tx": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
@@ -14253,6 +14262,7 @@
           "receipt": 52,
           "release": 52,
           "linkIntent": 54,
+          "linkRetry": 54,
           "confirmJoin": 54,
           "askJoin": 52,
           "joinRequest": 52,
@@ -14276,6 +14286,7 @@
               "full",
               "member-limit",
               "link-again",
+              "sharing-settings",
               "merge-required",
               "outdated",
               "insecure-link",

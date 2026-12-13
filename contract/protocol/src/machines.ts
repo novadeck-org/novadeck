@@ -96,10 +96,13 @@ export const machine = z.strictObject({
   // Since 52: pool access is distinct from the ordinary messaging link's state.
   pool: machinePool.optional(),
   // Older desktops see the existing conflict state for a rejected join.
-  poolProblem: openEnum(["link-again", "member-limit", "admission-full", "conflict"], {
-    since: poolLinkSince,
-    unknown: { fallback: "conflict" },
-  }).optional(),
+  poolProblem: openEnum(
+    ["link-again", "sharing-settings", "member-limit", "admission-full", "conflict"],
+    {
+      since: poolLinkSince,
+      unknown: { fallback: "conflict" },
+    },
+  ).optional(),
   blocking: runnerRef.optional(),
 })
 
