@@ -7,6 +7,7 @@ export const poolRecoverySince = 52
 
 /** Configured singleton surrender requires agreement throughout both input pools. */
 export const poolSurrenderSince = 53
+export const poolLinkSince = 54
 
 // The final character checks the unused bits too: every accepted encoding decodes and
 // recodes identically, without padding. A public key also has a canonical field element.

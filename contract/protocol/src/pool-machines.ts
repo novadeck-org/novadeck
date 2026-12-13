@@ -48,7 +48,19 @@ export const poolAdmission = z.strictObject({
   roster: refs(2),
 })
 
-export const poolRemovePlan = z.strictObject({ tx: poolId, cut: refs(0), away: refs(0) })
+export const poolLinkPlan = z.strictObject({
+  request: poolAdmissionRequest,
+  phones: z.number().int().positive().max(maxDevices),
+})
+export type PoolLinkPlan = z.infer<typeof poolLinkPlan>
+
+export const poolRemovePlan = z.strictObject({
+  tx: poolId,
+  cut: refs(0),
+  away: refs(0),
+  keep: refs(1).optional(),
+  phones: z.number().int().min(0).max(maxDevices).optional(),
+})
 export const poolForgetPlan = z.strictObject({
   tx: poolId,
   keep: refs(1),

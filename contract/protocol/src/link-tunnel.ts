@@ -4,6 +4,7 @@ import { runnerRef } from "./machines.js"
 import { inputUnion, openEnum } from "./open.js"
 import { poolDeviceRevoke } from "./pool-device.js"
 import {
+  poolLinkSince,
   poolHash,
   poolHostKey,
   poolId,
@@ -17,6 +18,7 @@ import { poolAdmissionRequest } from "./pool-machines.js"
 import { stamp } from "./preferences.js"
 
 export {
+  poolLinkSince,
   poolHash,
   poolHostKey,
   poolId,
@@ -337,9 +339,29 @@ export const linkTunnelInput = inputUnion(
     handoff,
     z.strictObject({ kind: z.literal("receipt"), tx: poolId, digest: poolHash, by: poolRunnerId }),
     z.strictObject({ kind: z.literal("release"), tx: poolId, digest: poolHash }),
+    // Only the two authenticated endpoints use these messages. The admission
+    // and vote sent to the rest of the roster keep their original format.
+    z.strictObject({
+      kind: z.literal("linkIntent"),
+      edge: poolId,
+      issuer: poolRunnerId,
+      redeemer: poolRunnerId,
+      configured: z.boolean(),
+      members: z.number().int().min(1).max(65),
+    }),
+    z.strictObject({
+      kind: z.literal("confirmJoin"),
+      edge: poolId,
+      tx: poolId,
+      digest: poolHash,
+      attempt: poolId,
+    }),
     z.strictObject({ kind: z.literal("askJoin"), edge: poolId }),
     z.strictObject({
       kind: z.literal("joinRequest"),
+      linked: z
+        .strictObject({ attempt: poolId, phones: z.number().int().min(0).max(64) })
+        .optional(),
       surrender: z.literal(true).optional(),
       edge: poolId,
       issuer: poolRunnerId,
@@ -350,7 +372,11 @@ export const linkTunnelInput = inputUnion(
       version: poolId,
       before: poolHash,
     }),
-    z.strictObject({ kind: z.literal("preview"), request: poolAdmissionRequest }),
+    z.strictObject({
+      kind: z.literal("preview"),
+      request: poolAdmissionRequest,
+      attempt: poolId.optional(),
+    }),
     z.strictObject({
       kind: z.literal("surrender"),
       tx: poolId,
@@ -399,6 +425,8 @@ export const linkTunnelInput = inputUnion(
       handoff: poolRecoverySince,
       receipt: poolRecoverySince,
       release: poolRecoverySince,
+      linkIntent: poolLinkSince,
+      confirmJoin: poolLinkSince,
       askJoin: poolRecoverySince,
       joinRequest: poolRecoverySince,
       surrender: poolSurrenderSince,

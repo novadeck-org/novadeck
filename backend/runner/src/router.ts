@@ -2,6 +2,7 @@ import { homedir } from "node:os"
 
 import {
   contract,
+  poolLinkSince,
   errors as contractErrors,
   type AgentName,
   type HistoryChange,
@@ -863,9 +864,13 @@ export const createRouter = (options: {
       forgetPlan: api.tunnel.forgetPlan.handler(({ input, context }) =>
         pool().removals.forgetPlan(pool().session(context.session), input.exclude),
       ),
-      forgetPool: api.tunnel.forgetPool.handler(({ input, context }) =>
-        pool().removals.forgetPool(pool().session(context.session), input.tx),
-      ),
+      forgetPool: api.tunnel.forgetPool.handler(async ({ input, context }) => {
+        const { removals } = pool()
+        const session = pool().session(context.session)
+        if ((context.session.callerRevision ?? 0) >= poolLinkSince)
+          await removals.prepareConfirmed(session, input.tx)
+        return removals.forgetPool(session, input.tx)
+      }),
       status: api.tunnel.status.handler(() => tunnel.status()),
       watch: api.tunnel.watch.handler(({ signal }) =>
         tunnel.watch(signal ?? new AbortController().signal),
@@ -896,10 +901,24 @@ export const createRouter = (options: {
           : links.remove(input.id),
       ),
       removePlan: api.machines.removePlan.handler(({ context, input }) =>
-        pool().removals.removePlan(pool().session(context.session), input.id),
+        pool().removals.removePlan(
+          pool().session(context.session),
+          input.id,
+          (context.session.callerRevision ?? 0) >= poolLinkSince,
+        ),
       ),
-      removePool: api.machines.removePool.handler(({ context, input }) =>
-        pool().removals.removePool(pool().session(context.session), input.id, input.tx),
+      removePool: api.machines.removePool.handler(async ({ context, input }) => {
+        const { removals } = pool()
+        const session = pool().session(context.session)
+        if ((context.session.callerRevision ?? 0) >= poolLinkSince)
+          await removals.prepareConfirmed(session, input.tx, input.id)
+        return removals.removePool(session, input.id, input.tx)
+      }),
+      linkPlan: api.machines.linkPlan.handler(({ input, context }) =>
+        pool().joining().linkPlan(pool().session(context.session), input.id),
+      ),
+      confirmLink: api.machines.confirmLink.handler(({ input, context }) =>
+        pool().joining().confirmLink(pool().session(context.session), input.tx, input.digest),
       ),
       joinPlan: api.machines.joinPlan.handler(({ context, input }) =>
         pool().joining().joinPlan(pool().session(context.session), input.id),
@@ -917,7 +936,11 @@ export const createRouter = (options: {
       approve: api.machines.approve.handler(({ context, input }) =>
         pool().joining().approve(pool().session(context.session), input),
       ),
-      rename: api.machines.rename.handler(({ input }) => links.rename(input.id, input.word)),
+      rename: api.machines.rename.handler(({ input, context }) =>
+        options.pool
+          ? options.pool.rename(context.session, input.id, input.word)
+          : links.rename(input.id, input.word),
+      ),
       // A credential on that machine for the frontend asking (revision 37): links/devices.ts.
       credential: api.machines.credential.handler(({ input, context }) =>
         linkDevices.credential(input.id, input.asked === true, context.session),

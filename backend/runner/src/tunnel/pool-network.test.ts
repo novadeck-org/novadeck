@@ -64,6 +64,9 @@ type JoinFixture = {
   issuer?: 1 | 4
   born: number
   older?: number
+  olderRevision?: 52 | 53
+  revision?: 53 | 54
+  insecure?: boolean
   previousPeers?: 1 | 2
 }
 const network = (resources: Resources, ring = false, joiner?: JoinFixture) => {
@@ -123,14 +126,14 @@ const network = (resources: Resources, ring = false, joiner?: JoinFixture) => {
     held.store.close()
   }
   resources.defer(() => numbers.forEach(close))
-  const connect = (a: number, b: number, edge: string, outbound?: string) => {
+  const connect = (a: number, b: number, edge: string, outbound?: string, secure = true) => {
     const store = node(a).store
     store.links.add({
       runnerId: id(b),
       name: "machine " + b,
       word: "machine" + b,
       createdAt: a,
-      securePair: true,
+      ...(secure && { securePair: true as const }),
       reach: outbound
         ? { dials: true, url: "https://linked.test", outbound }
         : { dials: false, keyId: edge, secretHash: new Uint8Array(32) },
@@ -192,8 +195,10 @@ const network = (resources: Resources, ring = false, joiner?: JoinFixture) => {
         sessions.set(runner, {
           revision: oldPeers.has(to)
             ? 51
-            : joiner && to !== joiner.older && n !== joiner.older
-              ? 53
+            : joiner
+              ? to === joiner.older || n === joiner.older
+                ? (joiner.olderRevision ?? 52)
+                : (joiner.revision ?? 53)
               : 52,
           channel: { open: true },
           client: {
@@ -296,8 +301,8 @@ const network = (resources: Resources, ring = false, joiner?: JoinFixture) => {
     const { id: edge, token } = mintCredential(linkCredential)
     const issuer = joiner.issuer ?? 1
     const redeemer = issuer === 1 ? 4 : 1
-    connect(issuer, redeemer, edge)
-    connect(redeemer, issuer, edge, token)
+    connect(issuer, redeemer, edge, undefined, !joiner.insecure)
+    connect(redeemer, issuer, edge, token, !joiner.insecure)
     for (const n of numbers) node(n).changed()
   }
   const restart = (n: number) => {
@@ -1366,5 +1371,367 @@ describe("membership recovery through real pool participants", () => {
     await tick(31_000)
     await removal
     expect(node(1).journal.current()?.roster.members).toHaveLength(2)
+  })
+})
+
+describe("automatic admission over a verified revision 54 machine link", () => {
+  for (const fixture of [
+    { issuer: 1 as const },
+    { issuer: 4 as const },
+    { issuer: 1 as const, multi: true },
+    { issuer: 4 as const, multi: true },
+  ]) {
+    it(`admits a zero-phone singleton in the original invite direction ${JSON.stringify(fixture)}`, async ({
+      resources,
+    }) => {
+      const { node, calls, base } = network(resources, false, { ...fixture, born: 2, revision: 54 })
+      const before = new Map([1, 4].map((n) => [n, node(n).journal.current()!]))
+      const destination = fixture.multi || fixture.issuer === 1 ? 1 : 4
+      const joining = destination === 1 ? 4 : 1
+      for (const n of fixture.multi ? [1, 2, 3, 4] : [1, 4]) node(n).changed()
+      await tick(32_000)
+      const current = node(destination).journal.current()!
+      expect(current.roster.head).toEqual(before.get(destination)!.roster.head)
+      expect(current.roster.members.map((member) => member.runnerId)).toEqual(
+        fixture.multi ? [id(1), id(2), id(3), id(4)] : [id(1), id(4)],
+      )
+      expect(current.drops).toEqual(before.get(destination)!.drops)
+      const admitted = current.roster.members.find((member) => member.runnerId === id(joining))!
+      const previous = before
+        .get(joining)!
+        .roster.members.find((member) => member.runnerId === id(joining))!
+      expect(admitted.member).not.toBe(previous.member)
+      expect(admitted.hostKey).not.toBe(previous.hostKey)
+      for (const n of fixture.multi ? [1, 2, 3, 4] : [1, 4]) {
+        expect(node(n).journal.current()).toEqual(current)
+        expect(node(n).pool.views.read(owner(54)).confirmations ?? []).toEqual([])
+      }
+      expect(calls.some(({ input }) => input.kind === "linkIntent")).toBe(true)
+      if (fixture.multi) {
+        expect(current.roster.head).toEqual(base.roster.head)
+        expect(
+          node(1)
+            .pool.views.read(owner(54))
+            .members.find((member) => member.runner.id === id(3)),
+        ).toMatchObject({ direct: false, through: id(2) })
+        expect(
+          node(1)
+            .pool.views.read(owner(53))
+            .members.every((member) => !Object.hasOwn(member, "through")),
+        ).toBe(true)
+      }
+    })
+  }
+
+  for (const endpoint of [1, 4]) {
+    it(`waits for the losing phones and accepts confirmation from endpoint ${endpoint}`, async ({
+      resources,
+    }) => {
+      const { node, calls, base } = network(resources, false, { born: 2, revision: 54 })
+      const losing = phoneOn(node(4), 4)
+      const retained = phoneOn(node(1), 1)
+      const old = node(4).journal.current()!
+      const ended = vi.fn<Parameters<Devices["onEnded"]>[0]>()
+      node(4).devices.onEnded(ended)
+      await tick(1_000)
+      const local = node(4).pool.views.read(owner(54)).confirmations
+      const remote = node(1).pool.views.read(owner(54)).confirmations
+      expect(local).toEqual([{ peer: id(1), joining: id(4), tx: expect.any(String), phones: 1 }])
+      expect(remote).toEqual([{ peer: id(4), joining: id(4), tx: local![0]!.tx, phones: 1 }])
+      expect(node(1).pool.views.read(owner(53))).not.toHaveProperty("confirmations")
+      expect(node(4).pool.views.read(owner(53))).not.toHaveProperty("confirmations")
+      expect(node(4).journal.current()).toEqual(old)
+      expect(node(1).journal.current()).toEqual(base)
+      expect(node(4).store.devices.find(losing)?.revokedAt).toBeNull()
+      expect(ended).not.toHaveBeenCalled()
+      const crossEdge = calls.filter(
+        ({ from, to }) => (from === 1 && to === 4) || (from === 4 && to === 1),
+      )
+      expect(
+        crossEdge.some(({ input }) =>
+          ["offer", "drop", "surrender", "snapshot", "prepare", "state"].includes(input.kind),
+        ),
+      ).toBe(false)
+      const selected = node(endpoint).pool
+      const frontend = owner(54)
+      resources.defer(() => selected.endSession(frontend, "closed"))
+      const session = selected.session(frontend)
+      const plan = selected.joining().linkPlan(session, id(endpoint === 1 ? 4 : 1))
+      expect(plan.phones).toBe(1)
+      expect(plan.request.joining.id).toBe(id(4))
+      expect(plan.request.tx).toBe(local![0]!.tx)
+      await selected.joining().confirmLink(session, plan.request.tx, plan.request.digest)
+      await tick(32_000)
+      expect(node(4).journal.current()).toEqual(node(1).journal.current())
+      expect(node(1).journal.current()!.roster.head).toEqual(base.roster.head)
+      expect(node(4).store.devices.find(losing)).toMatchObject({
+        localOnly: true,
+        revokedAt: expect.any(Number),
+      })
+      expect(node(1).store.devices.find(retained)?.revokedAt).toBeNull()
+      expect(ended.mock.calls).toEqual([[losing, "moved"]])
+    })
+  }
+
+  it("rejects a forged confirmation digest without consuming the reviewed plan", async ({
+    resources,
+  }) => {
+    const { node } = network(resources, false, { born: 2, revision: 54 })
+    const losing = phoneOn(node(4), 4)
+    const old = node(4).journal.current()!
+    await tick(1_000)
+    const pool = node(1).pool
+    const frontend = owner(54)
+    resources.defer(() => pool.endSession(frontend, "closed"))
+    const session = pool.session(frontend)
+    const plan = pool.joining().linkPlan(session, id(4))
+    await expect(
+      pool
+        .joining()
+        .confirmLink(session, plan.request.tx, Buffer.alloc(32, 255).toString("base64url")),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" })
+    await tick(1_000)
+    expect(node(4).journal.current()).toEqual(old)
+    expect(node(4).store.devices.find(losing)?.revokedAt).toBeNull()
+    await pool.joining().confirmLink(session, plan.request.tx, plan.request.digest)
+    await tick(32_000)
+    expect(node(4).journal.current()).toEqual(node(1).journal.current())
+    expect(node(4).store.devices.find(losing)?.revokedAt).toEqual(expect.any(Number))
+  })
+
+  it("invalidates an affected-phone change and requires a fresh confirmation", async ({
+    resources,
+  }) => {
+    const { node } = network(resources, false, { born: 2, revision: 54 })
+    const first = phoneOn(node(4), 4)
+    const old = node(4).journal.current()!
+    await tick(1_000)
+    const pool = node(4).pool
+    const frontend = owner(54)
+    resources.defer(() => pool.endSession(frontend, "closed"))
+    const session = pool.session(frontend)
+    const plan = pool.joining().linkPlan(session, id(1))
+    const second = phoneOn(node(4), 4)
+    await expect(
+      pool.joining().confirmLink(session, plan.request.tx, plan.request.digest),
+    ).rejects.toMatchObject({ code: "CONFLICT" })
+    node(4).changed()
+    node(1).changed()
+    await tick(32_000)
+    expect(node(4).journal.current()).toEqual(old)
+    for (const device of [first, second])
+      expect(node(4).store.devices.find(device)?.revokedAt).toBeNull()
+    const fresh = pool.joining().linkPlan(session, id(1))
+    expect(fresh.request.tx).not.toBe(plan.request.tx)
+    expect(fresh.phones).toBe(2)
+    await pool.joining().confirmLink(session, fresh.request.tx, fresh.request.digest)
+    await tick(32_000)
+    expect(node(4).journal.current()).toEqual(node(1).journal.current())
+    for (const device of [first, second])
+      expect(node(4).store.devices.find(device)?.revokedAt).toEqual(expect.any(Number))
+  })
+
+  it("recovers a committed automatic admission after the prepared peer and coordinator restart", async ({
+    resources,
+  }) => {
+    const { node, faults, calls, restart } = network(resources, false, { born: 2, revision: 54 })
+    const old = node(4).journal.current()!
+    faults.lose = ({ input }) => input.kind === "commit" || input.kind === "status"
+    await tick(16_000)
+    const probe = calls.find(({ input }) => input.kind === "prepare")?.input
+    if (!probe || probe.kind !== "prepare") throw new Error("Missing automatic admission probe")
+    const work = node(1).journal.work(probe.tx)!
+    expect(work).toMatchObject({ phase: "committed" })
+    expect(node(4).journal.work(probe.tx)).toMatchObject({ phase: "prepared", digest: work.digest })
+    expect(node(4).journal.current()).toEqual(old)
+    restart(1)
+    restart(4)
+    delete faults.lose
+    node(1).reconnect()
+    node(4).reconnect()
+    await tick(65_000)
+    expect(node(4).journal.current()).toEqual(node(1).journal.current())
+    expect(node(4).journal.current()!.roster.members).toHaveLength(2)
+    for (const n of [1, 4])
+      expect(node(n).journal.work(work.tx)).toMatchObject({
+        phase: "committed",
+        digest: work.digest,
+      })
+  })
+
+  for (const lost of ["request", "reply"])
+    it(`retries only the reviewed phone sign-outs after a lost ${lost}`, async ({ resources }) => {
+      const { node, calls, faults } = network(resources, false, { born: 2, revision: 54 })
+      const phone = phoneOn(node(4), 4)
+      await tick(1_000)
+      const pool = node(1).pool
+      const frontend = owner(54)
+      resources.defer(() => pool.endSession(frontend, "closed"))
+      const session = pool.session(frontend)
+      const plan = pool.joining().linkPlan(session, id(4))
+      let delay = true
+      faults.lose = ({ input }) =>
+        delay &&
+        (input.kind === "joinConsent" || (lost === "request" && input.kind === "confirmJoin"))
+      faults.after = ({ input }) => {
+        if (delay && input.kind === "confirmJoin") throw new Error("lost reply")
+      }
+      await pool.joining().confirmLink(session, plan.request.tx, plan.request.digest)
+      expect(node(4).store.devices.find(phone)?.revokedAt).toBeNull()
+      delay = false
+      await tick(32_000)
+      expect(node(1).journal.current()?.roster.members).toHaveLength(2)
+      expect(node(4).journal.current()).toEqual(node(1).journal.current())
+      for (const { input } of calls)
+        if (input.kind === "confirmJoin") expect(input.tx).toBe(plan.request.tx)
+    })
+
+  it("does not revive a phone confirmation after the sponsor restarts", async ({ resources }) => {
+    const { node, restart } = network(resources, false, { born: 2, revision: 54 })
+    const losing = phoneOn(node(4), 4)
+    const old = node(4).journal.current()!
+    await tick(1_000)
+    const original = node(1).pool
+    const frontend = owner(54)
+    resources.defer(() => original.endSession(frontend, "closed"))
+    const previous = original.joining().linkPlan(original.session(frontend), id(4))
+    restart(1)
+    node(4).reconnect()
+    node(1).reconnect()
+    await tick(32_000)
+    const pool = node(1).pool
+    const replacement = owner(54)
+    resources.defer(() => pool.endSession(replacement, "closed"))
+    const session = pool.session(replacement)
+    await expect(
+      pool.joining().confirmLink(session, previous.request.tx, previous.request.digest),
+    ).rejects.toMatchObject({ code: "CONFLICT" })
+    expect(node(4).journal.current()).toEqual(old)
+    expect(node(4).store.devices.find(losing)?.revokedAt).toBeNull()
+    const fresh = pool.joining().linkPlan(session, id(4))
+    expect(fresh.request.tx).not.toBe(previous.request.tx)
+    await pool.joining().confirmLink(session, fresh.request.tx, fresh.request.digest)
+    await tick(32_000)
+    expect(node(4).journal.current()).toEqual(node(1).journal.current())
+  })
+
+  it("keeps revision 53 peers on the existing admission flow and omits new view fields", async ({
+    resources,
+  }) => {
+    const { node, calls, base } = network(resources, false, {
+      born: 2,
+      revision: 54,
+      older: 4,
+      olderRevision: 53,
+    })
+    const old = node(4).journal.current()!
+    await tick(65_000)
+    expect(node(1).journal.current()).toEqual(base)
+    expect(node(4).journal.current()).toEqual(old)
+    expect(
+      calls.some(({ input }) => input.kind === "linkIntent" || input.kind === "confirmJoin"),
+    ).toBe(false)
+    for (const n of [1, 4]) {
+      const view = node(n).pool.views.read(owner(53))
+      expect(view).not.toHaveProperty("confirmations")
+      expect(view.members.every((member) => !Object.hasOwn(member, "through"))).toBe(true)
+    }
+  })
+
+  it("uses the existing admission and vote protocol through a revision 53 member", async ({
+    resources,
+  }) => {
+    const { node, calls, base } = network(resources, false, {
+      born: 2,
+      multi: true,
+      revision: 54,
+      older: 3,
+      olderRevision: 53,
+    })
+    await tick(65_000)
+    const current = node(1).journal.current()!
+    expect(current.roster.head).toEqual(base.roster.head)
+    expect(current.roster.members.map((member) => member.runnerId)).toEqual([
+      id(1),
+      id(2),
+      id(3),
+      id(4),
+    ])
+    for (const n of [2, 3, 4]) expect(node(n).journal.current()).toEqual(current)
+    const packets = calls.filter(({ to }) => to === 3)
+    expect(packets.some(({ input }) => input.kind === "prepare")).toBe(true)
+    expect(
+      packets.some(({ input }) => input.kind === "linkIntent" || input.kind === "confirmJoin"),
+    ).toBe(false)
+    for (const { input } of packets) {
+      expect(input).not.toHaveProperty("linked")
+      expect(input).not.toHaveProperty("attempt")
+    }
+    const oldView = node(3).pool.views.read(owner(53))
+    expect(oldView).not.toHaveProperty("confirmations")
+    expect(oldView.members.every((member) => !Object.hasOwn(member, "through"))).toBe(true)
+  })
+
+  it("refuses two multi-member pools without silently reversing the requested direction", async ({
+    resources,
+  }) => {
+    const { node, connect, faults, base } = network(resources, false, {
+      born: 2,
+      multi: true,
+      revision: 54,
+      previousPeers: 1,
+    })
+    const joining = node(4)
+    const other = node(5)
+    const single = joining.journal.current()!
+    const { slotKey } = joining.store.tunnel.get()!
+    const { hostKey } = other.store.tunnel.get()!
+    other.store.tunnel.keys({ hostKey, slotKey }, 2, id(4))
+    const edge = poolNonce()
+    connect(4, 5, edge)
+    connect(5, 4, edge)
+    const line = snapshotOf(
+      {
+        ...single.roster,
+        version: poolNonce(),
+        members: [...single.roster.members, ...other.journal.current()!.roster.members],
+        edges: [[0, 1, edge]],
+      },
+      single.drops,
+    )
+    for (const n of [4, 5]) {
+      node(n).journal.install(line)
+      node(n).changed()
+    }
+    const answers: LinkTunnelAnswer[] = []
+    faults.after = (_call, reply) => {
+      answers.push(reply)
+    }
+    await tick(65_000)
+    expect(answers.some((reply) => reply.result === "merge-required")).toBe(true)
+    for (const n of [1, 2, 3]) expect(node(n).journal.current()).toEqual(base)
+    for (const n of [4, 5]) expect(node(n).journal.current()).toEqual(line)
+    for (const n of [1, 2, 3, 4, 5])
+      expect(node(n).store.queries.all`SELECT tx FROM tunnel_work`).toEqual([])
+  })
+
+  it("leaves an insecure proposed link usable only for ordinary traffic", async ({ resources }) => {
+    const { node, calls, base } = network(resources, false, {
+      born: 2,
+      revision: 54,
+      insecure: true,
+    })
+    const old = node(4).journal.current()!
+    await tick(65_000)
+    expect(node(1).journal.current()).toEqual(base)
+    expect(node(4).journal.current()).toEqual(old)
+    expect(node(1).store.links.find(id(4))).toBeDefined()
+    expect(node(4).store.links.find(id(1))).toBeDefined()
+    expect(node(1).pool["status"](id(4)).pool).toBe("insecure-link")
+    expect(
+      calls.some(({ input }) =>
+        ["linkIntent", "joinRequest", "surrender", "prepare", "state"].includes(input.kind),
+      ),
+    ).toBe(false)
   })
 })

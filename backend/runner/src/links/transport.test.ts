@@ -22,7 +22,7 @@ import { describe, expect, it } from "../test.js"
 import type { Resources } from "../testing/resources.js"
 import { newKeys } from "../tunnel/keys.js"
 import { WorkspaceStore } from "../workspaces/store.js"
-import { linkUrl, Links, type LinksOptions } from "./links.js"
+import { credentialId, linkUrl, Links, type LinksOptions } from "./links.js"
 import type { LinkRecords } from "./records.js"
 import { cert, key } from "./transport.fixture.js"
 import { verifiedWss } from "./transport.js"
@@ -338,6 +338,87 @@ describe("pool link transport evidence", () => {
     await link(a, b, address)
     expect(allowed(a)).toBe(true)
     expect(allowed(b)).toBe(true)
+  })
+
+  it("recovers a verified pre-52 redemption on the exact edge with the original invite direction", async ({
+    resources,
+  }) => {
+    const issuer = await makePeer(resources, "issuer", { tls: true, revision: 51 })
+    const redeemer = await makePeer(resources, "redeemer", { revision: 51, socket: { ca: cert } })
+    await link(issuer, redeemer)
+    const direction = (local: Peer, remote: Peer) => {
+      const record = local.records.find(remote.self.id)!
+      return {
+        edge: credentialId(record.reach),
+        issuer: record.reach.dials ? remote.self.id : local.self.id,
+        redeemer: record.reach.dials ? local.self.id : remote.self.id,
+      }
+    }
+    const consent = {
+      edge: direction(issuer, redeemer).edge,
+      issuer: issuer.self.id,
+      redeemer: redeemer.self.id,
+    }
+    expect(direction(issuer, redeemer)).toEqual(consent)
+    expect(direction(redeemer, issuer)).toEqual(consent)
+    expect(redeemer.links.poolSession(issuer.self.id)?.revision).toBe(51)
+    const issued = issuer.records.find(redeemer.self.id)!
+    const redeemed = redeemer.records.find(issuer.self.id)!
+    const queued = redeemer.links.poolSession(issuer.self.id)!
+    const incoming = issuer.links.session(redeemer.self.id)!
+    const reconnected = changedUntil(issuer, () => {
+      const current = issuer.links.session(redeemer.self.id)
+      return current !== undefined && current !== incoming
+    })
+    // No pool commit has happened. Recovery starts from the persisted redeemed link alone.
+    redeemer.restart()
+    const recovered: boolean[] = []
+    redeemer.links.attachPool(
+      () => ({ pool: "pending" }),
+      () => {
+        recovered.push(redeemer.links.poolSession(issuer.self.id) !== undefined)
+      },
+    )
+    await Promise.all([reconnected, connected(redeemer)])
+    expect(issuer.records.find(redeemer.self.id)).toEqual(issued)
+    expect(redeemer.records.find(issuer.self.id)).toEqual(redeemed)
+    expect(issued.securePair).toBe(true)
+    expect(redeemed.securePair).toBe(true)
+    expect(direction(issuer, redeemer)).toEqual(consent)
+    expect(direction(redeemer, issuer)).toEqual(consent)
+    expect(redeemer.links.poolSession(issuer.self.id, queued)).toBeUndefined()
+    expect(allowed(issuer)).toBe(true)
+    expect(allowed(redeemer)).toBe(true)
+    expect(recovered).toContain(true)
+  })
+
+  it("does not manufacture pairing proof for a pre-50 link even over verified TLS", async ({
+    resources,
+  }) => {
+    const issuer = await makePeer(resources, "old issuer", { tls: true, revision: 49 })
+    const redeemer = await makePeer(resources, "old redeemer", {
+      revision: 49,
+      socket: { ca: cert },
+    })
+    await link(issuer, redeemer)
+    const edge = credentialId(redeemer.records.find(issuer.self.id)!.reach)
+    expect(issuer.claims).not.toContain(true)
+    expect(redeemer.claims).not.toContain(true)
+    const incoming = issuer.links.session(redeemer.self.id)!
+    const reconnected = changedUntil(issuer, () => {
+      const current = issuer.links.session(redeemer.self.id)
+      return current !== undefined && current !== incoming
+    })
+    redeemer.restart()
+    await Promise.all([reconnected, connected(redeemer)])
+    expect(credentialId(issuer.records.find(redeemer.self.id)!.reach)).toBe(edge)
+    expect(credentialId(redeemer.records.find(issuer.self.id)!.reach)).toBe(edge)
+    expect(issuer.records.find(redeemer.self.id)?.securePair).toBeUndefined()
+    expect(redeemer.records.find(issuer.self.id)?.securePair).toBeUndefined()
+    expect(allowed(issuer)).toBe(false)
+    expect(allowed(redeemer)).toBe(false)
+    expect(issuer.links.session(redeemer.self.id)).toBeDefined()
+    expect(redeemer.links.session(issuer.self.id)).toBeDefined()
   })
 
   it("does not upgrade an old credential merely because its new dial uses TLS", async ({

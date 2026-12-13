@@ -153,7 +153,8 @@ export const compatibility: Compatibility = {
   // 51: typed tunnel invite refusals, the discovered relay protocol and per-slot host capacity.
   // 52: dormant sharing recovery, key revokes and enrolments, cut previews and two-sided consent.
   // 53: authoritative pool snapshots and configured singleton surrender agreement.
-  revision: 53,
+  // 54: direct link admission and confirmation of phone sign-outs from either endpoint.
+  revision: 54,
   oldestClient: 11,
   oldestRunner: 12,
 }

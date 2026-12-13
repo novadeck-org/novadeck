@@ -39,6 +39,8 @@ const calls = () => {
     remove: vi.fn<Calls["remove"]>(async () => {}),
     removePlan: vi.fn<Calls["removePlan"]>(async () => ({ tx, cut: [], away: [] })),
     removePool: vi.fn<Calls["removePool"]>(async () => {}),
+    linkPlan: vi.fn<Calls["linkPlan"]>(),
+    confirmLink: vi.fn<Calls["confirmLink"]>(),
     joinPlan: vi.fn<Calls["joinPlan"]>(async () => ({
       tx,
       slot: "a".repeat(26),

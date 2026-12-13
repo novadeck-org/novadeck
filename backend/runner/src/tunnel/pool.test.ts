@@ -13,6 +13,7 @@ import { cert, key } from "../links/transport.fixture.js"
 import { serveWired, wire } from "../runner.js"
 import { describe, expect, it } from "../test.js"
 import type { Resources } from "../testing/resources.js"
+import { PoolAdmissions } from "./admission.js"
 import { proposalDigest } from "./graph.js"
 import { PoolJournal } from "./journal.js"
 import { newKeys } from "./keys.js"
@@ -115,7 +116,31 @@ const pair = async (a: Machine, b: Machine) => {
   await Promise.all([greeted(a, b), greeted(b, a)])
 }
 
+// Exercise the revision 53 two-decision flow independently of the link scheduler.
+const explicit = (resources: Resources) => {
+  const spy = vi.spyOn(PoolAdmissions.prototype, "connect").mockResolvedValue(undefined)
+  resources.defer(() => {
+    spy.mockRestore()
+  })
+}
+
 describe("shared phones through the production router", () => {
+  it("joins over a verified invite without a second approval", async ({ resources }) => {
+    const a = await machine(resources, "desk", true)
+    const b = await machine(resources, "laptop", false)
+    const invite = await a.client.machines.invite()
+    const watch = b.client.machines.watchPool()
+    await watch.next()
+    await b.client.machines.join(invite.url, invite.invite)
+    for await (const view of watch) {
+      if (view.members.length !== 2) continue
+      expect(view.confirmations).toEqual([])
+      expect(view.members.map((m) => m.runner.id)).toEqual([a.id, b.id].toSorted())
+      expect(view.slot).toBe(a.journal.current()?.roster.head?.slot)
+      return
+    }
+    throw new Error("Missing membership")
+  })
   it("rotates the founder's slot, retires unspent machine invites and requires a new owner secret", async ({
     resources,
   }) => {
@@ -222,6 +247,7 @@ describe("shared phones through the production router", () => {
   it("updates a watch on admission alone without treating the watch as a preview", async ({
     resources,
   }) => {
+    explicit(resources)
     const a = await machine(resources, "desk", true)
     const b = await machine(resources, "server", false)
     await pair(a, b)
@@ -287,6 +313,7 @@ describe("shared phones through the production router", () => {
   })
 
   it("wakes another owner's watch when the approving session closes", async ({ resources }) => {
+    explicit(resources)
     const a = await machine(resources, "desk", true)
     const b = await machine(resources, "server", false)
     await pair(a, b)
@@ -335,6 +362,7 @@ describe("shared phones through the production router", () => {
       resources,
     }) => {
       const a = await machine(resources, "desk", true)
+      explicit(resources)
       const b = await machine(resources, "laptop", action === "surrender")
       await pair(a, b)
       const received: string[] = []
@@ -431,6 +459,11 @@ describe("shared phones through the production router", () => {
         const before = a.journal.current()!
         expect(before.roster.members).toHaveLength(3)
         expect(c.journal.current()).toEqual(before)
+        expect(await a.client.machines.rename(c.id, "Home PC")).toMatchObject({ word: "home-pc" })
+        expect(
+          (await a.client.machines.pool()).members.find((row) => row.runner.id === c.id),
+        ).toMatchObject({ through: b.id, runner: { name: "home-pc" } })
+        expect(a.journal.current()).toEqual(before)
         if (action === "edge") {
           third = c
           const triangle = heard("triangle")

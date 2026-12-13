@@ -39,6 +39,7 @@ import {
   type MachineInvite,
   type PoolRemovePlan,
   type PoolForgetPlan,
+  type PoolLinkPlan,
   type PoolJoinPlan,
   type PoolAdmission,
   type PoolView,
@@ -1098,6 +1099,9 @@ export type Runner = {
     removePlan(id: string): Promise<PoolRemovePlan>
     /** Confirms this session's exact cut preview. */
     removePool(id: string, tx: string): Promise<void>
+    /** Revision 54 phone sign-outs, reviewed on either endpoint of a verified link. */
+    linkPlan(id: string): Promise<PoolLinkPlan>
+    confirmLink(tx: string, digest: string): Promise<void>
     /** Owner-only revision 52 admission preview, separate from ordinary machine linking. */
     joinPlan(id: string): Promise<PoolJoinPlan>
     /** Confirms this session's frozen joining-side display. */
@@ -1685,6 +1689,8 @@ export const connectRunner = async (
       remove: (id) => call((client) => client.machines.remove({ id })),
       removePlan: (id) => call((client) => client.machines.removePlan({ id })),
       removePool: (id, tx) => call((client) => client.machines.removePool({ id, tx })),
+      linkPlan: (id) => call((client) => client.machines.linkPlan({ id })),
+      confirmLink: (tx, digest) => call((client) => client.machines.confirmLink({ tx, digest })),
       joinPlan: (id) => call((client) => client.machines.joinPlan({ id })),
       joinPool: (tx) => call((client) => client.machines.joinPool({ tx })),
       admissions: () => call((client) => client.machines.admissions()),

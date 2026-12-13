@@ -201,7 +201,7 @@ export class PoolRemovalPlans {
     this.previews.set(preview.tx, preview)
   }
 
-  removePlan(session: string, target: string): PoolRemovePlan {
+  removePlan(session: string, target: string, details = false): PoolRemovePlan {
     this.reconcile()
     this.authorized(session, "destination")
     const base = checkSnapshot(this.options.current())
@@ -217,7 +217,9 @@ export class PoolRemovalPlans {
     const reached = componentOf(base.roster, this.options.here, [], this.live().liveEdges)
     const away = members(base).filter((id) => !reached.includes(id))
     const tx = this.id(true)
+    const split = details && cut.length ? { phones: this.options.phones() } : undefined
     this.save({
+      ...split,
       tx,
       session,
       target,
@@ -230,7 +232,12 @@ export class PoolRemovalPlans {
       version: this.id(),
       expiresAt: this.now() + lifetimeMs,
     })
-    return { tx, cut: this.refs(base, cut), away: this.refs(base, away) }
+    return {
+      tx,
+      cut: this.refs(base, cut),
+      away: this.refs(base, away),
+      ...(split && { ...split, keep: this.refs(base, keep) }),
+    }
   }
 
   forgetPlan(session: string, exclude: readonly string[]): PoolForgetPlan {
@@ -296,6 +303,8 @@ export class PoolRemovalPlans {
     this.authorized(session, target === undefined ? "owner" : "destination")
     const preview = this.previews.get(tx)
     if (!preview || preview.session !== session || preview.target !== target) return conflict()
+    if (target && preview.phones !== undefined && preview.phones !== this.options.phones())
+      return conflict()
     if (
       !preview.started &&
       (this.options.current().hash !== preview.base.hash ||
@@ -458,6 +467,20 @@ export class PoolRemovalPlans {
   async prepareAll(session: string, tx: string): Promise<void> {
     const preview = this.checked(session, tx)
     if (preview.away.length || preview.excluded.length) return conflict()
+    await this.prepare(preview)
+  }
+
+  /** Wait for candidate responses on this exact plan so a confirmation on
+   * the Machines page never needs a second click. */
+  async prepareConfirmed(session: string, tx: string, target?: string): Promise<void> {
+    const preview = this.checked(session, tx, target)
+    if (preview.started || (target && (!preview.cut.length || preview.away.length))) return
+    await this.prepare(preview)
+  }
+
+  private async prepare(preview: Preview) {
+    const { tx, session, target } = preview
+    if (this.waiting.has(tx)) return conflict()
     const exchange = this.requestCandidates(preview)
     const ready = () => preview.keep.every((id) => exchange.candidates.has(id))
     if (ready()) return
@@ -479,7 +502,7 @@ export class PoolRemovalPlans {
         resolve()
       })
     })
-    this.checked(session, tx)
+    this.checked(session, tx, target)
   }
 
   private candidates(preview: Preview): readonly PoolMember[] {
@@ -501,6 +524,9 @@ export class PoolRemovalPlans {
     if (
       !preview ||
       !preview.plan ||
+      (preview.target !== undefined &&
+        preview.phones !== undefined &&
+        preview.phones !== this.options.phones()) ||
       !equal(preview.plan, plan) ||
       this.options.current().hash !== preview.base.hash ||
       this.binding(preview.base) !== preview.binding
