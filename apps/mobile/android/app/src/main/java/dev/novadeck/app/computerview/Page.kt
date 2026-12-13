@@ -81,22 +81,26 @@ internal class Page(
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(webView, "novadeck", setOf(origin)) { view, message, source, main, reply ->
-                if (closed || view !== webView || message.type != WebMessageCompat.TYPE_STRING) return@addWebMessageListener
-                val text = message.data ?: return@addWebMessageListener
-                val url = view.url ?: return@addWebMessageListener
-                val request = channel.request(
-                    text, main, views.navigation.onOrigin(origin, source.toString()),
-                    views.isLive(this) && views.navigation.onOrigin(origin, url), url == "$origin/?signOut", url,
-                ) ?: return@addWebMessageListener
-                view.post {
-                    val current = if (views.isLive(this)) view.url else null
-                    val answer = request(current) { views.requested(this, it) }
+                fun respond(answer: String) {
                     try {
                         reply.postMessage(answer)
                     } catch (_: IllegalStateException) {
                         // An action may already have retired the sending view.
                         if (views.isLive(this)) views.ended(this, End.Load)
                     }
+                }
+                if (closed || view !== webView || message.type != WebMessageCompat.TYPE_STRING) {
+                    return@addWebMessageListener respond("1 refused")
+                }
+                val text = message.data ?: return@addWebMessageListener respond("1 refused")
+                val url = view.url ?: return@addWebMessageListener respond("1 refused")
+                val request = channel.request(
+                    text, main, views.navigation.onOrigin(origin, source.toString()),
+                    views.isLive(this) && views.navigation.onOrigin(origin, url), url == "$origin/?signOut", url,
+                ) ?: return@addWebMessageListener respond("1 refused")
+                view.post {
+                    val current = if (views.isLive(this)) view.url else null
+                    respond(request(current) { views.requested(this, it) })
                 }
             }
         }
