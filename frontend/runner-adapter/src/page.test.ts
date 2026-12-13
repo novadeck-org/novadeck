@@ -73,9 +73,29 @@ describe("the page over the tunnel", () => {
       }, request),
     )
     await vi.waitFor(() => expect(request).toHaveBeenCalledOnce())
-    expect(() => started.page.tunnel!.pair()).toThrow("Cannot open Pair")
+    started.page.tunnel!.pair()
+    await vi.waitFor(() => expect(started.page.state.getSnapshot()).toBe("unreachable"))
     expect(assign).not.toHaveBeenCalled()
     started.close()
+  })
+
+  it("shows a relay update when native Pair gives a malformed response", async () => {
+    const { page, assign } = phone()
+    const request = vi.fn<() => boolean>(() => undefined as never)
+    const started = startTunnelPage(page, async () =>
+      client(async () => {
+        throw Object.assign(new Error(), { kind: "unpaired" })
+      }, request),
+    )
+    try {
+      await vi.waitFor(() => expect(started.page.state.getSnapshot()).toBe("relay-outdated"))
+      expect(request).toHaveBeenCalledOnce()
+      started.page.tunnel!.pair()
+      expect(request).toHaveBeenCalledTimes(2)
+      expect(assign).not.toHaveBeenCalled()
+    } finally {
+      started.close()
+    }
   })
 
   it("stays where its guest fails otherwise, for the page to say why", async () => {

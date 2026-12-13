@@ -225,11 +225,23 @@ describe("the page over the tunnel", () => {
     const unpaired: string[] = []
     const guest = tunnelGuest(
       () => Promise.reject(linkError("unpaired")),
-      () => unpaired.push("pair"),
+      () => {
+        unpaired.push("pair")
+      },
     )
     await guest().catch(() => {})
     await guest().catch(() => {})
     expect(unpaired).toEqual(["pair"])
+  })
+
+  it("reports failed automatic Pair once across retries", async () => {
+    const pair = vi.fn<() => Promise<void>>().mockRejectedValue(new Error("Native unavailable"))
+    const guest = tunnelGuest(async () => {
+      throw linkError("unpaired")
+    }, pair)
+    await expect(guest()).rejects.toThrow("Native unavailable")
+    await expect(guest()).rejects.toThrow("Native unavailable")
+    expect(pair).toHaveBeenCalledOnce()
   })
 
   it("says the relay needs an update only where it answers but serves no client", async () => {
@@ -512,13 +524,18 @@ const deferred = <T>() => {
 const server = { id: runnerId, name: "Desk" }
 const device = { id: deviceId, name: "Phone" }
 const handshake = (
-  answer: { device?: typeof device; server?: typeof server } | "refused" = { device, server },
+  answer: { device?: typeof device; server?: typeof server } | "refused" | "revoked" = {
+    device,
+    server,
+  },
 ) => {
   const [end, client] = memoryPorts()
   const api = implement(wireContract)
   const router = api.router({
     wire: {
       handshake: api.wire.handshake.handler(({ input }) => {
+        if (answer === "revoked")
+          throw new ORPCError("UNAUTHORIZED", { data: { reason: "revoked" } })
         if (answer === "refused" || input.token !== "k1.proof") throw new ORPCError("UNAUTHORIZED")
         return { epoch: "e1", protocolVersion: 1, ...answer }
       }),
@@ -590,27 +607,46 @@ describe("API 2 wire admission", () => {
       expect(channel.open).toBe(false)
     },
   )
-  it("rechecks a refused credential on that host without accepting or signing out", async () => {
-    const channel = handshake("refused")
-    const acceptWire = vi.fn<TunnelConnection["acceptWire"]>(async () => {})
-    const signOut = vi.fn<TunnelGuest["signOut"]>(async () => ({ told: true }))
-    const bootstrap = vi.fn<TunnelGuest["bootstrap"]>(async () => {
-      throw linkError("host-refused")
-    })
-    const link = guestOf({
-      connect: async () => connectionOf({ channel, acceptWire }),
-      bootstrap,
-      signOut,
-    })
-    const socket = tunnelSocket(async () => link)
-    await expect(dial(socket)).rejects.toMatchObject({ code: "DISCONNECTED" })
-    expect(channel.open).toBe(false)
-    expect(acceptWire).not.toHaveBeenCalled()
-    const failure = await dial(socket).catch((error: unknown) => error)
-    expect(hostRefused(failure)).toBe(true)
-    expect(bootstrap).toHaveBeenCalledWith(expect.objectContaining({ hostId }))
-    expect(signOut).not.toHaveBeenCalled()
-  })
+  it.each(["revoked", "refused"] as const)(
+    "preserves only a confirmed revoked reason after a %s handshake",
+    async (reason) => {
+      const channel = handshake(reason)
+      const bootstrap = vi.fn<TunnelGuest["bootstrap"]>(async () => {
+        throw linkError("unpaired")
+      })
+      const link = guestOf({ connect: async () => connectionOf({ channel }), bootstrap })
+      const socket = tunnelSocket(async () => link)
+      await expect(dial(socket)).rejects.toMatchObject({ code: "DISCONNECTED" })
+      const error = await dial(socket).catch((cause: unknown) => cause)
+      expect(bootstrap).toHaveBeenCalledWith(expect.objectContaining({ hostId }))
+      expect(error).toMatchObject({ code: "UNAUTHORIZED" })
+      expect(refusalOf(error)).toBe(reason === "revoked" ? "revoked" : undefined)
+    },
+  )
+  it.each(["refused", "revoked"] as const)(
+    "rechecks a %s credential on that host without accepting or signing out",
+    async (reason) => {
+      const channel = handshake(reason)
+      const acceptWire = vi.fn<TunnelConnection["acceptWire"]>(async () => {})
+      const signOut = vi.fn<TunnelGuest["signOut"]>(async () => ({ told: true }))
+      const bootstrap = vi.fn<TunnelGuest["bootstrap"]>(async () => {
+        throw linkError("host-refused")
+      })
+      const link = guestOf({
+        connect: async () => connectionOf({ channel, acceptWire }),
+        bootstrap,
+        signOut,
+      })
+      const socket = tunnelSocket(async () => link)
+      await expect(dial(socket)).rejects.toMatchObject({ code: "DISCONNECTED" })
+      expect(channel.open).toBe(false)
+      expect(acceptWire).not.toHaveBeenCalled()
+      const failure = await dial(socket).catch((error: unknown) => error)
+      expect(hostRefused(failure)).toBe(true)
+      expect(bootstrap).toHaveBeenCalledWith(expect.objectContaining({ hostId }))
+      expect(signOut).not.toHaveBeenCalled()
+    },
+  )
   it("ignores an old channel's ending and never accepts a swapped channel", async () => {
     const ended = deferred<{ reason: string; advice: string }>()
     const first = newChannel()
@@ -724,28 +760,75 @@ describe("the relay's API 2 module", () => {
     expect(channel.close).toHaveBeenCalledOnce()
     expect(outdated(failure)).toBe(version === 1 ? "computer" : "relay")
   })
-  it("keeps an uncertain replacement beside the old device until the issuer settles it", async () => {
+  it("connects with the active key without waiting for a replacement issuer", async () => {
     const abandon = vi.fn<() => void>()
-    const pendingAttempt = vi.fn<TunnelGuest["pendingAttempt"]>(async () => ({ abandon }))
-    const settle = vi
-      .fn<TunnelGuest["settle"]>()
-      .mockResolvedValueOnce({ outcome: "error", kind: "unresolved" })
-      .mockResolvedValueOnce({ outcome: "paired" })
-    const prepare = vi.fn<TunnelGuest["prepare"]>(async () => preparedOf())
+    const settle = vi.fn<TunnelGuest["settle"]>(async () => ({
+      outcome: "error",
+      kind: "unresolved",
+    }))
+    const openWire = vi.fn<TunnelGuest["connect"]>(async () => connectionOf())
     const link = guestOf({
-      pendingAttempt,
-      settle,
-      prepare,
+      pendingAttempt: async () => ({ abandon }),
       device: async () => ({ id: deviceId, state: "active" }),
+      settle,
+      connect: openWire,
     })
     const socket = tunnelSocket(async () => link)
-    await expect(socket.prepare!(signal)).rejects.toMatchObject({ code: "DISCONNECTED" })
-    expect(prepare).not.toHaveBeenCalled()
     await socket.prepare!(signal)
-    expect(prepare).toHaveBeenCalledOnce()
-    expect(settle).toHaveBeenCalledTimes(2)
-    expect(settle).toHaveBeenCalledWith({ signal })
+    await socket.connect(signal)
+    await socket.connect(signal)
+    expect(openWire).toHaveBeenCalledTimes(2)
+    expect(settle).not.toHaveBeenCalled()
     expect(abandon).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])(
+    "rechecks the device after a rejected attempt (active=%s)",
+    async (active) => {
+      const readDevice = vi
+        .fn<TunnelGuest["device"]>()
+        .mockResolvedValueOnce({ id: deviceId, state: "pending" })
+        .mockResolvedValue(active ? { id: deviceId, state: "active" } : null)
+      const link = guestOf({
+        device: readDevice,
+        pendingAttempt: async () => ({}),
+        settle: async () => ({ outcome: "rejected" }),
+      })
+      const socket = tunnelSocket(async () => link)
+      if (active) await expect(socket.prepare!(signal)).resolves.toBeUndefined()
+      else await expect(socket.prepare!(signal)).rejects.toMatchObject({ code: "UNAUTHORIZED" })
+    },
+  )
+
+  it.each([
+    ["retry-after", 4200],
+    ["too-many-tabs", 60_000],
+  ] as const)("observes %s before settling a pending device again", async (advice, wait) => {
+    vi.useFakeTimers()
+    try {
+      const settle = vi
+        .fn<TunnelGuest["settle"]>()
+        .mockResolvedValueOnce({
+          outcome: "pending",
+          ending: { advice, reason: "busy", retryAfterMs: 4200 },
+        })
+        .mockResolvedValueOnce({ outcome: "paired" })
+      const link = guestOf({
+        settle,
+        pendingAttempt: async () => ({}),
+        device: async () => ({ id: deviceId, state: "pending" }),
+      })
+      const socket = tunnelSocket(async () => link)
+      await expect(socket.prepare!(signal)).rejects.toMatchObject({ code: "DISCONNECTED" })
+      const next = socket.prepare!(signal)
+      await vi.advanceTimersByTimeAsync(wait - 1)
+      expect(settle).toHaveBeenCalledOnce()
+      await vi.advanceTimersByTimeAsync(1)
+      await next
+      expect(settle).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 describe("the authenticated target name", () => {

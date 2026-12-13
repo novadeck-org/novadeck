@@ -235,17 +235,13 @@ export const tunnelClient = (page: PhonePage, load = loadTunnelClient, fetcher =
     )
     return opening
   }
-  const pair = (module: ClientModule) => {
-    if (module.requestPair() === false) page.location.assign(new URL("/", page.location.href).href)
-  }
   return {
     open: async () => openGuest(page, await get(), fetcher),
-    pair: () => {
-      if (client) pair(client)
-      else
-        void get()
-          .then(pair)
-          .catch(() => {})
+    pair: async () => {
+      const module = client ?? (await get())
+      const routed = module.requestPair()
+      if (typeof routed !== "boolean") throw new RelayOutdated("This relay can't pair the phone.")
+      if (!routed) page.location.assign(new URL("/", page.location.href).href)
     },
     requestUnpair: () => {
       if (!client) throw new Error("The relay's client isn't ready.")
@@ -259,7 +255,7 @@ export const tunnelClient = (page: PhonePage, load = loadTunnelClient, fetcher =
 
 export const tunnelGuest = (
   open: () => Promise<TunnelGuest>,
-  unpaired: () => void = () => {},
+  unpaired: () => void | Promise<void> = () => {},
   hostId?: string,
 ) => {
   const targetName = createStore<string | undefined>(undefined)
@@ -275,7 +271,18 @@ export const tunnelGuest = (
   }
   const get = () => {
     if (current) return current
-    const opening = open().then((guest) => {
+    let pairing = false
+    const onFailure = async (error: unknown): Promise<never> => {
+      if (current === opening && guestUnpaired(error)) {
+        // A failed native request must be visible, but a connection retry
+        // must never launch another confirmation on the person's behalf.
+        pairing = true
+        await unpaired()
+      }
+      throw error
+    }
+    const result = open().catch(onFailure)
+    const opening = result.then((guest) => {
       if (current !== opening) throw new DOMException("The page closed.", "AbortError")
       const changed = () => {
         if (current !== opening) return
@@ -307,13 +314,9 @@ export const tunnelGuest = (
       return guest
     })
     current = opening
-    void opening
-      .catch((error: unknown) => {
-        if (current !== opening) return
-        if (guestUnpaired(error)) unpaired()
-        else if (!relayOutdated(error)) reset()
-      })
-      .catch(() => {})
+    void opening.catch((error: unknown) => {
+      if (current === opening && !pairing && !relayOutdated(error)) reset()
+    })
     return opening
   }
   // A background tab may miss the change notification. pendingAttempt()
@@ -330,13 +333,14 @@ export const tunnelGuest = (
   return Object.assign(get, { reset, targetName, invalidate })
 }
 
-/** Settle even a replacement beside a working key, on its own issuer. The
- * guest alone decides whether the earlier redemption was conclusive. */
 type GuestSource = (() => Promise<TunnelGuest>) & { invalidate?(link: TunnelGuest): void }
 const settle = async (link: TunnelGuest, signal: AbortSignal, source: GuestSource) => {
   signal.throwIfAborted()
   try {
     if (!(await link.pendingAttempt())) return
+    // The guest's wire path can use the active key on another host without
+    // reaching the pending issuer. It settles the replacement on that issuer.
+    if ((await link.device())?.state === "active") return
   } catch (error) {
     if (kindOf(error) === "pin-mismatch") source.invalidate?.(link)
     throw error
@@ -344,7 +348,14 @@ const settle = async (link: TunnelGuest, signal: AbortSignal, source: GuestSourc
   signal.throwIfAborted()
   const result = await link.settle({ signal })
   if (result.outcome === "paired") return
-  if (result.outcome === "pending" || (result.outcome === "error" && result.ending))
+  // Another tab may have restored an active device during settlement.
+  if (
+    (result.outcome === "rejected" || result.outcome === "pending") &&
+    (await link.device())?.state === "active"
+  )
+    return
+  if (result.outcome === "pending") return result.ending
+  if (result.outcome === "error" && result.ending)
     throw Object.assign(new Error("Pairing interrupted."), { kind: "ended", ending: result.ending })
   if (result.outcome === "error")
     throw Object.assign(new Error("Pairing unresolved."), { kind: result.kind })
@@ -360,7 +371,21 @@ export const tunnelSocket = (guest: GuestSource, hostId?: string): Transport => 
   let current: TunnelConnection | undefined
   let accepting = false
   let last: Ending | undefined
-  let rejected: string | undefined
+  let rejected: { hostId: string; revoked: boolean } | undefined
+  const beforeDial = async (signal: AbortSignal, mine: number) => {
+    const previous = last
+    last = undefined
+    if (previous) await heed(previous, signal)
+    const link = await guest()
+    const ending = await settle(link, signal, guest)
+    signal.throwIfAborted()
+    if (round !== mine) throw new Error("Superseded connection.")
+    if (ending) {
+      last = ending
+      throw Object.assign(new Error("Pairing interrupted."), { kind: "ended", ending })
+    }
+    return link
+  }
   const clear = () => {
     round++
     const waiting = ready
@@ -379,23 +404,20 @@ export const tunnelSocket = (guest: GuestSource, hostId?: string): Transport => 
     },
     async prepare(signal) {
       const mine = clear()
-      const ending = last
-      last = undefined
+      let confirmingRevoked = false
       try {
-        if (ending) await heed(ending, signal)
-        const link = await guest()
-        await settle(link, signal, guest)
-        signal.throwIfAborted()
-        if (mine !== round) throw new Error("Superseded connection.")
+        const link = await beforeDial(signal, mine)
         if (rejected !== undefined) {
           // A local wire refusal proves nothing about other hosts. Confirm
           // this particular host's answer on a fresh encrypted bootstrap.
           const check = rejected
           rejected = undefined
+          confirmingRevoked = check.revoked
           const session = await link.bootstrap({
-            hostId: check,
+            hostId: check.hostId,
             signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
           })
+          confirmingRevoked = false
           session.close()
         }
         signal.throwIfAborted()
@@ -415,7 +437,7 @@ export const tunnelSocket = (guest: GuestSource, hostId?: string): Transport => 
         ready = { link, prepared, detach: () => signal.removeEventListener("abort", drop) }
         signal.addEventListener("abort", drop, { once: true })
       } catch (error) {
-        throw failure(error)
+        throw failure(error, confirmingRevoked && guestUnpaired(error))
       }
     },
     async connect(signal) {
@@ -428,8 +450,7 @@ export const tunnelSocket = (guest: GuestSource, hostId?: string): Transport => 
           waiting?.prepared.abort()
           signal.throwIfAborted()
         }
-        const link = waiting?.link ?? (await guest())
-        if (!waiting) await settle(link, signal, guest)
+        const link = waiting?.link ?? (await beforeDial(signal, mine))
         signal.throwIfAborted()
         if (mine !== round) throw new Error("Superseded connection.")
         const connection = await link.connect({
@@ -475,8 +496,9 @@ export const tunnelSocket = (guest: GuestSource, hostId?: string): Transport => 
         throw failure(error)
       }
     },
-    unauthorized(channel) {
-      if (current?.channel === channel && !accepting) rejected = current.hostId
+    unauthorized(channel, reason) {
+      if (current?.channel === channel && !accepting)
+        rejected = { hostId: current.hostId, revoked: reason === "revoked" }
     },
     async opened(channel, answer) {
       const connection = current
@@ -546,7 +568,7 @@ const pause = (ms: number, signal: AbortSignal): Promise<void> =>
   })
 
 // What the wire is told of a guest's failure, the guest's own opening (`openGuest`) included.
-const failure = (error: unknown): WireError<RunnerErrorCode> => {
+const failure = (error: unknown, revoked = false): WireError<RunnerErrorCode> => {
   const ending = endingOf(error)
   // The relay's client can't be used: no connection ever will be, until the page loads again.
   // A computer that says this page is too old (4005 `update-page`) says the same of the relay's
@@ -567,7 +589,9 @@ const failure = (error: unknown): WireError<RunnerErrorCode> => {
   if (kindOf(error) === "unpaired" || ending?.advice === "unpaired" || ending?.advice === "moved")
     return new WireError("UNAUTHORIZED", "This phone isn't paired.", {
       cause: error,
-      ...(ending?.reason.split(" ")[0] === "revoked" && { data: { reason: "revoked" } }),
+      ...((revoked || ending?.reason.split(" ")[0] === "revoked") && {
+        data: { reason: "revoked" },
+      }),
     })
   if (kindOf(error) === "pin-mismatch" || kindOf(error) === "host-refused")
     return new WireError("DISCONNECTED", "This computer isn't accepting the phone's key.", {

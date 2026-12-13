@@ -1,7 +1,14 @@
 import type { AnyContractRouter, ContractRouterClient } from "@orpc/contract"
 
 import type { Channel } from "./channel.js"
-import { hasCode, normalize, serverWindow, WireError, type Incompatibility } from "./errors.js"
+import {
+  hasCode,
+  normalize,
+  refusalOf,
+  serverWindow,
+  WireError,
+  type Incompatibility,
+} from "./errors.js"
 import type { ServerIdentity, WireContract } from "./handshake.js"
 import { gated, type Outputs } from "./since.js"
 import { sleep } from "./sleep.js"
@@ -216,7 +223,7 @@ class Connection<C extends AnyContractRouter & WireContract> implements Wire<C> 
               cause: failure,
             })
             try {
-              transport.unauthorized(channel)
+              transport.unauthorized(channel, refusalOf(failure))
             } catch {
               // A notification cannot replace the original authenticated refusal.
             }

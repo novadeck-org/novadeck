@@ -8,7 +8,7 @@ import { context, describe, expect, it } from "../test"
 import { CodeRefused, SignInClosed } from "./http"
 import { pageSession, type PageOptions } from "./page"
 import type { PageTabs, TabNews } from "./tabs"
-import { ComputerOutdated, ConnectionUnchecked, RelayOutdated } from "./tunnel"
+import { ComputerOutdated, ConnectionUnchecked, RelayOutdated, tunnelClient } from "./tunnel"
 
 // The page a runner serves to a browser: how it stands before the app shows, signing in by a
 // code or a link for the cookie its runner answers, and being signed out.
@@ -593,19 +593,6 @@ describe("the page over the tunnel", () => {
     }
   })
 
-  it("routes a sign-in fragment to the loader without stripping its link key or spending its code", () => {
-    const tunnel = over()
-    const strip = vi.fn<() => void>()
-    const { session, signIn } = page({
-      tunnel,
-      fragment: { read: () => "#sign-in=K7QM-2D9X-PR4T-HV8N&key=loader-owned", strip },
-    })
-    expect(tunnel.pair).toHaveBeenCalledOnce()
-    expect(signIn).not.toHaveBeenCalled()
-    expect(strip).not.toHaveBeenCalled()
-    session.close()
-  })
-
   it("stays on the outdated relay when another tab signs out", async () => {
     const { session, tabs: other } = page({ cookie: true, first: outdated(), tunnel: over() })
     await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("relay-outdated"))
@@ -641,6 +628,32 @@ describe("the page over the tunnel", () => {
     expect(session.tunnel?.unchecked.getSnapshot()).toBe(false)
   })
 
+  it.each([true, false])(
+    "shows a missing Pair module from the pairing screen (relay reachable=%s)",
+    async (reachable) => {
+      const assign = vi.fn<(url: string) => void>()
+      const location = { href: "https://relay.example/app/", assign } as unknown as Location
+      const client = tunnelClient(
+        { location },
+        async () => {
+          throw new Error("Missing module")
+        },
+        async () => new Response(null, { status: reachable ? 200 : 503 }),
+      )
+      const { session } = page({ tunnel: { ...over(), pair: client.pair }, retryMs: () => 60_000 })
+      try {
+        await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("needs-sign-in"))
+        session.tunnel!.pair()
+        await vi.waitFor(() =>
+          expect(session.state.getSnapshot()).toBe(reachable ? "relay-outdated" : "unreachable"),
+        )
+        expect(assign).not.toHaveBeenCalled()
+      } finally {
+        session.close()
+      }
+    },
+  )
+
   it("keeps loader action errors separate from sign-in failures", async () => {
     const failure = new Error("Native pairing is unavailable.")
     const tunnel = {
@@ -652,9 +665,9 @@ describe("the page over the tunnel", () => {
     const { session, signIn } = page({ tunnel })
     try {
       await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("needs-sign-in"))
-      expect(() => session.signIn("K7QM-2D9X-PR4T-HV8N")).toThrow(failure)
+      session.signIn("K7QM-2D9X-PR4T-HV8N")
       expect(signIn).not.toHaveBeenCalled()
-      expect(session.state.getSnapshot()).toBe("needs-sign-in")
+      expect(session.state.getSnapshot()).toBe("unreachable")
     } finally {
       session.close()
     }
@@ -941,6 +954,24 @@ describe("the page over the tunnel", () => {
       expect(app.tabs.told).toEqual([])
     } finally {
       app.session.close()
+    }
+  })
+
+  it("confirms a wire refusal once without flashing unreachable before a revocation", async () => {
+    const connect = vi
+      .fn<NonNullable<PageOptions["connect"]>>()
+      .mockRejectedValueOnce(new WireError("DISCONNECTED", "refresh", { cause: revoked() }))
+      .mockRejectedValueOnce(revoked())
+    const { session } = page({ connect, tunnel: over(), retryMs: () => 60_000 })
+    const states: string[] = []
+    const stop = session.state.subscribe(() => states.push(session.state.getSnapshot()))
+    try {
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-out-here"))
+      expect(states).not.toContain("unreachable")
+      expect(connect).toHaveBeenCalledTimes(2)
+    } finally {
+      stop()
+      session.close()
     }
   })
 

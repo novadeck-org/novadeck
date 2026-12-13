@@ -54,7 +54,7 @@ export type PageOptions = {
   // Over the tunnel: where the phone pairs again (`Page.tunnel`), and how the page loads again
   // once its relay is updated (`retry` from `relay-outdated`).
   readonly tunnel?: {
-    readonly pair: () => void
+    readonly pair: () => void | Promise<void>
     readonly reload: () => void
     // True hands confirmation to native before changing this page or its current session.
     readonly requestUnpair?: () => boolean
@@ -215,12 +215,6 @@ export const pageSession = (options: PageOptions): PageSession => {
           refused("revoked")
           return
         }
-        if (options.tunnel && hostRefused(status.error)) {
-          release()
-          set("unreachable")
-          schedule()
-          return
-        }
         if (!unauthorized(status.error)) return
         if (options.tunnel || refusalOf(status.error) !== "revoked")
           refused(refusalOf(status.error))
@@ -263,7 +257,7 @@ export const pageSession = (options: PageOptions): PageSession => {
   // Connects the own runner by the cookie, to show the app; or says why not (`as` where a refusal
   // should say something else), or tries again. Only while the page is signing in: a probe that
   // answers once the page has moved on (signed in, or asking) is left.
-  const probe = async (as?: PageState): Promise<void> => {
+  const probe = async (as?: PageState, confirming = false): Promise<void> => {
     try {
       const runner = await connect(socket(), { signal: reaching.signal })
       if (closed || !asking(state.getSnapshot())) {
@@ -276,6 +270,16 @@ export const pageSession = (options: PageOptions): PageSession => {
       begin()
     } catch (error) {
       if (closed || (!asking(state.getSnapshot()) && state.getSnapshot() !== "unreachable")) return
+      // A refused wire credential needs one fresh encrypted check on that
+      // host. Keep checking while the guest confirms a possible revocation.
+      if (
+        options.tunnel &&
+        !confirming &&
+        error instanceof WireError &&
+        hasCode(error, "DISCONNECTED") &&
+        unauthorized(error.cause)
+      )
+        return probe(as, true)
       const part = outdated(error)
       if (part) set(`${part}-outdated`)
       else if (options.tunnel && moved(error)) {
@@ -370,16 +374,27 @@ export const pageSession = (options: PageOptions): PageSession => {
     }
   })
 
+  const pair = (): void => {
+    const at = signIns
+    const failed = (error: unknown) => {
+      if (closed || signIns !== at || state.getSnapshot() === "signed-in") return
+      clearTimeout(timer)
+      set(outdated(error) === "relay" ? "relay-outdated" : "unreachable")
+    }
+    try {
+      const action = options.tunnel?.pair()
+      if (action) void action.catch(failed)
+    } catch (error) {
+      failed(error)
+    }
+  }
+
   // A sign-in link in the address, as the page was opened with or as one opened in this tab
   // later: traded at once, and taken out of the address so a reload or a bookmark doesn't send it
   // again. With none, the page signs in by the cookie it may hold.
   const takeLink = (): boolean => {
     const linked = options.fragment?.read() ?? ""
     if (!linked.startsWith(`#${signInFragment}`)) return false
-    if (options.tunnel) {
-      options.tunnel.pair()
-      return true
-    }
     options.fragment?.strip()
     if (pending !== undefined && state.getSnapshot() === "signing-in") return true
     // Signed in already: a link opened again adds nothing, and the app keeps running.
@@ -403,7 +418,7 @@ export const pageSession = (options: PageOptions): PageSession => {
     command,
     session,
     signIn: (text) => {
-      if (options.tunnel) return options.tunnel.pair()
+      if (options.tunnel) return pair()
       if (asking(state.getSnapshot())) return
       const code = readSignInCode(text)
       if (code) void trade(code)
@@ -411,7 +426,7 @@ export const pageSession = (options: PageOptions): PageSession => {
     },
     signInAgain: () => {
       if (state.getSnapshot() !== "signed-out-here") return
-      if (options.tunnel) options.tunnel.pair()
+      if (options.tunnel) pair()
       else set("needs-sign-in")
     },
     retry: () => {
@@ -483,7 +498,7 @@ export const pageSession = (options: PageOptions): PageSession => {
     device: () => device,
     ...(options.tunnel && {
       tunnel: {
-        pair: options.tunnel.pair,
+        pair,
         unheard,
         unchecked: uncheckedLast,
         moved: movedLast,

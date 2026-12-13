@@ -38,11 +38,12 @@ export type Transport = {
    */
   opened?(channel: Channel, answer: Answer): void | Promise<void>
   /**
-   * A wire handshake rejected this channel's credential. Notified before closing it; opting
-   * in reports DISCONNECTED with the refusal as its cause, so prepare may obtain fresh proof
-   * on a retry. Acceptance-hook failures never invoke this notification.
+   * A wire handshake rejected this channel's credential. Receives the server's refusal reason
+   * when provided, before the channel closes. Opting in reports DISCONNECTED with the
+   * refusal as its cause, so prepare may obtain fresh proof on a retry. Acceptance-hook
+   * failures never invoke this notification.
    */
-  unauthorized?(channel: Channel): void
+  unauthorized?(channel: Channel, reason?: string): void
 }
 
 /**
