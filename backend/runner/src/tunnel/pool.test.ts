@@ -13,15 +13,18 @@ import { cert, key } from "../links/transport.fixture.js"
 import { serveWired, wire } from "../runner.js"
 import { describe, expect, it } from "../test.js"
 import type { Resources } from "../testing/resources.js"
+import { proposalDigest } from "./graph.js"
 import { PoolJournal } from "./journal.js"
 import { newKeys } from "./keys.js"
 import { Pool } from "./pool.js"
+import { poolChangeId, PoolState } from "./state.js"
 
 const machine = async (
   resources: Resources,
   name: string,
   configured: boolean,
   adoption = true,
+  newer = false,
 ) => {
   const http = createServer({ cert, key })
   http.listen(0, "127.0.0.1")
@@ -32,6 +35,32 @@ const machine = async (
   const { store } = parts
   store.settings.savePreference("machines", "true", { now: 1 })
   if (configured) store.tunnel.keys(newKeys(), 1, store.settings.runnerId())
+  if (newer) {
+    const journal = new PoolJournal(store.queries)
+    const id = store.settings.runnerId()
+    const state = new PoolState(store, journal, { id, name }, "https://example.test")
+    const before = state.current()
+    const tx = poolChangeId()
+    const proposal = {
+      action: "forget" as const,
+      target: null,
+      before: [before.hash],
+      after: [before.hash],
+      participants: [id],
+    }
+    journal.begin({
+      tx,
+      coordinator: id,
+      revision: 53,
+      digest: proposalDigest(tx, id, proposal),
+      phase: "prepared",
+      input: before.roster.version,
+      tree: [{ runnerId: id, parent: null, edge: null }],
+      proposal,
+      pending: [id],
+      metadata: {},
+    })
+  }
   const runner = serveWired(options, parts)
   const links = runner.links
   if (!(links instanceof Links) || !runner.id) throw new Error("Missing runner links")
@@ -61,7 +90,7 @@ const greeted = (a: Machine, b: Machine) =>
   new Promise<void>((resolve, reject) => {
     const signal = AbortSignal.timeout(5000)
     const stop = a.links.subscribe(() => inspect())
-    function inspect() {
+    const inspect = () => {
       if (!a.links.poolSession(b.id)) return
       stop()
       resolve()
@@ -83,6 +112,42 @@ const pair = async (a: Machine, b: Machine) => {
 }
 
 describe("shared phones through the production router", () => {
+  it("rotates the founder's slot, retires unspent machine invites and requires a new owner secret", async ({
+    resources,
+  }) => {
+    const a = await machine(resources, "desk", true, false)
+    const b = await machine(resources, "laptop", false, false)
+    const invite = a.links.invite()
+    const old = (await a.client.tunnel.status()).slot
+    a.store.tunnel.set({
+      secret: "old-secret",
+      secretRelay: "https://relay.example",
+      relay: "https://relay.example",
+    })
+    expect(await a.client.tunnel.forget()).toEqual({ phones: 0 })
+    const status = await a.client.tunnel.status()
+    expect(status.slot).not.toBe(old)
+    expect(status.recovery).toBe("change-secret")
+    expect(a.store.tunnel.get()?.secret).toBeNull()
+    await expect(b.links.join(invite.url, invite.invite)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    })
+    expect(a.journal.current()?.roster.members).toHaveLength(1)
+  })
+
+  it("keeps a later revision's durable vote fenced on rollback and names the required update", async ({
+    resources,
+  }) => {
+    const a = await machine(resources, "desk", true, false, true)
+    expect(await a.client.tunnel.status()).toMatchObject({
+      connected: false,
+      reason: "update-novadeck",
+      problem: "Update Novadeck to finish joining.",
+    })
+    await expect(a.client.tunnel.forget()).rejects.toMatchObject({ code: "CONFLICT" })
+    expect(a.journal.locked()?.revision).toBe(53)
+  })
+
   it("keeps adoption dormant after both greetings", async ({ resources }) => {
     const a = await machine(resources, "desk", true, false)
     const b = await machine(resources, "laptop", false, false)
@@ -93,7 +158,7 @@ describe("shared phones through the production router", () => {
     expect(await a.client.machines.admissions()).toEqual([])
   })
 
-  for (const action of ["remove", "forget"] as const)
+  for (const action of ["remove", "forget", "split", "edge"] as const)
     it(`requires both owner decisions, withholds an unadmitted seed, then applies ${action}`, async ({
       resources,
     }) => {
@@ -101,6 +166,7 @@ describe("shared phones through the production router", () => {
       const b = await machine(resources, "laptop", false)
       await pair(a, b)
       const received: string[] = []
+      let third: Machine | undefined
       const events = new EventTarget()
       let first: string | undefined
       const original = Pool.prototype.receive
@@ -111,7 +177,15 @@ describe("shared phones through the production router", () => {
       ) {
         const reply = await original.call(this, session, input)
         received.push(input.kind + " " + reply.result)
+        if (
+          input.kind === "commit" &&
+          third &&
+          [a, b, third].every((node) => node.journal.current()?.roster.edges.length === 3)
+        )
+          events.dispatchEvent(new Event("triangle"))
         events.dispatchEvent(new Event(input.kind))
+        if (input.kind === "commit" && reply.result === "committed")
+          events.dispatchEvent(new Event(input.tx + "-" + input.to))
         if (input.kind === "release" && reply.result === "kept" && input.tx !== first)
           events.dispatchEvent(new Event("cut-release"))
         return reply
@@ -136,7 +210,9 @@ describe("shared phones through the production router", () => {
           )
         })
       const preview = heard("preview")
-      await expect(b.client.machines.joinPlan(a.id)).rejects.toMatchObject({ code: "CONFLICT" })
+      const requestPreview =
+        action === "forget" ? a.client.machines.joinPlan(b.id) : b.client.machines.joinPlan(a.id)
+      await expect(requestPreview).rejects.toMatchObject({ code: "CONFLICT" })
       await preview
       const plan = await b.client.machines.joinPlan(a.id)
       expect(plan).toMatchObject({ phones: 0, roster: [{ id: a.id, name: "desk" }] })
@@ -152,7 +228,55 @@ describe("shared phones through the production router", () => {
       expect(a.journal.current()?.roster.members).toHaveLength(2)
       expect(b.journal.current()).toEqual(a.journal.current())
       expect(b.store.tunnel.get()).toBeUndefined()
+      await expect(b.client.tunnel.set({ enabled: true })).rejects.toMatchObject({
+        code: "CONFLICT",
+      })
+      expect(b.store.tunnel.get()).toBeUndefined()
       expect(received.some((line) => line.startsWith("state"))).toBe(false)
+      if (action === "split" || action === "edge") {
+        const c = await machine(resources, "server", false)
+        await pair(b, c)
+        const nextPreview = heard("preview")
+        await expect(c.client.machines.joinPlan(b.id)).rejects.toMatchObject({ code: "CONFLICT" })
+        await nextPreview
+        const next = await c.client.machines.joinPlan(b.id)
+        expect(next.roster).toHaveLength(2)
+        await c.client.machines.joinPool(next.tx)
+        const [incoming] = await b.client.machines.admissions()
+        expect(incoming!.tx).toBe(next.tx)
+        const joined = Promise.all([heard(next.tx + "-" + a.id), heard(next.tx + "-" + c.id)])
+        await b.client.machines.approve(next.tx, incoming!.digest, true)
+        await joined
+        const before = a.journal.current()!
+        expect(before.roster.members).toHaveLength(3)
+        expect(c.journal.current()).toEqual(before)
+        if (action === "edge") {
+          third = c
+          const triangle = heard("triangle")
+          await pair(a, c)
+          await triangle
+          third = undefined
+          expect(a.journal.current()?.roster.head).toEqual(before.roster.head)
+          expect(a.journal.current()?.roster.members).toEqual(before.roster.members)
+          expect(await a.client.machines.removePlan(b.id)).toMatchObject({ cut: [], away: [] })
+          return
+        }
+        await expect(a.client.machines.remove(b.id)).rejects.toMatchObject({ code: "CONFLICT" })
+        const cut = await a.client.machines.removePlan(b.id)
+        expect(cut.cut).toEqual([{ id: c.id, name: "server" }])
+        const done = Promise.all([heard(cut.tx + "-" + b.id), heard(cut.tx + "-" + c.id)])
+        await a.client.machines.removePool(b.id, cut.tx)
+        await done
+        expect(a.journal.current()?.roster.head?.slot).not.toBe(before.roster.head?.slot)
+        expect(a.journal.current()?.roster.members).toHaveLength(1)
+        expect(b.journal.current()?.roster.head).toEqual(before.roster.head)
+        expect(b.journal.current()?.roster.members).toHaveLength(2)
+        expect(c.journal.current()).toEqual(b.journal.current())
+        expect(b.journal.current()?.drops[0]?.runnerId).toBe(a.id)
+        expect(a.links.runner(b.id)).toBeUndefined()
+        expect(b.links.runner(c.id)).toBeDefined()
+        return
+      }
       if (action === "forget") {
         const old = a.journal.current()!.roster.head!.slot
         const [, reply] = await Promise.all([heard("commit"), a.client.tunnel.forget()])

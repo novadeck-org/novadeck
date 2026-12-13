@@ -214,7 +214,7 @@ export class PoolChanges {
     } finally {
       this.driving.delete(tx)
       if (this.requested.delete(tx)) this.kick(tx)
-      const held = this.journal.work(tx)
+      const held = this.closed ? undefined : this.journal.work(tx)
       if (
         held !== undefined &&
         decided(held) &&
@@ -383,7 +383,7 @@ export class PoolChanges {
     )
   }
 
-  private kick(tx: string): void {
+  kick(tx: string): void {
     queueMicrotask(() => {
       if (!this.closed) void this.advance(tx).catch(() => this.retry(tx))
     })

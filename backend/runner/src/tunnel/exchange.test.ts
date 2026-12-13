@@ -1,7 +1,12 @@
 import { generateKeyPairSync, randomBytes } from "node:crypto"
 import { setImmediate } from "node:timers/promises"
 
-import type { LinkTunnelInput, LinkTunnelPayload, PoolMember } from "@novadeck/protocol"
+import {
+  linkTunnelInput,
+  type LinkTunnelInput,
+  type LinkTunnelPayload,
+  type PoolMember,
+} from "@novadeck/protocol"
 import { vi } from "vitest"
 
 import { Devices } from "../devices/devices.js"
@@ -11,11 +16,13 @@ import type { LinkSession } from "../links/links.js"
 import { describe, expect, it } from "../test.js"
 import type { Resources } from "../testing/resources.js"
 import { WorkspaceStore } from "../workspaces/store.js"
+import { PoolCapabilities } from "./capabilities.js"
 import { PoolDelivery } from "./delivery.js"
 import { PoolExchange, type ExchangeOptions } from "./exchange.js"
 import { dropHash, snapshotOf, type PoolDrop } from "./graph.js"
 import { PoolJournal } from "./journal.js"
 import { hostKeyOf, slotKeyOf, slotOf, slotPlace } from "./keys.js"
+import { PoolReports } from "./reports.js"
 import { poolNonce, PoolState } from "./state.js"
 import type { Tunnel } from "./tunnel.js"
 
@@ -245,6 +252,124 @@ const ready = (net: ReturnType<typeof network>) =>
   net.nodes.every((node) => [...node.sessions.keys()].every((id) => node.exchange.ready(id)))
 
 describe("confirmed pool exchange", () => {
+  it("forwards a host report only from the committed parent and withdraws it on connection loss", async ({
+    resources,
+  }) => {
+    const net = network(resources, 3)
+    const roster = net.snapshot.roster
+    const a = net.nodes[0]!,
+      b = net.nodes[1]!,
+      c = net.nodes[2]!
+    const sent: LinkTunnelPayload<"host">[] = []
+    const reports = new PoolReports({
+      here: b.id,
+      paths: new PoolCapabilities(b.store.queries, b.id),
+      session: (id) => b.sessions.get(id),
+      changed: () => {},
+      send: async (to, input) => {
+        if (to === a.id && input.runnerId === c.id) sent.push(input)
+        return { result: "kept" }
+      },
+    })
+    resources.defer(() => reports.close())
+    const member = roster.members[2]!
+    const report: LinkTunnelPayload<"host"> = {
+      kind: "host",
+      tx: poolNonce(),
+      slot: roster.head!.slot,
+      version: roster.version,
+      runnerId: c.id,
+      member: member.member,
+      hostKey: member.hostKey!,
+      hosting: "ready",
+    }
+    expect(reports.receive(roster, a.id, report).result).toBe("stale")
+    expect(reports.receive(roster, c.id, { ...report, member: poolNonce() }).result).toBe("stale")
+    expect(reports.receive(roster, c.id, report).result).toBe("kept")
+    reports.sync(roster, "pending")
+    await setImmediate()
+    reports.sync(roster, "pending")
+    expect(sent.map((row) => row.hosting)).toEqual(["ready"])
+    b.sessions.delete(c.id)
+    reports.sync(roster, "pending")
+    expect(reports.get(roster, c.id)).toBeUndefined()
+    expect(sent.map((row) => row.hosting)).toEqual(["ready", "pending"])
+  })
+
+  it("reports a bridge downgrade without changing the voting roster and keeps it across sleep", ({
+    resources,
+  }) => {
+    const net = network(resources, 3)
+    const roster = net.snapshot.roster
+    const a = net.nodes[0]!,
+      b = net.nodes[1]!,
+      c = net.nodes[2]!
+    const front = new PoolCapabilities(a.store.queries, a.id)
+    const bridge = new PoolCapabilities(b.store.queries, b.id)
+    expect(
+      bridge.local(
+        roster,
+        (id) => (id === c.id ? 51 : 52),
+        () => false,
+      ),
+    ).toBe(true)
+    expect(bridge.offer(roster, c.id)).not.toContainEqual([2, 51])
+    expect(front.receive(roster, c.id, [[2, 51]], true)).toBe(false)
+    expect(front.receive(roster, b.id, [[1, 12]], true)).toBe(false)
+    expect(front.receive(roster, b.id, bridge.offer(roster, a.id), false)).toBe(true)
+    expect(front.blocker(roster)?.id).toBe(c.id)
+    expect(a.journal.current()).toEqual(net.snapshot)
+    a.journal.install(snapshotOf({ ...roster, version: poolNonce() }))
+    const reopened = new PoolCapabilities(a.store.queries, a.id)
+    reopened.local(
+      roster,
+      () => undefined,
+      () => false,
+    )
+    expect(reopened.blocker(roster)?.id).toBe(c.id)
+    expect(
+      bridge.local(
+        roster,
+        () => 52,
+        () => false,
+      ),
+    ).toBe(false)
+    expect(bridge.blocker(roster)?.id).toBe(c.id)
+    expect(
+      bridge.local(
+        roster,
+        () => 52,
+        () => true,
+      ),
+    ).toBe(true)
+    const upgrade = bridge.offer(roster, a.id)
+    expect(reopened.receive(roster, b.id, upgrade, false)).toBe(false)
+    expect(reopened.blocker(roster)?.id).toBe(c.id)
+    expect(reopened.receive(roster, b.id, upgrade, true)).toBe(true)
+    expect(reopened.blocker(roster)).toBeUndefined()
+    const offer = {
+      kind: "offer",
+      tx: poolNonce(),
+      roster,
+      capabilities: bridge.offer(roster, a.id),
+    }
+    expect(linkTunnelInput.safeParse(offer).success).toBe(true)
+    for (const capabilities of [
+      [
+        [2, 51],
+        [2, 52],
+      ],
+      [[65, 51]],
+      [[2, 0]],
+      [
+        [1, 51],
+        [0, 52],
+      ],
+      Array.from({ length: 66 }, () => [0, 52]),
+    ])
+      expect(linkTunnelInput.safeParse({ ...offer, capabilities }).success).toBe(false)
+  })
+
   it("lets the smaller runner initiate each newly admitted connection", async ({ resources }) => {
     const net = network(resources)
     const [a, b] = net.nodes as [(typeof net.nodes)[number], (typeof net.nodes)[number]]

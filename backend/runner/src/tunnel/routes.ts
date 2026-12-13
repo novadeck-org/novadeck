@@ -450,7 +450,7 @@ export class PoolRoutes {
     }
   }
 
-  private kick(tx: string): void {
+  kick(tx: string): void {
     if (this.closed || this.queued.has(tx)) return
     this.queued.add(tx)
     queueMicrotask(() => {

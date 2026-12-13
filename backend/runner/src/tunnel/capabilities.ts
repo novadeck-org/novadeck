@@ -10,24 +10,37 @@ type Observations = [number, number][]
  * committed tree rooted at the member whose revision was observed. */
 export class PoolCapabilities {
   private version: string | undefined
-  private readonly parents = new Map<string, string>()
+  private readonly branches = new Map<string, { parent: string | undefined; children: string[] }>()
   constructor(
     private readonly queries: Queries,
     private readonly here: string,
   ) {}
 
-  private parent(roster: PoolRoster, id: string): string | undefined {
+  branch(roster: PoolRoster, id: string) {
     if (this.version !== roster.version) {
       this.version = roster.version
-      this.parents.clear()
+      this.branches.clear()
     }
-    if (id === this.here) return undefined
-    const saved = this.parents.get(id)
+    const saved = this.branches.get(id)
     if (saved) return saved
-    const parent = routeTree(roster, id).find((row) => row.runnerId === this.here)?.parent
-    if (!parent) return undefined
-    this.parents.set(id, parent)
-    return parent
+    // Compute paths from the committed graph even for members whose capability
+    // is unknown. A missing greeting is recovered over these same paths.
+    const tree = routeTree(
+      roster,
+      id,
+      undefined,
+      Object.fromEntries(roster.members.map((m) => [m.runnerId, poolRecoverySince])),
+    )
+    const branch = {
+      parent: tree.find((row) => row.runnerId === this.here)?.parent ?? undefined,
+      children: tree.filter((row) => row.parent === this.here).map((row) => row.runnerId),
+    }
+    this.branches.set(id, branch)
+    return branch
+  }
+
+  private parent(roster: PoolRoster, id: string) {
+    return this.branch(roster, id).parent
   }
 
   private observed() {
@@ -41,7 +54,10 @@ export class PoolCapabilities {
     )
   }
 
-  private record(member: string, revision: number): boolean {
+  private record(member: string, revision: number, replayed: boolean): boolean {
+    // Keep a known downgrade durable during recovery, including if this process
+    // stops between the next offer and the revocation barrier.
+    if (revision >= poolRecoverySince && !replayed) return false
     return (
       this.queries
         .run`UPDATE tunnel_members SET revision=${revision} WHERE member=${member} AND revision IS NOT ${revision}`
@@ -49,13 +65,18 @@ export class PoolCapabilities {
     )
   }
 
-  local(roster: PoolRoster, connected: (id: string) => number | undefined): boolean {
+  local(
+    roster: PoolRoster,
+    connected: (id: string) => number | undefined,
+    replayed: (id: string) => boolean,
+  ): boolean {
     let changed = false
     for (const member of roster.members) {
       const id = member.runnerId
       if (id === this.here || this.parent(roster, id) !== id) continue
       const revision = connected(id)
-      if (revision !== undefined && this.record(member.member, revision)) changed = true
+      if (revision !== undefined && this.record(member.member, revision, replayed(id)))
+        changed = true
     }
     return changed
   }
@@ -72,13 +93,13 @@ export class PoolCapabilities {
     return rows
   }
 
-  receive(roster: PoolRoster, from: string, rows: Observations): boolean {
+  receive(roster: PoolRoster, from: string, rows: Observations, replayed: boolean): boolean {
     let changed = false
     for (const [index, revision] of rows) {
       const member = roster.members[index]
       if (!member || member.runnerId === from || this.parent(roster, member.runnerId) !== from)
         continue
-      if (this.record(member.member, revision)) changed = true
+      if (this.record(member.member, revision, replayed)) changed = true
     }
     return changed
   }

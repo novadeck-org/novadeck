@@ -16,7 +16,12 @@ type Round = {
   tx: string
   step: Step
   generation: number
-  remote?: { tx: string; step: Step; drops: Map<string, PoolDrop> }
+  remote?: {
+    tx: string
+    step: Step
+    drops: Map<string, PoolDrop>
+    capabilities: [number, number][] | undefined
+  }
   old: Set<string>
   switched: string | undefined
   sent: string | undefined
@@ -40,7 +45,7 @@ export type ExchangeOptions = {
   send: (id: string, input: LinkTunnelInput) => Promise<LinkTunnelAnswer>
   fenced: () => boolean
   capabilities?: (id: string) => [number, number][]
-  observe?: (id: string, rows: [number, number][]) => void
+  observe?: (id: string, rows: [number, number][], replayed: boolean) => void
   changed: () => void
 }
 type Packet = LinkTunnelPayload<"offer" | "drop" | "barrier" | "retire" | "switch" | "state">
@@ -93,6 +98,11 @@ export class PoolExchange {
 
   private both(id: string, round: Round, level: Step): boolean {
     return this.valid(id, round) && at(round.step, level) && at(round.remote?.step, level)
+  }
+
+  replayed(id: string): boolean {
+    const round = this.rounds.get(id)
+    return !!round && this.both(id, round, "revoked") && !this.revokes(id)
   }
 
   ready(id: string, level: Step = "synced"): boolean {
@@ -270,6 +280,8 @@ export class PoolExchange {
     if (!current() || this.revokes(id)) return
     if (round.step === "dropped" && !(await barrier("revoked"))) return
     if (!this.both(id, round, "revoked")) return
+    this.options.observe?.(id, round.remote?.capabilities ?? [], true)
+    if (!current()) return
     const row = state.state(tx)
     if (!row || this.options.fenced()) return
     const switched = digest([slot, row.version, row.enabled, row.enabledAt])
@@ -324,15 +336,26 @@ export class PoolExchange {
       } catch {
         return stale
       }
+      const active = this.rounds.get(id)
+      if (active && this.valid(id, active) && active.old.has(input.tx)) return stale
+      if (input.capabilities) this.options.observe?.(id, input.capabilities, false)
       this.begun.add(session)
       this.sync(id)
       const round = this.rounds.get(id)
       if (!round || !this.valid(id, round)) return pending
       if (round.old.has(input.tx)) return stale
-      if (input.capabilities) this.options.observe?.(id, input.capabilities)
-      if (round.remote?.tx === input.tx) return kept
+      if (round.remote?.tx === input.tx) {
+        round.remote.capabilities = input.capabilities
+        if (this.replayed(id)) this.options.observe?.(id, input.capabilities ?? [], true)
+        return kept
+      }
       if (round.remote) round.old.add(round.remote.tx)
-      round.remote = { tx: input.tx, step: "offer", drops: new Map() }
+      round.remote = {
+        tx: input.tx,
+        step: "offer",
+        drops: new Map(),
+        capabilities: input.capabilities,
+      }
       round.generation += 1
       round.step = "offer"
       round.switched = undefined

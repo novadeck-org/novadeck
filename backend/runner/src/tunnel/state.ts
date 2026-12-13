@@ -16,6 +16,11 @@ import { hostKeyOf, newKeys, slotKeyOf, slotOf, slotPlace } from "./keys.js"
 import { edgesOf, memberOf } from "./transition.js"
 
 export const poolNonce = () => randomBytes(16).toString("base64url")
+export const poolChangeId = () => {
+  const bytes = randomBytes(16)
+  bytes.writeBigUInt64BE(BigInt(Date.now()))
+  return bytes.toString("base64url")
+}
 const encode = (value: Uint8Array) => Buffer.from(value).toString("base64url")
 const decode = (value: string) => Buffer.from(value, "base64url")
 const publicHost = (key: Uint8Array) => encode(hostKeyOf(key).publicKey)

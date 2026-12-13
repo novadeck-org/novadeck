@@ -304,6 +304,13 @@ export class PoolAdmissions {
 
   joinPlan(session: string, id: string): PoolJoinPlan {
     this.authorized(session, "owner")
+    const current = this.options.current().roster
+    if (current.head && !current.members.some((m) => m.runnerId === id)) {
+      this.ask(id)
+      return conflict(
+        "Confirm joining on the other computer. A computer with its own slot must leave it first.",
+      )
+    }
     this.begin(id)
     const joining = this.joining.get(id)!
     const request = joining.request

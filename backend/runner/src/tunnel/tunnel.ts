@@ -115,6 +115,8 @@ const selectProtocol = ({ relay, protocols, channels, maxHosts }: RelayVersion):
 }
 
 export type PoolHost = {
+  hostingChanged(): void
+  updateRequired(): string | undefined
   pins(device: string): LinkPinSet | undefined
   admitted(record: TunnelRecord, origin: string, layout: RelayLayout | undefined): void
   edited(previous: TunnelRecord, relayChanged: boolean): void
@@ -492,6 +494,13 @@ export class Tunnel {
     this.changed()
   }
 
+  hosting(): "pending" | "ready" | "update-relay" | "slot-full" {
+    if (!this.allowed() || this.fenced) return "pending"
+    const reason = this.problem?.reason ?? (this.library && this.unshared(this.library)?.reason)
+    if (reason === "slot-full" || reason === "update-relay") return reason
+    return this.confirmed() && this.library && !reason ? "ready" : "pending"
+  }
+
   confirmed(): boolean {
     const record = this.options.records.get()
     return (
@@ -556,6 +565,9 @@ export class Tunnel {
   set(change: TunnelChange): TunnelSettings {
     if (this.fenced) throw changed()
     const was = this.options.records.get()
+    // A committed adopter may still be waiting for the admitted slot seed.
+    // A settings edit must never allocate a competing local slot meanwhile.
+    if (!was && this.pool?.canHost() === false) throw changed()
     if (change.rebind === true && !(change.enabled ?? was?.enabled ?? false))
       throw new DomainError("CONFLICT", 'Turn on "Reach this computer from anywhere" first.')
     const relayAfter = change.relay === undefined ? was?.relay : change.relay
@@ -804,15 +816,18 @@ export class Tunnel {
       this.library === undefined ? undefined : this.library === null ? "missing" : "present"
     // Machines off and a build with no library are said with it off too: the person reads
     // them before turning it on. The rest only while it's on.
-    const problem = !this.allowed()
-      ? trouble("machines-off")
-      : library === "missing"
-        ? trouble("no-library")
-        : !enabled
-          ? undefined
-          : (this.problem ??
-            (this.admitted && this.library != null ? this.unshared(this.library) : undefined) ??
-            this.damaged)
+    const update = this.pool?.updateRequired()
+    const problem = update
+      ? trouble("update-novadeck", update)
+      : !this.allowed()
+        ? trouble("machines-off")
+        : library === "missing"
+          ? trouble("no-library")
+          : !enabled
+            ? undefined
+            : (this.problem ??
+              (this.admitted && this.library != null ? this.unshared(this.library) : undefined) ??
+              this.damaged)
     return {
       enabled,
       slot: record === undefined ? null : this.slot(record),
@@ -882,6 +897,7 @@ export class Tunnel {
 
   /** Tells `watch` that what `status` says may have changed, once per `watchMs`. */
   private changed(): void {
+    if (!this.closed) this.pool?.hostingChanged()
     if (this.closed || this.watchers.size === 0 || this.telling !== undefined) return
     this.telling = setTimeout(() => {
       this.telling = undefined

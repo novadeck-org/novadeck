@@ -831,9 +831,19 @@ tell each other their agents and projects, and carry their agents' messages (ste
 - **Tunnel readiness (revision 50).** The dialler reports `verifiedWss` on
   `link.pair` and `link.hello` for a verified TLS connection. Only a new
   credential paired that way can get `securePair: true`. Existing links
-  retain their messaging and device calls. The reserved `link.tunnel` call
-  answers `insecure-link` without both pairing and current connection evidence,
-  `outdated` otherwise. Neither answer shares settings, keys or phone access.
+  retain their messaging and device calls. `link.tunnel` answers `insecure-link`
+  without both pairing and current connection evidence. Revisions 50 and 51
+  read the request and answer `outdated`. From 52 both greetings must also
+  pass on this connection before a pool exchange. New adoption defaults to
+  off. Existing pools still exchange decisions, revocations and confirmed state.
+- **Admission (revision 52).** Pairing links the machines for messaging.
+  For phone access, the joining owner requests `machines.joinPlan({ id })`
+  and confirms `machines.joinPool({ tx })` after seeing the destination slot,
+  roster and phone count. A pending preview returns `CONFLICT` until it arrives.
+  On the destination, the owner or a signed-in device reads `machines.admissions`
+  and calls `machines.approve({ tx, digest, allow })`. Both decisions bind
+  the exact link and roster. A new plan needs new approvals. A configured
+  machine cannot give up its slot at revision 52.
 - **Who may call what.** `link.*` are marked `scope: "link"` in the contract, which
   `contract.json` keeps and the compatibility check reads with runners at both ends. The
   runner's `permits` serves them to a linked runner alone, which may call nothing else, and
@@ -845,7 +855,17 @@ tell each other their agents and projects, and carry their agents' messages (ste
   `name`, its `word` here (its name folded as a project's is, made distinct as `ubuntu-2`;
   `machines.rename` changes it, folded, `CONFLICT` if another has it), the `url` this runner
   dials it at (null where it dials here), its `state` and `since`.
-- **Removing.** `machines.remove({ id })` takes the machine off the list at once and ends the
+  From 52, `pool` reports phone readiness separately from the link state.
+  Treat an unknown value as `pending`. Optional `blocking` names a runner
+  that needs an update, including one reached through another machine.
+- **Pool removal (revision 52).** `machines.removePlan({ id })` returns the
+  transaction, the machines beyond the cut and those away. A split needs
+  `machines.removePool({ id, tx })` against the same preview. The initiating
+  side takes a fresh slot and the far side keeps its phones. Ordinary removal
+  still works where no split is needed. A retired link can finish its exact
+  revocations and decision receipts until release. Owner tunnel status and
+  watch include `removal` while delivery is pending.
+- **Removing an ordinary link.** `machines.remove({ id })` takes the machine off the list at once and ends the
   link's sockets; what waits on that runner goes, as do the devices minted at its asking. From
   revision 38 the other runner is told to forget the link too: the link is kept, marked removed
   (`links.removed_at`, schema 29) and going by the runner's id so its word is free, on a fresh
@@ -1200,12 +1220,19 @@ to a runner at 46 whose `tunnel.get` answers.
   someone else saw stops working once the person makes another. Losing admission invalidates it.
   From caller revision 51 a refusal gives `TUNNEL_UNAVAILABLE` (409) with
   `{reason,issuer}`. Reasons are `not-admitted`, `slot-full`, `update-relay`, `outdated`
-  and `unavailable`. The issuer is null while each slot has one machine. Earlier
+  and `unavailable`. From 52 the issuer can name a different member that just
+  confirmed it can issue a code. Otherwise it is null. Earlier
   callers get `CONFLICT` with the same guidance. The last successful handshake
   determines the caller revision. A failed handshake keeps the previous one.
 - `tunnel.forget` is "Forget every phone". It makes new host keys, and so a new slot. Every
   phone of the old slot is signed out and its connections end, and unspent links stop working.
   It answers `{ phones }`, how many were signed out.
+  From 52 this call requires the full pool. To exclude a missing or stolen
+  machine, the owner previews `tunnel.forgetPlan({ exclude })` and confirms
+  `tunnel.forgetPool({ tx })` on that session. An owner-mode relay can require
+  a new secret, shown by `recovery: "change-secret"`.
+  Workspace schema 35 retires existing local phone keys. Pair those phones
+  again on channel 2. Desktop and linked-runner credentials survive migration.
 - `tunnel.status` answers how it stands:
   - `slot` and `origin`, null before it was first turned on;
   - `relay`, and its `mode` (`open` or `owner`);

@@ -196,6 +196,17 @@ export class PoolJournal {
         a: string
         b: string
       }[]
+      // Reinstalling a same-slot roster cannot erase a newer observed downgrade.
+      // A replacement member has a new incarnation and starts with its vote evidence.
+      const observed = new Map(
+        (
+          this.queries
+            .all`SELECT member,revision FROM tunnel_members WHERE slot=${slot ?? null}` as {
+            member: string
+            revision: number | null
+          }[]
+        ).map((row) => [row.member, row.revision]),
+      )
       void this.queries.run`DELETE FROM tunnel_edges`
       void this.queries.run`DELETE FROM tunnel_members`
       if (checked === undefined) {
@@ -207,7 +218,7 @@ export class PoolJournal {
         for (const member of roster.members)
           void this.queries.run`
             INSERT INTO tunnel_members (member, runner_id, slot, host_key, revision, name)
-            VALUES (${member.member}, ${member.runnerId}, ${slot}, ${member.hostKey === null ? null : Buffer.from(member.hostKey, "base64url")}, ${member.revision}, ${member.name})`
+            VALUES (${member.member}, ${member.runnerId}, ${slot}, ${member.hostKey === null ? null : Buffer.from(member.hostKey, "base64url")}, ${observed.has(member.member) ? observed.get(member.member)! : member.revision}, ${member.name})`
         for (const [first, second, edge] of roster.edges) {
           let a = roster.members[first]!
           let b = roster.members[second]!

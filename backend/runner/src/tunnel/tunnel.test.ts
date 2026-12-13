@@ -204,9 +204,9 @@ const scripted = (
   }
   let answer: "dialing" | "busy" | "throws" = "dialing"
   const host: LinkHost = {
-    fencePins: vi.fn(),
-    resumePins: vi.fn(),
-    refreshPins: vi.fn(),
+    fencePins: vi.fn<LinkHost["fencePins"]>(),
+    resumePins: vi.fn<LinkHost["resumePins"]>(),
+    refreshPins: vi.fn<LinkHost["refreshPins"]>(),
     open: (token) => {
       if (answer === "throws") throw new TypeError("Invalid character in header content")
       opened.push(token)

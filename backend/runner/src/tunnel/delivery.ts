@@ -207,9 +207,9 @@ export class PoolDelivery {
   }
 
   private canAdd(peer: string): boolean {
+    if (this.stop.signal.aborted) return false
     const pool = this.options.current()
     return (
-      !this.stop.signal.aborted &&
       !this.options.fenced() &&
       this.options.ready(peer) &&
       pool !== undefined &&

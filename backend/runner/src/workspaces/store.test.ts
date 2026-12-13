@@ -2774,17 +2774,15 @@ main...feature', 'changes', '/p',
                 .map((row) => JSON.stringify(row))
                 .toSorted(),
             ).toEqual(
-              before[table]
-                .map((json: string) => {
-                  const row = JSON.parse(json) as Record<string, unknown>
-                  if (
-                    table === "devices" &&
-                    ["a".repeat(22), "s".repeat(22)].includes(String(row.id))
-                  )
-                    row.revoked_at = at
-                  return JSON.stringify(row)
-                })
-                .toSorted(),
+              before[table]!.map((json: string) => {
+                const row = JSON.parse(json) as Record<string, unknown>
+                if (
+                  table === "devices" &&
+                  ["a".repeat(22), "s".repeat(22)].includes(String(row.id))
+                )
+                  row.revoked_at = at
+                return JSON.stringify(row)
+              }).toSorted(),
             )
           expect(after.prepare("SELECT id, key_local_only FROM devices ORDER BY id").all()).toEqual(
             ["a", "b", "c", "d", "f", "l", "p", "r", "s"].map((letter) => ({
@@ -3022,17 +3020,15 @@ main...feature', 'changes', '/p',
                 .map((row) => JSON.stringify(row))
                 .toSorted(),
             ).toEqual(
-              before[table]
-                .map((json: string) => {
-                  const row = JSON.parse(json) as Record<string, unknown>
-                  if (
-                    table === "devices" &&
-                    ["a".repeat(22), "s".repeat(22)].includes(String(row.id))
-                  )
-                    row.revoked_at = at
-                  return JSON.stringify(row)
-                })
-                .toSorted(),
+              before[table]!.map((json: string) => {
+                const row = JSON.parse(json) as Record<string, unknown>
+                if (
+                  table === "devices" &&
+                  ["a".repeat(22), "s".repeat(22)].includes(String(row.id))
+                )
+                  row.revoked_at = at
+                return JSON.stringify(row)
+              }).toSorted(),
             )
           }
           expect(

@@ -29,6 +29,7 @@ import {
   type PoolRoute,
   type PoolSnapshot,
 } from "./graph.js"
+import { poolChangeId } from "./state.js"
 
 type Payload<Kind extends LinkTunnelInput["kind"]> = Extract<LinkTunnelInput, { kind: Kind }>
 type Candidate = PoolCandidate
@@ -95,8 +96,9 @@ export class PoolRemovalPlans {
   private readonly exchanges = new Map<string, Exchange>()
   constructor(private readonly options: RemovalOptions) {}
 
-  private id(): string {
-    const id = this.options.id?.() ?? randomBytes(16).toString("base64url")
+  private id(change = false): string {
+    const id =
+      this.options.id?.() ?? (change ? poolChangeId() : randomBytes(16).toString("base64url"))
     if (!poolId.safeParse(id).success || this.previews.has(id) || this.exchanges.has(id)) conflict()
     return id
   }
@@ -163,7 +165,7 @@ export class PoolRemovalPlans {
     const cut = members(base).filter((id) => id !== target && !keep.includes(id))
     const reached = componentOf(base.roster, this.options.here, [], this.live().liveEdges)
     const away = members(base).filter((id) => !reached.includes(id))
-    const tx = this.id()
+    const tx = this.id(true)
     this.save({
       tx,
       session,
@@ -215,7 +217,7 @@ export class PoolRemovalPlans {
     )
     const excluded = [...exclude].toSorted(compare)
     const away = members(base).filter((id) => !keep.includes(id) && !excluded.includes(id))
-    const tx = this.id()
+    const tx = this.id(true)
     this.save({
       tx,
       session,
@@ -369,7 +371,7 @@ export class PoolRemovalPlans {
     preview.exchange = exchange
     this.stage(exchange)
     for (const to of preview.keep)
-      if (to !== this.options.here && !exchange.requested.has(to)) {
+      if (to !== this.options.here && !exchange.candidates.has(to)) {
         exchange.requested.add(to)
         const input: Candidate = {
           kind: "candidate",
