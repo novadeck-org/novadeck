@@ -1348,6 +1348,9 @@ describe("membership recovery through real pool participants", () => {
     // close() releases the waiter before its continuation runs. The store
     // can close in that same turn, while the other voter keeps its lock.
     close(1)
+    // The failed start also retires its preview. Cleanup must stay safe even
+    // if the bounded retired cache no longer remembers this transaction.
+    expect(coordinator.pool.removals["retired"].delete(held.tx)).toBe(true)
     const work = vi.spyOn(coordinator.journal, "work")
     resources.defer(() => work.mockRestore())
     await expect(removal).rejects.toMatchObject({ code: "CONFLICT" })

@@ -335,6 +335,7 @@ export class Pool implements PoolHost {
       phones: () => tunnel.status().phones,
       fresh: (tx) => this.fresh(tx),
       discard: (tx) => {
+        if (this.closed) return
         if (!journal.work(tx)) journal.discard(tx)
       },
       candidate: (tx, output) => this.candidate(tx, output),
