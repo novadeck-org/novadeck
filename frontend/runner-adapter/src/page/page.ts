@@ -8,7 +8,7 @@ import type { Transport } from "@novadeck/wire/client"
 import { CodeRefused, SignInClosed } from "./http"
 import type { PageTabs, TabNews } from "./tabs"
 import { cookieSocket } from "./transport"
-import { outdated, unchecked } from "./tunnel"
+import { hostRefused, moved, outdated, unchecked } from "./tunnel"
 
 // The page a runner serves to a browser (architecture/multi-runner-3b-ui.md): how it stands
 // before the app shows, and signing in and out. The page is a device of its own runner, signed in
@@ -23,7 +23,7 @@ export type PageOptions = {
   readonly name: string
   // Trades a code for the cookie (`httpSignIn`), resolving the device it made: rejects with
   // `CodeRefused`, or as unreachable.
-  readonly signIn: (code: string, name: string) => Promise<string | undefined>
+  readonly signIn?: (code: string, name: string) => Promise<string | undefined>
   // The command a person runs the runner by in its shell (`httpCommand`), asked once; none
   // names none.
   readonly command?: () => Promise<string | null>
@@ -53,7 +53,15 @@ export type PageOptions = {
   readonly awayMs?: number
   // Over the tunnel: where the phone pairs again (`Page.tunnel`), and how the page loads again
   // once its relay is updated (`retry` from `relay-outdated`).
-  readonly tunnel?: { readonly pair: () => void; readonly reload: () => void }
+  readonly tunnel?: {
+    readonly pair: () => void
+    readonly reload: () => void
+    // True hands confirmation to native before changing this page or its current session.
+    readonly requestUnpair?: () => boolean
+    readonly targetName?: Store<string | undefined>
+    // Reopens the guest after a completed sign-out or another tab changing its identity.
+    readonly reset?: () => void
+  }
 }
 
 export type PageSession = Page & {
@@ -99,6 +107,7 @@ export const pageSession = (options: PageOptions): PageSession => {
   const unheard = createStore(false)
   // Whether the last try to reach the computer failed its check, rather than found it away.
   const uncheckedLast = createStore(false)
+  const movedLast = createStore(false)
   const closedWhy = createStore<Closed | null>(null)
   const command = createStore<string | null>(null)
   void options.command?.().then(
@@ -134,6 +143,7 @@ export const pageSession = (options: PageOptions): PageSession => {
   const begin = (): void => {
     // Signed in, here or by another tab: an earlier sign-out's unheard is old news.
     unheard.update(() => false)
+    movedLast.update(() => false)
     set("signed-in")
     session.update((count) => count + 1)
   }
@@ -194,8 +204,26 @@ export const pageSession = (options: PageOptions): PageSession => {
             schedule()
           }, awayMs)
         if (status.state !== "closed") continue
+        const part = options.tunnel && outdated(status.error)
+        if (part) {
+          release()
+          set(`${part}-outdated`)
+          return
+        }
+        if (options.tunnel && moved(status.error)) {
+          movedLast.update(() => true)
+          refused("revoked")
+          return
+        }
+        if (options.tunnel && hostRefused(status.error)) {
+          release()
+          set("unreachable")
+          schedule()
+          return
+        }
         if (!unauthorized(status.error)) return
-        if (refusalOf(status.error) !== "revoked") refused(refusalOf(status.error))
+        if (options.tunnel || refusalOf(status.error) !== "revoked")
+          refused(refusalOf(status.error))
         else {
           release()
           set("checking")
@@ -250,7 +278,11 @@ export const pageSession = (options: PageOptions): PageSession => {
       if (closed || (!asking(state.getSnapshot()) && state.getSnapshot() !== "unreachable")) return
       const part = outdated(error)
       if (part) set(`${part}-outdated`)
-      else if (unauthorized(error)) refused(refusalOf(error), as)
+      else if (options.tunnel && moved(error)) {
+        movedLast.update(() => true)
+        refused("revoked")
+      } else if (unauthorized(error) && !(options.tunnel && hostRefused(error)))
+        refused(refusalOf(error), as)
       else {
         set("unreachable")
         uncheckedLast.update(() => unchecked(error))
@@ -276,6 +308,7 @@ export const pageSession = (options: PageOptions): PageSession => {
     pending = code
     set("signing-in")
     try {
+      if (!options.signIn) throw new Error("This page has no sign-in service.")
       device = await options.signIn(code, name)
       unheard.update(() => false)
     } catch (error) {
@@ -320,12 +353,14 @@ export const pageSession = (options: PageOptions): PageSession => {
   const stopTabs = tabs?.watch((news: TabNews) => {
     const now = state.getSnapshot()
     if (news === "signed-in" && (asked(now) || now === "unreachable")) {
+      options.tunnel?.reset?.()
       pending = undefined
       attempt = 0
       clearTimeout(timer)
       set("checking")
       void probe()
     } else if (news === "signed-out" && now !== "needs-sign-in" && !now.endsWith("-outdated")) {
+      options.tunnel?.reset?.()
       pending = undefined
       signIns += 1
       device = undefined
@@ -341,6 +376,10 @@ export const pageSession = (options: PageOptions): PageSession => {
   const takeLink = (): boolean => {
     const linked = options.fragment?.read() ?? ""
     if (!linked.startsWith(`#${signInFragment}`)) return false
+    if (options.tunnel) {
+      options.tunnel.pair()
+      return true
+    }
     options.fragment?.strip()
     if (pending !== undefined && state.getSnapshot() === "signing-in") return true
     // Signed in already: a link opened again adds nothing, and the app keeps running.
@@ -364,13 +403,16 @@ export const pageSession = (options: PageOptions): PageSession => {
     command,
     session,
     signIn: (text) => {
+      if (options.tunnel) return options.tunnel.pair()
       if (asking(state.getSnapshot())) return
       const code = readSignInCode(text)
       if (code) void trade(code)
       else set("code-refused")
     },
     signInAgain: () => {
-      if (state.getSnapshot() === "signed-out-here") set("needs-sign-in")
+      if (state.getSnapshot() !== "signed-out-here") return
+      if (options.tunnel) options.tunnel.pair()
+      else set("needs-sign-in")
     },
     retry: () => {
       const now = state.getSnapshot()
@@ -382,6 +424,7 @@ export const pageSession = (options: PageOptions): PageSession => {
       void reach()
     },
     signOut: async () => {
+      if (options.tunnel?.requestUnpair?.()) return
       // Its own refusal, as the revoke ends the connection, is this sign-out's, not news.
       stopEnd?.()
       stopEnd = undefined
@@ -399,6 +442,7 @@ export const pageSession = (options: PageOptions): PageSession => {
       } finally {
         signingOut = false
       }
+      options.tunnel?.reset?.()
       unheard.update(() => answer?.told === false)
       pending = undefined
       signIns += 1
@@ -417,7 +461,13 @@ export const pageSession = (options: PageOptions): PageSession => {
         } catch (error) {
           const part = outdated(error)
           if (part) set(`${part}-outdated`)
-          else if (unauthorized(error)) refused(refusalOf(error))
+          else if (options.tunnel && moved(error)) {
+            movedLast.update(() => true)
+            refused("revoked")
+          } else if (options.tunnel && hostRefused(error)) {
+            set("unreachable")
+            schedule()
+          } else if (unauthorized(error)) refused(refusalOf(error))
           else if (!signal.aborted && !(error instanceof WireError && hasCode(error, "CLOSED"))) {
             set("unreachable")
             schedule()
@@ -432,7 +482,13 @@ export const pageSession = (options: PageOptions): PageSession => {
     current: () => current,
     device: () => device,
     ...(options.tunnel && {
-      tunnel: { pair: options.tunnel.pair, unheard, unchecked: uncheckedLast },
+      tunnel: {
+        pair: options.tunnel.pair,
+        unheard,
+        unchecked: uncheckedLast,
+        moved: movedLast,
+        ...(options.tunnel.targetName && { targetName: options.tunnel.targetName }),
+      },
     }),
     reassigned,
     close: () => {

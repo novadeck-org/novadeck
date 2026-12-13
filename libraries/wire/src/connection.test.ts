@@ -8,7 +8,7 @@ import { connect, keep, type ConnectOptions } from "./connection.js"
 import { WireError, wireErrors } from "./errors.js"
 import { wireContract } from "./handshake.js"
 import { fakeChannel, memoryPorts } from "./testing.js"
-import { messagePort } from "./transport.js"
+import { messagePort, type Answer, type Transport } from "./transport.js"
 
 const contract = {
   ...wireContract,
@@ -32,6 +32,7 @@ type Server = {
   protocolVersion: number
   // Who it says it is, if it says.
   server?: { id: string; name: string }
+  device?: { id: string; name: string }
   seen: { clientId?: string | undefined; token?: string | undefined; protocolVersion: number }[]
   ports: MessagePortLike[]
   // How many of its ports have closed.
@@ -58,6 +59,7 @@ const serve = (): Server & { transport: ConnectOptions<typeof contract>["transpo
           epoch: server.epoch,
           protocolVersion: server.protocolVersion,
           ...(server.server !== undefined && { server: server.server }),
+          ...(server.device !== undefined && { device: server.device }),
         }
         if (server.silent)
           return new Promise<typeof answer>((resolve) => {
@@ -554,4 +556,460 @@ describe("keep", () => {
     expect(other.status.value).toEqual({ state: "closed" })
     await expect(other.ready()).resolves.toBeUndefined()
   })
+})
+
+const held = () => {
+  let resolve = () => {}
+  let reject = (_error: unknown) => {}
+  const promise = new Promise<void>((yes, no) => {
+    resolve = yes
+    reject = no
+  })
+  return { promise, resolve, reject }
+}
+const identity = { id: "00000000-0000-4000-8000-000000000001", name: "workbox" }
+
+const keepOpening = (
+  server: ReturnType<typeof serve>,
+  options: Partial<ConnectOptions<typeof contract>>,
+) => {
+  const wire = keep({
+    contract,
+    transport: server.transport,
+    revision,
+    oldestServer,
+    retryDelay: () => 0,
+    ...options,
+  })
+  onTestFinished(() => wire.close())
+  return wire
+}
+
+describe("transport acceptance", () => {
+  it("waits for the exact channel's admitted identities before publishing a first session", async () => {
+    const server = serve()
+    server.server = identity
+    server.device = { id: "phone-key", name: "phone" }
+    const acceptance = held()
+    const entered = held()
+    let connected: Channel | undefined
+    let answer: Answer | undefined
+    const wire = keepOpening(server, {
+      transport: {
+        connect: async (signal) => {
+          connected = await server.transport.connect(signal)
+          return connected
+        },
+        opened: (channel, admitted) => {
+          expect(channel).toBe(connected)
+          answer = admitted
+          entered.resolve()
+          return acceptance.promise
+        },
+      },
+    })
+    const ready = wire.ready()
+    let published = false
+    void ready.then(() => {
+      published = true
+    })
+    await entered.promise
+    expect(answer).toEqual({ epoch: "e1", revision, server: identity, deviceId: "phone-key" })
+    expect(published).toBe(false)
+    expect(wire.status.value.state).toBe("reconnecting")
+    expect(() => wire.session()).toThrow(expect.objectContaining({ code: "DISCONNECTED" }))
+    acceptance.resolve()
+    expect((await ready)?.channel).toBe(connected)
+    expect(await wire.session().client.echo("accepted")).toBe("accepted")
+  })
+
+  it("refreshes the admitted device and server name on each reconnect, accepting synchronous hooks", async () => {
+    const server = serve()
+    server.server = identity
+    server.device = { id: "phone-a", name: "phone" }
+    const answers: Answer[] = []
+    const wire = await open(server, {
+      transport: {
+        ...server.transport,
+        opened: (_channel, answer) => {
+          answers.push(answer)
+        },
+      },
+    })
+    server.device = { id: "phone-b", name: "phone again" }
+    server.server = { ...identity, name: "renamed workbox" }
+    server.epoch = "e2"
+    drop(server)
+    await until(wire, "reconnecting")
+    await until(wire, "connected")
+    expect(answers).toEqual([
+      { epoch: "e1", revision, server: identity, deviceId: "phone-a" },
+      { epoch: "e2", revision, server: server.server, deviceId: "phone-b" },
+    ])
+    expect(wire.session().server).toEqual(server.server)
+  })
+
+  it.each(["device", "server"] as const)(
+    "lets the transport reject a missing admitted %s without publishing",
+    async (missing) => {
+      const server = serve()
+      server.server = identity
+      server.device = { id: "phone", name: "phone" }
+      delete server[missing]
+      const opened = vi.fn<NonNullable<Transport["opened"]>>((_channel, answer) => {
+        expect(missing === "device" ? answer.deviceId : answer.server).toBeUndefined()
+        throw new WireError("UNAUTHORIZED", "The tunnel identity is missing.")
+      })
+      await expect(
+        open(server, { transport: { ...server.transport, opened } }),
+      ).rejects.toMatchObject({ code: "UNAUTHORIZED" })
+      expect(opened).toHaveBeenCalledTimes(1)
+      expect(server.closed).toBe(1)
+    },
+  )
+
+  it.each([
+    [new WireError("UNAUTHORIZED", "Rejected pin."), "UNAUTHORIZED"],
+    [new ORPCError("RESOURCE_LIMIT"), "RESOURCE_LIMIT"],
+    [new Error("Pin persistence failed."), "DISCONNECTED"],
+  ] as const)(
+    "closes after asynchronous rejection %s and preserves its error code",
+    async (error, code) => {
+      const server = serve()
+      const failure = await open(server, {
+        transport: {
+          ...server.transport,
+          opened: async () => {
+            throw error
+          },
+        },
+      }).catch((caught: unknown) => caught)
+      expect(failure).toMatchObject({ code })
+      expect(error instanceof WireError ? failure : (failure as WireError).cause).toBe(error)
+      expect(server.closed).toBe(1)
+    },
+  )
+
+  it.each(["refused", "incompatible"] as const)(
+    "never calls acceptance for a %s handshake",
+    async (failure) => {
+      const server = serve()
+      if (failure === "refused") server.refusals.push(refusal("UNAUTHORIZED"))
+      else server.protocolVersion = oldestServer - 1
+      const opened = vi.fn<NonNullable<Transport["opened"]>>()
+      await expect(
+        open(server, { transport: { ...server.transport, opened } }),
+      ).rejects.toMatchObject({
+        code: failure === "refused" ? "UNAUTHORIZED" : "INCOMPATIBLE_PROTOCOL",
+      })
+      expect(opened).not.toHaveBeenCalled()
+      expect(server.closed).toBe(1)
+    },
+  )
+
+  it("keeps the original deadline through acceptance, including time spent opening the channel", async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    const server = serve()
+    const acceptance = held()
+    const entered = held()
+    let published = false
+    const opening = open(server, {
+      timeoutMs: 100,
+      transport: {
+        connect: async (signal) => {
+          await new Promise((resolve) => setTimeout(resolve, 40))
+          return server.transport.connect(signal)
+        },
+        opened: () => {
+          entered.resolve()
+          return acceptance.promise
+        },
+      },
+    })
+    const result = opening.catch((error: unknown) => error)
+    void opening.then(
+      () => {
+        published = true
+      },
+      () => {},
+    )
+    await vi.advanceTimersByTimeAsync(40)
+    await entered.promise
+    await vi.advanceTimersByTimeAsync(59)
+    expect(server.closed).toBe(0)
+    expect(published).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await result).toMatchObject({ code: "DISCONNECTED", cause: { name: "TimeoutError" } })
+    expect(server.closed).toBe(1)
+    acceptance.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(published).toBe(false)
+  })
+
+  it("clears the attempt deadline once synchronous acceptance succeeds", async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    const server = serve()
+    const wire = await open(server, {
+      timeoutMs: 100,
+      transport: { ...server.transport, opened: () => {} },
+    })
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(wire.status.value).toEqual({ state: "connected", epoch: "e1" })
+    expect(server.closed).toBe(0)
+    expect(await wire.session().client.echo("still connected")).toBe("still connected")
+  })
+
+  it("cancels a pending acceptance promptly and ignores its later resolution", async () => {
+    const server = serve()
+    const acceptance = held()
+    const entered = held()
+    const cancel = new AbortController()
+    const reason = new Error("Cancelled pairing.")
+    const opening = open(server, {
+      signal: cancel.signal,
+      transport: {
+        ...server.transport,
+        opened: () => {
+          entered.resolve()
+          return acceptance.promise
+        },
+      },
+    })
+    const result = opening.catch((error: unknown) => error)
+    await entered.promise
+    cancel.abort(reason)
+    expect(server.closed).toBe(1)
+    expect(await result).toBe(reason)
+    acceptance.resolve()
+  })
+
+  it("closes a kept connection during acceptance and consumes a late hook rejection", async () => {
+    const server = serve()
+    const acceptance = held()
+    const entered = held()
+    const wire = keepOpening(server, {
+      transport: {
+        ...server.transport,
+        opened: () => {
+          entered.resolve()
+          return acceptance.promise
+        },
+      },
+    })
+    const ready = wire.ready()
+    await entered.promise
+    wire.close()
+    expect(server.closed).toBe(1)
+    expect(await ready).toBeUndefined()
+    acceptance.reject(new Error("Late persistence failure."))
+    await Promise.resolve()
+    expect(wire.status.value).toEqual({ state: "closed" })
+  })
+
+  it.each(["resolve", "reject"] as const)(
+    "replaces a closed channel without waiting for old acceptance to %s",
+    async (finish) => {
+      const server = serve()
+      const acceptance = held()
+      const entered = held()
+      const channels: Channel[] = []
+      const wire = keepOpening(server, {
+        transport: {
+          ...server.transport,
+          opened: (channel) => {
+            channels.push(channel)
+            if (channels.length !== 1) return
+            entered.resolve()
+            return acceptance.promise
+          },
+        },
+      })
+      const ready = wire.ready()
+      await entered.promise
+      server.epoch = "e2"
+      drop(server)
+      const session = await ready
+      expect(session?.epoch).toBe("e2")
+      expect(channels).toHaveLength(2)
+      expect(channels[0]!.open).toBe(false)
+      expect(session?.channel).toBe(channels[1])
+      if (finish === "resolve") acceptance.resolve()
+      else acceptance.reject(new Error("The old write failed."))
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(wire.session()).toBe(session)
+      expect(wire.status.value).toEqual({ state: "connected", epoch: "e2" })
+    },
+  )
+
+  it("closes a channel returned after connection cancellation even if connect ignored the signal", async () => {
+    const server = serve()
+    const connecting = held()
+    const started = held()
+    const fake = fakeChannel()
+    const cancel = new AbortController()
+    const opened = vi.fn<NonNullable<Transport["opened"]>>()
+    const opening = open(server, {
+      signal: cancel.signal,
+      transport: {
+        connect: async () => {
+          started.resolve()
+          await connecting.promise
+          return fake.channel
+        },
+        opened,
+      },
+    })
+    const result = opening.catch((error: unknown) => error)
+    await started.promise
+    const reason = new Error("Cancelled opening.")
+    cancel.abort(reason)
+    expect(await result).toBe(reason)
+    connecting.resolve()
+    await fake.channel.closed
+    expect(fake.channel.open).toBe(false)
+    expect(opened).not.toHaveBeenCalled()
+  })
+
+  it("does not start a channel after an uncooperative prepare completes beyond cancellation", async () => {
+    const server = serve()
+    const preparing = held()
+    const entered = held()
+    const cancel = new AbortController()
+    const connecting = vi.fn<Transport["connect"]>(server.transport.connect)
+    const opening = open(server, {
+      signal: cancel.signal,
+      transport: {
+        prepare: () => {
+          entered.resolve()
+          return preparing.promise
+        },
+        connect: connecting,
+      },
+    })
+    const result = opening.catch((error: unknown) => error)
+    await entered.promise
+    const reason = new Error("Cancelled preparing.")
+    cancel.abort(reason)
+    expect(await result).toBe(reason)
+    preparing.resolve()
+    await Promise.resolve()
+    expect(connecting).not.toHaveBeenCalled()
+  })
+})
+
+describe("transport credential refresh", () => {
+  it("notifies the exact rejected channel while it is open and retains the original refusal", async () => {
+    const server = serve()
+    server.refusals.push(refusal("UNAUTHORIZED"))
+    let channel: Channel | undefined
+    const unauthorized = vi.fn<NonNullable<Transport["unauthorized"]>>((rejected) => {
+      expect(rejected).toBe(channel)
+      expect(rejected.open).toBe(true)
+      expect(server.closed).toBe(0)
+    })
+    await expect(
+      open(server, {
+        transport: {
+          connect: async (signal) => {
+            channel = await server.transport.connect(signal)
+            return channel
+          },
+          unauthorized,
+        },
+      }),
+    ).rejects.toMatchObject({ code: "DISCONNECTED", cause: { code: "UNAUTHORIZED" } })
+    expect(unauthorized).toHaveBeenCalledTimes(1)
+    expect(channel!.open).toBe(false)
+    expect(server.closed).toBe(1)
+  })
+
+  it("prepares fresh proof before retrying a refused established connection", async () => {
+    const server = serve()
+    let refresh = false
+    let token = "initial"
+    const failures: WireError[] = []
+    const unauthorized = vi.fn<NonNullable<Transport["unauthorized"]>>((channel) => {
+      expect(channel.open).toBe(true)
+      refresh = true
+    })
+    const prepare = vi.fn<NonNullable<Transport["prepare"]>>(async () => {
+      if (refresh) token = "fresh"
+    })
+    const opened = vi.fn<NonNullable<Transport["opened"]>>()
+    const wire = await open(server, {
+      retryDelay: (_attempt, error) => {
+        failures.push(error)
+        return 0
+      },
+      transport: {
+        ...server.transport,
+        get token() {
+          return token
+        },
+        prepare,
+        unauthorized,
+        opened,
+      },
+    })
+    server.refusals.push(refusal("UNAUTHORIZED"))
+    drop(server)
+    await until(wire, "reconnecting")
+    await until(wire, "connected")
+    expect(server.seen.map((input) => input.token)).toEqual(["initial", "initial", "fresh"])
+    expect(unauthorized).toHaveBeenCalledTimes(1)
+    expect(prepare).toHaveBeenCalledTimes(3)
+    expect(opened).toHaveBeenCalledTimes(2)
+    expect(failures[1]).toMatchObject({ code: "DISCONNECTED", cause: { code: "UNAUTHORIZED" } })
+    expect(await wire.session().client.echo("recovered")).toBe("recovered")
+  })
+
+  it("keeps the original refusal when the optional notification throws or closes the channel", async () => {
+    const server = serve()
+    server.refusals.push(refusal("UNAUTHORIZED"))
+    await expect(
+      open(server, {
+        transport: {
+          ...server.transport,
+          unauthorized: (channel) => {
+            channel.close()
+            throw new Error("Notification failed.")
+          },
+        },
+      }),
+    ).rejects.toMatchObject({ code: "DISCONNECTED", cause: { code: "UNAUTHORIZED" } })
+    expect(server.closed).toBe(1)
+  })
+
+  it.each(["acceptance", "incompatible", "disconnected"] as const)(
+    "never reports %s as a credential refresh",
+    async (failure) => {
+      const server = serve()
+      const unauthorized = vi.fn<NonNullable<Transport["unauthorized"]>>()
+      if (failure === "incompatible") server.protocolVersion = oldestServer - 1
+      const transport: Transport = {
+        connect:
+          failure === "disconnected"
+            ? async () => {
+                throw new WireError("DISCONNECTED")
+              }
+            : server.transport.connect,
+        opened: () => {
+          if (failure === "acceptance") throw new WireError("UNAUTHORIZED")
+        },
+        unauthorized,
+      }
+      await expect(open(server, { transport })).rejects.toMatchObject({
+        code:
+          failure === "acceptance"
+            ? "UNAUTHORIZED"
+            : failure === "incompatible"
+              ? "INCOMPATIBLE_PROTOCOL"
+              : "DISCONNECTED",
+      })
+      expect(unauthorized).not.toHaveBeenCalled()
+    },
+  )
 })
