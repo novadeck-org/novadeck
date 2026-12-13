@@ -2,7 +2,7 @@ import { describe, expect, it } from "../test.js"
 import { hostKeyOf, knockOf, newKeys, pairingLink, slotKeyOf, slotOf, slotPlace } from "./keys.js"
 import { loadLink } from "./link.js"
 
-// Contract 1's vectors (novadeck-link contract-tests/vectors/r1.json).
+// Contract 1's vectors (novadeck-link contract-tests/vectors/v1.json).
 const hex = (text: string) => Buffer.from(text, "hex")
 const vectors = {
   slotKeySeed: hex("11".repeat(32)),
@@ -33,17 +33,17 @@ describe("the tunnel's host keys", () => {
   it("place a slot under the relay's hostname, its port kept only where it isn't the scheme's", () => {
     expect(slotPlace("https://novadeck.link", vectors.slot)).toEqual({
       origin: `https://${vectors.slot}.novadeck.link`,
-      hostUrl: `wss://${vectors.slot}.novadeck.link/r1/host`,
-      dataUrl: `wss://${vectors.slot}.novadeck.link/r1/data`,
+      hostUrl: `wss://${vectors.slot}.novadeck.link/v1/host`,
+      dataUrl: `wss://${vectors.slot}.novadeck.link/v1/data`,
       versionUrl: `https://${vectors.slot}.novadeck.link/version`,
-      stateUrl: `https://${vectors.slot}.novadeck.link/r1/state`,
+      stateUrl: `https://${vectors.slot}.novadeck.link/v1/state`,
     })
     expect(slotPlace("wss://Relay.Example:443/", vectors.slot)?.origin).toBe(
       `https://${vectors.slot}.relay.example`,
     )
     expect(slotPlace("http://localhost:8787", vectors.slot)).toMatchObject({
       origin: `http://${vectors.slot}.localhost:8787`,
-      hostUrl: `ws://${vectors.slot}.localhost:8787/r1/host`,
+      hostUrl: `ws://${vectors.slot}.localhost:8787/v1/host`,
     })
     expect(slotPlace("ftp://relay.example", vectors.slot)).toBeUndefined()
     expect(slotPlace("not a url", vectors.slot)).toBeUndefined()

@@ -227,7 +227,7 @@ export type TunnelView = {
   readonly connected: boolean
   readonly relayState: "ok" | "paused" | "unconfigured" | "unknown"
   // Absent on older runners or before discovery; a later protocol can't pair here.
-  readonly relayProtocol?: "r1" | "r2" | "unknown"
+  readonly relayProtocol?: "v1" | "unknown"
   readonly mode: "open" | "owner" | null
   readonly binding: "this" | "other" | "none" | null
   readonly library: "present" | "missing" | "unknown"

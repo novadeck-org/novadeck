@@ -599,10 +599,9 @@ describe("the runner's tunnel", () => {
     )
   })
 
-  it("keeps both relay protocols and treats a later protocol as unknown", () => {
-    for (const relayProtocol of ["r1", "r2"] as const)
-      expect(tunnelViewOf(settings, { ...status, relayProtocol }).relayProtocol).toBe(relayProtocol)
-    expect(tunnelViewOf(settings, { ...status, relayProtocol: "newer" }).relayProtocol).toBe(
+  it("keeps v1 and treats a later relay protocol as unknown", () => {
+    expect(tunnelViewOf(settings, { ...status, relayVersion: "v1" }).relayProtocol).toBe("v1")
+    expect(tunnelViewOf(settings, { ...status, relayVersion: "newer" }).relayProtocol).toBe(
       "unknown",
     )
     expect(tunnelViewOf(settings, status).relayProtocol).toBeUndefined()

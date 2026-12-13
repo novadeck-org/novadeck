@@ -2351,7 +2351,7 @@ describe("automatic admission after membership exclusions", () => {
 })
 
 describe("automatic phone-move confirmation authority", () => {
-  it("retries a remote r1 refusal after relay readiness changes and clears its warning", async ({
+  it("retries a remote update-relay refusal after relay readiness changes and clears its warning", async ({
     resources,
   }) => {
     const { node, calls } = network(resources, false, { born: 2, revision: 54 })
@@ -2401,7 +2401,7 @@ describe("automatic phone-move confirmation authority", () => {
     expect(node(4).journal.current()?.roster.members).toHaveLength(1)
   })
 
-  it("refuses a fresh join prepare when the relay has fallen back to r1", async ({ resources }) => {
+  it("refuses a fresh join prepare when the relay no longer offers v1", async ({ resources }) => {
     const { node, faults } = network(resources, false, { born: 2, revision: 54 })
     const pool = node(4).pool
     const relay = vi.spyOn(pool["options"].tunnel, "sharing")

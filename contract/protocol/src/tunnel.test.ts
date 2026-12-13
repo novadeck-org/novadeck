@@ -62,15 +62,15 @@ describe("tunnel pairing refusals", () => {
 describe("the discovered tunnel relay protocol", () => {
   it("keeps statuses from older runners valid and distinguishes a full host slot", () => {
     expect(tunnelStatus.safeParse(status).success).toBe(true)
-    for (const relayProtocol of ["r1", "r2"])
-      expect(tunnelStatus.safeParse({ ...status, relayProtocol }).success).toBe(true)
+    expect(tunnelStatus.safeParse({ ...status, relayVersion: "v1" }).success).toBe(true)
+    expect(tunnelStatus.safeParse({ ...status, relayVersion: "v2" }).success).toBe(false)
     for (const reason of ["update-relay", "full"])
       expect(tunnelStatus.safeParse({ ...status, reason }).success).toBe(true)
     expect(
       tunnelStatus.safeParse({ ...status, reason: "full", capacity: "slot-full" }).success,
     ).toBe(true)
     expect(tunnelStatus.safeParse({ ...status, reason: "slot-full" }).success).toBe(false)
-    expect(tunnelStatus.safeParse({ ...status, relayProtocol: null }).success).toBe(false)
+    expect(tunnelStatus.safeParse({ ...status, relayVersion: null }).success).toBe(false)
   })
 
   it("keeps unknown protocols unavailable on both status and watch readers", () => {
@@ -79,8 +79,8 @@ describe("the discovered tunnel relay protocol", () => {
       ["tunnel", "watch"],
     ]) {
       const read = answerReaders.reader(path)!
-      expect(read({ ...status, relayProtocol: "r3" })).toEqual({ ...status, relayProtocol: newer })
-      expect(read({ ...status, relayProtocol: "r2" })).toEqual({ ...status, relayProtocol: "r2" })
+      expect(read({ ...status, relayVersion: "v2" })).toEqual({ ...status, relayVersion: newer })
+      expect(read({ ...status, relayVersion: "v1" })).toEqual({ ...status, relayVersion: "v1" })
       expect(read(status)).toEqual(status)
       expect(read({ ...status, reason: "future-status" })).toEqual({ ...status, reason: "refused" })
       expect(read({ ...status, reason: "full", capacity: "slot-full" })).toEqual({

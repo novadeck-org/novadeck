@@ -346,12 +346,11 @@ const tunnelGroups = (
         },
         {
           label: "Tunnel: older relay, awaiting admission",
-          hint: `${anywhere}: the relay needs an update before pairing over r1`,
+          hint: `${anywhere}: the relay needs an update before pairing`,
           run: () =>
             tunnel.setTunnel({
-              ...demoTunnelOn,
-              connected: false,
-              relayProtocol: "r1",
+              ...demoTunnelOff,
+              enabled: true,
               reason: "update-relay",
             }),
         },

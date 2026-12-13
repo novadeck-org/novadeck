@@ -5,6 +5,11 @@ in a separate, full-screen web view. That page owns the list of machines,
 their names and the connections to the runners. The bundled shell handles
 Pair, replacement, Unpair and recovery when the page cannot open.
 
+The relay's loader and phone page use `@novadeck/link-client` 0.5.0 and the
+`v1` relay protocol. The client discovers `v1` and the relay's host limit before
+opening `/v1/guest`. The native shell opens the loader at `/` and the pool's
+page at `/app/`.
+
 The registry has one optional pool row and a separate ledger of stores.
 An old list of computers is never imported. Pair again with a fresh link.
 A different pool needs confirmation before the current one is retired.

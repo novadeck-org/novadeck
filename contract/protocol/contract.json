@@ -1,5 +1,5 @@
 {
-  "revision": 56,
+  "revision": 57,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -10009,6 +10009,11 @@
             "enum": ["r1","r2","newer"],
             "x-open": {"since":51,"unknown":"placeholder"}
           },
+          "relayVersion": {
+            "type": "string",
+            "enum": ["v1","newer"],
+            "x-open": {"since":57,"unknown":"placeholder"}
+          },
           "capacity": {
             "type": "string",
             "enum": ["slot-full","newer"],
@@ -10156,6 +10161,11 @@
             "type": "string",
             "enum": ["r1","r2","newer"],
             "x-open": {"since":51,"unknown":"placeholder"}
+          },
+          "relayVersion": {
+            "type": "string",
+            "enum": ["v1","newer"],
+            "x-open": {"since":57,"unknown":"placeholder"}
           },
           "capacity": {
             "type": "string",

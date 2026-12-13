@@ -43,10 +43,10 @@ describe("the debug panel's Machines group", () => {
     expect(links.tunnel.view.getSnapshot()).toMatchObject({ reason: "full" })
     run("Tunnel: older relay, awaiting admission")
     expect(links.tunnel.view.getSnapshot()).toMatchObject({
-      relayProtocol: "r1",
       connected: false,
       reason: "update-relay",
     })
+    expect(links.tunnel.view.getSnapshot()).not.toHaveProperty("relayProtocol")
     run("Tunnel: unknown relay protocol")
     expect(links.tunnel.view.getSnapshot()).toMatchObject({ relayProtocol: "unknown" })
   })

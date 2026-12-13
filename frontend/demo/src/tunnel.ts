@@ -43,7 +43,7 @@ export const demoTunnelOn: TunnelView = {
   enabled: true,
   connected: true,
   relayState: "ok",
-  relayProtocol: "r2",
+  relayProtocol: "v1",
   mode: "open",
   phones: 2,
   origin: slotOrigin(demoNovadeckRelay, firstSlot),
@@ -95,7 +95,7 @@ export const createDemoTunnel = (): DemoTunnel => {
           ...rest,
           connected: true,
           relayState: "ok" as const,
-          relayProtocol: "r2" as const,
+          relayProtocol: "v1" as const,
           origin: next.origin ?? slotOrigin(next.relay ?? demoNovadeckRelay, slot),
         }
       : next.enabled

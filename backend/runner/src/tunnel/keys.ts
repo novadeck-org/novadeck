@@ -70,11 +70,11 @@ export const knockOf = (hostPublicKey: Uint8Array): Uint8Array =>
 export type SlotPlace = {
   /** The slot's origin, as the admission signs it and a browser names it. */
   readonly origin: string
-  /** Where to dial for the control socket, `/r1/host`. */
+  /** Where to dial for the control socket, `/v1/host`. */
   readonly hostUrl: string
-  /** Where to dial for a data socket, `/r1/data`. */
+  /** Where to dial for a data socket, `/v1/data`. */
   readonly dataUrl: string
-  /** The relay's `/version` and `/r1/state` on the slot's origin. */
+  /** The relay's `/version` and `/v1/state` on the slot's origin. */
   readonly versionUrl: string
   readonly stateUrl: string
 }
@@ -121,10 +121,10 @@ export const slotPlace = (
   const sockets = `${secure ? "wss" : "ws"}://${host}`
   return {
     origin,
-    hostUrl: `${sockets}/r1/host`,
-    dataUrl: `${sockets}/r1/data`,
+    hostUrl: `${sockets}/v1/host`,
+    dataUrl: `${sockets}/v1/data`,
     versionUrl: `${origin}/version`,
-    stateUrl: `${origin}/r1/state`,
+    stateUrl: `${origin}/v1/state`,
   }
 }
 

@@ -24,7 +24,7 @@ import {
 } from "./tunnel.js"
 
 // The tunnel against a scripted relay (architecture/tunnel-design.md, §8 "Host tests"): its
-// control sockets, `/version` and `/r1/state` answers, and the library's host role, all fakes.
+// control sockets, `/version` and `/v1/state` answers, and the library's host role, all fakes.
 
 const relayUrl = "http://localhost:8787"
 
@@ -110,7 +110,7 @@ type RelayAnswer =
       mode?: "open" | "owner"
       layout?: "single" | "wildcard"
       protocols?: string[]
-      maxHosts?: number
+      maxHosts?: number | undefined
       relay?: string
     }
   | "down"
@@ -156,7 +156,7 @@ const scripted = (
     sockets.push(made)
     return made as never
   }
-  // What `/version` and `/r1/state` answer, and what was read. A wildcard relay answers on
+  // What `/version` and `/v1/state` answer, and what was read. A wildcard relay answers on
   // slots' hostnames only; a single one on its own, bound to `bound` (contract 1, §1.2, §1.9).
   const relay = {
     version: {} as RelayAnswer,
@@ -192,7 +192,8 @@ const scripted = (
     if (relay.raw !== undefined) return relay.raw()
     return Response.json({
       relay: "novadeck-link",
-      protocols: ["r1"],
+      protocols: ["v1"],
+      maxHosts: 16,
       mode: relay.layout === "single" ? "owner" : "open",
       layout: relay.layout,
       slot: relay.layout === "single" ? relay.bound : null,
@@ -238,7 +239,6 @@ const scripted = (
       return JSON.stringify({
         minute: options.minute,
         instance: Buffer.from(options.instance).toString("base64url"),
-        protocol: options.protocol,
         ...(options.secret !== undefined && { secret: String(options.secret) }),
         ...(options.rebind !== undefined && { rebind: options.rebind }),
       })
@@ -347,7 +347,7 @@ describe("the tunnel against its relay", () => {
     vi.useRealTimers()
   })
 
-  it("keeps r1 hosting ready while sharing waits for r2, without closing phone channels", async ({
+  it("shares fresh discovery with the active host without closing phone channels", async ({
     resources,
   }) => {
     const store = new WorkspaceStore()
@@ -359,14 +359,14 @@ describe("the tunnel against its relay", () => {
     await settle()
     controls()[0]!.admit()
     expect(tunnel.hosting()).toBe("ready")
-    expect(tunnel.sharing()).toBe("update-relay")
+    expect(tunnel.sharing()).toBe("ready")
     const before = closed.all.length
     const reads = relay.reads.length
     await Promise.all([tunnel.checkSharing(), tunnel.checkSharing()])
     expect(relay.reads).toHaveLength(reads)
     await vi.advanceTimersByTimeAsync(60_000)
-    relay.version = { protocols: ["r2"], maxHosts: 16 }
     await tunnel.checkSharing()
+    expect(relay.reads).toHaveLength(reads + 1)
     expect(tunnel.sharing()).toBe("ready")
     expect(tunnel.hosting()).toBe("ready")
     expect(closed.all).toHaveLength(before)
@@ -385,7 +385,7 @@ describe("the tunnel against its relay", () => {
     await tunnel.checkSharing()
     const reads = relay.reads.length
     expect(tunnel.sharing()).toBe("pending")
-    relay.version = { protocols: ["r2"], maxHosts: 16 }
+    relay.version = {}
     await tunnel.checkSharing()
     expect(relay.reads).toHaveLength(reads)
     expect(tunnel.sharing()).toBe("pending")
@@ -400,12 +400,11 @@ describe("the tunnel against its relay", () => {
     const { tunnel, relay } = scripted()
     resources.defer(() => tunnel.close())
     tunnel.set({ enabled: false })
-    relay.version = { protocols: ["r2"], maxHosts: 16 }
     await tunnel.checkSharing()
     expect(tunnel.sharing()).toBe("ready")
     tunnel.set({ relay: "http://localhost:9797" })
     expect(tunnel.sharing()).toBe("pending")
-    relay.version = { protocols: ["r1"] }
+    relay.version = { protocols: ["v2"] }
     await tunnel.checkSharing()
     expect(tunnel.sharing()).toBe("update-relay")
   })
@@ -423,7 +422,7 @@ describe("the tunnel against its relay", () => {
       expect(store.tunnel.rotation()).toBe(rotation)
       const { tunnel, controls, relay } = scripted(undefined, { records: store.tunnel })
       resources.defer(() => tunnel.close())
-      relay.version = { protocols: ["r2"], maxHosts: 16, mode: "open" }
+      relay.version = { mode: "open" }
       const admitted = vi.fn<PoolHost["admitted"]>((_record, origin) => {
         expect(store.tunnel.get()).toMatchObject({ origin, epoch: "A".repeat(22) })
         store.tunnel.finishRotation()
@@ -465,7 +464,7 @@ describe("the tunnel against its relay", () => {
       store.tunnel.rotate(true, "A".repeat(22))
       const { tunnel, controls, relay } = scripted(undefined, { records: store.tunnel })
       resources.defer(() => tunnel.close())
-      relay.version = { protocols: ["r2"], maxHosts: 16, mode: "owner" }
+      relay.version = { mode: "owner" }
       let update: string | undefined
       tunnel.attachPool({
         hostingChanged: () => {},
@@ -545,12 +544,12 @@ describe("the tunnel against its relay", () => {
 
   it.each([
     { protocols: [] },
-    { protocols: ["r1", "r1"] },
-    { protocols: ["r2"] },
-    { protocols: ["r1"], maxHosts: 16 },
-    { protocols: ["r2"], maxHosts: 66 },
-    { protocols: ["r0"] },
-    { protocols: ["r2"], maxHosts: 1.5 },
+    { protocols: ["v1", "v1"] },
+    { protocols: ["v0"] },
+    { maxHosts: undefined },
+    { maxHosts: 0 },
+    { maxHosts: 66 },
+    { maxHosts: 1.5 },
     { channels: [1, 1] },
     { channels: [0] },
     { channels: [65536] },
@@ -565,42 +564,45 @@ describe("the tunnel against its relay", () => {
     tunnel.close()
   })
 
-  it("requires a supported relay and a founder for r1", async () => {
-    const { tunnel, relay, records, controls } = scripted()
-    relay.version = { protocols: ["r3"] }
+  it("requires v1 before hosting or sharing and retries after a relay update", async () => {
+    const { tunnel, relay, controls } = scripted()
+    relay.version = { protocols: ["x1"], maxHosts: undefined }
     tunnel.set({ enabled: true })
     await settle()
-    expect(tunnel.status().reason).toBe("update-relay")
+    expect(tunnel.status()).toMatchObject({ connected: false, reason: "update-relay" })
+    expect(tunnel.sharing()).toBe("update-relay")
     expect(controls()).toHaveLength(0)
-    relay.version = { protocols: ["r1"] }
-    Object.assign(records.get()!, { founder: "00000000-0000-4000-8000-000000000001" })
+    relay.version = {}
     await vi.advanceTimersByTimeAsync(1000)
-    expect(controls()).toHaveLength(0)
-    expect(tunnel.status().reason).toBe("update-relay")
+    controls()[0]!.admit()
+    expect(tunnel.status()).toMatchObject({ connected: true, relayVersion: "v1" })
+    expect(tunnel.sharing()).toBe("ready")
     tunnel.close()
   })
 
-  it("rejects a wrong first r2 frame even if admitted is already queued", async () => {
-    const { tunnel, controls, hosts, relay } = scripted()
-    relay.version = { protocols: ["r2"], maxHosts: 16 }
-    tunnel.set({ enabled: true })
-    await settle()
-    const control = controls()[0]!
-    control.upgrade()
-    control.emit("message", Buffer.from(`open ${token(1)}`), false)
-    control.emit("message", Buffer.from("admitted"), false)
-    expect(control.terminated).toBe(true)
-    expect(hosts).toHaveLength(0)
-    expect(tunnel.status().connected).toBe(false)
-    tunnel.close()
-  })
+  it.each(["pong", `open ${token(1)}`])(
+    "rejects %s before admission even if admitted is queued",
+    async (frame) => {
+      const { tunnel, controls, hosts } = scripted()
+      tunnel.set({ enabled: true })
+      await settle()
+      const control = controls()[0]!
+      control.upgrade()
+      control.emit("message", Buffer.from(frame), false)
+      control.emit("message", Buffer.from("admitted"), false)
+      expect(control.terminated).toBe(true)
+      expect(hosts).toHaveLength(0)
+      expect(tunnel.status().connected).toBe(false)
+      tunnel.close()
+    },
+  )
 
   it("leaves a working control alone if the next discovery fails", async () => {
     const { tunnel, controls, relay, opened } = scripted()
     tunnel.set({ enabled: true })
     await settle()
     controls()[0]!.admit()
-    relay.version = { protocols: ["r2"] }
+    relay.version = { maxHosts: 0 }
     tunnel.set({ secret: "changed" })
     await settle()
     expect(controls()).toHaveLength(1)
@@ -632,8 +634,7 @@ describe("the tunnel against its relay", () => {
   })
 
   it("restores the pin fence before any open and only resumes on a decision", async () => {
-    const { tunnel, controls, host, hosts, relay } = scripted()
-    relay.version = { protocols: ["r2"], maxHosts: 16 }
+    const { tunnel, controls, host, hosts } = scripted()
     tunnel.set({ enabled: true })
     await settle()
     tunnel.fence()
@@ -650,23 +651,24 @@ describe("the tunnel against its relay", () => {
     tunnel.close()
   })
 
-  it("uses r2 for both sockets, and waits for the installed control", async () => {
+  it("uses v1 for both sockets, and waits for the installed control", async () => {
     const { tunnel, controls, hosts, relay, people } = scripted()
-    relay.version = { protocols: ["r2", "r1"], maxHosts: 16 }
+    relay.version = { protocols: ["v2", "v1"], maxHosts: 16 }
     tunnel.set({ enabled: true })
     await settle()
     const first = controls()[0]!
-    expect(first.url).toMatch(/\/r2\/host$/)
+    expect(first.url).toMatch(/\/v1\/host$/)
     const header = (socket: FakeSocket) =>
-      JSON.parse(socket.headers["Novadeck-Tunnel-Admit"]!) as { protocol: string; instance: string }
-    expect(header(first).protocol).toBe("r2")
+      JSON.parse(socket.headers["Novadeck-Tunnel-Admit"]!) as { instance: string }
     first.upgrade()
+    expect(first.sent).toEqual([])
     expect(tunnel.status().connected).toBe(false)
     expect(people.revoked).toHaveLength(0)
     expect(hosts).toHaveLength(0)
     first.emit("message", Buffer.from("admitted"), false)
-    expect(tunnel.status()).toMatchObject({ connected: true, relayProtocol: "r2" })
-    expect(hosts[0]!.dataUrl).toMatch(/\/r2\/data$/)
+    expect(tunnel.status()).toMatchObject({ connected: true, relayVersion: "v1" })
+    expect(tunnel.status()).not.toHaveProperty("relayProtocol")
+    expect(hosts[0]!.dataUrl).toMatch(/\/v1\/data$/)
     expect(hosts[0]!.pool!.pins("p")).toEqual({
       add: [{ runnerId: hosts[0]!.pool!.runnerId, hostKey: hosts[0]!.hostKey.publicKey }],
       drop: [],
@@ -685,7 +687,6 @@ describe("the tunnel against its relay", () => {
     const { tunnel, relay, records, controls, hosts } = scripted()
     relay.layout = "single"
     relay.bound = "b".repeat(26)
-    relay.version = { protocols: ["r2"], maxHosts: 16 }
     tunnel.set({ enabled: true, rebind: true })
     await settle()
     const socket = controls()[0]!
@@ -698,54 +699,20 @@ describe("the tunnel against its relay", () => {
     tunnel.close()
   })
 
-  it("answers early r1 opens busy and restricts a pong to an existing binding", async () => {
-    const { tunnel, records, controls, hosts, opened } = scripted()
+  it("backs off if an upgraded control never confirms admission", async () => {
+    const { tunnel, controls, hosts } = scripted()
     tunnel.set({ enabled: true })
     await settle()
-    Object.assign(records.get()!, { origin: tunnel.status().origin, epoch: "A".repeat(22) })
     const socket = controls()[0]!
     socket.upgrade()
-    expect(socket.sent).toContain("admit?")
-    socket.emit("message", Buffer.from(`open ${token(1)}`), false)
-    expect(socket.sent).toContain(`busy ${token(1)}`)
-    await settle()
-    expect(hosts).toHaveLength(1)
-    expect(opened).toEqual([])
-    expect(tunnel.status()).toMatchObject({ connected: false, reason: "update-relay" })
-    socket.emit("message", Buffer.from(`open ${token(2)}`), false)
-    expect(opened).toEqual([token(2)])
-    await expect(tunnel.invite()).rejects.toMatchObject({ code: "CONFLICT" })
-    socket.emit("message", Buffer.from("admitted"), false)
-    await expect(tunnel.invite()).resolves.toHaveProperty("url")
+    await vi.advanceTimersByTimeAsync(10_001)
+    expect(socket.terminated).toBe(true)
+    expect(hosts).toHaveLength(0)
+    expect(tunnel.status()).toMatchObject({ connected: false, reason: "unreachable" })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(controls()).toHaveLength(2)
     tunnel.close()
   })
-
-  for (const reason of ["unbound", "origin", "binding", "rebind", "mode"] as const) {
-    it(`refuses an r1 pong with a mismatched ${reason} and backs off`, async () => {
-      const { tunnel, records, controls, hosts, relay } = scripted()
-      if (reason === "binding") relay.layout = "single"
-      tunnel.set({ enabled: true })
-      await settle()
-      const socket = controls()[0]!
-      if (reason !== "unbound")
-        Object.assign(records.get()!, {
-          origin: reason === "origin" ? "https://old.example" : tunnel.status().origin,
-          epoch: "A".repeat(22),
-          ...(reason === "rebind" && { rebind: { from: null } }),
-        })
-      if (reason === "binding") relay.bound = "b".repeat(26)
-      if (reason === "mode") relay.version = { mode: "owner" }
-      socket.upgrade()
-      await settle()
-      expect(hosts).toHaveLength(0)
-      expect(tunnel.status().connected).toBe(false)
-      expect(controls()).toHaveLength(1)
-      await vi.advanceTimersByTimeAsync(10_001)
-      expect(socket.terminated).toBe(true)
-      expect(hosts).toHaveLength(0)
-      tunnel.close()
-    })
-  }
 
   it("rejects discovery that contradicts the resolved layout", async () => {
     const { tunnel, controls, relay } = scripted()
@@ -757,13 +724,17 @@ describe("the tunnel against its relay", () => {
     tunnel.close()
   })
 
-  it("readmits after a front switches protocol before it issues another code", async () => {
-    const { tunnel, controls, relay } = scripted()
+  it("withholds codes until the relay advertises v1 again", async ({ resources }) => {
+    const store = new WorkspaceStore()
+    resources.defer(() => store.close())
+    store.tunnel.keys(newKeys(), Date.now(), "5fb9425c-19a7-42d2-b8b5-4588d3a893a8")
+    const { tunnel, controls, relay } = scripted(undefined, { records: store.tunnel })
+    resources.defer(() => tunnel.close())
     tunnel.set({ enabled: true })
     await settle()
     controls()[0]!.admit()
     await tunnel.invite()
-    relay.version = { protocols: ["r1", "r2"], maxHosts: 16 }
+    relay.version = { protocols: ["v2"], maxHosts: 16 }
     const caller = {
       authenticated: true,
       callerRevision: 51,
@@ -771,16 +742,15 @@ describe("the tunnel against its relay", () => {
     } as unknown as Session
     await expect(tunnel.invite(caller)).rejects.toMatchObject({
       code: "TUNNEL_UNAVAILABLE",
-      data: { reason: "unavailable", issuer: null },
+      data: { reason: "update-relay", issuer: null },
     })
-    await settle()
-    expect(controls()).toHaveLength(2)
-    expect(controls()[1]!.url).toMatch(/\/r2\/host$/)
+    expect(controls()).toHaveLength(1)
     expect(controls()[0]!.closedWith).toBeUndefined()
-    controls()[1]!.admit()
-    expect(tunnel.status()).toMatchObject({ connected: true, relayProtocol: "r2" })
+    expect(tunnel.hosting()).toBe("update-relay")
+    relay.version = {}
     await expect(tunnel.invite(caller)).resolves.toHaveProperty("url")
-    tunnel.close()
+    expect(tunnel.hosting()).toBe("ready")
+    expect(tunnel.status().reason).toBeUndefined()
   })
 
   it("checks the slot after discovery even when a single origin has not changed", async () => {
@@ -795,8 +765,9 @@ describe("the tunnel against its relay", () => {
         relay: "novadeck-link",
         layout: "single",
         mode: "owner",
-        protocols: ["r1"],
-        channels: [1],
+        protocols: ["v1"],
+        maxHosts: 16,
+        channels: [2],
         slot: tunnel.status().slot,
         time: Date.now(),
       })
@@ -826,8 +797,7 @@ describe("the tunnel against its relay", () => {
   })
 
   it("distinguishes slot capacity on new clients and keeps older errors readable", async () => {
-    const { tunnel, controls, relay } = scripted()
-    relay.version = { protocols: ["r2"], maxHosts: 16 }
+    const { tunnel, controls } = scripted()
     tunnel.set({ enabled: true })
     await settle()
     controls()[0]!.refuse(503, "slot-full")
@@ -865,10 +835,10 @@ describe("the tunnel against its relay", () => {
     await settle()
     expect(controls()).toHaveLength(1)
     const control = controls()[0]!
-    expect(control.url).toMatch(/^ws:\/\/[a-z2-7]{26}\.localhost:8787\/r1\/host$/)
+    expect(control.url).toMatch(/^ws:\/\/[a-z2-7]{26}\.localhost:8787\/v1\/host$/)
     control.admit()
     expect(tunnel.status()).toMatchObject({ connected: true, relayState: "ok", mode: "open" })
-    expect(hosts[0]!.dataUrl).toBe(control.url.replace("/r1/host", "/r1/data"))
+    expect(hosts[0]!.dataUrl).toBe(control.url.replace("/v1/host", "/v1/data"))
     control.emit("message", Buffer.from(`open ${token(1)}`), false)
     expect(opened).toEqual([token(1)])
     // Pings every 30 s.
@@ -877,7 +847,7 @@ describe("the tunnel against its relay", () => {
     tunnel.close()
   })
 
-  it("follows /r1/state through ok, paused, unconfigured and unknown", async () => {
+  it("follows /v1/state through ok, paused, unconfigured and unknown", async () => {
     const { tunnel, relay, controls } = scripted()
     tunnel.set({ enabled: true })
     await settle()
@@ -904,7 +874,7 @@ describe("the tunnel against its relay", () => {
     tunnel.set({ enabled: true })
     await settle()
     controls()[0]!.admit()
-    const states = () => relay.reads.filter((path) => path === "/r1/state").length
+    const states = () => relay.reads.filter((path) => path === "/v1/state").length
     await vi.advanceTimersByTimeAsync(9 * 60_000)
     expect(states()).toBe(0)
     await vi.advanceTimersByTimeAsync(60_000)
@@ -926,7 +896,7 @@ describe("the tunnel against its relay", () => {
     // The far side closed its pair with 4007: the relay is fine, so nothing changes.
     hosts[0]!.onEvent!({ type: "closed", id: 1, code: 4007, reason: "", by: "guest" })
     await settle()
-    expect(relay.reads.filter((path) => path === "/r1/state")).toHaveLength(1)
+    expect(relay.reads.filter((path) => path === "/v1/state")).toHaveLength(1)
     expect(tunnel.status()).toMatchObject({ relayState: "ok", connected: true })
     expect(controls()).toHaveLength(1)
     // A real drain: the relay closes the control socket 4007.
@@ -1148,7 +1118,7 @@ describe("the tunnel against its relay", () => {
       tunnel.close()
     })
 
-    it("says so when /r1/state answers it, and makes no pairing link", async () => {
+    it("says so when /v1/state answers it, and makes no pairing link", async () => {
       const { tunnel, controls, relay } = scripted()
       tunnel.set({ enabled: true })
       await settle()
@@ -1804,7 +1774,7 @@ describe("the tunnel against its relay", () => {
       tunnel.set({ enabled: true })
       await settle()
       expect(tunnel.status()).toMatchObject({ origin: relayUrl, binding: "none" })
-      expect(controls()[0]!.url).toBe("ws://localhost:8787/r1/host")
+      expect(controls()[0]!.url).toBe("ws://localhost:8787/v1/host")
       expect(controls()[0]!.rebind).toBeUndefined()
       controls()[0]!.admit()
       expect(tunnel.status()).toMatchObject({ connected: true, binding: "this" })
@@ -1936,7 +1906,7 @@ describe("the tunnel against its relay", () => {
       tunnel.set({ relay: "http://localhost:9797" })
       expect(records.get()!.rebind).toBeNull()
       await settle()
-      expect(controls().at(-1)!.url).toBe("ws://localhost:9797/r1/host")
+      expect(controls().at(-1)!.url).toBe("ws://localhost:9797/v1/host")
       expect(controls().at(-1)!.rebind).toBeUndefined()
       expect(tunnel.status().binding).toBe("other")
       tunnel.close()
@@ -1966,7 +1936,7 @@ describe("the tunnel against its relay", () => {
     await vi.advanceTimersByTimeAsync(60_000)
     await settle()
     expect(controls()).toHaveLength(1)
-    expect(controls()[0]!.url).toMatch(/^ws:\/\/[a-z2-7]{26}\.localhost:8787\/r1\/host$/)
+    expect(controls()[0]!.url).toMatch(/^ws:\/\/[a-z2-7]{26}\.localhost:8787\/v1\/host$/)
     tunnel.close()
   })
 

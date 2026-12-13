@@ -229,9 +229,8 @@ describe("From anywhere: its words", () => {
     )
   })
 
-  it("pairs through either known protocol, but withholds pairing for an unknown protocol", () => {
-    for (const relayProtocol of ["r1", "r2"] as const)
-      expect(canPair({ ...on, relayProtocol })).toBe(true)
+  it("pairs through v1 and withholds pairing for an unknown relay protocol", () => {
+    expect(canPair({ ...on, relayProtocol: "v1" })).toBe(true)
     const unknown = { ...on, relayProtocol: "unknown" as const }
     expect(canPair(unknown)).toBe(false)
     expect(tunnelStatusText(unknown)).toContain("relay needs an update")

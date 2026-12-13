@@ -158,7 +158,8 @@ export const compatibility: Compatibility = {
   // 56: agents' approvals wait in the Inbox first (`stage` `ask`), and the dialog asks only once
   // the agent calls again for the same thing (`confirm`); each carries the agent's `why` and its
   // `at`. A UI before it shows every approval as the dialog, and a runner before it sends none.
-  revision: 56,
+  // 57: the tunnel reports v1 as its relay protocol. Other protocols read as unknown.
+  revision: 57,
   oldestClient: 11,
   oldestRunner: 12,
 }

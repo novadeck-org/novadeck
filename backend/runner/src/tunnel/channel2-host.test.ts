@@ -14,8 +14,8 @@ import {
   type LinkWebSocket,
 } from "./link.js"
 
-// The released guest still offers channel 1. This test negotiates channel 2 directly
-// with the handshake implementation in the same pinned package as the host.
+// Negotiate the channel directly with the pinned package's handshake so the test
+// can inspect the initial pins and the order of the wire frames.
 type GuestSocket = {
   onOpen(listener: () => void): void
   onText(listener: (text: string) => void): void
@@ -80,7 +80,7 @@ const splice = async (
   const dials: string[] = []
   let host: LinkHost
   server.on("connection", (socket, request) => {
-    if (request.url === "/r2/data") {
+    if (request.url === "/v1/data") {
       dials.push(request.url)
       const token = request.headers["novadeck-tunnel-pair"]
       const guest = typeof token === "string" ? waiting.get(token) : undefined
@@ -118,12 +118,12 @@ const splice = async (
   })
   host = link.createHost({
     ...options,
-    dataUrl: `${url}/r2/data`,
+    dataUrl: `${url}/v1/data`,
     dial: (address, headers) =>
       new WebSocket(address, { headers, perMessageDeflate: false }) as unknown as LinkWebSocket,
   })
   resources.defer(() => host.closeAll())
-  return { host, url: `${url}/r2/guest`, dials }
+  return { host, url: `${url}/v1/guest`, dials }
 }
 
 const guest = async (
@@ -206,7 +206,7 @@ describe("the pinned channel 2 host", () => {
       hostKey: hostKeyOf(keys.hostKey),
       slot: slotOf(slotKeyOf(keys.slotKey).publicKey),
       origin: "https://slot.relay.example.com",
-      dataUrl: "wss://relay.example.com/r2/data",
+      dataUrl: "wss://relay.example.com/v1/data",
       maxSend: 1024 * 1024,
       wire: () => {},
       bootstrap: {
@@ -226,7 +226,7 @@ describe("the pinned channel 2 host", () => {
     host.resumePins()
   })
 
-  it("signs r2 format and the exact slot, origin, knock and run", async () => {
+  it("signs v1 format and the exact slot, origin, knock and run", async () => {
     const link = (await loadLink())!
     expect(link).toBeDefined()
     const keys = newKeys()
@@ -240,11 +240,8 @@ describe("the pinned channel 2 host", () => {
       nonce: randomBytes(16),
       secret: "test-owner-secret",
     }
-    const old = Buffer.from(link.admissionHeader(options), "base64url")
-    const bytes = Buffer.from(link.admissionHeader({ ...options, protocol: "r2" }), "base64url")
-    expect(old[0]).toBe(1)
-    expect(bytes[0]).toBe(2)
-    expect(bytes.subarray(1, 102)).toEqual(old.subarray(1, 102))
+    const bytes = Buffer.from(link.admissionHeader(options), "base64url")
+    expect(bytes[0]).toBe(1)
     expect(bytes.subarray(2, 34)).toEqual(Buffer.from(publicKey))
     expect(bytes.readUInt32BE(34)).toBe(options.minute)
     expect(bytes.subarray(38, 54)).toEqual(options.nonce)
@@ -264,7 +261,7 @@ describe("the pinned channel 2 host", () => {
       key: { kty: "OKP", crv: "Ed25519", x: Buffer.from(publicKey).toString("base64url") },
     })
     expect(verify(null, message, verifier, bytes.subarray(102, 166))).toBe(true)
-    message[message.length - 102] = 1
+    message[message.length - 102] = 2
     expect(verify(null, message, verifier, bytes.subarray(102, 166))).toBe(false)
     expect(bytes.readUInt16BE(166)).toBe(options.secret.length)
     expect(bytes.subarray(168).toString()).toBe(options.secret)
@@ -348,7 +345,7 @@ describe("the pinned channel 2 host", () => {
     expect(first.connection.frames.map((frame) => frame[0])).toEqual([7, 2])
     pinFrame(first.connection.frames[0]!, self)
     expect(reads).toEqual([deviceId])
-    expect(relay.dials).toEqual(["/r2/data"])
+    expect(relay.dials).toEqual(["/v1/data"])
     expect(relay.host.fencePins).toBeTypeOf("function")
     expect(relay.host.resumePins).toBeTypeOf("function")
     expect(relay.host.refreshPins).toBeTypeOf("function")

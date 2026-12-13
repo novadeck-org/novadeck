@@ -166,8 +166,6 @@ export type Link = {
    */
   readonly bootstrapOps?: readonly string[]
   admissionHeader(options: {
-    /** The signed format follows the control path; omitted means r1. */
-    readonly protocol?: "r1" | "r2"
     readonly slotKey: Uint8Array | LinkKeyPair
     readonly hostPublicKey: Uint8Array
     readonly origin: string

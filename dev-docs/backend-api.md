@@ -836,10 +836,10 @@ tell each other their agents and projects, and carry their agents' messages (ste
   read the request and answer `outdated`. From 52 both greetings must also
   pass on this connection before a pool exchange. New adoption follows the
   Experimental Machines switch. A runner started with `tunnel.adoption: false`
-  accepts no new members. A configured tunnel needs relay protocol r2 to
-  admit a machine. An r1-only relay leaves its existing phones and slot
-  intact. The linked machine reports `update-relay`. Existing pools still
-  exchange decisions, revocations and confirmed state.
+  accepts no new members. A configured tunnel needs relay protocol `v1` to
+  host phones or admit a machine. If the relay lacks it, the linked machine
+  reports `update-relay`. Existing pools still exchange decisions, revocations
+  and confirmed state.
 - **Admission (revision 52).** Pairing links the machines for messaging.
   For phone access, the joining owner requests `machines.joinPlan({ id })`
   and confirms `machines.joinPool({ tx })` after seeing the destination slot,
@@ -1291,8 +1291,10 @@ to a runner at 46 whose `tunnel.get` answers.
 - `tunnel.status` answers how it stands:
   - `slot` and `origin`, null before it was first turned on;
   - `relay`, and its `mode` (`open` or `owner`);
-  - `connected` after the control confirms admission. From 51, optional `relayProtocol`
-    gives the control's `r1` or `r2`. An unknown protocol withholds pairing.
+  - `connected` after the control confirms admission. From revision 57,
+    optional `relayVersion` gives the admitted control's protocol, `v1`.
+    An unknown protocol withholds pairing. The retired `relayProtocol` field
+    stays in the schema for older peers. This build neither sends nor uses it.
     For a full address the runner includes `capacity:"slot-full"` beside
     `reason:"full"`. Without capacity, `full` means no new addresses.
   - `relayState`: `ok`, `paused`, `unconfigured` or `unknown`;
@@ -1353,17 +1355,16 @@ and neither says nor takes back anything about the folder: the next one reads it
 
 Before each control attempt and pairing code, the runner reads an uncached
 `/version` from the slot origin. HTTP 200 must identify `novadeck-link`, list
-distinct protocols and distinct channels (integers 1–65,535). Choose r2 with
-`maxHosts` 1–65 when advertised. Only a sole r1 without a limit permits the
-founder to use r1. The signed format and data path follow the control.
-On r2 the first control message must be `admitted`. On r1 the runner asks
-`admit?`. A solicited pong and fresh matching discovery can serve existing
-phones on a confirmed binding. Pairing and takeover still require `admitted`.
+distinct protocols and distinct channels (integers 1–65,535). A relay without
+`v1` in `protocols` needs an update. With `v1`, `maxHosts` must be an integer
+from 1 to 65 (default 16). The runner signs format byte `01` and dials
+`/v1/host`. The first control message must be `admitted`. The phone opens
+`/v1/guest` and the runner opens `/v1/data` for the resulting pair.
 
 The runner takes nothing from a relay on trust, as one can be broken or hostile; whatever it
 answers ends at the tunnel, never the runner, which runs the person's terminals too:
 
-- `/version` and `/r1/state` are read up to 16 KiB and checked against their schema; anything
+- `/version` and `/v1/state` are read up to 16 KiB and checked against their schema; anything
   else is a relay that didn't answer (`unreachable`), tried again on the backoff;
 - the relay's clock is taken only within 5 minutes of the computer's. Past that the admission
   goes on the computer's own clock, and a refusal says `clock`, so a relay that once answered far
@@ -1378,9 +1379,9 @@ answers ends at the tunnel, never the runner, which runs the person's terminals 
 - a step that throws is logged (`tunnel.failed`) and tried again on the backoff.
 
 A slot the relay's operator turned away (`DENY_SLOTS`, contract 1, §1.12) answers `403 denied` on
-`/version`, `/r1/state` and admission, and closes its sockets `4003 denied`. The runner then says so
+`/version`, `/v1/state` and admission, and closes its sockets `4003 denied`. The runner then says so
 (`refused`: the operator turned this computer away; another relay, or Forget's new address, works
-now) and parks, as for a pause, reading `/r1/state` once an hour, not every 10 minutes, and
+now) and parks, as for a pause, reading `/v1/state` once an hour, not every 10 minutes, and
 admitting again once it reads the relay lets it in. `tunnel.invite` gives the same explanation.
 
 ### Wire contract

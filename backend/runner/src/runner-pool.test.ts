@@ -190,67 +190,52 @@ const phone = async (own: Peer, resources: Resources) => {
 }
 
 describe("runner pool admission behind Machines Experimental", () => {
-  it("keeps singleton slots and working phones on an r1-only relay while linking machines", async ({
+  it("authenticates a phone's existing key on two tabs through the same v1 control", async ({
     resources,
   }) => {
-    const target = await peer(resources, "r1 target", {
-      relay: await poolRelay(resources, "r1"),
-      enabled: true,
-    })
-    const joining = await peer(resources, "r1 joining", {
-      relay: await poolRelay(resources, "r1"),
-      enabled: true,
-    })
-    await Promise.all(
-      [target, joining].map((own) =>
-        view(own, (snapshot) => snapshot.members[0]?.pool === "ready"),
-      ),
-    )
-    const existing = await Promise.all([target, joining].map((own) => phone(own, resources)))
-    const connections = await Promise.all(existing.map((guest) => guest.connect()))
-    const before = [target, joining].map((own) => own.store.tunnel.get())
-    await linked(target, joining)
-    const rows = await Promise.all([target.client.machines.list(), joining.client.machines.list()])
-    const views = await Promise.all([target.client.machines.pool(), joining.client.machines.pool()])
-    for (const [i, own] of [target, joining].entries()) {
-      expect(rows[i]).toEqual([expect.objectContaining({ pool: "update-relay" })])
-      expect(own.store.tunnel.get()).toEqual(before[i])
-      expect(views[i]!.confirmations).toEqual([])
-      expect(own.store.queries.all`SELECT tx FROM tunnel_work`).toEqual([])
-      expect(own.store.devices.find(existing[i]!.id)?.revokedAt).toBeNull()
-      expect(own.relay.controls).toEqual(["/r1/host"])
-      expect(connections[i]!.connection.channel.open).toBe(true)
-    }
-    await Promise.all(connections.map(({ client }) => client.projects.list()))
-    // Both an already open tab and a fresh, proof-authenticated tab keep working.
-    await Promise.all(existing.map((guest) => guest.connect()))
+    const own = await peer(resources, "target", { enabled: true })
+    await view(own, (snapshot) => snapshot.members[0]?.pool === "ready")
+    const guest = await phone(own, resources)
+    const first = await guest.connect()
+    await guest.connect()
+    expect(own.relay.controls).toEqual(["/v1/host"])
+    expect(own.store.devices.find(guest.id)?.revokedAt).toBeNull()
+    expect(first.connection.channel.open).toBe(true)
+    await expect(first.client.projects.list()).resolves.toEqual([])
   })
 
-  it("waits for relay discovery and wakes the same link when r1 becomes r2", async ({
+  it("blocks hosting and sharing until the relay offers v1, then wakes the same link", async ({
     resources,
   }) => {
-    const target = await peer(resources, "r1 target", {
-      relay: await poolRelay(resources, "r1"),
+    const target = await peer(resources, "target", {
+      relay: await poolRelay(resources, "outdated"),
       enabled: true,
     })
-    const joining = await peer(resources, "r1 joining", {
-      relay: await poolRelay(resources, "r1"),
+    const joining = await peer(resources, "joining", {
+      relay: await poolRelay(resources, "outdated"),
       enabled: true,
     })
     await linked(target, joining)
-    await view(joining, (snapshot) => snapshot.members[0]?.pool === "ready")
-    await settle()
-    expect((await joining.client.machines.list())[0]?.pool).toBe("update-relay")
+    await Promise.all(
+      [target, joining].map(async (own) => {
+        await view(own, (snapshot) => snapshot.members[0]?.pool === "update-relay")
+        expect((await own.client.machines.list())[0]?.pool).toBe("update-relay")
+        expect(own.relay.controls).toEqual([])
+        expect(own.store.queries.all`SELECT tx FROM tunnel_work`).toEqual([])
+        await expect(own.client.tunnel.invite()).rejects.toMatchObject({
+          code: "TUNNEL_UNAVAILABLE",
+          data: { reason: "update-relay" },
+        })
+      }),
+    )
     const sessions = [
       target.links.poolSession(joining.runner.id!),
       joining.links.poolSession(target.runner.id!),
     ]
+    // Let the issuer discover v1 before the redeemer retries its join.
     target.relay.upgrade()
+    await view(target, (snapshot) => snapshot.members[0]?.pool === "ready")
     joining.relay.upgrade()
-    // Pairing normally refreshes /version without waiting for cached adoption discovery.
-    await Promise.all(
-      [target, joining].map((own) => own.client.tunnel.invite().catch(() => undefined)),
-    )
     await Promise.all(
       [target, joining].map((own) => view(own, (snapshot) => snapshot.members.length === 2)),
     )

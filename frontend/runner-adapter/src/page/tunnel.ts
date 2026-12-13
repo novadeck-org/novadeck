@@ -10,7 +10,7 @@ export const tunnelMode = (page: Document = document): boolean =>
 
 type Target = { readonly hostId?: string; readonly signal?: AbortSignal }
 type Host = { readonly hostId: string; readonly runnerId: string | null; readonly name?: string }
-type Selected = { readonly hostId: string; readonly relay: "r1" | "r2" }
+type Selected = { readonly hostId: string; readonly relay: "v1" }
 export type Prepared = Selected & { readonly abort: () => void }
 export type Ending = {
   readonly reason: string

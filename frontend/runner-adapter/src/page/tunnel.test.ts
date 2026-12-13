@@ -42,7 +42,7 @@ const connectionOf = (overrides: Partial<TunnelConnection> = {}): TunnelConnecti
   deviceId,
   version: 2,
   hostId,
-  relay: "r2",
+  relay: "v1",
   ended: new Promise(() => {}),
   acceptWire: async () => {},
   ...overrides,
@@ -66,7 +66,7 @@ const preparedOf = (name = "prepared") => {
   const socket = {
     name,
     hostId,
-    relay: "r2" as const,
+    relay: "v1" as const,
     aborted: 0,
     abort: () => (socket.aborted += 1),
   }

@@ -35,10 +35,10 @@ export const tunnelUnavailable = z.strictObject({
 })
 
 /** Relay control protocols; an unknown one cannot establish pairing availability. */
-export const tunnelRelayProtocols = ["r1", "r2"] as const
+export const tunnelRelayProtocols = ["v1"] as const
 
-const relayProtocol = openEnum(tunnelRelayProtocols, {
-  since: tunnelInviteSince,
+const relayVersion = openEnum(tunnelRelayProtocols, {
+  since: 57,
   unknown: "placeholder",
 })
 
@@ -131,8 +131,13 @@ export const tunnelStatus = z.strictObject({
   }).nullable(),
   connected: z.boolean(),
   relayState: openEnum(tunnelRelayStates, { since: 46, unknown: { fallback: "unknown" } }),
-  // Since 51: absent before discovery or on an older runner. `newer` is unavailable.
-  relayProtocol: relayProtocol.optional(),
+  /** Retired in revision 57. Keep only for the contract window. Never emit or use this field. */
+  relayProtocol: openEnum(["r1", "r2"], {
+    since: tunnelInviteSince,
+    unknown: "placeholder",
+  }).optional(),
+  // Since 57: absent before admission or on an older runner. `newer` is unavailable.
+  relayVersion: relayVersion.optional(),
   // Since 51: distinguishes this slot's host limit from the relay's new-slot limit.
   // Keep reason `full` for older readers whose reason enum cannot grow in this window.
   capacity: openEnum(["slot-full"], {
@@ -178,4 +183,4 @@ export type TunnelLibrary = (typeof tunnelLibraries)[number]
 export type TunnelReason = (typeof tunnelReasons)[number]
 export type TunnelInviteRefusal = (typeof tunnelInviteRefusals)[number]
 export type TunnelUnavailable = z.infer<typeof tunnelUnavailable>
-export type TunnelRelayProtocol = z.infer<typeof relayProtocol>
+export type TunnelRelayProtocol = z.infer<typeof relayVersion>

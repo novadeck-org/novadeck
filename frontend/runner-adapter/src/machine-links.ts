@@ -103,11 +103,8 @@ export const tunnelViewOf = (settings: TunnelSettings, status: TunnelStatus): Tu
   secret: settings.secret,
   connected: status.connected,
   relayState: status.relayState,
-  ...(status.relayProtocol !== undefined && {
-    relayProtocol:
-      status.relayProtocol === "r1" || status.relayProtocol === "r2"
-        ? status.relayProtocol
-        : "unknown",
+  ...(status.relayVersion !== undefined && {
+    relayProtocol: status.relayVersion === "v1" ? status.relayVersion : "unknown",
   }),
   mode: status.mode,
   binding: status.binding,

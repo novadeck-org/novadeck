@@ -21,8 +21,7 @@ type Established = {
   }
 }
 
-/** Use the pinned library's actual Noise handshake, as channel2-host.test.ts does.
- * Its channel 2 framing lets this fixture work with both released guest APIs. */
+/** Use the pinned library's actual Noise handshake, and channel 2 framing. */
 export const phoneChannel = async (
   options: { origin: string; slot: string; hostKey: Uint8Array; id: string; privateKey: CryptoKey },
   resources: Resources,
@@ -30,7 +29,7 @@ export const phoneChannel = async (
   const host = import.meta.resolve("@novadeck/link-client/host")
   const module = (name: string) => import(new URL(`../${name}`, host).href)
   const [relay, handshake] = await Promise.all([module("relay.js"), module("handshake.js")])
-  const websocket = new WebSocket(`${options.origin.replace(/^http/, "ws")}/r1/guest`)
+  const websocket = new WebSocket(`${options.origin.replace(/^http/, "ws")}/v1/guest`)
   resources.defer(() => websocket.terminate())
   const socket = new relay.RelaySocket(websocket) as GuestSocket
   const ready = new Promise<void>((resolve, reject) => {
@@ -42,7 +41,7 @@ export const phoneChannel = async (
     socket.onClose(() => reject(new Error("The test phone disconnected before relay pairing.")))
   })
   socket.onOpen(() =>
-    socket.sendText(`knock ${Buffer.from(knockOf(options.hostKey)).toString("base64url")}`),
+    socket.sendText(`open ${Buffer.from(knockOf(options.hostKey)).toString("base64url")}`),
   )
   await ready
   const established = (await handshake.initiate(socket, {
