@@ -7,13 +7,14 @@
 //! as their settings name it, beside the report, and prints it. Outside Novadeck's
 //! terminals, or when the runner can't be reached, it prints only what its agent needs,
 //! as the runner's configuration names it: Antigravity's JSON, where a PreToolUse answer
-//! must say "ask" or Antigravity denies the tool.
+//! must say "ask" for a shell command, and says nothing for any other tool (1.5.27 shows a
+//! dialog for the "ask" of tools it runs unasked, `ask_question` and `invoke_subagent`).
 //!
 //! What it knows of the agents comes from that configuration, `relay.json` beside it,
 //! which the runner writes: which events wait the long limit (`asks`), which variables
 //! tell agents apart, and what each agent needs printed without Novadeck. Nothing here
 //! names an agent but Claude Code, whose status line only the relay can run, and
-//! Antigravity, whose PreToolUse must say "ask" even without that configuration.
+//! Antigravity, whose shell commands' PreToolUse says "ask" even without that configuration.
 
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -83,15 +84,17 @@ impl Config {
 
     /// What `agent`'s `event` prints when the runner gave nothing to print: the event's
     /// own, else the agent's for any event (`*`), else nothing, except that Antigravity's
-    /// PreToolUse always prints "ask" (it denies a tool otherwise), even where the
-    /// configuration is unreadable or lacks it.
+    /// PreToolUse for a shell command (or one not readable) always prints "ask", even where the
+    /// configuration is unreadable or lacks it. For another tool it prints what the configuration
+    /// says, nothing: an "ask" makes 1.5.27 show a dialog for a tool it runs unasked
+    /// (`ask_question`, `invoke_subagent`), where silence leaves the call to its policy (probed
+    /// 2026-12-10, 1.5.25 and 1.5.27; `{}` kept `ask_question`'s dialog from showing).
     ///
     /// `payload` is what the hook was sent where it was read (its start where it was too big),
-    /// None where it wasn't. Antigravity's PreToolUse prints "ask" whatever the configuration says,
-    /// even a non-empty answer: it denies a tool whose answer names no decision (`{}` included).
-    /// But where the shipping gate is on (or isn't known to be off) and the command is one of
-    /// `SHIPPING_RULES`, which the shim has agy allow, "ask" would run it unasked, so it prints
-    /// a deny, and does the same where it can't tell what the command is.
+    /// None where it wasn't. Where the shipping gate is on (or isn't known to be off) and the
+    /// command is one of `SHIPPING_RULES`, which the shim has agy allow, "ask" would run it
+    /// unasked, so Antigravity's prints a deny, and does the same where it can't tell what the
+    /// command is.
     ///
     /// opencode's PreToolUse (its plugin's, for a `bash` call) is read the same way, but for what
     /// counts: its built-in default allows a shell command (agent/agent.ts `"*": "allow"`, 1.19.6),
@@ -106,7 +109,7 @@ impl Config {
             if guarded {
                 return format!("{}\n", json!({ "decision": "deny", "reason": REFUSED }));
             }
-            if agent == "agy" {
+            if agent == "agy" && !names_other_tool(payload) {
                 return "{\"decision\":\"ask\"}\n".to_owned();
             }
         }
@@ -355,6 +358,18 @@ fn ships(agent: &str, payload: &str) -> bool {
             !ended || looks(&command) || (hook_gated(agent) && looks(&command.to_lowercase()))
         }),
     }
+}
+
+/// Whether an Antigravity hook payload is readable and names a tool other than `run_command`.
+fn names_other_tool(payload: Option<&str>) -> bool {
+    payload
+        .and_then(|text| serde_json::from_str::<Value>(text).ok())
+        .and_then(|value| {
+            value["toolCall"]["name"]
+                .as_str()
+                .map(|name| name != "run_command")
+        })
+        .unwrap_or(false)
 }
 
 /// Whether an Antigravity hook payload is about a `run_command` call.
@@ -850,7 +865,7 @@ mod tests {
         assert!(denied(&gated.fallback("agy", "PreToolUse", Some(cut))));
         // No payload read at all.
         assert!(denied(&gated.fallback("agy", "PreToolUse", None)));
-        // Any other command, and any other tool, is asked, as ever.
+        // Any other command is asked, as ever; any other tool is left to its policy.
         assert_eq!(gated.fallback("agy", "PreToolUse", Some(SAFE)), ASK);
         assert_eq!(
             gated.fallback(
@@ -858,7 +873,7 @@ mod tests {
                 "PreToolUse",
                 Some(r#"{"toolCall":{"name":"read_file","args":{"Path":"gh pr create"}}}"#)
             ),
-            ASK
+            ""
         );
         assert_eq!(gated.fallback("claude", "PreToolUse", Some(GUARDED)), "");
         assert_eq!(gated.fallback("agy", "Stop", Some(GUARDED)), "");
@@ -919,6 +934,29 @@ mod tests {
     // no answer to a PreToolUse (no terminal, a payload too big, no connection, a timeout, an
     // unheard or failed ask), it prints `ask`, so its own dialog waits for the person. Silence
     // would let a rule or its default run the command unasked, and no configuration may empty it.
+    #[test]
+    fn antigravitys_pre_tool_use_is_silent_for_a_tool_that_runs_unasked() {
+        let config =
+            Config::of(&json!({ "fallbacks": { "agy": { "PreToolUse": "", "*": "{}" } } }));
+        let tool = |name: &str| json!({ "toolCall": { "name": name, "args": {} } }).to_string();
+        // A tool other than a shell command: 1.5.27 shows a dialog for "ask" there.
+        assert_eq!(
+            config.fallback("agy", "PreToolUse", Some(&tool("ask_question"))),
+            ""
+        );
+        assert_eq!(
+            config.fallback("agy", "PreToolUse", Some(&tool("invoke_subagent"))),
+            ""
+        );
+        // A shell command, or a payload that can't be read, is asked as ever.
+        assert_eq!(
+            config.fallback("agy", "PreToolUse", Some(&tool("run_command"))),
+            ASK
+        );
+        assert_eq!(config.fallback("agy", "PreToolUse", Some("{}")), ASK);
+        assert_eq!(config.fallback("agy", "PreToolUse", None), ASK);
+    }
+
     #[test]
     fn antigravitys_pre_tool_use_never_falls_back_to_silence() {
         // Whatever the configuration says, even a non-empty answer, which Antigravity would

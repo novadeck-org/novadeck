@@ -13,8 +13,9 @@ export type SheetBounds = {
 export type SheetProps = {
   readonly label: string
   readonly open: boolean
-  // Where its anchor is now, read each time the sheet places itself.
-  readonly anchor: () => HTMLElement | null
+  // Where its anchor is now, read each time the sheet places itself: an element, or a box of the
+  // viewport's, in CSS pixels, as a row's width at the height of a mark in it.
+  readonly anchor: () => HTMLElement | SheetBounds | null
   // What it stays within: the area it slides along to fit, an element's box or a box of the
   // viewport's, in CSS pixels.
   readonly boundary: () => HTMLElement | SheetBounds | null
@@ -80,7 +81,7 @@ export const Sheet = ({
 
 // The anchor's box moved up or down only as far as it takes to stand within the boundary, as
 // the boundary's top or bottom edge; a box within it, or no boundary, is as it is.
-const within = (rect: DOMRect, boundary: HTMLElement | SheetBounds | null): SheetBounds => {
+const within = (rect: SheetBounds, boundary: HTMLElement | SheetBounds | null): SheetBounds => {
   const box = boundary instanceof HTMLElement ? boundary.getBoundingClientRect() : boundary
   const { x, width, height } = rect
   if (!box) return { x, y: rect.y, width, height }
@@ -108,7 +109,7 @@ const Placed = ({
   readonly placeKey: string | undefined
   readonly className: string | undefined
 }): React.JSX.Element => {
-  const last = useRef<DOMRect | null>(null)
+  const last = useRef<SheetBounds | null>(null)
   const positioning = useMemo(
     () => ({
       placement: "right-start" as const,
@@ -124,7 +125,8 @@ const Placed = ({
       // past the boundary's edge stands at that edge, so the sheet stays whole within it
       // rather than following its row off the page.
       getAnchorRect: () => {
-        const rect = reads.current.anchor()?.getBoundingClientRect()
+        const anchor = reads.current.anchor()
+        const rect = anchor instanceof HTMLElement ? anchor.getBoundingClientRect() : anchor
         if (rect) last.current = rect
         return last.current && within(last.current, reads.current.boundary())
       },

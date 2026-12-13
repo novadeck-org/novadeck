@@ -52,11 +52,9 @@ import {
   deviceInvite,
   deviceName,
   deviceSignIn,
-  linkedDevice,
   linkedNames,
   maxDeviceSignIns,
   mintedDevice,
-  pageOrigin,
 } from "./devices.js"
 import { requestAnswer } from "./dialogs.js"
 import { feedbackDraft, maxFeedbackText } from "./feedback.js"
@@ -65,6 +63,7 @@ import { forgeIntegration, forgeName } from "./forges.js"
 import { closedTerminal, historyChange } from "./history.js"
 import { hostLaunch, hostTranscriptKey } from "./host.js"
 import { askAnswer, inboxEntry, questionsAnswer } from "./inbox.js"
+import { linkTunnelAnswer, linkTunnelInput, linkTunnelSince } from "./link-tunnel.js"
 import {
   followChange,
   linkMessagingSince,
@@ -86,6 +85,17 @@ import {
   runnerRef,
 } from "./machines.js"
 import { linkThreadId, messageId, terminalMessages, terminalRings, threadId } from "./messages.js"
+import { linkDeviceInput } from "./pool-device.js"
+import { poolHash, poolId, poolLinkSince, poolRecoverySince, poolRunnerId } from "./pool-fields.js"
+import {
+  linkDropInput,
+  poolAdmission,
+  poolLinkPlan,
+  poolForgetPlan,
+  poolJoinPlan,
+  poolRemovePlan,
+} from "./pool-machines.js"
+import { poolView, poolViewSince } from "./pool-view.js"
 import { preferenceChange, preferenceKey, preferenceValue, stamp } from "./preferences.js"
 import {
   checkoutState,
@@ -123,7 +133,13 @@ import {
 } from "./terminals.js"
 import { tourPrepared } from "./tour.js"
 import { maxTranscriptImages, transcriptChange, transcriptImageResult } from "./transcripts.js"
-import { tunnelChange, tunnelInvite, tunnelSettings, tunnelStatus } from "./tunnel.js"
+import {
+  tunnelChange,
+  tunnelInvite,
+  tunnelSettings,
+  tunnelStatus,
+  tunnelUnavailable,
+} from "./tunnel.js"
 import {
   originFailing,
   workChange,
@@ -172,6 +188,8 @@ export const errors = {
   WORDS_NOT_SENT: { status: 409 },
   DIALOG_CHANGED: { status: 409 },
   VOICE_UNAVAILABLE: { status: 409, data: voiceUnavailable },
+  // Only for admitted callers at revision 51 or later; older callers receive CONFLICT.
+  TUNNEL_UNAVAILABLE: { status: 409, data: tunnelUnavailable },
   // The agent hasn't listed its models here yet, so its cheapest can't be told: what
   // `tour.prepare` answered until revision 12, when the tour came to run on one model of
   // Novadeck's. No runner raises it now; a UI shows its message like any other refusal.
@@ -1270,8 +1288,8 @@ export const contract = {
     // the settings as they then are.
     set: procedure.meta({ since: 46, scope: "owner" }).input(tunnelChange).output(tunnelSettings),
     // A pairing link for a phone: one use, ten minutes, this slot and relay; a new one ends the one
-    // before it. A CONFLICT while the tunnel is off, the relay is paused or unreached, or shares no
-    // channel version with this runner.
+    // before it. Revision 51 callers get TUNNEL_UNAVAILABLE when no code can be issued, naming
+    // another confirmed issuer if one is ready. Older callers get CONFLICT with the same guidance.
     invite: procedure.meta({ since: 46, scope: "owner" }).input(z.void()).output(tunnelInvite),
     // "Forget every phone": new host keys and so a new slot; every phone of the old slot is
     // signed out and its connections end, and unspent links stop working. Answers how many
@@ -1279,7 +1297,25 @@ export const contract = {
     forget: procedure
       .meta({ since: 46, scope: "owner" })
       .input(z.void())
-      .output(z.strictObject({ phones: z.number().int().min(0) })),
+      .output(
+        z.strictObject({ phones: z.number().int().min(0), shared: z.literal(true).optional() }),
+      ),
+    // Emergency Forget previews every omitted member and requires this exact owner's consent.
+    forgetPlan: procedure
+      .meta({ since: poolRecoverySince, scope: "owner" })
+      .input(
+        z.strictObject({
+          exclude: z
+            .array(poolRunnerId)
+            .max(maxMachines)
+            .refine((ids) => new Set(ids).size === ids.length),
+        }),
+      )
+      .output(poolForgetPlan),
+    forgetPool: procedure
+      .meta({ since: poolRecoverySince, scope: "owner" })
+      .input(z.strictObject({ tx: poolId }))
+      .output(z.strictObject({ phones: z.number().int().min(0).max(64) })),
     // How it stands now.
     status: procedure.meta({ since: 46, scope: "owner" }).input(z.void()).output(tunnelStatus),
     // How it stands now, then again on each change (on or off, connected, the relay's state, a
@@ -1318,6 +1354,13 @@ export const contract = {
   // Other runners this one is linked to (dev-docs/backend-api.md, "Machines"). The owner's
   // and a device's: a device may already run any command here.
   machines: {
+    // Full authoritative pool snapshots, distinct from the ordinary direct-link list.
+    pool: procedure.meta({ since: poolViewSince }).input(z.void()).output(poolView),
+    // Initial state is read under the subscription; every event replaces the complete view.
+    watchPool: procedure
+      .meta({ since: poolViewSince })
+      .input(z.void())
+      .output(eventIterator(poolView)),
     // The linked runners, oldest link first.
     list: procedure.meta({ since: 35 }).input(z.void()).output(z.array(machine).max(maxMachines)),
     // The linked runners, then again on each change. Ends with the connection.
@@ -1349,6 +1392,50 @@ export const contract = {
       .meta({ since: 35 })
       .input(z.strictObject({ id: runnerId }))
       .output(z.void()),
+    // Preview a cut without changing membership; only this session can confirm its frozen plan.
+    removePlan: procedure
+      .meta({ since: poolRecoverySince })
+      .input(z.strictObject({ id: poolRunnerId }))
+      .output(poolRemovePlan),
+    removePool: procedure
+      .meta({ since: poolRecoverySince })
+      .input(z.strictObject({ id: poolRunnerId, tx: poolId }))
+      .output(z.void()),
+    // Only the current session can confirm the exact sign-outs it reviewed.
+    linkPlan: procedure
+      .meta({ since: poolLinkSince })
+      .input(z.strictObject({ id: poolRunnerId }))
+      .output(poolLinkPlan),
+    confirmLink: procedure
+      .meta({ since: poolLinkSince })
+      .input(z.strictObject({ tx: poolId, digest: poolHash }))
+      .output(z.void()),
+    // Explicit two-sided admission for older peers.
+    joinPlan: procedure
+      .meta({ since: poolRecoverySince, scope: "owner" })
+      .input(z.strictObject({ id: poolRunnerId }))
+      .output(poolJoinPlan),
+    joinPool: procedure
+      .meta({ since: poolRecoverySince, scope: "owner" })
+      .input(z.strictObject({ tx: poolId }))
+      .output(z.void()),
+    // Only owners and directly signed-in destination devices may see or approve these requests.
+    // The handler records the exact session that saw a digest and checks it again on approval.
+    admissions: procedure
+      .meta({ since: poolRecoverySince })
+      .input(z.void())
+      .output(
+        z
+          .array(poolAdmission)
+          .max(maxMachines)
+          .refine((requests) =>
+            requests.every((request, index) => index === 0 || requests[index - 1]!.tx < request.tx),
+          ),
+      ),
+    approve: procedure
+      .meta({ since: poolRecoverySince })
+      .input(z.strictObject({ tx: poolId, digest: poolHash, allow: z.boolean() }))
+      .output(z.void()),
     // Changes the word a machine goes by here, folded as a project's name is; one another
     // machine has, or one that folds to nothing, is a CONFLICT.
     rename: procedure
@@ -1379,15 +1466,21 @@ export const contract = {
     // A runner linked already, by another invite, is a CONFLICT. The only call an invite may make.
     pair: procedure
       .meta({ since: 35, scope: "link" })
-      .input(z.strictObject({ runner: runnerRef }))
+      .input(z.strictObject({ runner: runnerRef, verifiedWss: z.boolean().optional() }))
       .output(pairedLink),
     // The first call of every connection, both ways: who calls, by the id its credential is
     // bound to (another is FORBIDDEN) and its name now. Until it passes, any other `link.*` on
     // the connection is FORBIDDEN.
     hello: procedure
       .meta({ since: 35, scope: "link" })
-      .input(z.strictObject({ runner: runnerRef }))
+      .input(z.strictObject({ runner: runnerRef, verifiedWss: z.boolean().optional() }))
       .output(z.strictObject({ runner: runnerRef })),
+    // Revision 50 readers, dormant until sharing's all-member gate. Only a current link
+    // principal with matching greetings and verified pairing/dial evidence may call this.
+    tunnel: procedure
+      .meta({ since: linkTunnelSince, scope: "link" })
+      .input(linkTunnelInput)
+      .output(linkTunnelAnswer),
     // This runner's agents, its projects and their handles: everything, `synced`, then each
     // change (an agent's at most once a second); a reconnect starts over. Ends with the link.
     roster: procedure
@@ -1427,18 +1520,11 @@ export const contract = {
     // (`pageOrigin`); a runner before it drops it, so the caller asks it for none then.
     device: procedure
       .meta({ since: 37, scope: "link" })
-      .input(
-        z.strictObject({
-          device: linkedDevice,
-          revoke: z.boolean(),
-          asked: z.boolean().optional(),
-          origin: pageOrigin.optional(),
-        }),
-      )
+      .input(linkDeviceInput)
       .output(linkedCredential),
     // The caller removed this runner (`machines.remove`): this one forgets the link too, as its
     // own remove does, once the answer is sent. Revision 38.
-    drop: procedure.meta({ since: 38, scope: "link" }).input(z.void()).output(z.void()),
+    drop: procedure.meta({ since: 38, scope: "link" }).input(linkDropInput).output(z.void()),
     // The names the caller's own devices go by now (revision 40): this runner renames the rows
     // it keeps for them (`link.device` named them), and skips ids it keeps none for. The caller
     // sends a device's new name as the person renames it, and every name each time the link

@@ -3,9 +3,9 @@ import { HandleChip } from "@novadeck/toolkit/HandleChip"
 import { Sheet } from "@novadeck/toolkit/Sheet"
 import { Tooltip } from "@novadeck/toolkit/Tooltip"
 import { Bell, BellOff, Check, Terminal, X } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
-import { workspaceBox } from "../interaction/dom"
+import { markClass, workspaceBox } from "../interaction/dom"
 import { ConsoleSheet, type SheetContentProps } from "./ConsoleSheet"
 import { foldId, nextRowButton, rowOf, sheetControls } from "./inbox-dom"
 import { iconKey, icons, tintOf } from "./inbox-icons"
@@ -212,27 +212,40 @@ export const InboxFold = ({ entry }: { readonly entry: InboxEntry }): React.JSX.
   )
 }
 
-// The open row's sheet, beside its row over the workspace. On a phone the row holds it
-// (`InboxFold`), and this only puts it away as another panel shows or the sidebar hides.
-// `active` is whether the Inbox is the panel the sidebar shows; `elsewhere`, whether a phone's
-// sidebar shows another panel or none.
+// The open row's sheet, beside its row over the workspace, or beside what opened it outside the
+// list, as a terminal tab's mark (`useInboxBeside`). On a phone the row holds it (`InboxFold`),
+// and this only puts it away as another panel shows or the sidebar hides.
+// `active` is whether the Inbox is the panel the sidebar shows; `panel`, what the sidebar shows
+// (a panel, or none); `elsewhere`, whether a phone's sidebar shows another panel or none.
 export const InboxSheet = ({
   active,
+  panel,
   elsewhere = false,
 }: {
   readonly active: boolean
+  readonly panel?: string | undefined
   readonly elsewhere?: boolean
 }): React.JSX.Element | null => {
-  const { view, current, phone, close, putAway, shown } = useInboxContext()
-  // What it last showed, which it keeps while it closes.
+  const { view, current, beside, phone, close, putAway, shown } = useInboxContext()
+  // What it last showed, which it keeps while it closes, and where it stood.
   const [last, setLast] = useState(current)
   if (current && current !== last) setLast(current)
+  const [stood, setStood] = useState(beside)
+  if (beside && beside !== stood) setStood(beside)
+  else if (current && !beside && stood) setStood(null)
   const entry = current ?? last
-  const open = !phone && active && view.open !== null && current !== undefined
+  const open = !phone && (active || beside !== null) && view.open !== null && current !== undefined
   // With the list out of sight there is no row for a sheet to sit beside.
   useEffect(() => {
-    if (!active && !phone) close()
-  }, [active, phone, close])
+    if (!active && !phone && !beside) close()
+  }, [active, phone, beside, close])
+  // A sheet beside a mark in a panel goes as the sidebar shows another or hides.
+  const shownPanel = useRef(panel)
+  useEffect(() => {
+    if (shownPanel.current === panel) return
+    shownPanel.current = panel
+    if (beside) close()
+  }, [panel, beside, close])
   // On a phone, the open row goes as another panel shows or the sidebar hides.
   useEffect(() => {
     if (phone && elsewhere) putAway()
@@ -244,25 +257,28 @@ export const InboxSheet = ({
   }, [open])
   useEffect(() => () => behind()?.removeAttribute("data-inbox-reading"), [])
   if (!entry || phone) return null
+  // Where it stands: beside what opened it, kept while it closes, else beside its row.
+  const place = beside ?? (current ? null : stood?.id === entry.id ? stood : null)
   return (
     <Sheet
       label={entry.source.title}
       open={open}
-      anchor={() => rowOf(entry.id)}
+      anchor={place ? place.anchor : () => rowOf(entry.id)}
       boundary={workspaceBox}
-      anchorKey={entry.id}
-      placeKey={String(shown.findIndex(({ id }) => id === entry.id))}
+      anchorKey={place ? `${place.key}:${entry.id}` : entry.id}
+      placeKey={place ? place.key : String(shown.findIndex(({ id }) => id === entry.id))}
       onDismiss={close}
       // A press on one of the list's buttons is the list's own: a row opens its row, or closes
       // the sheet when it is the open one. So is one on a list that scrolls, which is its
-      // scrollbar being dragged. Anywhere else in the sidebar closes it, as outside does. The
-      // demo's debug drawer is where entries arrive from, and is not the workspace.
+      // scrollbar being dragged. So is a press on a mark that opens a sheet (`markClass`), which
+      // opens its own or closes this one. Anywhere else in the sidebar closes it, as outside
+      // does. The demo's debug drawer is where entries arrive from, and is not the workspace.
       onInteractOutside={(event) => {
         const { target } = event
         if (!(target instanceof Element)) return
         const scrolling =
           target.matches("#inbox-panel .inbox-list") && target.scrollHeight > target.clientHeight
-        if (scrolling || target.closest("#inbox-panel button, .debug-drawer"))
+        if (scrolling || target.closest(`#inbox-panel button, .debug-drawer, .${markClass}`))
           event.preventDefault()
       }}
     >

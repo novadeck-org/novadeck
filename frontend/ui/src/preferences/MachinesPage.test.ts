@@ -1,4 +1,4 @@
-import type { MachineLink, MachineLinks } from "@novadeck/core/machine-links"
+import type { MachineLink, MachineLinks, MachinePoolView } from "@novadeck/core/machine-links"
 import type { Machine, MachineLinking, Machines } from "@novadeck/core/machines"
 import type { ServerUpdate, ServerUpdates } from "@novadeck/core/server-update"
 import { forgetServerUpdatePresses } from "@novadeck/core/server-update-press"
@@ -116,6 +116,49 @@ describe("the Machines row on the Experimental page", () => {
 })
 
 describe("the Machines page", () => {
+  it("starts and stops the pool watch with the open Machines page and its switch", async () => {
+    const stop = vi.fn<() => void>()
+    const follow = vi.fn<() => () => void>(() => stop)
+    const { links } = fakeLinks({ pool: { ...createStore(null), follow } })
+    const preferences = (
+      open: boolean,
+      tab: "machines" | "appearance",
+      value = on,
+      phone = false,
+    ) =>
+      createElement(Preferences, {
+        open,
+        tab,
+        value,
+        phone,
+        experimental,
+        machineLinks: links,
+        onTabChange: () => {},
+        onChange: () => {},
+        onClose: () => {},
+      })
+    const page = render(preferences(false, "machines"))
+    page.rerender(preferences(true, "machines", { ...on, machines: false }))
+    await nextFrame()
+    page.rerender(preferences(true, "appearance"))
+    expect(follow).not.toHaveBeenCalled()
+    page.rerender(preferences(true, "machines"))
+    expect(follow).toHaveBeenCalledOnce()
+    page.rerender(preferences(true, "appearance"))
+    expect(stop).toHaveBeenCalledOnce()
+    page.rerender(preferences(true, "machines"))
+    expect(follow).toHaveBeenCalledTimes(2)
+    page.rerender(preferences(false, "machines"))
+    expect(stop).toHaveBeenCalledTimes(2)
+    // The phone layout shows all enabled sections in one scroll.
+    page.rerender(preferences(true, "appearance", on, true))
+    await nextFrame()
+    expect(follow).toHaveBeenCalledTimes(3)
+    page.rerender(preferences(true, "appearance", { ...on, machines: false }, true))
+    expect(stop).toHaveBeenCalledTimes(3)
+    page.unmount()
+  })
+
   it("offers a reload where Machines came on after this window opened, and only there", async () => {
     const reload = vi.fn<() => void>()
     await show({ value: on, experimental, machineLinks: fakeLinks().links, reload })
@@ -212,6 +255,9 @@ describe("the Machines page", () => {
     act(() => button("Save")?.click())
     await eventually(() => expect(calls).toContain(`rename ${vps.id} box`))
     act(() => button("Remove vps")?.click())
+    await eventually(() => expect(document.body.textContent).toContain("Remove vps?"))
+    expect(calls).not.toContain(`remove ${vps.id}`)
+    act(() => document.querySelector<HTMLButtonElement>('[role="alertdialog"] .primary')?.click())
     await eventually(() => expect(document.body.textContent).toContain("No machine is linked yet."))
     expect(calls).toContain(`remove ${vps.id}`)
   })
@@ -480,5 +526,454 @@ describe("a server's update on the Machines page", () => {
     await show({ value: on, experimental, machineLinks: fakeLinks().links, serverUpdates: servers })
     expect(status()[0]).toContain("novadeck-server update")
     expect(button("Update this server now")).toBeUndefined()
+  })
+})
+
+describe("one list of linked machines", () => {
+  const laptop = { id: "e30c8468-2c2d-47a5-b591-7ccf45d71f9b", name: "laptop" }
+  const home = { id: "e30c8469-2c2d-47a5-b591-7ccf45d71f9a", name: "home-pc" }
+  const view: MachinePoolView = {
+    self: laptop,
+    members: [
+      { runner: laptop, direct: false, pool: "ready" },
+      { runner: vps, direct: true, pool: "ready" },
+      { runner: home, direct: false, through: vps.id, pool: "ready" },
+    ],
+    confirmations: [],
+  }
+  const pending = { tx: "123", peer: vps.id, joining: vps.id, phones: 2 }
+  const plan = {
+    request: { ...pending, digest: "abc", issuer: vps.id, joining: vps, roster: [laptop, vps] },
+    phones: 2,
+  }
+  const dialog = () => document.querySelector('[role="alertdialog"]')
+  const confirm = () => dialog()?.querySelector<HTMLButtonElement>(".primary")
+  const click = (label: string) => act(() => button(label)!.click())
+  const paste = () => {
+    type(document.querySelector<HTMLInputElement>('input[aria-label="Invite code"]')!, "code")
+    click("Join")
+  }
+  it("uses the local name for the first hop, never duplicates a direct member or lists self", async () => {
+    const pool = createStore<MachinePoolView | null>(view)
+    const { links, list, calls } = fakeLinks({ pool })
+    list.update(() => [{ ...vps, word: "server" }])
+    await show({ value: on, experimental, machineLinks: links })
+    expect(document.querySelectorAll(`[id="machine-${vps.id}"]`)).toHaveLength(1)
+    expect(button("Remove laptop")).toBeUndefined()
+    expect(document.getElementById(`machine-${home.id}-description`)?.textContent).toBe(
+      "Connected · Through server",
+    )
+    expect(document.body.textContent).not.toContain("Your phones can't reach")
+    act(() =>
+      pool.update(() => ({
+        ...view,
+        members: view.members.map((row) =>
+          row.runner.id === home.id ? { ...row, pool: "outdated" } : row,
+        ),
+      })),
+    )
+    expect(document.getElementById(`machine-${home.id}-description`)?.textContent).toBe(
+      "Connected · Through server",
+    )
+    expect(document.body.textContent).toContain(
+      "Your phones can't reach home-pc until you update Novadeck there",
+    )
+    click("Rename home-pc")
+    type(
+      document.querySelector<HTMLInputElement>('input[aria-label="New word for home-pc"]')!,
+      "office",
+    )
+    click("Save")
+    await eventually(() => expect(calls).toContain(`rename ${home.id} office`))
+    act(() => pool.update(() => ({ ...view, members: [] })))
+    expect(button("Remove home-pc")).toBeUndefined()
+    expect(button("Remove server")).toBeDefined()
+  })
+  it("shows an indirect machine away when its first hop drops or Forget cannot reach it", async () => {
+    const pool = createStore<MachinePoolView | null>(view)
+    const { links, list } = fakeLinks({ pool })
+    const server = { ...vps, word: "server" }
+    list.update(() => [server])
+    await show({ value: on, experimental, machineLinks: links })
+    const state = () => document.getElementById(`machine-${home.id}-description`)?.textContent
+    expect(state()).toBe("Connected · Through server")
+    act(() => list.update(() => [{ ...server, state: "unreachable" }]))
+    expect(state()).toBe("Away · Through server")
+    act(() => list.update(() => [server]))
+    expect(state()).toBe("Connected · Through server")
+    act(() =>
+      pool.update(() => ({
+        ...view,
+        members: view.members.map((m) => (m.runner.id === home.id ? { ...m, away: true } : m)),
+      })),
+    )
+    expect(state()).toBe("Away · Through server")
+  })
+  it("puts exceptions and the blocking machine on the affected row", async () => {
+    const { links, list } = fakeLinks({ pool: createStore({ ...view, members: [] }) })
+    list.update(() => [{ ...vps, pool: "pending", blocking: home }])
+    await show({ value: on, experimental, machineLinks: links })
+    const row = () => document.getElementById(`machine-${vps.id}`)!.parentElement!
+    expect(row().textContent).toContain("once Novadeck is open on home-pc")
+    act(() => list.update(() => [{ ...vps, pool: "pending" }]))
+    expect(row().textContent).toContain("Your phones don't reach vps yet.")
+    act(() => list.update(() => [{ ...vps, pool: "outdated", blocking: laptop }]))
+    expect(row().textContent).toContain("update Novadeck here")
+    act(() => list.update(() => [{ ...vps, pool: "sharing-settings", blocking: laptop }]))
+    expect(row().textContent).toContain(
+      "Novadeck can't read its sharing settings. Update Novadeck here.",
+    )
+    act(() =>
+      list.update(() => [{ ...vps, word: "server", pool: "sharing-settings", blocking: vps }]),
+    )
+    expect(row().textContent).toContain(
+      "Novadeck can't read its sharing settings. Update Novadeck on server.",
+    )
+    for (const [pool, note] of [
+      ["outdated", "update Novadeck there"],
+      ["insecure-link", "using an https address"],
+      ["slot-full", "no room"],
+      ["merge-required", "shares phones"],
+      ["update-relay", "Novadeck's relay needs an update"],
+      ["link-again", "Link vps again to reach it from your phones."],
+      ["sharing-settings", "Update Novadeck here and on vps."],
+      ["machines-off", "Turn on Machines in Preferences → Experimental on vps"],
+      ["member-limit", "Remove a machine to make room. Novadeck will try again automatically."],
+      [
+        "admission-full",
+        "Too many machines are joining at once. Novadeck will try again automatically.",
+      ],
+      ["conflict", "can't reach vps"],
+    ] as const) {
+      act(() => list.update(() => [{ ...vps, pool }]))
+      expect(row().querySelector('[data-tone="warning"]')?.textContent).toContain(note)
+    }
+  })
+  for (const here of [true, false])
+    it(`reviews a fresh invite with the sign-outs ${here ? "here" : "there"} only after redemption`, async () => {
+      const joining = here ? laptop : vps
+      const pool = createStore<MachinePoolView | null>({ ...view, members: [] })
+      const confirmLink = vi.fn<NonNullable<MachineLinks["confirmLink"]>>(async () => {})
+      const linkPlan = vi.fn<NonNullable<MachineLinks["linkPlan"]>>(async () => ({
+        ...plan,
+        request: { ...plan.request, joining },
+      }))
+      const { links } = fakeLinks({ pool, linkPlan, confirmLink })
+      await show({ value: on, experimental, machineLinks: links })
+      paste()
+      await eventually(() => expect(document.body.textContent).toContain("Linked to vps."))
+      expect(dialog()).toBeNull()
+      act(() =>
+        pool.update(() => ({
+          ...view,
+          members: [],
+          confirmations: [{ ...pending, joining: joining.id }],
+        })),
+      )
+      await eventually(() =>
+        expect(dialog()?.textContent).toContain(here ? "Link laptop to vps?" : "Link vps?"),
+      )
+      expect(dialog()?.textContent).toContain("2 phones will pair again")
+      expect(dialog()?.textContent).toContain(vps.id.slice(0, 8))
+      expect(linkPlan).toHaveBeenCalledWith(vps.id)
+      expect(confirmLink).not.toHaveBeenCalled()
+      await act(async () => {
+        confirm()!.click()
+      })
+      await eventually(() => expect(confirmLink).toHaveBeenCalledExactlyOnceWith("123", "abc"))
+    })
+  it("uses the same machine kinds across the subject and roster, including on a server", async () => {
+    const next = { ...pending, peer: laptop.id }
+    const server = { id: "server-id", name: "server" }
+    const pool = createStore<MachinePoolView>({
+      self: vps,
+      members: [],
+      confirmations: [next],
+      kinds: {
+        [vps.id]: "server",
+        [laptop.id]: "laptop",
+        [server.id]: "server",
+        [home.id]: "desktop",
+      },
+    })
+    const { links, list } = fakeLinks({
+      pool,
+      confirmLink: async () => {},
+      linkPlan: async () => ({
+        ...plan,
+        request: { ...plan.request, issuer: laptop.id, roster: [laptop, server, home] },
+      }),
+    })
+    list.update(() => [{ ...vps, ...laptop, word: laptop.name }])
+    await show({ value: on, experimental, machineLinks: links })
+    click("Confirm linking laptop")
+    await eventually(() => expect(dialog()?.textContent).toContain("Link vps to laptop?"))
+    expect(dialog()?.textContent).toContain("Phones then reach all four.")
+    expect(dialog()?.textContent).toContain("The phones paired with vps sign out")
+    expect(dialog()?.querySelectorAll(".lucide-server")).toHaveLength(2)
+    expect(dialog()?.querySelectorAll(".lucide-laptop")).toHaveLength(2)
+    expect(dialog()?.querySelectorAll(".lucide-monitor")).toHaveLength(1)
+  })
+  it("opens only the newly added desktop machine while the rest of the links are still being made", async () => {
+    const pool = createStore<MachinePoolView | null>({ ...view, members: [] })
+    const linkPlan = vi.fn<NonNullable<MachineLinks["linkPlan"]>>(async () => plan)
+    const { links, calls, list } = fakeLinks({ pool, linkPlan, confirmLink: async () => {} })
+    let finishAdding!: () => void
+    const added = new Promise<void>((resolve) => {
+      finishAdding = resolve
+    })
+    const add = vi.fn<MachineLinking["add"]>(async (_code, onLinked) => {
+      list.update(() => [vps])
+      onLinked?.(vps.id)
+      await added
+      return { word: vps.word, linked: [], failed: [] }
+    })
+    const machines: Machines = {
+      list: createStore([]),
+      here: laptop.id,
+      follow: () => {},
+      linking: {
+        add,
+        unlinked: createStore({}),
+        finish: vi.fn<MachineLinking["finish"]>(),
+        rename: vi.fn<MachineLinking["rename"]>(),
+      },
+    }
+    await show({ value: on, experimental, machineLinks: links, machines })
+    type(document.querySelector<HTMLInputElement>('input[aria-label="Invite code"]')!, "code")
+    click("Add")
+    expect(add).toHaveBeenCalledWith("code", expect.any(Function))
+    expect(calls).toEqual([])
+    const other = { ...pending, peer: home.id, joining: home.id, tx: "other" }
+    act(() => pool.update(() => ({ ...view, confirmations: [other] })))
+    expect(dialog()).toBeNull()
+    expect(linkPlan).not.toHaveBeenCalled()
+    act(() => pool.update(() => ({ ...view, confirmations: [other, pending] })))
+    await eventually(() => expect(dialog()?.textContent).toContain("Link vps?"))
+    expect(linkPlan).toHaveBeenCalledExactlyOnceWith(vps.id)
+    await act(async () => {
+      finishAdding()
+    })
+  })
+  it("leaves a confirmation on the row after the fresh invite's 30 seconds expire", async () => {
+    const pool = createStore<MachinePoolView | null>({ ...view, members: [] })
+    const linkPlan = vi.fn<NonNullable<MachineLinks["linkPlan"]>>(async () => plan)
+    const { links } = fakeLinks({ pool, linkPlan, confirmLink: async () => {} })
+    await show({ value: on, experimental, machineLinks: links })
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    try {
+      await act(async () => {
+        paste()
+      })
+      expect(document.body.textContent).toContain("Linked to vps.")
+      act(() => vi.advanceTimersByTime(30_001))
+      act(() => pool.update(() => ({ ...view, confirmations: [pending] })))
+      expect(button("Confirm linking vps")).toBeDefined()
+      expect(dialog()).toBeNull()
+      expect(linkPlan).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it("refuses a fetched plan with the right transaction but a different phone count", async () => {
+    const pool = createStore({ ...view, confirmations: [pending] })
+    const { links, list } = fakeLinks({
+      pool,
+      linkPlan: async () => ({ ...plan, phones: 3 }),
+      confirmLink: async () => {},
+    })
+    list.update(() => [vps])
+    await show({ value: on, experimental, machineLinks: links })
+    click("Confirm linking vps")
+    await eventually(() => expect(dialog()?.textContent).toContain("plan changed"))
+    expect(confirm()?.disabled).toBe(true)
+  })
+  it("waits for the stream and reloads the review before allowing Link", async () => {
+    const current = { ...view, confirmations: [pending] }
+    const pool = createStore<MachinePoolView | null>(current)
+    const linkPlan = vi.fn<NonNullable<MachineLinks["linkPlan"]>>(async () => plan)
+    const confirmLink = vi.fn<NonNullable<MachineLinks["confirmLink"]>>(async () => {})
+    const { links, list } = fakeLinks({ pool, linkPlan, confirmLink })
+    list.update(() => [vps])
+    await show({ value: on, experimental, machineLinks: links })
+    act(() => {
+      button("Confirm linking vps")!.click()
+      pool.update(() => null)
+    })
+    expect(linkPlan).not.toHaveBeenCalled()
+    expect(dialog()?.textContent).toContain("Checking linked machines")
+    expect(confirm()?.disabled).toBe(true)
+    act(() => pool.update(() => current))
+    await eventually(() => expect(dialog()?.textContent).toContain("Link vps?"))
+    expect(linkPlan).toHaveBeenCalledOnce()
+    act(() => pool.update(() => null))
+    expect(confirm()?.disabled).toBe(true)
+    linkPlan.mockResolvedValueOnce({ ...plan, request: { ...plan.request, digest: "fresh" } })
+    act(() => pool.update(() => current))
+    await eventually(() => expect(confirm()?.disabled).toBe(false))
+    expect(linkPlan).toHaveBeenCalledTimes(2)
+    await act(async () => confirm()!.click())
+    expect(confirmLink).toHaveBeenCalledExactlyOnceWith(pending.tx, "fresh")
+  })
+  for (const automatic of [true, false])
+    it(`keeps an invalidated ${automatic ? "fresh" : "row"} review open until dismissed`, async () => {
+      const pool = createStore<MachinePoolView | null>({ ...view, confirmations: [pending] })
+      const { links, list } = fakeLinks({
+        pool,
+        linkPlan: async () => plan,
+        confirmLink: async () => {},
+      })
+      if (!automatic) list.update(() => [vps])
+      await show({ value: on, experimental, machineLinks: links })
+      if (automatic) paste()
+      else click("Confirm linking vps")
+      await eventually(() => expect(dialog()?.textContent).toContain("Link vps?"))
+      act(() =>
+        pool.update(() => ({
+          ...view,
+          confirmations: automatic ? [] : [{ ...pending, tx: "next" }],
+        })),
+      )
+      expect(dialog()?.textContent).toContain("The plan changed. Open it again.")
+      if (!automatic) {
+        act(() => {
+          list.update(() => [])
+          pool.update(() => null)
+        })
+        expect(dialog()?.textContent).toContain("The plan changed. Open it again.")
+      }
+      expect(confirm()?.disabled).toBe(true)
+      click("Cancel")
+      expect(dialog()).toBeNull()
+    })
+  it("checks the latest confirmation even before the page receives its next notification", async () => {
+    let latest: MachinePoolView = { ...view, confirmations: [pending] }
+    const pool = { getSnapshot: () => latest, subscribe: () => () => {} }
+    const confirmLink = vi.fn<NonNullable<MachineLinks["confirmLink"]>>(async () => {})
+    const { links, list } = fakeLinks({ pool, linkPlan: async () => plan, confirmLink })
+    list.update(() => [vps])
+    await show({ value: on, experimental, machineLinks: links })
+    click("Confirm linking vps")
+    await eventually(() => expect(confirm()?.disabled).toBe(false))
+    latest = view
+    act(() => confirm()!.click())
+    expect(confirmLink).not.toHaveBeenCalled()
+    expect(dialog()?.textContent).toContain("plan changed")
+  })
+  it("never confirms an earlier link on its own and refuses a changed preview", async () => {
+    const pool = createStore<MachinePoolView | null>({ ...view, confirmations: [pending] })
+    const confirmLink = vi.fn<NonNullable<MachineLinks["confirmLink"]>>(async () => {})
+    const linkPlan = vi.fn<NonNullable<MachineLinks["linkPlan"]>>(async () => ({
+      ...plan,
+      request: { ...plan.request, tx: "new" },
+    }))
+    const { links, list } = fakeLinks({ pool, linkPlan, confirmLink })
+    list.update(() => [vps])
+    await show({ value: on, experimental, machineLinks: links })
+    expect(linkPlan).not.toHaveBeenCalled()
+    expect(dialog()).toBeNull()
+    click("Confirm linking vps")
+    await eventually(() => expect(dialog()?.textContent).toContain("plan changed"))
+    expect(confirm()?.disabled).toBe(true)
+    click("Cancel")
+    expect(confirmLink).not.toHaveBeenCalled()
+  })
+  it("previews an indirect removal, and cancellation never calls either remove method", async () => {
+    const removePool = vi.fn<NonNullable<MachineLinks["removePool"]>>(async () => {})
+    const removePlan = vi.fn<NonNullable<MachineLinks["removePlan"]>>(async () => ({
+      tx: "simple",
+      away: [],
+      cut: [],
+    }))
+    const stop = vi.fn<() => void>()
+    const follow = vi.fn<() => () => void>(() => stop)
+    const { links, list, calls } = fakeLinks({
+      pool: { ...createStore(view), follow },
+      removePlan,
+      removePool,
+    })
+    list.update(() => [vps])
+    await show({ value: on, experimental, machineLinks: links })
+    click("Remove home-pc")
+    await eventually(() =>
+      expect(dialog()?.textContent).toContain("unlinks it from every machine, vps too"),
+    )
+    expect(removePlan).toHaveBeenCalledWith(home.id)
+    expect(follow).toHaveBeenCalledTimes(2)
+    click("Cancel")
+    expect(stop).toHaveBeenCalledOnce()
+    expect(removePool).not.toHaveBeenCalled()
+    expect(calls).toEqual([])
+  })
+  it("shows both sides of a split and only submits that exact plan", async () => {
+    const removePool = vi.fn<NonNullable<MachineLinks["removePool"]>>(async () => {})
+    const removePlan = async () => ({
+      tx: "split",
+      away: [],
+      cut: [home],
+      keep: [laptop],
+      phones: 3,
+    })
+    const { links, list, calls } = fakeLinks({ pool: createStore(view), removePlan, removePool })
+    list.update(() => [vps])
+    await show({ value: on, experimental, machineLinks: links })
+    click("Remove vps")
+    await eventually(() => expect(dialog()?.textContent).toContain("home-pc goes with it"))
+    expect(dialog()?.textContent).toContain(
+      "home-pc is linked only to vps. Removing vps leaves the two of them linked to each other",
+    )
+    expect(dialog()?.textContent).toContain("3 phones will pair again with laptop")
+    expect(dialog()?.querySelectorAll("ul")).toHaveLength(2)
+    expect(removePool).not.toHaveBeenCalled()
+    await act(async () => {
+      confirm()!.click()
+    })
+    expect(removePool).toHaveBeenCalledExactlyOnceWith(vps.id, "split")
+    expect(calls).toEqual([])
+  })
+  it("falls back to the existing remove confirmation while the pool stream is unavailable", async () => {
+    const pool = createStore<MachinePoolView | null>(null)
+    const { links, list, calls } = fakeLinks({ pool })
+    list.update(() => [vps])
+    await show({ value: on, experimental, machineLinks: links })
+    click("Remove vps")
+    expect(dialog()?.textContent).toContain(
+      "it unlinks from every machine and your phones stop reaching it.",
+    )
+    await act(async () => {
+      confirm()!.click()
+    })
+    expect(calls).toEqual([`remove ${vps.id}`])
+  })
+  it("rechecks membership before a plain remove when the stream recovers", async () => {
+    const pool = createStore<MachinePoolView | null>(null)
+    const { links, list, calls } = fakeLinks({ pool })
+    list.update(() => [vps])
+    await show({ value: on, experimental, machineLinks: links })
+    click("Remove vps")
+    act(() => pool.update(() => view))
+    act(() => confirm()!.click())
+    expect(dialog()?.textContent).toContain("plan changed")
+    expect(calls).toEqual([])
+  })
+  it("never falls back to plain remove on preview refusal or an away member", async () => {
+    const removePool = vi.fn<NonNullable<MachineLinks["removePool"]>>(async () => {})
+    const removePlan = vi
+      .fn<NonNullable<MachineLinks["removePlan"]>>(async () => ({
+        tx: "away",
+        away: [home],
+        cut: [],
+      }))
+      .mockRejectedValueOnce(new Error("Try later."))
+    const { links, list, calls } = fakeLinks({ pool: createStore(view), removePlan, removePool })
+    list.update(() => [vps])
+    await show({ value: on, experimental, machineLinks: links })
+    click("Remove vps")
+    await eventually(() => expect(document.body.textContent).toContain("Try later."))
+    click("Remove vps")
+    await eventually(() => expect(dialog()?.textContent).toContain("Open Novadeck on home-pc"))
+    expect(confirm()?.disabled).toBe(true)
+    expect(removePool).not.toHaveBeenCalled()
+    expect(calls).toEqual([])
   })
 })

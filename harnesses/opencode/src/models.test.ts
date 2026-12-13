@@ -5,7 +5,7 @@ import { join } from "node:path"
 import type { Install } from "@novadeck/harness-core/harness"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
-import { choose, launchConfig, readModels, stripJsonc } from "./models.js"
+import { choose, launchConfig, readModels, stripJsonc, unlistedEfforts } from "./models.js"
 
 let home: string
 beforeEach(() => {
@@ -160,6 +160,33 @@ describe("starting on a model and effort", () => {
       id: "anthropic/claude-opus-4-8",
       efforts: [],
     })
+  })
+
+  it("takes any effort on a model it doesn't list only where Novadeck is connected", async () => {
+    expect(await unlistedEfforts(install(), "p/m")).toEqual([])
+    catalog()
+    expect(await unlistedEfforts(install(), "p/m")).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ])
+  })
+
+  it("takes no effort on a model its shim would start without the variant", async () => {
+    catalog()
+    // The shim sets a variant only for a model of [A-Za-z0-9._:/-], so Vertex's @ ids lose it.
+    expect(
+      await unlistedEfforts(install(), "google-vertex-anthropic/claude-sonnet-4@20250514"),
+    ).toEqual([])
+    config(
+      "opencode.json",
+      JSON.stringify({
+        provider: { p: { models: { "m@1": { reasoning_options: [{ type: "toggle" }] } } } },
+      }),
+    )
+    expect(await readModels(install())).toContainEqual({ id: "p/m@1", efforts: [] })
   })
 
   it("sets the effort as the variant of its agents, with the model that makes it count", () => {

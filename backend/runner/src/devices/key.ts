@@ -5,7 +5,7 @@
 // SHA-256: 22 characters, the shape every device id has. The channel library
 // (`@novadeck/link-client/host`) checks each proof's signature over its connection; the runner
 // checks the device's record.
-import { createHash } from "node:crypto"
+import { createHash, ECDH } from "node:crypto"
 
 /** What a wire handshake's token starts with when it is a key's proof (the library's `k1.`). */
 export const keyTokenPrefix = "k1."
@@ -14,5 +14,14 @@ export const keyTokenPrefix = "k1."
 export const keyId = (publicKey: Uint8Array): string =>
   createHash("sha256").update(publicKey).digest().subarray(0, 16).toString("base64url")
 
-/** Whether `bytes` are an uncompressed P-256 point's 65 bytes, as far as their shape says. */
-export const keyShaped = (bytes: Uint8Array): boolean => bytes.byteLength === 65 && bytes[0] === 4
+/** Whether the exact bytes encode a valid uncompressed SEC1 P-256 point. */
+export const keyShaped = (bytes: Uint8Array): boolean => {
+  if (bytes.byteLength !== 65 || bytes[0] !== 4) return false
+  try {
+    return Buffer.from(
+      ECDH.convertKey(bytes, "prime256v1", undefined, undefined, "uncompressed"),
+    ).equals(bytes)
+  } catch {
+    return false
+  }
+}

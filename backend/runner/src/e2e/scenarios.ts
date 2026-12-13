@@ -121,6 +121,17 @@ export const start = async (
 }
 
 /**
+ * Takes a started agent out of its default mode as the person would (its setup's `mode`), and
+ * waits until its screen says so.
+ */
+export const changeMode = async (setup: AgentSetup, terminal: DeckTerminal): Promise<void> => {
+  const { mode } = setup
+  if (!mode) throw new Error(`${setup.name} has no mode to change`)
+  await mode.enter(terminal)
+  await terminal.until(mode.shows)
+}
+
+/**
  * How long a terminal is watched for a ring that mustn't come: past the doorbell's settle
  * window (6 s from when a terminal shows Ready or Settled), so a ring had every chance.
  */

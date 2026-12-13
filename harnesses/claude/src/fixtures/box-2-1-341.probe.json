@@ -1,0 +1,142 @@
+{
+  "harness": "claude",
+  "version": "2.1.341",
+  "source": "captured",
+  "how": "a probe of the E2E sandbox (2026-12-10), 40x14: the idle box, the agents view (Left) empty and with a paste in it, the history search (Ctrl-R) and the detailed transcript (Ctrl-O)",
+  "screens": {
+    "idle": {
+      "height": 14,
+      "columns": 40,
+      "cursor": {
+        "row": 10,
+        "column": 2
+      },
+      "rows": {
+        "0": " ▝▝   ▝▝   /…/project",
+        "3": "❯ Warm up                               ",
+        "5": "● Warmed up.",
+        "7": "✻ Brewed for 0s · done 1:34 AM",
+        "8": "                    ◐ medium · /effort",
+        "9": "────────────────────────────────────────",
+        "10": "❯  ",
+        "11": "────────────────────────────────────────",
+        "13": "  ⏸ manual mode on · ← for agents"
+      },
+      "bright": {
+        "3": "❯ Warm up",
+        "10": "❯"
+      },
+      "lit": {}
+    },
+    "agentsEmpty": {
+      "height": 14,
+      "columns": 40,
+      "cursor": {
+        "row": 11,
+        "column": 2
+      },
+      "rows": {
+        "0": "  Sessions that have a question or need ",
+        "1": "  your decision land here",
+        "2": "❯ ✻ Warm up       Warmed up.          0s",
+        "4": "  A different way to work with Claude: ",
+        "5": "  hand off a bigger task than you would ",
+        "6": "  chat through, and Claude organizes it ",
+        "7": "  in the sections above so you know when",
+        "8": "  it needs you.",
+        "10": "────────────────────────────────────────",
+        "11": "❯ describe a task for a new session",
+        "12": "────────────────────────────────────────",
+        "13": "  enter to return · ? for shortcuts"
+      },
+      "bright": {
+        "0": "  Sessions that have a question or need",
+        "4": "  A different way to work with Claude:",
+        "5": "  hand off a bigger task than you would",
+        "6": "  chat through, and Claude organizes it",
+        "10": "",
+        "12": ""
+      },
+      "lit": {}
+    },
+    "agentsPasted": {
+      "height": 14,
+      "columns": 40,
+      "cursor": {
+        "row": 11,
+        "column": 23
+      },
+      "rows": {
+        "0": "  ctrl+c twice to exit and keep it ",
+        "1": "  running",
+        "3": "  Needs input",
+        "4": "  ✻ Warm up       Warmed up.          0s",
+        "6": "────────────────────────────────────────",
+        "7": "❯ and say so in the changelog and say so",
+        "8": "in the changelog and say so in the",
+        "9": "changelog and say so in the changelog",
+        "10": "and say so in the changelog and say so",
+        "11": "in the changelog [n7Q2] ",
+        "12": "────────────────────────────────────────",
+        "13": "  enter to create · esc twice to clear"
+      },
+      "bright": {
+        "0": "  ctrl+c twice to exit and keep it",
+        "6": "",
+        "11": "in the changelog [n7Q2]",
+        "12": ""
+      },
+      "lit": {}
+    },
+    "search": {
+      "height": 14,
+      "columns": 40,
+      "cursor": {
+        "row": 10,
+        "column": 4
+      },
+      "rows": {
+        "1": "✻ Sautéed for 0s · done 1:34 AM",
+        "3": "────────────────────────────────────────",
+        "4": "  Search prompts · everywhere",
+        "5": " ",
+        "9": "  ❯ 1s ago   Warm up",
+        "10": "  ⌕ Filter history…",
+        "12": "  ↑/↓ to navigate · ctrl+s to change ",
+        "13": "  scope · enter to use · esc to cancel"
+      },
+      "bright": {
+        "5": "",
+        "12": "  ↑/↓ to navigate · ctrl+s to change"
+      },
+      "lit": {}
+    },
+    "transcript": {
+      "height": 14,
+      "columns": 40,
+      "cursor": {
+        "row": 13,
+        "column": 0
+      },
+      "rows": {
+        "0": "▝▜██████▀  API Usage Billing",
+        "1": " ▝▝   ▝▝   /…/project",
+        "4": "❯ Warm up                               ",
+        "6": "               01:34 AM claude-opus-5-5",
+        "7": "● Warmed up.",
+        "9": "✻ Sautéed for 0s · done 1:34 AM",
+        "11": "────────────────────────────────────────",
+        "12": "  Showing detailed transcript · …verbose",
+        "13": "                                  "
+      },
+      "bright": {
+        "4": "❯ Warm up",
+        "11": "",
+        "13": ""
+      },
+      "lit": {
+        "0": "  █████"
+      }
+    }
+  }
+}

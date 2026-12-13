@@ -1,6 +1,7 @@
 // PROBE, not a test of Novadeck: what Antigravity's input box shows at its idle prompt under
 // each `--mode`: the "<Mode> mode: … (shift+tab to cycle)" hint, whether its cells are dim,
-// and whether a typed word replaces it. Runs only with NOVADECK_E2E_PROBES=1, by path;
+// and whether a typed word replaces it; then the empty box on narrower windows, where the hint
+// is cut, and the typed word on the narrowest but one. Runs only with NOVADECK_E2E_PROBES=1, by path;
 // writes $PROBE_OUT/agy-mode-hint-<pin|latest>.json, each state a `ScreenRecord` plus the
 // style runs of the box's row; the adapter's fixtures/mode-hint.probe.json is a copy.
 /* eslint-disable no-await-in-loop -- A probe's steps run in order, each after the screen settles. */
@@ -14,6 +15,9 @@ import { agy } from "../agents/agy.js"
 import { describe, e2e, supported } from "../fixture.js"
 import { prompted } from "../scenarios.js"
 import { probing, sleep } from "./support.js"
+
+// Widths that cut the accept-edits hint, the plan one, or both (probed 2026-12-13, 1.5.30).
+const narrow = [60, 64, 48, 40]
 
 describe.skipIf(!supported || !probing)(`probe: mode hint of ${agy.name}`, () => {
   const it = e2e(agy)
@@ -78,9 +82,20 @@ describe.skipIf(!supported || !probing)(`probe: mode hint of ${agy.name}`, () =>
         }
         await sleep(2000)
         await look(`${mode} empty`)
+        // A box too narrow for the whole hint shows it cut, ending in `...`.
+        for (const cols of narrow) {
+          t.resize(cols, 40)
+          await sleep(1000)
+          await look(`${mode} empty ${cols}`)
+        }
+        t.resize(120, 40)
+        await sleep(1000)
         raw("hello")
         await sleep(1000)
         await look(`${mode} typed`)
+        t.resize(narrow[0]!, 40)
+        await sleep(1000)
+        await look(`${mode} typed ${narrow[0]!}`)
         await run.deck.terminals.close({ terminalId: t.id })
       }
       const dir = process.env.PROBE_OUT ?? join(run.sandbox.root, "probe-out")

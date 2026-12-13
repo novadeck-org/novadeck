@@ -582,12 +582,6 @@ const effortProperty = {
     "and effort, and any other starts on the user's own default.",
 }
 
-// The model property when the runner offers no model.
-const noModel = {
-  type: "string",
-  description: "The model to start the agent on. No model can be chosen now: leave it out.",
-}
-
 /** The models each harness offers, with the efforts each takes, as the runner lists them. */
 type Models = {
   readonly [harness: string]: readonly {
@@ -600,27 +594,42 @@ type Models = {
 const modelChoice = ({ id, efforts: takes }: Models[string][number]): string =>
   `${id} (${takes.length > 0 ? takes.join(", ") : "no effort"})`
 
-// The model property for the models the runner offers: an enum of their ids, none when no
-// harness lists one.
+// How many of a harness's models the description names: opencode and pi list every model of
+// each provider with a key, hundreds through a gateway, which would fill every agent's tool list.
+const namedModels = 12
+
+// The models of one harness as the description names them, the rest counted.
+const harnessModels = (list: Models[string]): string => {
+  const named = list.slice(0, namedModels).map(modelChoice).join(", ")
+  return list.length > namedModels ? `${named}, and ${list.length - namedModels} more` : named
+}
+
+// The model property before the runner names any models: a string, as a model a harness doesn't
+// list starts all the same.
+const anyModel = {
+  type: "string",
+  description:
+    "The model to start the agent on, as its own harness names it: the ids differ by agent, " +
+    "and one it doesn't list here starts as given (opencode and pi take provider/model). Set " +
+    "it only when the user asked for a model or the brief needs one; otherwise leave it out " +
+    "and an agent of your own kind starts on your own model and effort, and any other starts " +
+    "on the user's own default.",
+}
+
+// The model property with the models each harness lists named as examples, after the sentence
+// that says what it is.
 const modelProperty = (models: Models): object => {
-  const ids = [...new Set(Object.values(models).flatMap((list) => list.map(({ id }) => id)))]
-  const guidance =
-    "Set it only when the user asked for a model or the brief needs one; otherwise leave " +
-    "it out and an agent of your own kind starts on your own model and effort, and any other " +
-    "starts on the user's own default."
-  if (ids.length === 0) return noModel
-  const offered = harnesses.map(({ id, name }) => ({ id, name, list: models[id] ?? [] }))
-  const per = offered
+  const listed = harnesses
+    .map(({ id, name }) => ({ id, name, list: models[id] ?? [] }))
     .filter(({ list }) => list.length > 0)
-    .map(({ id, name, list }) => `${id} (${name}): ${list.map(modelChoice).join(", ")}`)
+    .map(({ id, name, list }) => `${id} (${name}): ${harnessModels(list)}`)
     .join("; ")
-  const missing = offered.some(({ list }) => list.length === 0)
-    ? " An agent not named here can't take a model now: leave model out for it."
-    : ""
+  if (listed === "") return anyModel
+  const at = anyModel.description.indexOf(" Set it only")
+  const named = ` The models each agent lists here, with the efforts each takes: ${listed}.`
   return {
-    type: "string",
-    enum: ids,
-    description: `The model to start the agent on; the ids differ by agent, so give one of its own, each with the efforts it takes: ${per}. ${guidance}${missing}`,
+    ...anyModel,
+    description: anyModel.description.slice(0, at) + named + anyModel.description.slice(at),
   }
 }
 
@@ -770,7 +779,7 @@ const openAgent: Tool<Opened> = {
           "terminal or an agent that can't resume; an id the agent doesn't know fails in the " +
           "new terminal, not here.",
       },
-      model: noModel,
+      model: anyModel,
       effort: effortProperty,
       cwd: cwdProperty,
       title: {

@@ -251,6 +251,20 @@ describe("the person's preferences across runners", () => {
 })
 
 describe("the person's runner settings across runners", () => {
+  it("leaves the pool switch with its runner even when newer stamps and late runners disagree", () => {
+    const here = runner()
+    const vps = runner()
+    const fanOut = settingsFanOut([here.person, vps.person])
+    here.tellSettings({ fromAnywhere: true, at: stamps({ fromAnywhere: 100 }) })
+    vps.tellSettings({ fromAnywhere: false, at: stamps({ fromAnywhere: 200 }) })
+    const later = runner()
+    fanOut.join(later.person)
+    later.tellSettings({ fromAnywhere: true, at: stamps({ fromAnywhere: 300 }) })
+    expect(here.settingsSets).toEqual([])
+    expect(vps.settingsSets).toEqual([])
+    expect(later.settingsSets).toEqual([])
+    fanOut.stop()
+  })
   it("carries the newest of each to the runners that differ", () => {
     const here = runner()
     const vps = runner()

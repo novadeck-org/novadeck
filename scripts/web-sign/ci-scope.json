@@ -1,0 +1,4 @@
+{
+  "reaches": "repository",
+  "why": "What release.yml's Web Publish job runs on Linux to write and check a release's signature over its page's build, and the checks on the job that signs it: on a pull request only their own tests read them."
+}

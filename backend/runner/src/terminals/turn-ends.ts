@@ -14,9 +14,10 @@ const log = logs.for("inbox")
  * How long a completed end waits before it is stored: a harness that took the person's
  * Escape just after its reply fires its Stop, then records the interruption within about
  * half a second of the key (dev-docs/harness-coverage.md), and the end is only a finish if it
- * still stands then. Mirrors the client's constant of the same name (core's `agents/finish`).
+ * still stands then. It is as long as the client holds any status an agent reports (core's
+ * `agents/status-hold`), which its `finishGraceMs` mirrors.
  */
-export const finishGraceMs = 700
+export const finishGraceMs = 1000
 
 /** What the recorder reaches beyond the bindings: the Inbox's entries and the redactor. */
 export type TurnsHost = {

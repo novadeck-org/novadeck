@@ -7,9 +7,12 @@ const effortOf = (id: string): readonly Effort[] => {
   return efforts.filter((effort) => effort === suffix)
 }
 
-// The ids `agy models` lists (1.5.17, 2026-11-25; 1.4.7 and 1.4.12 listed the same without
-// Gemini 4). The list is kept by hand: Novadeck doesn't run it to ask, as it starts
-// Antigravity's language server, which, signed in, starts every plugin's MCP server.
+// The ids Antigravity offers (1.5.23, 2026-12-12): `agy models` lists those the account may use,
+// which differ by account and plan (Gemini 4 Hydrogen alone on the one checked), so beside them
+// are the rest its client names: Gemini 3.8 Flash, Claude Opus 5.5 and Sonnet 5.5. Claude 4.6
+// and gpt-oss, which 1.5.17 listed, left its client. The list is kept by hand, and only hints:
+// Novadeck doesn't run `agy models` to ask, as it starts Antigravity's language server, which,
+// signed in, starts every plugin's MCP server; an id it doesn't list starts all the same.
 const ids = [
   "gemini-4-hydrogen-high",
   "gemini-4-hydrogen-xhigh",
@@ -18,10 +21,19 @@ const ids = [
   "gemini-3.8-flash-high",
   "gemini-3.8-flash-medium",
   "gemini-3.8-flash-low",
-  "claude-sonnet-4-6",
-  "claude-opus-4-6-thinking",
-  "gpt-oss-120b-medium",
+  "claude-opus-5-5-max",
+  "claude-opus-5-5-high",
+  "claude-opus-5-5-medium",
+  "claude-opus-5-5-low",
+  "claude-sonnet-5-5-max",
+  "claude-sonnet-5-5-high",
+  "claude-sonnet-5-5-medium",
+  "claude-sonnet-5-5-low",
 ]
 
 /** The models Antigravity starts with, each taking only the effort its id ends with. */
 export const models: readonly Model[] = ids.map((id) => ({ id, efforts: effortOf(id) }))
+
+/** The effort a model it doesn't list takes: the one its id ends with, as for those it does. */
+export const unlistedEfforts = (_install: unknown, model: string) =>
+  Promise.resolve(effortOf(model))

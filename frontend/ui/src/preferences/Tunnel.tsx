@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 import { AddonFailure, addonNoteClasses, addonRowClasses } from "./addon-parts"
 import { CopyCommand } from "./CopyCommand"
+import { ForgetPhones } from "./ForgetPhones"
 import { settingsCardClasses } from "./settings"
 import {
   canPair,
@@ -28,6 +29,7 @@ import {
   tunnelDescription,
   tunnelHostNote,
   tunnelLabel,
+  tunnelPrivacyNote,
   tunnelStatusText,
   tunnelTrouble,
 } from "./tunnel-words"
@@ -326,6 +328,12 @@ export const Tunnel = ({
   const [failure, setFailure] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
   const [asking, setAsking] = useState<Asking | null>(null)
+  const [forgetting, setForgetting] = useState(false)
+  const pool = useSyncExternalStore(
+    tunnel.pool?.subscribe ?? noView.subscribe,
+    tunnel.pool?.getSnapshot ?? noView.getSnapshot,
+  )
+  const shared = pool?.members.some((member) => member.runner.id !== pool.self.id)
   // Started again after a cancelled relay change, so the choice shows what is kept.
   const [relayKey, setRelayKey] = useState(0)
   const run = (work: () => Promise<unknown>, after?: (answer: unknown) => void): void => {
@@ -377,6 +385,7 @@ export const Tunnel = ({
           disabled={busy || (missing && !view.enabled)}
         />
       </div>
+      <p className={`${addonNoteClasses} m-0 px-4 pb-3`}>{tunnelPrivacyNote}</p>
       {canPair(view) ? (
         // A code is good for one address: a new one (forget, a relay change) puts it away.
         <Pairing key={view.origin ?? ""} tunnel={tunnel} view={view} status={status} />
@@ -421,7 +430,15 @@ export const Tunnel = ({
             type="button"
             className={buttonClasses}
             disabled={busy}
-            onClick={() => setAsking({ kind: "forget", phones: view.phones })}
+            onClick={() => {
+              setFailure(null)
+              setDone(null)
+              if (shared) setForgetting(true)
+              else {
+                setForgetting(false)
+                setAsking({ kind: "forget", phones: view.phones })
+              }
+            }}
           >
             Forget every phone
           </button>
@@ -438,6 +455,18 @@ export const Tunnel = ({
         <div className={addonRowClasses}>
           <AddonFailure>{failure}</AddonFailure>
         </div>
+      )}
+      {forgetting && pool && (
+        <ForgetPhones
+          tunnel={tunnel}
+          pool={pool}
+          view={view}
+          onCancel={() => setForgetting(false)}
+          onForgot={(phones) => {
+            setForgetting(false)
+            setDone(forgotText(phones, true))
+          }}
+        />
       )}
       <ConfirmDialog
         subject={asking}
@@ -468,12 +497,16 @@ export const Tunnel = ({
           const shown = asking
           setAsking(null)
           if (shown?.kind === "relay") changeRelay(shown.change)
-          else if (shown?.kind === "forget")
-            run(
-              () => tunnel.forget(),
-              (answer) => setDone(forgotText((answer as { phones: number }).phones)),
-            )
-          else if (shown?.kind === "take-over") run(() => tunnel.set({ rebind: true }))
+          else if (shown?.kind === "forget") {
+            if (shared) {
+              setForgetting(true)
+              return
+            }
+            run(async () => {
+              const answer = await tunnel.forget()
+              setDone(forgotText(answer.phones, answer.shared))
+            })
+          } else if (shown?.kind === "take-over") run(() => tunnel.set({ rebind: true }))
         }}
         onCancel={() => {
           // Only a cancelled relay change left the picker on a choice not made.

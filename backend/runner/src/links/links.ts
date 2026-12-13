@@ -10,6 +10,7 @@ import {
   contract,
   maxMachines,
   maxWebSocketMessageBytes,
+  type LinkDropInput,
   type Machine,
   type MachineInvite,
   type MachineState,
@@ -41,6 +42,7 @@ import { DomainError } from "../errors.js"
 import { logs } from "../log.js"
 import { projectWord } from "../messaging/addresses.js"
 import type { LinkReach, LinkRecord, LinkRecords } from "./records.js"
+import { verifiedWss as socketVerifiedWss } from "./transport.js"
 
 /** An invite's credential: shaped as a link's, kept in memory only. */
 export const inviteCredential: CredentialKind = { prefix: "ndi_", label: "invite" }
@@ -91,13 +93,22 @@ type Invite = {
   keyId?: string
 }
 
+// The two halves of one socket, tied to the exact credential that opened it.
+type Connection = {
+  readonly channel: Channel
+  readonly incoming: Session
+  readonly keyId: string
+  readonly verifiedWss: boolean
+}
+
 // A link as it runs: the connection this runner calls the other on, and how that went.
 type Live = {
   readonly wire: Wire
   // Set while the listener waits for the dialler: hands its next socket's half to `wire`.
-  readonly arrive?: (half: Channel) => void
+  readonly arrive?: (half: Channel, session: Session) => void
   // This runner's `link.hello` on the current connection: passed, or what refused it.
   hello: "passed" | WireError | undefined
+  connection?: Connection
   // Whether the wire was ever tried: before, the link is `connecting`.
   tried: boolean
   readonly stop: AbortController
@@ -163,12 +174,15 @@ export class Links {
   private readonly invites = new Map<string, Invite>()
   // The sessions whose `link.hello` passed, by session id: each the link's other direction.
   private readonly greeted = new Map<string, string>()
+  private readonly secureGreetings = new Set<string>()
   private readonly listeners = new Set<() => void>()
   private attachment: LinkAttachment | undefined
   // What goes to a removed machine before it is told to forget the link, as the revokes waiting
   // for it; and the removed machines being told now.
   private readonly beforeDrop = new Set<(runnerId: string, session: LinkSession) => Promise<void>>()
   private readonly telling = new Set<string>()
+  private readonly tellAgain = new Set<string>()
+  private readonly dropTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly log: Log
   private readonly now: () => number
   private closed = false
@@ -183,7 +197,11 @@ export class Links {
     this.sessions = sessions
     for (const record of this.options.records.all()) {
       // One removed so long ago that its runner will never be told is forgotten as it is.
-      if (record.removedAt !== undefined && record.removedAt + removedMs <= this.now())
+      if (
+        record.removedAt !== undefined &&
+        record.removedAt + removedMs <= this.now() &&
+        !this.retainedPeer(record.runnerId)
+      )
         this.options.records.remove(record.runnerId)
       else this.start(record)
     }
@@ -219,10 +237,67 @@ export class Links {
   arrived(half: Channel, session: Session): void {
     const principal = session.principal
     if (principal === undefined || !("link" in principal)) return
-    this.live.get(principal.link.runnerId)?.arrive?.(half)
+    this.live.get(principal.link.runnerId)?.arrive?.(half, session)
   }
 
   // ---- machines.* ------------------------------------------------------------------------
+
+  private poolStatus?: (
+    id: string,
+  ) => Pick<Machine, "pool" | "poolProblem" | "blocking" | "machinesOff">
+  private poolChanged?: () => void
+  private poolRestricted: ((id: string) => boolean) | undefined
+  // Latched until explicit cleanup: clearing a release predicate never restores ordinary rights.
+  private readonly retainedOnly = new Set<string>()
+  private readonly recoveryViews = new WeakMap<LinkSession, LinkSession>()
+  private readonly recoverySources = new WeakMap<LinkSession, LinkSession>()
+  private readonly retiring = new Set<string>()
+  private poolDrop: ((id: string) => Exclude<LinkDropInput, undefined> | undefined) | undefined
+
+  attachPool(
+    status: (id: string) => Pick<Machine, "pool" | "poolProblem" | "blocking" | "machinesOff">,
+    changed: () => void,
+    restricted?: (id: string) => boolean,
+    dropped?: (id: string) => Exclude<LinkDropInput, undefined> | undefined,
+  ): void {
+    this.poolStatus = status
+    this.poolChanged = changed
+    this.poolRestricted = restricted
+    this.poolDrop = dropped
+    this.fenceRetained()
+  }
+  refreshPool(): void {
+    this.changed()
+  }
+
+  /** A retained credential has recovery rights only, even on a previously admitted session. */
+  restricted(session: Session): boolean {
+    const principal = session.principal
+    return (
+      principal !== undefined && "link" in principal && this.retainedPeer(principal.link.runnerId)
+    )
+  }
+
+  private retainedPeer(id: string): boolean {
+    return this.retainedOnly.has(id) || this.poolRestricted?.(id) === true
+  }
+
+  private fenceRetained(): void {
+    for (const record of this.options.records.all()) {
+      if (
+        this.poolRestricted?.(record.runnerId) !== true ||
+        this.retainedOnly.has(record.runnerId) ||
+        this.retiringPeer(record.runnerId)
+      )
+        continue
+      this.retainedOnly.add(record.runnerId)
+      // Closing the old sessions ends ordinary streams and invalidates queued raw client refs.
+      // The exact credential stays enabled and reconnects for recovery calls only.
+      this.stop(record.runnerId)
+      this.sessions?.revokeLink(record.runnerId)
+      this.start(record)
+    }
+  }
 
   list(): Machine[] {
     return this.linked().map((record) => this.machineOf(record))
@@ -257,6 +332,12 @@ export class Links {
     }
   }
 
+  private inviteGeneration = 0
+  clearInvites(): void {
+    this.inviteGeneration++
+    this.invites.clear()
+  }
+
   invite(): MachineInvite {
     const { publicUrl } = this.options
     const address = typeof publicUrl === "function" ? publicUrl() : publicUrl
@@ -283,7 +364,8 @@ export class Links {
   /** Links this runner to the one that made `invite`, at `url`, and dials it from now on. */
   join(address: string, invite: string): Promise<Machine> {
     // One at a time: two joins to one runner would each keep the credential its answer gave.
-    const joined = this.joining.then(() => this.joinOnce(address, invite))
+    const generation = this.inviteGeneration
+    const joined = this.joining.then(() => this.joinOnce(address, invite, generation))
     this.joining = joined.catch(() => {})
     return joined
   }
@@ -298,14 +380,18 @@ export class Links {
     return refused
   }
 
-  private async joinOnce(address: string, invite: string): Promise<Machine> {
+  private async joinOnce(address: string, invite: string, generation: number): Promise<Machine> {
     const url = linkUrl(address)
     const signal = AbortSignal.timeout(joinMs)
+    let verifiedWss = false
     const wire = connect({
       contract,
       transport: dial(url, {
         ...guards,
         token: invite,
+        opened: (socket) => {
+          verifiedWss = socketVerifiedWss(socket)
+        },
         // Nothing is served on a pairing socket: the other side calls back only on a link's.
         serve: () => {},
         ...(this.options.socket !== undefined && { socket: this.options.socket }),
@@ -327,6 +413,8 @@ export class Links {
         throw new DomainError("CONFLICT", "That is this runner: a runner can't link to itself.")
       // Joining adds a machine; one linked already is removed first, so a runner at a pasted
       // address can never take over a link by naming its id.
+      if (this.retainedPeer(server.id))
+        throw new DomainError("CONFLICT", "That machine still has pool recovery work.")
       const known = this.machine(server.id)
       if (known !== undefined)
         throw new DomainError(
@@ -342,7 +430,7 @@ export class Links {
           `This runner is linked to ${maxMachines} machines; remove one first.`,
         )
       const paired = await session.client.link
-        .pair({ runner: this.self() }, { signal })
+        .pair({ runner: this.self(), ...(session.revision >= 50 && { verifiedWss }) }, { signal })
         .catch((error: unknown) => {
           const refused = this.joinFailed(error)
           // It still holds the link this runner removed, not having heard yet.
@@ -353,13 +441,19 @@ export class Links {
             )
           throw refused
         })
+      if (generation !== this.inviteGeneration)
+        throw new DomainError("CONFLICT", "The machine invite expired.")
       if (paired.runner.id !== server.id)
         throw new DomainError("CONFLICT", "Another runner answered than the one at that address.")
       // That runner paired here through an invite of this one's while it answered: that link
       // stands, and this join gives way rather than replace it.
       if (this.machine(server.id) !== undefined)
         throw new DomainError("CONFLICT", "That runner linked to this one meanwhile, by an invite.")
-      const record = this.keep(paired.runner, { dials: true, url, outbound: paired.credential })
+      const record = this.keep(
+        paired.runner,
+        { dials: true, url, outbound: paired.credential },
+        verifiedWss && paired.securePair === true,
+      )
       this.log.info("link.joined", "This runner linked to another, which it dials.", {
         data: { runner: record.runnerId, word: record.word },
       })
@@ -374,7 +468,33 @@ export class Links {
    * connection, only to tell the other runner to forget it too, now or once it can be reached.
    */
   remove(id: string): void {
-    if (!this.options.records.leave(id, this.now()))
+    if (this.poolRestricted?.(id) === true)
+      throw new DomainError("CONFLICT", "That machine still has pool recovery work.")
+    this.removeNow(id)
+  }
+
+  /** Runtime cleanup after a durable subtree release; a committed cut sends only its scoped drop. */
+  retire(id: string): void {
+    if (this.poolDrop?.(id) === undefined)
+      throw new DomainError("CONFLICT", "The completed pool departure is missing.")
+    this.retiring.add(id)
+    this.removeNow(id, true)
+  }
+
+  private retiringPeer(id: string): boolean {
+    return (
+      this.retiring.has(id) ||
+      (this.options.records.find(id)?.removedAt !== undefined && this.poolDrop?.(id) !== undefined)
+    )
+  }
+
+  private removeNow(id: string, retirement = false): void {
+    const released = this.retainedOnly.delete(id)
+    const record = this.options.records.find(id)
+    if (
+      !this.options.records.leave(id, this.now()) &&
+      !((released || retirement) && record?.removedAt !== undefined)
+    )
       throw new DomainError("NOT_FOUND", "This runner isn't linked to that machine.")
     this.stop(id)
     this.sessions?.revokeLink(id)
@@ -406,7 +526,13 @@ export class Links {
   // ---- link.* -----------------------------------------------------------------------------
 
   /** Trades the invite `session` proved itself with for a credential bound to `runner`. */
-  pair(runner: RunnerRef, session: Session): { runner: RunnerRef; credential: string } {
+  pair(
+    runner: RunnerRef,
+    session: Session,
+    verifiedWss?: boolean,
+  ): { runner: RunnerRef; credential: string; securePair?: true } {
+    if (this.retainedPeer(runner.id))
+      throw new DomainError("CONFLICT", "That machine still has pool recovery work.")
     const principal = session.principal
     const id = principal !== undefined && "invite" in principal ? principal.invite.id : undefined
     const invite = id === undefined ? undefined : this.invites.get(id)
@@ -424,31 +550,49 @@ export class Links {
         "This runner is linked to that machine already: remove it there first to link it again.",
       )
     const credential = mintCredential(linkCredential)
-    this.keep(runner, {
-      dials: false,
-      keyId: credential.id,
-      secretHash: new Uint8Array(secretHash(credential, linkCredential)),
-    })
+    this.keep(
+      runner,
+      {
+        dials: false,
+        keyId: credential.id,
+        secretHash: new Uint8Array(secretHash(credential, linkCredential)),
+      },
+      verifiedWss === true,
+    )
     invite.runnerId = runner.id
     invite.keyId = credential.id
     this.log.info("link.paired", "Another runner paired with an invite, and dials here.", {
       data: { runner: runner.id },
     })
-    return { runner: this.self(), credential: credential.token }
+    return {
+      runner: this.self(),
+      credential: credential.token,
+      ...(verifiedWss === true && { securePair: true }),
+    }
   }
 
   /** The other runner's greeting on a connection: who it is, by its credential, and its name. */
-  hello(runner: RunnerRef, session: Session): { runner: RunnerRef } {
+  hello(runner: RunnerRef, session: Session, verifiedWss?: boolean): { runner: RunnerRef } {
     const principal = session.principal
     const link = principal !== undefined && "link" in principal ? principal.link : undefined
     if (link === undefined || link.runnerId !== runner.id)
       throw new DomainError("FORBIDDEN", "A link greets as the runner its credential was given to.")
     // One removed here is refused, as one never linked: only this runner's hello there passes,
     // to tell it to forget the link.
-    const record = this.machine(runner.id)
+    const kept = this.options.records.find(runner.id)
+    const record =
+      kept?.removedAt === undefined || this.retainedPeer(runner.id) || this.retiringPeer(runner.id)
+        ? kept
+        : undefined
     if (record === undefined)
       throw new DomainError("FORBIDDEN", "This runner isn't linked to that one.")
+    // Only the dialler attests to TLS, including when a trusted proxy terminates it.
+    if (!record.reach.dials && verifiedWss !== true) this.options.records.insecure(runner.id)
     if (record.name !== runner.name) this.options.records.named(runner.id, runner.name)
+    if (!record.reach.dials) {
+      if (verifiedWss === true) this.secureGreetings.add(session.id)
+      else this.secureGreetings.delete(session.id)
+    }
     this.greeted.set(session.id, runner.id)
     this.changed()
     return { runner: this.self() }
@@ -459,15 +603,131 @@ export class Links {
     return this.greeted.has(session.id)
   }
 
+  /** Whether this exact live session may carry pool calls now; recheck before committing. */
+  poolSessionOn(session: Session): boolean {
+    const principal = session.principal
+    if (
+      !session.authenticated ||
+      session.closed ||
+      principal === undefined ||
+      !("link" in principal)
+    )
+      return false
+    const runnerId = principal.link.runnerId
+    const live = this.live.get(runnerId)
+    const connection = live?.connection
+    return connection?.incoming === session && this.poolSession(runnerId) !== undefined
+  }
+
+  /** A pool send's current session. Pass queued work's session to reject a replaced socket. */
+  poolSession(runnerId: string, expected?: LinkSession): LinkSession | undefined {
+    return this.machine(runnerId) === undefined
+      ? undefined
+      : this.verifiedSession(runnerId, expected)
+  }
+
+  /** The exact TLS-verified connection, including a retained peer's restricted transport. */
+  recoverySession(runnerId: string, expected?: LinkSession): LinkSession | undefined {
+    const source =
+      expected === undefined ? undefined : (this.recoverySources.get(expected) ?? expected)
+    const session = this.verifiedSession(runnerId, source)
+    if (session === undefined) return undefined
+    let view = this.recoveryViews.get(session)
+    if (view === undefined) {
+      const wrap = (target: object, path: readonly string[]): object =>
+        new Proxy(target, {
+          get: (node, key) => {
+            const value: unknown = Reflect.get(node, key)
+            return typeof key === "string" &&
+              value !== null &&
+              (typeof value === "object" || typeof value === "function")
+              ? wrap(value, [...path, key])
+              : value
+          },
+          apply: (node, receiver, args) => {
+            if (
+              path.length !== 2 ||
+              path[0] !== "link" ||
+              !["hello", "tunnel", "device", "drop"].includes(path[1]!) ||
+              (path[1] === "drop" && args[0] === undefined) ||
+              this.verifiedSession(runnerId, session) !== session
+            )
+              return Promise.reject(
+                new WireError("FORBIDDEN", "That connection permits pool recovery calls only."),
+              )
+            return Reflect.apply(node as (...values: unknown[]) => unknown, receiver, args)
+          },
+        })
+      view = { ...session, client: wrap(session.client, []) as LinkSession["client"] }
+      this.recoveryViews.set(session, view)
+      this.recoverySources.set(view, session)
+    }
+    return view
+  }
+
+  private verifiedSession(runnerId: string, expected?: LinkSession): LinkSession | undefined {
+    const record = this.options.records.find(runnerId)
+    const live = this.live.get(runnerId)
+    const connection = live?.connection
+    const session = this.connectedSession(runnerId)
+    if (
+      record?.securePair !== true ||
+      (record.removedAt !== undefined &&
+        !this.retainedPeer(runnerId) &&
+        !this.retiringPeer(runnerId)) ||
+      connection === undefined ||
+      session === undefined ||
+      (expected !== undefined && expected !== session) ||
+      session.channel !== connection.channel ||
+      !connection.channel.open ||
+      connection.incoming.closed ||
+      !connection.incoming.authenticated ||
+      this.greeted.get(connection.incoming.id) !== runnerId ||
+      credentialId(record.reach) !== connection.keyId ||
+      (record.reach.dials
+        ? !connection.verifiedWss
+        : !this.secureGreetings.has(connection.incoming.id))
+    )
+      return undefined
+    const principal = connection.incoming.principal
+    return principal !== undefined && "link" in principal && principal.link.runnerId === runnerId
+      ? session
+      : undefined
+  }
+
+  recoverySessionOn(session: Session): boolean {
+    const principal = session.principal
+    if (
+      !session.authenticated ||
+      session.closed ||
+      principal === undefined ||
+      !("link" in principal)
+    )
+      return false
+    const id = principal.link.runnerId
+    return (
+      this.live.get(id)?.connection?.incoming === session && this.recoverySession(id) !== undefined
+    )
+  }
+
   /**
    * The other runner removed this one (`link.drop`): this one forgets the link too, the link's
    * connections ending once the answer has gone out.
    */
-  dropped(session: Session): void {
+  dropped(session: Session, released = false): void {
+    if (released && !this.recoverySessionOn(session))
+      throw new DomainError(
+        "FORBIDDEN",
+        "A scoped departure needs its current verified connection.",
+      )
     const principal = session.principal
     const runnerId = principal !== undefined && "link" in principal ? principal.link.runnerId : ""
     const record = this.options.records.find(runnerId)
     if (record === undefined) return
+    if (!released && this.retainedPeer(runnerId))
+      throw new DomainError("FORBIDDEN", "That credential is retained for pool recovery only.")
+    this.retainedOnly.delete(runnerId)
+    this.retiring.delete(runnerId)
     this.options.records.remove(runnerId)
     for (const [invite, kept] of this.invites)
       if (kept.runnerId === runnerId) this.invites.delete(invite)
@@ -486,6 +746,7 @@ export class Links {
 
   /** A session ended: a link's way in, if its hello had passed. */
   ended(session: Session): void {
+    this.secureGreetings.delete(session.id)
     if (this.greeted.delete(session.id)) this.changed()
   }
 
@@ -519,7 +780,7 @@ export class Links {
   untold(): readonly string[] {
     return this.options.records
       .all()
-      .filter((record) => record.removedAt !== undefined)
+      .filter((record) => record.removedAt !== undefined && !this.retainedPeer(record.runnerId))
       .map(({ runnerId }) => runnerId)
   }
 
@@ -537,7 +798,10 @@ export class Links {
    * it; undefined while the link isn't up that way.
    */
   session(runnerId: string): LinkSession | undefined {
-    if (this.machine(runnerId) === undefined) return undefined
+    return this.machine(runnerId) === undefined ? undefined : this.connectedSession(runnerId)
+  }
+
+  private connectedSession(runnerId: string): LinkSession | undefined {
     const live = this.live.get(runnerId)
     if (live?.hello !== "passed" || live.wire.status.value.state !== "connected") return undefined
     try {
@@ -566,8 +830,10 @@ export class Links {
 
   // Keeps a link to `runner` reached as `reach`: a new one, or one paired again, which drops
   // the earlier credential and connection.
-  private keep(runner: RunnerRef, reach: LinkReach): LinkRecord {
+  private keep(runner: RunnerRef, reach: LinkReach, securePair = false): LinkRecord {
     const { records } = this.options
+    if (this.retainedPeer(runner.id))
+      throw new DomainError("CONFLICT", "That machine still has pool recovery work.")
     const earlier = records.find(runner.id)
     if (earlier === undefined) {
       if (this.linked().length >= maxMachines)
@@ -581,6 +847,7 @@ export class Links {
         word: wordFor(runner.name, records.words()),
         reach,
         createdAt: this.now(),
+        ...(securePair && { securePair: true }),
       })
       // What still runs of an earlier link to it, forgotten moments ago (`dropped`), ends.
       if (this.live.has(runner.id)) {
@@ -588,7 +855,7 @@ export class Links {
         this.sessions?.revokeLink(runner.id)
       }
     } else {
-      records.reach(runner.id, reach)
+      records.reach(runner.id, reach, securePair)
       if (earlier.name !== runner.name) records.named(runner.id, runner.name)
       // Removed here, the other runner not yet told: a machine again.
       if (earlier.removedAt !== undefined)
@@ -608,27 +875,66 @@ export class Links {
     const runnerId = record.runnerId
     const stop = new AbortController()
     let transport: Transport
-    let arrive: ((half: Channel) => void) | undefined
+    let arrive: ((half: Channel, session: Session) => void) | undefined
+    const incoming = new WeakMap<Channel, Session>()
+    let served: Session | undefined
+    let verifiedWss = false
     if (record.reach.dials) {
       transport = dial(record.reach.url, {
         ...guards,
         token: record.reach.outbound,
         server: runnerId,
+        opened: (socket) => {
+          verifiedWss = socketVerifiedWss(socket)
+        },
         // The other runner's calls come back on the socket this one opened: they are the link's.
-        serve: (half) =>
-          void serveChannel(sessions, half, {
+        serve: (half) => {
+          served = serveChannel(sessions, half, {
             verify: () => {
               const current = this.options.records.find(runnerId)
-              return current !== undefined && { link: { runnerId, name: current.name } }
+              return (
+                current !== undefined &&
+                credentialId(current.reach) === credentialId(record.reach) && {
+                  link: { runnerId, name: current.name },
+                }
+              )
             },
             maxCalls: 32,
-          }),
+          })
+        },
         ...(this.options.socket !== undefined && { socket: this.options.socket }),
       })
     } else {
       const door = inbound()
       transport = door
-      arrive = (half) => door.arrive(half)
+      arrive = (half, session) => {
+        incoming.set(half, session)
+        door.arrive(half)
+      }
+    }
+    const base = transport
+    transport = {
+      ...(base.token !== undefined && { token: base.token }),
+      connect: async (signal) => {
+        const channel = await base.connect(signal)
+        // Refuse before the credential handshake, even if socket options followed a redirect.
+        if (record.reach.dials && record.securePair === true && !verifiedWss) {
+          channel.close()
+          throw new WireError("FORBIDDEN", "A secure link requires verified TLS.")
+        }
+        return channel
+      },
+      opened: (channel, answer) => {
+        base.opened?.(channel, answer)
+        const session = record.reach.dials ? served : incoming.get(channel)
+        if (session === undefined) throw new WireError("DISCONNECTED", "No matching link socket.")
+        live.connection = {
+          channel,
+          incoming: session,
+          keyId: credentialId(record.reach),
+          verifiedWss,
+        }
+      },
     }
     const wire = keep({
       contract,
@@ -647,6 +953,9 @@ export class Links {
   }
 
   private stop(runnerId: string): void {
+    clearTimeout(this.dropTimers.get(runnerId))
+    this.dropTimers.delete(runnerId)
+    this.tellAgain.delete(runnerId)
     const live = this.live.get(runnerId)
     if (live === undefined) return
     this.live.delete(runnerId)
@@ -671,7 +980,20 @@ export class Links {
         try {
           const session = wire.session()
           // eslint-disable-next-line no-await-in-loop -- One greeting per connection, in turn.
-          const answer = await session.client.link.hello({ runner: this.self() })
+          const answer = await session.client.link.hello({
+            runner: this.self(),
+            ...(session.revision >= 50 &&
+              this.options.records.find(runnerId)?.reach.dials === true && {
+                verifiedWss: live.connection?.verifiedWss === true,
+              }),
+          })
+          // A replaced socket's late greeting grants nothing to its successor.
+          if (
+            this.live.get(runnerId) !== live ||
+            !session.channel.open ||
+            wire.session() !== session
+          )
+            continue
           if (answer.runner.id !== runnerId)
             throw new WireError("UNAUTHORIZED", "Another runner answered.", {
               data: { reason: otherServer },
@@ -680,7 +1002,11 @@ export class Links {
           if (record !== undefined && record.name !== answer.runner.name)
             this.options.records.named(runnerId, answer.runner.name)
           live.hello = "passed"
-          if (record?.removedAt !== undefined) void this.tell(runnerId, live)
+          if (
+            record?.removedAt !== undefined &&
+            (!this.retainedPeer(runnerId) || this.retiringPeer(runnerId))
+          )
+            void this.tell(runnerId, live)
         } catch (error) {
           // A call's refusal comes as the client's own error, made a wire error here.
           const refused = normalize(error)
@@ -711,36 +1037,59 @@ export class Links {
 
   // The links that are machines: every one but those removed here, yet to be told.
   private linked(): LinkRecord[] {
-    return this.options.records.all().filter((record) => record.removedAt === undefined)
+    return this.options.records
+      .all()
+      .filter((record) => record.removedAt === undefined && !this.retainedPeer(record.runnerId))
   }
 
   // The machine of runner id `runnerId`: undefined for one not linked, or removed here.
   private machine(runnerId: string): LinkRecord | undefined {
     const record = this.options.records.find(runnerId)
-    return record?.removedAt === undefined ? record : undefined
+    return record?.removedAt === undefined && !this.retainedPeer(runnerId) ? record : undefined
   }
 
   // Tells a machine removed here to forget the link too, after what waits for it, over the
   // link's connection `live` once its hello passed; then forgets it here. What fails is tried
   // again on the next connection.
   private async tell(runnerId: string, live: Live): Promise<void> {
-    if (this.telling.has(runnerId)) return
+    if (this.retainedPeer(runnerId) && !this.retiringPeer(runnerId)) return
+    if (this.telling.has(runnerId)) {
+      if (this.retiringPeer(runnerId)) this.tellAgain.add(runnerId)
+      return
+    }
+    clearTimeout(this.dropTimers.get(runnerId))
+    this.dropTimers.delete(runnerId)
     this.telling.add(runnerId)
     try {
       const session = live.wire.session()
-      // eslint-disable-next-line no-await-in-loop -- Each goes before the drop, in turn.
-      for (const hook of this.beforeDrop) await hook(runnerId, session)
-      // A revoke it didn't take goes first, on the next connection: where it can take one.
-      if (
-        this.options.records.revokes(runnerId).length > 0 &&
-        serves(contract, ["link", "device"], session.revision)
-      )
-        throw new Error("Revokes still wait for that runner.")
-      // A runner before revision 38 can't be told: it forgets only its own side, as before.
-      if (serves(contract, ["link", "drop"], session.revision))
-        await session.client.link.drop(undefined, { signal: AbortSignal.timeout(dropMs) })
+      const scoped = this.poolDrop?.(runnerId)
+      if (this.retiringPeer(runnerId) && scoped === undefined) return
+      if (scoped !== undefined) {
+        if (session.revision < 52 || this.recoverySession(runnerId, session) === undefined) return
+        await session.client.link.drop(scoped, { signal: AbortSignal.timeout(dropMs) })
+        if (this.recoverySession(runnerId, session) === undefined) return
+      } else {
+        for (const hook of this.beforeDrop) {
+          if (this.retainedPeer(runnerId)) return
+          // eslint-disable-next-line no-await-in-loop -- Each goes before the drop, in turn.
+          await hook(runnerId, session)
+        }
+        if (this.retainedPeer(runnerId)) return
+        if (
+          this.options.records.revokes(runnerId).length > 0 &&
+          serves(contract, ["link", "device"], session.revision)
+        )
+          throw new Error("Revokes still wait for that runner.")
+        if (serves(contract, ["link", "drop"], session.revision))
+          await session.client.link.drop(undefined, { signal: AbortSignal.timeout(dropMs) })
+      }
       // Closed, linked again meanwhile, or already forgotten.
-      if (this.closed || this.live.get(runnerId) !== live) return
+      if (
+        this.closed ||
+        this.live.get(runnerId) !== live ||
+        (this.retainedPeer(runnerId) && !this.retiringPeer(runnerId))
+      )
+        return
       if (this.options.records.find(runnerId)?.removedAt === undefined) return
       this.forget(runnerId)
       this.log.info("link.told", "A machine removed here was told to forget the link too.", {
@@ -753,13 +1102,31 @@ export class Links {
       })
     } finally {
       this.telling.delete(runnerId)
+      if (
+        !this.closed &&
+        this.retiringPeer(runnerId) &&
+        this.options.records.find(runnerId) !== undefined
+      ) {
+        const again = this.tellAgain.delete(runnerId)
+        const retry = () => {
+          this.dropTimers.delete(runnerId)
+          const current = this.live.get(runnerId)
+          if (current?.hello === "passed") void this.tell(runnerId, current)
+        }
+        if (again) queueMicrotask(retry)
+        else {
+          const timer = setTimeout(retry, 15_000)
+          timer.unref()
+          this.dropTimers.set(runnerId, timer)
+        }
+      }
     }
   }
 
   // A machine removed here refused this runner's credential or hello: it forgot the link
   // already, as by its own remove, and this one forgets it too.
   private forgotThere(runnerId: string, error: WireError | undefined): boolean {
-    if (this.closed) return false
+    if (this.closed || (this.retainedPeer(runnerId) && !this.retiringPeer(runnerId))) return false
     if (error?.code !== "UNAUTHORIZED" && error?.code !== "FORBIDDEN") return false
     // Another runner answering at its address says nothing of what it keeps.
     const data: unknown = error.data
@@ -780,6 +1147,9 @@ export class Links {
 
   // Forgets a removed link here for good.
   private forget(runnerId: string): void {
+    if (this.retainedPeer(runnerId) && !this.retiringPeer(runnerId)) return
+    this.retainedOnly.delete(runnerId)
+    this.retiring.delete(runnerId)
     this.options.records.remove(runnerId)
     this.stop(runnerId)
     this.sessions?.revokeLink(runnerId)
@@ -807,6 +1177,7 @@ export class Links {
       state: this.stateOf(record.runnerId),
       since: record.createdAt,
       ...this.attachment?.machine(record.runnerId),
+      ...this.poolStatus?.(record.runnerId),
     }
   }
 
@@ -830,6 +1201,18 @@ export class Links {
   private changed(): void {
     // A link's last states, once the runner closed, go to no one: its store is closed too.
     if (this.closed) return
+    this.fenceRetained()
+    for (const record of this.options.records.all()) {
+      const live = this.live.get(record.runnerId)
+      if (
+        record.removedAt !== undefined &&
+        this.retiringPeer(record.runnerId) &&
+        live?.hello === "passed" &&
+        this.recoverySession(record.runnerId) !== undefined
+      )
+        void this.tell(record.runnerId, live)
+    }
+    this.poolChanged?.()
     const shown = JSON.stringify(this.list())
     if (shown === this.shown) return
     this.shown = shown
@@ -837,6 +1220,9 @@ export class Links {
   }
   private shown = ""
 }
+
+export const credentialId = (reach: LinkReach): string =>
+  reach.dials ? (readCredential(reach.outbound, linkCredential)?.id ?? "") : reach.keyId
 
 const aborted = (signal: AbortSignal) =>
   new Promise<void>((resolve) => {

@@ -91,6 +91,11 @@ export const claude: AgentSetup = {
   },
   // Plan mode, as its settings seed it: the model writes the plan into the plans folder its
   // system prompt names, then calls ExitPlanMode, which asks "Would you like to proceed?".
+  // Shift+Tab takes it to accept-edits, which its footer says.
+  mode: {
+    enter: async (terminal) => terminal.press("\x1b[Z"),
+    shows: /accept edits on/,
+  },
   planning: {
     seed: (sandbox) => {
       const path = join(sandbox.home, ".claude", "settings.json")

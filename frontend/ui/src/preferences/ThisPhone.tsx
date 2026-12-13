@@ -17,8 +17,8 @@ export const ThisPhone = ({ phone }: { readonly phone: Phone }): React.JSX.Eleme
     setBusy(true)
     setFailure(null)
     phone.signOut().then(
-      // The page leaves for its pairing screen: nothing here to undo.
-      () => {},
+      // Native confirmation may leave the page open if the person cancels.
+      () => setBusy(false),
       (error: unknown) => {
         const reason =
           error instanceof Error && error.message.trim() ? ` ${error.message.trim()}` : ""

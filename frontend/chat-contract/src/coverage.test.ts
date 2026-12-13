@@ -37,6 +37,9 @@ const unrecorded: Readonly<Record<AgentName, readonly string[]>> = {
     "codex_tui.set_thread_title",
     "codex_tui.wait_threads",
     "image_generation",
+    // New in 0.177.3, which lists the models spawn_agent may take: no session of it is
+    // recorded yet.
+    "list_agent_models",
     "list_dir",
     "list_mcp_resource_templates",
     "list_mcp_resources",

@@ -14,7 +14,22 @@ export type Facts = {
   readonly tests: Readonly<Record<System, "all" | readonly string[]>>
   /** Whether the pull request is a draft; anything else reads as not, so macOS runs. */
   readonly draft?: boolean
+  /** Mobile-only PRs still exercise workspace consumers on Linux and Windows. */
+  readonly mobileOnly?: boolean
 }
+
+/** The complete PR diff must name only mobile files. The diff lists both sides of renames. */
+export const mobileOnlyPullRequest = (
+  event: string,
+  files: readonly string[] | undefined,
+): boolean =>
+  event === "pull_request" &&
+  files !== undefined &&
+  files.length > 0 &&
+  files.every(
+    (file) =>
+      file.startsWith("apps/mobile/") || /^\.github\/workflows\/mobile[^/]*\.yml$/.test(file),
+  )
 
 /**
  * The packages whose tests run on every system: those that declare `"novadeck": { "platform":
@@ -275,8 +290,8 @@ export const foldersOf = (
  * `test:shard1`-`3` as before. A draft holds macOS's back (`held`), Windows's not.
  */
 export const plan = (facts: Facts, packages: readonly Package[]): Plan => {
-  const windows = foldersOf(facts.tests.windows, packages)
-  const macos = foldersOf(facts.tests.macos, packages)
+  const windows = foldersOf(facts.mobileOnly ? "all" : facts.tests.windows, packages)
+  const macos = foldersOf(facts.mobileOnly ? [] : facts.tests.macos, packages)
   const macosNeeded = macos === undefined || macos.length > 0
   return {
     windows: windows === undefined || windows.length > 0,

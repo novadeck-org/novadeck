@@ -302,7 +302,7 @@ const approvalAction = openUnion(
   { since: 3, unknown: "placeholder" },
 )
 
-// Where an approval waits on the person (since revision 50): `ask`, an Inbox entry they answer
+// Where an approval waits on the person (since revision 56): `ask`, an Inbox entry they answer
 // when they choose, as the agent's first call makes it; `confirm`, a dialog that asks them at
 // once, as the agent calling again for the same thing while it waits raises it to, once the
 // person told it yes in its terminal. Missing, as from a runner before 50: `confirm`.

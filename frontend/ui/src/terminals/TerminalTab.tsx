@@ -1,6 +1,7 @@
 import { useSortable } from "@dnd-kit/react/sortable"
 import { subagentMarks, subagentsBadge, subagentsDetail } from "@novadeck/core/agents/subagents"
 import { nextTurnAge, turnAge } from "@novadeck/core/agents/turn-age"
+import type { MarkKind } from "@novadeck/core/inbox/marks"
 import type { Machine } from "@novadeck/core/machines"
 import { messageBadgeLabel, type MessageBadge } from "@novadeck/core/messages"
 import { isWindow } from "@novadeck/core/roster"
@@ -40,9 +41,11 @@ import { useRenderAt } from "@novadeck/toolkit/useRenderAt"
 import { Check, Eye, EyeOff, Pencil, X, type LucideIcon } from "lucide-react"
 import { lazy, Suspense, type ReactNode } from "react"
 
+import { markClass } from "../interaction/dom"
 import { workspaceShortcutBindings } from "../interaction/shortcuts"
 import { MachineIcon, machineWords } from "./MachineIcon"
 import { isProjectWindow } from "./project-window"
+import { pressedMark } from "./tab-mark"
 import { SubagentBranches, SubagentLine } from "./TabSubagents"
 import { TerminalRenameInput, type TerminalRename } from "./TerminalRenameInput"
 import { tabInstructionsId } from "./TerminalTabs"
@@ -84,6 +87,8 @@ export const TerminalTab = ({
   needDialog,
   needSnoozed,
   needSnoozedRequests,
+  marks: opens,
+  onOpenMark,
   rename,
   messageBadge = null,
   companion,
@@ -135,6 +140,10 @@ export const TerminalTab = ({
   // and how many of its snoozed rows are requests, whose live dialogs make no mark.
   needSnoozed?: boolean | undefined
   needSnoozedRequests?: number | undefined
+  // Which of its marks stand for an Inbox entry, which a click on the mark opens beside it
+  // (`onOpenMark`, false where it found none after all, and the click selects the tab).
+  marks?: Readonly<Record<MarkKind, boolean>> | undefined
+  onOpenMark?: ((mark: MarkKind) => boolean) | undefined
   rename: TerminalRename | null
   // What waits for its agent, when anything does: the tab says it in words.
   messageBadge?: MessageBadge | null
@@ -268,10 +277,27 @@ export const TerminalTab = ({
     transition: { duration: 180, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
   })
   // Right after the program: `!` where it can't go on without the person, `?` where it asks,
-  // a bell-off where that is snoozed.
-  const needMark = need || snoozed ? <NeedMark need={need ?? "snoozed"} hidden /> : undefined
+  // a bell-off where that is snoozed. It and the done mark open their Inbox entry where one
+  // stands behind them (tabs.css draws them as buttons under the pointer).
+  // Each mark opens only an entry of its own: a `!` an Unblock, a `?` an Ask.
+  const opensNeed = Boolean(onOpenMark && opens?.[snoozed ? "snoozed" : (need ?? "snoozed")])
+  const opensDone = Boolean(onOpenMark && opens?.[failed ? "failed" : "done"]) && phase === "done"
+  const needMark =
+    need || snoozed ? (
+      <NeedMark need={need ?? "snoozed"} hidden className={opensNeed ? markClass : ""} />
+    ) : undefined
   const tab = (
-    <div className="contents">
+    <div
+      className="contents"
+      // A click on a mark that opens its Inbox entry is the mark's, not the tab's: ahead of the
+      // tab's select button, in capture. Its menu and keyboard select the tab as before.
+      onClickCapture={(event) => {
+        const mark = pressedMark(event.target)
+        if (!mark || !onOpenMark || editing || !onOpenMark(mark)) return
+        event.stopPropagation()
+        event.preventDefault()
+      }}
+    >
       <SidebarItem
         ref={ref}
         handleRef={handleRef}
@@ -284,6 +310,7 @@ export const TerminalTab = ({
             <PhaseGlyph
               phase={phase}
               failed={failed}
+              {...(opensDone ? { className: markClass } : {})}
               wait={
                 waits && shell
                   ? waits.jobs.length > 0

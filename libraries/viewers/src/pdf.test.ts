@@ -1,5 +1,5 @@
 import "./pdf.css"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, aroundEach, describe, expect, it, vi } from "vitest"
 import { userEvent } from "vitest/browser"
 
 import frameHtml from "./frame/frame.html?raw"
@@ -233,6 +233,32 @@ const opened = async (pane: HTMLElement, count: number): Promise<void> => {
     })
     .toBe("false")
 }
+
+// A scroll's chip, a resize's layout and a page's drawing come only with a rendered frame, and
+// on a loaded macOS runner this page once drew none for over a minute: every wait on one failed,
+// on each retry too, as did the failures' screenshots (the register's
+// viewers-pdf-page-draws-no-frame). So a test that failed where the page then draws no frame in
+// a second says so before its own error, which lets CI tell the runner's stall from the
+// viewer's failure; one that failed as the page draws keeps its error as it was.
+const noFrameMs = 1_000
+const noFrame =
+  `The page drew no frame in ${noFrameMs / 1000} s after the test failed, ` +
+  "and a wait on a scroll, a resize or a drawing can't end without one: "
+const drawsWithin = (ms: number): Promise<boolean> =>
+  new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), ms)
+    requestAnimationFrame(() => {
+      clearTimeout(timer)
+      resolve(true)
+    })
+  })
+aroundEach(async (runTest, { task }) => {
+  await runTest()
+  if (task.result?.state !== "fail" || (await drawsWithin(noFrameMs))) return
+  // A retry's errors are the earlier tries' too: each is told once.
+  for (const error of task.result.errors ?? [])
+    if (!error.message.startsWith(noFrame)) error.message = noFrame + error.message
+})
 
 // Whether a page's canvas has anything dark on it: its text, drawn.
 const inked = (page: HTMLElement): boolean => {

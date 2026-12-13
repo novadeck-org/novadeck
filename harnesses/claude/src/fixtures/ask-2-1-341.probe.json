@@ -1,0 +1,486 @@
+{
+  "harness": "claude",
+  "version": "2.1.341",
+  "source": "captured",
+  "how": "a probe of the E2E sandbox (2026-12-10): each AskUserQuestion dialog at 120x40 and 60x20, and the questions its hook told; the sandbox's folder replaced by /sandbox",
+  "scenarios": {
+    "other": {
+      "input": {
+        "questions": [
+          {
+            "question": "Which database should we use?",
+            "header": "Database",
+            "options": [
+              {
+                "label": "Postgres",
+                "description": "Relational, battle tested, needs a server"
+              },
+              {
+                "label": "SQLite",
+                "description": "Embedded, zero setup, single writer"
+              },
+              {
+                "label": "DuckDB",
+                "description": "Analytical, columnar"
+              }
+            ],
+            "multiSelect": false
+          }
+        ]
+      },
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.341",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   /sandbox",
+            "6": "❯ Ask now",
+            "27": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "28": "  Ask · Database",
+            "30": "  Which database should we use?",
+            "31": "  ❯ 1. Postgres",
+            "32": "       Relational, battle tested, needs a server",
+            "33": "    2. SQLite",
+            "34": "       Embedded, zero setup, single writer",
+            "35": "    3. DuckDB",
+            "36": "       Analytical, columnar",
+            "37": "    4. Type something else",
+            "39": "  ↑/↓ to navigate · enter to select · esc to cancel"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "0": " ▐▛███▛█   Claude Code v2.1.341",
+            "1": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "2": " ▝▝   ▝▝   /sandbox",
+            "5": "❯ Ask now",
+            "7": "────────────────────────────────────────────────────────────",
+            "8": "  Ask · Database",
+            "10": "  Which database should we use?",
+            "11": "  ❯ 1. Postgres",
+            "12": "       Relational, battle tested, needs a server",
+            "13": "    2. SQLite",
+            "14": "       Embedded, zero setup, single writer",
+            "15": "    3. DuckDB",
+            "16": "       Analytical, columnar",
+            "17": "    4. Type something else",
+            "19": "  ↑/↓ to navigate · enter to select · esc to cancel"
+          }
+        }
+      },
+      "steps": {
+        "pressed-4": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.341",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   /sandbox",
+            "6": "❯ Ask now",
+            "27": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "28": "  Ask · Database",
+            "30": "  Which database should we use?",
+            "31": "    1. Postgres",
+            "32": "       Relational, battle tested, needs a server",
+            "33": "    2. SQLite",
+            "34": "       Embedded, zero setup, single writer",
+            "35": "    3. DuckDB",
+            "36": "       Analytical, columnar",
+            "37": "  ❯ 4. Type something else",
+            "39": "  ↑/↓ to navigate · enter to submit · ctrl+g to edit in Vim · esc to cancel"
+          }
+        },
+        "typed": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.341",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   /sandbox",
+            "6": "❯ Ask now",
+            "27": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "28": "  Ask · Database",
+            "30": "  Which database should we use?",
+            "31": "    1. Postgres",
+            "32": "       Relational, battle tested, needs a server",
+            "33": "    2. SQLite",
+            "34": "       Embedded, zero setup, single writer",
+            "35": "    3. DuckDB",
+            "36": "       Analytical, columnar",
+            "37": "  ❯ 4. MariaDB please",
+            "39": "  ↑/↓ to navigate · enter to submit · ctrl+g to edit in Vim · esc to cancel"
+          }
+        }
+      }
+    },
+    "multi": {
+      "input": {
+        "questions": [
+          {
+            "question": "Which database should we use?",
+            "header": "Database",
+            "options": [
+              {
+                "label": "Postgres",
+                "description": "Relational, battle tested, needs a server"
+              },
+              {
+                "label": "SQLite",
+                "description": "Embedded, zero setup, single writer"
+              },
+              {
+                "label": "DuckDB",
+                "description": "Analytical, columnar"
+              }
+            ],
+            "multiSelect": false
+          },
+          {
+            "question": "Which features should be enabled?",
+            "header": "Features",
+            "options": [
+              {
+                "label": "Auth",
+                "description": "Login and sessions"
+              },
+              {
+                "label": "Billing",
+                "description": "Stripe integration"
+              },
+              {
+                "label": "Search",
+                "description": "Full text search"
+              }
+            ],
+            "multiSelect": true
+          },
+          {
+            "question": "Which region should it deploy to?",
+            "header": "Region",
+            "options": [
+              {
+                "label": "eu-west",
+                "description": "Ireland"
+              },
+              {
+                "label": "us-east",
+                "description": "Virginia"
+              }
+            ],
+            "multiSelect": false
+          }
+        ]
+      },
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.341",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   /sandbox",
+            "6": "❯ Ask now",
+            "27": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "28": "  Ask  Database   Features   Region   Submit",
+            "30": "  Which database should we use?",
+            "31": "  ❯ 1. Postgres",
+            "32": "       Relational, battle tested, needs a server",
+            "33": "    2. SQLite",
+            "34": "       Embedded, zero setup, single writer",
+            "35": "    3. DuckDB",
+            "36": "       Analytical, columnar",
+            "37": "    4. Type something else",
+            "39": "  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel"
+          }
+        },
+        "60x20": {
+          "height": 19,
+          "columns": 60,
+          "rows": {
+            "0": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "1": " ▝▝   ▝▝   /sandbox",
+            "4": "❯ Ask now",
+            "6": "────────────────────────────────────────────────────────────",
+            "7": "  Ask  Database   Features   Region   Submit",
+            "9": "  Which database should we use?",
+            "10": "  ❯ 1. Postgres",
+            "11": "       Relational, battle tested, needs a server",
+            "12": "    2. SQLite",
+            "13": "       Embedded, zero setup, single writer",
+            "14": "    3. DuckDB",
+            "15": "       Analytical, columnar",
+            "16": "    4. Type something else",
+            "18": "  ←/→ to switch · enter to select · esc to cancel"
+          }
+        }
+      },
+      "steps": {
+        "after-q1": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.341",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   /sandbox",
+            "6": "❯ Ask now",
+            "26": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "27": "  Ask  Database ✔   Features   Region   Submit",
+            "29": "  Which features should be enabled?",
+            "30": "  ❯ 1. [ ] Auth",
+            "31": "           Login and sessions",
+            "32": "    2. [ ] Billing",
+            "33": "           Stripe integration",
+            "34": "    3. [ ] Search",
+            "35": "           Full text search",
+            "36": "    4. [ ] Type something else",
+            "37": "       Next",
+            "39": "  ↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel"
+          }
+        },
+        "toggled-1": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.341",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   /sandbox",
+            "6": "❯ Ask now",
+            "26": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "27": "  Ask  Database ✔   Features ✔   Region   Submit",
+            "29": "  Which features should be enabled?",
+            "30": "  ❯ 1. [✔] Auth",
+            "31": "           Login and sessions",
+            "32": "    2. [ ] Billing",
+            "33": "           Stripe integration",
+            "34": "    3. [ ] Search",
+            "35": "           Full text search",
+            "36": "    4. [ ] Type something else",
+            "37": "       Next",
+            "39": "  ↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel"
+          }
+        },
+        "after": {
+          "height": 40,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.341",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   /sandbox",
+            "6": "❯ Ask now",
+            "26": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "27": "  Ask  Database ✔   Features ✔   Region   Submit",
+            "29": "  Which features should be enabled?",
+            "30": "    1. [✔] Auth",
+            "31": "           Login and sessions",
+            "32": "    2. [ ] Billing",
+            "33": "           Stripe integration",
+            "34": "    3. [✔] Search",
+            "35": "           Full text search",
+            "36": "    4. [ ] Type something else",
+            "37": "  ❯    Next",
+            "39": "  ↑/↓ to navigate · enter to confirm · esc to cancel"
+          }
+        }
+      }
+    },
+    "lone": {
+      "input": {
+        "questions": [
+          {
+            "question": "Which Colour do you want?",
+            "header": "Colour",
+            "options": [
+              {
+                "label": "Red",
+                "description": "Warm"
+              },
+              {
+                "label": "Green",
+                "description": "Cool"
+              }
+            ],
+            "multiSelect": false
+          }
+        ]
+      },
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.341",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   /sandbox",
+            "6": "❯ Ask now",
+            "29": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "30": "  Ask · Colour",
+            "32": "  Which Colour do you want?",
+            "33": "  ❯ 1. Red",
+            "34": "       Warm",
+            "35": "    2. Green",
+            "36": "       Cool",
+            "37": "    3. Type something else",
+            "39": "  ↑/↓ to navigate · enter to select · esc to cancel"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.341",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   /sandbox",
+            "6": "❯ Ask now",
+            "9": "────────────────────────────────────────────────────────────",
+            "10": "  Ask · Colour",
+            "12": "  Which Colour do you want?",
+            "13": "  ❯ 1. Red",
+            "14": "       Warm",
+            "15": "    2. Green",
+            "16": "       Cool",
+            "17": "    3. Type something else",
+            "19": "  ↑/↓ to navigate · enter to select · esc to cancel"
+          }
+        }
+      }
+    },
+    "loneMulti": {
+      "input": {
+        "questions": [
+          {
+            "question": "Which Colour do you want?",
+            "header": "Colour",
+            "options": [
+              {
+                "label": "Red",
+                "description": "Warm"
+              },
+              {
+                "label": "Green",
+                "description": "Cool"
+              }
+            ],
+            "multiSelect": true
+          }
+        ]
+      },
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.341",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   /sandbox",
+            "6": "❯ Ask now",
+            "28": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "29": "  Ask · Colour",
+            "31": "  Which Colour do you want?",
+            "32": "  ❯ 1. [ ] Red",
+            "33": "           Warm",
+            "34": "    2. [ ] Green",
+            "35": "           Cool",
+            "36": "    3. [ ] Type something else",
+            "37": "       Submit",
+            "39": "  ↑/↓ to navigate · space to toggle · esc to cancel"
+          }
+        },
+        "60x20": {
+          "height": 20,
+          "columns": 60,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.341",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   /sandbox",
+            "6": "❯ Ask now",
+            "8": "────────────────────────────────────────────────────────────",
+            "9": "  Ask · Colour",
+            "11": "  Which Colour do you want?",
+            "12": "  ❯ 1. [ ] Red",
+            "13": "           Warm",
+            "14": "    2. [ ] Green",
+            "15": "           Cool",
+            "16": "    3. [ ] Type something else",
+            "17": "       Submit",
+            "19": "  ↑/↓ to navigate · space to toggle · esc to cancel"
+          }
+        }
+      }
+    },
+    "two": {
+      "input": {
+        "questions": [
+          {
+            "question": "Which Colour do you want?",
+            "header": "Colour",
+            "options": [
+              {
+                "label": "Red",
+                "description": "Warm"
+              },
+              {
+                "label": "Green",
+                "description": "Cool"
+              }
+            ],
+            "multiSelect": false
+          },
+          {
+            "question": "Which Size do you want?",
+            "header": "Size",
+            "options": [
+              {
+                "label": "Red",
+                "description": "Warm"
+              },
+              {
+                "label": "Green",
+                "description": "Cool"
+              }
+            ],
+            "multiSelect": true
+          }
+        ]
+      },
+      "screens": {
+        "120x40": {
+          "height": 40,
+          "columns": 120,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.341",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   /sandbox",
+            "6": "❯ Ask now",
+            "29": "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+            "30": "  Ask  Colour   Size   Submit",
+            "32": "  Which Colour do you want?",
+            "33": "  ❯ 1. Red",
+            "34": "       Warm",
+            "35": "    2. Green",
+            "36": "       Cool",
+            "37": "    3. Type something else",
+            "39": "  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel"
+          }
+        },
+        "60x20": {
+          "height": 19,
+          "columns": 60,
+          "rows": {
+            "1": " ▐▛███▛█   Claude Code v2.1.341",
+            "2": "▝▜██████▀  Opus 5.5 · API Usage Billing",
+            "3": " ▝▝   ▝▝   /sandbox",
+            "6": "❯ Ask now",
+            "8": "────────────────────────────────────────────────────────────",
+            "9": "  Ask  Colour   Size   Submit",
+            "11": "  Which Colour do you want?",
+            "12": "  ❯ 1. Red",
+            "13": "       Warm",
+            "14": "    2. Green",
+            "15": "       Cool",
+            "16": "    3. Type something else",
+            "18": "  ←/→ to switch · enter to select · esc to cancel"
+          }
+        }
+      }
+    }
+  }
+}

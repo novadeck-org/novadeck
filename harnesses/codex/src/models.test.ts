@@ -36,6 +36,17 @@ describe("Codex's models", () => {
     ])
   })
 
+  it("take any effort on a model the cache doesn't list, such as one it hides", async () => {
+    const install = { env: {}, home: "/nowhere", platform: "linux", plugin: "" } as const
+    expect(await codex.launch.unlistedEfforts(install, "internal")).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ])
+  })
+
   it("are none for text that isn't its cache", () => {
     for (const text of ["", "{", "[]", '{"models":3}', "null"])
       expect(parseModels(text)).toEqual([])

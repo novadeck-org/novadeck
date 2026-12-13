@@ -17,8 +17,11 @@ import { wordsIn } from "@novadeck/harness-core/items"
 import { agentLimits, telemetryLimits, type AgentTelemetry } from "@novadeck/protocol"
 
 import { callOf } from "./decode.js"
+import { callLine, called, newCalls, patchDeclined, rejected, type Calls } from "./rejections.js"
 import { commandRanIn, mcpTool, scriptOf } from "./tools.js"
 import { transcripts } from "./transcripts.js"
+
+export { newCalls, type Calls } from "./rejections.js"
 
 // A failed turn's `task_complete` error: its message, and `codex_error_info`, which is
 // "usage_limit_exceeded" for a usage limit (a rollout of 2026-10-15, codex 0.16x).
@@ -66,19 +69,20 @@ const limit = (window: unknown): Limit | undefined => {
  * says which turn ended. Each turn's `turn_context` names its `model` and reasoning
  * `effort`. An MCP tool call's item completes however its approval went: one the person
  * cancelled fires no hook, and the turn runs on (0.159.3), so its item settles its request.
+ * A command whose approval was rejected has only its call's output to say so (`rejected`).
  */
 export const rolloutEvents = (
   line: string,
   { sessionId, instance }: Pick<Run, "sessionId" | "instance">,
-  commands: Commands = new Map(),
+  calls: Calls = newCalls(),
 ): readonly HarnessEvent[] => {
-  // A response item is read only for a command's call and for a result that says it goes on:
-  // most are long outputs.
+  // A response item is read only for a command's call and for a result that says it goes on
+  // or was rejected: most are long outputs.
   if (
     !/"(session_meta|token_count|task_started|item_completed|task_complete|turn_aborted|turn_context)"/.test(
       line,
     ) &&
-    !line.includes('"function_call"') &&
+    !callLine(line, calls) &&
     !line.includes("Process running with session ID")
   )
     return []
@@ -88,7 +92,8 @@ export const rolloutEvents = (
   const startedAt = Date.parse(timestamp)
   if (!Number.isFinite(startedAt)) return []
   const base: EventBase<"codex"> = { agent: "codex", sessionId, instance, startedAt }
-  if (type === "response_item") return shellStarted(base, fields, commands)
+  if (type === "response_item")
+    return [...shellStarted(base, fields, calls), ...rejected(base, null, fields, calls)]
   // The rollout's first record names the release that wrote it (a session resumed by a
   // newer release adds none, probed 2026-11-03, 0.165.0 then 0.166.0). A record of another
   // thread, as a fork's or a subagent's parent, is not this session's.
@@ -172,6 +177,8 @@ export const rolloutEvents = (
       // Files a patch changed, by absolute path, however it ran: its PostToolUse comes for
       // the apply_patch tool alone, and none for a patch the model ran through its shell
       // (`apply_patch <<EOF`; probed 2026-10-15, 0.159.3, which the fake model does).
+      if (kind === "FileChange" && status === "declined")
+        return patchDeclined(base, null, fields.item as Fields, calls)
       if (kind === "FileChange")
         return status === "completed" && typeof changes === "object" && changes !== null
           ? Object.keys(changes).flatMap((file) => {
@@ -205,15 +212,6 @@ export const rolloutEvents = (
   }
 }
 
-/**
- * The commands the agent's exec_command calls ran, by call id, until their output says they
- * went to the background, with when each was called.
- */
-export type Commands = Map<string, { readonly command: string; readonly at: number }>
-
-// How many calls are remembered unanswered.
-const remembered = 64
-
 // What a command's result says when it outlives its yield (probed 2026-11-10, 0.167.0): the
 // session that goes on running it, which the item that ends it names as its `process_id`.
 const backgrounded = /(?:^|\n)Process running with session ID (\d{1,20})\n/
@@ -224,29 +222,17 @@ const backgrounded = /(?:^|\n)Process running with session ID (\d{1,20})\n/
  * ID N", starts the shell by that session id, at the time of the call. The item that ends it
  * comes much later (`shellEnded`); nothing between tells how it runs.
  */
-const shellStarted = (
-  base: EventBase<"codex">,
-  { type, name, arguments: input, call_id: call, output }: Fields,
-  commands: Commands,
-): HarnessEvent[] => {
+const shellStarted = (base: EventBase<"codex">, fields: Fields, calls: Calls): HarnessEvent[] => {
+  const { type, call_id: call, output } = fields
   if (typeof call !== "string") return []
-  if (type === "function_call" && name === "exec_command" && typeof input === "string") {
-    const { cmd } = parseFields(input) ?? {}
-    const command = errorText(cmd)
-    if (command !== undefined) {
-      commands.set(call, { command, at: base.startedAt })
-      while (commands.size > remembered) commands.delete(commands.keys().next().value!)
-    }
-    return []
-  }
+  called(fields, base.startedAt, calls)
   if (type !== "function_call_output" || typeof output !== "string") return []
   const session = shortName(backgrounded.exec(output)?.[1], agentLimits.name)
-  const called = commands.get(call)
-  if (session === undefined || !called) return []
-  commands.delete(call)
-  return [
-    { type: "shell-started", ...base, startedAt: called.at, id: session, command: called.command },
-  ]
+  const ran = calls.commands.get(call)
+  const command = errorText(ran?.command)
+  if (session === undefined || !ran || command === undefined) return []
+  calls.commands.delete(call)
+  return [{ type: "shell-started", ...base, startedAt: ran.at, id: session, command }]
 }
 
 // The code a shell Codex ended itself can carry: off Windows its every end of one (/stop, a
@@ -433,7 +419,7 @@ export const followRollout: NonNullable<Harness["watch"]> = async (run, signal, 
   // The shells of the backlog died with the process that ran them: only those started since
   // this follows count. The commands each exec_command call ran wait for their output.
   const began = Date.now()
-  const commands: Commands = new Map()
+  const calls = newCalls()
   // Where the session writes it, which may not be where its hooks say.
   const path = await transcripts.locate(run.transcript, run.sessionId, null)
   return followLines(
@@ -442,7 +428,7 @@ export const followRollout: NonNullable<Harness["watch"]> = async (run, signal, 
     (line) => {
       // The words the agent wrote: its assistant messages, which no hook tells.
       const words = rolloutWords(line, run)
-      for (const event of [...rolloutEvents(line, run, commands), ...(words ? [words] : [])]) {
+      for (const event of [...rolloutEvents(line, run, calls), ...(words ? [words] : [])]) {
         if (event.startedAt <= after) continue
         if (
           (event.type === "shell-started" || event.type === "shell-ended") &&
@@ -497,26 +483,36 @@ export const followRollout: NonNullable<Harness["watch"]> = async (run, signal, 
  * stays open, it runs no more until a later turn of it starts (its prompt's hook says so);
  * only an abort from `since` on, when it started, counts. An MCP tool call of its own
  * completing settles its request too, as the root's does in the root's rollout: one the
- * person cancelled fires no hook, and its turn runs on. That a subagent's item is filed in
- * its own rollout is assumed, not probed: its hooks name it by its own id, and the root's
- * rollout holds its root's items alone.
+ * person cancelled fires no hook, and its turn runs on. So does a command of its own whose
+ * approval was rejected, by its call's output (`rejected`). A subagent's calls and their
+ * outputs are filed in its own rollout, not its root's (probed 2026-12-13, 0.177.3,
+ * fixtures/rejected.probe.json); that its items are too is assumed: its hooks name it by its
+ * own id, and the root's rollout holds its root's items alone.
  */
 export const subagentEvents = (
   line: string,
   { sessionId, instance }: Pick<Run, "sessionId" | "instance">,
   actor: string,
   since: number,
+  calls: Calls = newCalls(),
 ): readonly HarnessEvent[] => {
   if (
     !line.includes('"turn_aborted"') &&
     !line.includes('"McpToolCall"') &&
-    !line.includes('"CommandExecution"')
+    !line.includes('"CommandExecution"') &&
+    !line.includes('"FileChange"') &&
+    !callLine(line, calls)
   )
     return []
   const { type, timestamp, payload } = parseFields(line) ?? {}
-  if (type !== "event_msg" || typeof timestamp !== "string") return []
+  if (typeof timestamp !== "string") return []
   const startedAt = Date.parse(timestamp)
   if (!Number.isFinite(startedAt) || startedAt < since) return []
+  if (type === "response_item" && isFields(payload)) {
+    called(payload, startedAt, calls)
+    return rejected({ agent: "codex", sessionId, instance, startedAt }, actor, payload, calls)
+  }
+  if (type !== "event_msg") return []
   const { type: kind, item } = (payload ?? {}) as { type?: unknown; item?: unknown }
   if (kind === "turn_aborted")
     return [{ type: "subagent-stopped", agent: "codex", sessionId, instance, actor, startedAt }]
@@ -524,6 +520,8 @@ export const subagentEvents = (
     return mcpSettled({ agent: "codex", sessionId, instance, startedAt }, actor, item)
   if (kind === "item_completed" && isFields(item) && item.type === "CommandExecution")
     return commandSettled({ agent: "codex", sessionId, instance, startedAt }, actor, item)
+  if (kind === "item_completed" && isFields(item))
+    return patchDeclined({ agent: "codex", sessionId, instance, startedAt }, actor, item, calls)
   return []
 }
 
@@ -532,9 +530,9 @@ const locateMs = 1000
 
 /**
  * Follows a running subagent's own rollout, which Codex files beside its root's under its
- * own id (its hooks name only the root's), for its turn aborting, or its MCP calls
- * completing, from `since` on. Looked for until found, as Codex may write it after the
- * hook that starts it.
+ * own id (its hooks name only the root's), for its turn aborting, its MCP calls completing,
+ * or its commands' approvals rejected, from `since` on. Looked for until found, as Codex may
+ * write it after the hook that starts it.
  */
 export const followSubagent: NonNullable<Harness["watchActor"]> = async (
   run,
@@ -552,11 +550,12 @@ export const followSubagent: NonNullable<Harness["watchActor"]> = async (
     await sleep(locateMs, undefined, { signal }).catch(() => {})
   }
   if (!path || signal.aborted) return
+  const calls = newCalls()
   await followLines(
     path,
     signal,
     (line) => {
-      for (const event of subagentEvents(line, run, actor, since)) emit(event)
+      for (const event of subagentEvents(line, run, actor, since, calls)) emit(event)
     },
     { fromStart: true },
   )

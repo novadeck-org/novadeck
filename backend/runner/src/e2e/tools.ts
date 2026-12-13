@@ -59,14 +59,27 @@ const lists: { readonly [agent in AgentName]: Classes } = {
   // request_permissions is Codex's, offered only to a model that supports it; Novadeck
   // handles it all the same. 0.174.0 adds mcp__codex_tui.open_in_codex, which shows a file in
   // the thread's sidebar and asks nothing (`tui/src/open_in_codex.rs`).
+  // 0.177.3 (the pin, 2026-12-12) offers the question and the goal tools in namespaces,
+  // `message_user` and `goals`: a hook still names the question `request_user_input`, and
+  // its rollout records the namespace apart. It adds list_agent_models, which lists the
+  // models spawn_agent may take and asks nothing ("No arguments", its description).
   codex: {
-    asking: ["request_user_input", "request_user_input_async", "request_permissions"],
+    asking: [
+      "message_user.request_user_input",
+      "request_user_input",
+      "request_user_input_async",
+      "request_permissions",
+    ],
     other: [
       "clock.curr_time",
       "clock.sleep",
       "create_goal",
       "exec_command",
       "get_goal",
+      "goals.create_goal",
+      "goals.get_goal",
+      "goals.update_goal",
+      "list_agent_models",
       "list_mcp_resource_templates",
       "list_mcp_resources",
       "mcp__codex_tui.create_thread",

@@ -2,6 +2,8 @@ import { z } from "zod"
 
 import { id, name } from "./fields.js"
 import { openEnum } from "./open.js"
+import { poolKeyResult } from "./pool-device.js"
+import { poolLinkSince, poolRecoverySince } from "./pool-fields.js"
 import { serverState } from "./server.js"
 
 // Machines: other runners this one is linked to, each over one connection both call on
@@ -54,6 +56,21 @@ export const door = z.strictObject({
   reason: openEnum(doorReasons, { since: 39, unknown: { fallback: "unreachable" } }).optional(),
 })
 
+/** Readiness for pool access, independent of an ordinary messaging link. */
+export const machinePool = openEnum(
+  [
+    "pending",
+    "ready",
+    "outdated",
+    "insecure-link",
+    "merge-required",
+    "update-relay",
+    "slot-full",
+    "conflict",
+  ],
+  { since: poolRecoverySince, unknown: { fallback: "pending" } },
+)
+
 /** A linked runner, as `machines.list` lists it. */
 export const machine = z.strictObject({
   // The other runner's id: the real key; its name, as it last said; and its word here.
@@ -76,6 +93,19 @@ export const machine = z.strictObject({
   // Its updates, where it is a server install, as it last told this runner: null where it isn't
   // one; absent from one before revision 49. Not updated while the link is down.
   server: serverState.nullable().optional(),
+  // Since 52: pool access is distinct from the ordinary messaging link's state.
+  pool: machinePool.optional(),
+  // Older desktops see the existing conflict state for a rejected join.
+  poolProblem: openEnum(
+    ["link-again", "sharing-settings", "member-limit", "admission-full", "conflict"],
+    {
+      since: poolLinkSince,
+      unknown: { fallback: "conflict" },
+    },
+  ).optional(),
+  // Since 55, only after an explicit refusal. Older apps keep the pending row.
+  machinesOff: z.literal(true).optional(),
+  blocking: runnerRef.optional(),
 })
 
 /** An invite another runner joins with: one use, ten minutes, shown to the person. */
@@ -92,6 +122,8 @@ export const machineInvite = z.strictObject({
 export const pairedLink = z.strictObject({
   runner: runnerRef,
   credential: z.string().min(1).max(512),
+  // Since 50: this newly issued credential was paired over the dialler's verified wss.
+  securePair: z.literal(true).optional(),
 })
 
 /** Why a frontend got no credential on a linked machine (`machineCredential.refused`). */
@@ -124,11 +156,19 @@ export const machineCredential = z.strictObject({
  * What a linked runner answers `link.device`: the credential it minted, or null for a revoke,
  * or where the person signed the device out there and didn't ask to sign in again.
  */
-export const linkedCredential = z.strictObject({
-  credential: z.string().min(1).max(512).nullable(),
-  // Set where it is a ticket, for a web page (`machineCredential.expiresAt`).
-  expiresAt: z.number().optional(),
-})
+export const linkedCredential = z
+  .strictObject({
+    credential: z.string().min(1).max(512).nullable(),
+    // Set where it is a ticket, for a web page (`machineCredential.expiresAt`).
+    expiresAt: z.number().optional(),
+    keyResult: poolKeyResult.optional(),
+  })
+  .refine(
+    (answer) =>
+      answer.keyResult === undefined ||
+      (answer.credential === null && answer.expiresAt === undefined),
+    "A key result never carries a credential or ticket expiry.",
+  )
 
 export type Machine = z.infer<typeof machine>
 export type Door = z.infer<typeof door>

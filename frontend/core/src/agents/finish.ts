@@ -2,6 +2,7 @@ import type { Store } from "../store"
 import { heldByDialog } from "../terminals/ending"
 import { handleText } from "../terminals/handle"
 import type { AgentTurnEnd, TerminalMetadata, Workspace } from "../types"
+import { statusHoldMs } from "./status-hold"
 
 // An agent that finished: its turn over on its own, completed or `failed` on an error,
 // with nothing it started left that wakes it, as subagents do, and nothing waiting on the
@@ -48,9 +49,10 @@ export const sightTurnEnd = (
 // interruption (Claude Code's transcript, Codex's `Interrupt`) within about half a second
 // of the key, a turn the person stopped (dev-docs/harness-coverage.md, "Escape against a reply
 // on its way"). The end shown at the time is only a finish if it still stands then.
-// Mirrors the runner's constant of the same name, which records the same end after this long;
-// a test in runner-adapter keeps the two equal.
-export const finishGraceMs = 700
+// It is the hold every status an agent reports waits (`statusHoldMs`). Mirrors the runner's
+// constant of the same name, which records the same end after this long; a test in
+// runner-adapter keeps the two equal.
+export const finishGraceMs = statusHoldMs
 
 // The finish the completed end at `at` still makes, shown still with the agent resting,
 // with its reply as told by then (a Stop may add it after a record ended the turn); none

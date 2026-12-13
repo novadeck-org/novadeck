@@ -56,7 +56,9 @@ import { createTranscriptSealer, transcriptsAvailable } from "./terminals/sealin
 import { SeenTerminals } from "./terminals/seen.js"
 import { Uploads } from "./terminals/uploads.js"
 import { watchWorking } from "./terminals/working.js"
+import { PoolJournal } from "./tunnel/journal.js"
 import { loadLink, type Link } from "./tunnel/link.js"
+import { Pool } from "./tunnel/pool.js"
 import { Tunnel } from "./tunnel/tunnel.js"
 import { Voice } from "./voice/service.js"
 import { Works } from "./works/works.js"
@@ -116,7 +118,13 @@ export type RunnerOptions = {
    * build phones load over it (`web`; `listen.web` by default). It stays off until its owner
    * turns it on (`tunnel.set`).
    */
-  tunnel?: { readonly relay?: string; readonly link?: string; readonly web?: string }
+  tunnel?: {
+    readonly relay?: string
+    readonly link?: string
+    readonly web?: string
+    /** Pool admission follows Machines Experimental unless explicitly disabled. */
+    readonly adoption?: boolean
+  }
   /**
    * The 32-byte key saved transcripts are encrypted with, or null where none can be kept
    * safe, as the desktop app's main process unwraps it from the system's keychain and a
@@ -1135,7 +1143,19 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
   const noAddress = listening
     ? 'Turn on "Let other devices reach this computer" in Preferences > Machines.'
     : undefined
+  const journal = new PoolJournal(store.queries)
+  let pool: Pool | undefined
   const devices = new Devices(store.devices, {
+    pool: {
+      current: () => pool?.state.devicePool(),
+      recordRevoke: (item) => pool?.handoffs.record(item),
+      afterCommit: (effect) => journal.afterCommit(effect),
+      changed: (id) => {
+        tunnel.refreshPins(id)
+        links.refreshPool()
+        void pool?.delivery.flush()
+      },
+    },
     publicUrl: address,
     machines: machinesOn,
     // Runners on one host share its cookies: each has its own.
@@ -1149,6 +1169,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
   // person's Machines switch; a server's runs as its owner set it.
   let linkLoaded: Promise<Link | undefined> | undefined
   const tunnel = new Tunnel({
+    runnerId: identity.id.toLowerCase(),
     records: store.tunnel,
     devices,
     sessions: () => served?.sessions,
@@ -1166,6 +1187,17 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     ...(address !== undefined && { publicUrl: address }),
     ...(noAddress !== undefined && { noAddress }),
     ...(options.linkSocket !== undefined && { socket: options.linkSocket }),
+  })
+  pool = new Pool({
+    self: identity,
+    links,
+    devices,
+    tunnel,
+    store,
+    journal,
+    ...(options.tunnel?.relay && { relay: options.tunnel.relay }),
+    adoption: options.tunnel?.adoption !== false,
+    enabled: machinesOn,
   })
   // A server install's updates: the newest release on its channel, and an update a frontend
   // starts, followed across the restart that ends this runner.
@@ -1188,6 +1220,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     devices,
     deviceRecords: store.devices,
     appId: () => store.settings.appId(),
+    poolKey: (id) => pool?.isPoolKey(id) ?? false,
   })
   const sessions = createSessions({
     revision: compatibility.revision,
@@ -1245,6 +1278,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
       links,
       linkMessages,
       linkDevices,
+      pool,
       preferences,
       ...(listening !== undefined && { listening }),
       tunnel,
@@ -1252,19 +1286,30 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     }),
     // What each principal may call: the owner everything, a device all but adding one, a
     // linked runner only what links call, once its hello passed, and an invite only pairing.
-    permits: (session, path) => permits(session, path, (greeting) => links.greetedOn(greeting)),
+    permits: (session, path) => {
+      if (
+        links.restricted(session) &&
+        !["link.hello", "link.tunnel", "link.device", "link.drop"].includes(path.join("."))
+      )
+        return false
+      return permits(session, path, (greeting) => links.greetedOn(greeting))
+    },
     error: apiError,
     failed: logFailure,
     // Each line names the device a session proved itself as, by its id: null for the owner.
-    admit: (session) =>
+    admit: (session) => {
       log.info("client.connected", "A client connected.", {
         data: { session: session.id, ...principalData(session) },
-      }),
+      })
+      // A second handshake can replace the principal without closing the socket.
+      if (session.authenticated) pool?.endSession(session, "replaced")
+    },
     // Whatever a client held through a session it lost or replaced: its shells keep running.
     closed: (session) => {
       log.info("client.closed", "A client's session ended.", {
         data: { session: session.id, ...principalData(session) },
       })
+      pool?.endSession(session, "closed")
       links.ended(session)
       activity.release(session.id)
       clients.release(session.id)
@@ -1287,15 +1332,17 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
   })
   devices.serve(sessions)
   links.serve(sessions)
-  // The listener follows the person's Machines switch: it stops while that is off, and so does
-  // a desktop app's tunnel.
-  if (listening !== undefined)
-    preferences.onChange((key) => {
-      if (key !== "machines") return
+  // Existing verified links must reconsider admission when Machines changes, even without
+  // a desktop listener or a new connection. A desktop listener and tunnel follow it too.
+  preferences.onChange((key) => {
+    if (key !== "machines") return
+    links.refreshPool()
+    if (listening !== undefined) {
       void listening.sync().catch(() => {})
       if (machinesOn()) tunnel.start()
       else tunnel.suspend()
-    })
+    }
+  })
   served = {
     sessions,
     id: identity.id,
@@ -1318,6 +1365,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
             listening.close(),
             new Promise((resolve) => setTimeout(resolve, 2_000).unref()),
           ])
+        pool?.close()
         tunnel.close()
         serverUpdates?.close()
         linkMessages.close()

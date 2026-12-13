@@ -1,3 +1,4 @@
+import { createStore } from "@novadeck/core/store"
 import type { Runner } from "@novadeck/runner-client"
 import { WireError } from "@novadeck/wire"
 import type { Transport, WireStatus } from "@novadeck/wire/client"
@@ -7,7 +8,7 @@ import { context, describe, expect, it } from "../test"
 import { CodeRefused, SignInClosed } from "./http"
 import { pageSession, type PageOptions } from "./page"
 import type { PageTabs, TabNews } from "./tabs"
-import { ComputerOutdated, ConnectionUnchecked, RelayOutdated } from "./tunnel"
+import { ComputerOutdated, ConnectionUnchecked, RelayOutdated, tunnelClient } from "./tunnel"
 
 // The page a runner serves to a browser: how it stands before the app shows, signing in by a
 // code or a link for the cookie its runner answers, and being signed out.
@@ -578,12 +579,18 @@ describe("the page over the tunnel", () => {
     expect(connect).toHaveBeenCalledOnce()
   })
 
-  it("says the relay needs an update where a code can't be traded through it", async () => {
-    const { session, signIn } = page({ tunnel: over() })
-    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("needs-sign-in"))
-    signIn.mockRejectedValueOnce(new RelayOutdated("The relay's client couldn't be loaded."))
-    session.signIn("K7QM-2D9X-PR4T-HV8N")
-    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("relay-outdated"))
+  it("routes manual pairing synchronously through the loader without trading a code", async () => {
+    const tunnel = over()
+    const { session, signIn } = page({ tunnel })
+    try {
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("needs-sign-in"))
+      session.signIn("K7QM-2D9X-PR4T-HV8N")
+      expect(tunnel.pair).toHaveBeenCalledOnce()
+      expect(signIn).not.toHaveBeenCalled()
+      expect(session.state.getSnapshot()).toBe("needs-sign-in")
+    } finally {
+      session.close()
+    }
   })
 
   it("stays on the outdated relay when another tab signs out", async () => {
@@ -593,7 +600,7 @@ describe("the page over the tunnel", () => {
     expect(session.state.getSnapshot()).toBe("relay-outdated")
   })
 
-  // A channel handshake that didn't check out, as `tunnelSocket` and `tunnelSignIn` report it.
+  // A channel handshake that didn't check out, as `tunnelSocket` reports it.
   const failedCheck = () =>
     new WireError("DISCONNECTED", "Novadeck couldn't check the connection to the computer.", {
       cause: new ConnectionUnchecked("handshake"),
@@ -621,17 +628,102 @@ describe("the page over the tunnel", () => {
     expect(session.tunnel?.unchecked.getSnapshot()).toBe(false)
   })
 
-  it("doesn't trade again a code whose connection didn't check out: it runs out meanwhile", async () => {
-    const { session, signIn } = page({ tunnel: over(), retryMs: () => 60_000 })
-    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("needs-sign-in"))
-    signIn.mockRejectedValueOnce(failedCheck())
-    session.signIn("K7QM-2D9X-PR4T-HV8N")
-    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("unreachable"))
-    expect(session.tunnel?.unchecked.getSnapshot()).toBe(true)
-    session.retry()
-    // Reached, the computer asks for a sign-in: a fresh code, not the old one again.
-    await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("needs-sign-in"))
-    expect(signIn).toHaveBeenCalledOnce()
+  it("keeps a genuine connection retry scheduled when Pair fails", async () => {
+    vi.useFakeTimers()
+    const { session, connect } = page({
+      cookie: true,
+      first: failedCheck(),
+      tunnel: {
+        ...over(),
+        pair: async () => {
+          throw new Error("Offline")
+        },
+      },
+      retryMs: () => 1000,
+    })
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      expect(session.state.getSnapshot()).toBe("unreachable")
+      session.tunnel!.pair()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(session.tunnel!.pairFailed!.getSnapshot()).toBe(true)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(connect).toHaveBeenCalledTimes(2)
+      expect(session.state.getSnapshot()).toBe("signed-in")
+      expect(session.tunnel!.pairFailed!.getSnapshot()).toBe(false)
+    } finally {
+      session.close()
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([true, false])(
+    "shows a missing Pair module from the pairing screen (relay reachable=%s)",
+    async (reachable) => {
+      const assign = vi.fn<(url: string) => void>()
+      const location = { href: "https://relay.example/app/", assign } as unknown as Location
+      const client = tunnelClient(
+        { location },
+        async () => {
+          throw new Error("Missing module")
+        },
+        async () => new Response(null, { status: reachable ? 200 : 503 }),
+      )
+      const { session } = page({ tunnel: { ...over(), pair: client.pair }, retryMs: () => 60_000 })
+      try {
+        await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("needs-sign-in"))
+        session.tunnel!.pair()
+        if (reachable)
+          await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("relay-outdated"))
+        else {
+          await vi.waitFor(() => expect(session.tunnel!.pairFailed!.getSnapshot()).toBe(true))
+          expect(session.state.getSnapshot()).toBe("needs-sign-in")
+        }
+        expect(assign).not.toHaveBeenCalled()
+      } finally {
+        session.close()
+      }
+    },
+  )
+
+  it("keeps loader action errors separate from sign-in failures", async () => {
+    const failure = new Error("Native pairing is unavailable.")
+    const tunnel = {
+      ...over(),
+      pair: vi.fn<() => void>(() => {
+        throw failure
+      }),
+    }
+    const { session, signIn } = page({ tunnel })
+    try {
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("needs-sign-in"))
+      session.signIn("K7QM-2D9X-PR4T-HV8N")
+      expect(signIn).not.toHaveBeenCalled()
+      expect(session.state.getSnapshot()).toBe("needs-sign-in")
+      expect(session.tunnel!.pairFailed!.getSnapshot()).toBe(true)
+    } finally {
+      session.close()
+    }
+  })
+
+  it("keeps the signed-out explanation and clears an inline Pair error on another attempt", async () => {
+    const pair = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue(undefined)
+    const { session, connect } = page({ first: revoked(), tunnel: { ...over(), pair } })
+    try {
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-out-here"))
+      session.signInAgain()
+      await vi.waitFor(() => expect(session.tunnel!.pairFailed!.getSnapshot()).toBe(true))
+      expect(session.state.getSnapshot()).toBe("signed-out-here")
+      session.signInAgain()
+      expect(session.tunnel!.pairFailed!.getSnapshot()).toBe(false)
+      expect(pair).toHaveBeenCalledTimes(2)
+      expect(connect).toHaveBeenCalledOnce()
+    } finally {
+      session.close()
+    }
   })
 
   it("says the computer needs an update where its Novadeck is too old, and tries no more", async () => {
@@ -649,13 +741,13 @@ describe("the page over the tunnel", () => {
 
   it("signs the phone out, and says so where its computer couldn't be told, until it pairs again", async () => {
     const told = vi.fn<() => Promise<{ told: boolean }>>(async () => ({ told: false }))
-    const { session } = page({ cookie: true, signOut: told, tunnel: over() })
+    const { session, tabs: other } = page({ cookie: true, signOut: told, tunnel: over() })
     await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
     await session.signOut()
     expect(session.state.getSnapshot()).toBe("needs-sign-in")
     expect(session.tunnel?.unheard.getSnapshot()).toBe(true)
-    // Paired again with a fresh code: nothing left unheard.
-    session.signIn("K7QM-2D9X-PR4T-HV8N")
+    // The loader paired again: the next tab notice reopens its guest.
+    other.hear("signed-in")
     await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
     expect(session.tunnel?.unheard.getSnapshot()).toBe(false)
     told.mockResolvedValueOnce({ told: true })
@@ -729,5 +821,230 @@ describe("the page over the tunnel", () => {
     other.hear("signed-in")
     await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-in"))
     expect(session.tunnel?.unheard.getSnapshot()).toBe(false)
+  })
+
+  it("leaves the live session and tabs alone while native confirms sign-out", async () => {
+    const requestUnpair = vi.fn<() => boolean>(() => true)
+    const reset = vi.fn<() => void>()
+    const app = page({ cookie: true, tunnel: { ...over(), requestUnpair, reset } })
+    try {
+      await vi.waitFor(() => expect(app.session.state.getSnapshot()).toBe("signed-in"))
+      await app.session.connect(new AbortController().signal)
+      const count = app.session.session.getSnapshot()
+      const out = app.session.signOut()
+      expect(requestUnpair).toHaveBeenCalledOnce()
+      await out
+      expect(app.signOut).not.toHaveBeenCalled()
+      expect(reset).not.toHaveBeenCalled()
+      expect(app.reached.runner.close).not.toHaveBeenCalled()
+      expect(app.session.current()).toBe(app.reached.runner)
+      expect(app.session.session.getSnapshot()).toBe(count)
+      expect(app.tabs.told).toEqual([])
+      expect(app.session.state.getSnapshot()).toBe("signed-in")
+      // Native cancellation keeps the button/action and the existing status watch usable.
+      await app.session.signOut()
+      expect(requestUnpair).toHaveBeenCalledTimes(2)
+      app.setCookie("revoked")
+      app.reached.end(revoked())
+      await vi.waitFor(() => expect(app.session.state.getSnapshot()).toBe("signed-out-here"))
+    } finally {
+      app.session.close()
+    }
+  })
+
+  it("keeps offline retries intact while native confirmation is open or cancelled", async () => {
+    vi.useFakeTimers()
+    const requestUnpair = vi.fn<() => boolean>(() => true)
+    const app = page({
+      cookie: true,
+      first: new WireError("DISCONNECTED", "Away"),
+      retryMs: () => 1000,
+      tunnel: { ...over(), requestUnpair },
+    })
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      expect(app.session.state.getSnapshot()).toBe("unreachable")
+      expect(vi.getTimerCount()).toBe(1)
+      await app.session.signOut()
+      expect(vi.getTimerCount()).toBe(1)
+      expect(app.signOut).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(app.session.state.getSnapshot()).toBe("signed-in")
+      expect(app.connect).toHaveBeenCalledTimes(2)
+    } finally {
+      app.session.close()
+      vi.useRealTimers()
+    }
+  })
+
+  it("runs web sign-out exactly once only after the native action returns false", async () => {
+    const requestUnpair = vi.fn<() => boolean>(() => false)
+    const reset = vi.fn<() => void>()
+    const app = page({ cookie: true, tunnel: { ...over(), requestUnpair, reset } })
+    try {
+      await vi.waitFor(() => expect(app.session.state.getSnapshot()).toBe("signed-in"))
+      await app.session.signOut()
+      expect(requestUnpair).toHaveBeenCalledOnce()
+      expect(app.signOut).toHaveBeenCalledOnce()
+      expect(requestUnpair.mock.invocationCallOrder[0]).toBeLessThan(
+        app.signOut.mock.invocationCallOrder[0]!,
+      )
+      expect(reset).toHaveBeenCalledOnce()
+      expect(app.tabs.told).toEqual(["signed-out"])
+      expect(app.session.state.getSnapshot()).toBe("needs-sign-in")
+    } finally {
+      app.session.close()
+    }
+  })
+
+  it("does not fall back or detach a session when requesting native sign-out throws", async () => {
+    const failure = new Error("Native sign-out failed")
+    const reset = vi.fn<() => void>()
+    const app = page({
+      cookie: true,
+      tunnel: {
+        ...over(),
+        reset,
+        requestUnpair: () => {
+          throw failure
+        },
+      },
+    })
+    try {
+      await vi.waitFor(() => expect(app.session.state.getSnapshot()).toBe("signed-in"))
+      await app.session.connect(new AbortController().signal)
+      await expect(app.session.signOut()).rejects.toBe(failure)
+      expect(app.signOut).not.toHaveBeenCalled()
+      expect(app.reached.runner.close).not.toHaveBeenCalled()
+      expect(app.session.current()).toBe(app.reached.runner)
+      expect(app.tabs.told).toEqual([])
+      expect(reset).not.toHaveBeenCalled()
+    } finally {
+      app.session.close()
+    }
+  })
+
+  it("exposes only the guest's target-name store and reopens after cross-tab sign-out and pairing", async () => {
+    const targetName = createStore<string | undefined>("Work laptop")
+    const reset = vi.fn<() => void>()
+    const app = page({ cookie: true, tunnel: { ...over(), targetName, reset } })
+    try {
+      await vi.waitFor(() => expect(app.session.state.getSnapshot()).toBe("signed-in"))
+      expect(app.session.tunnel!.targetName).toBe(targetName)
+      targetName.update(() => undefined)
+      expect(app.session.tunnel!.targetName!.getSnapshot()).toBeUndefined()
+      app.tabs.hear("signed-out")
+      expect(reset).toHaveBeenCalledOnce()
+      app.tabs.hear("signed-in")
+      await vi.waitFor(() => expect(app.session.state.getSnapshot()).toBe("signed-in"))
+      expect(reset).toHaveBeenCalledTimes(2)
+    } finally {
+      app.session.close()
+    }
+  })
+
+  it("shows authenticated moved advice and routes Pair again synchronously without a second sign-out", async () => {
+    const tunnel = over()
+    const cause = Object.assign(new Error("moved"), {
+      kind: "ended",
+      ending: { advice: "moved", reason: "moved" },
+    })
+    const app = page({
+      cookie: true,
+      first: new WireError("UNAUTHORIZED", "Moved", { cause }),
+      tunnel,
+    })
+    try {
+      await vi.waitFor(() => expect(app.session.state.getSnapshot()).toBe("signed-out-here"))
+      expect(app.session.tunnel!.moved!.getSnapshot()).toBe(true)
+      app.session.signInAgain()
+      expect(tunnel.pair).toHaveBeenCalledOnce()
+      expect(app.session.state.getSnapshot()).toBe("signed-out-here")
+      expect(app.signOut).not.toHaveBeenCalled()
+      expect(app.tabs.told).toEqual([])
+    } finally {
+      app.session.close()
+    }
+  })
+
+  it.each([
+    { error: revoked(), state: "signed-out-here" },
+    {
+      error: new WireError("CLOSED", "Update", { cause: new ComputerOutdated() }),
+      state: "computer-outdated",
+    },
+    {
+      error: new WireError("CLOSED", "Update", { cause: new RelayOutdated() }),
+      state: "relay-outdated",
+    },
+  ])("keeps terminal tunnel advice on reconnect ($state)", async ({ error, state }) => {
+    const app = page({ cookie: true, tunnel: over() })
+    try {
+      await vi.waitFor(() => expect(app.session.state.getSnapshot()).toBe("signed-in"))
+      await app.session.connect(new AbortController().signal)
+      app.reached.end(error)
+      await vi.waitFor(() => expect(app.session.state.getSnapshot()).toBe(state))
+      expect(app.connect).toHaveBeenCalledOnce()
+      expect(app.signOut).not.toHaveBeenCalled()
+    } finally {
+      app.session.close()
+    }
+  })
+  it("follows a later authenticated moved ending without retrying or notifying native again", async () => {
+    const cause = Object.assign(new Error("moved"), {
+      kind: "ended",
+      ending: { advice: "moved", reason: "moved" },
+    })
+    const app = page({ cookie: true, tunnel: over() })
+    try {
+      await vi.waitFor(() => expect(app.session.state.getSnapshot()).toBe("signed-in"))
+      await app.session.connect(new AbortController().signal)
+      app.reached.end(new WireError("UNAUTHORIZED", "Moved", { cause }))
+      await vi.waitFor(() => expect(app.session.state.getSnapshot()).toBe("signed-out-here"))
+      expect(app.session.tunnel!.moved!.getSnapshot()).toBe(true)
+      expect(app.connect).toHaveBeenCalledOnce()
+      expect(app.signOut).not.toHaveBeenCalled()
+      expect(app.tabs.told).toEqual([])
+    } finally {
+      app.session.close()
+    }
+  })
+
+  it("confirms a wire refusal once without flashing unreachable before a revocation", async () => {
+    const connect = vi
+      .fn<NonNullable<PageOptions["connect"]>>()
+      .mockRejectedValueOnce(new WireError("DISCONNECTED", "refresh", { cause: revoked() }))
+      .mockRejectedValueOnce(revoked())
+    const { session } = page({ connect, tunnel: over(), retryMs: () => 60_000 })
+    const states: string[] = []
+    const stop = session.state.subscribe(() => states.push(session.state.getSnapshot()))
+    try {
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-out-here"))
+      expect(states).not.toContain("unreachable")
+      expect(connect).toHaveBeenCalledTimes(2)
+    } finally {
+      stop()
+      session.close()
+    }
+  })
+
+  it("retries a host refusal with the retained identity instead of asking for a new code", async () => {
+    const cause = Object.assign(new Error("refused"), { kind: "host-refused" })
+    const app = page({
+      cookie: true,
+      first: new WireError("UNAUTHORIZED", "Host refused", { cause }),
+      tunnel: over(),
+      retryMs: () => 60_000,
+    })
+    try {
+      await vi.waitFor(() => expect(app.session.state.getSnapshot()).toBe("unreachable"))
+      expect(app.signOut).not.toHaveBeenCalled()
+      expect(app.session.tunnel!.moved!.getSnapshot()).toBe(false)
+      app.session.retry()
+      await vi.waitFor(() => expect(app.session.state.getSnapshot()).toBe("signed-in"))
+      expect(app.connect).toHaveBeenCalledTimes(2)
+    } finally {
+      app.session.close()
+    }
   })
 })

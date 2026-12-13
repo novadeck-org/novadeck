@@ -1,0 +1,55 @@
+2026-12-13T15:20:00.0001000Z @novadeck/specs:test:  RUN  v5.1.0 /Users/runner/work/novadeck/novadeck/frontend/specs
+2026-12-13T15:20:00.0002000Z @novadeck/specs:test: 
+2026-12-13T15:20:00.0003000Z @novadeck/specs:test:  ❯  behaviour (chromium)  src/zz-noframe.spec.tsx (2 tests | 1 failed) 22385ms
+2026-12-13T15:20:00.0004000Z @novadeck/specs:test:    × comes after a page that draws no frame 22112ms (retry x2)
+2026-12-13T15:20:00.0005000Z @novadeck/specs:test: 
+2026-12-13T15:20:00.0006000Z @novadeck/specs:test: ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+2026-12-13T15:20:00.0007000Z @novadeck/specs:test: 
+2026-12-13T15:20:00.0008000Z @novadeck/specs:test:  FAIL   behaviour (chromium)  src/zz-noframe.spec.tsx > comes after a page that draws no frame (initial run)
+2026-12-13T15:20:00.0009000Z @novadeck/specs:test: Error: The page drew no frame in 20 s (1 try in a row): an action or a settle wait can't end without one
+2026-12-13T15:20:01.0010000Z @novadeck/specs:test:  ❯ src/setup.ts:77:11
+2026-12-13T15:20:01.0011000Z @novadeck/specs:test:      75|   if (!(await drawsWithin(waited))) {
+2026-12-13T15:20:01.0012000Z @novadeck/specs:test:      76|     frameless += 1
+2026-12-13T15:20:01.0013000Z @novadeck/specs:test:      77|     throw new Error(
+2026-12-13T15:20:01.0014000Z @novadeck/specs:test:        |           ^
+2026-12-13T15:20:01.0015000Z @novadeck/specs:test:      78|       `The page drew no frame in ${waited / 1000} s (${frameless} ${fr…
+2026-12-13T15:20:01.0016000Z @novadeck/specs:test:      79|         "an action or a settle wait can't end without one",
+2026-12-13T15:20:01.0017000Z @novadeck/specs:test: 
+2026-12-13T15:20:01.0018000Z @novadeck/specs:test: ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+2026-12-13T15:20:01.0019000Z @novadeck/specs:test: 
+2026-12-13T15:20:02.0020000Z @novadeck/specs:test:  FAIL   behaviour (chromium)  src/zz-noframe.spec.tsx > comes after a page that draws no frame (1st retry)
+2026-12-13T15:20:02.0021000Z @novadeck/specs:test: Error: The page drew no frame in 1 s (2 tries in a row): an action or a settle wait can't end without one
+2026-12-13T15:20:02.0022000Z @novadeck/specs:test:  ❯ src/setup.ts:77:11
+2026-12-13T15:20:02.0023000Z @novadeck/specs:test:      75|   if (!(await drawsWithin(waited))) {
+2026-12-13T15:20:02.0024000Z @novadeck/specs:test:      76|     frameless += 1
+2026-12-13T15:20:02.0025000Z @novadeck/specs:test:      77|     throw new Error(
+2026-12-13T15:20:02.0026000Z @novadeck/specs:test:        |           ^
+2026-12-13T15:20:02.0027000Z @novadeck/specs:test:      78|       `The page drew no frame in ${waited / 1000} s (${frameless} ${fr…
+2026-12-13T15:20:02.0028000Z @novadeck/specs:test:      79|         "an action or a settle wait can't end without one",
+2026-12-13T15:20:02.0029000Z @novadeck/specs:test: 
+2026-12-13T15:20:03.0030000Z @novadeck/specs:test: ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+2026-12-13T15:20:03.0031000Z @novadeck/specs:test: 
+2026-12-13T15:20:03.0032000Z @novadeck/specs:test:  FAIL   behaviour (chromium)  src/zz-noframe.spec.tsx > comes after a page that draws no frame (2nd retry)
+2026-12-13T15:20:03.0033000Z @novadeck/specs:test: Error: The page drew no frame in 1 s (3 tries in a row): an action or a settle wait can't end without one
+2026-12-13T15:20:03.0034000Z @novadeck/specs:test:  ❯ src/setup.ts:77:11
+2026-12-13T15:20:03.0035000Z @novadeck/specs:test:      75|   if (!(await drawsWithin(waited))) {
+2026-12-13T15:20:03.0036000Z @novadeck/specs:test:      76|     frameless += 1
+2026-12-13T15:20:03.0037000Z @novadeck/specs:test:      77|     throw new Error(
+2026-12-13T15:20:03.0038000Z @novadeck/specs:test:        |           ^
+2026-12-13T15:20:03.0039000Z @novadeck/specs:test:      78|       `The page drew no frame in ${waited / 1000} s (${frameless} ${fr…
+2026-12-13T15:20:04.0040000Z @novadeck/specs:test:      79|         "an action or a settle wait can't end without one",
+2026-12-13T15:20:04.0041000Z @novadeck/specs:test: 
+2026-12-13T15:20:04.0042000Z @novadeck/specs:test: ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+2026-12-13T15:20:04.0043000Z @novadeck/specs:test: 
+2026-12-13T15:20:04.0044000Z @novadeck/specs:test: 
+2026-12-13T15:20:04.0045000Z @novadeck/specs:test:  Test Files  1 failed (1)
+2026-12-13T15:20:04.0046000Z @novadeck/specs:test:       Tests  1 failed | 1 passed (2)
+2026-12-13T15:20:04.0047000Z @novadeck/specs:test:    Start at  14:59:16
+2026-12-13T15:20:04.0048000Z @novadeck/specs:test:    Duration  24.18s (tests 97%, setup 2%, worker 1%)
+2026-12-13T15:20:04.0049000Z @novadeck/specs:test: 
+2026-12-13T15:20:05.0050000Z @novadeck/specs:test: 
+2026-12-13T15:20:05.0051000Z @novadeck/specs:test: ::error file=/Users/runner/work/novadeck/novadeck/frontend/specs/src/setup.ts,title=[behaviour (chromium)] src/zz-noframe.spec.tsx > comes after a page that draws no frame,line=77,column=11::Error: The page drew no frame in 20 s (1 try in a row): an action or a settle wait can't end without one%0A ❯ src/setup.ts:77:11%0A%0A
+2026-12-13T15:20:05.0052000Z @novadeck/specs:test: 
+2026-12-13T15:20:05.0053000Z @novadeck/specs:test: ::error file=/Users/runner/work/novadeck/novadeck/frontend/specs/src/setup.ts,title=[behaviour (chromium)] src/zz-noframe.spec.tsx > comes after a page that draws no frame,line=77,column=11::Error: The page drew no frame in 1 s (2 tries in a row): an action or a settle wait can't end without one%0A ❯ src/setup.ts:77:11%0A%0A
+2026-12-13T15:20:05.0054000Z @novadeck/specs:test: 
+2026-12-13T15:20:05.0055000Z @novadeck/specs:test: ::error file=/Users/runner/work/novadeck/novadeck/frontend/specs/src/setup.ts,title=[behaviour (chromium)] src/zz-noframe.spec.tsx > comes after a page that draws no frame,line=77,column=11::Error: The page drew no frame in 1 s (3 tries in a row): an action or a settle wait can't end without one%0A ❯ src/setup.ts:77:11%0A%0A

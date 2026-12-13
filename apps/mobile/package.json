@@ -1,0 +1,36 @@
+{
+  "name": "@novadeck/mobile",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The mobile app pairs one phone with one pool of machines and opens its page.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "sync": "vite build && cap sync",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.1.1",
+    "@capacitor/core": "9.1.1",
+    "@capacitor/ios": "9.1.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.1.1",
+    "@types/node": "^26.6.6",
+    "jsdom": "^31.0.0",
+    "typescript": "^7.0.2",
+    "vite": "^7.3.8",
+    "vitest": "^5.1.0"
+  },
+  "novadeck": {
+    "platform": "neutral",
+    "reads": [
+      ".gitattributes",
+      "apps/desktop/resources/icon.svg",
+      "frontend/ui/src/theme"
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+include ':app'
+
+// `cap sync` writes this file and app/capacitor.build.gradle: they point into node_modules.
+def capacitor = file('capacitor.settings.gradle')
+if (!capacitor.exists()) {
+    throw new GradleException("Run `pnpm --filter @novadeck/mobile sync` first: it builds the shell and writes Capacitor's Gradle files.")
+}
+apply from: capacitor

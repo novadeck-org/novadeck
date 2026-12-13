@@ -478,7 +478,9 @@ send `Esc`, `Ctrl+\`, `Ctrl+^` and other control codes; `Ctrl+Shift+2`, a termin
 Without a pin of that number the key reaches the terminal as usual, and it's left alone
 while you rename a tab or type in another field. The bar slides in with the first pin and
 out with the last, and Zen hides it. Pins that don't fit drop off its end, and the
-switcher's dot covers them again. The order and the pins are kept by the runner, so they
+switcher's dot covers them again. The phone layout (a phone, or a window 700px wide or
+less) has no bar: the switcher lists the pinned projects first, its dot covers them, and
+their shortcuts still work. The order and the pins are kept by the runner, so they
 survive clearing the browser's data; another client of the runner sees a change at its next
 load, not as it happens. An arrangement an older version kept in this browser
 (`novadeck.project-arrangement` in local storage) is sent to the runner at the next load
@@ -570,8 +572,12 @@ again later is a new row.
 While Novadeck has your focus, a new item that needs you (an approval, a question, or trouble
 that stopped an agent) shows as a toast over the header's right end after a 2 s grace. When
 Novadeck is in the background, the OS ping rings instead, never both for one item. Up to three
-stack, with the rest behind a "+N more" pill. A click opens the item in the Inbox, **×**
-closes the toast, and it goes by itself after 30 s, unless the pointer rests on it. No toast
+stack, with the rest behind a "+N more" pill. A click takes you to the item's terminal (its
+project and session in front, the terminal selected, the sidebar on Terminals) and opens the
+item beside its tab, as a click on the tab's mark does; where the tab can't show, as a
+teammate's folded under its lead, and on a phone, it opens the item in the Inbox instead.
+"Open toasts beside their tab" (Preferences → Notifications) turned off opens it in the Inbox,
+and you stay where you are. **×** closes the toast, and it goes by itself after 30 s, unless the pointer rests on it. No toast
 comes for the terminal you have selected or while the Inbox is open. While Preferences,
 Search, the close confirmation, the crash-loop dialog or the terminal switcher you opened by
 click is open, a new one waits and shows when it closes, if Novadeck still has your focus;

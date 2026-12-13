@@ -14,12 +14,14 @@ export type Facts = {
 
 // What lies outside every package yet decides what the packages build into, or how the
 // packaging runs: the toolchain and dependency pins, the patches pnpm applies, the shared
-// compiler settings, the workflows that package a pull request (Package and Server, which
-// Quality calls) and the installer the Linux package's smoke test runs.
+// compiler settings, the workflows that package a pull request (Web Build, Package and Server,
+// which Quality calls), the scripts that build the page every package carries, and the
+// installer the Linux package's smoke test runs.
 const packagingFiles = new Set([
   ".github/workflows/package.yml",
   ".github/workflows/quality.yml",
   ".github/workflows/server.yml",
+  ".github/workflows/web-build.yml",
   ".npmrc",
   "package.json",
   "pnpm-lock.yaml",
@@ -30,6 +32,7 @@ const packagingFiles = new Set([
 const packagingFolders = [
   "libraries/emulator/patches/",
   "libraries/terminal/patches/",
+  "scripts/build-server/",
   "scripts/install/",
   "scripts/package/",
 ]

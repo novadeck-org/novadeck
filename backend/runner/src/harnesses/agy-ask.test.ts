@@ -206,12 +206,16 @@ const cmdRun = (env: NodeJS.ProcessEnv, event = "PreToolUse") => {
 }
 
 describe("Antigravity's PreToolUse answer", () => {
-  it("is ask wherever it prints one: Novadeck's runner, its launcher, and the hook command alone", () => {
-    expect(JSON.parse(silentFor(agy.messaging, "PreToolUse"))).toEqual({ decision: "ask" })
+  it("is nothing wherever Novadeck prints none: its relay's configuration and the hook command alone", () => {
+    // Its relay says "ask" for a shell command itself; 1.5.27 shows a dialog for the "ask" of a
+    // tool it runs unasked (ask_question, invoke_subagent).
+    expect(silentFor(agy.messaging, "PreToolUse")).toBe("")
     // Never one that asks the runner, which could wait on it.
     expect(Object.keys(agy.messaging.asks)).not.toContain("PreToolUse")
-    expect(agy.hook("linux", "PreToolUse")).toContain(`[ -x "$NOVADECK_HOOK" ]`)
-    expect(agy.hook("linux", "PreToolUse")).toContain(`else echo '{"decision":"ask"}'; fi`)
+    // sh's prints nothing without a launcher and always exits 0, as cmd's does below.
+    expect(agy.hook("linux", "PreToolUse")).toBe(
+      `[ -n "$NOVADECK_HOOK" ] && "$NOVADECK_HOOK" agy PreToolUse || true`,
+    )
     // cmd's hold no double quote, which Antigravity escapes where cmd keeps the escape, and
     // PreToolUse's prints nothing without a runnable launcher and always exits 0: an answer
     // that isn't JSON there, or a non-zero exit, let the tool run unasked, where none leaves
@@ -228,12 +232,12 @@ describe("Antigravity's PreToolUse answer", () => {
   })
 
   it.skipIf(process.platform === "win32")(
-    "is ask from the shell when its launcher is unset, missing or not runnable",
+    "is nothing from the shell when its launcher is unset, missing or not runnable",
     () => {
-      expect(hookRun({})).toBe('{"decision":"ask"}')
-      expect(hookRun({ NOVADECK_HOOK: "" })).toBe('{"decision":"ask"}')
-      expect(hookRun({ NOVADECK_HOOK: "/nonexistent/hook" })).toBe('{"decision":"ask"}')
-      expect(hookRun({ NOVADECK_HOOK: "/etc/hostname" })).toBe('{"decision":"ask"}')
+      expect(hookRun({})).toBe("")
+      expect(hookRun({ NOVADECK_HOOK: "" })).toBe("")
+      expect(hookRun({ NOVADECK_HOOK: "/nonexistent/hook" })).toBe("")
+      expect(hookRun({ NOVADECK_HOOK: "/etc/hostname" })).toBe("")
     },
   )
 

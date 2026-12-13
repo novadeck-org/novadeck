@@ -58,6 +58,9 @@ export const commands = [
   "update",
 ]
 
+// Its help and version flags, which start no session: the shim runs it as it is, saying none starts.
+export const info = ["-h", "--help", "--version"]
+
 export const valued = [
   "--add-dir",
   "--agent",
@@ -119,6 +122,7 @@ for novadeck_arg in "$@"; do
   fi
   case $novadeck_arg in
     ${valued.join(" | ")}) novadeck_value=1 ;;
+    ${info.join(" | ")}) exec "$novadeck_real" "$@" ;;
     -*) ;;
     ${commands.join(" | ")}) exec "$novadeck_real" "$@" ;;
     *) break ;;
@@ -228,6 +232,7 @@ if "%novadeck_arg:"=#%"=="##" goto session
 set "novadeck_arg=%novadeck_arg:"=%"
 if not defined novadeck_arg goto session
 for %%v in (${valued.join(" ")}) do if "%novadeck_arg%"=="%%v" goto value
+for %%h in (${info.join(" ")}) do if "%novadeck_arg%"=="%%h" goto run
 if "%novadeck_arg:~0,1%"=="-" (
   shift
   goto command

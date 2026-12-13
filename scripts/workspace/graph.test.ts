@@ -100,6 +100,7 @@ describe("the package graph", () => {
   it("finds the packages it holds to", () => {
     for (const folder of [
       "apps/desktop",
+      "apps/mobile",
       "apps/try",
       "frontend/ui",
       "frontend/toolkit",
@@ -138,6 +139,27 @@ describe("the package graph", () => {
       ["frontend/demo", "frontend/demo-debug"].filter((folder) =>
         reaches("apps/desktop").has(folder),
       ),
+    ).toEqual([])
+  })
+
+  it("keeps the mobile app off every workspace package, the build's and the tests' too", () => {
+    // The shell lists computers and holds no key: it runs none of Novadeck's UI, speaks no
+    // protocol of the runner's, and builds with nothing of the workspace's. Its native code is
+    // outside this graph; apps/mobile's own tests hold that side.
+    expect([...reaches("apps/mobile")].map((folder) => `apps/mobile -> ${folder}`)).toEqual([])
+  })
+
+  it("keeps the tunnel's client out of the mobile app, by its name and by where it comes from", () => {
+    // The client is a release tarball, not a workspace package, so no edge above can see it.
+    // A computer's own page speaks the tunnel; the shell never does.
+    const each = manifest("apps/mobile")
+    expect(
+      kinds.any
+        .flatMap((list) => Object.entries(each[list] ?? {}))
+        .filter(([key, spec]) =>
+          [key, spec, installed(key, spec)].some((text) => /link-client|novadeck-link/.test(text)),
+        )
+        .map(([key]) => key),
     ).toEqual([])
   })
 

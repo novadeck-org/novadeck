@@ -21,6 +21,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
+    "@novadeck/build-kit": "workspace:*",
     "@types/node": "^26.6.6",
     "typescript": "^7.0.2"
   },

@@ -1,16 +1,27 @@
 import { EventEmitter } from "node:events"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+import type { Session } from "@novadeck/wire/server"
 import { afterEach, beforeEach, vi } from "vitest"
 
 import type { DeviceEnd } from "../devices/devices.js"
+import type { KeyBinding } from "../devices/records.js"
 import type { SignIns } from "../devices/sign-in.js"
 import { describe, expect, it } from "../test.js"
+import { WorkspaceStore } from "../workspaces/store.js"
+import { buildFiles, readBuild, writeBuild } from "./build.js"
+import { newKeys } from "./keys.js"
 import type { Link, LinkHost, LinkHostOptions } from "./link.js"
 import type { TunnelRecord, TunnelRecords } from "./records.js"
-import { keyVerdict, Tunnel, type TunnelOptions, type TunnelSocket } from "./tunnel.js"
+import {
+  keyVerdict,
+  Tunnel,
+  type PoolHost,
+  type TunnelOptions,
+  type TunnelSocket,
+} from "./tunnel.js"
 
 // The tunnel against a scripted relay (architecture/tunnel-design.md, §8 "Host tests"): its
 // control sockets, `/version` and `/r1/state` answers, and the library's host role, all fakes.
@@ -50,9 +61,13 @@ class FakeSocket extends EventEmitter {
     this.readyState = 3
   }
   // The relay's sides of it.
-  admit(): void {
+  upgrade(): void {
     this.readyState = 1
     this.emit("open")
+  }
+  admit(): void {
+    this.upgrade()
+    this.emit("message", Buffer.from("admitted"), false)
   }
   refuse(status: number, reason: string, time?: number): void {
     this.emit(
@@ -87,18 +102,39 @@ class FakeSocket extends EventEmitter {
 }
 
 type RelayAnswer =
-  | { configured?: boolean; drained?: boolean; time?: number; channels?: number[] }
+  | {
+      configured?: boolean
+      drained?: boolean
+      time?: number
+      channels?: number[]
+      mode?: "open" | "owner"
+      layout?: "single" | "wildcard"
+      protocols?: string[]
+      maxHosts?: number
+      relay?: string
+    }
   | "down"
 
 const scripted = (
   web?: string,
-  build: { readonly library?: boolean; readonly defaultRelay?: string } = {},
+  build: {
+    readonly library?: boolean
+    readonly defaultRelay?: string
+    readonly records?: TunnelRecords
+    /** A library that asks for the signed build (`page.signed`, from 0.2.0). */
+    readonly signed?: boolean
+  } = {},
 ) => {
   let record: TunnelRecord | undefined
   const records = {
     get: () => record,
+    started: () => {},
+    admitted: () => "A".repeat(22),
     keys: (keys: { slotKey: Uint8Array; hostKey: Uint8Array }, at: number) => {
       record = {
+        founder: "5fb9425c-19a7-42d2-b8b5-4588d3a893a8",
+        origin: null,
+        epoch: null,
         relay: null,
         secret: null,
         secretRelay: null,
@@ -114,7 +150,7 @@ const scripted = (
     },
   } as unknown as TunnelRecords
   const sockets: FakeSocket[] = []
-  const controls = () => sockets.filter((socket) => socket.url.endsWith("/r1/host"))
+  const controls = () => sockets.filter((socket) => socket.url.endsWith("/host"))
   const socket: TunnelSocket = (url, headers) => {
     const made = new FakeSocket(url, headers)
     sockets.push(made)
@@ -155,10 +191,12 @@ const scripted = (
     if (answer === "down") throw new Error("unreachable")
     if (relay.raw !== undefined) return relay.raw()
     return Response.json({
+      relay: "novadeck-link",
+      protocols: ["r1"],
       mode: relay.layout === "single" ? "owner" : "open",
       layout: relay.layout,
       slot: relay.layout === "single" ? relay.bound : null,
-      channels: [1],
+      channels: [2],
       time: Date.now(),
       ...answer,
     })
@@ -172,6 +210,9 @@ const scripted = (
   }
   let answer: "dialing" | "busy" | "throws" = "dialing"
   const host: LinkHost = {
+    fencePins: vi.fn<LinkHost["fencePins"]>(),
+    resumePins: vi.fn<LinkHost["resumePins"]>(),
+    refreshPins: vi.fn<LinkHost["refreshPins"]>(),
     open: (token) => {
       if (answer === "throws") throw new TypeError("Invalid character in header content")
       opened.push(token)
@@ -186,6 +227,9 @@ const scripted = (
   const link: Link = {
     channelVersions: [1],
     oldestSafeVersion: 1,
+    ...(build.signed === true && {
+      bootstrapOps: ["sign-in", "hello", "page.manifest", "page.signed", "page.file", "sign-out"],
+    }),
     admissionHeader: (options) => {
       if (refusals.admission > 0) {
         refusals.admission -= 1
@@ -193,6 +237,8 @@ const scripted = (
       }
       return JSON.stringify({
         minute: options.minute,
+        instance: Buffer.from(options.instance).toString("base64url"),
+        protocol: options.protocol,
         ...(options.secret !== undefined && { secret: String(options.secret) }),
         ...(options.rebind !== undefined && { rebind: options.rebind }),
       })
@@ -203,7 +249,7 @@ const scripted = (
         throw new Error("no host")
       }
       hosts.push(options)
-      return host
+      return { ...host }
     },
   }
   // The devices: what a sign-in answers, the devices signed out, and the revocation listener.
@@ -212,6 +258,7 @@ const scripted = (
     signedOut: [] as string[],
     // The unspent links the last sign-in was checked against.
     codes: undefined as SignIns | undefined,
+    binding: undefined as KeyBinding | undefined,
     // Each revokeKeys: the origin it kept, or null for every key.
     revoked: [] as (string | null)[],
     ended: undefined as ((device: string, why: DeviceEnd) => void) | undefined,
@@ -228,8 +275,9 @@ const scripted = (
     ),
     // The devices noted seen, once their proof checked out.
     seenKey: (device: string) => void people.seen.push(device),
-    signInKey: (_request: unknown, _origin: string, codes: SignIns) => (
+    signInKey: (_request: unknown, _origin: string, codes: SignIns, binding: KeyBinding) => (
       (people.codes = codes),
+      (people.binding = binding),
       people.signIn
     ),
     signOutKey: (device: string) => (people.signedOut.push(device), true),
@@ -243,7 +291,8 @@ const scripted = (
   // Whether the tunnel may run now (the Machines switch).
   const machines = { on: true }
   const tunnel = new Tunnel({
-    records,
+    runnerId: "5fb9425c-19a7-42d2-b8b5-4588d3a893a8",
+    records: build.records ?? records,
     devices,
     sessions: () => undefined,
     link: async () => (build.library === false ? undefined : link),
@@ -262,6 +311,7 @@ const scripted = (
     controls,
     opened,
     hosts,
+    host,
     records,
     closed,
     people,
@@ -277,6 +327,13 @@ const scripted = (
 const token = (n: number): string => `${n}`.padStart(43, "A")
 
 // Lets the tunnel's awaited reads settle.
+// The folder check's read of the page's files, as it is, so a test can change the folder
+// under it.
+vi.mock("./build.js", async (original) => {
+  const real = await original<typeof import("./build.js")>()
+  return { ...real, buildFiles: vi.fn<typeof real.buildFiles>(real.buildFiles) }
+})
+
 const settle = async (): Promise<void> => {
   // eslint-disable-next-line no-await-in-loop -- Each turn lets the next await go on.
   for (let i = 0; i < 10; i += 1) await vi.advanceTimersByTimeAsync(0)
@@ -288,6 +345,518 @@ describe("the tunnel against its relay", () => {
   })
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it("keeps r1 hosting ready while sharing waits for r2, without closing phone channels", async ({
+    resources,
+  }) => {
+    const store = new WorkspaceStore()
+    resources.defer(() => store.close())
+    store.tunnel.keys(newKeys(), Date.now(), "5fb9425c-19a7-42d2-b8b5-4588d3a893a8")
+    const { tunnel, controls, closed, relay } = scripted(undefined, { records: store.tunnel })
+    resources.defer(() => tunnel.close())
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    expect(tunnel.hosting()).toBe("ready")
+    expect(tunnel.sharing()).toBe("update-relay")
+    const before = closed.all.length
+    const reads = relay.reads.length
+    await Promise.all([tunnel.checkSharing(), tunnel.checkSharing()])
+    expect(relay.reads).toHaveLength(reads)
+    await vi.advanceTimersByTimeAsync(60_000)
+    relay.version = { protocols: ["r2"], maxHosts: 16 }
+    await tunnel.checkSharing()
+    expect(tunnel.sharing()).toBe("ready")
+    expect(tunnel.hosting()).toBe("ready")
+    expect(closed.all).toHaveLength(before)
+    expect(controls()).toHaveLength(1)
+  })
+
+  it("discovers sharing on demand with its host off and bounds failed reads", async ({
+    resources,
+  }) => {
+    const { tunnel, relay, controls } = scripted()
+    resources.defer(() => tunnel.close())
+    tunnel.set({ enabled: false })
+    expect(relay.reads).toEqual([])
+    expect(tunnel.sharing()).toBe("pending")
+    relay.version = "down"
+    await tunnel.checkSharing()
+    const reads = relay.reads.length
+    expect(tunnel.sharing()).toBe("pending")
+    relay.version = { protocols: ["r2"], maxHosts: 16 }
+    await tunnel.checkSharing()
+    expect(relay.reads).toHaveLength(reads)
+    expect(tunnel.sharing()).toBe("pending")
+    await vi.advanceTimersByTimeAsync(60_000)
+    await tunnel.checkSharing()
+    expect(tunnel.sharing()).toBe("ready")
+    expect(controls()).toHaveLength(0)
+    expect(tunnel.settings().enabled).toBe(false)
+  })
+
+  it("does not reuse sharing evidence after changing the relay", async ({ resources }) => {
+    const { tunnel, relay } = scripted()
+    resources.defer(() => tunnel.close())
+    tunnel.set({ enabled: false })
+    relay.version = { protocols: ["r2"], maxHosts: 16 }
+    await tunnel.checkSharing()
+    expect(tunnel.sharing()).toBe("ready")
+    tunnel.set({ relay: "http://localhost:9797" })
+    expect(tunnel.sharing()).toBe("pending")
+    relay.version = { protocols: ["r1"] }
+    await tunnel.checkSharing()
+    expect(tunnel.sharing()).toBe("update-relay")
+  })
+
+  for (const rotation of ["pending", "change-secret", "retry"] as const) {
+    it(`admits and finishes ${rotation} recovery on an open relay with a leftover owner secret`, async ({
+      resources,
+    }) => {
+      const store = new WorkspaceStore()
+      resources.defer(() => store.close())
+      store.tunnel.keys(newKeys(), Date.now(), "5fb9425c-19a7-42d2-b8b5-4588d3a893a8")
+      store.tunnel.set({ enabled: true, secret: "s".repeat(32), secretRelay: relayUrl })
+      store.tunnel.rotate(rotation !== "pending", "A".repeat(22))
+      if (rotation === "retry") store.tunnel.set({ secret: "r".repeat(32), secretRelay: relayUrl })
+      expect(store.tunnel.rotation()).toBe(rotation)
+      const { tunnel, controls, relay } = scripted(undefined, { records: store.tunnel })
+      resources.defer(() => tunnel.close())
+      relay.version = { protocols: ["r2"], maxHosts: 16, mode: "open" }
+      const admitted = vi.fn<PoolHost["admitted"]>((_record, origin) => {
+        expect(store.tunnel.get()).toMatchObject({ origin, epoch: "A".repeat(22) })
+        store.tunnel.finishRotation()
+      })
+      tunnel.attachPool({
+        hostingChanged: () => {},
+        updateRequired: () => undefined,
+        multiple: () => false,
+        pins: () => undefined,
+        admitted,
+        edited: () => {},
+        issuer: async () => null,
+        canForget: () => true,
+        canHost: () => true,
+        removal: () => undefined,
+      })
+      tunnel.start()
+      await settle()
+      expect(tunnel.status().mode).toBe("open")
+      expect(controls()).toHaveLength(1)
+      expect(store.tunnel.rotation()).toBe(rotation)
+      expect(admitted).not.toHaveBeenCalled()
+      controls()[0]!.admit()
+      expect(admitted).toHaveBeenCalledOnce()
+      expect(store.tunnel.rotation()).toBeUndefined()
+      expect(tunnel.status()).toMatchObject({ connected: true, mode: "open" })
+      expect(tunnel.status().recovery).toBeUndefined()
+    })
+  }
+
+  for (const multiple of [false, true]) {
+    it(`names only the affected computers in owner recovery (shared=${multiple})`, async ({
+      resources,
+    }) => {
+      const store = new WorkspaceStore()
+      resources.defer(() => store.close())
+      store.tunnel.keys(newKeys(), Date.now(), "5fb9425c-19a7-42d2-b8b5-4588d3a893a8")
+      store.tunnel.set({ enabled: true, secret: "s".repeat(32), secretRelay: relayUrl })
+      store.tunnel.rotate(true, "A".repeat(22))
+      const { tunnel, controls, relay } = scripted(undefined, { records: store.tunnel })
+      resources.defer(() => tunnel.close())
+      relay.version = { protocols: ["r2"], maxHosts: 16, mode: "owner" }
+      let update: string | undefined
+      tunnel.attachPool({
+        hostingChanged: () => {},
+        updateRequired: () => update,
+        multiple: () => multiple,
+        pins: () => undefined,
+        admitted: () => {},
+        edited: () => {},
+        issuer: async () => null,
+        canForget: () => true,
+        canHost: () => true,
+        removal: () => undefined,
+      })
+      tunnel.start()
+      await settle()
+      expect(controls()).toHaveLength(0)
+      expect(tunnel.status()).toMatchObject({
+        recovery: "change-secret",
+        problem: multiple
+          ? "Change the relay's secret before reconnecting the other machines."
+          : "Change the relay's secret before reconnecting this computer.",
+      })
+      update = "Run Forget every phone again to finish leaving the old pool."
+      expect(tunnel.status().problem).toBe(update)
+      expect(() => tunnel.forget()).not.toThrow()
+    })
+  }
+
+  for (const layout of ["wildcard", "single"] as const) {
+    for (const length of [256, 257]) {
+      it(`checks the resolved ${layout} origin of length ${length} before admission`, async ({
+        resources,
+      }) => {
+        const store = new WorkspaceStore()
+        resources.defer(() => store.close())
+        const previous = "https://previous.example"
+        store.tunnel.keys(newKeys(), 1)
+        const epoch = store.tunnel.admitted(previous)
+        const prefix =
+          "https://" + "a".repeat(60) + "." + "b".repeat(60) + "." + "c".repeat(60) + "."
+        const base =
+          prefix +
+          "d".repeat(length - prefix.length - 8 - (layout === "wildcard" ? 27 : 0)) +
+          ".example"
+        const { tunnel, controls, people, relay } = scripted(undefined, {
+          records: store.tunnel,
+          defaultRelay: base,
+        })
+        resources.defer(() => tunnel.close())
+        relay.layout = layout
+        store.tunnel.set({
+          enabled: true,
+          relay: layout === "single" ? base : null,
+          rebind: { from: "b".repeat(26) },
+        })
+        tunnel.start()
+        await settle()
+        const saved = () => store["database"].prepare("SELECT origin, epoch FROM tunnel").get()
+        expect(tunnel.status().origin).toHaveLength(length)
+        if (length === 256) {
+          expect(controls()).toHaveLength(1)
+          controls()[0]!.admit()
+          expect(saved()?.origin).toBe(tunnel.status().origin)
+          expect(tunnel.status().connected).toBe(true)
+        } else {
+          expect(tunnel.status().reason).toBe("bad-address")
+          tunnel.set({ secret: "a".repeat(32) })
+          await settle()
+          expect(controls()).toHaveLength(0)
+          expect(saved()).toEqual({ origin: previous, epoch })
+          expect(store.tunnel.get()?.rebind).toEqual({ from: "b".repeat(26) })
+          expect(people.revoked).toEqual([])
+        }
+      })
+    }
+  }
+
+  it.each([
+    { protocols: [] },
+    { protocols: ["r1", "r1"] },
+    { protocols: ["r2"] },
+    { protocols: ["r1"], maxHosts: 16 },
+    { protocols: ["r2"], maxHosts: 66 },
+    { protocols: ["r0"] },
+    { protocols: ["r2"], maxHosts: 1.5 },
+    { channels: [1, 1] },
+    { channels: [0] },
+    { channels: [65536] },
+    { relay: "not-novadeck" },
+  ])("never dials on invalid discovery %j", async (version) => {
+    const { tunnel, controls, relay } = scripted()
+    relay.version = version
+    tunnel.set({ enabled: true })
+    await settle()
+    expect(controls()).toHaveLength(0)
+    await expect(tunnel.invite()).rejects.toMatchObject({ code: "CONFLICT" })
+    tunnel.close()
+  })
+
+  it("requires a supported relay and a founder for r1", async () => {
+    const { tunnel, relay, records, controls } = scripted()
+    relay.version = { protocols: ["r3"] }
+    tunnel.set({ enabled: true })
+    await settle()
+    expect(tunnel.status().reason).toBe("update-relay")
+    expect(controls()).toHaveLength(0)
+    relay.version = { protocols: ["r1"] }
+    Object.assign(records.get()!, { founder: "00000000-0000-4000-8000-000000000001" })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(controls()).toHaveLength(0)
+    expect(tunnel.status().reason).toBe("update-relay")
+    tunnel.close()
+  })
+
+  it("rejects a wrong first r2 frame even if admitted is already queued", async () => {
+    const { tunnel, controls, hosts, relay } = scripted()
+    relay.version = { protocols: ["r2"], maxHosts: 16 }
+    tunnel.set({ enabled: true })
+    await settle()
+    const control = controls()[0]!
+    control.upgrade()
+    control.emit("message", Buffer.from(`open ${token(1)}`), false)
+    control.emit("message", Buffer.from("admitted"), false)
+    expect(control.terminated).toBe(true)
+    expect(hosts).toHaveLength(0)
+    expect(tunnel.status().connected).toBe(false)
+    tunnel.close()
+  })
+
+  it("leaves a working control alone if the next discovery fails", async () => {
+    const { tunnel, controls, relay, opened } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    relay.version = { protocols: ["r2"] }
+    tunnel.set({ secret: "changed" })
+    await settle()
+    expect(controls()).toHaveLength(1)
+    expect(tunnel.status().connected).toBe(true)
+    controls()[0]!.emit("message", Buffer.from(`open ${token(2)}`), false)
+    expect(opened).toEqual([token(2)])
+    await expect(tunnel.invite()).rejects.toMatchObject({ code: "CONFLICT" })
+    tunnel.close()
+  })
+
+  it("will not install a superseded attempt or redeem a code after admission is lost", async () => {
+    const { tunnel, controls, hosts, people } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    const old = controls()[0]!
+    old.upgrade()
+    tunnel.set({ secret: "changed" })
+    await settle()
+    old.emit("message", Buffer.from("admitted"), false)
+    expect(hosts).toHaveLength(0)
+    const current = controls()[1]!
+    current.admit()
+    const code = (await tunnel.invite()).url.split(".").at(-1)!
+    current.lose(1006)
+    people.signIn = { device: "id" }
+    const request = { code, name: "Phone", deviceId: "p".repeat(22), publicKey: new Uint8Array(65) }
+    expect(await hosts[0]!.bootstrap.signIn(request)).toEqual({ refused: "code" })
+    tunnel.close()
+  })
+
+  it("restores the pin fence before any open and only resumes on a decision", async () => {
+    const { tunnel, controls, host, hosts, relay } = scripted()
+    relay.version = { protocols: ["r2"], maxHosts: 16 }
+    tunnel.set({ enabled: true })
+    await settle()
+    tunnel.fence()
+    controls()[0]!.admit()
+    expect(hosts[0]!.versions).toEqual([2])
+    expect(host.fencePins).toHaveBeenCalledOnce()
+    tunnel.refreshPins()
+    expect(host.refreshPins).not.toHaveBeenCalled()
+    await expect(tunnel.invite()).rejects.toMatchObject({ code: "CONFLICT" })
+    tunnel.resume()
+    expect(host.resumePins).toHaveBeenCalledOnce()
+    tunnel.refreshPins("phone")
+    expect(host.refreshPins).toHaveBeenCalledWith("phone")
+    tunnel.close()
+  })
+
+  it("uses r2 for both sockets, and waits for the installed control", async () => {
+    const { tunnel, controls, hosts, relay, people } = scripted()
+    relay.version = { protocols: ["r2", "r1"], maxHosts: 16 }
+    tunnel.set({ enabled: true })
+    await settle()
+    const first = controls()[0]!
+    expect(first.url).toMatch(/\/r2\/host$/)
+    const header = (socket: FakeSocket) =>
+      JSON.parse(socket.headers["Novadeck-Tunnel-Admit"]!) as { protocol: string; instance: string }
+    expect(header(first).protocol).toBe("r2")
+    first.upgrade()
+    expect(tunnel.status().connected).toBe(false)
+    expect(people.revoked).toHaveLength(0)
+    expect(hosts).toHaveLength(0)
+    first.emit("message", Buffer.from("admitted"), false)
+    expect(tunnel.status()).toMatchObject({ connected: true, relayProtocol: "r2" })
+    expect(hosts[0]!.dataUrl).toMatch(/\/r2\/data$/)
+    expect(hosts[0]!.pool!.pins("p")).toEqual({
+      add: [{ runnerId: hosts[0]!.pool!.runnerId, hostKey: hosts[0]!.hostKey.publicKey }],
+      drop: [],
+    })
+    tunnel.set({ secret: "other" })
+    await settle()
+    expect(header(controls()[1]!).instance).toBe(header(first).instance)
+    controls()[1]!.admit()
+    tunnel.forget()
+    await settle()
+    expect(header(controls()[2]!).instance).not.toBe(header(first).instance)
+    tunnel.close()
+  })
+
+  it("keeps a rebind pending after a 101 followed by drain", async () => {
+    const { tunnel, relay, records, controls, hosts } = scripted()
+    relay.layout = "single"
+    relay.bound = "b".repeat(26)
+    relay.version = { protocols: ["r2"], maxHosts: 16 }
+    tunnel.set({ enabled: true, rebind: true })
+    await settle()
+    const socket = controls()[0]!
+    socket.upgrade()
+    socket.lose(4007, "drained")
+    socket.emit("message", Buffer.from("admitted"), false)
+    expect(records.get()!.rebind).not.toBeNull()
+    expect(hosts).toHaveLength(0)
+    expect(tunnel.status().connected).toBe(false)
+    tunnel.close()
+  })
+
+  it("answers early r1 opens busy and restricts a pong to an existing binding", async () => {
+    const { tunnel, records, controls, hosts, opened } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    Object.assign(records.get()!, { origin: tunnel.status().origin, epoch: "A".repeat(22) })
+    const socket = controls()[0]!
+    socket.upgrade()
+    expect(socket.sent).toContain("admit?")
+    socket.emit("message", Buffer.from(`open ${token(1)}`), false)
+    expect(socket.sent).toContain(`busy ${token(1)}`)
+    await settle()
+    expect(hosts).toHaveLength(1)
+    expect(opened).toEqual([])
+    expect(tunnel.status()).toMatchObject({ connected: false, reason: "update-relay" })
+    socket.emit("message", Buffer.from(`open ${token(2)}`), false)
+    expect(opened).toEqual([token(2)])
+    await expect(tunnel.invite()).rejects.toMatchObject({ code: "CONFLICT" })
+    socket.emit("message", Buffer.from("admitted"), false)
+    await expect(tunnel.invite()).resolves.toHaveProperty("url")
+    tunnel.close()
+  })
+
+  for (const reason of ["unbound", "origin", "binding", "rebind", "mode"] as const) {
+    it(`refuses an r1 pong with a mismatched ${reason} and backs off`, async () => {
+      const { tunnel, records, controls, hosts, relay } = scripted()
+      if (reason === "binding") relay.layout = "single"
+      tunnel.set({ enabled: true })
+      await settle()
+      const socket = controls()[0]!
+      if (reason !== "unbound")
+        Object.assign(records.get()!, {
+          origin: reason === "origin" ? "https://old.example" : tunnel.status().origin,
+          epoch: "A".repeat(22),
+          ...(reason === "rebind" && { rebind: { from: null } }),
+        })
+      if (reason === "binding") relay.bound = "b".repeat(26)
+      if (reason === "mode") relay.version = { mode: "owner" }
+      socket.upgrade()
+      await settle()
+      expect(hosts).toHaveLength(0)
+      expect(tunnel.status().connected).toBe(false)
+      expect(controls()).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(10_001)
+      expect(socket.terminated).toBe(true)
+      expect(hosts).toHaveLength(0)
+      tunnel.close()
+    })
+  }
+
+  it("rejects discovery that contradicts the resolved layout", async () => {
+    const { tunnel, controls, relay } = scripted()
+    relay.version = { layout: "single" }
+    tunnel.set({ enabled: true })
+    await settle()
+    expect(controls()).toHaveLength(0)
+    expect(tunnel.status().connected).toBe(false)
+    tunnel.close()
+  })
+
+  it("readmits after a front switches protocol before it issues another code", async () => {
+    const { tunnel, controls, relay } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    await tunnel.invite()
+    relay.version = { protocols: ["r1", "r2"], maxHosts: 16 }
+    const caller = {
+      authenticated: true,
+      callerRevision: 51,
+      principal: { owner: true },
+    } as unknown as Session
+    await expect(tunnel.invite(caller)).rejects.toMatchObject({
+      code: "TUNNEL_UNAVAILABLE",
+      data: { reason: "unavailable", issuer: null },
+    })
+    await settle()
+    expect(controls()).toHaveLength(2)
+    expect(controls()[1]!.url).toMatch(/\/r2\/host$/)
+    expect(controls()[0]!.closedWith).toBeUndefined()
+    controls()[1]!.admit()
+    expect(tunnel.status()).toMatchObject({ connected: true, relayProtocol: "r2" })
+    await expect(tunnel.invite(caller)).resolves.toHaveProperty("url")
+    tunnel.close()
+  })
+
+  it("checks the slot after discovery even when a single origin has not changed", async () => {
+    const { tunnel, controls, records, relay } = scripted()
+    relay.layout = "single"
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    relay.raw = () => {
+      records.keys(newKeys(), Date.now())
+      return Response.json({
+        relay: "novadeck-link",
+        layout: "single",
+        mode: "owner",
+        protocols: ["r1"],
+        channels: [1],
+        slot: tunnel.status().slot,
+        time: Date.now(),
+      })
+    }
+    await expect(tunnel.invite()).rejects.toThrow(/changed/i)
+    tunnel.close()
+  })
+
+  it("keeps an unspent code across a seamless secret replacement", async () => {
+    const { tunnel, controls, hosts, people } = scripted()
+    tunnel.set({ enabled: true, secret: "a".repeat(32) })
+    await settle()
+    controls()[0]!.admit()
+    const code = (await tunnel.invite()).url.split(".").at(-1)!
+    tunnel.set({ secret: "b".repeat(32) })
+    await settle()
+    controls()[1]!.admit()
+    expect(controls()[0]!.closedWith?.[1]).toBe("superseded")
+    await hosts[0]!.bootstrap.signIn({
+      code,
+      name: "Phone",
+      deviceId: "k".repeat(22),
+      publicKey: new Uint8Array(65),
+    })
+    expect(people.codes!.find(code)).toBeDefined()
+    tunnel.close()
+  })
+
+  it("distinguishes slot capacity on new clients and keeps older errors readable", async () => {
+    const { tunnel, controls, relay } = scripted()
+    relay.version = { protocols: ["r2"], maxHosts: 16 }
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.refuse(503, "slot-full")
+    expect(tunnel.status()).toMatchObject({ reason: "full", capacity: "slot-full" })
+    const session = (callerRevision: number) =>
+      ({ authenticated: true, callerRevision, principal: { owner: true } }) as unknown as Session
+    await expect(tunnel.invite(session(50))).rejects.toMatchObject({ code: "CONFLICT" })
+    await expect(tunnel.invite(session(51))).rejects.toMatchObject({
+      code: "TUNNEL_UNAVAILABLE",
+      data: { reason: "slot-full", issuer: null },
+    })
+    await vi.advanceTimersByTimeAsync(59 * 60_000)
+    expect(controls()).toHaveLength(1)
+    tunnel.close()
+  })
+
+  it("rechecks the admitted caller and control after discovery", async () => {
+    const { tunnel, controls } = scripted()
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    const caller = { authenticated: true, callerRevision: 51, principal: { owner: true } }
+    const invite = tunnel.invite(caller as unknown as Session)
+    caller.callerRevision = 50
+    await expect(invite).rejects.toMatchObject({ code: "FORBIDDEN" })
+    const lost = tunnel.invite()
+    controls()[0]!.lose(1006)
+    await expect(lost).rejects.toMatchObject({ code: "CONFLICT" })
+    tunnel.close()
   })
 
   it("is admitted, says so, and dials on `open` or answers busy", async () => {
@@ -614,6 +1183,7 @@ describe("the tunnel against its relay", () => {
       expect(relay.reads).toHaveLength(reads)
       relay.denied = false
       relay.state = {}
+      relay.version = {}
       await vi.advanceTimersByTimeAsync(60_000)
       await settle()
       expect(controls()).toHaveLength(1)
@@ -1038,6 +1608,41 @@ describe("the tunnel against its relay", () => {
     expect(people.ended).toBeUndefined()
   })
 
+  it("authenticates moved before host teardown and invalidates the old host's pairing code", async () => {
+    const { tunnel, controls, hosts, people, host, closed } = scripted()
+    const order: string[] = []
+    host.closeDevice = (device, code, reason) => {
+      expect(controls()[0]!.readyState).toBe(1)
+      expect(closed.all).toEqual([])
+      expect(host.fencePins).toHaveBeenCalled()
+      expect([device, code, reason]).toEqual(["d".repeat(22), 4002, "moved"])
+      order.push("moved")
+    }
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    const old = hosts[0]!
+    const pairing = (await tunnel.invite()).url.split(".").at(-1)!
+    const request = {
+      code: pairing,
+      name: "Phone",
+      deviceId: "n".repeat(22),
+      publicKey: new Uint8Array(65),
+    }
+    await old.bootstrap.signIn(request)
+    expect(people.codes!.find(pairing)).toBeDefined()
+    const control = controls()[0]!
+    people.ended!("d".repeat(22), "moved")
+    expect(order).toEqual(["moved"])
+    expect(await old.bootstrap.signIn(request)).toEqual({ refused: "code" })
+    tunnel.reload()
+    expect(closed.all).toHaveLength(1)
+    expect(control.readyState).toBe(3)
+    expect(tunnel.hosting()).toBe("pending")
+    expect(await old.bootstrap.signIn(request)).toEqual({ refused: "code" })
+    tunnel.close()
+  })
+
   it("notes a phone seen once its bootstrap proof checked out, never on the lookup before", async () => {
     const { tunnel, controls, hosts, people } = scripted()
     tunnel.set({ enabled: true })
@@ -1079,6 +1684,11 @@ describe("the tunnel against its relay", () => {
     }
     people.signIn = { device: { id: "k".repeat(22) } }
     expect(await bootstrap.signIn(request)).toEqual({ ok: true })
+    expect(people.binding).toEqual({
+      slot: hosts[0]!.slot,
+      epoch: "A".repeat(22),
+      pairedBy: "5fb9425c-19a7-42d2-b8b5-4588d3a893a8",
+    })
     people.signIn = { refused: "known-key" }
     expect(await bootstrap.signIn(request)).toEqual({ refused: "known-key" })
     people.signIn = { refused: "full" }
@@ -1130,6 +1740,14 @@ describe("the tunnel against its relay", () => {
     controls()[1]!.admit()
     await hosts.at(-1)!.bootstrap.signIn(request)
     expect(people.codes!.find(code)).toBeUndefined()
+    // A delayed callback from the previous host can't spend a fresh code on its old binding.
+    const fresh = (await tunnel.invite()).url.split(".").at(-1)!
+    people.signIn = { device: request.deviceId }
+    expect(await hosts[0]!.bootstrap.signIn({ ...request, code: fresh })).toEqual({
+      refused: "code",
+    })
+    expect(await hosts.at(-1)!.bootstrap.signIn({ ...request, code: fresh })).toEqual({ ok: true })
+    expect(people.binding?.slot).toBe(after.slot)
     tunnel.close()
   })
 
@@ -1190,6 +1808,7 @@ describe("the tunnel against its relay", () => {
       expect(controls()[0]!.rebind).toBeUndefined()
       controls()[0]!.admit()
       expect(tunnel.status()).toMatchObject({ connected: true, binding: "this" })
+      relay.bound = tunnel.status().slot
       const link = await tunnel.invite()
       expect(link.url).toMatch(/^http:\/\/localhost:8787\/#t1\./)
       tunnel.close()
@@ -1298,8 +1917,10 @@ describe("the tunnel against its relay", () => {
       relay.version = {}
       await vi.advanceTimersByTimeAsync(60_000)
       await settle()
-      expect(records.get()!.rebind).toBeNull()
+      expect(records.get()!.rebind).not.toBeNull()
       expect(controls().at(-1)!.rebind).toBeUndefined()
+      controls().at(-1)!.admit()
+      expect(records.get()!.rebind).toBeNull()
       tunnel.close()
     })
 
@@ -1496,6 +2117,8 @@ describe("the tunnel against its relay", () => {
       await settle()
       controls()[0]!.admit()
       const { bootstrap, origin } = hosts[0]!
+      // A library from before signed builds is given no handler for them.
+      expect(bootstrap.signed).toBeUndefined()
       const manifest = await bootstrap.manifest("k".repeat(22))
       expect(manifest.files.map((file) => file.path)).toEqual(["index.html"])
       const index = Buffer.from((await bootstrap.file("k".repeat(22), "index.html"))!).toString()
@@ -1513,6 +2136,204 @@ describe("the tunnel against its relay", () => {
       Promise.resolve().then(() => hosts[0]!.bootstrap.manifest("k".repeat(22))),
     ).rejects.toThrow(/no app/)
     tunnel.close()
+  })
+
+  // A folder that comes with its build's statement, as every built page does.
+  const stated = async () => {
+    const root = mkdtempSync(join(tmpdir(), "novadeck-tunnel-build-"))
+    const folder = join(root, "web")
+    mkdirSync(join(folder, "assets"), { recursive: true })
+    writeFileSync(
+      join(folder, "index.html"),
+      `<html><head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ws:" /></head></html>`,
+    )
+    writeFileSync(join(folder, "assets", "app.js"), "console.log(1)")
+    const build = await writeBuild(folder, { version: "1.2.3", commit: "a".repeat(40) })
+    return { root, folder, build }
+  }
+
+  it("gives a phone the build its files state, byte for byte, and each file by that build", async () => {
+    const { root, folder, build } = await stated()
+    try {
+      writeFileSync(join(root, "build.sig"), Buffer.alloc(64, 7))
+      const { tunnel, controls, hosts } = scripted(folder, { signed: true })
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.admit()
+      const { bootstrap, origin } = hosts[0]!
+      const device = "k".repeat(22)
+      const signed = await bootstrap.signed!(device)
+      expect(Buffer.from(signed.statement)).toEqual(readFileSync(join(root, "build.statement")))
+      expect(Buffer.from(signed.manifest)).toEqual(readFileSync(join(root, "build.manifest")))
+      expect(Buffer.from(signed.signature!)).toEqual(Buffer.alloc(64, 7))
+      // Each file by the build that answer named: the index in the form made when it was built,
+      // the same for every slot.
+      const index = Buffer.from((await bootstrap.file(device, "index.html", build.id))!)
+      expect(index).toEqual(readFileSync(join(folder, "index.tunnel.html")))
+      expect(index.toString()).toContain("connect-src 'self' wss:")
+      expect(index.toString()).not.toContain(origin)
+      expect(
+        Buffer.from((await bootstrap.file(device, "assets/app.js", build.id))!).toString(),
+      ).toBe("console.log(1)")
+      expect(await bootstrap.file(device, "missing.js", build.id)).toBeUndefined()
+      expect(await bootstrap.file(device, "index.tunnel.html", build.id)).toBeUndefined()
+      expect(await bootstrap.file(device, "index.html", "0".repeat(64))).toBeUndefined()
+      // The old form is still answered, made for this slot, to a phone that asks for it.
+      const manifest = await bootstrap.manifest(device)
+      expect(manifest.files.map((file) => file.path)).toEqual(["assets/app.js", "index.html"])
+      expect(Buffer.from((await bootstrap.file(device, "index.html"))!).toString()).toContain(
+        `connect-src ${origin} `,
+      )
+      expect(tunnel.status().problem).toBeUndefined()
+      tunnel.close()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  const changed =
+    "Phones can't load Novadeck from this computer until it is installed again, or its page built again: the page isn't the build it came with."
+
+  it("says on the computer that its files have changed, once it's turned on and when a phone asks", async () => {
+    const { root, folder } = await stated()
+    try {
+      writeFileSync(join(folder, "assets", "app.js"), "console.log(2) // not the build's")
+      const { tunnel, controls, hosts } = scripted(folder, { signed: true })
+      expect(tunnel.status().problem).toBeUndefined()
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.admit()
+      const wrong = {
+        connected: true,
+        reason: "refused",
+        problem: `${changed} assets/app.js isn't the file this build was made with.`,
+      }
+      // Checked as it was turned on, before any phone asked.
+      await vi.waitFor(() => expect(tunnel.status()).toMatchObject(wrong))
+      const { bootstrap } = hosts[0]!
+      const device = "k".repeat(22)
+      // The phone reads only that its call failed, and is offered no older form in its place.
+      await expect(bootstrap.signed!(device)).rejects.toThrow("isn't the build it states")
+      // Put right where it lies: seen when the next phone asks.
+      writeFileSync(join(folder, "assets", "app.js"), "console.log(1)")
+      expect((await bootstrap.signed!(device)).statement).toEqual(
+        new Uint8Array(readFileSync(join(root, "build.statement"))),
+      )
+      expect(tunnel.status().problem).toBeUndefined()
+      writeFileSync(join(folder, "assets", "app.js"), "console.log(3) // changed again")
+      await expect(bootstrap.signed!(device)).rejects.toThrow()
+      expect(tunnel.status()).toMatchObject(wrong)
+      // Off, it says nothing; on again, it reads the folder afresh, and says what it finds.
+      tunnel.set({ enabled: false })
+      expect(tunnel.status().problem).toBeUndefined()
+      writeFileSync(join(folder, "assets", "app.js"), "console.log(1)")
+      tunnel.set({ enabled: true })
+      await settle()
+      controls().at(-1)!.admit()
+      await expect(hosts.at(-1)!.bootstrap.signed!(device)).resolves.toBeDefined()
+      expect(tunnel.status().problem).toBeUndefined()
+      tunnel.set({ enabled: false })
+      unlinkSync(join(root, "build.statement"))
+      tunnel.set({ enabled: true })
+      await settle()
+      controls().at(-1)!.admit()
+      // A folder with no statement of its build is no older kind of page: it is said too.
+      await vi.waitFor(() =>
+        expect(tunnel.status()).toMatchObject({
+          reason: "refused",
+          problem: `${changed} There's no build.statement beside ${folder}.`,
+        }),
+      )
+      await expect(hosts.at(-1)!.bootstrap.signed!(device)).rejects.toThrow()
+      tunnel.close()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it("looks at the folder, without reading it, when it starts with the tunnel on", async () => {
+    const { root, folder } = await stated()
+    try {
+      const { tunnel, controls, hosts, records } = scripted(folder, { signed: true })
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.admit()
+      // The check made at turning on is over, and found the folder right.
+      await hosts[0]!.bootstrap.signed!("k".repeat(22))
+      expect(tunnel.status().problem).toBeUndefined()
+      // As an update that broke off leaves it, found at the next start.
+      unlinkSync(join(folder, "assets", "app.js"))
+      expect(records.get()!.enabled).toBe(true)
+      tunnel.start()
+      await vi.waitFor(() =>
+        expect(tunnel.status().problem).toBe(`${changed} The web build has no assets/app.js.`),
+      )
+      tunnel.close()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  // A check reads every file, and takes its time; what is found while it reads is newer than
+  // what it read. One that began before a file went, and ends after that was said, leaves it said.
+  it("keeps what it found of the folder, though a check that began earlier ends well", async () => {
+    const { root, folder } = await stated()
+    try {
+      const { tunnel, controls } = scripted(folder, { signed: true })
+      const real = vi.mocked(buildFiles).getMockImplementation()!
+      let ended = false
+      // The check made at turning on: its files read, then the folder changes and the runner
+      // starts again, all before the check is over.
+      vi.mocked(buildFiles).mockImplementationOnce(async (web, build) => {
+        const files = await real(web, build)
+        unlinkSync(join(folder, "assets", "app.js"))
+        tunnel.start()
+        await vi.waitFor(() =>
+          expect(tunnel.status().problem).toBe(`${changed} The web build has no assets/app.js.`),
+        )
+        ended = true
+        return files
+      })
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.admit()
+      await vi.waitFor(() => expect(ended).toBe(true))
+      await settle()
+      await readBuild(folder)
+      await settle()
+      expect(tunnel.status().problem).toBe(`${changed} The web build has no assets/app.js.`)
+      tunnel.close()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  // A library from before signed builds (0.1.0) never asks for the signed build:
+  // phones load the older form, made from the folder as it is, so nothing is checked or said.
+  it("checks nothing, and says nothing, with a library that never asks for the signed build", async () => {
+    const { root, folder } = await stated()
+    try {
+      writeFileSync(join(folder, "assets", "app.js"), "console.log(2) // not the build's")
+      const { tunnel, controls, hosts } = scripted(folder)
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.admit()
+      const { bootstrap } = hosts[0]!
+      expect(bootstrap.signed).toBeUndefined()
+      const manifest = await bootstrap.manifest("k".repeat(22))
+      expect(manifest.files.map((file) => file.path)).toEqual(["assets/app.js", "index.html"])
+      tunnel.start()
+      await settle()
+      controls().at(-1)!.admit()
+      // Time enough for a check to have read the folder, had one been made.
+      await readBuild(folder)
+      await settle()
+      expect(tunnel.status()).toMatchObject({ connected: true })
+      expect(tunnel.status().problem).toBeUndefined()
+      tunnel.close()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it("closes phones as offline, never 1001, when it stops, restarts or the runner closes", async () => {
@@ -1632,7 +2453,7 @@ describe("what the UI follows (revision 47)", () => {
 
   it("says which side needs an update where the relay shares no channel version", async () => {
     const newer = scripted()
-    newer.relay.version = { channels: [2] }
+    newer.relay.version = { channels: [3] }
     newer.tunnel.set({ enabled: true })
     await settle()
     newer.controls()[0]!.admit()
@@ -1642,18 +2463,18 @@ describe("what the UI follows (revision 47)", () => {
       "Update Novadeck on this computer to pair phones through this relay.",
     )
     newer.tunnel.close()
-    // A relay that offers no version at all is the one to update.
+    // Empty channel lists fail discovery before any control upgrade.
     const none = scripted()
     none.relay.version = { channels: [] }
     none.tunnel.set({ enabled: true })
     await settle()
-    none.controls()[0]!.admit()
-    expect(none.tunnel.status()).toMatchObject({ connected: true, reason: "update-relay" })
+    expect(none.controls()).toHaveLength(0)
+    expect(none.tunnel.status()).toMatchObject({ connected: false, reason: "unreachable" })
     none.tunnel.close()
     // Versions that interleave: the library calls it this build's to update (`update-host`), and
     // so does the status.
     const mixed = scripted()
-    mixed.relay.version = { channels: [2] }
+    mixed.relay.version = { channels: [1, 3] }
     Object.assign(mixed.link, { channelVersions: [1, 3] })
     mixed.tunnel.set({ enabled: true })
     await settle()
@@ -1662,7 +2483,7 @@ describe("what the UI follows (revision 47)", () => {
     mixed.tunnel.close()
     const older = scripted()
     // This build speaks 2 and 3 and accepts nothing older; the relay's loader speaks 1.
-    Object.assign(older.link, { channelVersions: [2, 3], oldestSafeVersion: 2 })
+    older.relay.version = { channels: [1] }
     older.tunnel.set({ enabled: true })
     await settle()
     older.controls()[0]!.admit()

@@ -100,6 +100,9 @@ export const lists: ShapeLists = {
     "event:thread_rolled_back",
     "event:thread_settings_applied",
     "event:token_count",
+    // A model response's end with its token usage, and for guardian work its parent turn and
+    // model (0.176.0, 2026-12-12): bookkeeping, the response's items are read above.
+    "event:raw_response_completed",
     "event:turn_diff",
     "event:user_message",
     "event:view_image_tool_call",

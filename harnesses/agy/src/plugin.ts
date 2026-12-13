@@ -16,14 +16,6 @@ const installedPlugin = (install: Install): string =>
   join(geminiHome(install), "config", "plugins", pluginId)
 
 /**
- * Antigravity reads every hook's answer as JSON, even outside Novadeck's shells. It denies
- * a tool whose PreToolUse answer gives no decision, `{}` included (probed 2026-10-06 on
- * Linux, 1.2.14), so that one's answer is "ask", which leaves the call to the person's
- * own policy, here as in Novadeck's shells.
- */
-export const preToolUseAnswer = '{"decision":"ask"}'
-
-/**
  * Antigravity runs its hooks in cmd on Windows, as `cmd /c "<command>"` (see harness-core's
  * `hook-command.ts`).
  */
@@ -31,24 +23,25 @@ export const hookDialect = (platform: NodeJS.Platform): Dialect =>
   platform === "win32" ? "cmd" : "sh"
 
 // Each event's answer where the launcher is unset, or set but missing or not runnable: one
-// Antigravity reads as JSON. On Windows PreToolUse's is none at all: there an answer that
+// Antigravity reads as JSON. PreToolUse's is none at all, which leaves a call to the person's
+// policy, as Antigravity does without Novadeck: an "ask" makes 1.5.27 show a dialog for the tools
+// it runs unasked (`ask_question`, `invoke_subagent`, probed 2026-12-10), and `{}` denies a tool
+// (probed 2026-10-06 on Linux, 1.2.14). On Windows an answer that
 // isn't JSON (an `echo` of "ask" printed it with cmd's escapes kept), or a hook that exits
 // non-zero, let the tool run unasked, where no answer, exiting 0, left it to the person's
 // policy (probed 2026-10-11, 1.2.14); cmd's command without a fallback gives that. A
 // launcher whose path holds `&`, as a profile folder may, breaks every event's line there:
 // PreToolUse's still prints nothing and exits 0, so tools still ask, but the other events'
 // reports are lost.
-const hookFallback = (platform: NodeJS.Platform, event: string): string | undefined => {
-  if (event !== "PreToolUse") return "{}"
-  return platform === "win32" ? undefined : preToolUseAnswer
-}
+const hookFallback = (event: string): string | undefined =>
+  event === "PreToolUse" ? undefined : "{}"
 
 /** Antigravity's command for its hook `event`, in its shell's dialect, with its fallback. */
 export const hook = (platform: NodeJS.Platform, event: string): string =>
   hookCommand(hookDialect(platform), {
     agent: "agy",
     event,
-    fallback: hookFallback(platform, event),
+    fallback: hookFallback(event),
   })
 
 // A handler for one of its events, with the time it may take.

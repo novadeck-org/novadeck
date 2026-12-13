@@ -2,6 +2,7 @@ import { homedir } from "node:os"
 
 import {
   contract,
+  poolLinkSince,
   errors as contractErrors,
   type AgentName,
   type HistoryChange,
@@ -11,11 +12,12 @@ import {
   type TerminalShells,
   maxClientStateLength,
 } from "@novadeck/protocol"
+import { poolDeviceInput } from "@novadeck/protocol"
 import { TerminalError } from "@novadeck/terminal"
 import { TourError } from "@novadeck/tour-runner/errors"
 import type { Tour } from "@novadeck/tour-runner/tour"
 import { dropUnknownKeys, type SessionContext } from "@novadeck/wire/server"
-import { implement, ORPCError } from "@orpc/server"
+import { implement, ORPCError, type Router } from "@orpc/server"
 
 import { savePlan } from "./companions/content.js"
 import type { CompanionItems } from "./companions/items.js"
@@ -44,6 +46,7 @@ import type { Terminals } from "./terminals/index.js"
 import type { SeenTerminals } from "./terminals/seen.js"
 import type { Uploads } from "./terminals/uploads.js"
 import { noTunnel } from "./tunnel/calls.js"
+import type { Pool } from "./tunnel/pool.js"
 import type { Tunnel } from "./tunnel/tunnel.js"
 import type { Voice } from "./voice/service.js"
 import type { Works } from "./works/works.js"
@@ -165,8 +168,18 @@ const noTour: Pick<Tour, "prepare" | "brief" | "nudge" | "artist" | "keep"> = {
 // What a router without links answers: none, and none can be made.
 const noLinks: Pick<
   Links,
-  "list" | "watch" | "invite" | "join" | "remove" | "rename" | "pair" | "hello" | "dropped"
+  | "list"
+  | "watch"
+  | "invite"
+  | "join"
+  | "remove"
+  | "rename"
+  | "pair"
+  | "hello"
+  | "dropped"
+  | "poolSessionOn"
 > = {
+  poolSessionOn: () => false,
   list: () => [],
   watch: async function* (signal) {
     yield []
@@ -307,6 +320,7 @@ export const createRouter = (options: {
   /** The devices with credentials of their own; without it there are none, and none can be added. */
   devices?: Devices
   /** The runners this one is linked to; without it there are none, and none can be made. */
+  pool?: Pool
   links?: Links
   /** The messages linked runners' agents send each other; without it, none. */
   linkMessages?: Pick<LinkMessages, "roster" | "postFrom" | "followFrom" | "passedOn">
@@ -326,7 +340,7 @@ export const createRouter = (options: {
    * no agent ever works, nothing is found, and neither a key nor an end is taken.
    */
   host?: Host
-}) => {
+}): Router<Omit<typeof contract, "wire">, SessionContext> => {
   const { store, terminals, feedback, projects, items, agents, uploads, voice, murmur } = options
   const history = options.history ?? noHistory
   const works = options.works ?? noWorks
@@ -335,6 +349,10 @@ export const createRouter = (options: {
   const forges = options.forges ?? noForges
   const tour: Pick<Tour, "prepare" | "brief" | "nudge" | "artist" | "keep"> = options.tour ?? noTour
   const devices: RoutedDevices = options.devices ?? noDevices
+  const pool = () => {
+    if (!options.pool) throw new DomainError("CONFLICT", "This runner has no shared tunnel.")
+    return options.pool
+  }
   const links = options.links ?? noLinks
   const tunnel = options.tunnel ?? noTunnel
   const server: ServerCalls = options.server ?? noServer
@@ -357,12 +375,15 @@ export const createRouter = (options: {
   // UI offers the row only where the settings report the switch.
   const runnerSettings = async () => {
     const { nova, ...settings } = store.settings.runner()
+    const reach = store.tunnel.get()
+    const stamp = store.tunnel.metadata()?.enabledAt
     return {
       ...settings,
       transcriptsAvailable: await options.transcriptsAvailable(),
       ...(options.shells && { shells: options.shells() }),
       ...(options.nova && { nova, novaFetch: options.nova.state() }),
-      at: store.settings.personStamps(),
+      ...(reach && { fromAnywhere: reach.enabled }),
+      at: { ...store.settings.personStamps(), ...(stamp !== undefined && { fromAnywhere: stamp }) },
     }
   }
   const settingsFeed = new SettingsFeed(runnerSettings)
@@ -375,6 +396,7 @@ export const createRouter = (options: {
     )
   // Where Nova's fetch stands, told as it moves.
   options.nova?.follow(() => void tellSettings())
+  store.tunnel.onSettings(() => void tellSettings())
   // Where each agent stands, told again as one's connection changes, however it did.
   const agentsFeed = new LatestFeed(() => agents.list())
   agents.follow(
@@ -762,6 +784,11 @@ export const createRouter = (options: {
         // as that UI's tour waits for it and never asks with `tour.fetch`.
         // The person's settings are stamped (revision 37): a carried one older than what is
         // held is dropped, so only what was saved is acted on.
+        if (input.fromAnywhere !== undefined)
+          throw new DomainError(
+            "FORBIDDEN",
+            "Only the owner can change access from anywhere through the tunnel settings.",
+          )
         const { nova, at, carried, ...change } = input
         const saved = store.settings.saveRunner(change, { at, carried, now: Date.now() })
         options.settingsSaved?.()
@@ -830,8 +857,20 @@ export const createRouter = (options: {
         if (options.closing()) throw new DomainError("CLOSING")
         return tunnel.set(input)
       }),
-      invite: api.tunnel.invite.handler(() => tunnel.invite()),
-      forget: api.tunnel.forget.handler(async () => ({ phones: await tunnel.forget() })),
+      invite: api.tunnel.invite.handler(({ context }) => tunnel.invite(context.session)),
+      forget: api.tunnel.forget.handler(async ({ context }) =>
+        options.pool ? options.pool.forget(context.session) : { phones: await tunnel.forget() },
+      ),
+      forgetPlan: api.tunnel.forgetPlan.handler(({ input, context }) =>
+        pool().removals.forgetPlan(pool().session(context.session), input.exclude),
+      ),
+      forgetPool: api.tunnel.forgetPool.handler(async ({ input, context }) => {
+        const { removals } = pool()
+        const session = pool().session(context.session)
+        if ((context.session.callerRevision ?? 0) >= poolLinkSince)
+          await removals.prepareConfirmed(session, input.tx)
+        return removals.forgetPool(session, input.tx)
+      }),
       status: api.tunnel.status.handler(() => tunnel.status()),
       watch: api.tunnel.watch.handler(({ signal }) =>
         tunnel.watch(signal ?? new AbortController().signal),
@@ -856,8 +895,52 @@ export const createRouter = (options: {
       ),
       invite: api.machines.invite.handler(() => links.invite()),
       join: api.machines.join.handler(({ input }) => links.join(input.url, input.invite)),
-      remove: api.machines.remove.handler(({ input }) => links.remove(input.id)),
-      rename: api.machines.rename.handler(({ input }) => links.rename(input.id, input.word)),
+      remove: api.machines.remove.handler(({ input, context }) =>
+        options.pool
+          ? options.pool.legacyRemove(context.session, input.id)
+          : links.remove(input.id),
+      ),
+      removePlan: api.machines.removePlan.handler(({ context, input }) =>
+        pool().removals.removePlan(
+          pool().session(context.session),
+          input.id,
+          (context.session.callerRevision ?? 0) >= poolLinkSince,
+        ),
+      ),
+      removePool: api.machines.removePool.handler(async ({ context, input }) => {
+        const { removals } = pool()
+        const session = pool().session(context.session)
+        if ((context.session.callerRevision ?? 0) >= poolLinkSince)
+          await removals.prepareConfirmed(session, input.tx, input.id)
+        return removals.removePool(session, input.id, input.tx)
+      }),
+      linkPlan: api.machines.linkPlan.handler(({ input, context }) =>
+        pool().joining().linkPlan(pool().session(context.session), input.id),
+      ),
+      confirmLink: api.machines.confirmLink.handler(({ input, context }) =>
+        pool().joining().confirmLink(pool().session(context.session), input.tx, input.digest),
+      ),
+      joinPlan: api.machines.joinPlan.handler(({ context, input }) =>
+        pool().joining().joinPlan(pool().session(context.session), input.id),
+      ),
+      joinPool: api.machines.joinPool.handler(({ context, input }) =>
+        pool().joining().joinPool(pool().session(context.session), input.tx),
+      ),
+      pool: api.machines.pool.handler(({ context }) => pool().views.read(context.session)),
+      watchPool: api.machines.watchPool.handler(({ context, signal }) =>
+        pool().views.watch(context.session, signal),
+      ),
+      admissions: api.machines.admissions.handler(({ context }) =>
+        pool().admissions.admissions(pool().session(context.session)),
+      ),
+      approve: api.machines.approve.handler(({ context, input }) =>
+        pool().joining().approve(pool().session(context.session), input),
+      ),
+      rename: api.machines.rename.handler(({ input, context }) =>
+        options.pool
+          ? options.pool.rename(context.session, input.id, input.word)
+          : links.rename(input.id, input.word),
+      ),
       // A credential on that machine for the frontend asking (revision 37): links/devices.ts.
       credential: api.machines.credential.handler(({ input, context }) =>
         linkDevices.credential(input.id, input.asked === true, context.session),
@@ -865,13 +948,19 @@ export const createRouter = (options: {
     },
     link: {
       pair: api.link.pair.handler(({ input, context }) =>
-        links.pair(input.runner, context.session),
+        links.pair(input.runner, context.session, input.verifiedWss),
       ),
       hello: api.link.hello.handler(({ input, context }) =>
-        links.hello(input.runner, context.session),
+        links.hello(input.runner, context.session, input.verifiedWss),
       ),
-      // The other runner removed this one (revision 38): this one forgets the link too.
-      drop: api.link.drop.handler(({ context }) => links.dropped(context.session)),
+      tunnel: api.link.tunnel.handler(({ context, input }) =>
+        options.pool
+          ? options.pool.receive(context.session, input)
+          : { result: "insecure-link" as const },
+      ),
+      drop: api.link.drop.handler(({ context, input }) =>
+        options.pool ? options.pool.drop(context.session, input) : links.dropped(context.session),
+      ),
       // Messages between the two runners' agents (revision 36): links/messages.ts.
       roster: api.link.roster.handler(({ context, signal }) =>
         linkMessages.roster(context.session, signal ?? new AbortController().signal),
@@ -894,7 +983,9 @@ export const createRouter = (options: {
       ),
       // The person's frontends as devices here (revision 37): links/devices.ts.
       device: api.link.device.handler(({ input, context }) =>
-        linkDevices.device(input, context.session),
+        input.key === undefined
+          ? linkDevices.device(input, context.session)
+          : pool().key(context.session, poolDeviceInput.parse(input)),
       ),
       // The names its own devices go by now (revision 40): links/devices.ts.
       names: api.link.names.handler(({ input, context }) =>

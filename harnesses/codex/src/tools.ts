@@ -146,6 +146,9 @@ const known = (name: string, fields: Fields | undefined, input: string): ToolRun
     }
     case "list_agents":
       return { kind: "agent", title: "Listed subagents", detail: "" }
+    // The models spawn_agent may take (0.177.3), with no arguments.
+    case "list_agent_models":
+      return { kind: "agent", title: "Listed subagent models", detail: "" }
     case "wait_agent":
       return { kind: "agent", title: "Waited for a subagent", detail: "" }
     case "close_agent":
@@ -298,6 +301,10 @@ export const describe = (tool: string, input: string): ToolRun => {
     (mcp === undefined ? undefined : novadeckTool(mcp, fields)) ??
     known(
       subagentTool(tool.toLowerCase())
+        // The question and goal tools in their namespaces (0.177.3): a rollout records
+        // `message_user` and `goals` apart (`message_user__request_user_input`), the tool
+        // list spells them `goals.create_goal`.
+        .replace(/^(?:message_user|goals)(?:__|\.)/, "")
         .replace(/^clock__/, "clock.")
         .replace(/^mcp__codex_tui(?:__|\.)/, "codex_tui.")
         .replace(oldWorktreeTool, "codex_tui."),

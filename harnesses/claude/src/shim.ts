@@ -30,6 +30,9 @@ export const commands = [
   "upgrade",
 ]
 
+// Its help and version flags, which start no session: the shim runs it as it is, saying none starts.
+export const info = ["-h", "--help", "-v", "--version"]
+
 // Its options that take a value, as 2.1.318's `--help` lists them: the word after one is its
 // value, never a command, to this shim and to the runner's reading of a command line.
 export const valued = [
@@ -153,6 +156,7 @@ for novadeck_arg in "$@"; do
   case $novadeck_arg in
     ${many.join(" | ")}) novadeck_value=1 novadeck_list=1 ;;
     ${valued.join(" | ")}) novadeck_value=1 ;;
+    ${info.join(" | ")}) exec "$novadeck_real" "$@" ;;
     -*) ;;
     ${commands.join(" | ")}) exec "$novadeck_real" "$@" ;;
     *) break ;;
@@ -209,6 +213,7 @@ set "novadeck_arg=%novadeck_arg:"=%"
 if not defined novadeck_arg goto session
 for %%v in (${many.join(" ")}) do if "%novadeck_arg%"=="%%v" goto list
 for %%v in (${valued.join(" ")}) do if "%novadeck_arg%"=="%%v" goto value
+for %%h in (${info.join(" ")}) do if "%novadeck_arg%"=="%%h" goto plain
 if "%novadeck_arg:~0,1%"=="-" (
   shift
   goto command

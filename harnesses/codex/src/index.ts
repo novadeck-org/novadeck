@@ -18,7 +18,7 @@ import { decode } from "./decode.js"
 import { dialogs } from "./dialogs.js"
 import { codexHome } from "./home.js"
 import { fallbacks, installer } from "./install.js"
-import { readModels } from "./models.js"
+import { readModels, unlistedEfforts } from "./models.js"
 import { connect, connected, disconnect, files, hook, hookDialect, installed } from "./plugin.js"
 import { followRollout, followSubagent, rolloutPlans } from "./rollout.js"
 import { conversational, shapes } from "./shapes.js"
@@ -196,6 +196,7 @@ const launch: LaunchProfile = {
   // Its cache of the models it lists, in its home; the effort is a config override, left
   // bare (codex reads a value that isn't TOML as a string), so it has no quotes of its own.
   models: (install) => readModels(codexHome(install)),
+  unlistedEfforts,
   choose: ({ model, effort }) => [
     ...(model !== undefined ? ["--model", model] : []),
     ...(effort !== undefined ? ["-c", `model_reasoning_effort=${effort}`] : []),

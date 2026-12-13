@@ -20,6 +20,7 @@ import {
   noticesText,
   unlicensed,
 } from "../../../tools/build-kit/src/third-party-notices.ts"
+import { buildFiles, signatureFile } from "../../build-server/web.ts"
 
 // The headless server: one tarball per architecture, which install-server.sh unpacks and
 // bin/novadeck-server runs. It holds what the desktop app's runner process holds, built the
@@ -32,8 +33,13 @@ import {
 //   lib/cli.js              the runner, bundled, with its two worker threads beside it, and
 //                           THIRD_PARTY_NOTICES.txt, the licences of the packages it carries
 //   lib/node_modules/       node-pty, external as in the app, with this architecture's prebuild
-//   relay/novadeck-relay    the relay agents start for Novadeck's MCP server and hooks
+//   relay/novadeck-relay    the relay agents start for Novadeck's MCP server and hooks, and
+//                           the licences of what it links (THIRD_PARTY_NOTICES.txt, and the
+//                           Rust standard library's RUST_LIBRARY_NOTICES.html)
 //   web/                    the page the runner serves while Machines is on
+//   build.manifest          what the page's build holds, which a phone loads over the tunnel,
+//   build.statement         and what it is a build of; build.sig, a release's signature over
+//                           that, where the build has one
 //   tour/                   the tour's seed project and the library its page runs on
 //   install-server.sh       the installer this release renders, which `uninstall` runs
 //   VERSION, LICENSE
@@ -93,6 +99,9 @@ export const ptyFiles = (arch: Architecture): readonly string[] => [
   `prebuilds/linux-${arch}`,
 ]
 
+/** The licence files the relay's build writes beside it, which ship with it. */
+export const relayNotices = ["THIRD_PARTY_NOTICES.txt", "RUST_LIBRARY_NOTICES.html"] as const
+
 /** The tour's files, from where they sit in the repository to where they go under `tour/`. */
 export const tourFiles: readonly (readonly [from: string, to: string])[] = [
   ["backend/tour/assets/seed", "seed"],
@@ -147,7 +156,10 @@ export type ServerBuild = {
   readonly cache: string
   /** The relay for `arch`; the relay package's own build when left out. */
   readonly relay?: string
-  /** The page; the runner's `dist/web` (`pnpm build:server`) when left out. */
+  /**
+   * The page, with its build's files beside its folder; the runner's `dist/web`
+   * (`pnpm build:server`) when left out.
+   */
   readonly web?: string
 }
 
@@ -221,11 +233,29 @@ export const buildServer = async (options: ServerBuild): Promise<string> => {
   mkdirSync(join(stage, "relay"))
   cpSync(relay, join(stage, "relay/novadeck-relay"))
   chmodSync(join(stage, "relay/novadeck-relay"), 0o755)
+  // The relay's build writes the licences of what it links beside it.
+  for (const file of relayNotices) {
+    const from = join(dirname(relay), file)
+    if (!existsSync(from))
+      throw new Error(
+        `No ${file} beside the relay at ${relay}: give the relay in its build's dist folder, where its build writes ${file}`,
+      )
+    cpSync(from, join(stage, "relay", file))
+  }
 
   const web = options.web ?? join(root, "backend/runner/dist/web")
   if (!existsSync(join(web, "index.html")))
     throw new Error(`No page at ${web}: run pnpm build:server first`)
   cpSync(web, join(stage, "web"), { recursive: true })
+  // What the page's build holds, beside its folder as the runner reads them, and a release's
+  // signature where it has one.
+  for (const file of buildFiles) {
+    const from = join(dirname(web), file)
+    if (!existsSync(from)) throw new Error(`No ${file} beside ${web}: run pnpm build:server first`)
+    cpSync(from, join(stage, file))
+  }
+  if (existsSync(join(dirname(web), signatureFile)))
+    cpSync(join(dirname(web), signatureFile), join(stage, signatureFile))
 
   for (const [from, to] of tourFiles)
     cpSync(join(root, from), join(stage, "tour", to), { recursive: true })

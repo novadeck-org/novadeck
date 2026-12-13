@@ -3,6 +3,7 @@ import type {
   MachineLink,
   MachineLinks,
   MachineListener,
+  MachinePoolView,
   MachineTunnel,
   TunnelReason,
   TunnelView,
@@ -38,7 +39,19 @@ export type RunnerMachineLinks = {
   readonly stop: () => void
 }
 
-const linkOf = ({ id, name, word, url, state, since, waiting }: Machine): MachineLink => ({
+const linkOf = ({
+  id,
+  name,
+  word,
+  url,
+  state,
+  since,
+  waiting,
+  pool,
+  poolProblem,
+  machinesOff,
+  blocking,
+}: Machine): MachineLink => ({
   id,
   name,
   word,
@@ -46,6 +59,8 @@ const linkOf = ({ id, name, word, url, state, since, waiting }: Machine): Machin
   state,
   since,
   ...(waiting !== undefined && { waiting }),
+  ...(pool !== undefined && { pool: machinesOff ? "machines-off" : (poolProblem ?? pool) }),
+  ...(blocking !== undefined && { blocking }),
 })
 
 const viewOf = ({ settable, settings, state, failure }: Listener): ListenerView => ({
@@ -88,16 +103,31 @@ export const tunnelViewOf = (settings: TunnelSettings, status: TunnelStatus): Tu
   secret: settings.secret,
   connected: status.connected,
   relayState: status.relayState,
+  ...(status.relayProtocol !== undefined && {
+    relayProtocol:
+      status.relayProtocol === "r1" || status.relayProtocol === "r2"
+        ? status.relayProtocol
+        : "unknown",
+  }),
   mode: status.mode,
   binding: status.binding,
   library: status.library ?? "unknown",
-  ...(status.reason !== undefined && {
-    // A kind a later runner adds reads as a refusal, as the contract's fallback says.
-    reason: reasons.has(status.reason) ? status.reason : ("refused" satisfies TunnelReason),
-  }),
+  ...(status.capacity === "slot-full"
+    ? { reason: "slot-full" as const }
+    : (status.reason !== undefined || status.capacity !== undefined) && {
+        // A kind a later runner adds reads as a refusal, as the contract's fallback says.
+        reason:
+          status.reason !== undefined && reasons.has(status.reason)
+            ? status.reason
+            : ("refused" satisfies TunnelReason),
+      }),
   ...(status.problem !== undefined && { problem: status.problem }),
   phones: status.phones,
   origin: status.origin,
+  ...(status.recovery !== undefined && {
+    recovery: status.recovery === "change-secret" ? "change-secret" : "unknown",
+  }),
+  ...(status.removal !== undefined && { removal: status.removal }),
 })
 
 /**
@@ -141,6 +171,7 @@ export const runnerTunnel = (
     const timer = setInterval(then, ms)
     return () => clearInterval(timer)
   },
+  supports?: Runner["supports"],
 ): MachineTunnel => {
   const view = createStore<TunnelView | "none" | null>(null)
   let settings: TunnelSettings | undefined
@@ -228,6 +259,11 @@ export const runnerTunnel = (
     },
     invite: () => track(calls.invite()),
     forget: () => track(calls.forget()),
+    ...(supports?.("tunnel.forgetPlan") &&
+      supports("tunnel.forgetPool") && {
+        forgetPlan: (exclude: readonly string[]) => track(calls.forgetPlan(exclude)),
+        forgetPool: (tx: string) => track(calls.forgetPool(tx)),
+      }),
   }
 }
 
@@ -240,15 +276,93 @@ export const createRunnerMachineLinks = (
   // The tunnel, where the runner knows of it (revision 46), and whether it tells its changes
   // (`tunnel.watch`, revision 47).
   tunnelCalls?: { readonly calls: Runner["tunnel"]; readonly watches: boolean },
+  supports?: Runner["supports"],
 ): RunnerMachineLinks => {
   const list = createStore<readonly MachineLink[]>([])
   const servers = createStore<Readonly<Record<string, ServerUpdate>>>({})
+  let poolFollowers = 0
+  const pool = supports?.("machines.watchPool")
+    ? {
+        ...createStore<MachinePoolView | null>(null),
+        follow: (): (() => void) => {
+          poolFollowers += 1
+          if (poolFollowers === 1) followPool()
+          let active = true
+          return () => {
+            if (!active) return
+            active = false
+            poolFollowers -= 1
+            if (poolFollowers === 0) stopPool()
+          }
+        },
+      }
+    : undefined
   const listener = listenerCalls && runnerListener(listenerCalls, track)
-  const tunnel = tunnelCalls && runnerTunnel(tunnelCalls.calls, track, tunnelCalls.watches)
+  const tunnel = tunnelCalls && {
+    ...runnerTunnel(tunnelCalls.calls, track, tunnelCalls.watches, undefined, supports),
+    ...(pool && { pool }),
+  }
+  let following = false
+  let poolStream: ReturnType<Runner["machines"]["watchPool"]> | undefined
+  let poolRetry: ReturnType<typeof setTimeout> | undefined
+  let poolFailures = 0
+  const retryPool = (): void => {
+    if (!following || !pool || !poolFollowers || poolRetry !== undefined) return
+    const delay = Math.min(1_000 * 2 ** poolFailures, 30_000)
+    poolFailures = Math.min(poolFailures + 1, 5)
+    poolRetry = setTimeout(() => {
+      poolRetry = undefined
+      followPool()
+    }, delay)
+  }
+  const followPool = (): void => {
+    if (!following || !pool || !poolFollowers || poolStream || poolRetry !== undefined) return
+    let changes: ReturnType<Runner["machines"]["watchPool"]>
+    try {
+      changes = calls.watchPool()
+    } catch {
+      pool.update(() => null)
+      retryPool()
+      return
+    }
+    poolStream = changes
+    void consume(changes, (next) => {
+      if (poolStream !== changes) return
+      poolFailures = 0
+      pool.update(() => ({
+        self: next.self,
+        members: next.members.map(({ runner, direct, through, away, pool: state, blocking }) => ({
+          runner,
+          direct,
+          pool: state,
+          ...(through !== undefined && { through }),
+          ...(away && { away }),
+          ...(blocking !== undefined && { blocking }),
+        })),
+        confirmations: next.confirmations ?? [],
+      }))
+    }).finally(() => {
+      if (poolStream !== changes) return
+      poolStream = undefined
+      pool.update(() => null)
+      retryPool()
+    })
+  }
+  const stopPool = (): void => {
+    clearTimeout(poolRetry)
+    poolRetry = undefined
+    poolFailures = 0
+    const previous = poolStream
+    poolStream = undefined
+    pool?.update(() => null)
+    void previous?.return?.()?.catch(() => {})
+  }
   let stream: AsyncIterableIterator<Machine[], undefined> | undefined
   return {
     follow: () => {
+      following = true
       listener?.refresh()
+      followPool()
       if (stream) return
       const changes = calls.watch()
       stream = changes
@@ -263,12 +377,16 @@ export const createRunnerMachineLinks = (
       })
     },
     stop: () => {
-      void stream?.return?.()
+      following = false
+      stopPool()
+      const previous = stream
       stream = undefined
+      void previous?.return?.()?.catch(() => {})
     },
     servers,
     links: {
       list,
+      ...(pool && { pool }),
       invite: async () => {
         const invite = await track(calls.invite())
         return {
@@ -284,6 +402,42 @@ export const createRunnerMachineLinks = (
         return linkOf(await track(calls.join(read.url, read.invite)))
       },
       remove: (id) => track(calls.remove(id)),
+      ...(supports?.("machines.removePlan") &&
+        supports("machines.removePool") && {
+          removePlan: async (id: string) => {
+            const { tx, cut, away, keep, phones } = await track(calls.removePlan(id))
+            return { tx, cut, away, ...(keep && { keep }), ...(phones !== undefined && { phones }) }
+          },
+          removePool: (id: string, tx: string) => track(calls.removePool(id, tx)),
+        }),
+      ...(supports?.("machines.linkPlan") &&
+        supports("machines.confirmLink") && {
+          linkPlan: async (id: string) => {
+            const { request, phones } = await track(calls.linkPlan(id))
+            return {
+              request: {
+                tx: request.tx,
+                digest: request.digest,
+                issuer: request.issuer,
+                joining: request.joining,
+                roster: request.roster,
+              },
+              phones,
+            }
+          },
+          confirmLink: (tx: string, digest: string) => track(calls.confirmLink(tx, digest)),
+        }),
+      ...(supports?.("machines.joinPlan") &&
+        supports("machines.joinPool") && {
+          joinPlan: (id: string) => track(calls.joinPlan(id)),
+          joinPool: (tx: string) => track(calls.joinPool(tx)),
+        }),
+      ...(supports?.("machines.admissions") &&
+        supports("machines.approve") && {
+          admissions: () => track(calls.admissions()),
+          approve: (tx: string, digest: string, allow: boolean) =>
+            track(calls.approve(tx, digest, allow)),
+        }),
       rename: async (id, word) => linkOf(await track(calls.rename(id, word))),
       ...(listener && { listener }),
       ...(tunnel && { tunnel }),

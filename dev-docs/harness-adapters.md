@@ -1124,6 +1124,33 @@ same timestamp fence as a hook. A failed execution also settles it; a user shell
 an unfinished command or a declined request does not. This fallback waits for completion:
 it cannot infer approval while a yielded command is still running.
 
+With `approvals_reviewer = "auto_review"`, Codex fires `PermissionRequest` for every
+escalated command or patch its reviewer judges, though the person is never asked (probed
+2026-12-13, 0.177.3, `e2e/probes/codex-ask.e2e.ts`'s "auto-reviewed … denial" probes,
+fixtures/rejected.probe.json). One the reviewer rejects fires no `PostToolUse` and writes no
+completed item, and the rollout reader (`rejections.ts`) settles its request as `denied` from
+what the rollout does say, for the root in its rollout and for a subagent in the subagent's own:
+
+- A command's call output says `exec_command failed: CreateProcess { message:
+  "Rejected(\"…\")" }`, as a `PermissionRequest` hook's deny writes too. A plain
+  `exec_command` (or `shell_command`, assumed alike, not probed) names its call id, whose
+  arguments name the command, so its request is settled exactly.
+- A code-mode `exec` script's output names only the script, and a script may yield (`Script
+  running with cell ID N`) and run on, its later output that of the model's `wait` on that
+  cell. Once the script has ended, no command it asked about still waits on the person, so
+  if its outputs told of a rejection, every command its JavaScript writes as a string literal
+  (a whole `cmd:` value) is settled exactly (one the reviewer allowed settles with its item
+  too). Each rejection beyond those, for a command the script builds as it runs (a template
+  string with `${…}`), settles the actor's oldest `Bash` request asked since the script's
+  call (`since`, a second early for the two clocks), which may be another script's where two
+  run side by side.
+- A patch writes a `FileChange` item `declined`, named by its call id. A shell's heredoc or an
+  `apply_patch` call names the patch its request does, so it is settled exactly; a script's
+  is named by an id of its own, and settles the actor's oldest `apply_patch` request.
+
+A call Claude Code's auto mode classifier blocks leaves no request waiting, its turn still
+running (`e2e/probes/auto-mode-denial.e2e.ts`, 2.1.346).
+
 Denials differ by harness:
 
 - Codex fires `Interrupt` for the turn.
@@ -1763,8 +1790,10 @@ declaration.
   `ANTIGRAVITY_CONVERSATION_ID`. Otherwise a runner started from inside Claude
   Code makes every Claude Code in its terminals a child session, whose
   transcript saving is off.
-- Novadeck's Antigravity hook answers `PreToolUse` with `{"decision": "ask"}`, and
-  a test fails if an empty answer reaches Antigravity.
+- Novadeck's Antigravity hook answers `PreToolUse` with `{"decision": "ask"}` for a
+  shell command and with nothing for any other tool (1.5.27 shows "Grant requested
+  permission?" for the "ask" of `ask_question`, `invoke_subagent` and `manage_task`,
+  which it runs unasked otherwise); never `{}`, which denies the tool.
 
 **Model and clients**
 

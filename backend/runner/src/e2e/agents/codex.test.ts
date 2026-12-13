@@ -2,11 +2,14 @@ import { EventEmitter } from "node:events"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import { PassThrough } from "node:stream"
 
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { appServer } from "./codex.js"
+import { pins } from "../install.js"
+import { startFakeModel } from "../model/server.js"
+import { appServer, codex } from "./codex.js"
 
 const { spawn } = vi.hoisted(() => ({ spawn: vi.fn<() => ReturnType<typeof child>>() }))
 vi.mock("node:child_process", async (original) => ({
@@ -26,6 +29,29 @@ const child = () =>
 beforeEach(() => spawn.mockReset())
 
 describe("Codex's fixture app-server", () => {
+  it("gives Codex empty WAL databases and leaves the migrations to its first start", async () => {
+    const home = await mkdtemp(join(tmpdir(), "codex-seed-"))
+    const model = await startFakeModel({ dialects: [codex.dialect] })
+    try {
+      const sandbox = { home, root: home, project: join(home, "project"), env: {}, started: 0 }
+      const env = await codex.prepare(sandbox, model, { version: pins.codex!.version })
+      expect(env.CODEX_HOME).toBe(join(home, ".codex"))
+      for (const name of ["state_5", "logs_2", "goals_1", "memories_1", "queue_1"]) {
+        const db = new DatabaseSync(join(env.CODEX_HOME!, name + ".sqlite"), { readOnly: true })
+        try {
+          expect(db.prepare("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" })
+          expect(db.prepare("PRAGMA synchronous").get()?.synchronous).not.toBe(0)
+          expect(db.prepare("SELECT name FROM sqlite_schema").all()).toEqual([])
+        } finally {
+          db.close()
+        }
+      }
+    } finally {
+      await model.close()
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+
   it("accepts a fragmented CRLF initialize response before notifying initialized", async () => {
     const process = child()
     spawn.mockReturnValue(process)

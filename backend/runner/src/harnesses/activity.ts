@@ -383,9 +383,10 @@ export const bound = (
   (binding.instance === null || event.instance === null || binding.instance === event.instance)
 
 /**
- * The index of the request a result resolves: its own call, or loosely the actor's oldest.
- * A result's hook starts after its request's, so one that started before resolves an
- * earlier ask of the same call, never this one.
+ * The index of the request a result resolves: its own call, or loosely the actor's oldest,
+ * asked no earlier than the result's floor where it names one. A result's hook starts after
+ * its request's, so one that started before resolves an earlier ask of the same call, never
+ * this one.
  */
 const resolved = (
   pending: readonly Request[],
@@ -396,9 +397,13 @@ const resolved = (
     (request) => request.requestId === event.requestId && asked(request),
   )
   if (exact >= 0 || !event.loose) return exact
+  const { since = Number.NEGATIVE_INFINITY } = event
   return pending.findIndex(
     (request) =>
-      request.actor === event.actor && request.toolName === event.toolName && asked(request),
+      request.actor === event.actor &&
+      request.toolName === event.toolName &&
+      request.askedAt >= since &&
+      asked(request),
   )
 }
 

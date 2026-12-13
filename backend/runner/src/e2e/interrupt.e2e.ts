@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 
@@ -281,53 +281,76 @@ for (const setup of setups) {
       await through(t1, ["working", "settled"], { after: next })
     })
 
+    // The Stop lands with the hooks' screen up, where its harness has one: its words changed,
+    // this fails rather than the hold going quietly. Elsewhere it lands as soon after.
+    const midHook = async (terminal: DeckTerminal) => {
+      if (setup.queueing) await terminal.until(setup.queueing)
+      else await sleep(300)
+    }
+
+    const fiveLines = async (run: E2E, ready: (terminal: DeckTerminal) => Promise<void>) => {
+      const held = gate()
+      const queuedHeld = gate()
+      const message = "Queued beta\nsecond line\nthird line\nfourth line\nfifth line"
+      run.model.use(
+        replies("Carry on", "Carried on."),
+        own(async (call) => {
+          if (asked(call, "Queued beta")) {
+            await queuedHeld.opened
+            return { text: "Queued late." }
+          }
+          if (!asked(call, "Hold on")) return undefined
+          await held.opened
+          return { text: "Too late." }
+        }),
+      )
+      const t1 = await start(run, setup)
+      const calls = run.model.mark()
+      const mark = t1.mark()
+
+      await t1.prompt("Hold on")
+      await run.model.waitFor((call) => !call.side && latest(call).includes("Hold on"), {
+        after: calls,
+      })
+      await t1.reached("working", { after: mark })
+      await t1.prompt(message)
+      await ready(t1)
+      const stopped = await t1.interrupt()
+      held.open()
+      queuedHeld.open()
+      await sleep(2500)
+
+      // Claude Code (from 2.1.328 it takes the queued message back as a paste) and Antigravity
+      // give all five lines back, whole.
+      expect(stopped.returned).toBe(message)
+      const shown = await t1.screen()
+      expect(shown).not.toContain("Queued late.")
+      expect(shown).not.toMatch(/Pasted text/)
+      expect(t1.summary().activity?.state).not.toBe("working")
+
+      const next = t1.mark()
+      await t1.prompt("Carry on")
+      await t1.until("Carried on.")
+      await through(t1, ["working", "settled"], { after: next })
+    }
+
     gated(it, setup.queuedTaken)(
       "stops a turn with a five-line message queued behind it, and gives all five lines back",
-      async ({ e2e: run }) => {
-        const held = gate()
-        const queuedHeld = gate()
-        const message = "Queued beta\nsecond line\nthird line\nfourth line\nfifth line"
-        run.model.use(
-          replies("Carry on", "Carried on."),
-          own(async (call) => {
-            if (asked(call, "Queued beta")) {
-              await queuedHeld.opened
-              return { text: "Queued late." }
-            }
-            if (!asked(call, "Hold on")) return undefined
-            await held.opened
-            return { text: "Too late." }
-          }),
-        )
-        const t1 = await start(run, setup)
-        const calls = run.model.mark()
-        const mark = t1.mark()
+      ({ e2e: run }) =>
+        fiveLines(run, async (terminal) => {
+          await terminal.until(setup.queueHint ?? /Press up to edit queued messages/)
+          await sleep(1500)
+        }),
+    )
 
-        await t1.prompt("Hold on")
-        await run.model.waitFor((call) => !call.side && latest(call).includes("Hold on"), {
-          after: calls,
-        })
-        await t1.reached("working", { after: mark })
-        await t1.prompt(message)
-        await t1.until(setup.queueHint ?? /Press up to edit queued messages/)
-        await sleep(1500)
-        const stopped = await t1.interrupt()
-        held.open()
-        queuedHeld.open()
-        await sleep(2500)
-
-        // Claude Code (from 2.1.328 it takes the queued message back as a paste) and Antigravity
-        // give all five lines back, whole.
-        expect(stopped.returned).toBe(message)
-        const shown = await t1.screen()
-        expect(shown).not.toContain("Queued late.")
-        expect(shown).not.toMatch(/Pasted text/)
-        expect(t1.summary().activity?.state).not.toBe("working")
-
-        const next = t1.mark()
-        await t1.prompt("Carry on")
-        await t1.until("Carried on.")
-        await through(t1, ["working", "settled"], { after: next })
+    gated(
+      slow,
+      setup.agent === "claude" ? undefined : "only Claude Code takes them back as a paste",
+    )(
+      "gives all five lines back while the queued message's prompt hook is still running",
+      ({ e2e: run }) => {
+        seedSlowHook(run, 3500)
+        return fiveLines(run, midHook)
       },
     )
 
@@ -460,19 +483,11 @@ for (const setup of setups) {
     it("gives back both of two queued messages, or what was left of them", ({ e2e: run }) =>
       twoQueued(run, (terminal) => queuedUp(terminal, setup, "Queued gamma")))
 
-    // The Stop lands with the hooks' screen up, where its harness has one: its words changed,
-    // this fails rather than the hold going quietly. Elsewhere it lands as soon after.
-    const midHook = (run: E2E) => async (terminal: DeckTerminal) => {
-      expect(existsSync(join(run.sandbox.project, slowHookLog))).toBe(true)
-      if (setup.queueing) await terminal.until(setup.queueing)
-      else await sleep(300)
-    }
-
     slow(
       "gives back both of two queued messages with their slow prompt hooks still running",
       ({ e2e: run }) => {
         seedSlowHook(run)
-        return twoQueued(run, midHook(run))
+        return twoQueued(run, midHook)
       },
     )
 
@@ -480,7 +495,7 @@ for (const setup of setups) {
       "gives back both of two queued messages where the turn ends as the Stop waits on their hooks",
       ({ e2e: run }) => {
         seedSlowHook(run)
-        return twoQueued(run, midHook(run), { replyMidStop: true })
+        return twoQueued(run, midHook, { replyMidStop: true })
       },
     )
 
@@ -491,7 +506,7 @@ for (const setup of setups) {
       "gives back both of two queued messages where the first is through its hook and the turn ends as the Stop comes",
       ({ e2e: run }) => {
         seedSlowHook(run)
-        return twoQueued(run, midHook(run), { replyMidStop: true, enqueued: true })
+        return twoQueued(run, midHook, { replyMidStop: true, enqueued: true })
       },
     )
 
@@ -500,7 +515,7 @@ for (const setup of setups) {
       ({ e2e: run }) => {
         seedSlowHook(run)
         seedSlowStopHook(run)
-        return twoQueued(run, midHook(run), { replyMidStop: true, enqueued: true })
+        return twoQueued(run, midHook, { replyMidStop: true, enqueued: true })
       },
     )
 

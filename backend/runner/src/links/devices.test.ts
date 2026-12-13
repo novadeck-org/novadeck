@@ -1,7 +1,12 @@
+import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto"
+
 import { WireError } from "@novadeck/wire"
 import type { Session } from "@novadeck/wire/server"
 
+import { Devices, type DevicePool } from "../devices/devices.js"
+import { keyId } from "../devices/key.js"
 import { describe, expect, it } from "../test.js"
+import { WorkspaceStore } from "../workspaces/store.js"
 import { LinkDevices, type LinkDevicesOptions } from "./devices.js"
 
 const vps = { id: "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a", name: "vps", word: "vps" }
@@ -20,7 +25,7 @@ type Link = {
   names?: (input: unknown) => Promise<void>
 }
 
-const setUp = (link: Link | null) => {
+const setUp = (link: Link | null, poolKey?: (id: string) => boolean) => {
   const asked: Asked[] = []
   const told: unknown[] = []
   const renamed: ((device: { id: string; name: string }) => void)[] = []
@@ -36,6 +41,7 @@ const setUp = (link: Link | null) => {
   const ticketed: unknown[][] = []
   const dropHooks: ((runnerId: string, session: never) => Promise<void>)[] = []
   const options: LinkDevicesOptions = {
+    ...(poolKey && { poolKey }),
     links: {
       runner: (id) => (id === vps.id ? vps : undefined),
       runners: () => [vps.id],
@@ -131,6 +137,61 @@ const setUp = (link: Link | null) => {
 const gone = "9b1c2d3e-4f50-4a6b-8c7d-0e1f2a3b4c5d"
 
 describe("a frontend asking for a credential on a linked machine", () => {
+  it("keeps dormant bound phones on the legacy credential path until a device pool is committed", async ({
+    resources,
+  }) => {
+    const store = new WorkspaceStore()
+    resources.defer(() => store.close())
+    let pool: DevicePool | undefined
+    const local = new Devices(store.devices, { pool: { current: () => pool } })
+    const key = generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey.export({
+      format: "jwk",
+    })
+    const publicKey = Buffer.concat([
+      Buffer.from([4]),
+      Buffer.from(key.x!, "base64url"),
+      Buffer.from(key.y!, "base64url"),
+    ])
+    const id = keyId(publicKey)
+    const slot = "a".repeat(26)
+    const epoch = randomBytes(16).toString("base64url")
+    const runnerId = randomUUID()
+    store.devices.add({
+      id,
+      name: "Phone",
+      publicKey,
+      createdAt: 1,
+      origin: `https://${slot}.example`,
+      binding: { slot, epoch, pairedBy: runnerId },
+    })
+    const test = setUp({ revision: 52 }, (device) => local.isPoolKey(device))
+    resources.defer(() => test.devices.close())
+    const session = { principal: { device: { id, name: "Phone" } } } as Session
+    await expect(test.devices.credential(vps.id, false, session)).resolves.toEqual({
+      credential: "ndd_x",
+    })
+    expect(test.asked).toHaveLength(1)
+    const self = {
+      runnerId,
+      member: randomBytes(16).toString("base64url"),
+      hostKey: randomBytes(32),
+    }
+    pool = {
+      slot,
+      epoch,
+      origin: `https://${slot}.example`,
+      self,
+      members: [self],
+      neighbours: [],
+      drops: [],
+    }
+    await expect(test.devices.credential(vps.id, false, session)).resolves.toEqual({
+      credential: null,
+      refused: "outdated",
+    })
+    expect(test.asked).toHaveLength(1)
+  })
+
   it("refuses a frontend minted here at another runner's asking, which follows from there", async () => {
     const { devices, asked } = setUp({ revision: 37 })
     await expect(devices.credential(vps.id, false, carriedPhone)).rejects.toMatchObject({

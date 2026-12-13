@@ -16,7 +16,7 @@ import { describe, e2e, expect, gated, supported, type E2E } from "./fixture.js"
 import { losesAstral } from "./known-gaps.js"
 import { asked, gate, latest, type Call } from "./model/script.js"
 import { picture } from "./pictures.js"
-import { lacking, nestedRuns, own, replies, start, through, turn } from "./scenarios.js"
+import { changeMode, lacking, nestedRuns, own, replies, start, through, turn } from "./scenarios.js"
 
 // The chat view's way to an agent, the same for every harness (see messaging.e2e.ts for
 // the rule on parity): `agents.prompt` and `agents.interrupt`, read back through
@@ -125,7 +125,7 @@ for (const setup of setups) {
     })
 
     // A harness with no mode to change (pi's) has none to say.
-    gated(it, lacking(setup, "plan"))(
+    gated(it, lacking(setup, "mode"))(
       "says its mode between turns, the change showing in what it records",
       async ({ e2e: run }) => {
         run.model.use(() => ({ text: "Noted." }))
@@ -135,18 +135,7 @@ for (const setup of setups) {
         await t1.until("Noted.")
         // Its turn over first: Codex turns a command away while one runs (Windows CI).
         await through(t1, ["working", "settled"], { after: first })
-        const shiftTab = "\x1b[Z"
-        const write = (data: string) => run.deck.terminals.write({ terminalId: t1.id, data }, "e2e")
-        // Its plan mode, or Claude Code's accept-edits, the first Shift+Tab takes it to.
-        if (setup.agent === "codex" || setup.agent === "opencode") await setup.planning!.enter!(t1)
-        else {
-          write(shiftTab)
-          await sleep(1000)
-          if (setup.agent === "agy") {
-            write(shiftTab)
-            await sleep(1000)
-          }
-        }
+        await changeMode(setup, t1)
         await t1.submit("After the change")
         const said = {
           claude: "acceptEdits",

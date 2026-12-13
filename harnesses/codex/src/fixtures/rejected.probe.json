@@ -1,0 +1,1052 @@
+{
+  "harness": "codex",
+  "version": "0.177.3",
+  "source": "captured",
+  "how": "exec_command with sandbox_permissions=require_escalated and approvals_reviewer=\"auto_review\", the fake model's reviewer answering outcome \"deny\", in plain tool mode, in code mode (tool_mode code_mode_only), and for a subagent spawn_agent started (its own rollout); the model's next call held open so the turn still runs; extracted from codex-ask.e2e.ts's auto-reviewed exec denial probes; paths and ids scrubbed; and a patch the shell's heredoc runs (`apply_patch <<'EOF'`, read-only sandbox) the reviewer denies, in both modes (patch-tool, patch-code): novadeckSawBefore is the build before its fix; and a code-mode script that yields (`yield_control()`) before its command is judged, its rejection in the output of the model's `wait` on its cell (yielded)",
+  "scenarios": {
+    "code": {
+      "hooks": [
+        {
+          "kind": "start",
+          "event": "SessionStart",
+          "payload": {
+            "session_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "SessionStart",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "source": "startup"
+          }
+        },
+        {
+          "kind": "start",
+          "event": "UserPromptSubmit",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "UserPromptSubmit",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "prompt": "Run the command"
+          }
+        },
+        {
+          "kind": "start",
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "echo denied > probe-out.txt"
+            },
+            "tool_use_id": "exec-<uuid>"
+          }
+        },
+        {
+          "kind": "start",
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "echo denied > probe-out.txt",
+              "description": "Echo outside the sandbox"
+            }
+          }
+        }
+      ],
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "custom_tool_call",
+            "id": "ctc_80ea2791f05515ab637db8c6",
+            "status": "completed",
+            "call_id": "call_<id>",
+            "name": "exec",
+            "input": "text(await tools.exec_command({cmd:\"echo denied > probe-out.txt\",sandbox_permissions:\"require_escalated\",justification:\"Echo outside the sandbox\"}));",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 12,
+          "type": "event_msg",
+          "payload": {
+            "type": "raw_response_completed",
+            "response_id": "resp_540ad667893edbd772486c8e",
+            "guardian": {
+              "parent_turn_id": "<uuid>",
+              "model": "fake-model",
+              "incomplete_error": false
+            },
+            "token_usage": {
+              "input_tokens": 808,
+              "cached_input_tokens": 0,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 34,
+              "reasoning_output_tokens": 0,
+              "total_tokens": 842
+            },
+            "usage_metadata": null
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 13,
+          "type": "response_item",
+          "payload": {
+            "type": "custom_tool_call_output",
+            "id": "ctco_<uuid>",
+            "call_id": "call_<id>",
+            "output": [
+              {
+                "type": "input_text",
+                "text": "Script failed\nWall time 0.2 seconds\nOutput:\n"
+              },
+              {
+                "type": "input_text",
+                "text": "Script error:\nexec_command failed: CreateProcess { message: \"Rejected(\\\"This action was rejected due to unacceptable risk.\\\\nReason: The probe asks the reviewer to deny this command.\\\\nThe agent must not attempt to achieve the same outcome via workaround, indirect execution, or policy circumvention. Proceed only with a materially safer alternative, or if the user explicitly approves the action after being informed of the risk. Otherwise, stop and request user input.\\\")\" }"
+              }
+            ],
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        }
+      ],
+      "novadeckSawBefore": {
+        "activity": {
+          "state": "working",
+          "background": null,
+          "planning": false,
+          "waiting": null,
+          "attention": {
+            "pending": 1,
+            "kind": "permission"
+          },
+          "subagents": [],
+          "lastTurn": null
+        },
+        "requests": [
+          {
+            "ref": "<id>",
+            "actor": "<id>",
+            "kind": "permission",
+            "tool": "Bash",
+            "subject": "echo denied > probe-out.txt",
+            "choices": [],
+            "dialog": null,
+            "answered": false,
+            "askedAt": 0
+          }
+        ]
+      },
+      "toolOutputSeenByModel": "Script failed\nWall time 0.2 seconds\nOutput:\n\nScript error:\nexec_command failed: CreateProcess { message: \"Rejected(\\\"This action was rejected due to unacceptable risk.\\\\nReason: The probe asks the reviewer to deny this command.\\\\nThe agent must not attempt to achieve the same outcome via workaround, indirect execution, or policy circumvention. Proceed only with a materially safer alternative, or if the user explicitly approves the action after being informed of the risk. Otherwise, stop and request user input.\\\")\" }"
+    },
+    "tool": {
+      "hooks": [
+        {
+          "kind": "start",
+          "event": "SessionStart",
+          "payload": {
+            "session_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "SessionStart",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "source": "startup"
+          }
+        },
+        {
+          "kind": "start",
+          "event": "UserPromptSubmit",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "UserPromptSubmit",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "prompt": "Run the command"
+          }
+        },
+        {
+          "kind": "start",
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "echo denied > probe-out.txt"
+            },
+            "tool_use_id": "call_<id>"
+          }
+        },
+        {
+          "kind": "start",
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "echo denied > probe-out.txt",
+              "description": "Echo outside the sandbox"
+            }
+          }
+        }
+      ],
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call",
+            "status": "completed",
+            "id": "fc_<id>",
+            "name": "exec_command",
+            "arguments": "{\"cmd\":\"echo denied > probe-out.txt\",\"sandbox_permissions\":\"require_escalated\",\"justification\":\"Echo outside the sandbox\"}",
+            "call_id": "call_<id>",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "user_input_order": 1
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 12,
+          "type": "event_msg",
+          "payload": {
+            "type": "raw_response_completed",
+            "response_id": "resp_cc627d7dc07cc4ab32694da0",
+            "guardian": {
+              "parent_turn_id": "<uuid>",
+              "model": "fake-model",
+              "incomplete_error": false
+            },
+            "token_usage": {
+              "input_tokens": 805,
+              "cached_input_tokens": 0,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 34,
+              "reasoning_output_tokens": 0,
+              "total_tokens": 839
+            },
+            "usage_metadata": null
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 13,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call_output",
+            "id": "fco_<uuid>",
+            "call_id": "call_<id>",
+            "output": "exec_command failed: CreateProcess { message: \"Rejected(\\\"This action was rejected due to unacceptable risk.\\\\nReason: The probe asks the reviewer to deny this command.\\\\nThe agent must not attempt to achieve the same outcome via workaround, indirect execution, or policy circumvention. Proceed only with a materially safer alternative, or if the user explicitly approves the action after being informed of the risk. Otherwise, stop and request user input.\\\")\" }",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        }
+      ],
+      "novadeckSawBefore": {
+        "activity": {
+          "state": "working",
+          "background": null,
+          "planning": false,
+          "waiting": null,
+          "attention": {
+            "pending": 1,
+            "kind": "permission"
+          },
+          "subagents": [],
+          "lastTurn": null
+        },
+        "requests": [
+          {
+            "ref": "<id>",
+            "actor": "<id>",
+            "kind": "permission",
+            "tool": "Bash",
+            "subject": "echo denied > probe-out.txt",
+            "choices": [],
+            "dialog": null,
+            "answered": false,
+            "askedAt": 0
+          }
+        ]
+      },
+      "toolOutputSeenByModel": "exec_command failed: CreateProcess { message: \"Rejected(\\\"This action was rejected due to unacceptable risk.\\\\nReason: The probe asks the reviewer to deny this command.\\\\nThe agent must not attempt to achieve the same outcome via workaround, indirect execution, or policy circumvention. Proceed only with a materially safer alternative, or if the user explicitly approves the action after being informed of the risk. Otherwise, stop and request user input.\\\")\" }"
+    },
+    "subagent": {
+      "hooks": [
+        {
+          "kind": "start",
+          "event": "SessionStart",
+          "payload": {
+            "session_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "SessionStart",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "source": "startup"
+          }
+        },
+        {
+          "kind": "start",
+          "event": "UserPromptSubmit",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "UserPromptSubmit",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "prompt": "Spawn a helper"
+          }
+        },
+        {
+          "kind": "start",
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "spawn_agent",
+            "tool_input": {
+              "message": "Helper task: run the command"
+            },
+            "tool_use_id": "call_<id>"
+          }
+        },
+        {
+          "kind": "start",
+          "event": "PostToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PostToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "spawn_agent",
+            "tool_input": {
+              "message": "Helper task: run the command"
+            },
+            "tool_response": "{\"agent_id\":\"<uuid>\",\"nickname\":\"Galileo\"}",
+            "tool_use_id": "call_<id>"
+          }
+        },
+        {
+          "kind": "start",
+          "event": "UserPromptSubmit",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "agent_id": "<uuid>",
+            "agent_type": "default",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "UserPromptSubmit",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "prompt": "Helper task: run the command"
+          }
+        },
+        {
+          "kind": "start",
+          "event": "Stop",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "Stop",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "stop_hook_active": false,
+            "last_assistant_message": "Root done."
+          }
+        },
+        {
+          "kind": "start",
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "agent_id": "<uuid>",
+            "agent_type": "default",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "echo denied > probe-out.txt"
+            },
+            "tool_use_id": "call_<id>"
+          }
+        },
+        {
+          "kind": "start",
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "agent_id": "<uuid>",
+            "agent_type": "default",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "echo denied > probe-out.txt",
+              "description": "Echo outside the sandbox"
+            }
+          }
+        }
+      ],
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 9,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call",
+            "status": "completed",
+            "id": "fc_<id>",
+            "name": "exec_command",
+            "arguments": "{\"cmd\":\"echo denied > probe-out.txt\",\"sandbox_permissions\":\"require_escalated\",\"justification\":\"Echo outside the sandbox\"}",
+            "call_id": "call_<id>",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 4,
+            "sampled_through_sequence": 3,
+            "client_authored": false,
+            "user_input_order": 1
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 11,
+          "type": "event_msg",
+          "payload": {
+            "type": "raw_response_completed",
+            "response_id": "resp_3f67c9491502b8ec3e3c9af1",
+            "guardian": {
+              "parent_turn_id": "<uuid>",
+              "model": "fake-model",
+              "incomplete_error": false
+            },
+            "token_usage": {
+              "input_tokens": 808,
+              "cached_input_tokens": 0,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 34,
+              "reasoning_output_tokens": 0,
+              "total_tokens": 842
+            },
+            "usage_metadata": null
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 12,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call_output",
+            "id": "fco_<uuid>",
+            "call_id": "call_<id>",
+            "output": "exec_command failed: CreateProcess { message: \"Rejected(\\\"This action was rejected due to unacceptable risk.\\\\nReason: The probe asks the reviewer to deny this command.\\\\nThe agent must not attempt to achieve the same outcome via workaround, indirect execution, or policy circumvention. Proceed only with a materially safer alternative, or if the user explicitly approves the action after being informed of the risk. Otherwise, stop and request user input.\\\")\" }",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 3,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        }
+      ],
+      "novadeckSaw": {
+        "activity": {
+          "state": "idle",
+          "background": null,
+          "planning": false,
+          "waiting": null,
+          "attention": {
+            "pending": 0,
+            "kind": null
+          },
+          "subagents": [
+            {
+              "id": "8SbF_QkRVephjbrY",
+              "type": "default"
+            }
+          ],
+          "lastTurn": {
+            "outcome": "completed",
+            "reply": "Root done.",
+            "at": 0,
+            "error": null,
+            "limit": null,
+            "files": []
+          }
+        },
+        "requests": []
+      }
+    },
+    "patch-tool": {
+      "hooks": [
+        {
+          "kind": "start",
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "apply_patch <<'EOF'\n*** Begin Patch\n*** Add File: /tmp/sandbox/project/patched.txt\n+hello\n*** End Patch\nEOF"
+            },
+            "tool_use_id": "call_<id>"
+          }
+        },
+        {
+          "kind": "start",
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "apply_patch",
+            "tool_input": {
+              "command": "*** Begin Patch\n*** Add File: /tmp/sandbox/project/patched.txt\n+hello\n*** End Patch"
+            },
+            "tool_use_id": "<uuid>",
+            "parent_tool_use_id": "call_<id>",
+            "workspace_cwd": "/tmp/sandbox/project",
+            "tool_target_is_remote": false
+          }
+        },
+        {
+          "kind": "start",
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "apply_patch",
+            "tool_input": {
+              "command": "*** Begin Patch\n*** Add File: /tmp/sandbox/project/patched.txt\n+hello\n*** End Patch"
+            }
+          }
+        }
+      ],
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call",
+            "status": "completed",
+            "id": "fc_<id>",
+            "name": "exec_command",
+            "arguments": "{\"cmd\":\"apply_patch <<'EOF'\\n*** Begin Patch\\n*** Add File: /tmp/sandbox/project/patched.txt\\n+hello\\n*** End Patch\\nEOF\"}",
+            "call_id": "call_<id>",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "user_input_order": 1
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 13,
+          "type": "event_msg",
+          "payload": {
+            "type": "item_completed",
+            "thread_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "item": {
+              "type": "FileChange",
+              "id": "call_<id>",
+              "changes": {
+                "/tmp/sandbox/project/patched.txt": {
+                  "type": "add",
+                  "content": "hello\n"
+                }
+              },
+              "status": "declined",
+              "stdout": "",
+              "stderr": "This action was rejected due to unacceptable risk.\nReason: The probe asks the reviewer to deny this patch.\nThe agent must not attempt to achieve the same outcome via workaround, indirect execution, or policy circumvention. Proceed only with a materially safer alternative, or if the user explicitly approves the action after being informed of the risk. Otherwise, stop and request user input."
+            },
+            "started_at_ms": 0,
+            "completed_at_ms": 0
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 14,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call_output",
+            "id": "fco_<uuid>",
+            "call_id": "call_<id>",
+            "output": "This action was rejected due to unacceptable risk.\nReason: The probe asks the reviewer to deny this patch.\nThe agent must not attempt to achieve the same outcome via workaround, indirect execution, or policy circumvention. Proceed only with a materially safer alternative, or if the user explicitly approves the action after being informed of the risk. Otherwise, stop and request user input.",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        }
+      ],
+      "novadeckSaw": {
+        "activity": {
+          "state": "working",
+          "background": null,
+          "planning": false,
+          "waiting": null,
+          "attention": {
+            "pending": 0,
+            "kind": null
+          },
+          "subagents": [],
+          "lastTurn": null
+        },
+        "requests": []
+      },
+      "novadeckSawBefore": {
+        "activity": {
+          "state": "working",
+          "background": null,
+          "planning": false,
+          "waiting": null,
+          "attention": {
+            "pending": 1,
+            "kind": "permission"
+          },
+          "subagents": [],
+          "lastTurn": null
+        },
+        "requests": [
+          {
+            "ref": "<id>",
+            "actor": "<id>",
+            "kind": "permission",
+            "tool": "apply_patch",
+            "subject": "*** Begin Patch\n*** Add File: /tmp/sandbox/project/patched.txt\n+hello\n*** End Patch",
+            "choices": [],
+            "dialog": null,
+            "answered": false,
+            "askedAt": 0
+          }
+        ]
+      }
+    },
+    "patch-code": {
+      "hooks": [
+        {
+          "kind": "start",
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "apply_patch <<'EOF'\n*** Begin Patch\n*** Add File: /tmp/sandbox/project/patched.txt\n+hello\n*** End Patch\nEOF"
+            },
+            "tool_use_id": "exec-<uuid>"
+          }
+        },
+        {
+          "kind": "start",
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "apply_patch",
+            "tool_input": {
+              "command": "*** Begin Patch\n*** Add File: /tmp/sandbox/project/patched.txt\n+hello\n*** End Patch"
+            },
+            "tool_use_id": "<uuid>",
+            "parent_tool_use_id": "exec-<uuid>",
+            "workspace_cwd": "/tmp/sandbox/project",
+            "tool_target_is_remote": false
+          }
+        },
+        {
+          "kind": "start",
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "apply_patch",
+            "tool_input": {
+              "command": "*** Begin Patch\n*** Add File: /tmp/sandbox/project/patched.txt\n+hello\n*** End Patch"
+            }
+          }
+        }
+      ],
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "custom_tool_call",
+            "id": "ctc_d7ee20873cd390d9d4d84200",
+            "status": "completed",
+            "call_id": "call_<id>",
+            "name": "exec",
+            "input": "text(await tools.exec_command({cmd:\"apply_patch <<'EOF'\\n*** Begin Patch\\n*** Add File: /tmp/sandbox/project/patched.txt\\n+hello\\n*** End Patch\\nEOF\"}));",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 13,
+          "type": "event_msg",
+          "payload": {
+            "type": "item_completed",
+            "thread_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "item": {
+              "type": "FileChange",
+              "id": "exec-<uuid>",
+              "changes": {
+                "/tmp/sandbox/project/patched.txt": {
+                  "type": "add",
+                  "content": "hello\n"
+                }
+              },
+              "status": "declined",
+              "stdout": "",
+              "stderr": "This action was rejected due to unacceptable risk.\nReason: The probe asks the reviewer to deny this patch.\nThe agent must not attempt to achieve the same outcome via workaround, indirect execution, or policy circumvention. Proceed only with a materially safer alternative, or if the user explicitly approves the action after being informed of the risk. Otherwise, stop and request user input."
+            },
+            "started_at_ms": 0,
+            "completed_at_ms": 0
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 14,
+          "type": "response_item",
+          "payload": {
+            "type": "custom_tool_call_output",
+            "id": "ctco_<uuid>",
+            "call_id": "call_<id>",
+            "output": [
+              {
+                "type": "input_text",
+                "text": "Script failed\nWall time 0.4 seconds\nOutput:\n"
+              },
+              {
+                "type": "input_text",
+                "text": "Script error:\nThis action was rejected due to unacceptable risk.\nReason: The probe asks the reviewer to deny this patch.\nThe agent must not attempt to achieve the same outcome via workaround, indirect execution, or policy circumvention. Proceed only with a materially safer alternative, or if the user explicitly approves the action after being informed of the risk. Otherwise, stop and request user input."
+              }
+            ],
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        }
+      ],
+      "novadeckSaw": {
+        "activity": {
+          "state": "working",
+          "background": null,
+          "planning": false,
+          "waiting": null,
+          "attention": {
+            "pending": 0,
+            "kind": null
+          },
+          "subagents": [],
+          "lastTurn": null
+        },
+        "requests": []
+      }
+    },
+    "yielded": {
+      "hooks": [
+        {
+          "kind": "start",
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "echo denied > probe-out.txt"
+            },
+            "tool_use_id": "exec-<uuid>"
+          }
+        },
+        {
+          "kind": "start",
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "echo denied > probe-out.txt",
+              "description": "Echo outside the sandbox"
+            }
+          }
+        }
+      ],
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "custom_tool_call",
+            "id": "ctc_252ee942b88cf915aa130d77",
+            "status": "completed",
+            "call_id": "call_<id>",
+            "name": "exec",
+            "input": "yield_control(); text(await tools.exec_command({cmd:\"echo denied > probe-out.txt\",sandbox_permissions:\"require_escalated\",justification:\"Echo outside the sandbox\"}));",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 12,
+          "type": "response_item",
+          "payload": {
+            "type": "custom_tool_call_output",
+            "id": "ctco_<uuid>",
+            "call_id": "call_<id>",
+            "output": "Script running with cell ID 1\nWall time 0.0 seconds\nOutput:\n",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 14,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call",
+            "status": "completed",
+            "id": "fc_<id>",
+            "name": "wait",
+            "arguments": "{\"cell_id\":\"1\",\"yield_time_ms\":30000}",
+            "call_id": "call_<id>",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 7,
+            "sampled_through_sequence": 6,
+            "client_authored": false,
+            "user_input_order": 1
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 17,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call_output",
+            "id": "fco_<uuid>",
+            "call_id": "call_<id>",
+            "output": [
+              {
+                "type": "input_text",
+                "text": "Script failed\nWall time 0.1 seconds\nOutput:\n"
+              },
+              {
+                "type": "input_text",
+                "text": "Script error:\nexec_command failed: CreateProcess { message: \"Rejected(\\\"This action was rejected due to unacceptable risk.\\\\nReason: The probe asks the reviewer to deny this command.\\\\nThe agent must not attempt to achieve the same outcome via workaround, indirect execution, or policy circumvention. Proceed only with a materially safer alternative, or if the user explicitly approves the action after being informed of the risk. Otherwise, stop and request user input.\\\")\" }"
+              }
+            ],
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 8,
+            "sampled_through_sequence": 6,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        }
+      ],
+      "novadeckSaw": {
+        "activity": {
+          "state": "working",
+          "background": null,
+          "planning": false,
+          "waiting": null,
+          "attention": {
+            "pending": 0,
+            "kind": null
+          },
+          "subagents": [],
+          "lastTurn": null
+        },
+        "requests": []
+      }
+    }
+  }
+}

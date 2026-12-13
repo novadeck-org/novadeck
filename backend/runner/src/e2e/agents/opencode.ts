@@ -136,6 +136,11 @@ export const opencode: AgentSetup = {
   // Its plan agent (Tab switches to it) may only read; with its experimental plan mode the
   // model writes the plan into the data folder's `plans` (named in its prompt) and calls
   // `plan_exit`, which asks whether to build it, as a question (probed 2026-11-22, 1.19.6).
+  // Tab switches to its plan agent, which its box's footer names.
+  mode: {
+    enter: async (terminal) => terminal.press("\t"),
+    shows: /┃ +Plan · /,
+  },
   planning: {
     enter: async (terminal) => {
       await terminal.press("\t")

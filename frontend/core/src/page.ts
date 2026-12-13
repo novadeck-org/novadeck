@@ -48,22 +48,29 @@ export type Page = {
   readonly command: Store<string | null>
   // Trades a sign-in code (or a whole sign-in link) for this browser's sign-in on its own runner,
   // shared by all its tabs. The page also signs in by itself from a link's `#sign-in=<code>`,
-  // then strips it.
+  // then strips it. Tunnel pages open their pairing loader instead.
   readonly signIn: (code: string) => void
-  // From `signed-out-here`: back to `needs-sign-in`, which takes a new link.
+  // From `signed-out-here`: asks for a new link; tunnel pages open the pairing loader.
   readonly signInAgain: () => void
   // From `unreachable`: tries again now (the page also tries again by itself). From
   // `sign-in-closed`: trades the code again.
   readonly retry: () => void
   // Signs this browser out at its own runner, which ends it on every machine, in every tab.
+  // A phone may hand confirmation to native and keep its session until that confirmation.
   // Rejects where it couldn't (the runner didn't answer): then nothing changed, and the app runs on.
   readonly signOut: () => Promise<void>
   // A phone's page over the tunnel (architecture/tunnel-design.md, §6), absent elsewhere: it
   // reaches one computer, and pairs again at the relay's loader (`pair`, which leaves the page),
-  // from a new QR code or link, or with a fresh code typed here.
+  // from a new QR code or link. The loader owns the link key and code.
   readonly tunnel?:
     | {
         readonly pair: () => void
+        // The last attempt to open pairing failed. The person can try again here.
+        readonly pairFailed?: Store<boolean>
+        // The name reported for the exact live pin by the guest, absent for an unnamed target.
+        readonly targetName?: Store<string | undefined>
+        // Authenticated retirement advice from a computer that moved to another pool.
+        readonly moved?: Store<boolean>
         // Whether this phone signed out while its computer couldn't be told: its key is gone
         // here, but the computer lists it until it's signed out there. Until it pairs again.
         readonly unheard: Store<boolean>

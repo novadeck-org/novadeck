@@ -40,6 +40,7 @@ import {
   Monitor,
   Moon,
   Palette,
+  PanelLeft,
   PawPrint,
   Scaling,
   ScrollText,
@@ -77,6 +78,7 @@ import { builtInFont, fontChoices, isBundled } from "./font-choices"
 import { forgesExplanation, type ForgeRow } from "./forge-rows"
 import { ForgeRows } from "./ForgeRows"
 import { MachineAgentSwitches, machineAgentsNote, type MachineAgents } from "./MachineAgents"
+import { MachineIcons } from "./MachineRoster"
 import { LinkedMachines, MachineLinking, ReloadToFollow } from "./MachinesPage"
 import { murmurDescription } from "./murmur-addon"
 import { MurmurAddon, type MurmurAddonValue } from "./MurmurAddon"
@@ -1010,6 +1012,8 @@ export const Preferences = ({
     tab === null ? (hasAgentsTab ? "agents" : fallbackTab) : hidden(tab) ? fallbackTab : tab
   // Whether a page's controls are on screen to open: its tab's, or every page in the one scroll.
   const onPage = (page: PreferencesTab): boolean => flowing || shown === page
+  const visiblePool = open && hasMachines && onPage("machines") ? machineLinks.pool : undefined
+  useEffect(() => visiblePool?.follow?.(), [visiblePool])
   // The menu marks the page being read as the one scroll moves, and the address follows it.
   const markedRef = useRef(shown)
   const tabChange = useRef(onTabChange)
@@ -1817,8 +1821,8 @@ export const Preferences = ({
                       label="When an agent needs you"
                       description={
                         notices
-                          ? "A question, an approval, or trouble that stopped it. You get a toast while you're in Novadeck, or a desktop notification while Novadeck is in the background. Either one opens the Inbox."
-                          : "A question, an approval, or trouble that stopped it. You get a toast in the corner. It opens the Inbox."
+                          ? "A question, an approval, or trouble that stopped it. You get a toast while you're in Novadeck, or a desktop notification while Novadeck is in the background. A notification opens the Inbox."
+                          : "A question, an approval, or trouble that stopped it. You get a toast in the corner."
                       }
                       descriptionId="notify-needs-description"
                     />
@@ -1829,6 +1833,25 @@ export const Preferences = ({
                       describedBy="notify-needs-description"
                     />
                   </div>
+                  {/* A phone has no room beside a tab: its toast always opens the Inbox. */}
+                  {!phone && (
+                    <div className={`preference-row ${settingRowClasses}`}>
+                      <SettingText
+                        id="toast-beside-label"
+                        icon={PanelLeft}
+                        label="Open toasts beside their tab"
+                        description="Clicking a toast takes you to its terminal and opens it beside its tab. Off, it opens in the Inbox and you stay where you are."
+                        descriptionId="toast-beside-description"
+                      />
+                      <Switch
+                        checked={value.toastBeside !== false}
+                        onChange={(toastBeside) => onChange({ ...value, toastBeside })}
+                        labelledBy="toast-beside-label"
+                        describedBy="toast-beside-description"
+                        disabled={!value.notifyNeeds}
+                      />
+                    </div>
+                  )}
                   <div className={`preference-row ${settingRowClasses}`}>
                     <SettingText
                       id="notify-finished-label"
@@ -1968,37 +1991,41 @@ export const Preferences = ({
               </Page>
             )}
             {hasMachines && machineLinks && (
-              <Page id="machines" flowing={flowing} hidden={hidden("machines")}>
-                {serverUpdates && <ThisServerSection updates={serverUpdates} />}
-                {machines?.follow === undefined && (
-                  <Section title="This window">
-                    <ReloadToFollow reload={reload} />
+              <MachineIcons links={machineLinks} servers={serverUpdates}>
+                <Page id="machines" flowing={flowing} hidden={hidden("machines")}>
+                  {serverUpdates && <ThisServerSection updates={serverUpdates} />}
+                  {machines?.follow === undefined && (
+                    <Section title="This window">
+                      <ReloadToFollow reload={reload} />
+                    </Section>
+                  )}
+                  {machineLinks.tunnel && (
+                    <FromAnywhereSection
+                      tunnel={machineLinks.tunnel}
+                      listener={machineLinks.listener}
+                    />
+                  )}
+                  {machineLinks.listener && (
+                    <ThisComputerSection listener={machineLinks.listener} />
+                  )}
+                  {machines?.browsers && (
+                    <BrowserSections machines={machines} tunnel={machineLinks.tunnel} />
+                  )}
+                  <Section
+                    title="Link a machine"
+                    description="One runner others can reach makes an invite; the other joins with it. This app then shows the projects and terminals of every machine this computer links to."
+                  >
+                    <MachineLinking links={machineLinks} {...(machines && { machines })} />
                   </Section>
-                )}
-                {machineLinks.tunnel && (
-                  <FromAnywhereSection
-                    tunnel={machineLinks.tunnel}
-                    listener={machineLinks.listener}
-                  />
-                )}
-                {machineLinks.listener && <ThisComputerSection listener={machineLinks.listener} />}
-                {machines?.browsers && (
-                  <BrowserSections machines={machines} tunnel={machineLinks.tunnel} />
-                )}
-                <Section
-                  title="Link a machine"
-                  description="One runner others can reach makes an invite; the other joins with it. This app then shows the projects and terminals of every machine this computer links to."
-                >
-                  <MachineLinking links={machineLinks} {...(machines && { machines })} />
-                </Section>
-                <Section title="Linked machines">
-                  <LinkedMachines
-                    links={machineLinks}
-                    {...(machines && { machines })}
-                    {...(serverUpdates && { servers: serverUpdates })}
-                  />
-                </Section>
-              </Page>
+                  <Section title="Linked machines">
+                    <LinkedMachines
+                      links={machineLinks}
+                      {...(machines && { machines })}
+                      {...(serverUpdates && { servers: serverUpdates })}
+                    />
+                  </Section>
+                </Page>
+              </MachineIcons>
             )}
             <Page id="shortcuts" flowing={flowing} hidden={hidden("shortcuts")}>
               {shortcutGroups(currentPlatform()).map(({ title, description, items }) => (

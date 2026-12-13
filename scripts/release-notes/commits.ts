@@ -17,7 +17,7 @@ export type Commit = {
 
 // The scopes of changes that are not the app: the try demo, the wire between processes, the
 // atlas, the release pipeline, CI, tests and dependencies, and the scripts and harness
-// adapters around the product.
+// adapters around the product. The phone app (`mobile`) is the app: every release carries it.
 export const excludedScopes: ReadonlySet<string> = new Set([
   "demo",
   "wire",

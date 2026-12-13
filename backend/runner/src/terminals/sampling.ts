@@ -331,8 +331,7 @@ const boundAgentWork = async (
 export const busyTerminals = async (
   records: Iterable<Record>,
   trees?: Parameters<typeof hasChildProcess>[1],
-  // As long as the table may take, not hibernation's shorter bound: a slow listing would
-  // make every bound agent unknown.
+  // As long as the table may take: a slow listing would make every bound agent unknown.
   listing: Listing = processListing(process.platform, undefined, listingMs),
 ): Promise<BusyShells> => {
   const shells = [...records].filter(

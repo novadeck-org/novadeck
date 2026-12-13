@@ -81,7 +81,8 @@ const readyToCode = (
   // The footer wraps with the width; the file is its last word. From 2.1.337 a row too narrow
   // for the path cuts it from the left instead (`· …an-the-button-fizzy-steele.md` at 60
   // columns, seen 2026-12-05): enough of the name must show to tell it is this one.
-  const footer = flat(read.rest.join(""))
+  // From 2.1.341 the file is followed by `· esc to cancel` (seen 2026-12-10).
+  const footer = flat(read.rest.join("")).replace(/·esctocancel$/, "")
   const cut = /·…(.+)$/.exec(footer)?.[1]
   const named =
     footer.endsWith(flat(name)) ||

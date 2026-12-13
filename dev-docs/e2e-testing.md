@@ -169,11 +169,11 @@ again without it. These tests skip anywhere else. Its traces upload as
 
 | Harness     | Published as                                                                               | Version |
 | ----------- | ------------------------------------------------------------------------------------------ | ------- |
-| Claude Code | npm, `@anthropic-ai/claude-code`                                                           | 2.1.337 |
-| Codex       | npm, `@openai/codex`                                                                       | 0.174.0 |
-| Antigravity | an archive, by its address and SHA-512 (Linux, macOS, Windows; x86-64, and arm64 on macOS) | 1.5.25  |
+| Claude Code | npm, `@anthropic-ai/claude-code`                                                           | 2.1.346 |
+| Codex       | npm, `@openai/codex`                                                                       | 0.177.3 |
+| Antigravity | an archive, by its address and SHA-512 (Linux, macOS, Windows; x86-64, and arm64 on macOS) | 1.5.30  |
 | opencode    | npm, `opencode-ai`                                                                         | 1.19.6  |
-| pi          | npm, `@earendil-works/pi-coding-agent`                                                     | 1.8.0   |
+| pi          | npm, `@earendil-works/pi-coding-agent`                                                     | 1.10.0  |
 
 `install.ts` installs each harness into `<cache>/<harness>-<version>`, staging it first
 in a folder with a random name so an interrupted install never counts as done, and
@@ -1222,6 +1222,12 @@ transcript says.
   `prefix_rule(pattern = ["codex", "exec"], decision = "allow")`) lets `codex exec` run
   unasked, for `shell`; so allowed, the nested Codex reached the fake model and wrote its
   rollout in its home.
+- **First start.** Each test gets a fresh home. Before `codex app-server` starts,
+  the fixture creates empty SQLite databases in WAL mode. Codex 0.177.3 otherwise
+  makes six extra sync calls per database before answering `initialize`. The fixture
+  closes its connections before launch, so Codex runs its own migrations with its
+  usual durability settings. When changing the pin, check the database names in
+  `seedDatabases` against the files the new version creates in a fresh home.
 - **Its startup screens.** Seeded `folderTrusted: false`, the project is made a Git
   repository: Codex 0.160.1 and later ask "Trust this folder?" only in one, where
   0.159.3 asked of any folder. Codex draws that question and "Hooks need review" before

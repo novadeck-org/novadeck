@@ -17,6 +17,7 @@ import { describe, e2e, expect, gated, supported } from "./fixture.js"
 import { installHarness } from "./install.js"
 import { asked, gate, latest, tool } from "./model/script.js"
 import {
+  changeMode,
   deliveries,
   delivered,
   holds,
@@ -198,6 +199,36 @@ for (const setup of setups) {
       ])
       expect(messages(t2)).toEqual(messages(t1))
     })
+
+    // A mode can draw in the empty box: Antigravity's accept-edits and plan modes show a hint
+    // there, cut with `...` on a window too narrow for it (fixtures/mode-hint.probe.json). The
+    // box reads empty all the same, so a message isn't held as if the person had typed there.
+    gated(it, lacking(setup, "mode"))(
+      "rings an idle agent in another mode on a narrow window",
+      async ({ e2e: run }) => {
+        run.model.use(
+          sends("Ask fox for its colour", "fox", "What is your colour?"),
+          own((call) => (sent(call, "fox") ? { text: "Asked." } : undefined)),
+          own((call) => (delivered(call, "moth") ? { text: "Teal, moth." } : undefined)),
+        )
+        const t1 = await start(run, setup)
+        const t2 = await start(run, setup)
+        await changeMode(setup, t2)
+        t2.resize(40, 30)
+        // Redrawn narrow, still in that mode: Antigravity's hint now cut.
+        await t2.settled()
+        await t2.until(setup.mode!.shows)
+        const calls = run.model.mark()
+        const from2 = t2.mark()
+
+        await t1.submit("Ask fox for its colour")
+
+        const rung = await run.model.waitFor((call) => delivered(call, "moth"), { after: calls })
+        expect(deliveries(rung)).toEqual([{ from: "moth", text: "What is your colour?" }])
+        await t2.until("Teal, moth.")
+        await through(t2, [holds("moth", "fox", "delivered"), "settled"], { after: from2 })
+      },
+    )
 
     it("reaches an agent of another project by its address, and its answer finds the way back", async ({
       e2e: run,

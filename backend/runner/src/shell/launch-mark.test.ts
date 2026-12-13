@@ -111,6 +111,12 @@ describe("launch marks", { timeout: 60_000 }, () => {
       ["codex", "--remote"],
       ["agy", "plugin"],
       ["agy", "--model", "flash", "plugin"],
+      ["claude", "--version"],
+      ["claude", "-h"],
+      ["codex", "--version"],
+      ["codex", "-h"],
+      ["agy", "--version"],
+      ["agy", "--help"],
     ] as const) {
       // eslint-disable-next-line no-await-in-loop -- One pty at a time.
       const { launches, output } = await shim.run(program, command)

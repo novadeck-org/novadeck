@@ -224,6 +224,23 @@ Normal development and packaged builds keep their runner behavior.
 
 ### Debug panel
 
+The Machines group exercises From anywhere with a connected relay, an older relay,
+a full address and an unknown relay protocol. Check that pairing is available only
+on the supported, admitted host. A full address differs from a relay that has
+stopped accepting new addresses.
+
+The App section's **Machine sharing** group rehearses the shared machine list in Preferences >
+Machines. **Healthy direct and indirect list** shows home-pc through server beside direct links.
+**Join: this machine has phones** and **Join: invited machine has phones** ask for confirmation
+when you paste any invite into Link a machine and press Join; each lists the machines and the
+2 phones that pair again. **Machine needs an update**, **All sharing exceptions** and
+**Confirmation waiting** cover the row warnings and the pending Confirm… action. **Remove an
+indirect machine** opens its review from home-pc's Remove; **Remove splits both sides** opens a
+review from server's Remove, listing both sides and the 3 phones that pair again. **Forget:
+Leave out and away** makes home-pc away in Forget every phone; leave vps out to see the review
+and confirm it. Confirmations update the demo list and phone count. These scenes leave the
+usual empty machine list unchanged until selected.
+
 The content-preview demo has a panel for reaching every state of the app on demand,
 including the ones that need a runner to go wrong. Run `pnpm dev:previews`, open
 http://127.0.0.1:5181 and click the Debug handle in the middle of the footer to slide
@@ -1290,7 +1307,7 @@ holds the desk at its first frames: nothing moves on its own and the plan never 
 ## Repository map
 
 This is a TypeScript monorepo using pnpm workspaces and Turborepo. `apps/` holds what
-ships or deploys: the desktop app, the visitor build and the content preview; `frontend/`
+ships or deploys: the desktop app, the visitor build, the content preview and the mobile app; `frontend/`
 the UI, split into packages (the model, the two backend adapters, the terminal views, the
 specs and the test kit); `backend/` the runner, the relay and the tour's runner side; `contract/` the protocol and
 the runner client; `engines/` holds the native inference engines Novadeck downloads once
@@ -1318,6 +1335,7 @@ atlas.
 | `apps/desktop`            | Electron host that starts the runner and loads the packaged UI.                            |
 | `apps/try`                | The visitor build of the demo, which the website embeds.                                   |
 | `apps/previews`           | The content preview: the demo with its debug panel.                                        |
+| `apps/mobile`             | The mobile shell pairs a phone with one pool and opens it on Android and iOS.              |
 | `backend/runner`          | The runner: shells and metadata, served over WebSocket or port.                            |
 | `backend/relay`           | Rust relay for agents' Novadeck MCP server and hooks.                                      |
 | `backend/tour`            | The tour on the runner's side: its folder and repo, seed project, agents' launch, briefs.  |
@@ -2110,6 +2128,8 @@ Artifacts go to `apps/desktop/release/`:
 - The headless server for Linux, x64 and arm64: `novadeck-server-<version>-linux-<arch>.tar.gz`,
   built by `pnpm package:server` into `dist/server`, with `install-server.sh` beside it in
   releases; see [server.md](server.md).
+- Android: `novadeck-android.apk`, the phone app, signed, once the Release workflow's Android
+  job is on; see [release-signing.md](release-signing.md#the-android-app).
 
 None of the names carries a version, so `releases/latest/download/<name>` is always the
 newest stable build. The ZIP and the AppImage are not advertised: `install.sh` installs
@@ -2123,11 +2143,40 @@ Builds also write `latest*.yml` update metadata and `.blockmap` files beside the
 which releases upload so installed apps can update themselves; see
 [dev-docs/auto-update.md](auto-update.md).
 
-Each package ships the relay agents start for Novadeck's MCP server and hooks, built
+Each package ships the page the runner serves to phones and browsers, and the files that say
+what a phone may load of it over the tunnel (`build.manifest`, the files by path with their
+hashes and headers, and `build.statement`, the version, the commit and the manifest's hash,
+whose SHA-256 is the build's id; the runner's `tunnel/build.ts` writes and reads them), and,
+from a release that signs it, `build.sig` ([release-signing.md](release-signing.md), "The page's
+build"). CI
+builds it once for a commit, in Web Build (`web-build.yml`), and Package and Server take that
+artifact as it is (`NOVADECK_WEB_BUILD`, read by
+[scripts/build-server/web.ts](../scripts/build-server/web.ts)), so every system's package
+carries the same build; each then extracts what it packaged and holds the page to the
+artifact byte for byte (`scripts/build-server/check.ts`), and serves it from there both ways at
+once, as this network's page and as the tunnel's build, each fetch its own bytes and headers
+(the runner's `tunnel/probe.ts`, which drives the page server and the tunnel's reader, not a
+channel through a relay). A build on your computer makes its own, in
+`apps/desktop/dist-served` (`web/` and the two files beside it) or, for the server, the
+runner's `dist`.
+
+The build's format is shared with novadeck-link, whose service worker verifies it. The runner's
+tests read a copy of novadeck-link's signed-build vector (`backend/runner/src/tunnel/vector`,
+its files kept byte for byte, at the commit `source.json` pins), and Web Build holds the copy to
+that commit on each pull request it runs for (`scripts/signed-vector/check.ts`). To move the pin, set
+`commit` there, copy that commit's `loader/test/signed/vector` in (without the files
+`source.json` leaves out), and run the check.
+
+Each package also ships the relay agents start for Novadeck's MCP server and hooks, built
 from source with the rest of the app; the Windows packages also ship `novadeck-cmd.exe`, the
 `cmd.exe` pass-through Antigravity's hooks run through where cmd's AutoRun prints (see
 [agent messaging](agent-messaging.md)), and `novadeck-pwsh.exe`, the PowerShell pass-through
-Codex's commands capture their output through, beside it in `relay`.
+Codex's commands capture their output through, beside it in `relay`. Its build writes the
+licences of what they link beside them: `THIRD_PARTY_NOTICES.txt`, the crates each target links
+(`cargo metadata`, without build dependencies or procedural macros) and musl where Linux links
+it statically, and `RUST_LIBRARY_NOTICES.html`, the Rust standard library's own notices from
+the toolchain. Every bundle the app carries has its `THIRD_PARTY_NOTICES.txt` too (build-kit's
+`thirdPartyNotices`), and the smoke test checks each names packages it must carry.
 
 The [release workflow](../.github/workflows/release.yml) publishes immutable GitHub
 prereleases from qualifying changes on `main`, with notes, checksums, and native

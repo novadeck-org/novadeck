@@ -507,7 +507,7 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
     expect(calls).toEqual([])
   })
 
-  it("lists open_agent's models from the runner, and leaves them out when it has none", async () => {
+  it("names open_agent's models from the runner as hints, and takes any model", async () => {
     calls.length = 0
     answer = {
       ok: true,
@@ -518,7 +518,10 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
         ],
         codex: [{ id: "gpt-5", efforts: ["medium"] }],
         agy: [{ id: "opus", efforts: [] }],
-        opencode: [{ id: "opencode/big-pickle", efforts: [] }],
+        opencode: Array.from({ length: 15 }, (_, index) => ({
+          id: `openrouter/model-${index}`,
+          efforts: [],
+        })),
         pi: [{ id: "openai/gpt-6-luna", efforts: ["low", "medium"] }],
       },
     }
@@ -533,41 +536,31 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
       request: {},
     })
     expect(listed.required).toEqual(["agent"])
-    expect(listed.properties.model.enum).toEqual([
-      "opus",
-      "sonnet",
-      "gpt-5",
-      "opencode/big-pickle",
-      "openai/gpt-6-luna",
-    ])
-    expect(listed.properties.model.description).toContain(
-      "claude (Claude Code): opus (low, high), sonnet (no effort)",
-    )
-    expect(listed.properties.model.description).toContain("codex (Codex): gpt-5 (medium)")
-    expect(listed.properties.model.description).toContain(
-      "opencode (OpenCode): opencode/big-pickle (no effort)",
-    )
-    expect(listed.properties.model.description).toContain(
-      "pi (Pi): openai/gpt-6-luna (low, medium)",
-    )
-    expect(listed.properties.model.description).toContain("leave it out")
-    expect(listed.properties.model.description).not.toContain("can't take a model now")
+    // A model a harness doesn't list starts all the same: the ids are hints, not an enum.
+    expect(listed.properties.model).toMatchObject({ type: "string" })
+    expect(listed.properties.model.enum).toBeUndefined()
+    const { description } = listed.properties.model as { description: string }
+    expect(description).toContain("one it doesn't list here starts as given")
+    expect(description).toContain("claude (Claude Code): opus (low, high), sonnet (no effort)")
+    expect(description).toContain("codex (Codex): gpt-5 (medium)")
+    expect(description).toContain("pi (Pi): openai/gpt-6-luna (low, medium)")
+    // A long list is cut to its first models, the rest counted.
+    expect(description).toContain("openrouter/model-11 (no effort), and 3 more")
+    expect(description).not.toContain("openrouter/model-12")
+    expect(description).toContain("leave it out")
     expect(listed.properties.effort.enum).toEqual(["low", "medium", "high", "xhigh", "max"])
     const withoutModels = async (empty: unknown) => {
       answer = empty
       const none = await properties()
       expect(none.properties.model.enum).toBeUndefined()
-      expect(none.properties.model.description).toContain("leave it out")
+      expect(none.properties.model.description).toContain("starts as given")
+      expect(none.properties.model.description).not.toContain("The models each agent lists")
     }
     await withoutModels({
       ok: true,
       models: { claude: [], codex: [], agy: [], opencode: [], pi: [] },
     })
     await withoutModels({ ok: false })
-    answer = { ok: true, models: { claude: [{ id: "opus", efforts: [] }], codex: [], agy: [] } }
-    expect((await properties()).properties.model.description).toContain(
-      "An agent not named here can't take a model now: leave model out for it.",
-    )
   })
 
   describe("worktree tools", () => {

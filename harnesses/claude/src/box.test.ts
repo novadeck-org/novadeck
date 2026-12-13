@@ -175,15 +175,13 @@ describe("Claude Code's clear hint", () => {
 describe("the words of a queued message, from 2.1.328 on, which Up brings back as a placeholder", () => {
   // The screen of 2.1.328 at 120 columns (probed 2026-11-19, e2e/interrupt.e2e.ts, a five-line
   // message queued behind a held turn), its rows as they stood above the box.
-  const frame = (above: readonly string[]): ScreenText => {
+  const frame = (
+    above: readonly string[],
+    prompt = "Press up to edit queued messages",
+    spinner = "· Flibbertigibbeting… (1s · ↓ 1 tokens)",
+  ): ScreenText => {
     const wide = "─".repeat(120)
-    const all = [
-      ...above,
-      "· Flibbertigibbeting… (1s · ↓ 1 tokens)",
-      wide,
-      "❯ Press up to edit queued messages",
-      wide,
-    ]
+    const all = [...above, spinner, wide, "❯ " + prompt, wide]
     return {
       rows: all,
       bright: all,
@@ -194,7 +192,43 @@ describe("the words of a queued message, from 2.1.328 on, which Up brings back a
     }
   }
   const hint = "  ⎿  Queued · ctrl+x ctrl+s to send now"
-  const shown = (above: readonly string[]) => box.takeQueued!.shown!(frame(above))
+  const shown = (above: readonly string[]) => box.takeQueued!.shown!(frame(above), frame([]))
+
+  // 2.1.346 with a slow hook. Up takes the words before their Queued hint appears.
+  const hook = "✢ Forming… (running UserPromptSubmit hooks… 1/2 · 5s · ↓ 1 tokens)"
+  const message = ["❯ Queued beta", "  second", "  third", "  fourth", "  fifth"]
+  const above = ["❯ Hold on", "", ...message, ""]
+  const before = frame(above, undefined, hook)
+  const blank = above.map((row, at) => (at < 2 ? row : ""))
+  const paste = "[Pasted text #1 +4 lines]"
+  const taken = frame(blank, paste, hook)
+  const read = box.takeQueued!.shown!
+
+  it("reads just the message Up removed while its prompt hook was running", () => {
+    expect(read(before, taken)).toEqual(["Queued beta", "second", "third", "fourth", "fifth"])
+  })
+
+  it("allows a background agent's timer to tick above the message Up removed", () => {
+    const first = frame(above.with(1, "  ◯ Searching 5s"), undefined, hook)
+    const next = frame(blank.with(1, "  ◯ Searching 6s"), paste, hook)
+    expect(read(first, next)).toEqual(["Queued beta", "second", "third", "fourth", "fifth"])
+  })
+
+  it("requires the queue and prompt hook together when there is no Queued hint", () => {
+    expect(read(frame(above), taken)).toBeUndefined()
+    expect(read(frame(above, "", hook), taken)).toBeUndefined()
+    expect(
+      read(frame(above, undefined, hook.replace("UserPromptSubmit", "PostToolUse")), taken),
+    ).toBeUndefined()
+  })
+
+  it("leaves uncertain words when Up took two messages, left rows behind or moved the screen", () => {
+    const both = frame(["❯ Hold on", "", "❯ first", "", ...message], undefined, hook)
+    expect(read(both, frame([...blank, ""], paste, hook))).toBeUndefined()
+    expect(read(before, frame(blank.with(3, "  second"), paste, hook))).toBeUndefined()
+    expect(read(before, frame(blank.with(0, "❯ Changed"), paste, hook))).toBeUndefined()
+    expect(read(before, frame(blank))).toBeUndefined()
+  })
 
   it("reads the lines of the one message queued", () => {
     expect(

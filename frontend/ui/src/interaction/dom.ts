@@ -238,3 +238,7 @@ export const workspaceBox = ():
   const top = Math.max(box.top, views.getBoundingClientRect().top)
   return { x: box.left, y: top, width: box.width, height: Math.max(0, box.bottom - top) }
 }
+
+// The class of a mark outside the Inbox that opens an entry's sheet beside it, as a terminal
+// tab's `?`, `!` or done mark: a press on it is the mark's own, not one outside the sheet.
+export const markClass = "inbox-mark"

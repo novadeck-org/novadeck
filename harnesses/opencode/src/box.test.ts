@@ -5,7 +5,7 @@ import { join } from "node:path"
 
 import type { ScreenText } from "@novadeck/emulator/headless"
 import { loadProbe } from "@novadeck/harness-core/testing/probes"
-import { hidesText, leftoverOf, tailOf } from "@novadeck/tui-input/box"
+import { hidesText, isEmpty, leftoverOf, tailOf } from "@novadeck/tui-input/box"
 import { describe, expect, it } from "vitest"
 
 import { box, shellCommandOf, shellFooter, shellKindOf } from "./box.js"
@@ -48,6 +48,18 @@ describe("opencode's empty box", () => {
     ]
     const tall = { ...base, rows: wrapped, bright: wrapped }
     expect(box.read(tall)).toMatchObject({ text: "", first: at, last: at + 1 })
+    expect(isEmpty(box.read(tall)!)).toBe(true)
+  })
+
+  // Read 2026-12-13, 1.19.6 (fixtures/input-box.probe.json): on 40 columns the home screen's
+  // placeholder wraps; the box of a session shows none.
+  it("reads the home screen's and a session's box on a narrow window as empty", () => {
+    for (const name of ["homeEmpty48", "homeEmpty40", "sessEmpty48", "sessEmpty40"]) {
+      const read = box.read(screen(name))
+      expect(read, name).toMatchObject({ text: "", mode: "prompt" })
+      expect(isEmpty(read!), name).toBe(true)
+    }
+    expect(box.read(screen("homeEmpty40"))).toMatchObject({ first: 6, last: 7 })
   })
 
   it("reads the box of a session, and of one with a turn running, as empty", () => {

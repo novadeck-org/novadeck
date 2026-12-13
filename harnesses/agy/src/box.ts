@@ -203,6 +203,30 @@ const images: ProfileImages = {
 const modeHint = /^[A-Z][\w-]* mode: [^\n]*\(shift\+tab to cycle\)$/
 
 /**
+ * The hints it was seen to show (probed 2026-11-15, 1.5.7, and 2026-12-13, 1.5.30). A box too
+ * narrow for a whole one shows it cut on one row, ending in `...`: `Accept-edits mode: file
+ * edits auto-approved (shift+tab to ...` on 64 columns, `Plan mode: research & plan only (s...`
+ * on 40 (fixtures/mode-hint.probe.json).
+ */
+const modeHints = [
+  "Accept-edits mode: file edits auto-approved (shift+tab to cycle)",
+  "Plan mode: research & plan only (shift+tab to cycle)",
+]
+
+/**
+ * Whether a row of the box is a mode's hint: whole, or one of those it was seen to show, cut
+ * past its `<Mode> mode: `, as only a window too narrow to use cuts it before.
+ */
+const hinted = (text: string): boolean => {
+  if (modeHint.test(text)) return true
+  if (!text.endsWith("...")) return false
+  const head = text.slice(0, -3)
+  return modeHints.some(
+    (hint) => hint.startsWith(head) && head.length > hint.indexOf(" mode: ") + 7,
+  )
+}
+
+/**
  * The box with that hint read as empty: only a first row that is the hint, with the cursor still
  * at the box's start, is one. A draft that says the same words has the cursor after them.
  */
@@ -211,7 +235,7 @@ const unhinted = (found: InputBox | undefined, screen: ScreenText): InputBox | u
   found.first === found.last &&
   screen.cursor.row === found.first &&
   screen.cursor.column <= markers.prompt.length + 1 &&
-  modeHint.test(found.text)
+  hinted(found.text)
     ? { ...found, text: "" }
     : found
 

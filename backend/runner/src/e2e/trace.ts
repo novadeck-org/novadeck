@@ -133,13 +133,21 @@ type ReportProbe = {
   readonly disconnected: number | undefined
 }
 
-// A screen's box as a profile reads it, and the rows around it (all it shows of a screen).
-const boxOf = (screen: ScreenText | undefined, profile: BoxProfile | undefined): string => {
+// An interrupt also reads the queued words and hook spinner above the box.
+const boxOf = (
+  screen: ScreenText | undefined,
+  profile: BoxProfile | undefined,
+  context: "prompt" | "interrupt" = "prompt",
+): string => {
   if (!screen) return "no screen"
   const box: InputBox | undefined = profile?.read(screen)
   const from = Math.max(0, (box?.first ?? screen.rows.length - 3) - 2)
   const rows = screen.rows.slice(from, (box?.last ?? screen.rows.length) + 3)
-  return `box ${box ? brief({ mode: box.mode, text: box.text }, 200) : "none"}, rows ${from}..: ${brief(rows, 600)}`
+  const above =
+    context === "interrupt" && from > 0
+      ? `, rows 0..${from - 1}: ${JSON.stringify(screen.rows.slice(0, from).map((row) => row.trimEnd()))}`
+      : ""
+  return `box ${box ? brief({ mode: box.mode, text: box.text }, 200) : "none"}, rows ${from}..: ${brief(rows, 600)}${above}`
 }
 // What a trace wraps of the keys' host of an interrupt or a prompt, by terminal.
 type Seeing = {
@@ -583,7 +591,7 @@ export const startTrace = (name: string, model: FakeModel, failed: () => boolean
     watch(host, (id, read) => {
       const profile = host.profile(id)
       const queued = read !== undefined && profile?.queued(read) === true
-      const shown = `${boxOf(read, profile)}${queued ? ", queued" : ""}`
+      const shown = `${boxOf(read, profile, "interrupt")}${queued ? ", queued" : ""}`
       if (boxes.get(id) !== shown) add(`interrupt ${named(id)} screen read: ${shown}`)
       boxes.set(id, shown)
     })

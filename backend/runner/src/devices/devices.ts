@@ -12,20 +12,36 @@ import {
   type MintedDevice,
   type SignInRefusal,
 } from "@novadeck/protocol"
+import type { PoolDeviceInput, PoolDeviceRevoke } from "@novadeck/protocol"
 import type { Session, Sessions, Upgrade, Verdict } from "@novadeck/wire/server"
 
 import { DomainError } from "../errors.js"
 import { logs } from "../log.js"
 import { mintCredential, proves, readCredential, secretHash } from "./credential.js"
 import { keyId, keyShaped, keyTokenPrefix } from "./key.js"
-import type { DeviceRecord, DeviceRecords, Via } from "./records.js"
+import {
+  PoolDeviceKeys,
+  type DevicePoolOptions,
+  type DeviceKeyAck,
+  type KeySource,
+} from "./pool.js"
+import type { DeviceRecord, DeviceRecords, KeyBinding, Via } from "./records.js"
+export type {
+  DevicePool,
+  DevicePoolOptions,
+  DeviceRevokeBatch,
+  DevicePoolMember,
+  DeviceKeyAck,
+  PendingDeviceKey,
+  KeySource,
+} from "./pool.js"
 import { pageOf, SignIns, Tickets } from "./sign-in.js"
 
 /**
  * Why a device ended: revoked (by the owner, a device, Forget, a relay change), replaced by the
- * key that signed in in its place, or signed out by itself.
+ * key that signed in in its place, signed out by itself, or moved when this host surrenders its slot.
  */
-export type DeviceEnd = "revoked" | "replaced" | "signed-out"
+export type DeviceEnd = "revoked" | "replaced" | "signed-out" | "moved"
 
 /** What a device that calls `devices.mint` is told: only the owner may add a device. */
 export const mintForbidden = "Only the owner's connection can add a device."
@@ -35,6 +51,7 @@ export const machinesOff =
   "Signing in a phone or browser is Experimental: turn on Machines in Preferences > Experimental."
 
 export type DevicesOptions = {
+  readonly pool?: DevicePoolOptions
   readonly now?: () => number
   readonly log?: Log
   /**
@@ -101,7 +118,7 @@ export type SignInCodes = Pick<SignIns, "find" | "spend">
 // cookie; or a phone's key over the tunnel.
 type Signer =
   | { readonly kind: "page"; readonly cookie: string | undefined }
-  | { readonly kind: "key"; readonly request: KeySignIn }
+  | { readonly kind: "key"; readonly request: KeySignIn; readonly binding: KeyBinding }
 
 // What the sign-in core makes: the device kept, and a page's credential.
 type Core =
@@ -140,6 +157,8 @@ export class Devices {
   private readonly noAddress: string
   private readonly told = new Set<(signIns: DeviceSignIn[]) => void>()
   private readonly ends = new Set<(device: string, why: DeviceEnd) => void>()
+  private readonly poolKeys: PoolDeviceKeys
+  private readonly direct = new WeakSet<object>()
 
   constructor(
     private readonly records: DeviceRecords,
@@ -147,6 +166,9 @@ export class Devices {
   ) {
     this.now = options.now ?? Date.now
     this.log = options.log ?? logs.for("devices")
+    this.poolKeys = new PoolDeviceKeys(records, options.pool, this.now, (record, why) =>
+      this.finishRevoked(record, null, why ?? "revoked"),
+    )
     this.signIns = new SignIns(() => this.now())
     this.tickets = new Tickets(() => this.now())
     const { publicUrl, listener } = options
@@ -230,11 +252,11 @@ export class Devices {
       })
       return false
     }
-    return this.admit(record)
+    return this.admit(record, true)
   }
 
   // A device proved: noted as seen.
-  private admit(record: DeviceRecord): Verdict {
+  private admit(record: DeviceRecord, direct = false): Verdict {
     try {
       this.records.seen(record.id, this.now())
     } catch (error) {
@@ -244,9 +266,87 @@ export class Devices {
         err: error,
       })
     }
-    return { device: { id: record.id, name: record.name } }
+    const device = { id: record.id, name: record.name }
+    if (direct) this.direct.add(device)
+    return { device }
   }
 
+  /** A direct, still-authorized destination session; tickets and unknown provenance fail closed. */
+  approvalEligible(session: Session): boolean {
+    if (!session.authenticated || session.closed || session.principal === undefined) return false
+    if ("owner" in session.principal) return true
+    if (!("device" in session.principal) || !this.direct.has(session.principal.device)) return false
+    const record = this.records.find(session.principal.device.id)
+    return (
+      record !== undefined &&
+      record.via === null &&
+      record.revokedAt === null &&
+      (record.expiresAt === null || record.expiresAt > this.now())
+    )
+  }
+
+  /** A proven key may be answered revoked; a guessed id or absent proof may not. */
+  revokedKey(device: string, proved: Uint8Array): boolean {
+    const record = this.records.find(device)
+    return (
+      record?.publicKey != null &&
+      record.revokedAt !== null &&
+      keyShaped(proved) &&
+      keyId(proved) === device &&
+      Buffer.from(record.publicKey).equals(proved)
+    )
+  }
+
+  isPoolKey(id: string): boolean {
+    const record = this.records.find(id)
+    return record !== undefined && this.poolKeys.isPoolKey(record)
+  }
+
+  importKey(input: PoolDeviceInput, source: KeySource) {
+    return this.poolKeys.importKey(input, source)
+  }
+  applyRevokes(items: readonly PoolDeviceRevoke[], peers: readonly string[]) {
+    return this.poolKeys.applyRevokes(items, peers)
+  }
+  pendingKeys(peer?: string) {
+    return this.poolKeys.pendingKeys(peer)
+  }
+  deliveredKey(peer: string, input: PoolDeviceInput): boolean {
+    return this.poolKeys.deliveredKey(peer, input)
+  }
+  rebuildKeys(peer: string): void {
+    this.poolKeys.rebuildKeys(peer)
+  }
+  retryKeys(): number {
+    return this.poolKeys.retryKeys()
+  }
+  acknowledgeKey(input: DeviceKeyAck): boolean {
+    return this.poolKeys.acknowledgeKey(input)
+  }
+  keyAcks(): DeviceKeyAck[] {
+    return this.poolKeys.keyAcks()
+  }
+  pins(id: string) {
+    return this.poolKeys.pins(id)
+  }
+  clearKeyBinding(slot: string): void {
+    this.poolKeys.clearKeyBinding(slot)
+  }
+  dropKeyAcks(member: string): void {
+    this.poolKeys.dropKeyAcks(member)
+  }
+  retireKeys(slot: string, epoch: string): number {
+    return this.poolKeys.retireKeys(slot, epoch)
+  }
+  surrenderingKeys(slot: string, origin: string | null) {
+    return this.records.surrenderingKeys(slot, origin)
+  }
+  surrenderKeys(slot: string, origin: string | null): number {
+    return this.poolKeys.surrenderKeys(slot, origin)
+  }
+  cleanupKeys(slot: string): number {
+    return this.poolKeys.cleanupKeys(slot)
+  }
   // The credentials this runner's cookie holds in a `Cookie` header: every one of its name, as
   // another page on the host may have set one beside the page's own (on a narrower path, sent
   // first), which mustn't shut the page out. A few at most.
@@ -393,10 +493,16 @@ export class Devices {
    * tunnel's own invites) for a device bound to the slot's origin `origin`. The tunnel has checked
    * the key's signature over its connection; the rest is `signIn`'s, in the same order.
    */
-  signInKey(request: KeySignIn, origin: string, codes: SignInCodes): KeySignedIn {
+  signInKey(
+    request: KeySignIn,
+    origin: string,
+    codes: SignInCodes,
+    binding: KeyBinding,
+  ): KeySignedIn {
     const made = this.signInCore(request.code, request.name, origin, codes, {
       kind: "key",
       request,
+      binding,
     })
     return "refused" in made ? made : { device: made.id }
   }
@@ -429,7 +535,7 @@ export class Devices {
       return false
     }
     if (options.seen === false) return { device: { id: record.id, name: record.name } }
-    return this.admit(record)
+    return this.admit(record, true)
   }
 
   /** Notes the key device `device` seen now, its proof checked out; none for one revoked. */
@@ -534,17 +640,26 @@ export class Devices {
     // The same browser keeps the name the person gave it, as a page or with a new key.
     if (replaced !== undefined) name = replaced.name
     const createdAt = this.now()
-    let id: string
-    let token: string | undefined
-    if (signer.kind === "page") {
-      const credential = mintCredential()
-      id = credential.id
-      token = credential.token
-      this.records.add({ id, name, secretHash: secretHash(credential), createdAt, origin })
-    } else {
-      id = signer.request.deviceId
-      this.records.add({ id, name, publicKey: signer.request.publicKey, createdAt, origin })
-    }
+    const credential = signer.kind === "page" ? mintCredential() : undefined
+    const id = signer.kind === "page" ? credential!.id : signer.request.deviceId
+    const token = credential?.token
+    let retired: DeviceRecord | undefined
+    this.records.transaction(() => {
+      if (signer.kind === "page") {
+        this.records.add({ id, name, secretHash: secretHash(credential!), createdAt, origin })
+      } else {
+        this.records.add({
+          id,
+          name,
+          publicKey: signer.request.publicKey,
+          createdAt,
+          origin,
+          binding: signer.binding,
+        })
+        this.poolKeys.stored(this.records.find(id)!, "enrol")
+      }
+      if (replaced !== undefined) retired = this.keepRevoke(replaced.id)
+    })
     // Spent once the device is kept, so a store that can't write it leaves the code good.
     codes.spend(code)
     this.log.info(
@@ -555,7 +670,9 @@ export class Devices {
       { data: { device: id, name, code, origin, replaced: replaced?.id ?? null } },
     )
     // The earlier device goes, here and on every linked machine: nothing would prove it again.
-    if (replaced !== undefined) this.revoked(replaced.id, id, "replaced")
+    if (retired !== undefined)
+      this.poolKeys.committed(() => this.finishRevoked(retired!, id, "replaced"))
+    if (signer.kind === "key") this.poolKeys.changed(id)
     this.noteSignIn({ id, name }, createdAt)
     return token === undefined ? { id, name, createdAt } : { id, name, createdAt, token }
   }
@@ -688,7 +805,8 @@ export class Devices {
     const device = this.list().find((listed) => listed.id === id)
     if (device === undefined || !this.records.rename(id, name))
       throw new DomainError("NOT_FOUND", "The runner has no such device.")
-    if (device.from === null) for (const listener of this.renames) listener({ id, name })
+    if (device.from === null && !this.poolKeys.isPoolKey(this.records.find(id)!))
+      for (const listener of this.renames) listener({ id, name })
     return { ...device, name }
   }
 
@@ -702,7 +820,9 @@ export class Devices {
   names(): { id: string; name: string }[] {
     return this.records
       .active()
-      .filter((device) => device.from === null)
+      .filter(
+        (device) => device.from === null && !this.poolKeys.isPoolKey(this.records.find(device.id)!),
+      )
       .map(({ id, name }) => ({ id, name }))
   }
 
@@ -753,11 +873,34 @@ export class Devices {
   // itself out, or out of another device, to hide a sign-in from the person (revision 48). Whether
   // it was one not revoked yet.
   private revoked(id: string, by: string | null, why: DeviceEnd = "revoked"): boolean {
-    if (!this.records.revoke(id, this.now())) return false
+    const record = this.records.transaction(() => this.keepRevoke(id))
+    if (record === undefined) return false
+    this.poolKeys.committed(() => this.finishRevoked(record, by, why))
+    this.poolKeys.changed(id)
+    // Capacity work remains durable if this retry fails; the real revoke already committed.
+    try {
+      this.poolKeys.retryKeys()
+    } catch (error) {
+      this.log.warn("device.pending", "A pending key could not be retried.", { err: error })
+    }
+    return true
+  }
+
+  private keepRevoke(id: string): DeviceRecord | undefined {
+    const record = this.records.find(id)
+    if (record === undefined || !this.records.revoke(id, this.now())) return undefined
+    this.poolKeys.stored(this.records.find(id)!, "revoke")
+    return record
+  }
+
+  private finishRevoked(record: DeviceRecord, by: string | null, why: DeviceEnd): void {
+    const { id } = record
     this.log.info("device.revoked", "A device's credential was revoked.", {
       data: { device: id, by },
     })
-    this.sessions?.revoke(id)
+    // A moved close must be authenticated by the channel host before the wire
+    // session tears its channel down. Other device endings keep their usual order.
+    if (why !== "moved") this.sessions?.revoke(id)
     this.tickets.drop(id)
     // A listener that throws leaves the rest of the revocation to run.
     for (const listener of this.ends)
@@ -766,12 +909,11 @@ export class Devices {
       } catch (error) {
         this.log.warn("device.ended", "A listener of revoked devices failed.", { err: error })
       }
+    if (why === "moved") this.sessions?.revoke(id)
     if ((by === null || why === "replaced") && this.records.readSignIns({ device: id }) > 0)
       this.tellSignIns()
-    const record = this.records.find(id)
-    if (record !== undefined && record.via === null)
+    if (record.via === null && why !== "moved")
       for (const listener of this.revokes) listener({ id: record.id, name: record.name })
-    return true
   }
 
   /** Calls `listener` with each of this runner's own devices revoked, until it is undone. */
@@ -787,6 +929,8 @@ export class Devices {
    * page is given a ticket instead (`ticketFor`).
    */
   mintFor(via: Via, name: string, asked: boolean): string | null {
+    const own = this.records.find(via.device)
+    if (own !== undefined && this.poolKeys.isPoolKey(own)) return null
     const held = this.records.findVia(via)
     if (held !== undefined && held.revokedAt !== null && !asked) {
       this.log.info("device.unminted", "A linked runner asked for a device signed out here.", {
@@ -832,6 +976,8 @@ export class Devices {
     asked: boolean,
     origin: string,
   ): { readonly ticket: string; readonly expiresAt: number } | null {
+    const own = this.records.find(via.device)
+    if (own !== undefined && this.poolKeys.isPoolKey(own)) return null
     let held = this.records.findVia(via)
     if (held !== undefined && held.revokedAt !== null && !asked) {
       this.log.info("device.unminted", "A linked runner asked for a device signed out here.", {

@@ -304,6 +304,15 @@
       ]
     },
     {
+      "id": "ui-inbox-phone-scroll-before-settled",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/inbox/inbox.spec.tsx > The Inbox on a phone > keeps the list's scroll for the row to fold back into",
+      "signature": "AssertionError: expected \\d+ to be \\d+",
+      "status": "fixed",
+      "cause": "The spec's own: it scrolled the list to its end and read the place as soon as the Inbox opened, before the demo's last rows arrived (13 of the 15 it settles at). They land above the view, so Chromium's scroll anchoring moved the list down by their height (672 to 816, two 72 px rows) and the list kept that place, as it should: the rows on screen stayed put. Reproduced locally with a 3 s wait after the read: 13 rows and 672, then 15 rows and 816, failing as in CI. The spec now waits for the settled rows before it scrolls, as the file's others do (3 of 3, and the file's 54 in both browser projects).",
+      "seen": ["#1556 run 48394703478 job 148643567606 (macOS, 2/3), retried and passed"]
+    },
+    {
       "id": "ui-workspace-overlays-windows-timeout",
       "jobs": ["^Test \\(Windows(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/workspace/overlays.test.ts > workspace dialogs that load on demand > opens the dialog requested last when an earlier one never finished loading",
@@ -428,7 +437,7 @@
       "id": "ui-specs-page-draws-no-frame",
       "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/",
-      "signature": "The page drew no frame in \\d+ s \\(\\d+ specs? in a row\\)",
+      "signature": "The page drew no frame in \\d+ s \\(\\d+ (?:try|tries) in a row\\)",
       "status": "known",
       "cause": "A spec page that stops drawing frames while its timers run, or whose body moves on every frame: the log can't tell which. Playwright's actions and the specs' settle waits need frames, so every spec left in its file waited out its 30 s on each of its three tries. In Quality run 47390514906 it began at inbox.spec.tsx's \"when an agent is stuck\" spec and held for the rest of the file, each failure's screenshot stuck \"waiting for element to be stable\", until the step's 22 minutes ran out with no error read; the other files' pages ran on. Not reproduced: the file passes alone and on one CPU core. The specs' setup (src/setup.ts) now checks after each spec's cleanup that the page draws a frame, 20 s for the first try that finds none and 1 s for each after it, so a page that draws none fails fast with this error. The spec it stopped in still fails its first try with its own timeout, which this signature doesn't match, so such a run is triaged rather than rerun; a page that stops between specs is rerun. If it was a body that never stood still, this check doesn't fire: a trace (NOVADECK_UI_TRACE) of a repeat would tell.",
       "seen": [
@@ -779,6 +788,15 @@
       "seen": ["#1547 run 48338467979 job 148426664835 (Windows, 1/3), retried and passed"]
     },
     {
+      "id": "harness-nova-launcher-in-place-windows-timeout",
+      "jobs": ["^Test \\(Windows(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/launcher.test.ts > Nova launcher > starts pi in place without fetching it again",
+      "signature": "Test timed out in \\d+ms",
+      "status": "fixed",
+      "cause": "Windows only, two launches in one test. The test launched Nova once to fetch pi and again to start it in place, and each launch (cmd, the relay's .cmd, pi's .cmd) takes a Windows runner 2 to 9 s: on #1598's Windows run (Quality run for 0c961d7d5) it took 14.0 s of its 20 s with the file's one-launch tests at 6.7 to 7.4 s, and on #1600's (run 48997194874 job 150705469507, Windows 1/3) the file's one-launch tests took 8.5 to 9.4 s, so the two launches ran past 20 s twice and passed on the third try (50.9 s in all). A loaded runner, as harness-nova-shim-windows-timeout's, doubling a test already at 70% of its limit. Fixed: it and \"starts nothing while Nova is switched off, though it is in place\" put pi in place as a fetch leaves it, with no launch, so each makes one launch; the assertions are unchanged, and the in-place one also checks pi ran. A failure prints each launch's time beside the worker's CPU (NOVA_LAUNCH_STEPS).",
+      "seen": ["#1600 run 48997194874 job 150705469507 (Windows, 1/3), retried twice and passed"]
+    },
+    {
       "id": "harness-pi-bundled-powershell-windows",
       "jobs": ["^Test \\(Windows(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/launcher.test.ts > Nova launcher > ",
@@ -821,6 +839,17 @@
       "status": "fixed",
       "cause": "An open loads the frame, starts pdf.js's worker and parses the PDF, none of it paced by a frame, but its waits had the 5 s that a check on frames gets: the file's first test had no page after 5 s on a loaded macOS runner. Opens took up to 15 s locally under CPU load. Every wait on what an open brings (pages, trouble, the frame no longer busy) now gets 20 s.",
       "seen": ["fix/ci-flakes-1126 run 45950651061 (macOS 1/3), retried and passed"]
+    },
+    {
+      "id": "viewers-pdf-page-draws-no-frame",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/pdf.test.ts > ",
+      "signature": "The page drew no frame in \\d+ s after the test failed",
+      "status": "known",
+      "cause": "The runner's, not the viewer's: the tests' page drew no frame for over a minute on a loaded macOS runner, while its scripts ran on. A scroll's chip, a resize's layout and a page's drawing come only with a frame, so from \"goes to a saved place once it is shown, opened while hidden\" on, every wait on one failed on each of its three tries (a fresh pane's scroll never moved its chip off 1 / 5), and every failure's screenshot timed out too; the file's later tests, which wait on no frame, passed, and so did the next files. Not reproduced, and no wait can outlast a stall that spans the retries. The file's aroundEach now checks, after a test fails, that the page draws a frame within 1 s, and where it draws none puts this before the test's own error, so such a run is rerun; a test that fails while the page draws keeps its own error, which this doesn't match.",
+      "seen": [
+        "fix/hibernation-sweep-listing-bound run 49102272702 (macOS 1/3), two of \"a PDF's place\" on all three tries"
+      ]
     },
     {
       "id": "scripts-libraries-fence-lint-windows",
@@ -1220,7 +1249,8 @@
       "cause": "opencode's, macOS only, seen twice (1.19.6): with its / menu drawn, a Down reached it about 205 ms after the / (the trace logs both keys, with no ring or answer holding them, and the terminal writes a key once it logs it), and opencode drew nothing for 15 s, the menu still up. Both times its command list had loaded before the menu opened (`/init`, which comes once its MCP servers connect, was in the menu the test took as its first look; a later load would have changed the slice and passed the test), so it wasn't busy loading. Ruled out on Linux, where it never failed: the command list's reload (a proxy held the relay MCP's replies until the test let them go, so the reload came anywhere from 80 ms to 1.1 s around the Down; 30 runs moved the mark, and 401 Downs and Ups 5 ms apart across the reload lost none in 3 runs), load (6 runs on two cores shared with two busy loops), and Novadeck's slice (it looks again after each draw, one during a look included). Whether opencode lost the Down or took it and never drew it isn't known: nothing on its screen or in its output tells a Down will be taken. Not repaired: the test now waits 5 s for the move, then has a look of its own at the screen (failing if it shows a change the slice hadn't told, a missed draw or one that came just then), sends a second Down, and writes to stderr, in the job's log of a test that passes, which row the mark settled on: two rows down means the first Down was taken and never drawn, one row that it was lost, by opencode or on its way there. The line shows only in a passing job's log (search the OpenCode macOS jobs for `a second Down moved the mark`). Exercised locally on all five harnesses with the first Down left out: the second Down moved each one's mark from row 0 to row 1. Locally the command list mostly loads after the menu opens, a change of the slice that passes the move by itself, before the Down counts.",
       "seen": [
         "main's E2E dispatch 46412545523 (OpenCode (macOS, 3/3)), passed on retry",
-        "main's pinned E2E run 46736864724 on 89e914578 (OpenCode (macOS, 3/3)), passed on retry"
+        "main's pinned E2E run 46736864724 on 89e914578 (OpenCode (macOS, 3/3)), passed on retry",
+        "main's pinned E2E run 48539449966 on 35e5d834c (OpenCode (macOS, 2/3)), passed on retry: no draw 5 s after the Down, a look of the test's own found none the slice missed, and a second Down drew nothing the slice told for 15 s either, which points to opencode stalling rather than losing one Down (no look checked for a missed draw after the second Down); the test now sends a Backspace after that, then looks itself, to tell which"
       ]
     },
     {
@@ -1359,6 +1389,26 @@
       "seen": [
         "#1496 run 47685106922 (retry record retried-Windows-1-1, Test (Windows, 1/3)), passed on retry"
       ]
+    },
+    {
+      "id": "tui-input-shell-command-hold-real-clock-bound",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, [1-3][/-]3)?\\)$"],
+      "test": "src/prompts.test.ts > prompts > a first prompt the program echoes only once it has moved to its session's screen > hold the next entry after a shell command only where the command starts the session",
+      "signature": "AssertionError: expected \\d+ to be less than 250",
+      "status": "fixed",
+      "cause": "The test's own. It checks a shell command that starts no session isn't held for its echo, and bounded that prompt at 250 ms on the real clock, paste and all, against the 300 ms echo a held one waits for; a loaded Windows runner took 254 ms. The product never looks for that prompt's echo (echoing is false for a shell command that starts nothing, unless the program drops commands mid-turn), so the test now counts the echo's looks: none there, some where the command starts the session (whose 300 ms floor stays). Looking for the echo on every shell command fails it (20 looks). Its sibling, \"wait for a session after a shell command only where it starts one\", bounded the prompt that waits on no bind the same way; the wrong case now has a 3 s bind to wait for, kept under 1.5 s, and waiting on every shell command's bind fails it.",
+      "seen": [
+        "#1557 run 48414357318 (retry record retried-Windows-1-1, Test (Windows, 1/3)), passed on retry"
+      ]
+    },
+    {
+      "id": "tui-input-shell-command-bind-real-clock-bound",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, [1-3][/-]3)?\\)$"],
+      "test": "src/prompts.test.ts > prompts > wait for a session after a shell command only where it starts one",
+      "signature": "AssertionError: expected \\d+ to be less than 250",
+      "status": "fixed",
+      "cause": "The test's own, as its sibling's (tui-input-shell-command-hold-real-clock-bound). It checks a shell command that starts no session doesn't wait for the session to bind, and bounded that prompt at 250 ms on the real clock, paste and all, against a 300 ms bind; a loaded Windows runner took 399 ms. The wrong case now has a 3 s bind to wait for, bounded at 1.5 s: waiting on every shell command's bind fails it (\"expected 3031 to be less than 1500\").",
+      "seen": ["Quality run 48493088779 (Test (Windows, 1/3)), passed on retry"]
     },
     {
       "id": "runner-download-part-opens-late",
@@ -1505,6 +1555,99 @@
       "seen": [
         "#1501 run 47732567114 job 146345331596 (Proof (Windows, relay)), passed on rerun",
         "#1496 run 47757307735 job 146423709209 (Proof (Windows, relay))"
+      ]
+    },
+    {
+      "id": "runner-works-watch-synced-before-first-read",
+      "jobs": ["^Test \\((?:macOS|Linux|Windows)(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/client.test.ts > runner client works > lists a tracked worktree with no owner even with agent worktrees off, and closes it on the person's say",
+      "signature": "AssertionError: expected undefined to match object",
+      "status": "fixed",
+      "cause": "The product's: a works watch told `synced` after one fresh read of every checkout, but a checkout whose first read git failed or timed out on (slow on a loaded Windows runner) has no earlier read to stand in, so its row was left out of the first sequence and came as a later `changed`. The UI could show no worktree for a moment, and the test, which stops at `synced`, found none. Reproduced with a checkout whose first snapshot fails (works.test.ts, 'does not say synced before a checkout whose first read git failed is read'): the old watch listed none. A watch now reads again, within the same waits as before, while a tracked checkout has no read at all (Works.scanUntilAnswered).",
+      "seen": [
+        "Nightly Quality on main run 48468664075 job 148887056207 (Windows, 1/3), passed on retry"
+      ]
+    },
+    {
+      "id": "e2e-links-send-before-peer-roster",
+      "jobs": [
+        "^(?:Claude Code|Codex|Antigravity|OpenCode|opencode|Pi|pi) \\((?:Windows|macOS|Linux)(?:, [1-9][/-][1-9])?\\)$",
+        "^(?:Claude Code|Codex|Antigravity|OpenCode|opencode|Pi|pi)(?: \\([1-9][/-][1-9]\\))?$"
+      ],
+      "test": "src/e2e/links.e2e.ts > ",
+      "signature": "is no terminal's handle in project api\\. No terminal runs there\\.",
+      "status": "fixed",
+      "cause": "The test's own. The laptop runner hears a linked runner's agents over its roster, read again each second (links/messages.ts pollMs); the test waited only for the project `Api` to show in the machines list, which comes with the link's first sync, then prompted the asking agent, whose `send` to moth@api came about 0.5 s after the vps agent's SessionStart, before the laptop's next roster read listed it: `\"moth\" is no terminal's handle in project api. No terminal runs there.` The test now waits until the laptop's messaging can reach moth@api before it prompts. A real sender learns a remote handle from `agents`, which reads the same roster, so it never names one the roster hasn't listed.",
+      "seen": [
+        "Pinned E2E night on main run 48474017687 (retry record retried-e2e-Claude Code-Linux-3-1, Claude Code on two linked runners > messages an agent on the other runner by its address), passed on retry"
+      ]
+    },
+    {
+      "id": "opencode-plugin-test-windows-polls-for-a-report-never-made",
+      "jobs": ["^Test \\(Windows(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/plugin.test.ts > Novadeck's opencode plugin > starts the next turn without touching the person's box",
+      "signature": "Test timed out in 20000ms\\.",
+      "status": "fixed",
+      "cause": "The test's own. It and \"never reports again a dialog the person answered\" (the shipping-gate group) called settled(3) for a third report that is never made (the plugin makes two), so each polled the whole 5 s `settled` gives before going on, and on Windows, where each hook is a spawned process, the rest of the test made that 12-14 s of a 20 s budget (a slow run passed it: 20000 ms). Both now wait for the two reports they get (the first also for the delivery's prompt) and take 0.2 s and 0.5 s on Linux, down from 5.1 s and 5.5 s.",
+      "seen": ["Quality run 48493088779 job 148968986898 (Test (Windows, 1/3)), passed on retry"]
+    },
+    {
+      "id": "runner-shell-picked-pwsh-resume-cold-start",
+      "jobs": ["^Test \\(Linux(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/shell/integration-picked.test.ts > agents in the shell the person picked > claude resumes its session in pwsh",
+      "signature": "Terminal never showed claude args: --resume abc-1:",
+      "status": "fixed",
+      "cause": "The test's own wait. The first PowerShell 7 start of a run compiles its startup code, and on a loaded runner it drew nothing for over ten seconds (the screen empty), longer than the ten seconds `until` waited; the retry, its start now warm, took 1 s, as every other pwsh row does. Not a lost command: the integration runs the resume itself after the profile, it isn't typed ahead of a prompt. The picked-shell tests now wait up to 45 s for a start (and have a test timeout that holds it). PowerShell isn't installed where this was fixed, so the cold start is read from the run's log, not measured.",
+      "seen": ["Quality run 48503421298 job 149003494484 (Test (Linux, 2/3)), passed on retry"]
+    },
+    {
+      "id": "specs-xterm-write-after-teardown",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "signature": "this\\._coreBrowserService\\.window\\.requestAnimationFrame is not a function",
+      "status": "fixed",
+      "cause": "The specs' own: the integration tests that open the app over the spec backend (jsdom) left their terminals' screens open when they ended. A screen outlives the mounts that show it, parked until its terminal closes, and nothing closed them, so an output still on its way wrote to an xterm after the file's window was torn down; xterm's write timer then scrolled, its selection service asked the gone window for requestAnimationFrame, and the TypeError, thrown from a timer outside any test, failed the run with every test passed (9 unhandled errors; workspace-terminal.test.ts, which Vitest named, has 8 tests, and not every error need come from it). The spec backend now closes the demo's screens when its test finishes (closeDemoScreens, used in frontend/specs/src/support/backend.ts); a probe that writes to the screens as the file ends raised 9 such errors before it and none after.",
+      "seen": ["Quality run 48552001036 job 149171596110 (Test (Linux, 3/3)), #1570"]
+    },
+    {
+      "id": "e2e-startup-version-expecting-windows",
+      "jobs": ["^Claude Code \\(Windows(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/e2e/startup.e2e.ts > Claude Code, starting > says none for its commands that start no session",
+      "signature": "expected '(?:claude|codex|agy|opencode|pi)' to be null",
+      "status": "fixed",
+      "cause": "The product's: a terminal opened with `claude --version` said Claude Code was starting. Claude Code's cmd shim (and Antigravity's and Codex's, and the POSIX ones) walked past the flag to the end of the words and reported a session launch (OSC 6973), which the startup watch read as the agent starting until the shell's prompt showed again; it raced the test's two reads, so a retry passed. The shims now run the help and version flags as they are, saying nothing, and the watch ignores a launch report in a terminal opened to run the agent's command that starts no session (`sessionLaunch`). Read from the code and a failing-before unit test; the run's log doesn't say which of the two reads failed.",
+      "seen": ["E2E run 48552000997 job 149171779598 (Claude Code (Windows, 1/3)), passed on retry"]
+    },
+    {
+      "id": "runner-windows-agent-readiness",
+      "jobs": ["^Test \\(Windows(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/terminals/left.windows.test.ts > what an agent left detached in a Windows terminal's job > is found while the agent runs, and ends with the terminal's close",
+      "signature": "Timed out waiting for /AGENT=\\(\\\\d\\+\\)=/ in: Microsoft Windows",
+      "status": "known",
+      "cause": "Unknown. The failed attempt on #1580 showed cmd echoing the agent.mjs command and setting its title to that command. No launcher error or AGENT PID appeared within 45 s. The stand-in agent waits for all three servers to write their PIDs before printing its own. The retry record contains the terminal output but no server PID records, so it cannot identify where startup stalled.",
+      "seen": [
+        "#1580 Quality run 48793180411 job 150012146547 (Test (Windows, 2/3)), passed on retry"
+      ]
+    },
+    {
+      "id": "runner-windows-transcript-redaction-growth",
+      "jobs": ["^Test \\(Windows(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/terminals/transcriptRedaction.test.ts > masking the secrets in a transcript, and the time it takes > grows with the lines, not their square, for 1000 lines of scrollback of eyJ on 500 columns",
+      "signature": "expected [\\d.]+ to be less than 16\\b",
+      "status": "fixed",
+      "cause": "The timing test divided the fastest long run by the fastest short run, taken separately. One short sample could inflate the ratio, especially on the Windows CPU clock. The recorded ratio was 16.617 and the retry passed. The test now compares adjacent batches covering the same amount of scrollback, then checks the median of three ratios against the original bound of 16.",
+      "seen": [
+        "#1580 Quality run 48797606259 job 150027357907 (Test (Windows, 1/3)), passed on retry"
+      ]
+    },
+    {
+      "id": "runner-hibernation-sweep-listing-slow-macos",
+      "jobs": ["^Test \\(macOS(?:, [1-3][/-]3)?\\)$"],
+      "test": "src/shell/integration-hibernation.test.ts > bash shell integration: hibernating agents > ",
+      "signature": "expected \\{ …\\(\\d+\\) \\} to match object \\{ sleeping: true|awake: unread; baseline taken; sweeps' listings that gave nothing: [1-9]\\d* of",
+      "status": "fixed",
+      "cause": "Suspected, not reproduced (Linux reads /proc): an idle agent didn't rest within the test's 15 s wait, and its retry rested at once. Each hibernation sweep reads the system's processes, on macOS by `ps` bounded at listMs (300 ms); a loaded Mac runs `ps` for seconds, and while it does every sweep reads nothing (veto `unread`) and the agent stays awake. #1602 widened only the one-time baseline's read (10 s). A sweep's listing now has its own bound, sweepListMs (2 s, as its other read, hasChildProcess, has), which covers `ps` up to 2 s; past that the jobs' read gives up too (veto `beside`). A wait that runs out says the veto by the last tree a sweep read, whether the baseline was taken, and how many of the sweeps' listings gave nothing: a test starving the listing fails with `awake: unread; baseline taken; sweeps' listings that gave nothing: 147 of 147`. The old wait's message is kept in the signature for branches from before the fix.",
+      "seen": [
+        "fix/codex-auto-review-denial (#1616) run 49094705433 (macOS, 12-13): stops an idle agent, rests its session, and wakes it by a message on the same session, retried and passed"
       ]
     }
   ]

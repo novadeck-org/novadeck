@@ -122,8 +122,10 @@ const read = (screen: ScreenText): InputBox | undefined => {
   const mode = shellFooter(screen.rows) ? "shell" : "prompt"
   const { cursor } = screen
   const home = cursor.row === found.first && cursor.column <= found.column + indent.length
-  const text = placeholder.test(shown.join(" ")) && home ? "" : lit.join("\n").trimEnd()
-  const blanks = compact(text) === "" && found.last > found.first
+  const placeheld = placeholder.test(shown.join(" ")) && home
+  const text = placeheld ? "" : lit.join("\n").trimEnd()
+  // A placeholder wrapped over rows is still an empty box, not blank lines typed.
+  const blanks = !placeheld && compact(text) === "" && found.last > found.first
   return {
     text,
     mode,

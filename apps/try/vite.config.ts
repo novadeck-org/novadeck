@@ -6,6 +6,7 @@ import { fontsAsFiles } from "@novadeck/build-kit/fonts"
 import { frameBundles } from "@novadeck/build-kit/frame-bundles"
 import { hostingHeaders } from "@novadeck/build-kit/hosting-headers"
 import { searchVisibility } from "@novadeck/build-kit/search-visibility"
+import { thirdPartyNotices } from "@novadeck/build-kit/third-party-notices"
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
@@ -62,5 +63,7 @@ export default defineConfig({
     }),
     hostingHeaders({ rules: headerRules }),
     notFound(),
+    // The licences of the packages the page carries, served beside it (THIRD_PARTY_NOTICES.txt).
+    thirdPartyNotices(),
   ],
 })

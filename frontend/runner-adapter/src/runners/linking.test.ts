@@ -6,6 +6,7 @@ import { WireError } from "@novadeck/wire"
 import { vi } from "vitest"
 
 import { describe, expect, it } from "../test"
+import { channel } from "../testing/channel"
 import { type LinkingParty, machineLinking } from "./linking"
 
 // Linking the machines a page follows to each other, over fake runners: which pairs aren't
@@ -184,6 +185,74 @@ describe("linking the machines a page follows", () => {
     expect(nas.asked).toEqual(["invite"])
     expect(vps.asked).toEqual(["join ndi_nas"])
     linking.stop()
+  })
+
+  it("reports own redemption before reaching the new machine and resolves a stopped wait", async () => {
+    const desk = fake("desk", false)
+    let redeem!: (machine: LinkedMachine) => void
+    desk.machines.join = () =>
+      new Promise<LinkedMachine>((resolve) => {
+        redeem = resolve
+      })
+    const linking = machineLinking({
+      own: desk.party,
+      reached: () => [],
+      machines: page(["desk"]),
+      reachMs: 60_000,
+    })
+    const onLinked = vi.fn<(id: string) => void>()
+    const adding = linking.add("wss://vps.example/api/link#ndi_vps", onLinked)
+    expect(onLinked).not.toHaveBeenCalled()
+    redeem(link("vps"))
+    await vi.waitFor(() => expect(onLinked).toHaveBeenCalledExactlyOnceWith(ids.vps))
+    linking.stop()
+    expect(await adding).toEqual({ word: "vps", linked: [], failed: [], unreached: true })
+  })
+  it("suppresses a cancelled redemption callback without changing the completed link result", async () => {
+    const desk = fake("desk", false)
+    let redeem!: (machine: LinkedMachine) => void
+    desk.machines.join = () =>
+      new Promise<LinkedMachine>((resolve) => {
+        redeem = resolve
+      })
+    const linking = machineLinking({ own: desk.party, reached: () => [], machines: page(["desk"]) })
+    const onLinked = vi.fn<(id: string) => void>()
+    const adding = linking.add("wss://vps.example/api/link#ndi_vps", onLinked)
+    linking.stop()
+    redeem(link("vps"))
+    expect(await adding).toEqual({ word: "vps", linked: [], failed: [], unreached: true })
+    expect(onLinked).not.toHaveBeenCalled()
+  })
+  it("ignores a replaced runner's late list even when the machine UUID is unchanged", async () => {
+    const desk = fake("desk", false)
+    desk.set(["vps"])
+    const vps = fake("vps", true)
+    const first = channel<LinkedMachine[]>(),
+      second = channel<LinkedMachine[]>()
+    const old: LinkingParty = {
+      id: ids.vps,
+      runner: { machines: { ...vps.machines, watch: () => first.iterator } } as unknown as Runner,
+    }
+    const fresh: LinkingParty = {
+      id: ids.vps,
+      runner: { machines: { ...vps.machines, watch: () => second.iterator } } as unknown as Runner,
+    }
+    const reached = [old]
+    const machines = page(["desk", "vps"])
+    const linking = machineLinking({ own: desk.party, reached: () => reached, machines })
+    first.push([link("desk")])
+    await vi.waitFor(() => expect(linking.unlinked.getSnapshot()).toEqual({}))
+    reached[0] = fresh
+    machines.update((list) => [...list])
+    second.push([link("desk")])
+    first.push([])
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(first.returned()).toBe(1)
+    expect(linking.unlinked.getSnapshot()).toEqual({})
+    linking.stop()
+    expect(second.returned()).toBe(1)
   })
 
   it("says a machine added but not reached in time was linked here only", async () => {

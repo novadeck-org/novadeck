@@ -25,6 +25,12 @@ updates:
       electron:
         patterns:
           - "electron"
+      # Capacitor, the phone app's (apps/mobile), is pinned to one exact version: a new one
+      # comes with changes to the Android and iOS projects that `cap sync` and a person make
+      # together. Its PR is its own, and the Dependabot workflow leaves it for a person.
+      mobile-capacitor:
+        patterns:
+          - "@capacitor/*"
       npm:
         patterns:
           - "*"
@@ -96,3 +102,28 @@ updates:
     commit-message:
       prefix: "build"
       include: "scope"
+
+  # The phone app's Android project (apps/mobile/android). Its commits take the `mobile` scope,
+  # under which nothing publishes a release of the desktop app or reaches its notes. The
+  # Dependabot workflow leaves both groups for a person: the Mobile check that builds them
+  # isn't a required one, so auto-merge wouldn't wait for it.
+  - package-ecosystem: "gradle"
+    directory: "/apps/mobile/android"
+    schedule:
+      interval: "monthly"
+      time: "09:00"
+      timezone: "Europe/Warsaw"
+    groups:
+      mobile-android:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      mobile-android-major:
+        patterns:
+          - "*"
+        update-types:
+          - "major"
+    commit-message:
+      prefix: "build(mobile)"

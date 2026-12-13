@@ -1,4 +1,10 @@
-import type { MachineTunnel, TunnelChange, TunnelView } from "@novadeck/core/machine-links"
+import type {
+  MachinePoolView,
+  MachineTunnel,
+  PoolForgetPlan,
+  TunnelChange,
+  TunnelView,
+} from "@novadeck/core/machine-links"
 import { createStore } from "@novadeck/core/store"
 import { render, type Rendered } from "@novadeck/test-kit/render"
 import { act, createElement } from "react"
@@ -10,6 +16,7 @@ import {
   canPair,
   forgetDescription,
   forgetRowText,
+  forgotText,
   promiseText,
   leftText,
   relayChangeQuestion,
@@ -161,10 +168,10 @@ const radio = (name: string): HTMLElement =>
 describe("From anywhere: its words", () => {
   it("says connected, through the relay in use", () => {
     expect(tunnelStatusText(on)).toBe(
-      "Connected. Your phones reach this computer through Novadeck's relay.",
+      "Connected. Your phones reach your machines through Novadeck's relay.",
     )
     expect(tunnelStatusText(own)).toBe(
-      "Connected. Your phones reach this computer through relay.example.com.",
+      "Connected. Your phones reach your machines through relay.example.com.",
     )
     expect(tunnelStatusText(off)).toBeNull()
     // With no phone yet, it claims none.
@@ -184,12 +191,19 @@ describe("From anywhere: its words", () => {
     expect(promiseText(null)).toContain("whoever runs the relay could change that page")
     expect(promiseText(null)).toContain("run your own relay.")
     expect(promiseText("https://relay.example.com")).toContain(
-      "whoever runs relay.example.com could change that page and use your phone's access to this computer, terminals included. If that's you, it's only you.",
+      "whoever runs relay.example.com could change that page and use your phone's access to your machines, terminals included. If that's you, it's only you.",
     )
   })
 
   it("lets a reason win over connected, and offers no pairing then", () => {
-    for (const reason of ["paused", "limits", "update-relay", "update-novadeck"] as const) {
+    for (const reason of [
+      "paused",
+      "full",
+      "slot-full",
+      "limits",
+      "update-relay",
+      "update-novadeck",
+    ] as const) {
       const view = { ...on, reason }
       expect(tunnelStatusText(view)).not.toContain("Connected")
       expect(canPair(view)).toBe(false)
@@ -204,6 +218,24 @@ describe("From anywhere: its words", () => {
       "The relay is paused: phones can't reach this computer through it for now.",
     )
     expect(canPair(paused)).toBe(false)
+  })
+
+  it("distinguishes an address at its host limit from a relay taking no new addresses", () => {
+    expect(tunnelStatusText({ ...on, reason: "full" })).toBe(
+      "The relay takes no new addresses for now. Novadeck tries again in an hour.",
+    )
+    expect(tunnelStatusText({ ...on, reason: "slot-full" })).toBe(
+      "This address has no room for another computer. Novadeck tries again in an hour.",
+    )
+  })
+
+  it("pairs through either known protocol, but withholds pairing for an unknown protocol", () => {
+    for (const relayProtocol of ["r1", "r2"] as const)
+      expect(canPair({ ...on, relayProtocol })).toBe(true)
+    const unknown = { ...on, relayProtocol: "unknown" as const }
+    expect(canPair(unknown)).toBe(false)
+    expect(tunnelStatusText(unknown)).toContain("relay needs an update")
+    expect(tunnelTrouble(unknown)).toBe(true)
   })
 
   it("says the library is missing whether the tunnel is on or off", () => {
@@ -252,6 +284,17 @@ describe("From anywhere: its words", () => {
     expect(forgetDescription(4)).not.toContain("hacked")
     expect(forgetRowText(true)).toMatch(/^New keys and a new address on the relay/)
     expect(forgetRowText(false)).toMatch(/^New keys on the relay/)
+  })
+
+  it("describes shared Forget across all machines while preserving the standalone result", () => {
+    expect(forgotText(2, true)).toBe(
+      "Done. 2 phones signed out on all your machines. Pair them again with a new code.",
+    )
+    expect(forgotText(1, true)).toBe(
+      "Done. 1 phone signed out on all your machines. Pair it again with a new code.",
+    )
+    expect(forgotText(0, true)).toBe("Done. New keys on all your machines, no phone to sign out.")
+    expect(forgotText(2)).toBe("Done. 2 phones signed out. Pair them again with a new code.")
   })
 
   it("checks a relay's address and secret as the relay takes them", () => {
@@ -314,13 +357,14 @@ describe("From anywhere", () => {
   it("turns on, and says the host's limits only on a desktop app's own computer", async () => {
     const { tunnel, changes } = fakeTunnel(off)
     show(tunnel, true)
-    expect(text()).toContain("Reach this computer from anywhere")
-    expect(text()).toContain("Only while Novadeck is open here and this computer is awake")
+    expect(text()).toContain("Reach your machines from anywhere")
+    expect(text()).toContain("Each one only while its Novadeck is open and it's awake")
+    expect(text()).toContain("A server you keep running is the steadier host")
     act(() => toggle().click())
     await eventually(() => expect(changes).toEqual([{ enabled: true }]))
     mounted.splice(0).forEach((page) => page.unmount())
     show(fakeTunnel(off).tunnel, false)
-    expect(text()).not.toContain("Only while Novadeck is open here")
+    expect(text()).not.toContain("A server you keep running is the steadier host")
   })
 
   it("can't be turned on by a build with no library, and says why", () => {
@@ -331,11 +375,36 @@ describe("From anywhere", () => {
     expect(text()).not.toContain("Relay")
   })
 
+  it("shows relay metadata privacy before turning the tunnel on", () => {
+    show(fakeTunnel(off).tunnel)
+    expect(text()).toContain("IP addresses, timing, data sizes, slot and computer fingerprints")
+    expect(text()).toContain("reconnects in one run, and the order of computers your phone offers")
+    expect(text()).toContain("even while they're offline")
+    expect(text()).toContain("Reused keys, the previous slot sent when taking over a relay")
+    expect(text()).toContain("encrypted membership update sizes can link visits")
+    const note = [...document.querySelectorAll("p")].find((item) =>
+      item.textContent?.startsWith("The relay sees IP addresses"),
+    )!
+    expect(note.classList.contains("px-4")).toBe(true)
+    expect(note.classList.contains("pb-3")).toBe(true)
+  })
+
+  it("removes a shown code when this address fills, and preserves the capacity warning", async () => {
+    const { tunnel, view } = fakeTunnel(on)
+    show(tunnel)
+    press("Pair a phone")
+    await eventually(() => expect(text()).toContain(link))
+    act(() => view.update(() => ({ ...on, reason: "slot-full" })))
+    await eventually(() => expect(text()).not.toContain(link))
+    expect(hasButton("Pair a phone")).toBe(false)
+    expect(text()).toContain("This address has no room for another computer")
+  })
+
   it("pairs a phone: a QR code, its link, its time left, the promise; gone once a phone pairs", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const { tunnel, view, calls } = fakeTunnel(on)
     show(tunnel)
-    expect(text()).toContain("Connected. Your phones reach this computer through")
+    expect(text()).toContain("Connected. Your phones reach your machines through")
     press("Pair a phone")
     await eventually(() => expect(text()).toContain("Works once, for 10:00 more"))
     expect(calls).toEqual(["invite"])
@@ -345,10 +414,10 @@ describe("From anywhere", () => {
       true,
     )
     expect(text()).toContain("it can't read your work")
-    expect(text()).toContain("use your phone's access to this computer, terminals included.")
+    expect(text()).toContain("use your phone's access to your machines, terminals included.")
     expect(text()).toContain("If you'd rather not trust us with that, run your own relay.")
     expect(text()).toContain(
-      "Whoever uses it first gets this computer's terminals. Treat it like a password.",
+      "Whoever uses it first gets the terminals on all your machines. Treat it like a password.",
     )
     await eventually(() =>
       expect(
@@ -404,7 +473,7 @@ describe("From anywhere", () => {
     press("Pair a phone")
     await eventually(() =>
       expect(text()).toContain(
-        "whoever runs relay.example.com could change that page and use your phone's access to this computer, terminals included. If that's you, it's only you.",
+        "whoever runs relay.example.com could change that page and use your phone's access to your machines, terminals included. If that's you, it's only you.",
       ),
     )
     expect(text()).not.toContain("run your own relay")
@@ -543,5 +612,224 @@ describe("From anywhere", () => {
     press("Pair a phone")
     await eventually(() => expect(text()).toContain("Novadeck can't reach the relay."))
     expect(document.querySelector('[role="alert"]')).not.toBeNull()
+  })
+})
+
+const refs = ["laptop", "server", "vps", "home-pc"].map((name, index) => ({
+  id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+  name,
+}))
+const machines: MachinePoolView = {
+  self: refs[0]!,
+  members: refs.map((runner) => ({
+    runner,
+    direct: runner.id !== refs[3]!.id,
+    pool: "ready",
+    ...(runner.id === refs[3]!.id && { through: refs[1]!.id }),
+  })),
+  confirmations: [],
+}
+const groupTunnel = () => {
+  const legacy = fakeTunnel(on)
+  const pool = createStore<MachinePoolView | null>(machines)
+  const preview = (exclude: readonly string[], tx = "shown-preview"): PoolForgetPlan => ({
+    tx,
+    keep: refs.slice(0, 3).filter((runner) => !exclude.includes(runner.id)),
+    excluded: refs.filter((runner) => exclude.includes(runner.id)),
+    away: refs.slice(3).filter((runner) => !exclude.includes(runner.id)),
+  })
+  const forgetPlan = vi.fn<(exclude: readonly string[]) => Promise<PoolForgetPlan>>(
+    async (exclude) => preview(exclude),
+  )
+  const forgetPool = vi.fn<(tx: string) => Promise<{ phones: number }>>(async () => ({ phones: 2 }))
+  const tunnel: MachineTunnel = { ...legacy.tunnel, pool, forgetPlan, forgetPool }
+  return { ...legacy, tunnel, pool, forgetPlan, forgetPool, preview }
+}
+const leaveOut = (name: string): HTMLInputElement =>
+  document.querySelector<HTMLInputElement>(
+    `input[type="checkbox"][aria-label^="Leave out ${name} ("]`,
+  )!
+
+describe("Forget every phone on the shared machines", () => {
+  it("previews every affected machine, keeps away machines visible and submits only the displayed transaction", async () => {
+    const app = groupTunnel()
+    const stop = vi.fn<() => void>()
+    const follow = vi.fn<() => () => void>(() => stop)
+    show({ ...app.tunnel, pool: { ...app.pool, follow } })
+    expect(follow).not.toHaveBeenCalled()
+    press("Forget every phone")
+    expect(follow).toHaveBeenCalledOnce()
+    await eventually(() => expect(button("Forget").disabled).toBe(false))
+    expect(app.forgetPlan).toHaveBeenCalledWith([])
+    expect(text()).toContain("Your machines get a new address on the relay")
+    expect(text()).toContain("This computer")
+    expect(text()).toContain("Away · gets unlinked")
+    expect(text()).toContain("home-pc")
+    expect(leaveOut("home-pc")).toBeNull()
+    expect(leaveOut("laptop")).toBeNull()
+    expect(text()).toContain("To bring one back, link it again.")
+    expect(text()).not.toContain("Phones can stay signed in on machines left out")
+    act(() => leaveOut("vps").click())
+    await eventually(() => expect(app.forgetPlan).toHaveBeenLastCalledWith([refs[2]!.id]))
+    await eventually(() => expect(button("Forget").disabled).toBe(false))
+    expect(text()).toContain("Gets unlinked")
+    press("Forget")
+    await eventually(() => expect(app.forgetPool).toHaveBeenCalledWith("shown-preview"))
+    expect(app.calls).toEqual([])
+    await eventually(() => expect(text()).toContain("2 phones signed out on all your machines"))
+    expect(stop).toHaveBeenCalledOnce()
+  })
+
+  it("ignores out-of-order previews and cannot confirm the previous selection", async () => {
+    const app = groupTunnel()
+    const waiting: { exclude: readonly string[]; resolve: (plan: PoolForgetPlan) => void }[] = []
+    app.forgetPlan.mockImplementation(
+      (exclude) => new Promise((resolve) => waiting.push({ exclude, resolve })),
+    )
+    show(app.tunnel)
+    press("Forget every phone")
+    await eventually(() => expect(waiting).toHaveLength(1))
+    await act(async () => waiting[0]!.resolve(app.preview([], "initial")))
+    act(() => leaveOut("vps").click())
+    expect(button("Forget").disabled).toBe(true)
+    await eventually(() => expect(waiting).toHaveLength(2))
+    act(() => leaveOut("server").click())
+    await eventually(() => expect(waiting).toHaveLength(3))
+    const selection = [refs[1]!.id, refs[2]!.id]
+    await act(async () => waiting[2]!.resolve(app.preview(selection, "newest")))
+    await act(async () => waiting[1]!.resolve(app.preview([refs[2]!.id], "superseded")))
+    press("Forget")
+    await eventually(() => expect(app.forgetPool).toHaveBeenCalledWith("newest"))
+    expect(app.forgetPool).toHaveBeenCalledOnce()
+  })
+
+  it("cancels without a change and ignores a preview that arrives after closing", async () => {
+    const app = groupTunnel()
+    let finish!: (plan: PoolForgetPlan) => void
+    app.forgetPlan.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    show(app.tunnel)
+    press("Forget every phone")
+    await eventually(() => expect(app.forgetPlan).toHaveBeenCalledOnce())
+    press("Cancel")
+    await act(async () => finish(app.preview([])))
+    expect(app.forgetPool).not.toHaveBeenCalled()
+    expect(app.calls).toEqual([])
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+  })
+
+  it("fails closed when the group action is unavailable or its preview is refused", async () => {
+    const app = groupTunnel()
+    app.forgetPlan.mockRejectedValueOnce(new Error("The route changed. Review it again."))
+    show(app.tunnel)
+    press("Forget every phone")
+    await eventually(() => expect(text()).toContain("The route changed. Review it again."))
+    expect(button("Forget").disabled).toBe(true)
+    expect(app.calls).toEqual([])
+    press("Try again")
+    await eventually(() => expect(button("Forget").disabled).toBe(false))
+    press("Cancel")
+    mounted.splice(0).forEach((page) => page.unmount())
+    const { forgetPool: _forgetPool, ...unsupported } = app.tunnel
+    show(unsupported)
+    press("Forget every phone")
+    await eventually(() => expect(text()).toContain("Update Novadeck here"))
+    expect(button("Forget").disabled).toBe(true)
+    expect(app.calls).toEqual([])
+  })
+
+  it("requires a fresh preview and another explicit confirmation after a stale plan fails", async () => {
+    const app = groupTunnel()
+    app.forgetPool.mockRejectedValueOnce(new Error("This preview expired."))
+    show(app.tunnel)
+    press("Forget every phone")
+    await eventually(() => expect(button("Forget").disabled).toBe(false))
+    press("Forget")
+    await eventually(() => expect(text()).toContain("This preview expired."))
+    expect(button("Forget").disabled).toBe(true)
+    expect(app.forgetPool).toHaveBeenCalledOnce()
+    press("Try again")
+    await eventually(() => expect(button("Forget").disabled).toBe(false))
+    expect(app.forgetPool).toHaveBeenCalledOnce()
+    press("Forget")
+    await eventually(() => expect(app.forgetPool).toHaveBeenCalledTimes(2))
+    expect(app.calls).toEqual([])
+  })
+
+  it("keeps the old Forget available when the pool stream has no view", async () => {
+    const app = groupTunnel()
+    app.pool.update(() => null)
+    show({
+      ...app.tunnel,
+      forget: async () => ({ ...(await app.tunnel.forget()), shared: true as const }),
+    })
+    expect(button("Forget every phone").disabled).toBe(false)
+    press("Forget every phone")
+    await eventually(() => expect(text()).toContain("All 2 phones are signed out"))
+    const confirm = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
+    ].findLast((each) => each.textContent === "Forget every phone")!
+    act(() => confirm.click())
+    await eventually(() => expect(app.calls).toEqual(["forget"]))
+    await eventually(() =>
+      expect(text()).toContain("Done. 2 phones signed out on all your machines."),
+    )
+    expect(app.forgetPlan).not.toHaveBeenCalled()
+    expect(app.forgetPool).not.toHaveBeenCalled()
+  })
+
+  it("distinguishes an omitted old machine from one that is away", async () => {
+    const app = groupTunnel()
+    app.pool.update(() => ({
+      ...machines,
+      members: machines.members.map((member) =>
+        member.runner.id === refs[3]!.id
+          ? { ...member, pool: "outdated", blocking: member.runner }
+          : member,
+      ),
+    }))
+    show(app.tunnel)
+    press("Forget every phone")
+    await eventually(() => expect(text()).toContain("Needs an update · gets unlinked"))
+    expect(text()).not.toContain("Away · gets unlinked")
+    expect(leaveOut("home-pc")).toBeNull()
+    expect(button("Forget").disabled).toBe(false)
+  })
+
+  it("does not call an indirectly blocked machine itself too old", async () => {
+    const app = groupTunnel()
+    app.pool.update(() => ({
+      ...machines,
+      members: machines.members.map((member) =>
+        member.runner.id === refs[3]!.id
+          ? { ...member, pool: "outdated", blocking: refs[1]! }
+          : member,
+      ),
+    }))
+    show(app.tunnel)
+    press("Forget every phone")
+    await eventually(() => expect(text()).toContain("Away · gets unlinked"))
+    expect(text()).not.toContain("Needs an update · gets unlinked")
+  })
+
+  it("rechecks a legacy confirmation when a shared group appears", async () => {
+    const app = groupTunnel()
+    app.pool.update(() => null)
+    show(app.tunnel)
+    expect(button("Forget every phone").disabled).toBe(false)
+    press("Forget every phone")
+    await eventually(() => expect(text()).toContain("All 2 phones are signed out"))
+    act(() => app.pool.update(() => machines))
+    const confirm = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
+    ].findLast((each) => each.textContent === "Forget every phone")!
+    act(() => confirm.click())
+    await eventually(() => expect(button("Forget").disabled).toBe(false))
+    expect(app.calls).toEqual([])
+    expect(app.forgetPool).not.toHaveBeenCalled()
   })
 })

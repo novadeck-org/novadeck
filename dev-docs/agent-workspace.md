@@ -980,7 +980,7 @@ with every safety check again at that time:
   other agents' requests about it, and the terminal's own, are not, as one may wait in the
   Inbox for hours. A blank `why` is none. Approvals aren't saved in the runner's Inbox history,
   which clients older than them read. The tour's terminals (`asksAtOnce`) ask at `confirm` from
-  the start, as its steps point at the dialog. A UI older than revision 50 sees no stage and asks in the dialog, as
+  the start, as its steps point at the dialog. A UI older than revision 56 sees no stage and asks in the dialog, as
   before.
 - **Closing terminals** comes from the same server's `close_terminal`, listed only
   inside Novadeck's terminals like the others. An agent closes another terminal of its

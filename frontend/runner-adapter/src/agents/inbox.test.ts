@@ -1,3 +1,4 @@
+import { statusHoldMs } from "@novadeck/core/agents/status-hold"
 import type { ChatDialog } from "@novadeck/core/conversation"
 import type { InboxBinding } from "@novadeck/core/inbox"
 import { dialogMs, type Asked, type WrittenEntry } from "@novadeck/core/inbox/entries"
@@ -181,6 +182,8 @@ const detailOf = (...requests: Asked[]): AgentDetail => ({
 })
 
 const settle = () => vi.advanceTimersByTimeAsync(0)
+// An entry that comes after a watch's first listing shows once it has stood `statusHoldMs`.
+const held = () => vi.advanceTimersByTimeAsync(statusHoldMs)
 
 beforeEach(() => vi.useFakeTimers({ now: 10_000 }))
 afterEach(() => vi.useRealTimers())
@@ -302,7 +305,7 @@ describe("The runner's Inbox", () => {
       expect(ids()).toEqual([])
 
       marks(failed)
-      await settle()
+      await held()
       expect(ids()).toEqual(["trouble:01:100"])
 
       messagesStore.update(() => messagesOf(thread()))
@@ -751,7 +754,7 @@ describe("The runner's Inbox", () => {
         at: 50,
       }
       entries.push([older])
-      await settle()
+      await held()
       expect(
         inbox.state
           .getSnapshot()
@@ -768,7 +771,7 @@ describe("The runner's Inbox", () => {
     it("marks an item seen, here only, until it goes", async () => {
       const { inbox, entries } = setup(two())
       entries.push([report("done-1"), report("done-2", fox)])
-      await settle()
+      await held()
       inbox.see("done-1")
       const seen = () =>
         inbox.state
@@ -781,7 +784,7 @@ describe("The runner's Inbox", () => {
       entries.push([report("done-2", fox)])
       await settle()
       entries.push([report("done-1"), report("done-2", fox)])
-      await settle()
+      await held()
       expect(seen()).toEqual([false, false])
     })
   })
@@ -1262,6 +1265,29 @@ describe("Inbox entries", () => {
     again()
   })
 
+  it("shows what a watch first lists at once, and what an agent writes after the hold", async () => {
+    const { entries, ids } = setup(workspaceOf(agentTerminal(1)))
+    entries.push([entry()])
+    await settle()
+    expect(ids()).toEqual(["entry-1"])
+    entries.push([entry(), told()])
+    await vi.advanceTimersByTimeAsync(statusHoldMs - 1)
+    expect(ids()).toEqual(["entry-1"])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(ids().toSorted()).toEqual(["entry-1", "told-1"])
+  })
+
+  it("never shows an entry gone inside the hold", async () => {
+    const { entries, ids } = setup(workspaceOf(agentTerminal(1)))
+    entries.push([entry()])
+    await settle()
+    entries.push([entry(), told()])
+    await settle()
+    entries.push([entry()])
+    await held()
+    expect(ids()).toEqual(["entry-1"])
+  })
+
   it("keep coming after a listing whose readers throw, which is reported", async () => {
     const { inbox, entries, ids } = setup(workspaceOf(agentTerminal(1)))
     const { reported, restore } = catchReports()
@@ -1276,7 +1302,7 @@ describe("Inbox entries", () => {
       entries.push([entry()])
       await settle()
       entries.push([entry(), told()])
-      await settle()
+      await held()
     } finally {
       unsubscribe()
       restore()
@@ -1291,7 +1317,7 @@ describe("Inbox entries", () => {
       failed,
     )
     entries.push([entry(), told()])
-    await settle()
+    await held()
     expect(ids().toSorted()).toEqual(["entry-1", "told-1", "trouble:01:100"])
     marks({})
     await settle()
@@ -1390,7 +1416,7 @@ describe("Inbox entries", () => {
       workspaceOf(agentTerminal(1, { working: false, lastTurn: turn({ outcome: "failed" }) })),
     )
     marks(failed)
-    await settle()
+    await held()
     expect(
       inbox.state
         .getSnapshot()
@@ -1586,7 +1612,7 @@ describe("Inbox entries", () => {
     for (let index = 0; index <= 1000; index += 1) {
       entries.push([entry({ id: `queued-${index}` })])
       // eslint-disable-next-line no-await-in-loop -- Each ask must reach the Inbox before it can be answered.
-      await settle()
+      await held()
       inbox.answer(`queued-${index}`, {
         kind: "ask",
         answer: { type: "reply", option: null, text: "My reply" },
@@ -1727,6 +1753,17 @@ describe("Turn entries", () => {
   const bothFailed: Marks = { "p/s": { "01": "failed", "02": "failed" } }
   const finish = { context: "p/s", terminalId: "01" }
 
+  it("holds a turn that ends after the first listing", async () => {
+    const { inbox, entries } = setup(ws(), { "p/s": { "01": "done" } })
+    await settle()
+    const next = { ...turnEntriesOf(ws(), done)[0]!, id: "later", at: 300 }
+    entries.push([next])
+    await vi.advanceTimersByTimeAsync(statusHoldMs - 1)
+    expect(inbox.turns.getSnapshot()?.map(({ id }) => id)).not.toContain("later")
+    await vi.advanceTimersByTimeAsync(1)
+    expect(inbox.turns.getSnapshot()?.map(({ id }) => id)).toContain("later")
+  })
+
   it("has no turns until the first listing, and none after the listing ended for good", async () => {
     const { inbox, entries, stop } = setup(ws(), both)
     expect(inbox.turns.getSnapshot()).toBeUndefined()
@@ -1841,7 +1878,7 @@ describe("Turn entries", () => {
 
     const next = { ...turnEntriesOf(ws(), done)[0]!, id: "later", at: 300 }
     entries.push([next])
-    await settle()
+    await held()
     expect(inbox.turns.getSnapshot()?.map(({ id }) => id)).toEqual(["later"])
     inbox.readFinishes([finish])
     await settle()

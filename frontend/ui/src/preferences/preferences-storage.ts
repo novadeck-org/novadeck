@@ -84,6 +84,7 @@ export const preferencesFrom = (
     screenReader: "auto",
     chatView: false,
     agentAvatars: false,
+    toastBeside: true,
     machines: false,
     stayAwake: false,
     stayAwakeFor: null,
@@ -115,6 +116,7 @@ export const preferencesFrom = (
     chatView: typeof saved?.chatView === "boolean" ? saved.chatView : defaults.chatView,
     agentAvatars:
       typeof saved?.agentAvatars === "boolean" ? saved.agentAvatars : defaults.agentAvatars,
+    toastBeside: typeof saved?.toastBeside === "boolean" ? saved.toastBeside : true,
     machines: saved?.machines === true,
     stayAwake,
     stayAwakeFor: stayAwakeForOf(saved?.stayAwakeFor, stayAwake, now),

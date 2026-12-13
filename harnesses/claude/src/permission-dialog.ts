@@ -39,7 +39,12 @@ const permissionContinuation = /^ {6,}\S/
 // tell it is this one. From 2.1.337, how to report the request as unwanted, after the others,
 // only where the whole row fits (so never cut short: gone at 60 columns), and once used,
 // `reported, thanks` after `Esc to cancel` instead (see `reportHint`). Each hint at most once.
-const footerHead = new RegExp(String.raw`^ Esc to cancel(?: · ${reportThanks})? · Tab to amend`)
+// From 2.1.341 the footer's words are lower case and swap places: ` tab to amend · esc to cancel`
+// (2026-12-10 probes at 120 and 60 columns); where the thanks go there is not seen, so it is
+// read after `esc to cancel`, where it follows the hints it replaces.
+const footerHead = new RegExp(
+  String.raw`^ (?:Esc to cancel(?: · ${reportThanks})? · Tab to amend|tab to amend · esc to cancel(?: · ${reportThanks})?)`,
+)
 const agentsHint = "ctrl+x ctrl+k twice to stop background agents"
 const footerIs = (row: string): boolean => {
   const head = footerHead.exec(row)?.[0]

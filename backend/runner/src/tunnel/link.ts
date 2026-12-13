@@ -40,6 +40,7 @@ export type LinkWireConnection = {
 export type LinkDeviceAnswer =
   | { readonly publicKey: Uint8Array }
   | { readonly refused: "unknown" }
+  | { readonly refused: "revoked" }
   | { readonly refused: "refused"; readonly words: string }
 
 export type LinkSignInRequest = {
@@ -70,11 +71,31 @@ export type LinkManifest = {
   readonly viewerFrame?: string
 }
 
+/** The library's `SignedBuild`: the statement and the manifest as written, and a signature. */
+export type LinkSignedBuild = {
+  readonly statement: Uint8Array
+  readonly manifest: Uint8Array
+  readonly signature?: Uint8Array
+}
+
 export type LinkBootstrapHandlers = {
   device(deviceId: string): LinkDeviceAnswer | Promise<LinkDeviceAnswer>
   signIn(request: LinkSignInRequest): LinkSignInAnswer | Promise<LinkSignInAnswer>
   manifest(deviceId: string): LinkManifest | Promise<LinkManifest>
-  file(deviceId: string, path: string): Uint8Array | undefined | Promise<Uint8Array | undefined>
+  /**
+   * `page.signed` (the library from 0.2.0; an older one never calls it): the build's exact
+   * bytes. Left out, the library answers `unknown-op`, and the phone asks for the old form.
+   */
+  signed?(deviceId: string): LinkSignedBuild | Promise<LinkSignedBuild>
+  /**
+   * `buildId` is the build this connection's `page.signed` answered with (the SHA-256 of its
+   * statement); none on a connection that asked for the old form, or from an older library.
+   */
+  file(
+    deviceId: string,
+    path: string,
+    buildId?: string,
+  ): Uint8Array | undefined | Promise<Uint8Array | undefined>
   signOut(deviceId: string): void | Promise<void>
 }
 
@@ -95,14 +116,26 @@ export type LinkWebSocket = {
   addEventListener(type: string, listener: (event: never) => void): void
 }
 
+/** A committed view for one device: self first, then enrolled peers, and explicit drops. */
+export type LinkPinSet = {
+  readonly add: readonly { readonly runnerId: string; readonly hostKey: Uint8Array }[]
+  readonly drop: readonly Uint8Array[]
+}
+
 export type LinkHostOptions = {
   readonly hostKey: LinkKeyPair
+  /** Enables channel 2; read one synchronous committed snapshot for this device. */
+  readonly pool?: { readonly runnerId: string; pins(deviceId: string): LinkPinSet }
   readonly slot: string
   readonly origin: string
   readonly dataUrl: string
   readonly maxSend: number
   readonly aggregateBudget?: number
   readonly maxConnections?: number
+  readonly maxPending?: number
+  /** Defaults to [1, 2] with pool, [1] otherwise, independently of channelVersions. */
+  readonly versions?: readonly number[]
+  readonly oldestSafe?: number
   readonly dial?: (url: string, headers: Record<string, string>) => LinkWebSocket
   readonly wire: (connection: LinkWireConnection) => void
   readonly bootstrap: LinkBootstrapHandlers
@@ -111,6 +144,12 @@ export type LinkHostOptions = {
 
 export type LinkHost = {
   open(pairToken: string): "dialing" | "busy"
+  /** The pinned host library exposes the full pin lifecycle, including channel 1 hosts. */
+  refreshPins(deviceId?: string): void
+  /** Cancel unsent views synchronously before voting, including writes under backpressure. */
+  fencePins(): void
+  /** Refresh survivors from the committed view after the durable decision. */
+  resumePins(): void
   readonly count: { readonly wire: number; readonly bootstrap: number; readonly pending: number }
   closeDevice(deviceId: string, code?: number, reason?: string): void
   closeAll(code?: number, reason?: string): void
@@ -121,7 +160,14 @@ export type Link = {
   readonly channelVersions: readonly number[]
   /** The oldest channel version the host still accepts from a phone. */
   readonly oldestSafeVersion: number
+  /**
+   * The bootstrap operations the library answers, where it says them. One that names
+   * `page.signed` calls the `signed` handler; one that names none (0.1.0) never does.
+   */
+  readonly bootstrapOps?: readonly string[]
   admissionHeader(options: {
+    /** The signed format follows the control path; omitted means r1. */
+    readonly protocol?: "r1" | "r2"
     readonly slotKey: Uint8Array | LinkKeyPair
     readonly hostPublicKey: Uint8Array
     readonly origin: string

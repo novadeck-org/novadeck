@@ -131,7 +131,11 @@ only where the transcript key comes from and the desktop's watch on its main pro
   (`/run/secrets/transcript.key`). A lost key loses the saved transcripts, nothing else.
   The desktop app keeps its key behind the system's keychain instead.
 - **Its own page.** `pnpm build:server` builds the runner and the web page it serves at `/`
-  (Experimental, 3b.1), into the runner's `dist/web`; `NOVADECK_WEB` names another folder. The
+  (Experimental, 3b.1), into the runner's `dist/web`; `NOVADECK_WEB` names another folder.
+  Beside that folder go `build.manifest` and `build.statement`, which say what a phone may load
+  of the page over the tunnel, and in it `index.tunnel.html`, the index's tunnel form, which
+  the page's own address never serves. `NOVADECK_WEB_BUILD` names a build made already (CI's
+  Web Build), which is taken as it is in place of building one. The
   page is served only while the person's Experimental Machines switch is on there (the
   `machines` person preference, read at each request; the runner's `sign-in` command turns it
   on), and is 404 otherwise, as it is with no build. The page is the web app built with
@@ -824,6 +828,61 @@ tell each other their agents and projects, and carry their agents' messages (ste
   (its credential revoked there, or another runner answered at its URL), `incompatible` when
   one is too old for the other, `unreachable` otherwise. The state is an open enum: a UI reads
   a later one as `unreachable`.
+- **Tunnel readiness (revision 50).** The dialler reports `verifiedWss` on
+  `link.pair` and `link.hello` for a verified TLS connection. Only a new
+  credential paired that way can get `securePair: true`. Existing links
+  retain their messaging and device calls. `link.tunnel` answers `insecure-link`
+  without both pairing and current connection evidence. Revisions 50 and 51
+  read the request and answer `outdated`. From 52 both greetings must also
+  pass on this connection before a pool exchange. New adoption follows the
+  Experimental Machines switch. A runner started with `tunnel.adoption: false`
+  accepts no new members. A configured tunnel needs relay protocol r2 to
+  admit a machine. An r1-only relay leaves its existing phones and slot
+  intact. The linked machine reports `update-relay`. Existing pools still
+  exchange decisions, revocations and confirmed state.
+- **Admission (revision 52).** Pairing links the machines for messaging.
+  For phone access, the joining owner requests `machines.joinPlan({ id })`
+  and confirms `machines.joinPool({ tx })` after seeing the destination slot,
+  roster and phone count. A pending preview returns `CONFLICT` until it arrives.
+  On the destination, the owner or a signed-in device reads `machines.admissions`
+  and calls `machines.approve({ tx, digest, allow })`. Both decisions bind
+  the exact link and roster. A new plan needs new approvals. A configured
+  machine cannot give up its slot at revision 52.
+- **Link admission (revision 54).** With adoption enabled, the runner that
+  redeemed the invite sends `linkIntent` on a verified link, including after
+  reconnect or upgrade. Both ends check the original credential, issuer and
+  redeemer. Two unconfigured machines wait until one enables access. A
+  configured singleton joins a larger group. Between two configured
+  singletons the redeemer joins the issuer. Two groups cannot merge.
+  A revision 53 endpoint keeps explicit admission. Other members receive
+  the existing admission and vote messages.
+  If a join would sign phones out, the owner's `machines.watchPool()` lists
+  a `confirmations` entry for that peer on each endpoint. Fetch
+  `machines.linkPlan({ id })` for the resulting roster and affected phone
+  count. Only an owner can confirm the displayed `{ tx, digest }` with
+  `machines.confirmLink`, using the same session that fetched the plan.
+  This applies at both ends. A signed-in device can link machines without
+  signing phones out.
+  A changed credential, roster or affected key set needs a fresh review.
+  A join with no sign-outs proceeds without a prompt. A removal fences
+  surviving links across the cut, including after restart. Linking again
+  with a new invite supplies a new credential. Until then the machine row
+  reports `pool: "conflict"` with `poolProblem: "link-again"`. A sponsor
+  checks the proposal before acknowledging a linked request. Other
+  `poolProblem` values distinguish a roster at its `member-limit` and a busy
+  admission queue (`admission-full`). Only the relay reports `slot-full`.
+  A runner that cannot read its exclusions reports `sharing-settings`
+  and keeps automatic sharing off. A fresh credential cannot repair that.
+  From revision 55, `blocking` names the runner that failed to read its
+  settings. Only an explicit `machines-off` response sets `machinesOff: true`
+  beside `pool: "pending"`. A missing reply stays pending. Revision 54 peers
+  receive `pending` when Machines is off and keep retrying every 15 seconds.
+  When the issuer's roster changes it sends `linkRetry` on a held link.
+  Turning Machines back on also sends `linkRetry` to each redeemer that
+  received `machines-off` on the same live session and credential.
+  The redeemer checks the live credential and repeats its own negotiation.
+  It also retries after 90 seconds (15 for a full queue or Machines off), doubling the
+  interval up to 15 minutes. Exclusions and unreadable settings stay put.
 - **Who may call what.** `link.*` are marked `scope: "link"` in the contract, which
   `contract.json` keeps and the compatibility check reads with runners at both ends. The
   runner's `permits` serves them to a linked runner alone, which may call nothing else, and
@@ -835,7 +894,32 @@ tell each other their agents and projects, and carry their agents' messages (ste
   `name`, its `word` here (its name folded as a project's is, made distinct as `ubuntu-2`;
   `machines.rename` changes it, folded, `CONFLICT` if another has it), the `url` this runner
   dials it at (null where it dials here), its `state` and `since`.
-- **Removing.** `machines.remove({ id })` takes the machine off the list at once and ends the
+  From 52, `pool` reports phone readiness separately from the link state.
+  Treat an unknown value as `pending`. Optional `blocking` names a runner
+  that needs an update, including one reached through another machine.
+- **Pool view (revision 53).** Check support for both `machines.pool()` and
+  `machines.watchPool()`. Each returns the entire committed roster, including
+  this runner and indirect members, with readiness and pending admissions.
+  The watch starts with a fresh snapshot and replaces it on each change.
+  At revision 54, an indirect member names its first hop by runner id in `through`.
+  From revision 55, an indirect member outside the component that Forget can
+  reach also has `away: true`. Check the first hop's link state separately from phone access.
+  Only the owner sees outgoing requests. A directly signed-in device may
+  read the view. A ticket or a credential minted through another runner
+  cannot. Reading grants no consent. Use the same session to fetch the
+  exact preview before approving it. Match a change by transaction id and
+  wait for `finished` with a known outcome. A commit can still be delivering
+  to other runners. `lastChange` keeps the last finished outcome across
+  reconnects. A missing request or a disconnected watch proves nothing.
+- **Pool removal (revision 52).** `machines.removePlan({ id })` returns the
+  transaction, the machines beyond the cut and those away. Since revision 54
+  a split also gives `keep` and `phones` for the side that pairs again. A split needs
+  `machines.removePool({ id, tx })` against the same preview. The initiating
+  side takes a fresh slot and the far side keeps its phones. Ordinary removal
+  still works where no split is needed. A retired link can finish its exact
+  revocations and decision receipts until release. Owner tunnel status and
+  watch include `removal` while delivery is pending.
+- **Removing an ordinary link.** `machines.remove({ id })` takes the machine off the list at once and ends the
   link's sockets; what waits on that runner goes, as do the devices minted at its asking. From
   revision 38 the other runner is told to forget the link too: the link is kept, marked removed
   (`links.removed_at`, schema 29) and going by the runner's id so its word is free, on a fresh
@@ -1091,8 +1175,8 @@ the listener is for phones, browsers and other machines.
 - **What comes in.** The server's listener's parts, on a runner it doesn't own (`openRunner`
   in `server.ts`): `/api/rpc` for devices (a page's cookie, a ticket, a device's credential), the
   link path for linked runners, `POST /sign-in` and `/sign-out`, and the runner's own page, the
-  web build the app ships in `resources/web` (`dist-served` in development, made by the app's
-  `build`). No owner's token comes in over the network: the runner has none. While it listens,
+  web build the app ships in `resources/served/web` (`dist-served/web` in development, made or
+  taken by the app's `build`), with the files that say what the build holds beside that folder. No owner's token comes in over the network: the runner has none. While it listens,
   `devices.door()` is the page at `url`, `devices.invite` and `machines.invite` make links
   there, and a second desktop links to this one as to a server. Off, or failed, the door is
   `desktop` again, sessions that came in through it end, and devices stay signed in for when
@@ -1187,15 +1271,30 @@ to a runner at 46 whose `tunnel.get` answers.
   - It answers the settings as they then are.
 - `tunnel.invite` makes a pairing link, `{ url, expiresAt }`: one use, ten minutes, this slot
   and relay. Only the newest is good: a new one ends the one before it, spent or not, so a link
-  someone else saw stops working once the person makes another. It is a CONFLICT while the tunnel is off, the relay is paused or unreached, or the
-  relay shares no channel version with this runner.
+  someone else saw stops working once the person makes another. Losing admission invalidates it.
+  From caller revision 51 a refusal gives `TUNNEL_UNAVAILABLE` (409) with
+  `{reason,issuer}`. Reasons are `not-admitted`, `slot-full`, `update-relay`, `outdated`
+  and `unavailable`. From 52 the issuer can name a different member that just
+  confirmed it can issue a code. Otherwise it is null. Earlier
+  callers get `CONFLICT` with the same guidance. The last successful handshake
+  determines the caller revision. A failed handshake keeps the previous one.
 - `tunnel.forget` is "Forget every phone". It makes new host keys, and so a new slot. Every
   phone of the old slot is signed out and its connections end, and unspent links stop working.
-  It answers `{ phones }`, how many were signed out.
+  It answers `{ phones }`, how many were signed out. From revision 55 the
+  reply adds `shared: true` when the operation covered multiple machines.
+  From 52 this call requires the full pool. To exclude a missing or stolen
+  machine, the owner previews `tunnel.forgetPlan({ exclude })` and confirms
+  `tunnel.forgetPool({ tx })` on that session. An owner-mode relay can require
+  a new secret, shown by `recovery: "change-secret"`.
+  Workspace schema 35 retires existing local phone keys. Pair those phones
+  again on channel 2. Desktop and linked-runner credentials survive migration.
 - `tunnel.status` answers how it stands:
   - `slot` and `origin`, null before it was first turned on;
   - `relay`, and its `mode` (`open` or `owner`);
-  - `connected`;
+  - `connected` after the control confirms admission. From 51, optional `relayProtocol`
+    gives the control's `r1` or `r2`. An unknown protocol withholds pairing.
+    For a full address the runner includes `capacity:"slot-full"` beside
+    `reason:"full"`. Without capacity, `full` means no new addresses.
   - `relayState`: `ok`, `paused`, `unconfigured` or `unknown`;
   - `binding`: for a relay that serves one computer at a time, `this`, `other` or `none`;
   - `problem`, in words, where something is wrong: only while it's on, except Machines off and
@@ -1212,6 +1311,54 @@ to a runner at 46 whose `tunnel.get` answers.
 - `tunnel.watch` (revision 47) answers the status now, then again on each change, gathered for
   100 ms, and never the same twice in a row. It ends with the connection. A UI follows it while
   the setting shows, and reads a runner at 46's `tunnel.status` every few seconds instead.
+
+A phone loads the runner's own page through the relay, over a bootstrap connection of the
+channel library (the workspace's `architecture/signed-builds-rfc.md`, §3). The runner answers
+it two ways:
+
+- `page.signed` (the library from 0.2.0): the page's build as its release made it. The answer
+  is the exact bytes of the `build.statement` and `build.manifest` beside the web folder, and
+  of `build.sig` where a release signed it; nothing is parsed and written again on the way. The
+  connection's `page.file` calls are then answered by that build's id (the SHA-256 of the
+  statement): each path with the file the manifest names for it, `index.html` with
+  `index.tunnel.html`, from the bytes that were hashed. A phone that began with one build ends
+  with its files, though the folder holds the next by then.
+- `page.manifest`: the older form, made by the runner for its slot's origin, and its files. It
+  is still answered, for a loader or a relay from before signed builds.
+
+The runner ships a library that asks for the signed build (0.2.0, which names `page.signed`
+among its `bootstrapOps`; a test holds it to that). A library from before it (0.1.0, which names
+no bootstrap operations) is given no handler, and for that runner nothing below is done or
+said: its phones load the older form, made from the folder as it is.
+
+Before the runner answers `page.signed` it holds the folder to the manifest: every file there,
+at its size and hash (the folder check, `tunnel/signed.ts`).
+
+- **When the tunnel is turned on**, the folder is read afresh.
+- **When a phone asks**, a folder found right before is read again only once it has changed:
+  the statement, the signature, the manifest, or any file the manifest lists (which file, how
+  long, when last written). A folder found wrong is read again each time, so one put right is
+  seen at once.
+- **When the runner starts with the tunnel on**, it only looks: the files beside the folder, and
+  each listed file there at its size, with none of the page read. That sees what an update that
+  broke off leaves behind; a file changed at the same length waits for the next of the two above.
+
+A folder that isn't its build is an install whose files have changed. `tunnel.status` says so
+in `problem` while connected (`reason: refused`: to install Novadeck again or build its page
+again, and which file), and the log has `tunnel.damaged`. The phone's `page.signed` fails, and it
+is offered no older form in its place: a folder with no `build.statement` is said the same way.
+Files are always answered from the bytes that were hashed, so a phone is never handed one its
+manifest doesn't name. A check that read the folder while it changed still answers its phone,
+and neither says nor takes back anything about the folder: the next one reads it again.
+
+Before each control attempt and pairing code, the runner reads an uncached
+`/version` from the slot origin. HTTP 200 must identify `novadeck-link`, list
+distinct protocols and distinct channels (integers 1–65,535). Choose r2 with
+`maxHosts` 1–65 when advertised. Only a sole r1 without a limit permits the
+founder to use r1. The signed format and data path follow the control.
+On r2 the first control message must be `admitted`. On r1 the runner asks
+`admit?`. A solicited pong and fresh matching discovery can serve existing
+phones on a confirmed binding. Pairing and takeover still require `admitted`.
 
 The runner takes nothing from a relay on trust, as one can be broken or hostile; whatever it
 answers ends at the tunnel, never the runner, which runs the person's terminals too:
@@ -1234,8 +1381,7 @@ A slot the relay's operator turned away (`DENY_SLOTS`, contract 1, §1.12) answe
 `/version`, `/r1/state` and admission, and closes its sockets `4003 denied`. The runner then says so
 (`refused`: the operator turned this computer away; another relay, or Forget's new address, works
 now) and parks, as for a pause, reading `/r1/state` once an hour, not every 10 minutes, and
-admitting again once it reads the relay lets it in. `tunnel.invite` is a CONFLICT that says the
-same.
+admitting again once it reads the relay lets it in. `tunnel.invite` gives the same explanation.
 
 ### Wire contract
 

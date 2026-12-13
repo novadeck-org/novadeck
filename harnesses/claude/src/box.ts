@@ -40,7 +40,9 @@ export const clearPending = (rows: readonly string[]): boolean =>
  * a session, then how to clear it, or on a narrow screen returns or opens (2.1.316, 2026-11-07),
  * and the text ends as a line in a box would, so only that tells them apart. From 2.1.323 the
  * clear is "esc×2 to clear", or the vim mode outside NORMAL ("-- INSERT --"), and a wide screen
- * may put a hint between ("paste again to expand") (read in its bundle, 2026-11-13). For 800 ms
+ * may put a hint between ("paste again to expand") (read in its bundle, 2026-11-13). 2.1.341
+ * writes "esc twice to clear", and the history search's footer "ctrl+s to change scope" (probed
+ * 2026-12-10, fixtures/box-2-1-341.probe.json). For 800 ms
  * after one Escape there its footer reads "Esc again to clear" alone, as the box's does, which
  * this doesn't tell apart (not probed). Without text the field shows its placeholder, which
  * reads as a draft, whatever the footer. All of it is read under the box (the field), as
@@ -53,10 +55,10 @@ const overlay = (screen: ScreenText): boolean => {
   const under = shown ? screen.rows.slice(shown.last + 1) : footerRows(screen)
   return under.some(
     (row) =>
-      /enter to return · space to reply|Esc to cancel · ctrl\+s to scope|Showing detailed transcript/.test(
+      /enter to return · space to reply|Esc to cancel · ctrl\+s to scope|ctrl\+s to change|Showing detailed transcript/.test(
         row,
       ) ||
-      /^\s*enter to (?:create · (?:[^·\n]+ · )*(?:esc(?:×2)? to clear|-- [A-Z][A-Z ]* --)|(?:return|open|resume) · \? for shortcuts)/.test(
+      /^\s*enter to (?:create · (?:[^·\n]+ · )*(?:esc(?:×2| twice)? to clear|-- [A-Z][A-Z ]* --)|(?:return|open|resume) · \? for shortcuts)/.test(
         row,
       ),
   )
@@ -178,9 +180,9 @@ const queued = (screen: ScreenText): boolean => {
 /**
  * The lines of the one message the screen shows queued above its box (probed 2.1.328, 2026-11-19):
  * `❯ first line`, the rest indented two columns, then `  ⎿  Queued · ctrl+x ctrl+s to send now`.
- * Undefined where no row says "Queued" or two do, or no `❯` row leads the message. The rows
- * are the screen's, so a line longer than the screen wraps into more of them: whoever uses
- * this checks them against the words as they were sent.
+ * While its prompt hook runs the hint is absent. In that case the rows that vanish
+ * on Up tell which message went into the box. The caller checks the lines against
+ * both the paste's line count and the original prompt, so wrapped rows do not match.
  */
 const queuedHints = (
   screen: ScreenText,
@@ -194,16 +196,31 @@ const queuedHints = (
 /** Whether the screen shows a queued message's hint above its box. */
 const queuedShown = (screen: ScreenText): boolean => (queuedHints(screen)?.hints.length ?? 0) > 0
 
-const queuedMessage = (screen: ScreenText): readonly string[] | undefined => {
+const queuedMessage = (screen: ScreenText, taken: ScreenText): readonly string[] | undefined => {
   const found = queuedHints(screen)
-  if (!found || found.hints.length !== 1) return undefined
-  const { above } = found
-  const end = found.hints[0]!
+  if (!found || found.hints.length > 1) return undefined
+  const { above, hints } = found
+  const end =
+    hints[0] ??
+    above.findLastIndex(
+      (row) => statusRow.test(row) && row.includes("running UserPromptSubmit hook"),
+    )
+  if (end < 0) return undefined
   // A message still in its prompt hook may stand under the hint with none of its own.
   if (above.slice(end + 1).some((row) => row.startsWith("❯ "))) return undefined
   const start = above.slice(0, end).findLastIndex((row) => row.startsWith("❯ "))
   if (start < 0) return undefined
   const rows = above.slice(start, end)
+  if (!hints.length) {
+    // 2.1.346 shows the words before it labels them Queued. Don't wait for
+    // the hook: the turn could end and send them. Require the edit hint,
+    // just this block blanked by Up, and everything above it unchanged.
+    if (!queued(screen) || queued(taken) || queuedShown(taken)) return undefined
+    const before = still(above.slice(0, start))
+    const after = still(taken.rows.slice(0, start))
+    if (before.some((row, at) => row !== after[at])) return undefined
+    if (rows.some((_, at) => taken.rows[start + at]?.trim() !== "")) return undefined
+  }
   const lines: string[] = []
   for (const [at, row] of rows.entries()) {
     if (at === 0) lines.push(row.slice(2).trimEnd())

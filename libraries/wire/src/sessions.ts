@@ -54,6 +54,8 @@ export type Session = {
   readonly authenticated: boolean
   /** Whom its latest handshake proved it to be; none until one has. */
   readonly principal: Principal | undefined
+  /** The caller's revision from its last successfully admitted handshake; unset before one. */
+  readonly callerRevision: number | undefined
   /** The device it proved itself as, when its principal is one; none for the owner. */
   readonly device: DeviceIdentity | undefined
   /**
@@ -96,6 +98,7 @@ class SessionRecord implements Session {
   clientId: string | undefined
   authenticated = false
   principal: Principal | undefined
+  callerRevision: number | undefined
   closed = false
   calls = 0
   // Times it was refused as unproven, which only a peer that isn't the app's client repeats.
@@ -407,6 +410,7 @@ export const createSessions = (
           session.principal = previous
           throw error
         }
+        session.callerRevision = input.protocolVersion
         session.authenticated = true
         live.add(session)
         if (input.clientId !== undefined) claim(session, input.clientId)

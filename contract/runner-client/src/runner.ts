@@ -37,6 +37,12 @@ import {
   type HostLaunch,
   type Machine,
   type MachineInvite,
+  type PoolRemovePlan,
+  type PoolForgetPlan,
+  type PoolLinkPlan,
+  type PoolJoinPlan,
+  type PoolAdmission,
+  type PoolView,
   type MintedDevice,
   type DeviceInvite,
   type DeviceSignIn,
@@ -96,7 +102,7 @@ import {
   type WireStatus,
 } from "@novadeck/wire/client"
 
-import { lost, type RunnerErrorCode } from "./errors.js"
+import { coded, hasCode, lost, type RunnerErrorCode } from "./errors.js"
 import { followAll, followRestarting, followSession, type Reset } from "./follow.js"
 import { base64Parts } from "./parts.js"
 import {
@@ -1040,6 +1046,10 @@ export type Runner = {
     invite(): Promise<TunnelInvite>
     /** "Forget every phone": new keys and slot; answers how many were signed out. */
     forget(): Promise<{ phones: number }>
+    /** Owner-only revision 52 preview, naming every retained or omitted machine. */
+    forgetPlan(exclude: readonly string[]): Promise<PoolForgetPlan>
+    /** Confirms this session's unchanged preview; never falls back to legacy Forget. */
+    forgetPool(tx: string): Promise<{ phones: number }>
     /** How it stands now. */
     status(): Promise<TunnelStatus>
     /**
@@ -1071,6 +1081,10 @@ export type Runner = {
    * `supports("machines.list")` first).
    */
   readonly machines: {
+    /** Authoritative committed roster and pending decisions, since 53; direct sessions only. */
+    pool(): Promise<PoolView>
+    /** Complete replacement snapshots, beginning fresh on every connection, since 53. */
+    watchPool(): AsyncIterableIterator<PoolView, undefined>
     /** The linked runners, oldest link first. */
     list(): Promise<Machine[]>
     /** The linked runners, then again on each change, opened again after each reconnection. */
@@ -1081,6 +1095,21 @@ export type Runner = {
     join(url: string, invite: string): Promise<Machine>
     /** Ends the link here and forgets it. */
     remove(id: string): Promise<void>
+    /** Revision 52 cut preview. Reading a plan changes nothing. */
+    removePlan(id: string): Promise<PoolRemovePlan>
+    /** Confirms this session's exact cut preview. */
+    removePool(id: string, tx: string): Promise<void>
+    /** Revision 54 phone sign-outs, reviewed on either endpoint of a verified link. */
+    linkPlan(id: string): Promise<PoolLinkPlan>
+    confirmLink(tx: string, digest: string): Promise<void>
+    /** Owner-only revision 52 admission preview, separate from ordinary machine linking. */
+    joinPlan(id: string): Promise<PoolJoinPlan>
+    /** Confirms this session's frozen joining-side display. */
+    joinPool(tx: string): Promise<void>
+    /** Pending destination requests visible only to a directly authorized session, since 52. */
+    admissions(): Promise<PoolAdmission[]>
+    /** Approves or denies a digest this same session displayed, since 52. */
+    approve(tx: string, digest: string, allow: boolean): Promise<void>
     /** Changes the word a machine goes by here. */
     rename(id: string, word: string): Promise<Machine>
     /**
@@ -1174,6 +1203,15 @@ export const connectRunner = async (
     } catch (error) {
       throw lost(error, session)
     }
+  }
+  const poolSupportError = (method: "pool" | "watchPool"): WireError | undefined => {
+    const supportedRevision = current()
+    return serves(contract, ["machines", method], supportedRevision)
+      ? undefined
+      : new WireError(
+          "UNSUPPORTED",
+          `The server, at revision ${supportedRevision}, doesn't have machines.${method}, which came in revision 53.`,
+        )
   }
   // Who holds each terminal this connection is attached to, once an attachment asks and the
   // runner tells (`terminals.controls`): one stream for the connection, which opens again after
@@ -1568,6 +1606,9 @@ export const connectRunner = async (
       set: (change) => call((client) => client.tunnel.set(change)),
       invite: () => call((client) => client.tunnel.invite()),
       forget: () => call((client) => client.tunnel.forget()),
+      forgetPlan: (exclude) =>
+        call((client) => client.tunnel.forgetPlan({ exclude: [...exclude] })),
+      forgetPool: (tx) => call((client) => client.tunnel.forgetPool({ tx })),
       status: () => call((client) => client.tunnel.status()),
       watch: () =>
         followSession(connection, (client, signal) => client.tunnel.watch(undefined, { signal })),
@@ -1580,12 +1621,81 @@ export const connectRunner = async (
       update: () => call((client) => client.server.update()),
     },
     machines: {
+      pool: () =>
+        call((client) => {
+          const error = poolSupportError("pool")
+          if (error) throw error
+          return client.machines.pool()
+        }),
+      watchPool: () => {
+        let refusal: unknown
+        const stopped: AsyncIterableIterator<PoolView> = {
+          next: () => Promise.resolve({ done: true, value: undefined }),
+          [Symbol.asyncIterator]() {
+            return this
+          },
+        }
+        const failed = (error: unknown): IteratorResult<PoolView> => {
+          const normalized = coded(error)
+          if (!hasCode(normalized, "UNSUPPORTED", "FORBIDDEN", "UNAUTHORIZED")) throw error
+          refusal = normalized
+          void events.return()
+          // Resolve the inner read: stopping before follow attaches its rejection handler
+          // could otherwise leave a rejected opening promise unobserved.
+          return { done: true, value: undefined }
+        }
+        const events = followSession<PoolView>(connection, async (client, signal) => {
+          try {
+            const error = poolSupportError("watchPool")
+            if (error) throw error
+            const source = await client.machines.watchPool(undefined, { signal })
+            const items = source[Symbol.asyncIterator]()
+            // Authorization may end an already-open stream as well as refuse its opening.
+            const guarded: AsyncIterableIterator<PoolView> = {
+              next: () => items.next().catch(failed),
+              return: () => items.return?.() ?? Promise.resolve({ done: true, value: undefined }),
+              [Symbol.asyncIterator]() {
+                return this
+              },
+            }
+            return guarded
+          } catch (error) {
+            failed(error)
+            return stopped
+          }
+        })
+        return {
+          async next() {
+            const result = await events.next()
+            if (refusal !== undefined) {
+              const error = refusal
+              refusal = undefined
+              throw error
+            }
+            return result
+          },
+          // Cancel directly: an async generator's return would wait for its pending next.
+          return: () => events.return(),
+          [Symbol.asyncIterator]() {
+            return this
+          },
+        }
+      },
       list: () => call((client) => client.machines.list()),
       watch: () =>
         followSession(connection, (client, signal) => client.machines.watch(undefined, { signal })),
       invite: () => call((client) => client.machines.invite()),
       join: (url, invite) => call((client) => client.machines.join({ url, invite })),
       remove: (id) => call((client) => client.machines.remove({ id })),
+      removePlan: (id) => call((client) => client.machines.removePlan({ id })),
+      removePool: (id, tx) => call((client) => client.machines.removePool({ id, tx })),
+      linkPlan: (id) => call((client) => client.machines.linkPlan({ id })),
+      confirmLink: (tx, digest) => call((client) => client.machines.confirmLink({ tx, digest })),
+      joinPlan: (id) => call((client) => client.machines.joinPlan({ id })),
+      joinPool: (tx) => call((client) => client.machines.joinPool({ tx })),
+      admissions: () => call((client) => client.machines.admissions()),
+      approve: (tx, digest, allow) =>
+        call((client) => client.machines.approve({ tx, digest, allow })),
       rename: (id, word) => call((client) => client.machines.rename({ id, word })),
       credential: (id, asked) =>
         call((client) => client.machines.credential({ id, ...(asked === true && { asked }) })),

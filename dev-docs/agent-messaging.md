@@ -1066,13 +1066,20 @@ resuming, continuing or forking a session) is refused, naming `open_agent`; a co
 runs no agent, such as `claude mcp list`, `codex login`, `agy update` or `--help`, runs.
 Both make the runner's `open` call with one request shape. `model` and `effort` are only
 set when the person asked or the brief needs one; `effort` is one of `low`, `medium`,
-`high`, `xhigh` or `max`, and `model` one id the runner lists for the harness (the
-runner refuses others). An effort goes with a model, one that model takes; the runner
-refuses an effort without a model or one its model doesn't take. The ids differ by harness, and the runner reads them without running a command: Claude
-Code's aliases and Antigravity's ids are fixed in their adapters, and Codex's are the
-listed ones in its `models_cache.json`. So `tools/list` asks the runner for
-them (`models` call) and builds `open_agent`'s `model` enum from the union, naming which
-ids go with which agent and the efforts each takes (and that an agent with none can't take one); with none listed, `model` has no enum and says to leave it out. When a call names neither
+`high`, `xhigh` or `max`, and `model` any id its harness takes, as that harness names it. The
+runner's list of each harness's models is a hint, not a limit: an id it doesn't list starts as
+given, for the harness itself to judge, as long as it is one word every shell and a resume carry
+whole (`keptWhole`). An effort goes with a model, one that model takes; the runner refuses an
+effort without a model or one its model doesn't take, and on a model it doesn't list, one the
+harness's launch can't carry (`unlistedEfforts`: Antigravity only the effort its id ends with,
+opencode none unless Novadeck is connected and its shim gives the model a variant, the others any). The ids differ by harness, and the
+runner reads them without running a command: Claude Code's aliases and latest full names and
+Antigravity's ids are fixed in their adapters, Codex's are the listed ones in its
+`models_cache.json`, opencode's those of its cached catalog whose provider has a key or login,
+and pi's those Novadeck's extension last wrote. So `tools/list` asks the runner for them
+(`models` call) and names them in `open_agent`'s `model` description, a plain string with no
+enum: which ids go with which agent and the efforts each takes, at most 12 an agent with the
+rest counted, as a gateway's key alone lists hundreds. When a call names neither
 `model` nor `effort` and no open policy pins one, an agent of the caller's own harness starts
 on the caller's model and effort, read from the words the caller was launched with
 (`LaunchProfile.chosen`, over the kept flags its report holds) and nothing else of its
@@ -1200,11 +1207,11 @@ or starts a new session; it keeps the original agent attribution.
 
 A third kind of entry is the runner's own, not an agent's: a **finished turn**
 (`content.kind: "turn"`, outcome `completed` or `failed`, with the reply, error and the files written). The runner records one for each turn end it sees, in
-`terminals/turn-ends.ts`. A failed end is recorded at once; a completed one after 700 ms
+`terminals/turn-ends.ts`. A failed end is recorded at once; a completed one after 1 s
 (`finishGraceMs`, mirrored in the client), once the agent is not working and the person's
 Escape, if any, has had its verdict window (`escapeVerdictMs`), so an end its harness corrects
 to an interruption within that window is never stored. A completed end followed by another
-end or a new turn within the 700 ms gets no row, as on the client. An end whose session ends
+end or a new turn within that second gets no row, as on the client. An end whose session ends
 inside the grace (`claude -p`, `codex exec`, `/exit`, a shell exit) is stored all the same, by
 the flush in `Bindings.unwatch`, which every way a binding ends passes through; that flush
 doesn't look at the live binding, so an end the agent had already followed with a new turn
@@ -1378,7 +1385,7 @@ but the label a run shows (`novadeckTool` in the harness core).
   the interruption told within the window, and a Stop Novadeck continued after the Escape
   continues the turn as it would have. A Stop that reached the runner before the key is a
   plain finish, which Codex's `Interrupt` can then turn interrupted; clients hold a finish
-  notification and the unread mark for a short grace (`finishGraceMs`, 700 ms) and drop
+  notification and the unread mark for a short grace (`finishGraceMs`, 1 s) and drop
   them if the same turn's end turns interrupted meanwhile.
 - **A root turn event** is a decoded turn event, from any source the adapters read
   (hooks, Antigravity's status line, Claude Code's transcript for interrupts), of the

@@ -37,7 +37,8 @@
    `.terminal-tab-waits` (what a waiting agent waits on, in the same place and fold: each
    row's waiting phase glyph and `.terminal-tab-wait-trail`), `.terminal-tab-passed`
    (the trace of a wake-up that passed),
-   `.terminal-tab-rename`, `.terminal-tab-empty`.
+   `.terminal-tab-rename`, `.terminal-tab-empty`, `.inbox-mark` (a need mark or done glyph that
+   opens its Inbox entry's sheet beside it: a small button under the pointer).
 
    Tokens, each optional (its fallback in brackets); the glyph's, the need mark's and the ended
    hatch's are their recipes':
@@ -48,6 +49,8 @@
    --tab-waiting-fg (muted): the rows under a waiting agent's tab. --tab-passed-opacity (0.6):
    the trace of a wake-up that passed.
    --tab-age-fg (muted): how long ago it finished.
+   --tab-mark-hover-bg (the icon button's hover bg, soft; on a teammate's tab, the strong colour
+   at 16%, --tab-team-mark-hover-bg): behind a mark that opens its entry, under the pointer.
    --tab-process-font (mono with the symbols font first, --font-glyphs): the program.
    --tab-active-process-fg (ink): the program while it works, or is done, or while an idle
    agent's reply is unread. A program waiting, paused or idle is muted: ink means the agent
@@ -282,4 +285,47 @@
    them, whose `animation` would otherwise set them running again. */
 .terminal-tab[data-offscreen] :is(.phase-glyph, .terminal-tab-subagent)::before {
   animation-play-state: paused;
+}
+
+/* A mark that opens its Inbox entry (TerminalTab.tsx): its `?`, `!`, bell-off or done glyph is
+   a small button under the pointer, with the tab's action buttons' hover (icon-button.css): the
+   soft ground on a square at the control radius, here sized to the line, behind the glyph,
+   which keeps its colour. On a tab already under the pointer the ground is soft too, so only the
+   pointer changes there, as for Hide, Rename and Close. On a teammate's tab, tinted with the
+   strong colour (the toolkit's team-rows.css), the square is a deeper shade of that tint, as the
+   lead's handle chip is. */
+.terminal-tab .inbox-mark {
+  --_mark-hover-bg: var(--icon-button-hover-bg, var(--color-soft));
+  position: relative;
+  isolation: isolate;
+}
+.terminal-tab[data-team]:not([data-selected="true"], .dragging, :focus-within) .inbox-mark {
+  --_mark-hover-bg: var(
+    --tab-team-mark-hover-bg,
+    color-mix(in srgb, var(--color-strong) 16%, transparent)
+  );
+}
+.terminal-tab .inbox-mark::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: -1;
+  width: 16px;
+  height: 16px;
+  translate: -50% -50%;
+  border-radius: var(--radius-control);
+}
+/* Room for the square of a done glyph, the line's first item, inside the line that clips. */
+.terminal-tab .sidebar-item-detail:has(> .inbox-mark) {
+  margin-left: -5px;
+  padding-left: 5px;
+}
+@media (hover: hover) {
+  .terminal-tab .inbox-mark {
+    cursor: pointer;
+  }
+  .terminal-tab .inbox-mark:hover::after {
+    background-color: var(--tab-mark-hover-bg, var(--_mark-hover-bg));
+  }
 }

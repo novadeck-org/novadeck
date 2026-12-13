@@ -37,6 +37,8 @@ const tunnel = (answer: Permission): Record<string, Permission> => ({
   "tunnel.set": answer,
   "tunnel.invite": answer,
   "tunnel.forget": answer,
+  "tunnel.forgetPlan": answer,
+  "tunnel.forgetPool": answer,
   "tunnel.status": answer,
   "tunnel.watch": answer,
 })
@@ -57,6 +59,8 @@ const rules: Record<
       "devices.readSignIns": { forbidden: readSignInsForbidden },
       // Who reaches this computer is its own app's to say.
       "listener.set": { forbidden: "Only Novadeck on this computer can change who reaches it." },
+      "machines.joinPlan": { forbidden: hostForbidden },
+      "machines.joinPool": { forbidden: hostForbidden },
       ...host({ forbidden: hostForbidden }),
       ...tunnel({ forbidden: hostForbidden }),
       ...links(false),
@@ -111,6 +115,7 @@ describe("what each principal may call", () => {
       all.filter((path) => path.startsWith("link.")).toSorted(),
     )
     expect(linkScoped).toContain("link.hello")
+    expect(linkScoped).toContain("link.tunnel")
   })
 
   it("never serves a link an invite's call or the person's, even once its hello passed", () => {

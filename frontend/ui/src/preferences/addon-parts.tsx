@@ -15,12 +15,14 @@ export const AddonRow = ({
   id,
   label,
   description,
+  note,
   children,
 }: {
   readonly scope: string
   readonly id: string
   readonly label: string
   readonly description?: string
+  readonly note?: React.ReactNode
   readonly children?: React.ReactNode
 }): React.JSX.Element => (
   <div className={addonRowClasses}>
@@ -31,6 +33,7 @@ export const AddonRow = ({
           {description}
         </span>
       )}
+      {note}
     </span>
     {children}
   </div>

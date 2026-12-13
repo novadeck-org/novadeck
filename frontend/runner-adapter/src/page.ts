@@ -9,12 +9,11 @@ import { pageSession, type PageSession } from "./page/page"
 import { pageTabs } from "./page/tabs"
 import { pageRunnerUrl, ticketSocket } from "./page/transport"
 import {
-  openTunnelGuest,
+  loadTunnelClient,
+  tunnelClient,
   tunnelGuest,
-  tunnelSignIn,
   tunnelSignOut,
   tunnelSocket,
-  type TunnelGuest,
 } from "./page/tunnel"
 import { reloadOnNewVersion } from "./server-updates"
 
@@ -114,39 +113,43 @@ export const startPage = (page: Window = window): PageStart => {
   }
 }
 
-/**
- * The page over the tunnel (architecture/tunnel-design.md, §6): the same page session, its own
- * runner reached through the relay's `/client.js` rather than a cookie, signed in and out with
- * the phone's key. One computer per page: no other machines, so the backend gets no `machines`
- * from it, and no sign-in links for other browsers.
- */
+/** The loader and native shell own pairing. One guest survives reconnects,
+ * while signing out or changing the shared identity starts a fresh one. */
 export const startTunnelPage = (
   page: Window = window,
-  open: () => Promise<TunnelGuest> = () => openTunnelGuest(page),
+  load = loadTunnelClient,
+  hostId?: string,
 ): Omit<PageStart, "machines"> & { readonly name: string } => {
   const tabs = pageTabs()
   const name = deviceName(page.navigator.userAgent)
-  // The relay's loader, at its root, pairs a phone from a QR code or a pasted link.
-  const pair = (): void => page.location.assign(new URL("/", page.location.href).href)
-  // A phone with no computer pinned here (as an installed app starts) can't take a code: it pairs
-  // at the loader. Any other failure is the page's to say (`relay-outdated`, `unreachable`).
-  const guest = tunnelGuest(open, pair)
-  // Opened at once, so a phone with nothing pinned goes to pair before it shows anything.
-  void guest().catch(() => {})
-  const session = pageSession({
+  const client = tunnelClient(page, load)
+  // An unpaired start uses the same action and inline errors as the Pair button.
+  const guest = tunnelGuest(client.open, () => session.tunnel?.pair(), hostId)
+  let socket = tunnelSocket(guest, hostId)
+  const reset = () => {
+    guest.reset()
+    socket = tunnelSocket(guest, hostId)
+  }
+  const session: PageSession = pageSession({
     url: page.location.origin,
     name,
-    transport: () => tunnelSocket(guest),
-    signIn: tunnelSignIn(guest),
+    transport: () => socket,
     signOut: tunnelSignOut(guest),
     tabs,
-    tunnel: { pair, reload: () => page.location.reload() },
+    tunnel: {
+      pair: client.pair,
+      requestUnpair: client.requestUnpair,
+      reset,
+      targetName: guest.targetName,
+      reload: () => page.location.reload(),
+    },
   })
   return {
     page: session,
     name,
     close: () => {
       session.close()
+      guest.reset()
       tabs.close()
     },
   }

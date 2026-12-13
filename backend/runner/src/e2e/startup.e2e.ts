@@ -355,12 +355,31 @@ for (const setup of setups)
       "says which agent the person typed starts, from its shim's word",
       async ({ e2e: run }) => {
         const t = await run.deck.open()
+        // Watched as it changes: Claude Code 2.1.341 binds its session within a poll of its
+        // shim's word, so a poll of the summary could miss the start being told.
+        const stop = new AbortController()
+        let told = false
+        const watching = (async () => {
+          for await (const change of run.deck.terminals.watch(run.deck.owner, stop.signal)) {
+            if (
+              change.type === "changed" &&
+              change.terminal.id === t.summary().id &&
+              change.terminal.expecting === setup.agent
+            )
+              told = true
+          }
+        })().catch(() => {})
         await t.submit(setup.agent)
-        await t.poll(
-          () => (t.summary().expecting === setup.agent ? true : undefined),
-          "the typed agent's start to be told",
-          30_000,
-        )
+        try {
+          await t.poll(
+            () => (told || t.summary().expecting === setup.agent ? true : undefined),
+            "the typed agent's start to be told",
+            30_000,
+          )
+        } finally {
+          stop.abort()
+          await watching
+        }
         await t.reached("ready", { timeoutMs: 60_000 })
         await prompted(t, setup)
         await t.poll(

@@ -52,4 +52,19 @@ describe("the demo's tunnel", () => {
     await expect(tunnel.invite()).rejects.toThrow("Novadeck can't reach the relay.")
     await expect(tunnel.invite()).resolves.toMatchObject({ url: expect.any(String) })
   })
+
+  it.each(["full", "slot-full", "update-relay"] as const)(
+    "withholds a code while the relay reports %s",
+    async (reason) => {
+      const tunnel = createDemoTunnel()
+      tunnel.setTunnel({ ...demoTunnelOn, reason })
+      await expect(tunnel.invite()).rejects.toThrow("The relay takes no new phones now.")
+    },
+  )
+
+  it("withholds a code through an unknown relay protocol", async () => {
+    const tunnel = createDemoTunnel()
+    tunnel.setTunnel({ ...demoTunnelOn, relayProtocol: "unknown" })
+    await expect(tunnel.invite()).rejects.toThrow("The relay takes no new phones now.")
+  })
 })

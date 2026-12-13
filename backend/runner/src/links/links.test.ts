@@ -398,6 +398,27 @@ describe("two runners linking", () => {
     )
   })
 
+  it("keeps the pool closed to an invite and a plain link, even after hello", async ({
+    resources,
+  }) => {
+    const a = await listener(resources, "laptop")
+    const invite = await a.client.machines.invite()
+    const pairing = await pairingWith(resources, invite)
+    const desk = { id: randomUUID(), name: "desk" }
+    const check = {
+      kind: "check" as const,
+      tx: "A".repeat(22),
+      slot: "a".repeat(26),
+      runnerId: desk.id,
+    }
+    await expect(pairing.link.tunnel(check)).rejects.toMatchObject({ code: "FORBIDDEN" })
+    const { credential } = await pairing.link.pair({ runner: desk })
+    const peer = await pairingWith(resources, { url: invite.url, invite: credential })
+    await expect(peer.link.tunnel(check)).rejects.toMatchObject({ code: "FORBIDDEN" })
+    await peer.link.hello({ runner: desk })
+    await expect(peer.link.tunnel(check)).resolves.toEqual({ result: "insecure-link" })
+  })
+
   it("never lets an invite take over a machine linked already, by naming its id", async ({
     resources,
   }) => {
@@ -1273,15 +1294,15 @@ describe("what the tunnel's command says before forget and take-over", () => {
 
 describe("a pairing link as the tunnel's command prints it", () => {
   const link = { url: "https://abc.relay.example/#pair=2.ABCD", expiresAt: 0 }
-  const printed = (relay: string | null): string[] => {
+  const printed = (relay: string | null, shared = false): string[] => {
     const lines: string[] = []
-    printInvite(link, relay, (line) => lines.push(line))
+    printInvite(link, relay, (line) => lines.push(line), shared)
     return lines
   }
 
-  it("ends with Preferences' words under a code: it's a password, and whom the page trusts", () => {
-    expect(printed(null).slice(-2)).toEqual([
-      "Whoever uses it first gets this computer's terminals. Treat it like a password.",
+  it("ends with Preferences' shared words only when requested, naming whom the page trusts", () => {
+    expect(printed(null, true).slice(-2)).toEqual([
+      "Whoever uses it first gets the terminals on all your machines. Treat it like a password.",
       promiseText(null),
     ])
     expect(promiseText(null)).toMatch(/^The relay only passes encrypted data along/)
@@ -1289,6 +1310,16 @@ describe("a pairing link as the tunnel's command prints it", () => {
       /whoever runs relay\.example\.com could change that page/,
     )
     expect(printed(null)).toContain(link.url)
+  })
+
+  it("keeps the original single-computer words by default", () => {
+    expect(printed(null).slice(-2)).toEqual([
+      "Whoever uses it first gets this computer's terminals. Treat it like a password.",
+      promiseText(null, false),
+    ])
+    expect(printed("https://relay.example.com").at(-1)).toContain(
+      "access to this computer, terminals included",
+    )
   })
 })
 

@@ -14,6 +14,7 @@ import {
   Down,
   editorHintWithin,
   Enter,
+  Escape,
   flat,
   idle,
   landed,
@@ -88,14 +89,32 @@ const asks = (input: unknown): Ask[] | undefined => {
 }
 
 const questionFooter = /^Enter to select · (?:↑\/↓|Tab\/Arrow keys) to navigate/
+// From 2.1.341 (probed 2026-12-10, fixtures/ask-2-1-341.probe.json) the whole dialog is drawn
+// two columns in, its footer in lower case with the keys' hints before Escape's
+// (`↑/↓ to navigate · enter to select · esc to cancel`; `←/→ to switch · …` alone where a
+// narrow screen drops the first), its header `Ask · Header` or, for several questions,
+// `Ask  One ✔   Two   Submit`, and its options end at `Type something else`: no rule and no
+// `Chat about this` row, which Escape (declining the questions) replaces. A lone multi-select
+// has no tab bar, and its last row, `Submit`, takes Enter.
+const modernFooter =
+  /^ {2}(?:↑\/↓ to navigate|←\/→ to switch|enter to (?:select|submit|confirm)|space to toggle)(?: · |$)/
+const modernBar = /^ {2}Ask {2}(.+?) {3}Submit(?: ✔)?$/
+const modernLone = /^ {2}Ask · (.+)$/
+const modernOption = /^ {2}(❯| ) (\d+)\. (.+)$/
+const modernNext = /^ {2}❯ {4}(?:Next|Submit)$/
+const modernAnswer = /^ {2}[^\s:][^:]*: {2,}\S/
+const modernScreen = (rows: readonly string[]): boolean =>
+  rows.some((each) => modernFooter.test(each))
+const optionPattern = (rows: readonly string[]): RegExp =>
+  modernScreen(rows) ? modernOption : questionOption
 const tabBar = /^←\s+(.+?)\s+✔ Submit\s+→$/
 const tabs = /([☐☒]) (.+?)(?=  [☐☒] |$)/g
 const loneHeader = /^ ☐ .+$/
 const questionOption = /^(❯| ) (\d+)\. (.+)$/
 const reviewTitle = "Review your answers"
 const readyLine = "Ready to submit your answers?"
-const submitRow = /^[❯ ] 1\. Submit answers$/
-const cancelRow = /^[❯ ] 2\. Cancel$/
+const submitRow = /^ {0,2}[❯ ] 1\. Submit answers$/
+const cancelRow = /^ {0,2}[❯ ] 2\. Cancel$/
 const answerRow = /^\s+→ \S/
 
 const splitStart = /^([❯ ]) {3}(\S.*)$/
@@ -127,7 +146,7 @@ const unsplit = (rows: readonly string[]): readonly string[] => {
 }
 
 const footerAt = (rows: readonly string[]): number =>
-  rows.findLastIndex((each) => questionFooter.test(each))
+  rows.findLastIndex((each) => questionFooter.test(each) || modernFooter.test(each))
 
 /**
  * Whether a tab shows `header`: whole, or cut to its share of a bar too narrow for every
@@ -149,6 +168,8 @@ type QuestionScreen = {
   readonly footer: number
   /** Whether its header is a tab bar, as several questions or a multi-select have. */
   readonly bar: boolean
+  /** Whether it is drawn as from 2.1.341 (see `modernFooter`). */
+  readonly modern: boolean
   /** Each tab's header, and whether it is still open (`☐`) rather than answered (`☒`). */
   readonly tabs: readonly { readonly open: boolean; readonly name: string }[]
   /** The rows between the header and the first option, without their quote bar. */
@@ -160,7 +181,10 @@ const questionScreen = (drawn: readonly string[]): QuestionScreen | undefined =>
   const rows = unsplit(drawn)
   const footer = footerAt(rows)
   if (footer < 0) return refuse("question.questionScreen.1")
-  const first = rows.slice(0, footer).findLastIndex((each) => /^(❯| ) 1\. /.test(each))
+  const modern = modernFooter.test(rows[footer]!)
+  const first = rows
+    .slice(0, footer)
+    .findLastIndex((each) => (modern ? /^ {2}(❯| ) 1\. / : /^(❯| ) 1\. /).test(each))
   if (first < 1) return refuse("question.questionScreen.2")
   // The question takes as many rows as it wraps to, no set number: fixtures/ask.probe.json
   // `ask-preview-mixed` takes seven at 52 columns, and a longer one or a narrower screen
@@ -169,12 +193,34 @@ const questionScreen = (drawn: readonly string[]): QuestionScreen | undefined =>
   for (let at = first - 1; at >= 0; at--) {
     const row = rows[at]!
     if (rule.test(row)) return refuse("question.questionScreen.3")
+    if (modern) {
+      const several = modernBar.exec(row)
+      const lone = several ? null : modernLone.exec(row)
+      if (!several && !lone) continue
+      return {
+        first,
+        footer,
+        bar: several !== null,
+        modern,
+        tabs: several
+          ? several[1]!.split(/ {3}/).map((each) => ({
+              open: !each.endsWith(" ✔"),
+              name: each.replace(/ ✔$/, ""),
+            }))
+          : [{ open: true, name: lone![1]! }],
+        question: rows
+          .slice(at + 1, first)
+          .filter((each) => each !== "")
+          .map((each) => each.replace(/^ {2}(?:│ ?)?/, "")),
+      }
+    }
     const bar = tabBar.exec(row)
     if (!bar && !loneHeader.test(row)) continue
     return {
       first,
       footer,
       bar: bar !== null,
+      modern,
       tabs: bar
         ? [...bar[1]!.matchAll(tabs)].map((each) => ({ open: each[1] === "☐", name: each[2]! }))
         : [{ open: true, name: row.slice(3) }],
@@ -216,7 +262,11 @@ const reviewing = (rows: readonly string[]): boolean => {
   const submit = rows.findIndex((row) => submitRow.test(row))
   if (submit < 1 || !cancelRow.test(rows[submit + 1] ?? "")) return false
   const above = rows.slice(0, submit)
-  return above.includes(reviewTitle) || above.some((row) => answerRow.test(row))
+  return (
+    above.includes(reviewTitle) ||
+    above.some((row) => answerRow.test(row)) ||
+    (modernScreen(rows) && above.some((row) => modernAnswer.test(row)))
+  )
 }
 
 type OptionRow = { n: number; marker: boolean; text: string; lines: string[] }
@@ -249,13 +299,14 @@ const labelGoesOn = /^ {3,8}\S/
  */
 const optionsOf = (
   rows: readonly string[],
-  { first, footer }: Pick<QuestionScreen, "first" | "footer">,
+  { first, footer, modern }: Pick<QuestionScreen, "first" | "footer" | "modern">,
   ask: Ask,
   { asked, final }: Place,
 ): OptionRow[] | undefined => {
   const { preview } = ask
   const count = ask.options.length
   const entries: OptionRow[] = []
+  if (modern) return modernOptions(rows.slice(first, footer), ask, { asked, final })
   let ruledAt = -1
   const drawn = preview ? unsplit(rows) : rows
   for (const whole of drawn.slice(first, footer)) {
@@ -323,6 +374,49 @@ const optionsOf = (
   return entries
 }
 
+/**
+ * The option rows of a question screen as drawn from 2.1.341: its options with their
+ * descriptions, then `Type something else`, and for a multi-select the row that goes on
+ * (`Next`, or `Submit` for the last), the highlight on one option and not on the free-text
+ * field. A previewed question is not probed there and stays unread.
+ */
+const modernOptions = (
+  shown: readonly string[],
+  ask: Ask,
+  { asked, final }: Place,
+): OptionRow[] | undefined => {
+  const count = ask.options.length
+  if (ask.preview) return refuse("question.modernOptions.1")
+  const entries: OptionRow[] = []
+  for (const row of shown) {
+    if (row === "") continue
+    const match = modernOption.exec(row)
+    if (match)
+      entries.push({ n: Number(match[2]), marker: match[1] === "❯", text: match[3]!, lines: [] })
+    else if (/^ {7,}\S/.test(row) && entries.length > 0) entries.at(-1)!.lines.push(row.trim())
+    else return refuse("question.modernOptions.2")
+  }
+  if (entries.filter(({ marker }) => marker).length !== 1) return refuse("question.modernOptions.3")
+  if (entries.length !== count + 1) return refuse("question.modernOptions.4")
+  for (const [at, each] of ask.options.entries()) {
+    const entry = entries[at]!
+    const label = ask.multiSelect ? /^\[ \] (.+)$/.exec(entry.text)?.[1] : entry.text
+    if (entry.n !== at + 1 || label !== each.label) return refuse("question.modernOptions.5")
+    if (flat(entry.lines.join("")) !== flat(each.description))
+      return refuse("question.modernOptions.6")
+  }
+  const other = entries[count]!
+  const typed = ask.multiSelect ? "[ ] Type something else" : "Type something else"
+  if (other.n !== count + 1 || other.text !== typed) return refuse("question.modernOptions.7")
+  const goes = asked === 1 ? ["Submit"] : final ? ["Next", "Submit"] : ["Next"]
+  if (!(ask.multiSelect ? goes : [""]).includes(flat(other.lines.join(""))))
+    return refuse("question.modernOptions.8")
+  // With the highlight on the free-text row a digit would be typed into its field.
+  if (other.marker) return refuse("question.modernOptions.9")
+  if (count + 1 > 9) return refuse("question.modernOptions.10")
+  return entries
+}
+
 export const questions = (rows: readonly string[], facts: RequestFacts): DialogRead | undefined => {
   if (facts.kind !== "question" || facts.tool !== "AskUserQuestion")
     return refuse("question.questions.1")
@@ -348,7 +442,14 @@ export const questions = (rows: readonly string[], facts: RequestFacts): DialogR
   if (!shown) return refuse("question.questions.4")
   // A lone multi-select question has a tab bar too, for its Submit; a lone single-select
   // question has none.
-  if (shown.bar ? asked.length < 2 && !asked[0]!.multiSelect : asked.length !== 1)
+  // From 2.1.341 only several questions have one.
+  if (
+    shown.modern
+      ? shown.bar !== asked.length > 1
+      : shown.bar
+        ? asked.length < 2 && !asked[0]!.multiSelect
+        : asked.length !== 1
+  )
     return refuse("question.questions.5")
   if (shown.tabs.length !== asked.length) return refuse("question.questions.7")
   if (shown.tabs.some(({ open, name }, at) => !open || !tabShows(name, asked[at]!.header))) {
@@ -367,8 +468,10 @@ export const questions = (rows: readonly string[], facts: RequestFacts): DialogR
     dialog: dialogOf(asked),
     keys: (answer) =>
       answer.type === "chat"
-        ? chatKeys(ask.options.length, ask.preview, marker)
-        : keysFor(asked, marker, answer),
+        ? shown.modern
+          ? [{ press: Escape }]
+          : chatKeys(ask.options.length, ask.preview, marker)
+        : keysFor(asked, marker, answer, shown.modern),
     answered: answeredOf(ask, place),
   }
 }
@@ -439,7 +542,7 @@ const chatKeys = (
 
 const checked = (n: number) => (rows: readonly string[]) =>
   rows.some((each) => {
-    const match = questionOption.exec(each)
+    const match = optionPattern(rows).exec(each)
     return match !== null && Number(match[2]) === n && match[3]!.startsWith("[✔] ")
   })
 
@@ -449,7 +552,7 @@ const checked = (n: number) => (rows: readonly string[]) =>
 const freeTextFocused = (n: number) => (rows: readonly string[]) => {
   const footer = footerAt(rows)
   return (
-    marked(rows, questionOption, n) &&
+    marked(rows, optionPattern(rows), n) &&
     footer >= 0 &&
     editorHintWithin.test(flat(rows.slice(footer).join("")))
   )
@@ -459,10 +562,12 @@ const keysFor = (
   asked: readonly Ask[],
   marker: number,
   answer: RequestAnswer,
+  modern: boolean,
 ): readonly KeyStep[] | undefined => {
   if (answer.type !== "questions" || answer.answers.length !== asked.length) return undefined
   // Several questions, or a multi-select, end on a review screen that takes 1 to submit.
-  const reviewed = asked.length > 1 || asked[0]!.multiSelect
+  // From 2.1.341 a lone multi-select ends on its own Submit row instead.
+  const reviewed = asked.length > 1 || (asked[0]!.multiSelect && !modern)
   const steps: KeyStep[] = []
   for (const [index, ask] of asked.entries()) {
     const given = answer.answers.filter(({ question }) => question === `q${index + 1}`)
@@ -482,7 +587,7 @@ const keysFor = (
         steps.push({ press: target > start ? Down : Up })
       }
       steps.push({
-        until: (rows) => marked(unsplit(rows), questionOption, target + 1),
+        until: (rows) => marked(unsplit(rows), optionPattern(rows), target + 1),
         timeoutMs,
         why: `the highlight on option ${target + 1}`,
       })
@@ -496,7 +601,16 @@ const keysFor = (
         steps.push({ press: key })
         steps.push({ until: checked(at + 1), timeoutMs, why: `option ${at + 1} ticked` })
       }
-      if (text === undefined) steps.push({ press: Right })
+      if (text === undefined && modern && asked.length === 1) {
+        // Digits tick without moving the highlight: arrows down to the row that goes on.
+        for (let step = 0; step < count + 1 - marker; step++) steps.push({ press: Down })
+        steps.push({
+          until: (rows) => rows.some((each) => modernNext.test(each)),
+          timeoutMs,
+          why: "the row that goes on highlighted",
+        })
+        steps.push({ press: Enter })
+      } else if (text === undefined) steps.push({ press: Right })
       else {
         // Its digit only ticks the "Type something" row: arrows from where the highlight
         // starts (the read's for the first question, the first row after) focus it, and
@@ -512,13 +626,13 @@ const keysFor = (
         })
         steps.push({ type: text })
         steps.push({
-          until: (rows) => landed(rows, questionOption, count + 1, text, "[✔] "),
+          until: (rows) => landed(rows, optionPattern(rows), count + 1, text, "[✔] "),
           timeoutMs,
           why: "the words in the free-text row",
         })
         steps.push({ press: Down })
         steps.push({
-          until: (rows) => rows.some((each) => /^❯ {4}(?:Next|Submit)$/.test(each)),
+          until: (rows) => rows.some((each) => /^(?: {2})?❯ {4}(?:Next|Submit)$/.test(each)),
           timeoutMs,
           why: "the row that goes on highlighted",
         })
@@ -532,7 +646,7 @@ const keysFor = (
       steps.push({ until: freeTextFocused(count + 1), timeoutMs, why: "the free-text row focused" })
       steps.push({ type: text })
       steps.push({
-        until: (rows) => landed(rows, questionOption, count + 1, text),
+        until: (rows) => landed(rows, optionPattern(rows), count + 1, text),
         timeoutMs,
         why: "the words in the free-text row",
       })
@@ -550,7 +664,7 @@ const keysFor = (
       steps.push({
         // The next question shows with its highlight on its first row, never on a field.
         until: next
-          ? (rows) => showing(rows, next, place) && marked(unsplit(rows), questionOption, 1)
+          ? (rows) => showing(rows, next, place) && marked(unsplit(rows), optionPattern(rows), 1)
           : reviewing,
         timeoutMs,
         why: next ? `question ${index + 2} shown` : "the review screen",

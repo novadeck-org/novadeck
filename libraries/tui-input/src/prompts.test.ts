@@ -842,18 +842,40 @@ describe("prompts", () => {
     })
 
     it("hold the next entry after a shell command only where the command starts the session", async () => {
-      const waits = async (startsOnShell: boolean): Promise<number> => {
+      // How long the prompt took, and how often it looked for the echo. A command that starts
+      // no session isn't waited on, so it never looks: a count, where a bound on the clock
+      // failed a loaded Windows runner at 254 ms against 250.
+      const waits = async (startsOnShell: boolean): Promise<{ ms: number; looks: number }> => {
         const { host: plain, written } = terminal({ shell: true, startsOnShell, bindsMs: 10 })
-        const { host } = echoingAfter(plain, written, 300)
+        const { host: echoing } = echoingAfter(plain, written, 300)
+        let looks = 0
+        const host: PromptHost = {
+          ...echoing,
+          admit: (id) => {
+            const admitted = echoing.admit(id)
+            const echoed = admitted.echoed
+            return echoed === undefined
+              ? admitted
+              : {
+                  ...admitted,
+                  echoed: (...args: Parameters<typeof echoed>) => {
+                    looks += 1
+                    return echoed(...args)
+                  },
+                }
+          },
+        }
         const started = Date.now()
         await new Prompts(host, plain.queue, { ...fast, echoMs: 100, bindMs: 2_000 }).prompt(
           "t",
           "!echo hi",
         )
-        return Date.now() - started
+        return { ms: Date.now() - started, looks }
       }
-      expect(await waits(true)).toBeGreaterThanOrEqual(300)
-      expect(await waits(false)).toBeLessThan(250)
+      const session = await waits(true)
+      expect(session.ms).toBeGreaterThanOrEqual(300)
+      expect(session.looks).toBeGreaterThan(0)
+      expect((await waits(false)).looks).toBe(0)
     })
   })
 
@@ -869,14 +891,17 @@ describe("prompts", () => {
   })
 
   it("wait for a session after a shell command only where it starts one", async () => {
-    const waits = async (startsOnShell: boolean): Promise<number> => {
+    // The session never binds, so a prompt that waits for it takes all of `bindMs`: 300 ms
+    // where it should, and 3 s where it shouldn't, which no slow runner's 0.1 s comes near
+    // (a 250 ms bound on that 0.1 s was the sibling test's flake).
+    const waits = async (startsOnShell: boolean, bindMs: number): Promise<number> => {
       const { host } = terminal({ shell: true, startsOnShell, bindsMs: 60_000 })
       const started = Date.now()
-      await new Prompts(host, host.queue, { ...fast, bindMs: 300 }).prompt("t", "!echo hi")
+      await new Prompts(host, host.queue, { ...fast, bindMs }).prompt("t", "!echo hi")
       return Date.now() - started
     }
-    expect(await waits(false)).toBeLessThan(250)
-    expect(await waits(true)).toBeGreaterThanOrEqual(300)
+    expect(await waits(false, 3_000)).toBeLessThan(1_500)
+    expect(await waits(true, 300)).toBeGreaterThanOrEqual(300)
   })
 
   it("go on with the next prompt after one that failed", async () => {

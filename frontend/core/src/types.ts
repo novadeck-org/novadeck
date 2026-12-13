@@ -73,6 +73,10 @@ export type PreferencesValue = {
   // Whether a terminal's tab and window header show its handle's critter, the avatar the
   // Messages pane draws, in its program's place.
   agentAvatars: boolean
+  // Whether a click on a toast goes to its terminal's tab, in its project and session, and opens
+  // the entry's sheet beside it, rather than showing the Inbox for it. On by default, and where
+  // unset; a phone's toast opens the Inbox whatever this says.
+  toastBeside?: boolean
   // Whether Preferences shows its Machines page, an Experimental switch this device keeps: off
   // by default, and where unset.
   machines?: boolean

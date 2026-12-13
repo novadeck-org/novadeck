@@ -27,6 +27,89 @@ export type MachineLink = {
   readonly state: MachineLinkState
   readonly since: number
   readonly waiting?: number
+  readonly pool?: MachinePoolState
+  readonly blocking?: PoolRunnerRef
+}
+
+export type PoolRunnerRef = { readonly id: string; readonly name: string }
+export type MachinePoolState =
+  | "pending"
+  | "ready"
+  | "outdated"
+  | "insecure-link"
+  | "merge-required"
+  | "update-relay"
+  | "slot-full"
+  | "link-again"
+  | "sharing-settings"
+  | "machines-off"
+  | "member-limit"
+  | "admission-full"
+  | "conflict"
+// The Machines page combines these committed members with the direct link
+// list. A confirmation summary can open a review but cannot authorize it.
+export type MachinePoolView = {
+  readonly self: PoolRunnerRef
+  // Optional hardware information, keyed by runner id. Names and link roles do not imply a kind.
+  readonly kinds?: Readonly<Record<string, "server" | "laptop" | "desktop">>
+  readonly members: readonly {
+    readonly runner: PoolRunnerRef
+    readonly direct: boolean
+    readonly through?: string
+    readonly away?: true
+    readonly pool: MachinePoolState
+    readonly blocking?: PoolRunnerRef
+  }[]
+  readonly confirmations: readonly {
+    readonly peer: string
+    readonly joining: string
+    readonly tx: string
+    readonly phones: number
+  }[]
+}
+
+export type PoolLinkPlan = {
+  readonly request: {
+    readonly tx: string
+    readonly digest: string
+    readonly issuer: string
+    readonly joining: PoolRunnerRef
+    readonly roster: readonly PoolRunnerRef[]
+  }
+  readonly phones: number
+}
+
+export type PoolRemovePlan = {
+  readonly keep?: readonly PoolRunnerRef[]
+  readonly phones?: number
+  readonly tx: string
+  readonly cut: readonly PoolRunnerRef[]
+  readonly away: readonly PoolRunnerRef[]
+}
+export type PoolForgetPlan = {
+  readonly tx: string
+  readonly keep: readonly PoolRunnerRef[]
+  readonly away: readonly PoolRunnerRef[]
+  readonly excluded: readonly PoolRunnerRef[]
+}
+export type PoolJoinPlan = {
+  readonly tx: string
+  readonly slot: string
+  readonly roster: readonly PoolRunnerRef[]
+  readonly phones: number
+}
+export type PoolAdmission = {
+  readonly tx: string
+  readonly digest: string
+  readonly sponsor: PoolRunnerRef
+  readonly joining: PoolRunnerRef
+  readonly slot: string
+  readonly roster: readonly PoolRunnerRef[]
+}
+export type PoolRemoval = {
+  readonly tx: string
+  readonly pending: readonly PoolRunnerRef[]
+  readonly cut: readonly PoolRunnerRef[]
 }
 
 // What a link's waiting messages say to the person; nothing where none wait.
@@ -40,7 +123,16 @@ export type MachineInvite = {
   readonly expiresAt: number
 }
 
+// Preferences keeps inactive tabs mounted for search. Only the visible Machines
+// page and active reviews need the runner's stream. Local stores need no follow.
+type MachinePool = Store<MachinePoolView | null> & {
+  readonly follow?: () => () => void
+}
+
 export type MachineLinks = {
+  readonly pool?: MachinePool
+  readonly linkPlan?: (id: string) => Promise<PoolLinkPlan>
+  readonly confirmLink?: (tx: string, digest: string) => Promise<void>
   // The linked runners, oldest link first, as they change.
   readonly list: Store<readonly MachineLink[]>
   // An invite for another runner; rejects with what to tell the person, as where this runner
@@ -50,6 +142,13 @@ export type MachineLinks = {
   readonly join: (code: string) => Promise<MachineLink>
   readonly remove: (id: string) => Promise<void>
   readonly rename: (id: string, word: string) => Promise<MachineLink>
+  // Revision 52 previews never confirm themselves. A confirmation names this session's plan.
+  readonly removePlan?: (id: string) => Promise<PoolRemovePlan>
+  readonly removePool?: (id: string, tx: string) => Promise<void>
+  readonly joinPlan?: (id: string) => Promise<PoolJoinPlan>
+  readonly joinPool?: (tx: string) => Promise<void>
+  readonly admissions?: () => Promise<readonly PoolAdmission[]>
+  readonly approve?: (tx: string, digest: string, allow: boolean) => Promise<void>
   // This computer's listener for other devices, where its runner has one to set (a desktop
   // app's, from revision 40); absent otherwise.
   readonly listener?: MachineListener
@@ -104,6 +203,7 @@ export type TunnelReason =
   | "secret"
   | "paused"
   | "full"
+  | "slot-full"
   | "other-computer"
   | "replaced"
   | "update-novadeck"
@@ -126,6 +226,8 @@ export type TunnelView = {
   readonly secret: boolean
   readonly connected: boolean
   readonly relayState: "ok" | "paused" | "unconfigured" | "unknown"
+  // Absent on older runners or before discovery; a later protocol can't pair here.
+  readonly relayProtocol?: "r1" | "r2" | "unknown"
   readonly mode: "open" | "owner" | null
   readonly binding: "this" | "other" | "none" | null
   readonly library: "present" | "missing" | "unknown"
@@ -133,6 +235,8 @@ export type TunnelView = {
   readonly problem?: string
   readonly phones: number
   readonly origin: string | null
+  readonly recovery?: "change-secret" | "unknown"
+  readonly removal?: PoolRemoval
 }
 
 // A change the person makes: each left out stays. A secret of null forgets it; `rebind` takes a
@@ -145,6 +249,7 @@ export type TunnelChange = {
 }
 
 export type MachineTunnel = {
+  readonly pool?: MachinePool
   // How it stands: null until first read, `none` where there's no tunnel to show (a runner
   // without one answers CONFLICT, a connection not its owner's FORBIDDEN), live while followed.
   readonly view: Store<TunnelView | "none" | null>
@@ -156,7 +261,9 @@ export type MachineTunnel = {
   // A pairing link for a phone: one use, until `expiresAt` (ten minutes).
   readonly invite: () => Promise<{ readonly url: string; readonly expiresAt: number }>
   // "Forget every phone": answers how many were signed out.
-  readonly forget: () => Promise<{ readonly phones: number }>
+  readonly forget: () => Promise<{ readonly phones: number; readonly shared?: true }>
+  readonly forgetPlan?: (exclude: readonly string[]) => Promise<PoolForgetPlan>
+  readonly forgetPool?: (tx: string) => Promise<{ readonly phones: number }>
 }
 
 // What a link's state says to the person.

@@ -24,6 +24,23 @@ Preserve authentication, authorization, and input validation. When changing a
 boundary, describe its access rules and test allowed and denied cases. Document
 project-specific trust boundaries here as they emerge.
 
+## Mobile pairing
+
+The phone keeps one pool in a dedicated web data store. Only the bundled shell
+uses Capacitor. It cannot reach the network. Native code checks the relay and
+slot before a pairing link reaches the pool's loader. The shell never gets the
+link, the device key or the roster.
+
+Only the live pool view's main frame at its exact origin can request Pair or
+Unpair through the fixed `novadeck` handler. A separate local confirmation
+precedes replacement or sign-out. Only the dedicated view opened after that
+confirmation at `/?signOut` can ask for one authorization and report one
+result. The ordinary page is trusted to report `moved` or `revoked` only after
+the client authenticates that terminal close and forgets the key. These two
+reports retire the local store. A URL alone confers no authority. The app records retirement before
+loading that view. Interruption leaves the old store inaccessible and a warning
+to sign the phone out from a machine. See [the mobile app](apps/mobile/README.md).
+
 ## Desktop Appearance
 
 The desktop host takes one report from its page about how it looks, on the
@@ -253,12 +270,13 @@ To check by hand: `gh attestation verify <file> --repo novadeck-org/novadeck`.
 
 There is no GPG signature today: the workflow signs `SHA256SUMS` as `SHA256SUMS.asc` only once
 a release key is configured (`dev-docs/release-signing.md`), and none exists yet. macOS builds are
-signed and notarized when the Apple credentials are set. Windows builds are unsigned until
-Azure signing is set up, so Windows shows SmartScreen's warning. The desktop app's own
+signed and notarized when the Apple credentials are set. Windows builds are signed through
+Azure Artifact Signing from v1.21.0 on; SmartScreen may still warn until the publisher has a
+reputation. The desktop app's own
 updates come from GitHub: it downloads only files under
 `https://github.com/<owner>/<repo>/releases/download/`, whatever novadeck.dev's feed says, and
-on macOS also checks the new app's code signature. The check allows any release under that prefix, so a compromised website could still offer an older genuine release or a prerelease. Linux and Windows check the feed's SHA-512
-of the file and nothing else, so the attestation, not the app, is where a release's origin is
+on macOS also checks the new app's code signature, and on Windows, in a copy installed from a signed build, the installer's signer. The check allows any release under that prefix, so a compromised website could still offer an older genuine release or a prerelease. Linux, and a Windows copy installed from an unsigned build, check the feed's SHA-512
+of the file and nothing else, so there the attestation, not the app, is where a release's origin is
 proven.
 
 ## Pasted Files
@@ -376,6 +394,13 @@ device can't point it, or the sign-in links and invites made at its address, som
 device is otherwise the person's own, as on a server: it can run commands, or turn Machines off,
 which stops the listener too. Anyone who can reach the port on this computer, such as another local account, meets
 the same checks as over the network, as with a server bound to loopback.
+
+For phone sharing a linked runner records whether the dialler verified the TLS certificate
+and hostname on the pairing socket. The dialler repeats that check on each connection. A
+listener behind a TLS proxy trusts the authenticated dialler's report, so this cannot protect
+against a dishonest member. Forwarding headers and advertised URLs prove nothing. Earlier
+credentials and plain connections keep their ordinary link calls. They cannot establish
+sharing eligibility without a new verified pairing. Revision 50 accepts no shared changes.
 
 The runner bounds connections, messages, terminal counts, replay history, and
 per-viewer pending output. Heartbeats release dead connections; a slow viewer is

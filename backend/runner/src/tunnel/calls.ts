@@ -1,4 +1,5 @@
 import type { TunnelChange, TunnelInvite, TunnelSettings, TunnelStatus } from "@novadeck/protocol"
+import type { Session } from "@novadeck/wire/server"
 
 import { DomainError } from "../errors.js"
 
@@ -12,7 +13,7 @@ export type TunnelCalls = {
   /** Changes what the person sets; answers the settings as they then are. */
   set(change: TunnelChange): TunnelSettings | Promise<TunnelSettings>
   /** A pairing link: one use, ten minutes, this slot and relay; a new one ends the one before it. */
-  invite(): TunnelInvite | Promise<TunnelInvite>
+  invite(caller?: Session): TunnelInvite | Promise<TunnelInvite>
   /** "Forget every phone": new keys, a new slot; resolves how many phones were signed out. */
   forget(): number | Promise<number>
   /** How the tunnel stands now. */

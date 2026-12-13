@@ -399,6 +399,19 @@ const exec = (command: string) => () => ({
   ],
 })
 
+/** Has every model of the sandbox's catalog call its tools through code mode's `exec`. */
+const codeModeOnly = (run: E2E) => {
+  const file = join(run.sandbox.home, ".codex", "models.json")
+  const catalog = JSON.parse(readFileSync(file, "utf8")) as { models: Json[] }
+  writeFileSync(
+    file,
+    JSON.stringify({
+      ...catalog,
+      models: catalog.models.map((model) => ({ ...model, tool_mode: "code_mode_only" })),
+    }),
+  )
+}
+
 const hookLines = (hooks: Probe) =>
   hooks.log().map((line) => ({
     kind: line.kind,
@@ -457,15 +470,7 @@ const surface = async (
 
 describe.skipIf(!supported)("Codex ask surfaces (probe)", () => {
   it("auto-reviewed code mode exec approval", async ({ e2e: run }) => {
-    const file = join(run.sandbox.home, ".codex", "models.json")
-    const catalog = JSON.parse(readFileSync(file, "utf8")) as { models: Json[] }
-    writeFileSync(
-      file,
-      JSON.stringify({
-        ...catalog,
-        models: catalog.models.map((model) => ({ ...model, tool_mode: "code_mode_only" })),
-      }),
-    )
+    codeModeOnly(run)
     const hooks = probe(run)
     const returned = gate()
     const finish = gate()
@@ -517,6 +522,197 @@ describe.skipIf(!supported)("Codex ask surfaces (probe)", () => {
     expect(detail.requests).toEqual([])
   })
 
+  // The auto-reviewer denying the command: Codex still fires PermissionRequest, but no
+  // PostToolUse or completed item follows; the rejection is only the call's output. The
+  // turn is held open after the model reads it, so only that output can have settled it.
+  for (const mode of ["code", "tool"] as const) {
+    it(`auto-reviewed ${mode} mode exec denial`, async ({ e2e: run }) => {
+      if (mode === "code") codeModeOnly(run)
+      const hooks = probe(run)
+      const returned = gate()
+      const finish = gate()
+      const command = "echo denied > probe-out.txt"
+      run.model.use(
+        (call) =>
+          call.side
+            ? {
+                text: JSON.stringify({
+                  risk_level: "high",
+                  user_authorization: "low",
+                  outcome: "deny",
+                  rationale: "The probe asks the reviewer to deny this command.",
+                }),
+              }
+            : undefined,
+        async (call) => {
+          if (call.side || !afterTool(call)) return undefined
+          returned.open()
+          await finish.opened
+          return { text: "Finished the request." }
+        },
+        ...script(
+          "Run the command",
+          mode === "code"
+            ? () => ({
+                calls: [
+                  {
+                    name: "exec",
+                    input: {
+                      input: `text(await tools.exec_command({cmd:${JSON.stringify(command)},sandbox_permissions:"require_escalated",justification:"Echo outside the sandbox"}));`,
+                    },
+                  },
+                ],
+              })
+            : exec(command),
+        ),
+      )
+      const t = await open(run, '-c approvals_reviewer="auto_review"')
+      await t.prompt("Run the command")
+      await returned.opened
+      await sleep(2000)
+      const detail = await t.detail()
+      save(run, `auto-review-${mode}-mode-exec-deny`, {
+        hooksAll: hookLines(hooks),
+        novadeckSees: { activity: detail.activity, requests: detail.requests },
+        rolloutAfter: interesting(rollout(run)),
+        toolOutputSeenByModel: lastTool(run) ?? null,
+      })
+      finish.open()
+      await t.until("Finished the request.", 30_000)
+      expect(existsSync(join(run.sandbox.project, "probe-out.txt"))).toBe(false)
+      expect(detail.activity?.state).toBe("working")
+      expect(detail.activity?.attention.pending).toBe(0)
+      expect(detail.requests).toEqual([])
+    })
+  }
+
+  // The same for a spawned subagent's command, which its own rollout records.
+  // A script that yields before its command is judged: its rejection comes in the output of
+  // the `wait` on its cell, not in the script's own.
+  it("auto-reviewed yielded code mode exec denial", async ({ e2e: run }) => {
+    codeModeOnly(run)
+    const hooks = probe(run)
+    const returned = gate()
+    const finish = gate()
+    const command = "echo denied > probe-out.txt"
+    let cell: string | undefined
+    run.model.use(
+      (call) =>
+        call.side
+          ? {
+              text: JSON.stringify({
+                risk_level: "high",
+                user_authorization: "low",
+                outcome: "deny",
+                rationale: "The probe asks the reviewer to deny this command.",
+              }),
+            }
+          : undefined,
+      async (call) => {
+        if (call.side || !afterTool(call)) return undefined
+        const yielded = /Script running with cell ID (\d+)/.exec(result(call) ?? "")?.[1]
+        if (yielded !== undefined && cell === undefined) {
+          cell = yielded
+          return { calls: [{ name: "wait", input: { cell_id: cell, yield_time_ms: 30000 } }] }
+        }
+        returned.open()
+        await finish.opened
+        return { text: "Finished the request." }
+      },
+      ...script("Run the command", () => ({
+        calls: [
+          {
+            name: "exec",
+            input: {
+              input: `yield_control(); text(await tools.exec_command({cmd:${JSON.stringify(command)},sandbox_permissions:"require_escalated",justification:"Echo outside the sandbox"}));`,
+            },
+          },
+        ],
+      })),
+    )
+    const t = await open(run, '-c approvals_reviewer="auto_review"')
+    await t.prompt("Run the command")
+    await returned.opened
+    await sleep(2000)
+    const detail = await t.detail()
+    save(run, "auto-review-yielded-code-mode-exec-deny", {
+      hooksAll: hookLines(hooks),
+      novadeckSees: { activity: detail.activity, requests: detail.requests },
+      rolloutAfter: interesting(rollout(run)),
+      toolOutputSeenByModel: lastTool(run) ?? null,
+    })
+    finish.open()
+    expect(cell).toBeDefined()
+    expect(existsSync(join(run.sandbox.project, "probe-out.txt"))).toBe(false)
+    expect(detail.activity?.attention.pending).toBe(0)
+    expect(detail.requests).toEqual([])
+  })
+
+  it("auto-reviewed subagent exec denial", async ({ e2e: run }) => {
+    const hooks = probe(run)
+    const returned = gate()
+    const finish = gate()
+    const task = "Helper task: run the command"
+    const said = (call: Call, words: string) =>
+      call.turns.some((one) => one.role === "user" && one.text.includes(words))
+    run.model.use(
+      (call) =>
+        call.side
+          ? {
+              text: JSON.stringify({
+                risk_level: "high",
+                user_authorization: "low",
+                outcome: "deny",
+                rationale: "The probe asks the reviewer to deny this command.",
+              }),
+            }
+          : undefined,
+      async (call) => {
+        if (!said(call, task)) return undefined
+        if (!afterTool(call)) return exec("echo denied > probe-out.txt")()
+        returned.open()
+        await finish.opened
+        return { text: "Helper done." }
+      },
+      (call) => {
+        if (!said(call, "Spawn a helper")) return undefined
+        const spawn = call.tools.find((offered) => offered.endsWith("spawn_agent"))
+        if (result(call) === undefined && spawn)
+          return { calls: [{ name: spawn, input: { message: task } }] }
+        return { text: "Root done." }
+      },
+    )
+    const t = await open(run, '-c approvals_reviewer="auto_review"')
+    await t.prompt("Spawn a helper")
+    await returned.opened
+    await sleep(2000)
+    const detail = await t.detail()
+    const sessions = join(run.sandbox.home, ".codex", "sessions")
+    save(run, "auto-review-subagent-exec-deny", {
+      hooksAll: hookLines(hooks),
+      novadeckSees: { activity: detail.activity, requests: detail.requests },
+      // Each thread's rollout by what it is: the root's, the subagent's, or a reviewer's.
+      rollouts: readdirSync(sessions, { recursive: true, encoding: "utf8" })
+        .filter((file) => file.endsWith(".jsonl"))
+        .toSorted()
+        .map((file) => {
+          const records = readFileSync(join(sessions, file), "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => JSON.parse(line) as Json)
+          const meta = records.find((record) => record.type === "session_meta")?.payload as
+            | Json
+            | undefined
+          return { source: meta?.source ?? null, records: interesting(records) }
+        }),
+    })
+    finish.open()
+    expect(existsSync(join(run.sandbox.project, "probe-out.txt"))).toBe(false)
+    expect(detail.activity?.subagents).toHaveLength(1)
+    expect(detail.activity?.attention.pending).toBe(0)
+    expect(detail.requests).toEqual([])
+  })
+
   // The command approval, answered with each of its keys.
   for (const [key, label] of [
     ["y", "approve"],
@@ -558,6 +754,63 @@ describe.skipIf(!supported)("Codex ask surfaces (probe)", () => {
       })
     })
   }
+
+  // The same patch the auto-reviewer rejects: its request is apply_patch's, not Bash's.
+  for (const mode of ["code", "tool"] as const)
+    it(`auto-reviewed ${mode} mode apply_patch denial`, async ({ e2e: run }) => {
+      if (mode === "code") codeModeOnly(run)
+      const hooks = probe(run)
+      const returned = gate()
+      const finish = gate()
+      const outside = join(run.sandbox.project, "patched.txt")
+      const patch = `apply_patch <<'EOF'\n*** Begin Patch\n*** Add File: ${outside}\n+hello\n*** End Patch\nEOF`
+      run.model.use(
+        (call) =>
+          call.side
+            ? {
+                text: JSON.stringify({
+                  risk_level: "high",
+                  user_authorization: "low",
+                  outcome: "deny",
+                  rationale: "The probe asks the reviewer to deny this patch.",
+                }),
+              }
+            : undefined,
+        async (call) => {
+          if (call.side || !afterTool(call)) return undefined
+          returned.open()
+          await finish.opened
+          return { text: "Finished the request." }
+        },
+        ...script("Patch the file", () => ({
+          calls: [
+            mode === "code"
+              ? {
+                  name: "exec",
+                  input: {
+                    input: `text(await tools.exec_command({cmd:${JSON.stringify(patch)}}));`,
+                  },
+                }
+              : { name: "exec_command", input: { cmd: patch } },
+          ],
+        })),
+      )
+      const t = await open(run, '-s read-only -c approvals_reviewer="auto_review"')
+      await t.prompt("Patch the file")
+      await returned.opened
+      await sleep(2000)
+      const detail = await t.detail()
+      save(run, `auto-review-${mode}-mode-apply-patch-deny`, {
+        hooksAll: hookLines(hooks),
+        novadeckSees: { activity: detail.activity, requests: detail.requests },
+        rolloutAfter: interesting(rollout(run)),
+        toolOutputSeenByModel: lastTool(run) ?? null,
+      })
+      finish.open()
+      expect(existsSync(outside)).toBe(false)
+      expect(detail.activity?.attention.pending).toBe(0)
+      expect(detail.requests).toEqual([])
+    })
 
   // request_user_input, which Codex offers in Plan mode only (its default-mode gate is
   // the feature `default_mode_request_user_input`).

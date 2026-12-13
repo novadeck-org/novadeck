@@ -67,7 +67,7 @@ export const PinsBar = ({
   current: string
   // What each project's terminals show, by its id, where they show anything.
   statuses: Readonly<Record<string, ProjectStatus>>
-  // Hidden with the header, in Zen.
+  // Hidden with the header, in Zen, and in the phone layout, which has no room for it.
   hidden?: boolean
   onSelect: (id: string) => void
   onMove: (id: string, index: number) => void

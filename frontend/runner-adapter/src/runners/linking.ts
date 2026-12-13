@@ -82,6 +82,8 @@ export const machineLinking = (options: LinkingOptions): Linking => {
   // Each runner reached, by id: the machines it links to, as it last said; and what stops it.
   const lists = new Map<string, ReadonlySet<string>>()
   const watches = new Map<string, () => void>()
+  const sources = new Map<string, LinkingParty["runner"]>()
+  const waiting = new Set<() => void>()
   const unlinked = createStore<Readonly<Record<string, readonly string[]>>>({})
   // Who waits for a runner's list (`listed`).
   const heard = new Set<() => void>()
@@ -110,17 +112,20 @@ export const machineLinking = (options: LinkingOptions): Linking => {
     if (stopped) return
     const now = new Map(parties().map((party) => [party.id, party]))
     for (const [id, stop] of watches)
-      if (!now.has(id)) {
+      if (!now.has(id) || sources.get(id) !== now.get(id)?.runner) {
         stop()
         watches.delete(id)
+        sources.delete(id)
         lists.delete(id)
       }
     for (const [id, party] of now) {
       if (watches.has(id)) continue
       const changes = party.runner.machines.watch()
-      watches.set(id, () => void changes.return?.())
+      const stop = () => void changes.return?.()?.catch(() => {})
+      watches.set(id, stop)
+      sources.set(id, party.runner)
       void consume(changes, (linked: readonly LinkedMachine[]) => {
-        if (stopped || !watches.has(id)) return
+        if (stopped || watches.get(id) !== stop) return
         lists.set(id, new Set(linked.map((machine) => machine.id)))
         settle()
         for (const listener of heard) listener()
@@ -141,10 +146,12 @@ export const machineLinking = (options: LinkingOptions): Linking => {
       const done = () => {
         clearTimeout(timer)
         heard.delete(check)
+        waiting.delete(done)
         resolve()
       }
       const timer = setTimeout(done, listedMs)
       heard.add(check)
+      waiting.add(done)
       check()
     })
 
@@ -183,6 +190,10 @@ export const machineLinking = (options: LinkingOptions): Linking => {
   // The machine `id` once this frontend reaches it, or undefined after `reachMs`.
   const reachedOne = (id: string): Promise<LinkingParty | undefined> =>
     new Promise((resolve) => {
+      if (stopped) {
+        resolve(undefined)
+        return
+      }
       const now = reachedBy(id)
       if (now) {
         resolve(now)
@@ -191,22 +202,27 @@ export const machineLinking = (options: LinkingOptions): Linking => {
       const done = (party: LinkingParty | undefined) => {
         clearTimeout(timer)
         stop()
+        waiting.delete(cancel)
         resolve(party)
       }
       const stop = machines.subscribe(() => {
         const party = reachedBy(id)
         if (party) done(party)
       })
-      const timer = setTimeout(() => done(undefined), reachMs)
+      const cancel = () => done(undefined)
+      const timer = setTimeout(cancel, reachMs)
+      waiting.add(cancel)
     })
 
   return {
     unlinked,
-    add: async (code) => {
+    add: async (code, onLinked) => {
       const read = readInviteCode(code)
       if (read === undefined)
         throw new Error("That isn't an invite code: copy it whole from the other runner.")
       const added = await own.runner.machines.join(read.url, read.invite)
+      if (stopped) return { word: added.word, linked: [], failed: [], unreached: true }
+      onLinked?.(added.id)
       const party = await reachedOne(added.id)
       if (party === undefined || stopped)
         return { word: added.word, linked: [], failed: [], unreached: true }
@@ -243,9 +259,12 @@ export const machineLinking = (options: LinkingOptions): Linking => {
     stop: () => {
       stopped = true
       unsubscribe()
+      for (const cancel of waiting) cancel()
+      waiting.clear()
       heard.clear()
       for (const stop of watches.values()) stop()
       watches.clear()
+      sources.clear()
     },
   }
 }

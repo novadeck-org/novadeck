@@ -11,7 +11,8 @@ import { buildServer, isArchitecture } from "./server.ts"
 //                                       [--repository owner/name] [--relay path]
 //
 // The relay is built for this computer; another architecture's tarball needs --relay with
-// one built for it. Node's archive is kept in NOVADECK_SERVER_CACHE, else ~/.cache.
+// one built for it, in its build's dist folder, with the licence notices its build writes
+// beside it. Node's archive is kept in NOVADECK_SERVER_CACHE, else ~/.cache.
 
 const root = resolve(import.meta.dirname, "../../..")
 

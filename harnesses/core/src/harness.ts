@@ -659,6 +659,12 @@ export type LaunchProfile = {
    * none where that can't be told. It runs no command.
    */
   readonly models: (install: Install) => Promise<readonly Model[]>
+  /**
+   * The efforts it takes on a model `models` doesn't list, as named by hand: an alias, a model
+   * newer than its list, one of a provider's it hasn't cached. The harness itself judges the
+   * model once it starts; these are only the efforts its launch can carry for one.
+   */
+  readonly unlistedEfforts: (install: Install, model: string) => Promise<readonly Effort[]>
   /** The words that go right after its program to start it with this model and effort. */
   readonly choose: (choice: Choice) => readonly string[]
 }

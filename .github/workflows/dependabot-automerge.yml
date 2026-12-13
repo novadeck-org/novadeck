@@ -1,7 +1,7 @@
 name: Dependabot
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
@@ -31,7 +31,7 @@ jobs:
       - name: Set Up Toolchain
         id: toolchain
         continue-on-error: true
-        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           runtime: node@26
           cache: true
@@ -45,7 +45,7 @@ jobs:
 
       - name: Set Up Toolchain Again
         if: steps.toolchain.outcome == 'failure'
-        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           runtime: node@26
           cache: true
@@ -66,11 +66,18 @@ jobs:
           github-token: ${{ github.token }}
 
       # Electron's group waits for a person, who looks at the WebGL terminal first: a patch
-      # release once shrank its glyphs and no test caught it (.github/dependabot.yml).
+      # release once shrank its glyphs and no test caught it (.github/dependabot.yml). So do
+      # the phone app's updates: the Mobile check that builds them isn't a required one, so
+      # auto-merge wouldn't wait for it. They are known by their groups (`mobile-…`) and, as a
+      # security update comes in no group, by what they update too: anything of Gradle's, which
+      # only the phone app has, and Capacitor's packages.
       - name: Enable Automerge
         if: >-
           steps.readiness.outputs.ready == 'true' &&
           steps.metadata.outputs.dependency-group != 'electron' &&
+          !startsWith(steps.metadata.outputs.dependency-group, 'mobile-') &&
+          steps.metadata.outputs.package-ecosystem != 'gradle' &&
+          !contains(steps.metadata.outputs.dependency-names, '@capacitor/') &&
           (steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
           steps.metadata.outputs.update-type == 'version-update:semver-minor')
         env:
@@ -86,6 +93,9 @@ jobs:
           steps.readiness.outputs.ready != 'true' ||
           steps.metadata.outcome != 'success' ||
           steps.metadata.outputs.dependency-group == 'electron' ||
+          startsWith(steps.metadata.outputs.dependency-group, 'mobile-') ||
+          steps.metadata.outputs.package-ecosystem == 'gradle' ||
+          contains(steps.metadata.outputs.dependency-names, '@capacitor/') ||
           (steps.metadata.outputs.update-type != 'version-update:semver-patch' &&
           steps.metadata.outputs.update-type != 'version-update:semver-minor'))
         env:

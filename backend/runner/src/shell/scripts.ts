@@ -200,11 +200,12 @@ const relayLine = (paths: ShellPaths, mode: Mode, quote: (value: string) => stri
 }
 
 // Each agent's answers without Novadeck, events of their own first: as sh's cases, and as
-// cmd's lines, which hold none of cmd's own special characters.
+// cmd's lines, which hold none of cmd's own special characters. An event of its own whose
+// answer is nothing keeps its case (Antigravity's PreToolUse), or the agent's `*` one would answer it.
 const silentCases = (each: (agent: string, event: string, text: string) => string) =>
   agents.flatMap((agent) =>
     Object.entries(silentAnswers[agent] ?? {})
-      .filter(([, text]) => text !== "")
+      .filter(([event, text]) => text !== "" || event !== "*")
       .toSorted(([one], [other]) => Number(one === "*") - Number(other === "*"))
       .map(([event, text]) => {
         if (/[&|<>^%]/.test(text)) throw new Error(`cmd can't print ${text} as it is`)
@@ -234,7 +235,7 @@ cat >/dev/null
 case "$1 $2" in
 ${silentCases(
   (agent, event, text) =>
-    `  ${event === "*" ? `"${agent} "*` : `"${agent} ${event}"`}) printf '%s\\n' ${shQuote(text)} ;;`,
+    `  ${event === "*" ? `"${agent} "*` : `"${agent} ${event}"`}) ${text === "" ? ":" : `printf '%s\\n' ${shQuote(text)}`} ;;`,
 ).join("\n")}
 esac
 `
@@ -261,7 +262,7 @@ rem closed pipe, and what the agent needs printed, as Antigravity denies a tool 
 findstr "^" >nul 2>nul
 ${silentCases(
   (agent, event, text) =>
-    `if /i "%~1"=="${agent}" ${event === "*" ? "" : `if /i "%~2"=="${event}" `}(echo ${text}&exit /b 0)`,
+    `if /i "%~1"=="${agent}" ${event === "*" ? "" : `if /i "%~2"=="${event}" `}(${text === "" ? "" : `echo ${text}&`}exit /b 0)`,
 ).join("\n")}
 `,
   )

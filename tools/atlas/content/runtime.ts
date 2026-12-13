@@ -104,6 +104,15 @@ export const runtime: {
       },
       position: { x: 40, y: 640 },
     },
+    {
+      id: "mobile-shell",
+      title: "Mobile shell",
+      kind: "process",
+      summary:
+        "The mobile shell (`@novadeck/mobile`) pairs one pool and asks native code to open its page on launch. That page reaches the runners in a separate web view. The shell has no network access.",
+      anchor: { file: "apps/mobile/src/shell/shell.ts", text: "export const startShell" },
+      position: { x: 1050, y: 640 },
+    },
   ],
   edges: [
     {

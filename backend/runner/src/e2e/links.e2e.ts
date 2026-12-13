@@ -130,6 +130,14 @@ for (const setup of setups) {
         const answering = await vps.deck.open(setup.agent)
         await answering.reached("ready", { timeoutMs: 60_000 })
         await prompted(answering, setup)
+        // The laptop hears the vps's agents over its roster, read again each second: a send
+        // before its first look at this one's terminal finds no terminal in project api.
+        await poll(
+          () =>
+            laptop.deck.terminals.messaging.reach(asking.id, "moth@api").ok ? true : undefined,
+          "the laptop to list the vps's agent as moth@api",
+          30_000,
+        )
         const calls = run.model.mark()
 
         await asking.submit("Ask the api agent")

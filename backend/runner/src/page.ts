@@ -45,6 +45,12 @@ export const types: Readonly<Record<string, string>> = {
   ".txt": "text/plain; charset=utf-8",
 }
 
+/**
+ * The index a phone loads over the tunnel, written beside `index.html` when the page is built
+ * (tunnel/build.ts). Only the tunnel serves it, as `index.html`: the page itself never does.
+ */
+export const tunnelIndexFile = "index.tunnel.html"
+
 // A meta tag that sets a policy, its attributes in either order; an attribute's name stands
 // after a space, so `data-content` is no `content`.
 const metaTag = /<meta\b[^>]*>/gi
@@ -92,7 +98,8 @@ export const pageIn = (folder: string | undefined): boolean => {
 }
 
 // The file under `folder` a request's path names, or none for one that leaves it, names a
-// hidden file or folder (the build's `.vite/` manifest), or can't be read as a path.
+// hidden file or folder (the build's `.vite/` manifest) or the tunnel's index, or can't be read
+// as a path.
 export const fileOf = (folder: string, path: string): string | undefined => {
   let text: string
   try {
@@ -103,9 +110,20 @@ export const fileOf = (folder: string, path: string): string | undefined => {
   if (text.includes("\0") || text.includes("\\")) return undefined
   const parts = text.split("/").filter(Boolean)
   if (parts.some((part) => part.startsWith("."))) return undefined
+  // The tunnel's index is no page of this address, under whatever name the disk reads it by:
+  // in another case, or, on Windows, with dots or spaces after it or as its unnamed stream.
+  if (parts.length === 1 && diskName(parts[0]!) === tunnelIndexFile) return undefined
   const file = resolve(folder, ...(parts.length === 0 ? ["index.html"] : parts))
   return outside(folder, file) ? undefined : file
 }
+
+// A file's name as the least exact disk reads it: without a stream's name (`name::$DATA`) or
+// the dots and spaces Windows drops from a name's end, in lower case.
+const diskName = (name: string): string =>
+  name
+    .split(":")[0]!
+    .replace(/[. ]+$/, "")
+    .toLowerCase()
 
 // Whether `file` is anywhere but under `folder`.
 export const outside = (folder: string, file: string): boolean => {

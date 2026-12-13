@@ -9,14 +9,20 @@ export const relayHost = (address: string): string => URL.parse(address)?.host |
 // the phone's device key, so it gets what the phone gets, terminals included, not only what it
 // sees. A relay given by address names its host, and claims no more than that whoever runs it
 // could change the page: Novadeck can't tell who does.
-export const promiseText = (relay: string | null): string =>
-  relay === null
-    ? "The relay only passes encrypted data along: it can't read your work. But the page your phone runs comes from the relay, so whoever runs the relay could change that page and use your phone's access to this computer, terminals included. Ours is public code, deployed only from our CI. If you'd rather not trust us with that, run your own relay."
-    : `The relay only passes encrypted data along: it can't read your work. But the page your phone runs comes from the relay, so whoever runs ${relayHost(relay)} could change that page and use your phone's access to this computer, terminals included. If that's you, it's only you.`
+export const promiseText = (relay: string | null, shared = true): string => {
+  const access = shared ? "your machines" : "this computer"
+  return relay === null
+    ? `The relay only passes encrypted data along: it can't read your work. But the page your phone runs comes from the relay, so whoever runs the relay could change that page and use your phone's access to ${access}, terminals included. Ours is public code, deployed only from our CI. If you'd rather not trust us with that, run your own relay.`
+    : `The relay only passes encrypted data along: it can't read your work. But the page your phone runs comes from the relay, so whoever runs ${relayHost(relay)} could change that page and use your phone's access to ${access}, terminals included. If that's you, it's only you.`
+}
 
-// Under a pairing code: it's a key to this computer until it's used or runs out, by its QR code
+// Under a pairing code: it's a key to your machines until it's used or runs out, by its QR code
 // or its link (one use, no confirmation here: the owner's call of 12-09).
 export const pairingWarning =
+  "Whoever uses it first gets the terminals on all your machines. Treat it like a password."
+
+// The server command keeps the original scope unless shared membership is known and enabled.
+export const localPairingWarning =
   "Whoever uses it first gets this computer's terminals. Treat it like a password."
 
 // What "Forget every phone" does, said before it: `newAddress` where the relay gives each computer

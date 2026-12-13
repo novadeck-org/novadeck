@@ -77,8 +77,9 @@ export type MachineLinking = {
   readonly unlinked: Store<Readonly<Record<string, readonly string[]>>>
   // Adds the machine whose invite `code` is: this frontend's own runner joins it, then, once
   // this frontend reaches it, it is linked to every other machine followed. Rejects where the
-  // own runner couldn't join, with what to tell the person.
-  readonly add: (code: string) => Promise<LinkingResult>
+  // own runner couldn't join, with what to tell the person. onLinked receives the redeemed
+  // runner's id before waiting for the other links, so the page can review phone sign-outs.
+  readonly add: (code: string, onLinked?: (id: string) => void) => Promise<LinkingResult>
   // Links the machine to each machine followed it isn't linked to.
   readonly finish: (id: string) => Promise<LinkingResult>
   // Renames it on every runner followed that holds a word for it; rejects where one couldn't,

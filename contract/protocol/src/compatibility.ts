@@ -149,10 +149,16 @@ export const compatibility: Compatibility = {
   // 49: a headless server's updates (`server.*`, the owner's and a device's): its release, the
   // newest on its channel, and an update a frontend starts, followed by `server.watch`; a roster
   // tells a linked runner's (`machine.server`). A UI offers it only of a runner at 49.
-  // 50: agents' approvals wait in the Inbox first (`stage` `ask`), and the dialog asks only once
+  // 50: verified link pairing and dial evidence; dormant pool membership and exchange readers.
+  // 51: typed tunnel invite refusals, the discovered relay protocol and per-slot host capacity.
+  // 52: dormant sharing recovery, key revokes and enrolments, cut previews and two-sided consent.
+  // 53: authoritative pool snapshots and configured singleton surrender agreement.
+  // 54: direct link admission and confirmation of phone sign-outs from either endpoint.
+  // 55: indirect availability, explicit sharing refusals and shared Forget results.
+  // 56: agents' approvals wait in the Inbox first (`stage` `ask`), and the dialog asks only once
   // the agent calls again for the same thing (`confirm`); each carries the agent's `why` and its
   // `at`. A UI before it shows every approval as the dialog, and a runner before it sends none.
-  revision: 50,
+  revision: 56,
   oldestClient: 11,
   oldestRunner: 12,
 }
