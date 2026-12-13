@@ -8,6 +8,7 @@ import {
   dropHash,
   edgePool,
   joinPool,
+  isSurrender,
   PoolGraphError,
   proposalDigest,
   removePool,
@@ -316,6 +317,7 @@ describe("revision 52 pool joins and edges", () => {
       redeemer: runner(3),
       candidate: candidate(3),
       version: id(51),
+      revisions: { [runner(3)]: 52 },
     }
     rejected(() => joinPool(options), "outdated", [runner(3)])
     rejected(
@@ -670,5 +672,151 @@ describe("planned rotation and emergency Forget", () => {
       "conflict",
     )
     rejected(() => rotatePool({ ...options, version: id(50) }), "conflict")
+  })
+})
+
+describe("revision 53 singleton surrender", () => {
+  const options = () => ({
+    destination: snapshot([1, 2], [[1, 2]], { drops: [drop(8)] }),
+    joining: snapshot([3], [], {
+      head: freshHead,
+      version: id(49),
+      drops: [{ ...drop(9), slot: freshHead.slot }],
+    }),
+    edge: edge(1, 3),
+    issuer: runner(3),
+    redeemer: runner(1),
+    candidate: candidate(3),
+    version: id(51),
+  })
+
+  it("keeps the larger destination, its keys and exclusions whichever end issued the invite", () => {
+    const input = options()
+    const plan = joinPool(input)
+    expect(isSurrender(plan)).toBe(true)
+    expect(plan.after[0]!.roster.head).toEqual(head)
+    expect(plan.after[0]!.roster.members).toEqual([
+      member(1),
+      member(2),
+      { ...candidate(3), revision: 53 },
+    ])
+    expect(plan.after[0]!.drops).toEqual(input.destination.drops)
+    expect(plan.drops).toEqual([])
+    const opaque = snapshotOf({
+      ...input.joining.roster,
+      head: null,
+      members: input.joining.roster.members.map((entry) => ({
+        ...entry,
+        revision: 53,
+        hostKey: null,
+      })),
+      drops: 0,
+      dropHash: dropHash([]),
+    })
+    expect(joinPool({ ...input, joining: opaque }).after).toEqual(plan.after)
+    expect(plan.tree.find((route) => route.parent === null)!.runnerId).toBe(runner(1))
+    const reverse = joinPool({ ...input, issuer: runner(1), redeemer: runner(3) })
+    expect(reverse.after).toEqual(plan.after)
+    expect(reverse.proposal.join).toMatchObject({
+      issuer: runner(1),
+      redeemer: runner(3),
+      joining: runner(3),
+    })
+  })
+
+  it("makes the original redeemer yield between two singletons, independent of slot clocks", () => {
+    const input = {
+      ...options(),
+      destination: snapshot([1], [], { head: { ...head, born: 9999 } }),
+      issuer: runner(1),
+      redeemer: runner(3),
+    }
+    const plan = joinPool(input)
+    expect(plan.after[0]!.roster.head).toEqual(input.destination.roster.head)
+    rejected(() => joinPool({ ...input, issuer: runner(3), redeemer: runner(1) }), "merge-required")
+    const reversed = joinPool({
+      ...input,
+      destination: input.joining,
+      joining: input.destination,
+      issuer: runner(3),
+      redeemer: runner(1),
+      candidate: candidate(1),
+    })
+    expect(reversed.after[0]!.roster.head).toEqual(freshHead)
+    expect(reversed.proposal.join!.joining).toBe(runner(1))
+  })
+
+  it("never reverses a multi-member joining pool into a singleton destination", () => {
+    const input = options()
+    rejected(
+      () =>
+        joinPool({
+          ...input,
+          destination: snapshot([1], []),
+          joining: snapshot([3, 4], [[3, 4]], { head: freshHead, version: id(49) }),
+        }),
+      "merge-required",
+    )
+    rejected(
+      () => joinPool({ ...input, joining: snapshot([3], [], { version: id(49) }) }),
+      "conflict",
+    )
+  })
+
+  it("checks explicit live 53 capability claims while immutable roster revisions permit reconstruction", () => {
+    const input = options()
+    expect(() => joinPool(input)).not.toThrow()
+    const obsolete = snapshotOf(
+      {
+        ...input.joining.roster,
+        members: input.joining.roster.members.map((entry) => ({ ...entry, revision: 51 })),
+      },
+      input.joining.drops,
+    )
+    rejected(() => joinPool({ ...input, joining: obsolete }), "outdated", [runner(3)])
+    expect(() =>
+      joinPool({ ...input, revisions: { [runner(1)]: 53, [runner(3)]: 53 } }),
+    ).not.toThrow()
+    rejected(() => joinPool({ ...input, revisions: { [runner(2)]: 52 } }), "outdated", [runner(2)])
+    rejected(() => joinPool({ ...input, revisions: { [runner(3)]: null } }), "pending", [runner(3)])
+    rejected(() => joinPool({ ...input, revisions: { [runner(1)]: undefined } }), "pending", [
+      runner(1),
+    ])
+    rejected(() => joinPool({ ...input, liveEdges: [input.edge.edge] }), "pending", [runner(2)])
+  })
+
+  it("rejects adoption of either input's excluded incarnation or host key", () => {
+    const input = options()
+    for (const prior of [...input.destination.drops, ...input.joining.drops]) {
+      rejected(
+        () => joinPool({ ...input, candidate: { ...candidate(3), member: prior.member } }),
+        "conflict",
+      )
+      rejected(
+        () => joinPool({ ...input, candidate: { ...candidate(3), hostKey: prior.hostKey } }),
+        "conflict",
+      )
+    }
+    const ordinary = joinPool({
+      ...input,
+      joining: snapshot([3], [], { head: null, version: id(49) }),
+    })
+    expect(isSurrender(ordinary)).toBe(false)
+    expect(
+      isSurrender(
+        edgePool({
+          base: snapshot(
+            [1, 2, 3],
+            [
+              [1, 2],
+              [2, 3],
+            ],
+          ),
+          coordinator: runner(1),
+          edge: edge(1, 3),
+          version: id(51),
+        }),
+      ),
+    ).toBe(false)
   })
 })

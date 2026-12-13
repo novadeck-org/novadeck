@@ -3,6 +3,7 @@ import {
   poolId,
   poolProposal,
   poolRunnerId,
+  poolRecoverySince,
   type LinkTunnelPayload,
   type PoolProposal,
 } from "@novadeck/protocol"
@@ -359,7 +360,7 @@ export class PoolJournal {
       if (this.queries.get`SELECT 1 FROM tunnel_work WHERE tx = ${tx}` !== undefined) conflict()
       void this.queries.run`
         INSERT INTO tunnel_work (tx, coordinator, digest, required_revision, phase, graph, decision, pending)
-        VALUES (${tx}, ${coordinator}, ${digest}, 52, 'aborted', '{"rejected":true}', '{"phase":"aborted"}', '{"runners":[]}')`
+        VALUES (${tx}, ${coordinator}, ${digest}, ${poolRecoverySince}, 'aborted', '{"rejected":true}', '{"phase":"aborted"}', '{"runners":[]}')`
       trimReplay(this.queries, "rejected")
     })
   }

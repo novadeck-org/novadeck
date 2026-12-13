@@ -98,8 +98,9 @@ const finish = (
   phase: "committed" | "aborted" = "committed",
   ack = true,
   departed = false,
+  revision = 52,
 ): PoolWork => {
-  const held = work(value)
+  const held = { ...work(value), revision }
   journal.atomic(() => {
     journal.stage(held.tx, snapshot(50))
     journal.stage(held.tx, snapshot(51))
@@ -132,43 +133,43 @@ const candidate = (store: WorkspaceStore, tx: string, incarnation = id(99)) => {
 }
 
 describe("bounded pool transaction history", () => {
-  it("bounds rejection and compact decision replay independently without evicting an active vote", ({
-    journal,
-    store,
-  }) => {
-    const locked = work(80)
-    const held = finish(journal, store, 100)
-    age(journal, store)
-    journal.prune()
-    journal.begin(locked)
-    const old = journal.finished(held.tx)!
-    expect(old.phase).toBe("committed")
-    journal.atomic(() => {
-      for (let index = 0; index < replayHistory; index++) {
-        const tx = id(10000 + index)
-        const graph = JSON.stringify({
-          finished: true,
-          record: { ...old, tx, handoff: old.handoff && { ...old.handoff, tx } },
-        })
-        void store.queries
-          .run`INSERT INTO tunnel_work (tx,coordinator,digest,required_revision,phase,graph,decision,pending)
-          VALUES (${tx},${old.coordinator},${old.digest},52,'committed',${graph},'{"phase":"committed"}','{"runners":[]}')`
-      }
-      for (let index = 0; index < replayHistory; index++)
-        void store.queries
-          .run`INSERT INTO tunnel_work (tx,coordinator,digest,required_revision,phase,graph,decision,pending)
+  it.for([52, 53])(
+    "bounds revision %s rejection and compact replay without evicting an active vote",
+    (revision, { journal, store }) => {
+      const locked = work(80)
+      const held = finish(journal, store, 100, "committed", true, false, revision)
+      age(journal, store)
+      journal.prune()
+      journal.begin(locked)
+      const old = journal.finished(held.tx)!
+      expect(old.phase).toBe("committed")
+      journal.atomic(() => {
+        for (let index = 0; index < replayHistory; index++) {
+          const tx = id(10000 + index)
+          const graph = JSON.stringify({
+            finished: true,
+            record: { ...old, tx, handoff: old.handoff && { ...old.handoff, tx } },
+          })
+          void store.queries
+            .run`INSERT INTO tunnel_work (tx,coordinator,digest,required_revision,phase,graph,decision,pending)
+          VALUES (${tx},${old.coordinator},${old.digest},${old.revision},'committed',${graph},'{"phase":"committed"}','{"runners":[]}')`
+        }
+        for (let index = 0; index < replayHistory; index++)
+          void store.queries
+            .run`INSERT INTO tunnel_work (tx,coordinator,digest,required_revision,phase,graph,decision,pending)
           VALUES (${id(20000 + index)},${old.coordinator},${old.digest},52,'aborted','{"rejected":true}','{"phase":"aborted"}','{"runners":[]}')`
-      journal.reject(id(20000 + replayHistory), runner(1), old.digest)
-    })
-    expect(journal.rejected(id(20000))).toBeUndefined()
-    expect(journal.rejected(id(20001))).toBeDefined()
-    expect(journal.finished(held.tx)).toEqual(old)
-    journal.prune()
-    expect(journal.finished(held.tx)).toBeUndefined()
-    expect(journal.finished(id(10000))).toBeDefined()
-    expect(journal.rejected(id(20000 + replayHistory))).toBeDefined()
-    expect(journal.locked()?.tx).toBe(locked.tx)
-  })
+        journal.reject(id(20000 + replayHistory), runner(1), old.digest)
+      })
+      expect(journal.rejected(id(20000))).toBeUndefined()
+      expect(journal.rejected(id(20001))).toBeDefined()
+      expect(journal.finished(held.tx)).toEqual(old)
+      journal.prune()
+      expect(journal.finished(held.tx)).toBeUndefined()
+      expect(journal.finished(id(10000))).toBeDefined()
+      expect(journal.rejected(id(20000 + replayHistory))).toBeDefined()
+      expect(journal.locked()?.tx).toBe(locked.tx)
+    },
+  )
   it("keeps the most recent 32 completions when an old change receives its final acknowledgement late", ({
     journal,
     store,
@@ -220,66 +221,136 @@ describe("bounded pool transaction history", () => {
     expect(journal.finished(id(10000 + replayHistory - 1))).toBeDefined()
   })
 
-  it("retains 32 full terminal changes and exact replay across restart without resurrecting work", ({
-    journal,
-    store,
-    path,
-    resources,
-  }) => {
-    const held = finish(journal, store, 100)
-    route(store, held)
-    receipt(store, held)
-    candidate(store, held.tx)
-    age(journal, store)
-    expect(journal.prune()).toBe(1)
-    const kept = journal.finished(held.tx)!
-    expect(kept).toMatchObject({
-      tx: held.tx,
-      digest: held.digest,
-      phase: "committed",
-      revokes: { count: 0, hash: digest([]) },
-      handoff: { tx: held.tx, phase: "final" },
-      routes: [{ runnerId: runner(2), child: true, parent: false }],
-    })
-    expect(journal.work(held.tx)).toBeUndefined()
-    expect(journal.outstanding()).toEqual([])
-    expect(
-      store.queries
-        .all`SELECT tx FROM tunnel_work WHERE coalesce(json_extract(graph,'$.finished'),0) <> 1`,
-    ).toHaveLength(32)
-    expect(store.queries.all`SELECT tx FROM tunnel_snapshots WHERE tx=${held.tx}
+  it.for([52, 53])(
+    "retains revision %s full terminal changes and exact replay across restart",
+    (revision, { journal, store, path, resources }) => {
+      const held = finish(journal, store, 100, "committed", true, false, revision)
+      route(store, held)
+      receipt(store, held)
+      candidate(store, held.tx)
+      age(journal, store)
+      expect(journal.prune()).toBe(1)
+      const kept = journal.finished(held.tx)!
+      expect(kept).toMatchObject({
+        tx: held.tx,
+        digest: held.digest,
+        phase: "committed",
+        revision,
+        revokes: { count: 0, hash: digest([]) },
+        handoff: { tx: held.tx, phase: "final" },
+        routes: [{ runnerId: runner(2), child: true, parent: false }],
+      })
+      expect(journal.work(held.tx)).toBeUndefined()
+      expect(journal.outstanding()).toEqual([])
+      expect(
+        store.queries
+          .all`SELECT tx FROM tunnel_work WHERE coalesce(json_extract(graph,'$.finished'),0) <> 1`,
+      ).toHaveLength(32)
+      expect(store.queries.all`SELECT tx FROM tunnel_snapshots WHERE tx=${held.tx}
       UNION ALL SELECT tx FROM tunnel_candidates WHERE tx=${held.tx}
       UNION ALL SELECT tx FROM tunnel_handoff_pages WHERE tx=${held.tx}
       UNION ALL SELECT tx FROM tunnel_handoff_receipts WHERE tx=${held.tx}
       UNION ALL SELECT tx FROM tunnel_handoffs WHERE tx=${held.tx}
       UNION ALL SELECT tx FROM tunnel_routes WHERE tx=${held.tx}
       UNION ALL SELECT tx FROM tunnel_route_receipts WHERE tx=${held.tx}`).toEqual([])
-    expect(() => journal.begin(held)).toThrow(/conflicts/)
-    expect(() => journal.save(held)).toThrow(/conflicts/)
-    expect(() => journal.stage(held.tx, snapshot(50))).toThrow(/conflicts/)
-    expect(() => journal.reject(held.tx, held.coordinator, held.digest)).toThrow(/conflicts/)
-    store.close()
-    const reopened = new WorkspaceStore(path)
-    resources.defer(() => reopened.close())
-    const recovered = new PoolJournal(reopened.queries)
-    expect(recovered.finished(held.tx)).toEqual(kept)
-    const input = { kind: "receipt" as const, tx: held.tx, digest: held.digest, by: runner(2) }
-    expect(recovered.replay(held.tx, runner(2), id(10), input)).toBe(true)
-    expect(recovered.replay(held.tx, runner(3), id(10), input)).toBe(false)
-    expect(recovered.replay(held.tx, runner(2), id(11), input)).toBe(false)
-    expect(recovered.replay(held.tx, runner(2), id(10), { ...input, tx: id(101) })).toBe(false)
-    expect(recovered.replay(held.tx, runner(2), id(10), { ...input, digest: digest([1]) })).toBe(
-      false,
-    )
-    expect(recovered.replay(held.tx, runner(2), id(10), { ...input, by: runner(1) })).toBe(false)
+      expect(() => journal.begin(held)).toThrow(/conflicts/)
+      expect(() => journal.save(held)).toThrow(/conflicts/)
+      expect(() => journal.stage(held.tx, snapshot(50))).toThrow(/conflicts/)
+      expect(() => journal.reject(held.tx, held.coordinator, held.digest)).toThrow(/conflicts/)
+      store.close()
+      const reopened = new WorkspaceStore(path)
+      resources.defer(() => reopened.close())
+      const recovered = new PoolJournal(reopened.queries)
+      expect(recovered.finished(held.tx)).toEqual(kept)
+      const input = { kind: "receipt" as const, tx: held.tx, digest: held.digest, by: runner(2) }
+      expect(recovered.replay(held.tx, runner(2), id(10), input)).toBe(true)
+      expect(recovered.replay(held.tx, runner(3), id(10), input)).toBe(false)
+      expect(recovered.replay(held.tx, runner(2), id(11), input)).toBe(false)
+      expect(recovered.replay(held.tx, runner(2), id(10), { ...input, tx: id(101) })).toBe(false)
+      expect(recovered.replay(held.tx, runner(2), id(10), { ...input, digest: digest([1]) })).toBe(
+        false,
+      )
+      expect(recovered.replay(held.tx, runner(2), id(10), { ...input, by: runner(1) })).toBe(false)
+      expect(
+        recovered.replay(held.tx, runner(2), id(10), {
+          kind: "release",
+          tx: held.tx,
+          digest: held.digest,
+        }),
+      ).toBe(false)
+    },
+  )
+  it("keeps future 54 work opaque during completion, pruning and receipt replay", ({
+    journal,
+    store,
+  }) => {
+    const future = work(100)
+    journal.stage(future.tx, snapshot(50))
+    void store.queries
+      .run`INSERT INTO tunnel_work(tx,coordinator,digest,required_revision,phase,graph,decision,pending)
+      VALUES(${future.tx},${future.coordinator},${future.digest},54,'committed','{"future":true}','{"phase":"committed"}','{"runners":[]}')`
+    const original = store.queries.get`SELECT * FROM tunnel_work WHERE tx=${future.tx}`
+    journal.delivered(future.tx)
+    journal.prune({ orphans: true })
+    expect(store.queries.get`SELECT * FROM tunnel_work WHERE tx=${future.tx}`).toEqual(original)
+    expect(journal.snapshot(future.tx, snapshot(50).hash)).toBeDefined()
+    const record = {
+      tx: id(101),
+      coordinator: future.coordinator,
+      digest: future.digest,
+      revision: 54,
+      input: future.input,
+      phase: "committed",
+      routes: [
+        { runnerId: runner(2), edge: id(10), slot, member: id(2), parent: false, child: true },
+      ],
+      receipts: [{ edge: id(10), by: runner(2), phase: "receipt" }],
+    }
+    void store.queries
+      .run`INSERT INTO tunnel_work(tx,coordinator,digest,required_revision,phase,graph,decision,pending)
+      VALUES(${record.tx},${record.coordinator},${record.digest},54,'committed',${JSON.stringify({ finished: true, record })},'{"phase":"committed"}','{"runners":[]}')`
     expect(
-      recovered.replay(held.tx, runner(2), id(10), {
-        kind: "release",
-        tx: held.tx,
-        digest: held.digest,
+      journal.replay(record.tx, runner(2), id(10), {
+        kind: "receipt",
+        tx: record.tx,
+        digest: record.digest,
+        by: runner(2),
       }),
     ).toBe(false)
+    journal.prune()
+    expect(
+      store.queries.get`SELECT required_revision FROM tunnel_work WHERE tx=${record.tx}`
+        ?.required_revision,
+    ).toBe(54)
   })
+
+  it("retains 53 work until its final handoff receipt and preserves its floor after the late finish", ({
+    journal,
+    store,
+  }) => {
+    const held = finish(journal, store, 100, "committed", false, false, 53)
+    route(store, held)
+    age(journal, store)
+    expect(journal.prune()).toBe(0)
+    expect(journal.work(held.tx)?.revision).toBe(53)
+    journal.atomic(() => {
+      void store.queries
+        .run`INSERT INTO tunnel_handoff_receipts(tx,slot,voter,recipient,phase,count,hash,digest)
+        VALUES(${held.tx},${slot},${runner(1)},${runner(2)},'final',0,${digest([])},${held.digest})`
+      journal.delivered(held.tx)
+    })
+    expect(journal.prune()).toBe(1)
+    expect(journal.work(held.tx)?.revision).toBe(53)
+    expect(journal.finished(id(1000))).toBeDefined()
+    for (let value = 2000; value < 2032; value++) finish(journal, store, value)
+    journal.prune()
+    expect(journal.finished(held.tx)).toMatchObject({
+      revision: 53,
+      digest: held.digest,
+      handoff: { tx: held.tx, digest: held.digest, phase: "final" },
+    })
+  })
+
   it("allows only a saved inbound release from the fixed parent", ({ journal, store }) => {
     void store.queries.run`UPDATE settings SET value=${runner(2)} WHERE key='identity.id'`
     const held = finish(journal, store, 100)

@@ -175,9 +175,11 @@ describe("revision 50 pool readers", () => {
         false,
       )
   })
-  it("keeps every revision 50 kind strict and leaves surrender for revision 53", () => {
+  it("keeps every reader kind strict while announcing surrender at revision 53", () => {
     expect(contract.link.tunnel["~orpc"].meta).toMatchObject({ since: 50, scope: "link" })
-    expect(Object.values(linkTunnelInput.meta()?.[sinceMark] as Record<string, number>)).toEqual(
+    const revisions = linkTunnelInput.meta()?.[sinceMark] as Record<string, number>
+    expect(revisions.surrender).toBe(53)
+    expect(Object.values(revisions).filter((revision) => revision !== 53)).toEqual(
       Array(12).fill(52),
     )
     for (const call of calls) {
@@ -187,7 +189,7 @@ describe("revision 50 pool readers", () => {
     for (const kind of ["enrolled", "retire", "handoff", "receipt", "release"])
       expect(linkTunnelInput.safeParse({ kind, tx }).success).toBe(false)
     expect(linkTunnelInput.safeParse({ kind: "offer", tx, roster, surrender: true }).success).toBe(
-      false,
+      true,
     )
   })
 

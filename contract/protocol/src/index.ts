@@ -301,6 +301,7 @@ export {
   poolHostKey,
   poolOrigin,
   poolRecoverySince,
+  poolSurrenderSince,
   poolHead,
   poolMember,
   poolRoster,
@@ -330,6 +331,7 @@ export {
   type LinkTunnelReceipt,
   type LinkTunnelRelease,
   type LinkTunnelJoinRequest,
+  type LinkTunnelSurrender,
   type LinkTunnelJoinConsent,
   type LinkTunnelAdmissionDecision,
 } from "./link-tunnel.js"

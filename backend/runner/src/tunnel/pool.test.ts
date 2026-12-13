@@ -51,7 +51,7 @@ const machine = async (
     journal.begin({
       tx,
       coordinator: id,
-      revision: 53,
+      revision: 54,
       digest: proposalDigest(tx, id, proposal),
       phase: "prepared",
       input: before.roster.version,
@@ -149,7 +149,7 @@ describe("shared phones through the production router", () => {
       problem: "Update Novadeck to finish joining.",
     })
     await expect(a.client.tunnel.forget()).rejects.toMatchObject({ code: "CONFLICT" })
-    expect(a.journal.locked()?.revision).toBe(53)
+    expect(a.journal.locked()?.revision).toBe(54)
   })
 
   it("reads a stable singleton and opens an empty watch without creating pool state", async ({
@@ -330,12 +330,12 @@ describe("shared phones through the production router", () => {
     ).resolves.toEqual({ result: "outdated" })
   })
 
-  for (const action of ["remove", "forget", "split", "edge"] as const)
+  for (const action of ["remove", "forget", "split", "edge", "surrender"] as const)
     it(`requires both owner decisions, withholds an unadmitted seed, then applies ${action}`, async ({
       resources,
     }) => {
       const a = await machine(resources, "desk", true)
-      const b = await machine(resources, "laptop", false)
+      const b = await machine(resources, "laptop", action === "surrender")
       await pair(a, b)
       const received: string[] = []
       let third: Machine | undefined
@@ -391,7 +391,10 @@ describe("shared phones through the production router", () => {
       first = plan.tx
       await b.client.machines.joinPool(plan.tx)
       expect(received.some((line) => line.startsWith("prepare"))).toBe(false)
-      expect(b.store.tunnel.get()).toBeUndefined()
+      if (action === "surrender") {
+        expect(b.store.tunnel.get()).toBeDefined()
+        expect(received.some((line) => /^(surrender|offer|drop) /.test(line))).toBe(false)
+      } else expect(b.store.tunnel.get()).toBeUndefined()
       const [request] = await a.client.machines.admissions()
       expect(request!.tx).toBe(plan.tx)
       const committed = heard("commit")
@@ -405,6 +408,12 @@ describe("shared phones through the production router", () => {
       })
       expect(b.store.tunnel.get()).toBeUndefined()
       expect(received.some((line) => line.startsWith("state"))).toBe(false)
+      if (action === "surrender") {
+        expect(received).toContain("surrender kept")
+        expect(received).toContain("offer kept")
+        expect(b.journal.current()?.roster.head?.slot).toBe(plan.slot)
+        return
+      }
       if (action === "split" || action === "edge") {
         const c = await machine(resources, "server", false)
         await pair(b, c)

@@ -372,5 +372,13 @@ describe("the pinned channel 2 host", () => {
     expect((await legacy.reply).subarray(6).toString()).toBe("accepted")
     expect(legacy.connection.frames.map((frame) => frame[0])).toEqual([2])
     expect(reads).toEqual([deviceId, deviceId])
+    // A surrender uses the authenticated close frame on every bound channel,
+    // before control/host teardown can become an unauthenticated relay close.
+    relay.host.closeDevice(deviceId, 4002, "moved")
+    relay.host.closeAll(4000, "off")
+    for (const frame of await Promise.all([first.close, legacy.close])) {
+      expect(frame.readUInt16BE(1)).toBe(4002)
+      expect(frame.subarray(3).toString()).toBe("moved")
+    }
   })
 })

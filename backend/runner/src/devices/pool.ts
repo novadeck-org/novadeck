@@ -101,7 +101,7 @@ export class PoolDeviceKeys {
     private readonly records: DeviceRecords,
     private readonly options: DevicePoolOptions | undefined,
     private readonly now: () => number,
-    private readonly ended: (record: DeviceRecord) => void,
+    private readonly ended: (record: DeviceRecord, why?: "moved") => void,
   ) {}
 
   isPoolKey(record: DeviceRecord): boolean {
@@ -484,6 +484,25 @@ export class PoolDeviceKeys {
     })
     this.committed(() => {
       for (const record of ended) this.ended(record)
+    })
+    this.changed()
+    return ended.length
+  }
+
+  /** Retire only the losing host's rows. This never records or queues a real revoke. */
+  surrenderKeys(slot: string, origin: string | null): number {
+    const ended: DeviceRecord[] = []
+    this.records.transaction(() => {
+      this.records.clearKeyAcks(slot)
+      this.records.clearKeyAdds(slot)
+      for (const { id } of this.records.surrenderingKeys(slot, origin)) {
+        const record = this.records.find(id)!
+        this.records.localKey(id)
+        if (this.records.revoke(id, this.now())) ended.push(record)
+      }
+    })
+    this.committed(() => {
+      for (const record of ended) this.ended(record, "moved")
     })
     this.changed()
     return ended.length

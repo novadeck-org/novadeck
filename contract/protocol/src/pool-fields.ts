@@ -5,6 +5,9 @@ import { pageOrigin } from "./devices.js"
 /** The recovery runner can finish committed sharing decisions without enabling new pools. */
 export const poolRecoverySince = 52
 
+/** Configured singleton surrender requires agreement throughout both input pools. */
+export const poolSurrenderSince = 53
+
 // The final character checks the unused bits too: every accepted encoding decodes and
 // recodes identically, without padding. A public key also has a canonical field element.
 export const poolId = z.string().regex(/^[A-Za-z0-9_-]{21}[AQgw]$/)

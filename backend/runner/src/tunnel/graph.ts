@@ -10,6 +10,7 @@ import {
   poolRoster,
   poolRunnerId,
   poolSlot,
+  poolSurrenderSince,
   type PoolHead,
   type PoolMember,
   type PoolProposal,
@@ -408,16 +409,45 @@ export type JoinPoolOptions = PoolLive & {
   readonly version: string
 }
 
-/** Revision 52 admits an unconfigured singleton only; configured surrender waits for 53. */
+/** Whether the joining input gives up a committed slot, requiring revision 53 throughout. */
+export const isSurrender = (plan: PoolPlan): boolean => {
+  const joining = plan.proposal.join?.joining
+  return (
+    plan.proposal.action === "join" &&
+    joining !== undefined &&
+    plan.before.some(
+      ({ roster }) =>
+        roster.head !== null && roster.members.some((member) => member.runnerId === joining),
+    )
+  )
+}
+
+/** Admit one machine; configured singleton surrender preserves the requested direction. */
 export const joinPool = (options: JoinPoolOptions): PoolPlan => {
   const { destination, joining, edge, issuer, redeemer, candidate, version } = options
   checkSnapshot(destination)
   checkSnapshot(joining)
   const into = destination.roster
   const from = joining.roster
-  if (from.members.length > 1 && into.members.length > 1) return fail("merge-required")
-  if (from.head !== null) return fail("outdated", ids(from.members))
+  if (from.members.length > 1) return fail("merge-required")
   require(into.head !== null && from.members.length === 1 && from.edges.length === 0)
+  if (from.head !== null) {
+    // A same-slot link is an edge change, never permission to replace a member's keys.
+    require(from.head.slot !== into.head!.slot)
+    if (into.members.length === 1 && from.members[0]!.runnerId !== redeemer)
+      return fail("merge-required")
+    requireCapability([...into.members, ...from.members], options.revisions)
+    // Stored member revisions are immutable roster facts. Structural recovery uses them
+    // at the ordinary floor; only supplied live claims can establish or deny 53 support.
+    if (options.revisions)
+      requireCapability(
+        [...into.members, ...from.members].filter((member) =>
+          Object.hasOwn(options.revisions!, member.runnerId),
+        ),
+        options.revisions,
+        poolSurrenderSince,
+      )
+  }
   const incoming = from.members[0]!
   const sponsor = edge.a === incoming.runnerId ? edge.b : edge.a
   require(edge.a !== edge.b && [edge.a, edge.b].includes(incoming.runnerId))
@@ -429,10 +459,11 @@ export const joinPool = (options: JoinPoolOptions): PoolPlan => {
   require(into.members.every((member) => member.hostKey !== null))
   freshVersion(version, [destination, joining])
   const [adopter] = candidatesOf([destination, joining], from.members, [candidate])
+  const admitted = from.head === null ? adopter! : { ...adopter!, revision: poolSurrenderSince }
   const output = rosterOf(
     into.head,
     version,
-    [...into.members, adopter!],
+    [...into.members, admitted],
     [...edgesOf(into), edge],
     destination.drops,
   )

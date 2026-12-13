@@ -39,9 +39,9 @@ import { pageOf, SignIns, Tickets } from "./sign-in.js"
 
 /**
  * Why a device ended: revoked (by the owner, a device, Forget, a relay change), replaced by the
- * key that signed in in its place, or signed out by itself.
+ * key that signed in in its place, signed out by itself, or moved when this host surrenders its slot.
  */
-export type DeviceEnd = "revoked" | "replaced" | "signed-out"
+export type DeviceEnd = "revoked" | "replaced" | "signed-out" | "moved"
 
 /** What a device that calls `devices.mint` is told: only the owner may add a device. */
 export const mintForbidden = "Only the owner's connection can add a device."
@@ -166,8 +166,8 @@ export class Devices {
   ) {
     this.now = options.now ?? Date.now
     this.log = options.log ?? logs.for("devices")
-    this.poolKeys = new PoolDeviceKeys(records, options.pool, this.now, (record) =>
-      this.finishRevoked(record, null, "revoked"),
+    this.poolKeys = new PoolDeviceKeys(records, options.pool, this.now, (record, why) =>
+      this.finishRevoked(record, null, why ?? "revoked"),
     )
     this.signIns = new SignIns(() => this.now())
     this.tickets = new Tickets(() => this.now())
@@ -337,6 +337,12 @@ export class Devices {
   }
   retireKeys(slot: string, epoch: string): number {
     return this.poolKeys.retireKeys(slot, epoch)
+  }
+  surrenderingKeys(slot: string, origin: string | null) {
+    return this.records.surrenderingKeys(slot, origin)
+  }
+  surrenderKeys(slot: string, origin: string | null): number {
+    return this.poolKeys.surrenderKeys(slot, origin)
   }
   cleanupKeys(slot: string): number {
     return this.poolKeys.cleanupKeys(slot)
@@ -892,7 +898,9 @@ export class Devices {
     this.log.info("device.revoked", "A device's credential was revoked.", {
       data: { device: id, by },
     })
-    this.sessions?.revoke(id)
+    // A moved close must be authenticated by the channel host before the wire
+    // session tears its channel down. Other device endings keep their usual order.
+    if (why !== "moved") this.sessions?.revoke(id)
     this.tickets.drop(id)
     // A listener that throws leaves the rest of the revocation to run.
     for (const listener of this.ends)
@@ -901,9 +909,10 @@ export class Devices {
       } catch (error) {
         this.log.warn("device.ended", "A listener of revoked devices failed.", { err: error })
       }
+    if (why === "moved") this.sessions?.revoke(id)
     if ((by === null || why === "replaced") && this.records.readSignIns({ device: id }) > 0)
       this.tellSignIns()
-    if (record.via === null)
+    if (record.via === null && why !== "moved")
       for (const listener of this.revokes) listener({ id: record.id, name: record.name })
   }
 

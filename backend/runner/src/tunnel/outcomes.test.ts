@@ -82,6 +82,7 @@ const start = (
     phase?: PoolWork["phase"]
     pending?: readonly string[]
     departed?: boolean
+    revision?: number
   } = {},
 ): PoolWork => {
   const proposal = options.plan ?? plan()
@@ -92,7 +93,7 @@ const start = (
     tx: id(value),
     coordinator: runner(1),
     digest: proposalDigest(id(value), runner(1), proposal.proposal),
-    revision: 52,
+    revision: options.revision ?? 52,
     input: input.roster.version,
     phase: "preparing",
     proposal: proposal.proposal,
@@ -304,6 +305,88 @@ describe("durable pool outcomes", () => {
       ),
     ).toEqual([runner(3), runner(4)])
   })
+  it("projects a 53 losing join through preparation, final handoff and completed recovery", async ({
+    journal,
+    store,
+    path,
+    resources,
+  }) => {
+    const losing = "b".repeat(26)
+    const joining = snapshotOf({
+      head: { slot: losing, born: 2, founder: runner(5) },
+      version: id(55),
+      members: [member(5)],
+      edges: [],
+      drops: 0,
+      dropHash: dropHash([]),
+    })
+    const joined = joinPool({
+      destination: snapshot(),
+      joining,
+      candidate: member(5, true),
+      edge: { a: runner(1), b: runner(5), edge: id(14) },
+      issuer: runner(1),
+      redeemer: runner(5),
+      version: id(51),
+    })
+    journal.install(joining)
+    const held = start(journal, 100, {
+      plan: joined,
+      here: 5,
+      phase: "prepared",
+      pending: [runner(5)],
+      revision: 53,
+    })
+    const context = {
+      tx: held.tx,
+      digest: held.digest,
+      slot: losing,
+      voter: runner(5),
+      recipient: runner(5),
+      members: [runner(5)],
+      survivors: [],
+    }
+    const handoffs = new PoolHandoffs(store.queries, {
+      runner: runner(5),
+      atomic: (work) => journal.atomic(work),
+      context: () => context,
+      apply: () => {},
+      send: () => {
+        throw new Error("Losing-slot evidence left its input roster.")
+      },
+    })
+    handoffs.freeze(context, "vote", [])
+    await handoffs.deliver(held.tx, losing, runner(5), "vote")
+    expect(poolOutcomes(store.queries, journal, runner(5), held.tx).change).toMatchObject({
+      tx: held.tx,
+      action: "join",
+      phase: "uncertain",
+      target: { id: runner(5) },
+      outcome: null,
+    })
+    journal.atomic(() => {
+      handoffs.freeze(context, "final")
+      journal.install(joined.after[0])
+      journal.save({ ...held, phase: "committed", pending: [] })
+    })
+    expect(poolOutcomes(store.queries, journal, runner(5), undefined).change).toMatchObject({
+      tx: held.tx,
+      phase: "delivering",
+      pending: [{ id: runner(5) }],
+    })
+    await handoffs.deliver(held.tx, losing, runner(5), "final")
+    store.close()
+    const reopened = new WorkspaceStore(path)
+    resources.defer(() => reopened.close())
+    const recovered = new PoolJournal(reopened.queries)
+    expect(recovered.work(held.tx)?.revision).toBe(53)
+    expect(poolOutcomes(reopened.queries, recovered, runner(5), undefined)).toMatchObject({
+      change: null,
+      lastChange: { tx: held.tx, phase: "finished", outcome: "committed" },
+    })
+    expect(recovered.current()?.roster.head?.slot).toBe(slot)
+  })
+
   it("names the joining runner as the target from its frozen join proposal", ({
     journal,
     store,
@@ -540,8 +623,9 @@ describe("durable pool outcomes", () => {
     })
     void store.queries
       .run`INSERT INTO tunnel_work(tx,coordinator,digest,required_revision,phase,graph,decision,pending) VALUES(${id(103)},${runner(1)},${digest([])},52,'committed',${compact},'{"phase":"committed"}','{"runners":[]}')`
+    journal.stage(id(104), snapshot())
     void store.queries
-      .run`INSERT INTO tunnel_work(tx,coordinator,digest,required_revision,phase,graph,decision,pending) VALUES(${id(104)},${runner(1)},${digest([])},99,'prepared','{"future":true}',NULL,'{"runners":[]}')`
+      .run`INSERT INTO tunnel_work(tx,coordinator,digest,required_revision,phase,graph,decision,pending) VALUES(${id(104)},${runner(1)},${digest([])},54,'prepared','{"future":true}',NULL,'{"runners":[]}')`
     expect(poolOutcomes(store.queries, journal, runner(1), undefined)).toMatchObject({
       change: null,
       lastChange: { tx: held.tx, outcome: "aborted" },

@@ -7,7 +7,8 @@ type Observations = [number, number][]
 
 /** Phone-service capability is distinct from the committed graph used by membership changes.
  * A handshake wins over any earlier observation. Relays for an observation follow the
- * committed tree rooted at the member whose revision was observed. */
+ * committed tree rooted at the member whose revision was observed. These persisted
+ * revision hints never authorize surrender: that needs each hop's current exchange proof. */
 export class PoolCapabilities {
   private version: string | undefined
   private readonly branches = new Map<string, { parent: string | undefined; children: string[] }>()
@@ -104,6 +105,7 @@ export class PoolCapabilities {
     return changed
   }
 
+  /** The recovery floor remains 52; live surrender agreement has a separate barrier. */
   blocker(roster: PoolRoster): RunnerRef | undefined {
     const saved = this.observed()
     const member = roster.members.find(

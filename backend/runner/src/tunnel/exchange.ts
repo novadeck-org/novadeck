@@ -1,4 +1,9 @@
-import type { LinkTunnelAnswer, LinkTunnelInput, LinkTunnelPayload } from "@novadeck/protocol"
+import {
+  poolSurrenderSince,
+  type LinkTunnelAnswer,
+  type LinkTunnelInput,
+  type LinkTunnelPayload,
+} from "@novadeck/protocol"
 
 import type { Devices } from "../devices/devices.js"
 import type { LinkSession } from "../links/links.js"
@@ -15,12 +20,14 @@ type Round = {
   hash: string
   tx: string
   step: Step
+  surrender: boolean
   generation: number
   remote?: {
     tx: string
     step: Step
     drops: Map<string, PoolDrop>
     capabilities: [number, number][] | undefined
+    surrender: boolean
   }
   old: Set<string>
   switched: string | undefined
@@ -44,6 +51,7 @@ export type ExchangeOptions = {
   devices: Devices
   tunnel: Tunnel
   delivery: PoolDelivery
+  /** Only the exact TLS-verified, securely paired and mutually greeted session. */
   session: (id: string) => LinkSession | undefined
   send: (id: string, input: LinkTunnelInput) => Promise<LinkTunnelAnswer>
   fenced: () => boolean
@@ -103,6 +111,30 @@ export class PoolExchange {
     return this.valid(id, round) && at(round.step, level) && at(round.remote?.step, level)
   }
 
+  private canSurrender(id: string, session: LinkSession, snapshot: PoolSnapshot): boolean {
+    if (session.revision < poolSurrenderSince) return false
+    const members = snapshot.roster.members
+    return snapshot.roster.edges.some(
+      ([a, b]) =>
+        (members[a]!.runnerId === this.options.self && members[b]!.runnerId === id) ||
+        (members[b]!.runnerId === this.options.self && members[a]!.runnerId === id),
+    )
+  }
+
+  /** A saved revision or an indirect report never proves this live edge's support. */
+  supportsSurrender(id: string): boolean {
+    const round = this.rounds.get(id)
+    const snapshot = this.options.journal.current()
+    return (
+      round !== undefined &&
+      snapshot !== undefined &&
+      this.valid(id, round) &&
+      this.canSurrender(id, round.session, snapshot) &&
+      round.surrender &&
+      round.remote?.surrender === true
+    )
+  }
+
   replayed(id: string): boolean {
     const round = this.rounds.get(id)
     return !!round && this.both(id, round, "revoked") && !this.revokes(id)
@@ -154,6 +186,7 @@ export class PoolExchange {
         hash: snapshot.hash,
         tx: poolNonce(),
         step: "offer",
+        surrender: false,
         generation: 0,
         old: new Set(),
         retired: new Set(),
@@ -293,18 +326,24 @@ export class PoolExchange {
       return true
     }
     const capabilities = this.options.capabilities?.(id)
-    const announced = digest(capabilities ?? [])
+    const surrender = this.canSurrender(id, round.session, snapshot)
+    const announced = digest([capabilities ?? [], surrender])
     if (round.step === "offer" || round.announced !== announced) {
       if (
         !(await send({
           kind: "offer",
           tx,
           roster: snapshot.roster,
+          ...(surrender && { surrender: true as const }),
           ...(capabilities && { capabilities }),
         }))
       )
         return
       round.announced = announced
+      if (round.surrender !== surrender) {
+        round.surrender = surrender
+        this.options.changed()
+      }
     }
     if (round.step === "offer") {
       for (const drop of snapshot.drops) {
@@ -386,14 +425,22 @@ export class PoolExchange {
       return stale
     const slot = held.roster.head.slot
     if (input.kind === "offer") {
-      // snapshotOf supplies canonical field order; declared drops arrive in their own packets.
-      try {
-        if (snapshotOf(input.roster, held.drops).hash !== held.hash) return stale
-      } catch {
-        return stale
-      }
+      if (input.surrender === true && !this.canSurrender(id, session, held)) return stale
       const active = this.rounds.get(id)
       if (active && this.valid(id, active) && active.old.has(input.tx)) return stale
+      const mismatched = () => {
+        if (active?.remote?.surrender === true && this.valid(id, active)) {
+          active.remote.surrender = false
+          this.options.changed()
+        }
+        return stale
+      }
+      // snapshotOf supplies canonical field order; declared drops arrive in their own packets.
+      try {
+        if (snapshotOf(input.roster, held.drops).hash !== held.hash) return mismatched()
+      } catch {
+        return mismatched()
+      }
       if (input.capabilities) this.options.observe?.(id, input.capabilities, false)
       this.begun.add(session)
       this.sync(id)
@@ -402,6 +449,11 @@ export class PoolExchange {
       if (round.old.has(input.tx)) return stale
       if (round.remote?.tx === input.tx) {
         round.remote.capabilities = input.capabilities
+        const surrender = input.surrender === true
+        if (round.remote.surrender !== surrender) {
+          round.remote.surrender = surrender
+          this.options.changed()
+        }
         if (this.replayed(id)) this.options.observe?.(id, input.capabilities ?? [], true)
         return kept
       }
@@ -411,8 +463,10 @@ export class PoolExchange {
         step: "offer",
         drops: new Map(),
         capabilities: input.capabilities,
+        surrender: input.surrender === true,
       }
       round.generation += 1
+      round.surrender = false
       round.step = "offer"
       round.switched = undefined
       round.sent = undefined

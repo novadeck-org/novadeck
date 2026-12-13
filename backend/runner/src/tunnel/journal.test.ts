@@ -201,6 +201,43 @@ describe("the durable pool change journal", () => {
     expect(completed()).toBe(order)
   })
 
+  it("preserves a 53 vote and exact decision identity across restart without changing its floor", ({
+    journal,
+    store,
+    path,
+    resources,
+  }) => {
+    const held = { ...work(), revision: 53 }
+    journal.begin(held)
+    journal.stage(held.tx, snapshot(50))
+    journal.stage(held.tx, snapshot(51))
+    journal.save({ ...held, phase: "prepared" })
+    store.close()
+    const reopened = new WorkspaceStore(path)
+    resources.defer(() => reopened.close())
+    const recovered = new PoolJournal(reopened.queries)
+    const vote = recovered.locked()!
+    expect(vote).toMatchObject({
+      revision: 53,
+      phase: "prepared",
+      digest: held.digest,
+      input: held.input,
+    })
+    expect(recovered.snapshot(vote.tx, held.proposal.before[0]!)).toEqual(snapshot(50))
+    expect(() => recovered.save({ ...vote, revision: 52 })).toThrow(/conflicts/)
+    expect(() => recovered.save({ ...vote, revision: 54 })).toThrow(/conflicts/)
+    recovered.save({ ...vote, phase: "committed", pending: [] })
+    expect(recovered.work(vote.tx)).toMatchObject({
+      revision: 53,
+      phase: "committed",
+      digest: held.digest,
+    })
+    expect(
+      reopened.queries.get`SELECT required_revision FROM tunnel_work WHERE tx=${vote.tx}`
+        ?.required_revision,
+    ).toBe(53)
+  })
+
   it("cannot change a transaction's identities, input, proposal, tree or terminal decision", ({
     journal,
   }) => {

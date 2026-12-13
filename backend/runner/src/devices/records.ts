@@ -135,6 +135,20 @@ export class DeviceRecords {
     return rows.map(({ id }) => this.find(id)!)
   }
 
+  /** The exact local phone set a losing slot will retire, also used by its preview.
+   * Unbound legacy keys with no origin belong only to this runner; explicit other
+   * slots and origins never become part of a surrender. Real revoke rows survive. */
+  surrenderingKeys(
+    slot: string,
+    origin: string | null,
+  ): readonly { id: string; public_key: Uint8Array }[] {
+    return this.queries.all`SELECT id, public_key FROM devices
+      WHERE public_key IS NOT NULL AND secret_hash IS NULL AND revoked_at IS NULL
+        AND via_runner IS NULL AND via_device IS NULL
+        AND (key_slot = ${slot} OR (key_slot IS NULL AND (origin IS NULL OR origin = ${origin})))
+      ORDER BY id` as { id: string; public_key: Uint8Array }[]
+  }
+
   localKey(id: string, localOnly = true): void {
     void this.queries.run`UPDATE devices SET key_local_only = ${localOnly ? 1 : 0} WHERE id = ${id}`
   }

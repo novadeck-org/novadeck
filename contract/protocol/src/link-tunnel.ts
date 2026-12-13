@@ -9,6 +9,7 @@ import {
   poolId,
   poolOrigin,
   poolRecoverySince,
+  poolSurrenderSince,
   poolRunnerId,
   poolSlot,
 } from "./pool-fields.js"
@@ -21,6 +22,7 @@ export {
   poolId,
   poolOrigin,
   poolRecoverySince,
+  poolSurrenderSince,
   poolRunnerId,
   poolSlot,
 } from "./pool-fields.js"
@@ -219,6 +221,8 @@ export const linkTunnelInput = inputUnion(
       kind: z.literal("offer"),
       tx: poolId,
       roster: poolRoster,
+      // Since 53. Bound to this live verified session and exact committed roster.
+      surrender: z.literal(true).optional(),
       // Since 52. Public service hints only. These observations cannot change the voting roster.
       capabilities: z
         .array(
@@ -251,7 +255,12 @@ export const linkTunnelInput = inputUnion(
       runnerId: poolRunnerId,
       hostKey: poolHostKey.nullable(),
     }),
-    z.strictObject({ kind: z.literal("prepare"), ...change, proposal: poolProposal }),
+    z.strictObject({
+      kind: z.literal("prepare"),
+      ...change,
+      proposal: poolProposal,
+      surrender: z.literal(true).optional(),
+    }),
     z.strictObject({ kind: z.literal("commit"), ...change }),
     z.strictObject({
       kind: z.literal("abort"),
@@ -324,6 +333,7 @@ export const linkTunnelInput = inputUnion(
     z.strictObject({ kind: z.literal("askJoin"), edge: poolId }),
     z.strictObject({
       kind: z.literal("joinRequest"),
+      surrender: z.literal(true).optional(),
       edge: poolId,
       issuer: poolRunnerId,
       redeemer: poolRunnerId,
@@ -334,6 +344,13 @@ export const linkTunnelInput = inputUnion(
       before: poolHash,
     }),
     z.strictObject({ kind: z.literal("preview"), request: poolAdmissionRequest }),
+    z.strictObject({
+      kind: z.literal("surrender"),
+      tx: poolId,
+      digest: poolHash,
+      edge: poolId,
+      member: poolId,
+    }),
     z.strictObject({
       kind: z.literal("joinConsent"),
       tx: poolId,
@@ -377,6 +394,7 @@ export const linkTunnelInput = inputUnion(
       release: poolRecoverySince,
       askJoin: poolRecoverySince,
       joinRequest: poolRecoverySince,
+      surrender: poolSurrenderSince,
       preview: poolRecoverySince,
       joinConsent: poolRecoverySince,
       admission: poolRecoverySince,
@@ -500,3 +518,5 @@ export type LinkTunnelRelease = LinkTunnelPayload<"release">
 export type LinkTunnelJoinRequest = LinkTunnelPayload<"joinRequest">
 export type LinkTunnelJoinConsent = LinkTunnelPayload<"joinConsent">
 export type LinkTunnelAdmissionDecision = LinkTunnelPayload<"admissionDecision">
+
+export type LinkTunnelSurrender = LinkTunnelPayload<"surrender">

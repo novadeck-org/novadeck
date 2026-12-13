@@ -3,6 +3,7 @@ import { setImmediate } from "node:timers/promises"
 
 import {
   linkTunnelInput,
+  poolSurrenderSince,
   type LinkTunnelInput,
   type LinkTunnelPayload,
   type PoolMember,
@@ -36,7 +37,7 @@ type Sent = {
 const runner = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
 const encode = (key: Uint8Array) => Buffer.from(key).toString("base64url")
 
-const network = (resources: Resources, count = 2, withDrop = false) => {
+const network = (resources: Resources, count = 2, withDrop = false, revision = 52) => {
   const seed = randomBytes(32)
   const slot = slotOf(slotKeyOf(seed).publicKey)
   const epoch = poolNonce()
@@ -48,7 +49,7 @@ const network = (resources: Resources, count = 2, withDrop = false) => {
     member: poolNonce(),
     hostKey: encode(hostKeyOf(key).publicKey),
     name: `M${index + 1}`,
-    revision: 52,
+    revision,
   }))
   const drops: PoolDrop[] = withDrop
     ? [
@@ -173,7 +174,7 @@ const network = (resources: Resources, count = 2, withDrop = false) => {
   const connect = (a: (typeof nodes)[number], b: (typeof nodes)[number]) => {
     const session = (from: typeof a, to: typeof a): LinkSession =>
       ({
-        revision: 52,
+        revision,
         epoch: poolNonce(),
         channel: { open: true, closed: new Promise(() => {}) },
         client: {
@@ -256,6 +257,163 @@ const ready = (net: ReturnType<typeof network>) =>
   net.nodes.every((node) => [...node.sessions.keys()].every((id) => node.exchange.ready(id)))
 
 describe("confirmed pool exchange", () => {
+  it("keeps recovery at 52 without announcing or inferring surrender", async ({ resources }) => {
+    const net = network(resources)
+    net.sync()
+    await net.drain()
+    expect(ready(net)).toBe(true)
+    const [a, b] = net.nodes
+    expect(a!.exchange.supportsSurrender(b!.id)).toBe(false)
+    expect(b!.exchange.supportsSurrender(a!.id)).toBe(false)
+    const offers = net.sent.filter((event) => event.input.kind === "offer")
+    expect(offers.length).toBeGreaterThan(0)
+    expect(offers.every((event) => !("surrender" in event.input))).toBe(true)
+    expect(
+      a!.exchange.receive(b!.id, {
+        kind: "offer",
+        tx: poolNonce(),
+        roster: net.snapshot.roster,
+        surrender: true,
+      }).result,
+    ).toBe("stale")
+    expect(ready(net)).toBe(true)
+  })
+
+  it("announces surrender only on verified direct sessions at 53 and binds proof to both offers", async ({
+    resources,
+  }) => {
+    const net = network(resources, 2, false, poolSurrenderSince)
+    const [a, b] = net.nodes
+    expect(a!.exchange.supportsSurrender(b!.id)).toBe(false)
+    net.sync()
+    await net.drain()
+    expect(ready(net)).toBe(true)
+    expect(a!.exchange.supportsSurrender(b!.id)).toBe(true)
+    expect(b!.exchange.supportsSurrender(a!.id)).toBe(true)
+    expect(
+      net.sent
+        .filter((event) => event.input.kind === "offer")
+        .every((event) => "surrender" in event.input && event.input.surrender === true),
+    ).toBe(true)
+    a!.exchange.close()
+    expect(a!.exchange.supportsSurrender(b!.id)).toBe(false)
+  })
+
+  it("withdraws surrender evidence on an omitted announcement and notifies without a roster change", async ({
+    resources,
+  }) => {
+    const net = network(resources, 2, false, poolSurrenderSince)
+    const [a, b] = net.nodes
+    net.sync()
+    await net.drain()
+    const changed = vi.fn<() => void>()
+    a!.options.changed = changed
+    const event = net.sent.find(
+      (entry) => entry.from === b!.id && entry.to === a!.id && entry.input.kind === "offer",
+    )!
+    const offer = event.input as LinkTunnelPayload<"offer">
+    const { surrender: _surrender, ...without } = offer
+    expect(a!.exchange.receive(b!.id, without).result).toBe("kept")
+    expect(a!.exchange.supportsSurrender(b!.id)).toBe(false)
+    expect(changed).toHaveBeenCalledOnce()
+    expect(a!.exchange.receive(b!.id, offer).result).toBe("kept")
+    expect(a!.exchange.supportsSurrender(b!.id)).toBe(true)
+    expect(changed).toHaveBeenCalledTimes(2)
+  })
+
+  it("withdraws surrender after a live peer announces a different committed roster", async ({
+    resources,
+  }) => {
+    const net = network(resources, 2, false, poolSurrenderSince)
+    const [a, b] = net.nodes
+    net.sync()
+    await net.drain()
+    expect(a!.exchange.supportsSurrender(b!.id)).toBe(true)
+    expect(
+      a!.exchange.receive(b!.id, {
+        kind: "offer",
+        tx: poolNonce(),
+        roster: { ...net.snapshot.roster, version: poolNonce() },
+        surrender: true,
+      }).result,
+    ).toBe("stale")
+    expect(a!.exchange.supportsSurrender(b!.id)).toBe(false)
+    expect(a!.exchange.ready(b!.id)).toBe(true)
+  })
+
+  it("requires fresh proof after session replacement, disconnect and roster replacement", async ({
+    resources,
+  }) => {
+    const net = network(resources, 2, false, poolSurrenderSince)
+    const [a, b] = net.nodes
+    net.sync()
+    await net.drain()
+    expect(a!.exchange.supportsSurrender(b!.id)).toBe(true)
+    net.connect(a!, b!)
+    expect(a!.exchange.supportsSurrender(b!.id)).toBe(false)
+    net.sync()
+    await net.drain()
+    expect(a!.exchange.supportsSurrender(b!.id)).toBe(true)
+    const live = a!.sessions.get(b!.id)!
+    a!.sessions.delete(b!.id)
+    expect(a!.exchange.supportsSurrender(b!.id)).toBe(false)
+    a!.sessions.set(b!.id, live)
+    expect(a!.exchange.supportsSurrender(b!.id)).toBe(true)
+    a!.journal.install(snapshotOf({ ...net.snapshot.roster, version: poolNonce() }))
+    expect(a!.exchange.supportsSurrender(b!.id)).toBe(false)
+  })
+
+  it("does not announce surrender on a connected session outside the committed direct graph", async ({
+    resources,
+  }) => {
+    const net = network(resources, 3, false, poolSurrenderSince)
+    const [a, , c] = net.nodes
+    net.connect(a!, c!)
+    net.sync()
+    await net.drain()
+    expect(a!.exchange.supportsSurrender(c!.id)).toBe(false)
+    expect(c!.exchange.supportsSurrender(a!.id)).toBe(false)
+    const extra = net.sent.filter(
+      (event) => event.from === a!.id && event.to === c!.id && event.input.kind === "offer",
+    )
+    expect(extra.length).toBeGreaterThan(0)
+    expect(extra.every((event) => !("surrender" in event.input))).toBe(true)
+    expect(
+      a!.exchange.receive(c!.id, {
+        kind: "offer",
+        tx: poolNonce(),
+        roster: net.snapshot.roster,
+        surrender: true,
+      }).result,
+    ).toBe("stale")
+  })
+
+  it("rejects stale capability hints as surrender proof when a hidden bridge greets at 52", async ({
+    resources,
+  }) => {
+    const net = network(resources, 3, false, poolSurrenderSince)
+    const [a, b, c] = net.nodes
+    const front = new PoolCapabilities(a!.store.queries, a!.id)
+    const bridge = new PoolCapabilities(b!.store.queries, b!.id)
+    const roster = net.snapshot.roster
+    bridge.local(
+      roster,
+      () => poolSurrenderSince,
+      () => true,
+    )
+    front.receive(roster, b!.id, bridge.offer(roster, a!.id), true)
+    net.sync()
+    await net.drain()
+    expect(a!.exchange.supportsSurrender(b!.id)).toBe(true)
+    expect(a!.exchange.supportsSurrender(c!.id)).toBe(false)
+    expect(b!.exchange.supportsSurrender(c!.id)).toBe(true)
+    Object.assign(b!.sessions.get(c!.id)!, { revision: 52 })
+    expect(b!.exchange.supportsSurrender(c!.id)).toBe(false)
+    expect(front.blocker(roster)).toBeUndefined()
+    expect(a!.exchange.supportsSurrender(c!.id)).toBe(false)
+    expect(b!.exchange.ready(c!.id)).toBe(true)
+  })
+
   it("forwards a host report only from the committed parent and withdraws it on connection loss", async ({
     resources,
   }) => {

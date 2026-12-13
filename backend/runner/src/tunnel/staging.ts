@@ -31,7 +31,12 @@ export type PoolStagingContext = {
   readonly coordinator: string
   readonly tree: readonly PoolRoute[]
   readonly hashes: readonly string[]
-  readonly join?: { readonly edge: string; readonly sponsor: string; readonly joining: string }
+  readonly join?: {
+    readonly edge: string
+    readonly sponsor: string
+    readonly joining: string
+    readonly surrender?: boolean
+  }
 }
 
 export type PoolStagingOptions = {
@@ -73,6 +78,7 @@ const signatureOf = (context: PoolStagingContext): string =>
             edge: context.join.edge,
             sponsor: context.join.sponsor,
             joining: context.join.joining,
+            surrender: context.join.surrender === true,
           },
   })
 const conflict = (): never => {
@@ -127,7 +133,7 @@ export class PoolStaging {
       join !== undefined &&
       !(
         (members.has(join.sponsor) && !members.has(join.joining)) ||
-        (current.roster.head === null &&
+        ((current.roster.head !== null) === (join.surrender === true) &&
           members.size === 1 &&
           members.has(join.joining) &&
           this.options.here === join.joining)

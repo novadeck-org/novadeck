@@ -12,7 +12,7 @@ import { describe, expect, it } from "../test.js"
 import type { Resources } from "../testing/resources.js"
 import { WorkspaceStore } from "../workspaces/store.js"
 import { PoolChanges, type PoolChangesOptions } from "./change.js"
-import { proposalDigest, snapshotOf, type PoolPlan } from "./graph.js"
+import { joinPool, proposalDigest, snapshotOf, type PoolPlan } from "./graph.js"
 import { PoolHandoffs, handoffRecipient, revokeSummary, type HandoffContext } from "./handoff.js"
 import { PoolJournal, type PoolWork } from "./journal.js"
 
@@ -72,18 +72,31 @@ const decision = (
   to,
   digest: proposalDigest(change, a, plan.proposal),
 })
-const context = (work: PoolWork, voter: string): HandoffContext => ({
-  tx: work.tx,
-  digest: work.digest,
-  slot,
-  voter,
-  recipient: handoffRecipient(before.roster, [after.roster], plan.participants),
-  members: [a, b],
-  survivors: [a, b],
-})
+const context = (work: PoolWork, voter: string, selected: PoolPlan = plan): HandoffContext => {
+  const input = selected.before.find((snapshot) =>
+    snapshot.roster.members.some((member) => member.runnerId === voter),
+  )!.roster
+  return {
+    tx: work.tx,
+    digest: work.digest,
+    slot: input.head?.slot ?? null,
+    voter,
+    recipient: handoffRecipient(
+      input,
+      selected.after.map((snapshot) => snapshot.roster),
+      selected.participants,
+    ),
+    members: input.members
+      .map((member) => member.runnerId)
+      .filter((runnerId) => selected.participants.includes(runnerId)),
+    survivors: selected.after
+      .filter((snapshot) => snapshot.roster.head?.slot === input.head?.slot)
+      .flatMap((snapshot) => snapshot.roster.members.map((member) => member.runnerId)),
+  }
+}
 
 type Network = ReturnType<typeof network>
-const network = (resources: Resources) => {
+const network = (resources: Resources, selected: PoolPlan = plan) => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "queueMicrotask"] })
   resources.defer(() => {
     vi.useRealTimers()
@@ -110,13 +123,21 @@ const network = (resources: Resources) => {
     now: 0,
     handoffOffline: false,
     handed: [] as { from: string; to: string; phase: string }[],
+    prepares: [] as LinkTunnelPayload<"prepare">[],
+    paths: [] as string[],
   }
   const options = (runner: string): PoolChangesOptions => ({
     runner,
     now: () => state.now,
-    validate: () => plan,
-    validPath: () => state.live,
-    context,
+    validate: (_peer, input) => {
+      state.prepares.push(input)
+      return selected
+    },
+    validPath: (_plan, change) => {
+      state.paths.push(change)
+      return state.live
+    },
+    context: (work, voter) => context(work, voter, selected),
     pending: () => [],
     fence: (_work, uncertain) => nodes.get(runner)!.fences.push(uncertain),
     resume: () => {
@@ -124,7 +145,11 @@ const network = (resources: Resources) => {
     },
     apply: () => {
       const node = nodes.get(runner)!
-      node.journal.install(after)
+      node.journal.install(
+        selected.after.find((snapshot) =>
+          snapshot.roster.members.some((member) => member.runnerId === runner),
+        ),
+      )
       if (state.failApply) throw new Error("An atomic apply failed.")
       node.applied++
     },
@@ -144,14 +169,18 @@ const network = (resources: Resources) => {
     const store = new WorkspaceStore()
     resources.defer(() => store.close())
     const journal = new PoolJournal(store.queries)
-    journal.install(before)
-    for (const snapshot of [before, after]) journal.stage(tx, snapshot)
+    journal.install(
+      selected.before.find((snapshot) =>
+        snapshot.roster.members.some((member) => member.runnerId === runner),
+      ),
+    )
+    for (const snapshot of [...selected.before, ...selected.after]) journal.stage(tx, snapshot)
     const handoffs = new PoolHandoffs(store.queries, {
       runner,
       atomic: (work) => journal.atomic(work),
       context: (page) => {
         const held = journal.work(page.tx)
-        return held === undefined ? undefined : context(held, page.by)
+        return held === undefined ? undefined : context(held, page.by, selected)
       },
       apply: () => {},
       send: (to, page) => {
@@ -186,13 +215,157 @@ const network = (resources: Resources) => {
   return { nodes, state, restart, options }
 }
 
-const prepareBoth = async (net: Network): Promise<void> => {
-  net.nodes.get(a)!.engine.coordinate(tx, plan)
+const prepareBoth = async (net: Network, selected: PoolPlan = plan): Promise<void> => {
+  net.nodes.get(a)!.engine.coordinate(tx, selected)
   await net.nodes.get(a)!.engine.advance(tx)
   await net.nodes.get(b)!.engine.advance(tx)
 }
 
+const admission = (configured: boolean): PoolPlan => {
+  const destination = snapshotOf({
+    ...before.roster,
+    version: id(20),
+    members: [{ ...before.roster.members[0]!, hostKey: Buffer.alloc(32, 9).toString("base64url") }],
+    edges: [],
+  })
+  const joining = snapshotOf({
+    ...before.roster,
+    version: id(21),
+    head: configured ? { slot: "b".repeat(26), born: 2, founder: b } : null,
+    members: [
+      {
+        ...before.roster.members[1]!,
+        hostKey: configured ? Buffer.alloc(32, 10).toString("base64url") : null,
+      },
+    ],
+    edges: [],
+  })
+  return joinPool({
+    destination,
+    joining,
+    edge: { a, b, edge: id(5) },
+    issuer: a,
+    redeemer: b,
+    candidate: {
+      ...before.roster.members[1]!,
+      member: id(22),
+      hostKey: Buffer.alloc(32, 11).toString("base64url"),
+    },
+    version: id(23),
+  })
+}
+
 describe("durable pool votes and decisions", () => {
+  it.for([false, true])(
+    "persists only configured joining work at revision 53 (configured=%s)",
+    async (configured, { resources }) => {
+      const selected = admission(configured)
+      const net = network(resources, selected)
+      await prepareBoth(net, selected)
+      const expected = configured ? 53 : 52
+      for (const runner of [a, b]) {
+        const node = net.nodes.get(runner)!
+        expect(node.journal.work(tx)?.revision).toBe(expected)
+        expect(
+          node.store.queries.get`SELECT required_revision FROM tunnel_work WHERE tx=${tx}`
+            ?.required_revision,
+        ).toBe(expected)
+      }
+      expect(
+        net.state.prepares.every((input) => input.surrender === (configured ? true : undefined)),
+      ).toBe(true)
+      expect(net.state.paths.every((change) => change === tx)).toBe(true)
+      await net.nodes.get(a)!.engine.advance(tx)
+      await net.nodes.get(a)!.engine.advance(tx)
+      expect(net.nodes.get(b)!.journal.current()?.hash).toBe(selected.after[0]!.hash)
+      expect(net.nodes.get(b)!.journal.work(tx)?.phase).toBe("committed")
+      expect(net.nodes.get(b)!.journal.work(tx)?.revision).toBe(expected)
+    },
+  )
+
+  it("recovers an undecided 53 coordinator as the same durable abort", async ({ resources }) => {
+    const selected = admission(true)
+    const net = network(resources, selected)
+    net.state.offline = true
+    const coordinator = net.nodes.get(a)!
+    coordinator.engine.coordinate(tx, selected)
+    const recorded = coordinator.journal.work(tx)!
+    net.restart(a).recover()
+    expect(coordinator.journal.work(tx)).toMatchObject({
+      revision: 53,
+      digest: recorded.digest,
+      phase: "aborted",
+    })
+    expect(coordinator.applied).toBe(0)
+    expect(coordinator.journal.current()?.hash).toBe(
+      selected.before.find((snapshot) => snapshot.roster.members[0]!.runnerId === a)!.hash,
+    )
+    await coordinator.engine.advance(tx)
+    expect(coordinator.handoffs.summary(context(recorded, a, selected), "final")).toEqual(
+      revokeSummary([]),
+    )
+  })
+
+  it("keeps a prepared 53 losing voter fenced through restart and silence", async ({
+    resources,
+  }) => {
+    const selected = admission(true)
+    const net = network(resources, selected)
+    net.state.offline = true
+    net.nodes.get(a)!.engine.coordinate(tx, selected)
+    const voter = net.nodes.get(b)!
+    voter.engine.receive(a, {
+      ...prepare(b),
+      proposal: selected.proposal,
+      digest: proposalDigest(tx, a, selected.proposal),
+      surrender: true,
+    })
+    await voter.engine.advance(tx)
+    const recorded = voter.journal.work(tx)!
+    expect(recorded).toMatchObject({ revision: 53, phase: "prepared" })
+    net.restart(b).recover()
+    await voter.engine.advance(tx)
+    expect(voter.journal.work(tx)).toMatchObject({
+      revision: 53,
+      digest: recorded.digest,
+      phase: "prepared",
+    })
+    expect(voter.journal.locked()?.tx).toBe(tx)
+    expect(voter.fences.at(-1)).toBe(true)
+    expect(voter.journal.current()?.roster.head?.slot).toBe("b".repeat(26))
+    expect(voter.applied).toBe(0)
+  })
+
+  it("replays a committed 53 decision after restart without reinstating the losing input", async ({
+    resources,
+  }) => {
+    const selected = admission(true)
+    const net = network(resources, selected)
+    net.state.lostCommit = true
+    await prepareBoth(net, selected)
+    const coordinator = net.nodes.get(a)!
+    const voter = net.nodes.get(b)!
+    await coordinator.engine.advance(tx)
+    const recorded = coordinator.journal.work(tx)!
+    expect(recorded).toMatchObject({ revision: 53, phase: "committed" })
+    expect(voter.journal.current()?.roster.head?.slot).toBe("b".repeat(26))
+    net.restart(a).recover()
+    net.state.lostCommit = false
+    await coordinator.engine.advance(tx)
+    expect(voter.journal.work(tx)).toMatchObject({
+      revision: 53,
+      digest: recorded.digest,
+      phase: "committed",
+    })
+    expect(voter.journal.current()?.hash).toBe(selected.after[0]!.hash)
+    net.restart(b).recover()
+    await voter.engine.advance(tx)
+    expect(voter.journal.current()?.roster.head?.slot).toBe(slot)
+    expect(voter.handoffs.complete(context(voter.journal.work(tx)!, b, selected))).toBe(true)
+    expect(coordinator.applied).toBe(1)
+    expect(voter.applied).toBe(1)
+  })
+
   it("drains an empty abort even when its handoff recipient never prepared", async ({
     resources,
   }) => {
@@ -644,6 +817,7 @@ describe("durable pool votes and decisions", () => {
     const coordinator = net.nodes.get(a)!
     expect(coordinator.engine.coordinate(tx, plan)).toMatchObject({ result: "pending" })
     expect(coordinator.journal.locked()?.tx).toBe(tx)
+    expect(coordinator.journal.work(tx)?.revision).toBe(52)
     expect(coordinator.fences).toEqual([false])
     await coordinator.engine.advance(tx)
     expect(coordinator.journal.work(tx)?.phase).not.toBe("committed")
@@ -1059,7 +1233,7 @@ describe("durable pool votes and decisions", () => {
       tx: id(9),
       coordinator: a,
       digest: proposalDigest(id(9), a, plan.proposal),
-      revision: 53,
+      revision: 54,
       input: before.roster.version,
       phase: "prepared",
       proposal: plan.proposal,

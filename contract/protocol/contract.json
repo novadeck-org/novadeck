@@ -12690,6 +12690,7 @@
                 "required": ["head","version","members","edges","drops","dropHash"],
                 "additionalProperties": false
               },
+              "surrender": {"type":"boolean","const":true},
               "capabilities": {
                 "maxItems": 65,
                 "type": "array",
@@ -12998,7 +12999,8 @@
                 },
                 "required": ["action","target","before","after","participants"],
                 "additionalProperties": false
-              }
+              },
+              "surrender": {"type":"boolean","const":true}
             },
             "required": ["kind","tx","coordinator","to","digest","proposal"],
             "additionalProperties": false
@@ -13577,6 +13579,7 @@
             "type": "object",
             "properties": {
               "kind": {"type":"string","const":"joinRequest"},
+              "surrender": {"type":"boolean","const":true},
               "edge": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
               "issuer": {
                 "type": "string",
@@ -13728,6 +13731,18 @@
               }
             },
             "required": ["kind","request"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {"type":"string","const":"surrender"},
+              "tx": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
+              "digest": {"type":"string","pattern":"^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"},
+              "edge": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
+              "member": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"}
+            },
+            "required": ["kind","tx","digest","edge","member"],
             "additionalProperties": false
           },
           {
@@ -13933,6 +13948,7 @@
           "release": 52,
           "askJoin": 52,
           "joinRequest": 52,
+          "surrender": 53,
           "preview": 52,
           "joinConsent": 52,
           "admission": 52,

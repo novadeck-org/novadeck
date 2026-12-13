@@ -1545,6 +1545,41 @@ describe("the tunnel against its relay", () => {
     expect(people.ended).toBeUndefined()
   })
 
+  it("authenticates moved before host teardown and invalidates the old host's pairing code", async () => {
+    const { tunnel, controls, hosts, people, host, closed } = scripted()
+    const order: string[] = []
+    host.closeDevice = (device, code, reason) => {
+      expect(controls()[0]!.readyState).toBe(1)
+      expect(closed.all).toEqual([])
+      expect(host.fencePins).toHaveBeenCalled()
+      expect([device, code, reason]).toEqual(["d".repeat(22), 4002, "moved"])
+      order.push("moved")
+    }
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    const old = hosts[0]!
+    const pairing = (await tunnel.invite()).url.split(".").at(-1)!
+    const request = {
+      code: pairing,
+      name: "Phone",
+      deviceId: "n".repeat(22),
+      publicKey: new Uint8Array(65),
+    }
+    await old.bootstrap.signIn(request)
+    expect(people.codes!.find(pairing)).toBeDefined()
+    const control = controls()[0]!
+    people.ended!("d".repeat(22), "moved")
+    expect(order).toEqual(["moved"])
+    expect(await old.bootstrap.signIn(request)).toEqual({ refused: "code" })
+    tunnel.reload()
+    expect(closed.all).toHaveLength(1)
+    expect(control.readyState).toBe(3)
+    expect(tunnel.hosting()).toBe("pending")
+    expect(await old.bootstrap.signIn(request)).toEqual({ refused: "code" })
+    tunnel.close()
+  })
+
   it("notes a phone seen once its bootstrap proof checked out, never on the lookup before", async () => {
     const { tunnel, controls, hosts, people } = scripted()
     tunnel.set({ enabled: true })

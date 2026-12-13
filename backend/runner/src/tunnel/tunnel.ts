@@ -528,6 +528,9 @@ export class Tunnel {
     // A replaced device's other tabs read 4008 replaced, as the library closes the one its new
     // key named (client/API.md); the rest 4002, revoked or signed out.
     this.undo = options.devices.onEnded((device, why) => {
+      // Keep the old control and host alive long enough to authenticate moved on
+      // every bound channel, with pairing codes and unsent pin views already fenced.
+      if (why === "moved") this.fence()
       this.host?.closeDevice(device, why === "replaced" ? 4008 : 4002, why)
       // One fewer phone.
       this.changed()

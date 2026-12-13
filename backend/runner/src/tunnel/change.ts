@@ -3,13 +3,15 @@ import { performance } from "node:perf_hooks"
 import {
   linkTunnelAnswer,
   poolRevokes,
+  poolRecoverySince,
+  poolSurrenderSince,
   type LinkTunnelAnswer,
   type LinkTunnelPayload,
   type PoolDeviceRevoke,
   type PoolHandoffReceipt,
 } from "@novadeck/protocol"
 
-import { proposalDigest, type PoolPlan } from "./graph.js"
+import { isSurrender, proposalDigest, type PoolPlan } from "./graph.js"
 import {
   handoffReceiptMatches,
   revokeSummary,
@@ -32,7 +34,7 @@ export type PoolChangesOptions = {
   readonly send: (to: string, input: ChangeInput) => Promise<LinkTunnelAnswer>
   /** Runtime verifies the authenticated route, complete staged transition and current input. */
   readonly validate: (peer: string, input: Prepare) => PoolPlan
-  readonly validPath: (plan: PoolPlan) => boolean
+  readonly validPath: (plan: PoolPlan, tx: string) => boolean
   readonly context: (work: PoolWork, voter: string) => HandoffContext
   readonly pending: (slot: string) => readonly PoolDeviceRevoke[]
   /** On unchanged input, real revokes are durably queued on ordinary routes and acknowledged. */
@@ -47,7 +49,7 @@ export type PoolChangesOptions = {
   readonly currentVersion?: () => string | undefined
 }
 
-const revision = 52
+const revision = poolSurrenderSince
 const retryMs = 15_000
 const deadlineMs = 60_000
 const decided = (work: PoolWork): work is PoolWork & { readonly phase: "committed" | "aborted" } =>
@@ -83,6 +85,7 @@ export class PoolChanges {
       to: this.options.runner,
       digest: proposalDigest(tx, this.options.runner, plan.proposal),
       proposal: plan.proposal,
+      ...(isSurrender(plan) && { surrender: true }),
     }
     return this.receive(this.options.runner, input)
   }
@@ -272,7 +275,7 @@ export class PoolChanges {
           JSON.stringify(plan.proposal) !== JSON.stringify(input.proposal) ||
           !plan.participants.includes(this.options.runner) ||
           !plan.participants.includes(peer) ||
-          !this.options.validPath(plan)
+          !this.options.validPath(plan, input.tx)
         )
           throw new Error("The prepared paths changed.")
         const before = plan.before.find((snapshot) =>
@@ -283,7 +286,7 @@ export class PoolChanges {
           tx: input.tx,
           coordinator: input.coordinator,
           digest: input.digest,
-          revision,
+          revision: isSurrender(plan) ? poolSurrenderSince : poolRecoverySince,
           input: before.roster.version,
           phase: "preparing",
           proposal: plan.proposal,
@@ -476,7 +479,7 @@ export class PoolChanges {
   private async collect(work: PoolWork): Promise<void> {
     if (
       this.now() - this.started.get(work.tx)! >= deadlineMs ||
-      !this.options.validPath(this.planOf(work))
+      !this.options.validPath(this.planOf(work), work.tx)
     ) {
       this.decide(work, "aborted")
       return
@@ -495,6 +498,7 @@ export class PoolChanges {
                   to: by,
                   digest: work.digest,
                   proposal: work.proposal,
+                  ...(work.revision === poolSurrenderSince && { surrender: true }),
                 })
                 .catch(() => ({ result: "pending" as const }))
         return { by, answer }
@@ -533,7 +537,7 @@ export class PoolChanges {
       this.decide(
         held,
         this.now() - this.started.get(work.tx)! < deadlineMs &&
-          this.options.validPath(this.planOf(held))
+          this.options.validPath(this.planOf(held), held.tx)
           ? "committed"
           : "aborted",
       )

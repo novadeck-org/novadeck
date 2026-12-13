@@ -1,4 +1,4 @@
-import { poolRecoverySince, type PoolView, type RunnerRef } from "@novadeck/protocol"
+import { poolSurrenderSince, type PoolView, type RunnerRef } from "@novadeck/protocol"
 
 import type { Queries } from "../workspaces/queries.js"
 import { componentOf, type PoolSnapshot } from "./graph.js"
@@ -176,7 +176,7 @@ export const poolOutcomes = (
               AND r.voter=h.by AND r.recipient=h.recipient AND r.phase=h.phase
               AND r.digest=h.digest AND r.count=h.count AND r.hash=h.hash))))) AS active
     FROM tunnel_work w
-    WHERE w.required_revision<=${poolRecoverySince}
+    WHERE w.required_revision<=${poolSurrenderSince}
       AND coalesce(json_extract(w.graph,'$.rejected'),0)<>1
       AND coalesce(json_extract(w.graph,'$.finished'),0)<>1
       AND EXISTS (SELECT 1 FROM tunnel_snapshots s WHERE s.tx=w.tx)

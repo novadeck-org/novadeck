@@ -1,14 +1,24 @@
-import type { PoolMember } from "@novadeck/protocol"
+import type { LinkTunnelAnswer, PoolMember } from "@novadeck/protocol"
+import { vi } from "vitest"
 
 import { describe, expect, it } from "../test.js"
 import {
   PoolAdmissions,
+  isAdmissionInput,
+  type AdmissionSend,
   type AdmissionInput,
   type AdmissionOptions,
   type AdmissionPeer,
   type JoinCandidate,
 } from "./admission.js"
-import { dropHash, joinPool, snapshotOf, type PoolPlan, type PoolSnapshot } from "./graph.js"
+import {
+  dropHash,
+  joinPool,
+  proposalDigest,
+  snapshotOf,
+  type PoolPlan,
+  type PoolSnapshot,
+} from "./graph.js"
 
 const id = (value: number): string => {
   const bytes = Buffer.alloc(16)
@@ -54,7 +64,7 @@ const fresh = { ...member(4), member: id(104), hostKey: key(104) }
 const setup = () => {
   const queue: (() => Promise<void>)[] = []
   const errors: unknown[] = []
-  const sent: { from: string; to: string; input: AdmissionInput }[] = []
+  const sent: { from: string; to: string; input: AdmissionSend }[] = []
   const started: { tx: string; plan: PoolPlan }[] = []
   const current = new Map<number, PoolSnapshot>([
     [1, destination],
@@ -128,7 +138,9 @@ const setup = () => {
     send: async (to, input) => {
       sent.push({ from: runner(value), to, input: structuredClone(input) })
       const target = [1, 2, 3, 4].find((candidate) => runner(candidate) === to)!
-      return nodes.get(target)!.receive(runner(value), input)
+      return isAdmissionInput(input)
+        ? nodes.get(target)!.receive(runner(value), input)
+        : (nodes.get(target)!.surrenderPage(runner(value), input) ?? { result: "conflict" })
     },
     enqueue: (work) => {
       reads.queued++
@@ -673,6 +685,7 @@ describe("H1 join previews and local authorization", () => {
     sponsor.invalidate()
     // Hold the queued withdrawal. The matching request is still open on both peers.
     const decision = app.sent.find(({ input }) => input.kind === "admissionDecision")!
+    if (decision.input.kind !== "admissionDecision") throw new Error("Missing decision")
     await expect(sponsor.receive(runner(2), decision.input)).resolves.toEqual({ result: "stale" })
     await expect(joining.joinPool("owner-4", tx)).rejects.toMatchObject({ code: "CONFLICT" })
     expect(joining.view(true, () => "sponsor", unconfigured).requests[0]?.phase).toBe("withdrawn")
@@ -987,6 +1000,7 @@ describe("H1 fixed-tree admission routing", () => {
     const sent = app.sent.find(
       (item) => item.from === runner(2) && item.input.kind === "admissionDecision",
     )!
+    if (sent.input.kind !== "admissionDecision") throw new Error("Missing decision")
     await expect(app.nodes.get(1)!.receive(runner(2), sent.input)).resolves.toEqual({
       result: "kept",
     })
@@ -1090,5 +1104,510 @@ describe("H1 credential and pre-vote fences", () => {
     expect(() => joining.verifyVote(tx, display!.digest, changed)).toThrow()
     app.changeLocal({ candidate: { ...fresh, hostKey: key(201) } })
     expect(() => joining.verifyVote(tx, display!.digest, app.plan())).toThrow("preview changed")
+  })
+})
+
+const surrenderSetup = (single = false, issuer = 1) => {
+  const app = setup()
+  const base = snapshotOf({
+    ...destination.roster,
+    members: (single ? destination.roster.members.slice(0, 1) : destination.roster.members).map(
+      (entry) => ({ ...entry, revision: 53 }),
+    ),
+    edges: single ? [] : destination.roster.edges,
+  })
+  const drops = [10, 11].map((value) => ({
+    slot: "b".repeat(26),
+    member: id(value),
+    runnerId: runner(value),
+    hostKey: key(value),
+  }))
+  const losing = snapshotOf(
+    {
+      head: { slot: "b".repeat(26), born: 2, founder: runner(4) },
+      version: id(4),
+      members: [{ ...member(4), revision: 52 }],
+      edges: [],
+      drops: drops.length,
+      dropHash: dropHash(drops),
+    },
+    drops,
+  )
+  app.current.set(1, base)
+  app.current.set(2, base)
+  app.current.set(3, base)
+  app.current.set(4, losing)
+  app.changeLocal({
+    snapshot: losing,
+    candidate: { ...fresh, name: "current-name", revision: 53 },
+    phones: 2,
+    fingerprint: "two-old-phones",
+  })
+  for (const peers of app.peers.values())
+    for (const [peerId, peer] of peers)
+      peers.set(peerId, {
+        ...peer,
+        revision: 53,
+        ...(peer.edge === id(14) && {
+          issuer: runner(issuer),
+          redeemer: runner(issuer === 1 ? 4 : 1),
+        }),
+      })
+  const controls: {
+    intercept?: (
+      from: number,
+      to: string,
+      input: AdmissionSend,
+      deliver: () => Promise<LinkTunnelAnswer>,
+    ) => Promise<LinkTunnelAnswer>
+    role53: boolean
+    capable: boolean
+    resolve?: (plan: PoolPlan) => PoolPlan
+  } = { role53: true, capable: true }
+  let actual: PoolPlan | undefined
+  let attempt = 0
+  for (const value of [1, 4]) {
+    const options = app.options(value)
+    app.nodes.set(
+      value,
+      new PoolAdmissions({
+        ...options,
+        authorized: (session, role) =>
+          (role !== "surrender" || controls.role53) && options.authorized(session, role),
+        capable: (snapshot) => snapshot.hash === app.current.get(value)!.hash && controls.capable,
+        propose: async (peer, request) => {
+          expect(request.surrender).toBe(true)
+          const synthetic = snapshotOf({
+            ...unconfigured.roster,
+            members: [
+              { ...unconfigured.roster.members[0]!, name: request.joining.name, revision: 53 },
+            ],
+          })
+          const plan = joinPool({
+            destination: base,
+            joining: synthetic,
+            edge: { a: runner(1), b: runner(4), edge: peer.edge },
+            issuer: peer.issuer,
+            redeemer: peer.redeemer,
+            candidate: { ...fresh, name: request.joining.name, revision: 53 },
+            version: id(51 + attempt),
+          })
+          plan.proposal.before = [base.hash, request.before].toSorted()
+          return { tx: id(90 + attempt++), plan }
+        },
+        resolve: (peer, request, preview, joining) => {
+          actual = joinPool({
+            destination: base,
+            joining,
+            edge: { a: runner(1), b: runner(4), edge: peer.edge },
+            issuer: peer.issuer,
+            redeemer: peer.redeemer,
+            candidate: { ...fresh, name: request.joining.name, revision: 53 },
+            version: preview.after[0]!.roster.version,
+          })
+          return controls.resolve?.(actual) ?? actual
+        },
+        send: (to, input) =>
+          controls.intercept
+            ? controls.intercept(value, to, input, () => options.send(to, input))
+            : options.send(to, input),
+      }),
+    )
+  }
+  const joining = app.nodes.get(4)!
+  const sponsor = app.nodes.get(1)!
+  const confirm = async () => {
+    joining.joinPlan("owner-4", runner(1))
+    await joining.joinPool("owner-4", tx)
+  }
+  const approve = async () => {
+    const [request] = sponsor.admissions("direct-1")
+    await sponsor.approve("direct-1", { tx: request!.tx, digest: request!.digest, allow: true })
+  }
+  return {
+    ...app,
+    base,
+    losing,
+    joining,
+    sponsor,
+    controls,
+    confirm,
+    approve,
+    actual: () => actual!,
+    pages: () =>
+      app.sent.filter((item) => item.input.kind === "offer" || item.input.kind === "drop"),
+    dispose: () => {
+      for (const node of app.nodes.values()) node.dispose()
+    },
+  }
+}
+
+describe("configured singleton admission consent", () => {
+  it("keeps the input opaque until both confirmations, then verifies every page before starting", async ({
+    resources,
+  }) => {
+    const app = surrenderSetup()
+    resources.defer(app.dispose)
+    await app.begin()
+    expect(app.pages()).toEqual([])
+    const preview = app.sent.find((item) => item.input.kind === "preview")!.input
+    expect(JSON.stringify(preview)).not.toContain(app.losing.roster.members[0]!.hostKey)
+    expect(JSON.stringify(preview)).not.toContain(app.losing.drops[0]!.member)
+    await app.confirm()
+    await app.drain()
+    expect(app.pages()).toEqual([])
+    expect(app.joining.canStage(runner(1), tx)).toBe(false)
+    expect(app.sponsor.canStage(runner(4), tx)).toBe(false)
+    await app.approve()
+    await app.drain()
+    expect(app.errors).toEqual([])
+    expect(app.pages().map((item) => item.input.kind)).toEqual(["offer", "drop", "drop"])
+    expect(app.started).toHaveLength(1)
+    expect(app.sponsor.canStage(runner(4), tx)).toBe(true)
+    expect(app.joining.canStage(runner(1), tx)).toBe(true)
+    const plan = app.actual()
+    const claimed = proposalDigest(tx, runner(1), plan.proposal)
+    app.joining.verifyVote(tx, claimed, plan)
+    app.sponsor.consume(tx, claimed, plan)
+    expect(plan.before).toContainEqual(app.losing)
+    expect(app.current.get(1)).toEqual(app.base)
+    expect(app.current.get(4)).toEqual(app.losing)
+  })
+
+  it("does not request the input when only the destination has approved", async ({ resources }) => {
+    const app = surrenderSetup()
+    resources.defer(app.dispose)
+    await app.begin()
+    await app.approve()
+    await app.drain()
+    expect(app.sent.some((item) => item.input.kind === "surrender")).toBe(false)
+    expect(app.pages()).toEqual([])
+    expect(app.started).toEqual([])
+    await app.confirm()
+    await app.drain()
+    expect(app.started).toHaveLength(1)
+  })
+
+  it("retries a lost final page identically and clears its timer on complete verification", async ({
+    resources,
+  }) => {
+    vi.useFakeTimers()
+    resources.defer(() => {
+      vi.useRealTimers()
+    })
+    const app = surrenderSetup()
+    resources.defer(app.dispose)
+    let missing = true
+    const attempts: AdmissionSend[] = []
+    app.controls.intercept = async (_from, _to, input, deliver) => {
+      if (input.kind === "offer" || input.kind === "drop") attempts.push(structuredClone(input))
+      if (missing && input.kind === "drop" && input.member === app.losing.drops.at(-1)!.member)
+        return { result: "kept" }
+      return deliver()
+    }
+    await app.begin()
+    await app.confirm()
+    await app.approve()
+    await app.drain()
+    expect(app.started).toEqual([])
+    expect(app.sponsor.canStage(runner(4), tx)).toBe(false)
+    const premature = joinPool({
+      destination: app.base,
+      joining: app.losing,
+      edge: { a: runner(1), b: runner(4), edge: id(14) },
+      issuer: runner(1),
+      redeemer: runner(4),
+      candidate: { ...fresh, revision: 53 },
+      version: id(51),
+    })
+    expect(() =>
+      app.sponsor.verifyVote(tx, proposalDigest(tx, runner(1), premature.proposal), premature),
+    ).toThrow("preview changed")
+    missing = false
+    await vi.advanceTimersByTimeAsync(1000)
+    await app.drain()
+    expect(app.errors).toEqual([])
+    expect(app.started).toHaveLength(1)
+    expect(attempts.slice(3)).toEqual(attempts.slice(0, 3))
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it("retries a transport-pending surrender request without withdrawing consent", async ({
+    resources,
+  }) => {
+    vi.useFakeTimers()
+    resources.defer(() => {
+      vi.useRealTimers()
+    })
+    const app = surrenderSetup()
+    resources.defer(app.dispose)
+    let missing = true
+    app.controls.intercept = async (_from, _to, input, deliver) => {
+      if (missing && input.kind === "surrender") return { result: "pending" }
+      return deliver()
+    }
+    await app.begin()
+    await app.confirm()
+    await app.approve()
+    await app.drain()
+    expect(app.started).toEqual([])
+    expect(app.sponsor.view(true, () => "machine", app.base).admissions[0]!.phase).toBe("waiting")
+    missing = false
+    await vi.advanceTimersByTimeAsync(1000)
+    await app.drain()
+    expect(app.started).toHaveLength(1)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it("acknowledges exact surrender retries while one ordered response is still sending", async ({
+    resources,
+  }) => {
+    const app = surrenderSetup()
+    resources.defer(app.dispose)
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let entered!: () => void
+    const sending = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    let offers = 0
+    app.controls.intercept = async (from, _to, input, deliver) => {
+      if (from === 4 && input.kind === "offer") {
+        offers++
+        entered()
+        await held
+      }
+      return deliver()
+    }
+    await app.begin()
+    await app.confirm()
+    await app.approve()
+    const response = app.drain()
+    resources.defer(async () => {
+      release()
+      await response
+    })
+    await sending
+    app.sponsor.retry()
+    await app.drain()
+    expect(offers).toBe(1)
+    release()
+    await response
+    expect(app.started).toHaveLength(1)
+    expect(offers).toBe(1)
+    expect(app.pages().map((page) => page.input.kind)).toEqual(["offer", "drop", "drop"])
+  })
+
+  it("can finish after the surrender request acknowledgement is lost", async ({ resources }) => {
+    const app = surrenderSetup()
+    resources.defer(app.dispose)
+    let lose = true
+    app.controls.intercept = async (_from, _to, input, deliver) => {
+      const answer = await deliver()
+      if (lose && input.kind === "surrender") {
+        lose = false
+        throw new Error("lost surrender reply")
+      }
+      return answer
+    }
+    await app.begin()
+    await app.confirm()
+    await app.approve()
+    await app.drain()
+    expect(app.errors).toHaveLength(1)
+    expect(app.started).toHaveLength(1)
+    app.sponsor.retry()
+    await app.drain()
+    expect(app.started).toHaveLength(1)
+  })
+
+  it("does not leak pages when a confirming session or affected phone set changes", async ({
+    resources,
+  }) => {
+    await Promise.all(
+      ["session", "phones", "credential", "revision", "path"].map(async (change) => {
+        const app = surrenderSetup()
+        resources.defer(app.dispose)
+        await app.begin()
+        await app.confirm()
+        if (change === "session") app.revoked.add("owner-4")
+        if (change === "phones") app.changeLocal({ fingerprint: "changed-phone-set" })
+        if (change === "credential") {
+          const peer = app.peers.get(4)!.get(runner(1))!
+          app.peers.get(4)!.set(runner(1), { ...peer, edge: id(99) })
+        }
+        if (change === "revision") {
+          const peer = app.peers.get(4)!.get(runner(1))!
+          app.peers.get(4)!.set(runner(1), { ...peer, revision: 52 })
+        }
+        if (change === "path") app.controls.capable = false
+        if (change !== "path") await app.approve()
+        else app.sponsor.retry()
+        await app.drain()
+        expect(app.pages()).toEqual([])
+        expect(app.started).toEqual([])
+        expect(app.joining.canStage(runner(1), tx)).toBe(false)
+      }),
+    )
+  })
+
+  it("requires a revision-53 owner and preserves eligible direct destination devices", async ({
+    resources,
+  }) => {
+    const app = surrenderSetup()
+    resources.defer(app.dispose)
+    await app.begin()
+    app.controls.role53 = false
+    expect(() => app.joining.joinPlan("owner-4", runner(1))).toThrow()
+    await expect(app.joining.joinPool("owner-4", tx)).rejects.toMatchObject({ code: "FORBIDDEN" })
+    await app.approve()
+    await app.drain()
+    expect(app.pages()).toEqual([])
+    expect(app.started).toEqual([])
+  })
+
+  it("allows a configured issuer to request its own join into a larger pool without reversing it", async ({
+    resources,
+  }) => {
+    const app = surrenderSetup(false, 4)
+    resources.defer(app.dispose)
+    expect(() => app.joining.joinPlan("owner-4", runner(1))).toThrow()
+    await app.drain()
+    expect(app.joining.joinPlan("owner-4", runner(1)).roster.map((ref) => ref.id)).toEqual([
+      runner(1),
+      runner(2),
+      runner(3),
+    ])
+    await app.joining.joinPool("owner-4", tx)
+    await app.approve()
+    await app.drain()
+    expect(app.errors).toEqual([])
+    expect(app.started).toHaveLength(1)
+    expect(app.actual().after[0]!.roster.head).toEqual(app.base.roster.head)
+  })
+
+  it("lets a multi-member destination redeemer invite the singleton issuer without confirming for it", async ({
+    resources,
+  }) => {
+    const app = surrenderSetup(false, 4)
+    resources.defer(app.dispose)
+    expect(() => app.sponsor.joinPlan("owner-1", runner(4))).toThrow()
+    await app.drain()
+    expect(app.pages()).toEqual([])
+    expect(app.started).toEqual([])
+    expect(app.joining.joinPlan("owner-4", runner(1)).roster.map((ref) => ref.id)).toEqual([
+      runner(1),
+      runner(2),
+      runner(3),
+    ])
+    await app.joining.joinPool("owner-4", tx)
+    await app.approve()
+    await app.drain()
+    expect(app.errors).toEqual([])
+    expect(app.started).toHaveLength(1)
+    expect(app.actual().after[0]!.roster.head).toEqual(app.base.roster.head)
+  })
+
+  it("only lets the redeemer surrender between two configured singletons", async ({
+    resources,
+  }) => {
+    const allowed = surrenderSetup(true)
+    resources.defer(allowed.dispose)
+    await allowed.begin()
+    await allowed.confirm()
+    await allowed.approve()
+    await allowed.drain()
+    expect(allowed.errors).toEqual([])
+    expect(allowed.started).toHaveLength(1)
+    const refused = surrenderSetup(true, 4)
+    resources.defer(refused.dispose)
+    refused.joining.begin(runner(1))
+    await refused.drain()
+    expect(refused.started).toEqual([])
+    expect(refused.sponsor.admissions("owner-1")).toEqual([])
+    expect(refused.pages()).toEqual([])
+  })
+
+  it("rejects unsolicited input before consent without poisoning the later authorized exchange", async ({
+    resources,
+  }) => {
+    const app = surrenderSetup()
+    resources.defer(app.dispose)
+    await app.begin()
+    expect(
+      app.sponsor.surrenderPage(runner(4), {
+        kind: "offer",
+        tx,
+        roster: app.losing.roster,
+        surrender: true,
+      }),
+    ).toEqual({ result: "conflict" })
+    expect(app.sponsor.canStage(runner(4), tx)).toBe(false)
+    await app.confirm()
+    await app.approve()
+    await app.drain()
+    expect(app.errors).toEqual([])
+    expect(app.started).toHaveLength(1)
+  })
+
+  it("revalidates the confirming session between the offer and each exclusion page", async ({
+    resources,
+  }) => {
+    const app = surrenderSetup()
+    resources.defer(app.dispose)
+    app.controls.intercept = async (from, _to, input, deliver) => {
+      const answer = await deliver()
+      if (from === 4 && input.kind === "offer") app.revoked.add("owner-4")
+      return answer
+    }
+    await app.begin()
+    await app.confirm()
+    await app.approve()
+    await app.drain()
+    expect(app.pages().map((page) => page.input.kind)).toEqual(["offer"])
+    expect(app.started).toEqual([])
+    expect(app.joining.canStage(runner(1), tx)).toBe(false)
+  })
+
+  it("rejects a resolved plan that changes the frozen result or delivery tree", async ({
+    resources,
+  }) => {
+    const app = surrenderSetup()
+    resources.defer(app.dispose)
+    app.controls.resolve = (plan) => ({ ...plan, tree: plan.tree.slice(1) })
+    await app.begin()
+    await app.confirm()
+    await app.approve()
+    await app.drain()
+    expect(app.started).toEqual([])
+    expect(app.sponsor.canStage(runner(4), tx)).toBe(false)
+    expect(app.sponsor.view(true, () => "machine", app.base).admissions[0]!.phase).toBe("withdrawn")
+  })
+
+  it("keeps malformed foreign pages isolated and cannot vote from an unresolved preview", async ({
+    resources,
+  }) => {
+    const app = surrenderSetup()
+    resources.defer(app.dispose)
+    app.controls.intercept = async (_from, _to, input, deliver) => {
+      if (input.kind === "drop")
+        return app.sponsor.surrenderPage(runner(4), { ...input, hostKey: key(999) })!
+      return deliver()
+    }
+    await app.begin()
+    await app.confirm()
+    await app.approve()
+    await app.drain()
+    expect(app.started).toEqual([])
+    expect(app.sponsor.canStage(runner(4), tx)).toBe(false)
+    expect(app.current.get(1)).toEqual(app.base)
+    expect(app.current.get(4)).toEqual(app.losing)
+    expect(app.sponsor.view(true, () => "machine", app.base).admissions[0]!.phase).toBe("withdrawn")
+    app.joining.begin(runner(1))
+    await app.drain()
+    expect(app.joining.joinPlan("owner-4", runner(1)).tx).toBe(id(91))
+    await expect(app.joining.joinPool("owner-4", tx)).rejects.toMatchObject({ code: "CONFLICT" })
   })
 })

@@ -7,6 +7,7 @@ import {
   poolRevokes,
   poolRunnerId,
   poolSlot,
+  poolSurrenderSince,
   type LinkTunnelPayload,
 } from "@novadeck/protocol"
 import { z } from "zod"
@@ -29,9 +30,8 @@ export const completePool = (queries: Queries, tx: string): void => {
             SELECT 1 FROM tunnel_handoff_receipts r WHERE r.tx = h.tx AND r.slot = h.slot
               AND r.voter = h.by AND r.recipient = h.recipient AND r.phase = h.phase
               AND r.digest = h.digest AND r.count = h.count AND r.hash = h.hash))))) AS ready
-    FROM tunnel_work w WHERE w.tx = ${tx} AND w.decision IS NOT NULL` as
-    | { ready: number }
-    | undefined
+    FROM tunnel_work w WHERE w.tx = ${tx} AND w.required_revision <= ${poolSurrenderSince}
+      AND w.decision IS NOT NULL` as { ready: number } | undefined
   if (row === undefined) return
   if (row.ready !== 1) {
     // A final header or retained route can arrive after an earlier apparent drain.
@@ -52,7 +52,7 @@ export const replayHistory = 1024
 export const trimReplay = (queries: Queries, kind: "rejected" | "finished"): void => {
   const field = "$." + kind
   void queries.run`DELETE FROM tunnel_work WHERE rowid IN (
-    SELECT rowid FROM tunnel_work WHERE required_revision<=52 AND decision IS NOT NULL
+    SELECT rowid FROM tunnel_work WHERE required_revision<=${poolSurrenderSince} AND decision IS NOT NULL
       AND phase IN ('committed','aborted') AND json_array_length(pending,'$.runners')=0
       AND json_extract(graph,${field})=1
     ORDER BY CASE WHEN ${kind} = 'finished'
@@ -139,6 +139,7 @@ export const replayPool = (
   const parsed = linkTunnelInput.safeParse(input)
   if (
     record === undefined ||
+    record.revision > poolSurrenderSince ||
     !parsed.success ||
     (input.kind !== "receipt" && input.kind !== "release") ||
     record.tx !== tx ||
@@ -207,7 +208,7 @@ const compact = (
   current?: PoolSnapshot,
 ): PoolFinished | undefined => {
   if (
-    work.revision > 52 ||
+    work.revision > poolSurrenderSince ||
     work.pending.length !== 0 ||
     (work.metadata.leftForForget === true &&
       (current === undefined || current.roster.version === work.input)) ||
@@ -376,7 +377,8 @@ export const prunePool = (
   const drained = new Set<string>()
   if (identity !== undefined && poolRunnerId.safeParse(identity.value).success) {
     const rows = queries.all`
-      SELECT tx FROM tunnel_work WHERE phase IN ('committed','aborted')
+      SELECT tx FROM tunnel_work WHERE required_revision <= ${poolSurrenderSince}
+        AND phase IN ('committed','aborted')
         AND coalesce(json_extract(graph,'$.finished'),0) <> 1 AND coalesce(json_extract(graph,'$.rejected'),0) <> 1
       ORDER BY coalesce(json_extract(decision,'$.completed'),rowid) DESC, rowid DESC` as {
       tx: string

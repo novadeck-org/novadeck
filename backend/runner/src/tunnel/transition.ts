@@ -3,6 +3,7 @@ import type { LinkTunnelPayload, PoolRoster } from "@novadeck/protocol"
 import {
   edgePool,
   joinPool,
+  isSurrender,
   proposalDigest,
   removePool,
   rotatePool,
@@ -104,6 +105,7 @@ export const transition = (
       break
   }
   if (
+    (input.surrender === true) !== isSurrender(plan) ||
     proposalDigest(tx, coordinator, plan.proposal) !== digest ||
     !plan.participants.includes(input.to)
   )
