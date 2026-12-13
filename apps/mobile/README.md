@@ -83,7 +83,8 @@ if the system defers its deletion.
   are computers and reads a pairing link. `Navigation.kt` is the policy for a view's
   navigations and the marks the loader leaves in its URL. `Computers.kt` and `Keeper.kt` keep
   the pool and its store in step through a crash. They track the install marker,
-  spare store and deletion ledger. `Page.kt` owns the pool's web view and
+  spare store and deletion ledger. `PoolActions.kt` handles sign-out and replacement.
+  `Page.kt` owns the pool's web view and
   `ComputerViews.kt` presents it over the shell.
   `Scanner.kt` is the scanner's screen, and `QrReader.kt` reads a QR code out of a camera frame.
 - `ComputerViewPlugin.kt`, the Capacitor plugin class, which only carries calls and events.
@@ -147,7 +148,8 @@ a debug build of Android (userdebug), where WebView opens the debug socket for e
   the same names as Android's. `Relay.swift` says which origins are computers and reads a
   pairing link. `Navigation.swift` is the policy for a view's navigations and the marks the
   loader leaves in its URL. `Computers.swift` and `Keeper.swift` keep the registry,
-  install marker and deletion records. `Page.swift` owns the pool's web view,
+  install marker and deletion records. `PoolActions.swift` handles sign-out and replacement.
+  `Page.swift` owns the pool's web view,
   which `ComputerViews.swift` presents in `Screen.swift`.
 - `App/`, Capacitor's Xcode project. `App/App/ComputerViewPlugin.swift` is the Capacitor
   plugin class, which only carries calls and events. `App/App/CapacitorView.swift` holds the

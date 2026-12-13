@@ -47,8 +47,7 @@ public final class ComputerViews {
     private let stores = WebKitStores()
 
     private var page: Page?
-    private var pending: (origin: String, fragment: String)?
-    private var signingOut: (@MainActor (Bool) -> Void)?
+    private lazy var actions = PoolActions(keeper: keeper, stores: stores)
     private var screen: Screen?
     private var slot: PasteSlot?
     /// The last link refused as another relay's, kept here alone until the person opens it.
@@ -137,7 +136,7 @@ public final class ComputerViews {
     /// loads. The code goes to the computer's own loader, in the URL of a fresh view's first
     /// load, and nowhere else: not to the shell, not to a log, not to storage.
     func add(_ text: String?) throws -> AddOutcome {
-        guard page == nil, signingOut == nil, pending == nil else { return .cancelled }
+        guard page == nil, !actions.busy else { return .cancelled }
         refused = nil
         switch text.map(relay.invite) ?? .notALink {
         case .notALink:
@@ -148,7 +147,7 @@ public final class ComputerViews {
             return .refused(why: "otherRelay", host: host)
         case .link(let origin, let fragment):
             if let row = keeper.current, row.origin != origin {
-                pending = (origin, fragment)
+                actions.replace(origin: origin, fragment: fragment)
                 return .replace(id: row.id)
             }
             return try openLink(origin, fragment)
@@ -162,15 +161,11 @@ public final class ComputerViews {
     }
 
     public func cancelReplacement() {
-        if signingOut == nil { pending = nil }
+        actions.cancelReplacement()
     }
 
     public func finish(replace: Bool) throws -> AddOutcome {
-        guard signingOut == nil, keeper.current == nil, keeper.blocked == nil else { throw KeeperError.blocked }
-        try keeper.acknowledge()
-        let link = pending
-        pending = nil
-        guard replace, let link else { return .cancelled }
+        guard let link = try actions.finish(replace: replace) else { return .cancelled }
         return try openLink(link.origin, link.fragment)
     }
 
@@ -185,30 +180,21 @@ public final class ComputerViews {
 
     /// Opens a listed computer's page, in a fresh view. False when it can't open.
     public func open(_ id: String) -> Bool {
-        guard signingOut == nil, pending == nil, let row = keeper.computers.row(id), keeper.mayOpen(row) else { return false }
+        guard !actions.busy, let row = keeper.computers.row(id), keeper.mayOpen(row) else { return false }
         return show(row, path: "/")
     }
 
     public func unpair(_ id: String, replace: Bool, then: @escaping @MainActor (Bool) -> Void) throws {
-        guard page == nil, signingOut == nil, replace == (pending != nil),
-            let row = keeper.current, row.id == id else { throw KeeperError.blocked }
-        let canAsk = keeper.mayOpen(row)
-        _ = try keeper.beginUnpair(id)
-        signingOut = then
-        guard canAsk, show(row, path: "/?signOut"), let opened = page else { return complete(false) }
+        guard page == nil else { throw KeeperError.blocked }
+        guard let row = try actions.unpair(id, replace: replace, then: then),
+            show(row, path: "/?signOut"), let opened = page
+        else {
+            actions.complete("1 unconfirmed", hide: hide)
+            return
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self, weak opened] in
             guard let self, let opened, opened === self.page else { return }
-            self.complete(false)
-        }
-    }
-
-    private func complete(_ told: Bool) {
-        guard let answer = signingOut else { return }
-        hide()
-        if told { try? keeper.acknowledge() }
-        keeper.settle(with: stores) { [self] _ in
-            signingOut = nil
-            answer(told)
+            self.actions.complete("1 unconfirmed", hide: self.hide)
         }
     }
 
@@ -230,8 +216,7 @@ public final class ComputerViews {
                 return false
             }
         case "1 told", "1 empty", "1 unconfirmed":
-            guard signingOut != nil, let row = keeper.computers.row(from.id) else { return false }
-            complete(row.resolved(by: text))
+            return actions.complete(text, hide: hide)
         default: return false
         }
         return true
@@ -279,7 +264,10 @@ public final class ComputerViews {
     func ended(_ from: Page, _ why: End) {
         later { [self] in
             guard from === page else { return }
-            if from.signingOut { return complete(false) }
+            if from.signingOut {
+                actions.complete("1 unconfirmed", hide: hide)
+                return
+            }
             hide()
             tell(.failed(id: from.id, kind: why == .process ? "process" : "load"))
         }
@@ -319,7 +307,7 @@ public final class ComputerViews {
             let under = host(), let ground = under.view
         else { return false }
         keeper.opening(store)
-        let opened = Page(views: self, id: row.id, origin: row.origin, store: uuid, signingOut: signingOut != nil)
+        let opened = Page(views: self, id: row.id, origin: row.origin, store: uuid, signingOut: actions.signingOut)
         let made = Screen(page: opened.webView)
         page = opened
         screen = made
