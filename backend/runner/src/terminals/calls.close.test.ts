@@ -1,10 +1,10 @@
 import type { AgentMode, AgentName } from "@novadeck/protocol"
-import { afterEach, beforeEach, vi } from "vitest"
+import { afterEach, beforeEach, onTestFinished, vi } from "vitest"
 
 import type { Messaging } from "../messaging/messaging.js"
 import type { PeerAnswer } from "../messaging/sending.js"
 import { describe, expect, it } from "../test.js"
-import { Approvals } from "./approvals.js"
+import { Approvals, sameAskMs } from "./approvals.js"
 import { Calls, type CallsHost } from "./calls.js"
 import { closeNotice, selfCloseMs, spentRefusal, waitingRefusal } from "./closes.js"
 import type { Record } from "./record.js"
@@ -147,6 +147,14 @@ afterEach(() => {
 })
 
 const settle = () => vi.advanceTimersByTimeAsync(0)
+
+// Each reading of the clock comes `sameAskMs` after the one before, so a call made again is the
+// person's yes rather than the same ask made twice.
+const askLater = () => {
+  let now = Date.now()
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => (now += sameAskMs))
+  onTestFinished(() => void clock.mockRestore())
+}
 
 describe("an agent closing its own terminal", () => {
   it("is answered first, then closes the terminal a moment later", async () => {
@@ -376,6 +384,7 @@ describe("an agent closing another agent's terminal", () => {
   })
 
   it("gives the person the agent's why, and asks again to confirm without a second request", async () => {
+    askLater()
     const run = setup({ moth: "claude", fox: "codex" })
     const requested = person(run.approvals)
     await run.close("moth", "fox", "its work is done")
@@ -408,6 +417,9 @@ describe("an agent closing another agent's terminal", () => {
   })
 
   it("does not charge the close budget for asking again", async () => {
+    // The person's yes comes after the same ask made twice would, inside the budget's minute.
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_000_000)
+    onTestFinished(() => void clock.mockRestore())
     const targets = ["a0", "a1", "a2", "a3", "a4", "a5"]
     const run = setup({
       moth: "claude",
@@ -415,6 +427,7 @@ describe("an agent closing another agent's terminal", () => {
     })
     person(run.approvals)
     await run.close("moth", "a0")
+    clock.mockReturnValue(1_000_000 + sameAskMs)
     for (let again = 0; again < 6; again++)
       // eslint-disable-next-line no-await-in-loop -- Asked in turn.
       await expect(run.close("moth", "a0")).resolves.toMatchObject({ confirming: true })

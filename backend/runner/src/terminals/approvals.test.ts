@@ -1,8 +1,19 @@
 import type { Approval } from "@novadeck/protocol"
-import { onTestFinished, vi } from "vitest"
+import { beforeEach, onTestFinished, vi } from "vitest"
 
 import { describe, expect, it } from "../test.js"
-import { allowedMs, closeWay, Approvals, type ApprovalOutcome } from "./approvals.js"
+import {
+  againAnswer,
+  allowedMs,
+  closeWay,
+  keptCall,
+  replayNotice,
+  sameAskMs,
+  Approvals,
+  type ApprovalOutcome,
+  type ApprovalReplays,
+  type KeptApproval,
+} from "./approvals.js"
 
 const request = {
   from: "caller",
@@ -314,6 +325,38 @@ const take = { type: "take" as const, path: "/wt/a", branch: "feat" }
 describe("an agent asking again for what waits in the Inbox", () => {
   const again = { from: "caller", terminalId: "target", action: { type: "close" as const } }
 
+  // Each reading of the clock comes `sameAskMs` after the one before, so a call made again is
+  // the person's yes, but where a test sets the clock itself.
+  beforeEach(() => {
+    let now = 1_000_000
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => (now += sameAskMs))
+    onTestFinished(() => void clock.mockRestore())
+  })
+
+  it("takes the same call made again at once for the same ask, not the person's yes", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(50_000)
+    const approvals = new Approvals()
+    const client = collect(approvals.follow("owner"))
+    approvals.request(request, () => undefined)
+    await tick()
+    clock.mockReturnValue(50_000 + sameAskMs - 1)
+    expect(approvals.again(again)).toBe("asked")
+    await tick()
+    expect(client.items).toEqual([asked])
+    // Later, it is the person's yes.
+    clock.mockReturnValue(50_000 + sameAskMs)
+    expect(approvals.again(again)).toBe("raised")
+    approvals.finish()
+    await client.done
+  })
+
+  it("answers the agent as asking, confirming or allowed already, by what it found", () => {
+    expect(againAnswer("asked")).toEqual({})
+    expect(againAnswer("raised")).toEqual({ confirming: true })
+    expect(againAnswer("confirming")).toEqual({ confirming: true })
+    expect(againAnswer("allowed")).toEqual({ confirming: "allowed" })
+  })
+
   it("raises it to the confirm stage and sends it again with the same id and the new why", async () => {
     const approvals = new Approvals()
     const client = collect(approvals.follow("owner"))
@@ -472,5 +515,218 @@ describe("an agent asking again for what waits in the Inbox", () => {
     expect(approvals.again(again)).toBe("confirming")
     approvals.finish()
     await client.done
+  })
+})
+
+// Where requests are kept, as the workspace keeps them, in memory.
+const keptRecords = (kept: readonly KeptApproval[] = []) => {
+  const rows = new Map(kept.map((each) => [each.requestId, each]))
+  return {
+    rows,
+    keptApprovals: () => [...rows.values()],
+    keepApproval: (approval: KeptApproval) => void rows.set(approval.requestId, approval),
+    dropApproval: (requestId: string) => void rows.delete(requestId),
+  }
+}
+
+const closeCall = { type: "close" as const, request: { to: "fox", why: "Done here." } }
+
+describe("requests kept so they outlive a restart", () => {
+  it("keeps one that has its call, as it is now, until it is answered", async () => {
+    const records = keptRecords()
+    const approvals = new Approvals(() => ({ records }))
+    const client = collect(approvals.follow("owner"))
+    approvals.request({ ...request, why: "Done here.", call: closeCall }, () => undefined)
+    await tick()
+    const requestId = client.items[0]!.requestId
+    expect([...records.rows.values()]).toEqual([
+      {
+        requestId,
+        ...request,
+        why: "Done here.",
+        stage: "ask",
+        at: expect.any(Number),
+        call: closeCall,
+      },
+    ])
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + sameAskMs)
+    onTestFinished(() => void vi.mocked(Date.now).mockRestore())
+    approvals.again({ ...request, why: "The user said yes." })
+    expect(records.rows.get(requestId)).toMatchObject({
+      stage: "confirm",
+      why: "The user said yes.",
+    })
+    approvals.answer({ requestId, approved: true }, "owner")
+    expect(records.rows.size).toBe(0)
+    approvals.finish()
+    await client.done
+  })
+
+  it("keeps nothing of one without its call, and lets one go as either terminal closes", () => {
+    const records = keptRecords()
+    const approvals = new Approvals(() => ({ records }))
+    approvals.request(request, () => undefined)
+    expect(records.rows.size).toBe(0)
+    approvals.request({ ...request, from: "other", call: closeCall }, () => undefined)
+    expect(records.rows.size).toBe(1)
+    approvals.withdraw("target")
+    expect(records.rows.size).toBe(0)
+    approvals.finish()
+  })
+
+  it("takes back what a resting terminal asked, but not what names it, nor anything as the runner stops", () => {
+    const records = keptRecords()
+    const approvals = new Approvals(() => ({ records }))
+    const outcomes: [string, ApprovalOutcome][] = []
+    approvals.request({ ...request, call: closeCall }, (outcome) =>
+      outcomes.push(["caller", outcome]),
+    )
+    approvals.request(
+      { ...request, from: "other", terminalId: "caller", call: closeCall },
+      (outcome) => outcomes.push(["other", outcome]),
+    )
+    approvals.withdrawAsker("caller")
+    expect(outcomes).toEqual([["caller", "withdrawn"]])
+    expect([...records.rows.values()].map((row) => row.from)).toEqual(["other"])
+    approvals.finish()
+    approvals.withdrawAsker("other")
+    expect(records.rows.size).toBe(1)
+  })
+
+  it("keeps what waits as the runner stops, for the next start", () => {
+    const records = keptRecords()
+    const approvals = new Approvals(() => ({ records }))
+    const outcomes: ApprovalOutcome[] = []
+    approvals.request({ ...request, call: closeCall }, (outcome) => outcomes.push(outcome))
+    approvals.finish()
+    expect(outcomes).toEqual(["gone"])
+    expect(records.rows.size).toBe(1)
+  })
+
+  it("keeps a call's arguments without its token", () => {
+    expect(
+      keptCall({
+        type: "close",
+        request: { to: "fox" },
+        terminalId: "t",
+        token: "secret",
+      } as never),
+    ).toEqual({ type: "close", request: { to: "fox" } })
+  })
+})
+
+describe("requests that waited across a restart", () => {
+  const kept: KeptApproval = {
+    requestId: "kept-1",
+    ...request,
+    why: "Done here.",
+    stage: "confirm",
+    at: 7,
+    call: closeCall,
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+    onTestFinished(() => void vi.useRealTimers())
+  })
+
+  // The runner's side of asking again: the terminals that are back, and what each call answers.
+  const replays = (
+    approvals: Approvals,
+    answer: (call: Parameters<ApprovalReplays["call"]>[0]) => unknown,
+  ) => {
+    const back = new Map<string, string>()
+    const calls: Parameters<ApprovalReplays["call"]>[0][] = []
+    const told: [string, string][] = []
+    approvals.replayWith({
+      back: (terminalId) => back.get(terminalId),
+      call: async (call) => {
+        calls.push(call)
+        return answer(call)
+      },
+      tell: (terminalId, text) => void told.push([terminalId, text]),
+    })
+    return { back, calls, told }
+  }
+
+  // What the agent's call does when made again: it asks for what it asked before.
+  const asksAgain = (approvals: Approvals) => (call: Parameters<ApprovalReplays["call"]>[0]) => {
+    approvals.request(
+      { ...request, from: call.terminalId, why: String(call.request.why), call: keptCall(call) },
+      () => undefined,
+    )
+    return { ok: true, asked: true }
+  }
+
+  it("asks again once its terminal is back, under the same id, stage and time", async () => {
+    const records = keptRecords([kept])
+    const approvals = new Approvals(() => ({ records }))
+    const client = collect(approvals.follow("owner"))
+    const { back, calls, told } = replays(approvals, asksAgain(approvals))
+    expect(approvals.asks("caller")).toBe(true)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(calls).toEqual([])
+    back.set("caller", "token")
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(calls).toEqual([{ ...closeCall, terminalId: "caller", token: "token" }])
+    await tick()
+    expect(client.items).toEqual([
+      { ...asked, requestId: "kept-1", stage: "confirm", why: "Done here.", at: 7 },
+    ])
+    expect(told).toEqual([])
+    expect(records.rows.get("kept-1")).toMatchObject({ stage: "confirm", at: 7 })
+    approvals.finish()
+    await client.done
+  })
+
+  it("tells the agent when asking again is refused, and lets the request go", async () => {
+    const records = keptRecords([kept])
+    const approvals = new Approvals(() => ({ records }))
+    const { back, told } = replays(approvals, () => ({ ok: false, reason: "@fox is closing." }))
+    back.set("caller", "token")
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(told).toEqual([["caller", replayNotice.refused(closeCall, "@fox is closing.")]])
+    expect(told[0]![1]).toContain(
+      "Novadeck restarted before the user answered your request to close @fox. " +
+        "Novadeck asked again, and it was refused: @fox is closing.",
+    )
+    expect(records.rows.size).toBe(0)
+    expect(approvals.asks("caller")).toBe(false)
+    approvals.finish()
+  })
+
+  it("tells the agent when it no longer needs the person's approval, as it was done", async () => {
+    const records = keptRecords([kept])
+    const approvals = new Approvals(() => ({ records }))
+    const { back, told } = replays(approvals, () => ({ ok: true }))
+    back.set("caller", "token")
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(told).toEqual([["caller", replayNotice.done(closeCall)]])
+    expect(records.rows.size).toBe(0)
+    approvals.finish()
+  })
+
+  it("lets one go unasked that the agent asked for again itself, or that names a closed terminal", async () => {
+    const records = keptRecords([kept, { ...kept, requestId: "kept-2", from: "gone" }])
+    const approvals = new Approvals(() => ({ records }))
+    const { back, calls, told } = replays(approvals, asksAgain(approvals))
+    approvals.request({ ...request, call: closeCall }, () => undefined)
+    approvals.withdraw("gone")
+    back.set("caller", "token")
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(calls).toEqual([])
+    expect(told).toEqual([])
+    expect([...records.rows.values()].map((row) => row.requestId)).not.toContain("kept-1")
+    expect(records.rows.has("kept-2")).toBe(false)
+    approvals.finish()
+  })
+
+  it("holds up only the agent that asked, not the terminal the request names", () => {
+    const approvals = new Approvals()
+    approvals.request(request, () => undefined)
+    expect(approvals.asks("caller")).toBe(true)
+    expect(approvals.asks("target")).toBe(false)
+    expect(approvals.involves("target")).toBe(true)
+    approvals.finish()
   })
 })

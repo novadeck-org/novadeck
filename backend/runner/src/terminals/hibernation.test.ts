@@ -269,7 +269,7 @@ const resting = (
       occupied: change.occupied ?? (() => false),
     }),
     inbox: () => ({ hasOpenAsk: () => false }),
-    approvals: () => ({ involves: () => false }),
+    approvals: () => ({ asks: () => false }),
     opens: () => ({ asked: () => false }),
     sleepers: () => ({
       restable: () => true,

@@ -18,6 +18,7 @@ import {
   newer,
   unsafeInLine,
   type AgentName,
+  type ApprovalAction,
   type Project,
   type SessionPatch,
   type WorkspaceSession,
@@ -40,6 +41,7 @@ import {
 } from "../messaging/messages.js"
 import type { MessageRecords } from "../messaging/records.js"
 import { storedReport, type LoggedReport, type LogWrite } from "../messaging/report-log.js"
+import type { KeptApproval, KeptCall } from "../terminals/approvals.js"
 import {
   claimable,
   handleCooldown,
@@ -142,7 +144,9 @@ const projectOf = ({ pinned, ...project }: ProjectRow): Project => ({
 // phone sign-in's slot, epoch and pairing runner. Old keys keep their unknown provenance.
 // 35: durable device delivery, immutable revocation handoffs and their receipts, retained
 // routes and local candidates. Local departure cleanup never becomes an exportable revoke.
-const schemaVersion = 35
+// 36: agents' requests that wait on the person's approval are kept (`approvals`), so they
+// outlive a restart.
+const schemaVersion = 36
 const schema = `
   CREATE TABLE projects (
     position INTEGER PRIMARY KEY,
@@ -768,6 +772,22 @@ const schema = `
   CREATE TABLE tunnel_current (
     id INTEGER PRIMARY KEY CHECK(id = 1),
     roster TEXT NOT NULL CHECK(length(CAST(roster AS BLOB)) <= 196608 AND json_valid(roster) AND json_type(roster) = 'object')
+  ) STRICT;
+  -- Agents' requests that wait on the person's approval (terminals/approvals.ts), kept so they
+  -- outlive a restart: the request as its client was last sent it, from the terminal
+  -- from_terminal, and the agent's tool call that asked (call: its type and arguments), which
+  -- the runner makes again once that terminal is back. A row goes once the request is answered
+  -- or taken back, and at start where its terminal closed for good.
+  CREATE TABLE approvals (
+    request_id TEXT PRIMARY KEY,
+    from_terminal TEXT NOT NULL,
+    terminal_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    action TEXT NOT NULL CHECK(length(CAST(action AS BLOB)) <= 1048576 AND json_valid(action) AND json_type(action) = 'object'),
+    why TEXT,
+    stage TEXT NOT NULL CHECK(stage IN ('ask', 'confirm')),
+    at REAL NOT NULL,
+    call TEXT NOT NULL CHECK(length(CAST(call AS BLOB)) <= 1048576 AND json_valid(call) AND json_type(call) = 'object')
   ) STRICT;
 
 `
@@ -2063,6 +2083,24 @@ const migrations: Readonly<Record<number, Step>> = {
       WHERE public_key IS NOT NULL AND via_runner IS NULL`)
       .run(Date.now())
   },
+  35: `
+    -- Agents' requests that wait on the person's approval (terminals/approvals.ts), kept so they
+    -- outlive a restart: the request as its client was last sent it, from the terminal
+    -- from_terminal, and the agent's tool call that asked (call: its type and arguments), which
+    -- the runner makes again once that terminal is back. A row goes once the request is answered
+    -- or taken back, and at start where its terminal closed for good.
+    CREATE TABLE approvals (
+      request_id TEXT PRIMARY KEY,
+      from_terminal TEXT NOT NULL,
+      terminal_id TEXT NOT NULL,
+      session_id TEXT NOT NULL,
+      action TEXT NOT NULL CHECK(length(CAST(action AS BLOB)) <= 1048576 AND json_valid(action) AND json_type(action) = 'object'),
+      why TEXT,
+      stage TEXT NOT NULL CHECK(stage IN ('ask', 'confirm')),
+      at REAL NOT NULL,
+      call TEXT NOT NULL CHECK(length(CAST(call AS BLOB)) <= 1048576 AND json_valid(call) AND json_type(call) = 'object')
+    ) STRICT;
+  `,
 }
 // SQLite's primary result codes that say a step doesn't fit the database it met, or that
 // it is damaged, as against a full disk, an I/O error or a lock, after which a later start
@@ -2763,6 +2801,57 @@ const forgetUnsealedRows = (
         ).changes,
     )
   return { changes }
+}
+
+type ApprovalRow = {
+  readonly request_id: string
+  readonly from_terminal: string
+  readonly terminal_id: string
+  readonly session_id: string
+  readonly action: string
+  readonly why: string | null
+  readonly stage: string
+  readonly at: number
+  readonly call: string
+}
+
+/** The calls that ask the person, which a kept approval makes again. */
+const askingCalls: ReadonlySet<string> = new Set<KeptCall["type"]>([
+  "open",
+  "close",
+  "lead",
+  "join",
+  "leave",
+  "handLead",
+  "takeWorktree",
+])
+
+const isObject = (value: unknown): value is { readonly [key: string]: unknown } =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+/** A kept approval as the runner reads it; undefined for one that doesn't read as one. */
+const keptApprovalOf = (row: ApprovalRow): KeptApproval | undefined => {
+  try {
+    const action: unknown = JSON.parse(row.action)
+    const call: unknown = JSON.parse(row.call)
+    if (!isObject(action) || typeof action.type !== "string") return undefined
+    if (!isObject(call) || !askingCalls.has(String(call.type)) || !isObject(call.request))
+      return undefined
+    if (row.stage !== "ask" && row.stage !== "confirm") return undefined
+    return {
+      requestId: row.request_id,
+      from: row.from_terminal,
+      terminalId: row.terminal_id,
+      sessionId: row.session_id,
+      action: action as unknown as ApprovalAction,
+      ...(row.why !== null && { why: row.why }),
+      stage: row.stage,
+      at: row.at,
+      call: { type: call.type as KeptCall["type"], request: call.request },
+    }
+  } catch {
+    return undefined
+  }
 }
 
 type WorktreeRow = {
@@ -3797,6 +3886,40 @@ export class WorkspaceStore
     const rows = this.queries.all`
       SELECT * FROM worktrees WHERE terminal_id = ${terminalId} ORDER BY created_at, rowid`
     return (rows as WorktreeRow[]).map(worktreeOf)
+  }
+
+  /**
+   * The approvals kept, oldest first. Those whose asking terminal closed for good go first, and
+   * one that doesn't read as a request any more is let go.
+   */
+  keptApprovals(): KeptApproval[] {
+    void this.queries
+      .run`DELETE FROM approvals WHERE from_terminal NOT IN (SELECT id FROM terminals)`
+    const rows = this.queries.all`SELECT * FROM approvals ORDER BY at, rowid` as ApprovalRow[]
+    const kept: KeptApproval[] = []
+    for (const row of rows) {
+      const approval = keptApprovalOf(row)
+      if (approval) kept.push(approval)
+      else void this.queries.run`DELETE FROM approvals WHERE request_id = ${row.request_id}`
+    }
+    return kept
+  }
+
+  keepApproval(approval: KeptApproval): void {
+    const { requestId, from, terminalId, sessionId, stage, at } = approval
+    const action = JSON.stringify(approval.action)
+    const call = JSON.stringify(approval.call)
+    const why = approval.why ?? null
+    void this.queries.run`
+      INSERT INTO approvals (request_id, from_terminal, terminal_id, session_id, action, why,
+        stage, at, call)
+      VALUES (${requestId}, ${from}, ${terminalId}, ${sessionId}, ${action}, ${why}, ${stage},
+        ${at}, ${call})
+      ON CONFLICT (request_id) DO UPDATE SET why = excluded.why, stage = excluded.stage`
+  }
+
+  dropApproval(requestId: string): void {
+    void this.queries.run`DELETE FROM approvals WHERE request_id = ${requestId}`
   }
 
   worktrees(): WorktreeRecord[] {

@@ -8,7 +8,8 @@ import { noticeText } from "../messaging/notice-format.js"
 import { unansweredCalls, type Call } from "../shell/reports.js"
 import {
   approvalWhy,
-  confirmingOf,
+  againAnswer,
+  keptCall,
   raiseHint,
   type ApprovalOutcome,
 } from "../terminals/approvals.js"
@@ -448,7 +449,7 @@ export class WorktreeCalls {
         path,
         branch,
         asked: true,
-        confirming: confirmingOf(again),
+        ...againAnswer(again),
         ...(owner && { owner: owner.summary.handle }),
       }
     }
@@ -469,6 +470,7 @@ export class WorktreeCalls {
         sessionId: caller.summary.sessionId,
         action: { type: "take", path, branch },
         why,
+        call: keptCall(call),
       },
       (outcome: ApprovalOutcome) => {
         void (async () => {

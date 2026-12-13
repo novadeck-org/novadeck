@@ -964,7 +964,15 @@ with every safety check again at that time:
   1 KB), the agent's reason in a sentence or two. The runner (`terminals/approvals.ts`) sends
   the request on `terminals.approvals` to the client that subscribed last in the asker's
   window, or keeps it for the next client to follow, and for the next again if that one goes
-  away unanswered; it settles `gone` only when a terminal it names ends. A request starts at
+  away unanswered; it settles `gone` only when a terminal it names ends. A request outlives a
+  runner restart or update: the workspace keeps each one with the call that asked it, less
+  its token (`approvals` table, from schema 36), until it is answered or a terminal it names
+  closes. Once the asking terminal is back with its agent bound, the runner makes that call
+  again with the terminal's new token, so every check runs again and the request comes back
+  under the same id, stage and time; where the call is refused now, or needs no approval any
+  more, the agent hears a `Restart` notice of it instead. Only the asker is held awake while
+  it waits: the terminal a request names may rest, and a close, lead or take approved then
+  acts on it asleep. A request starts at
   stage `ask`: the app lists it in the Inbox (an `approval` entry, keyed by the asking
   terminal, with the target as it was when asked), where the person answers it from its sheet
   when they choose. The sheet shows the dialog's parts (`terminals/approval-view.tsx`): who
@@ -974,7 +982,9 @@ with every safety check again at that time:
   again for the same thing while it waits (`sameAction`: a run by its command and folder, a
   take by its path, the rest by their kind), as after the person told it yes in its terminal,
   raises it to stage `confirm`: the request is sent again, same id, with the new `why`, and
-  the app asks in the approval dialog at once. Its call answers `confirming` and spends no rate
+  the app asks in the approval dialog at once. The same call within 5 seconds of the request
+  (`sameAskMs`) is the same ask made twice, as when an agent calls two tools at once, not the
+  person's yes: it answers as the first did and raises nothing. Its call answers `confirming` and spends no rate
   limit; a reworded brief or introduction leaves the first, which the person read. An agent's
   other request about a terminal it already asks about is refused until that one is answered;
   other agents' requests about it, and the terminal's own, are not, as one may wait in the

@@ -1,10 +1,10 @@
 import type { AgentMode, AgentName } from "@novadeck/protocol"
-import { afterEach, beforeEach, vi } from "vitest"
+import { afterEach, beforeEach, onTestFinished, vi } from "vitest"
 
 import { Messaging } from "../messaging/messaging.js"
 import type { PeerAnswer } from "../messaging/sending.js"
 import { describe, expect, it } from "../test.js"
-import { Approvals, raiseHint } from "./approvals.js"
+import { Approvals, raiseHint, sameAskMs } from "./approvals.js"
 import type { Bindings } from "./binding/facts.js"
 import { Leads, leadNotice, type LeadsHost } from "./leads.js"
 import type { Record } from "./record.js"
@@ -264,6 +264,14 @@ afterEach(() => {
 })
 
 const settle = () => vi.advanceTimersByTimeAsync(0)
+
+// Each reading of the clock comes `sameAskMs` after the one before, so a call made again is the
+// person's yes rather than the same ask made twice.
+const askLater = () => {
+  let now = Date.now()
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => (now += sameAskMs))
+  onTestFinished(() => void clock.mockRestore())
+}
 
 describe("an agent asking to lead or release a sleeper", () => {
   it("is told it is asleep and that a message wakes it, and nothing changes", async () => {
@@ -751,12 +759,43 @@ describe("the person answering a request to lead", () => {
     expect(run.records.get("id-fox")!.summary.ledBy).toBe("id-moth")
   })
 
-  it("links nothing when the terminal was replaced before the person approved", async () => {
+  it("links nothing when the terminal runs no agent any more by the time the person approved", async () => {
     const { run, answer } = await asking()
     run.records.set("id-fox", terminal("fox", null))
+    run.agents.delete("fox")
     await answer(true)
     expect(run.records.get("id-fox")!.summary.ledBy).toBeNull()
-    expect(run.notices.at(-1)!.text).toBe(leadNotice.vanished("fox"))
+    expect(run.notices.at(-1)!.text).toBe(
+      leadNotice.unfit(
+        "@fox has no agent running there that Novadeck can deliver to. To start an agent " +
+          "with a task, use open_agent.",
+      ),
+    )
+  })
+
+  it("leads a terminal whose agent went to rest while the person decided, as a sleeper", async () => {
+    const terminals: Parameters<typeof setup>[0] = {
+      moth: { agent: "claude" },
+      fox: { agent: "codex" },
+    }
+    const run = setup(terminals)
+    const asked = person(run.approvals)
+    await run.lead("moth", "fox")
+    await settle()
+    // fox rests: its record goes, and its session waits for a message to wake it.
+    terminals.fox = { agent: "codex", asleep: true }
+    run.records.delete("id-fox")
+    run.approvals.answer({ requestId: asked[0]!.requestId, approved: true }, "person")
+    await settle()
+    expect(run.saved).toEqual(["fox asleep, led by moth"])
+    expect(run.notices).toEqual([
+      { to: "id-fox", always: true, text: leadNotice.nowLed("moth") },
+      expect.objectContaining({
+        to: "id-moth",
+        text: expect.stringContaining("you now lead @fox"),
+      }),
+    ])
+    expect(run.sent).toEqual([{ from: "id-moth", to: "fox", text: "Review the diff." }])
   })
 })
 
@@ -1515,6 +1554,8 @@ describe("teams with agents that sleep", () => {
 })
 
 describe("an agent asking again for what waits in the person's Inbox", () => {
+  beforeEach(askLater)
+
   // Each gated ask, made with a reason, in a world where it is asked rather than done.
   const asks = {
     lead: {

@@ -1,6 +1,7 @@
 import type { AgentName } from "@novadeck/protocol"
 
 import type { Held } from "../messaging/messages.js"
+import type { ApprovalRecords } from "./approvals.js"
 import type { Naming } from "./titles.js"
 import type { Work } from "./work.js"
 
@@ -170,8 +171,11 @@ export type HandleOptions = {
   readonly cooldown?: number
 }
 
-/** Where the runner saves terminals: its metadata store. */
-export type TerminalRecords = {
+/**
+ * Where the runner saves terminals: its metadata store; with the requests their agents wait
+ * on the person for.
+ */
+export type TerminalRecords = ApprovalRecords & {
   terminal(terminalId: string): SavedTerminal | undefined
   /** Whether a line was ever entered in the terminal; true for one kept before it was told. */
   terminalRan?(terminalId: string): boolean

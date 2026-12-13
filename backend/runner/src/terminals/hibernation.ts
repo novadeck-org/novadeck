@@ -101,7 +101,11 @@ export type Facts = {
   readonly limited: boolean
   /** An ask of the agent's waits in the person's Inbox. */
   readonly asks: boolean
-  /** An approval or a request for a terminal waits for the agent, or on it. */
+  /**
+   * An approval the agent asked for waits for the person's answer, which the agent hears, or a
+   * request for a terminal waits on it. One that only names the terminal, as the one to close
+   * or lead, lets it rest: the answer finds it asleep as well.
+   */
   readonly approvals: boolean
   /** A message, a lease or a typed reply is on its way to the agent. */
   readonly occupied: boolean
@@ -644,7 +648,7 @@ export class Hibernation {
       scheduled: scheduled(record, sessionId, now),
       limited: last?.limited === true || last?.limit !== undefined,
       asks: host.inbox().hasOpenAsk(id),
-      approvals: host.approvals().involves(id) || host.opens().asked(id),
+      approvals: host.approvals().asks(id) || host.opens().asked(id),
       occupied: host.messaging().occupied(id),
       draft: !settled && !empty,
       attached: record.terminal.attached > 0 || host.detailWatched(id),

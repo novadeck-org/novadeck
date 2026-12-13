@@ -259,7 +259,7 @@ describe("workspace metadata", () => {
     expect(first.id).toMatch(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(35)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(36)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       expect(() =>
         database
@@ -496,13 +496,13 @@ describe("workspace metadata", () => {
     const path = join(directory(), "workspace.sqlite")
     const future = new DatabaseSync(path)
     future.exec(
-      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 36",
+      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 37",
     )
     future.close()
     expect(() => new WorkspaceStore(path)).toThrow(/newer/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(36)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(37)
       expect(database.prepare("SELECT value FROM future_data").get()?.value).toBe("saved")
     } finally {
       database.close()
@@ -554,11 +554,12 @@ describe("workspace metadata", () => {
     new WorkspaceStore(path).close()
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(35)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(36)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       // Every old table is gone, and so are the old names.
       expect(Object.keys(rowsOf(database)).toSorted()).toEqual(
         [
+          "approvals",
           "closed_terminals",
           "companion_items",
           "companion_windows",
@@ -1986,8 +1987,8 @@ describe("workspace metadata", () => {
       // and adds a step in store.ts's migrations, from schemas/<version before>.sql, which
       // is added for it. Then record the new digest here.
       expect({ version, digest }).toEqual({
-        version: 35,
-        digest: "d5d8f432be1fe7d218e74ea886479689c97313dfbbeb41e30fa4818746a3f61e",
+        version: 36,
+        digest: "3be1515edd1a3abc98fb765f57d1120546eea6c1b0f8076b84c717234c90894c",
       })
     } finally {
       database.close()
@@ -2687,6 +2688,75 @@ main...feature', 'changes', '/p',
     expect(carried).toEqual(created)
   })
 
+  it("keeps agents' waiting approvals across a reopen, until dropped, but those whose terminal closed", ({
+    directory,
+    kept,
+    store,
+  }) => {
+    const path = join(directory(), "workspace.sqlite")
+    const first = kept(path)
+    first.saveTerminal(numbered("a", "moth"))
+    const approval = {
+      requestId: "r1",
+      from: "a",
+      terminalId: "b",
+      sessionId: "s",
+      action: { type: "lead" as const, brief: "Review the diff." },
+      why: "It knows the code.",
+      stage: "ask" as const,
+      at: 7,
+      call: { type: "lead" as const, request: { to: "fox", message: "Review the diff." } },
+    }
+    first.keepApproval(approval)
+    first.keepApproval({ ...approval, requestId: "r2", from: "gone", at: 8 })
+    // Raised: kept as it is now, its time as it was.
+    first.keepApproval({ ...approval, stage: "confirm", why: "The user said yes.", at: 9 })
+    first.close()
+    const again = store(path)
+    expect(again.keptApprovals()).toEqual([
+      { ...approval, stage: "confirm", why: "The user said yes." },
+    ])
+    expect(again["database"].prepare("SELECT request_id FROM approvals").all()).toEqual([
+      { request_id: "r1" },
+    ])
+    again.dropApproval("r1")
+    expect(again.keptApprovals()).toEqual([])
+  })
+
+  it("lets go of a kept approval that no longer reads as one", ({ kept }) => {
+    const workspace = kept()
+    workspace.saveTerminal(numbered("a", "moth"))
+    workspace["database"].exec(`INSERT INTO approvals
+      (request_id, from_terminal, terminal_id, session_id, action, stage, at, call)
+      VALUES ('r', 'a', 'b', 's', '{"type":"close"}', 'ask', 1, '{"type":"send","request":{}}')`)
+    expect(workspace.keptApprovals()).toEqual([])
+    expect(workspace["database"].prepare("SELECT * FROM approvals").all()).toEqual([])
+  })
+
+  it("carries version 35 forward with no approvals kept, keeping its terminals", ({
+    directory,
+  }) => {
+    const path = join(directory(), "workspace.sqlite")
+    const old = new DatabaseSync(path)
+    old.exec(`${readFileSync(new URL("schemas/35.sql", import.meta.url), "utf8")}
+      PRAGMA user_version = 35;
+      INSERT INTO projects (id, name, cwd) VALUES ('p', 'Shop', '/shop');
+      INSERT INTO sessions (id, project_id, name) VALUES ('s', 'p', 'Main');
+      INSERT INTO terminals (id, session_id, handle, cwd, agent_reports, saved_at)
+        VALUES ('t', 's', 'moth', '/shop', '{}', 3);`)
+    old.close()
+    const migrated = new WorkspaceStore(path)
+    try {
+      expect(migrated["database"].prepare("PRAGMA user_version").get()).toEqual({
+        user_version: 36,
+      })
+      expect(migrated.keptApprovals()).toEqual([])
+      expect(migrated.terminal("t")).toMatchObject({ id: "t", handle: "moth" })
+    } finally {
+      migrated.close()
+    }
+  })
+
   it("carries version 34 forward, requiring local phones to pair again without exporting their sign-outs", ({
     directory,
     resources,
@@ -2763,7 +2833,7 @@ main...feature', 'changes', '/p',
         new WorkspaceStore(path).close()
         const after = new DatabaseSync(path)
         try {
-          expect(after.prepare("PRAGMA user_version").get()?.user_version).toBe(35)
+          expect(after.prepare("PRAGMA user_version").get()?.user_version).toBe(36)
           expect(normalisedSchemaOf(after)).toEqual(expectedSchema)
           expect(after.prepare("PRAGMA foreign_key_check").all()).toEqual([])
           for (const [table, names] of Object.entries(columns))
@@ -3014,7 +3084,7 @@ main...feature', 'changes', '/p',
         carried.close()
         const after = new DatabaseSync(path)
         try {
-          expect(after.prepare("PRAGMA user_version").get()?.user_version).toBe(35)
+          expect(after.prepare("PRAGMA user_version").get()?.user_version).toBe(36)
           expect(normalisedSchemaOf(after)).toEqual(expectedSchema)
           for (const [table, names] of Object.entries(columns)) {
             if (table === "settings") continue

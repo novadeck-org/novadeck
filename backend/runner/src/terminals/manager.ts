@@ -2003,7 +2003,7 @@ export class Terminals {
     this.streams.end(id)
     // Which chain it belongs to, as `forget` drops it on close; the chain's own times stay
     // until they pass out of the window.
-    this.calls.forgetOpener(id)
+    this.calls.forgetOpener(id, { closed: false })
   }
 
   /** Forgets an exited terminal; its screen lasts until its viewers finish reading. */

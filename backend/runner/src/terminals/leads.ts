@@ -11,7 +11,8 @@ import { unansweredCalls } from "../shell/reports.js"
 import type { Call } from "../shell/reports.js"
 import {
   approvalWhy,
-  confirmingOf,
+  againAnswer,
+  keptCall,
   raiseHint,
   type Approvals,
   type ApprovalOutcome,
@@ -277,7 +278,7 @@ export class Leads {
    * Whether `target` leads `caller`, directly or up the chain of leads above it. A sleeping
    * agent in the chain keeps its lead, which messaging holds for it as for a running one.
    */
-  above(caller: Record, target: Record): boolean {
+  above(caller: Named, target: Named): boolean {
     const seen = new Set<string>()
     for (let at = caller.summary.id; !seen.has(at);) {
       seen.add(at)
@@ -329,9 +330,9 @@ export class Leads {
    * Why `caller` can't lead `target` now, in a sentence the agent can act on; undefined
    * when it can. Read when asked and again once the person approved.
    */
-  private unfit(caller: Record, target: Record): string | undefined {
+  private unfit(caller: Record, target: Named & { readonly closed?: boolean }): string | undefined {
     const { handle } = target.summary
-    if (this.host.closingNow(target.summary.id) || target.closed)
+    if (this.host.closingNow(target.summary.id) || target.closed === true)
       return `${mention(handle)} is closing.`
     const noAgent = this.noAgent(target)
     if (noAgent) return noAgent
@@ -421,7 +422,7 @@ export class Leads {
       return {
         ok: true,
         asked: true,
-        confirming: confirmingOf(again),
+        ...againAnswer(again),
         handle,
         title,
         ...(ran !== undefined && { ran }),
@@ -439,6 +440,7 @@ export class Leads {
         sessionId,
         action: { type: "lead", brief: message },
         why,
+        call: keptCall(call),
       },
       (outcome) => {
         void this.leadRequested(caller, led, message, seen, outcome).catch(() => undefined)
@@ -463,22 +465,29 @@ export class Leads {
       host.messaging().notice(caller.summary.id, text, { always: true })
     if (outcome === "declined") return void tell(leadNotice.declined(handle, title))
     if (outcome === "gone") return void tell(leadNotice.gone(handle))
-    const here = (record: Record) => host.records().get(record.summary.id) === record
-    if (outcome === "withdrawn" || !here(caller) || !here(led))
+    // Each as it is now: the terminal asked about may have gone to rest meanwhile.
+    const asker = host.records().get(caller.summary.id)
+    const now: (Named & { readonly closed?: boolean }) | undefined =
+      host.records().get(led.summary.id) ??
+      (host.sleepers().resting(led.summary.id) ? host.sleepers().peer(led.summary.id) : undefined)
+    if (outcome === "withdrawn" || !asker || asker.closed || !now || now.closed === true)
       return void tell(leadNotice.vanished(handle))
     // The person approved what was true when the agent asked: it must be true still.
-    const unfit = this.unfit(caller, led) ?? this.changed(caller, led, seen)
+    const unfit = this.unfit(asker, now) ?? this.changed(asker, now, seen)
     if (unfit) return void tell(leadNotice.unfit(unfit))
-    tell(leadNotice.led(handle, title, this.form(caller, led, brief, true)))
+    tell(leadNotice.led(handle, title, this.form(asker, now, brief, true)))
   }
 
   /**
    * The caller leads `led` from now on: the lead is kept and shown, the terminal is told,
    * and the brief goes as the lead's. What became of the brief.
    */
-  private form(caller: Record, led: Record, brief: string, byUser: boolean): SentBrief {
+  private form(caller: Record, led: Named, brief: string, byUser: boolean): SentBrief {
     const { host } = this
-    host.bindings().setLead(led, caller.summary.id)
+    // A sleeping one keeps its lead as a running one does: the notice and brief wake it.
+    const record = host.records().get(led.summary.id)
+    if (record) host.bindings().setLead(record, caller.summary.id)
+    else host.sleepers().setLead(led.summary.id, caller.summary.id)
     host.messaging().notice(led.summary.id, leadNotice.nowLed(caller.summary.handle, byUser), {
       always: true,
     })

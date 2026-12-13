@@ -1,9 +1,9 @@
 import { resolve as resolvePath } from "node:path"
 
 import type { AgentMode, AgentName } from "@novadeck/protocol"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 
-import { Approvals } from "./approvals.js"
+import { Approvals, sameAskMs } from "./approvals.js"
 import { Calls, type CallsHost } from "./calls.js"
 import { leadNotice } from "./leads.js"
 import type { Opener } from "./opens.js"
@@ -19,9 +19,18 @@ const claude = [{ id: "opus", efforts: ["low", "max"] }] as const
 
 const calls = (models: CallsHost["models"]) =>
   new Calls(1000, {
+    approvals: () => new Approvals(),
     records: () => new Map([["t1", { terminal: { exiting: false }, token }]]),
     models,
   } as unknown as CallsHost)
+
+// Each reading of the clock comes `sameAskMs` after the one before, so a call made again is the
+// person's yes rather than the same ask made twice.
+const askLater = () => {
+  let now = Date.now()
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => (now += sameAskMs))
+  onTestFinished(() => void clock.mockRestore())
+}
 
 describe("the models call", () => {
   it("answers each harness's models, none for one that can't be listed", async () => {
@@ -729,6 +738,7 @@ describe("the open call", () => {
     })
 
     it("carries the agent's why, and asked again raises the question to confirm, with no second one", async () => {
+      askLater()
       const run = setup()
       run.person()
       await run.open({ command: "make", why: "to see the build fail" })
@@ -848,6 +858,7 @@ describe("the open call", () => {
 describe("the mode call", () => {
   const answer = async (agent: string | null, enabled: boolean) => {
     const host = {
+      approvals: () => new Approvals(),
       records: () => new Map([["t1", { terminal: { exiting: false }, token, summary: { agent } }]]),
       agentMode: () => "herd",
       shipping: () => ({ covers: () => enabled }),
@@ -883,6 +894,7 @@ describe("the describe call", () => {
       ],
     ])
     const host = {
+      approvals: () => new Approvals(),
       agentMode: () => mode,
       records: () => records,
       stopping: () => false,
@@ -936,6 +948,7 @@ describe("the permit call", () => {
       declare: async (...args: unknown[]) => (declared.push(args), { ok: true, state: "asked" }),
     }
     const host = {
+      approvals: () => new Approvals(),
       records: () => new Map([["t1", { terminal: { exiting: false }, token }]]),
       shipping: () => shipping,
     } as unknown as CallsHost
@@ -994,6 +1007,7 @@ describe("the done call", () => {
     const notices: { to: string; text: string }[] = []
     const saved: unknown[] = []
     const host = {
+      approvals: () => new Approvals(),
       agentMode: () => mode,
       records: () => records,
       inbox: () => ({

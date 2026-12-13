@@ -7,7 +7,7 @@ import { unboundNote } from "../messaging/peers.js"
 import { refusalOfText, type SendAnswer } from "../messaging/sending.js"
 import { unansweredCalls } from "../shell/reports.js"
 import type { Call } from "../shell/reports.js"
-import { approvalWhy, confirmingOf, raiseHint } from "./approvals.js"
+import { againAnswer, approvalWhy, keptCall, raiseHint } from "./approvals.js"
 import { callerOf } from "./callers.js"
 import { bareHandle, mention } from "./handles.js"
 import {
@@ -201,6 +201,8 @@ const introductionLine = (sent: SendAnswer): string =>
 
 /** What the asked-for outcome of an approval does, and how each end of it is told. */
 type Asked = {
+  /** The agent's tool call, kept with the request so it outlives a restart. */
+  readonly call: Call
   readonly caller: Record
   /** The terminal named as the request's target. */
   readonly target: Party
@@ -299,6 +301,7 @@ export class Teams {
         sessionId: target.summary.sessionId,
         action: asked.action,
         why: asked.why,
+        call: keptCall(asked.call),
       },
       (outcome) => {
         if (host.stopping()) return
@@ -326,11 +329,11 @@ export class Teams {
     target: Party,
     action: ApprovalAction,
     why?: string,
-  ): true | "allowed" | undefined {
+  ): { readonly confirming?: true | "allowed" } | undefined {
     const again = this.host
       .approvals()
       .again({ from: caller.summary.id, terminalId: target.summary.id, action, why })
-    return again === undefined ? undefined : confirmingOf(again)
+    return again === undefined ? undefined : againAnswer(again)
   }
 
   /** Why the person can't be asked about `target` now, as a refusal; undefined when they can. */
@@ -415,10 +418,11 @@ export class Teams {
     }
     const action = { type: "join" as const, ...(message !== undefined && { message }) }
     const again = this.again(caller, lead, action, why)
-    if (again) return { ok: true, asked: true, confirming: again, ...named }
+    if (again) return { ok: true, asked: true, ...again, ...named }
     const unaskable = this.unaskable(caller, handle, lead)
     if (unaskable) return unaskable
     this.ask({
+      call,
       caller,
       target: lead,
       action,
@@ -474,13 +478,14 @@ export class Teams {
       return { ok: true, left: true, ...named }
     }
     const again = this.again(caller, lead, { type: "leave" }, why)
-    if (again) return { ok: true, asked: true, confirming: again, ...named }
+    if (again) return { ok: true, asked: true, ...again, ...named }
     const unaskable = this.unaskable(caller, handle, lead)
     if (unaskable) return unaskable
     const own = this.leads.identity(caller)
     const seen = own && this.seenIn(own, lead)
     if (!seen) return unansweredCalls.leave
     this.ask({
+      call,
       caller,
       target: lead,
       action: { type: "leave" },
@@ -586,13 +591,14 @@ export class Teams {
       }
     }
     const again = this.again(caller, heir, { type: "hand" }, why)
-    if (again) return { ok: true, asked: true, confirming: again, ...named }
+    if (again) return { ok: true, asked: true, ...again, ...named }
     const unaskable = this.unaskable(caller, handle, heir)
     if (unaskable) return unaskable
     const own = this.leads.identity(caller)
     const seen = own && this.seenIn(own, heir)
     if (!seen) return unansweredCalls.handLead
     this.ask({
+      call,
       caller,
       target: heir,
       action: { type: "hand" },

@@ -16,7 +16,7 @@ import { openCallMs, unansweredCalls, type Call } from "../shell/reports.js"
 import type { Shipping } from "../shipping/service.js"
 import { list, shorten } from "../text.js"
 import { WorktreeCalls, type WorktreeCallsHost } from "../worktrees/calls.js"
-import { closeWay, confirmingOf, type ApprovalOutcome } from "./approvals.js"
+import { againAnswer, closeWay, keptCall, type ApprovalOutcome } from "./approvals.js"
 import { callerOf } from "./callers.js"
 import {
   allowClose,
@@ -180,15 +180,29 @@ export class Calls {
     this.leads = new Leads(host)
     this.teams = new Teams(host, this.leads)
     this.worktrees = new WorktreeCalls(host)
+    // Requests that waited across a restart are asked again by their agents' own calls, once
+    // each asking terminal is back with its agent's session known.
+    host.approvals().replayWith({
+      back: (terminalId) => {
+        const record = host.records().get(terminalId)
+        if (!record || record.closed || record.terminal.exiting) return undefined
+        const agent = host.messaging().agentIn(terminalId)
+        return agent?.ok && agent.sessionId !== null ? record.token : undefined
+      },
+      call: (call) => this.call(call),
+      tell: (terminalId, text) => host.messaging().notice(terminalId, text, { always: true }),
+    })
   }
 
   /**
    * Which chain the terminal belongs to goes, as it closes or is let go; the chain's times
-   * stay. Requests to close it, or by it, are taken back: there is nothing left to confirm.
+   * stay. Requests by it are taken back, and as it closes those that name it too: there is
+   * nothing left to confirm. One let go rests, and what names it may still be done.
    */
-  forgetOpener(terminalId: string): void {
+  forgetOpener(terminalId: string, { closed = true } = {}): void {
     this.openers.delete(terminalId)
-    this.host.approvals().withdraw(terminalId)
+    if (closed) this.host.approvals().withdraw(terminalId)
+    else this.host.approvals().withdrawAsker(terminalId)
   }
 
   /** Whether the session's terminal with this handle is closing, its shell not yet ended. */
@@ -360,7 +374,7 @@ export class Calls {
       return {
         ok: true,
         asked: true,
-        confirming: confirmingOf(again),
+        ...againAnswer(again),
         cwd,
         command: request.command,
       }
@@ -404,7 +418,7 @@ export class Calls {
     this.opened.set(charged, times)
     this.allOpened = all
     if (asks && request.command !== undefined)
-      return this.askToRun(record, charged, { cwd, command: request.command, request })
+      return this.askToRun(call, record, charged, { cwd, command: request.command, request })
     let task: SendAnswer | undefined
     let adopted = false
     const adopt = (terminalId: string): void => {
@@ -496,6 +510,7 @@ export class Calls {
    * the outcome as a notice.
    */
   private askToRun(
+    call: Call,
     caller: Record,
     charged: string,
     run: {
@@ -518,6 +533,7 @@ export class Calls {
         sessionId,
         action: { type: "run", command, cwd },
         why: request.why,
+        call: keptCall(call),
       },
       (outcome) => {
         void (async () => {
@@ -723,7 +739,7 @@ export class Calls {
       return {
         ok: true,
         asked: true,
-        confirming: confirmingOf(again),
+        ...againAnswer(again),
         handle: target.handle,
         title: closing.summary.title,
         ...(target.agent !== null && { ran: agentLabelOf(target.agent, closing.summary.nova) }),
@@ -743,7 +759,7 @@ export class Calls {
     this.closed.set(charged, times)
     this.allClosed = all
     const { agent } = target
-    if (way === "request") return this.requestClose(record, closing, agent, why)
+    if (way === "request") return this.requestClose(call, record, closing, agent, why)
     const others = this.host.messaging().waitingFor(target.terminalId, call.terminalId)
     const coming = onTheWay(this.host.messaging().onTheWay(target.terminalId, call.terminalId))
     // The runner began to stop meanwhile: the terminal is closed all the same, but the
@@ -797,6 +813,7 @@ export class Calls {
    * notice.
    */
   private requestClose(
+    call: Call,
     caller: Record,
     closing: Record | Sleeper,
     agent: AgentName | null,
@@ -804,29 +821,38 @@ export class Calls {
   ): CloseAnswer {
     const { id, handle, title, sessionId } = closing.summary
     const ran = agent === null ? undefined : agentLabelOf(agent, closing.summary.nova)
-    this.host
-      .approvals()
-      .request(
-        { from: caller.summary.id, terminalId: id, sessionId, action: { type: "close" }, why },
-        (outcome) => {
-          void this.closeRequested(
-            caller.summary.id,
-            caller.summary.handle,
-            closing,
-            ran,
-            outcome,
-          ).catch(() => undefined)
-        },
-      )
+    this.host.approvals().request(
+      {
+        from: caller.summary.id,
+        terminalId: id,
+        sessionId,
+        action: { type: "close" },
+        why,
+        call: keptCall(call),
+      },
+      (outcome) => {
+        void this.closeRequested(
+          caller.summary.id,
+          caller.summary.handle,
+          closing,
+          ran,
+          outcome,
+        ).catch(() => undefined)
+      },
+    )
     return { ok: true, asked: true, handle, title, ...(ran !== undefined && { ran }) }
   }
 
-  /** Whether the terminal is still the one that was asked about, and not closed. */
-  private present(closing: Record | Sleeper): boolean {
-    const { id } = closing.summary
-    return "terminal" in closing
-      ? this.host.records().get(id) === closing && !closing.closed
-      : this.host.records().get(id) === undefined && this.host.sleepers().resting(id) !== undefined
+  /**
+   * The terminal asked about as it is now, running or asleep: it may have gone to rest, or woken,
+   * meanwhile. Undefined once it closed.
+   */
+  private current(id: string): Record | Sleeper | undefined {
+    const record = this.host.records().get(id)
+    if (record) return record.closed ? undefined : record
+    return this.host.sleepers().resting(id) !== undefined
+      ? this.host.sleepers().peer(id)
+      : undefined
   }
 
   /** The caller hears how its request to close a terminal went. */
@@ -845,12 +871,13 @@ export class Calls {
     else if (outcome === "gone") tell(closeNotice.gone(handle))
     else if (outcome === "withdrawn") tell(closeNotice.vanished(handle))
     // Confirmed: closed as the person's close does, unless it closed meanwhile.
-    else if (!this.present(closing) || this.host.closingNow(id)) tell(closeNotice.vanished(handle))
     else {
+      const now = this.current(id)
+      if (!now || this.host.closingNow(id)) return void tell(closeNotice.vanished(handle))
       // Told before the close, so the notice names what still comes after it.
       const coming = onTheWay(this.host.messaging().onTheWay(id, callerId))
-      if (await this.end(closing, callerHandle))
-        tell(closeNotice.confirmed(handle, closing.summary.title, ran, coming))
+      if (await this.end(now, callerHandle))
+        tell(closeNotice.confirmed(handle, now.summary.title, ran, coming))
     }
   }
 
