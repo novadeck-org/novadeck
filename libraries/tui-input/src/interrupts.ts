@@ -335,7 +335,7 @@ export class Interrupts {
       hold?.settle()
       throw error
     }
-    const shown = profile.takeQueued!.shown?.(screen)
+    const before = screen
     host.write(terminalId, keys)
     // The last look starts once that time is up, as the clear's does (see `cleared`).
     const until = Date.now() + this.restoreMs
@@ -353,7 +353,10 @@ export class Interrupts {
         break
       }
       const box = profile.read(screen)
-      if (box !== undefined && !isEmpty(box)) return { hold: hold ?? inert, screen, shown }
+      if (box !== undefined && !isEmpty(box)) {
+        const shown = profile.takeQueued!.shown?.(before, screen)
+        return { hold: hold ?? inert, screen, shown }
+      }
     }
     hold?.settle()
     // What the hold let go is on its way to the box: the look at it mustn't miss that, or the

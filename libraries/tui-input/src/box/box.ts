@@ -236,10 +236,10 @@ export type BoxProfile = {
     /**
      * For a program whose keys bring a queued message back as a placeholder, not its text: the
      * lines of the one message the screen shows queued, in full, as they stand there (the screen
-     * before the keys); undefined where there is not exactly one, or its rows can't be told from
-     * the lines it was sent in (it may wrap them).
+     * before the keys). The first screen with the text back in the box can confirm which rows
+     * went into it. Undefined where there is not exactly one message or its lines are unclear.
      */
-    readonly shown?: (screen: ScreenText) => readonly string[] | undefined
+    readonly shown?: (before: ScreenText, taken: ScreenText) => readonly string[] | undefined
     /** Whether the screen still shows a message queued: after the keys, the queue didn't come whole into the box. */
     readonly waiting?: (screen: ScreenText) => boolean
     /** How many lines a placeholder in the box stands for, as it says; undefined where it names no count. */

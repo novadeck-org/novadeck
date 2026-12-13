@@ -180,9 +180,9 @@ const queued = (screen: ScreenText): boolean => {
 /**
  * The lines of the one message the screen shows queued above its box (probed 2.1.328, 2026-11-19):
  * `❯ first line`, the rest indented two columns, then `  ⎿  Queued · ctrl+x ctrl+s to send now`.
- * Undefined where no row says "Queued" or two do, or no `❯` row leads the message. The rows
- * are the screen's, so a line longer than the screen wraps into more of them: whoever uses
- * this checks them against the words as they were sent.
+ * While its prompt hook runs the hint is absent. In that case the rows that vanish
+ * on Up tell which message went into the box. The caller checks the lines against
+ * both the paste's line count and the original prompt, so wrapped rows do not match.
  */
 const queuedHints = (
   screen: ScreenText,
@@ -196,16 +196,29 @@ const queuedHints = (
 /** Whether the screen shows a queued message's hint above its box. */
 const queuedShown = (screen: ScreenText): boolean => (queuedHints(screen)?.hints.length ?? 0) > 0
 
-const queuedMessage = (screen: ScreenText): readonly string[] | undefined => {
+const queuedMessage = (screen: ScreenText, taken: ScreenText): readonly string[] | undefined => {
   const found = queuedHints(screen)
-  if (!found || found.hints.length !== 1) return undefined
-  const { above } = found
-  const end = found.hints[0]!
+  if (!found || found.hints.length > 1) return undefined
+  const { above, hints } = found
+  const end =
+    hints[0] ??
+    above.findLastIndex(
+      (row) => statusRow.test(row) && row.includes("running UserPromptSubmit hook"),
+    )
+  if (end < 0) return undefined
   // A message still in its prompt hook may stand under the hint with none of its own.
   if (above.slice(end + 1).some((row) => row.startsWith("❯ "))) return undefined
   const start = above.slice(0, end).findLastIndex((row) => row.startsWith("❯ "))
   if (start < 0) return undefined
   const rows = above.slice(start, end)
+  if (!hints.length) {
+    // 2.1.346 shows the words before it labels them Queued. Don't wait for
+    // the hook: the turn could end and send them. Require the edit hint,
+    // just this block blanked by Up, and everything above it unchanged.
+    if (!queued(screen) || queued(taken) || queuedShown(taken)) return undefined
+    if (above.slice(0, start).some((row, at) => row !== taken.rows[at])) return undefined
+    if (rows.some((_, at) => taken.rows[start + at]?.trim() !== "")) return undefined
+  }
   const lines: string[] = []
   for (const [at, row] of rows.entries()) {
     if (at === 0) lines.push(row.slice(2).trimEnd())
