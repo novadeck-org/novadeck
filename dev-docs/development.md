@@ -1322,7 +1322,7 @@ atlas.
 | `apps/desktop`            | Electron host that starts the runner and loads the packaged UI.                            |
 | `apps/try`                | The visitor build of the demo, which the website embeds.                                   |
 | `apps/previews`           | The content preview: the demo with its debug panel.                                        |
-| `apps/mobile`             | The mobile app: its shell, three screens over a native plugin, and its Android project.    |
+| `apps/mobile`             | The mobile shell pairs a phone with one pool and opens it on Android and iOS.              |
 | `backend/runner`          | The runner: shells and metadata, served over WebSocket or port.                            |
 | `backend/relay`           | Rust relay for agents' Novadeck MCP server and hooks.                                      |
 | `backend/tour`            | The tour on the runner's side: its folder and repo, seed project, agents' launch, briefs.  |
