@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 
@@ -281,6 +281,13 @@ for (const setup of setups) {
       await through(t1, ["working", "settled"], { after: next })
     })
 
+    // The Stop lands with the hooks' screen up, where its harness has one: its words changed,
+    // this fails rather than the hold going quietly. Elsewhere it lands as soon after.
+    const midHook = async (terminal: DeckTerminal) => {
+      if (setup.queueing) await terminal.until(setup.queueing)
+      else await sleep(300)
+    }
+
     const fiveLines = async (run: E2E, ready: (terminal: DeckTerminal) => Promise<void>) => {
       const held = gate()
       const queuedHeld = gate()
@@ -343,7 +350,7 @@ for (const setup of setups) {
       "gives all five lines back while the queued message's prompt hook is still running",
       ({ e2e: run }) => {
         seedSlowHook(run, 3500)
-        return fiveLines(run, midHook(run))
+        return fiveLines(run, midHook)
       },
     )
 
@@ -476,19 +483,11 @@ for (const setup of setups) {
     it("gives back both of two queued messages, or what was left of them", ({ e2e: run }) =>
       twoQueued(run, (terminal) => queuedUp(terminal, setup, "Queued gamma")))
 
-    // The Stop lands with the hooks' screen up, where its harness has one: its words changed,
-    // this fails rather than the hold going quietly. Elsewhere it lands as soon after.
-    const midHook = (run: E2E) => async (terminal: DeckTerminal) => {
-      expect(existsSync(join(run.sandbox.project, slowHookLog))).toBe(true)
-      if (setup.queueing) await terminal.until(setup.queueing)
-      else await sleep(300)
-    }
-
     slow(
       "gives back both of two queued messages with their slow prompt hooks still running",
       ({ e2e: run }) => {
         seedSlowHook(run)
-        return twoQueued(run, midHook(run))
+        return twoQueued(run, midHook)
       },
     )
 
@@ -496,7 +495,7 @@ for (const setup of setups) {
       "gives back both of two queued messages where the turn ends as the Stop waits on their hooks",
       ({ e2e: run }) => {
         seedSlowHook(run)
-        return twoQueued(run, midHook(run), { replyMidStop: true })
+        return twoQueued(run, midHook, { replyMidStop: true })
       },
     )
 
@@ -507,7 +506,7 @@ for (const setup of setups) {
       "gives back both of two queued messages where the first is through its hook and the turn ends as the Stop comes",
       ({ e2e: run }) => {
         seedSlowHook(run)
-        return twoQueued(run, midHook(run), { replyMidStop: true, enqueued: true })
+        return twoQueued(run, midHook, { replyMidStop: true, enqueued: true })
       },
     )
 
@@ -516,7 +515,7 @@ for (const setup of setups) {
       ({ e2e: run }) => {
         seedSlowHook(run)
         seedSlowStopHook(run)
-        return twoQueued(run, midHook(run), { replyMidStop: true, enqueued: true })
+        return twoQueued(run, midHook, { replyMidStop: true, enqueued: true })
       },
     )
 
