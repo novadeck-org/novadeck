@@ -1,3 +1,4 @@
+import { holdLeft, holdStatus, type HeldStatus } from "@novadeck/core/agents/status-hold"
 import { createTelemetryStore, dropTerminal, setUsage } from "@novadeck/core/agents/telemetry"
 import { entryKey, withSnoozes, type Inbox } from "@novadeck/core/inbox"
 import type {
@@ -355,6 +356,9 @@ type RunnerEntry = {
   elsewhere?: boolean
   // What the adapter last reported, so each change reaches the store once.
   status: TerminalStatus
+  // A status the runner reported that waits to show, for what it reports new (see
+  // `statusHoldMs`), and the timer that shows it.
+  held?: { status: HeldStatus; timer: ReturnType<typeof setTimeout> } | undefined
   process: string
   argv: readonly string[] | undefined
 }
@@ -617,13 +621,44 @@ export const runnerSlice = (
         : dropTerminal(held, context, key.terminalId),
     )
   }
-  const statusAction = (entry: RunnerEntry, status: TerminalStatus): BackendAction[] => {
-    // Only a running terminal has an agent.
-    if (status.state !== "running") noteUsage(entry, undefined)
+  const showStatus = (entry: RunnerEntry, status: TerminalStatus): BackendAction[] => {
     if (sameStatus(entry.status, status)) return []
     entry.status = status
     const { terminalId } = entry.key
     return [{ type: "terminal/status", target: target(entry.key), terminalId, status }]
+  }
+  const unhold = (entry: RunnerEntry): void => {
+    if (entry.held) clearTimeout(entry.held.timer)
+    entry.held = undefined
+  }
+  // Shows the held status once its newest report has stood its time, unless one came since.
+  const holdUntil = (entry: RunnerEntry, status: HeldStatus): void => {
+    const timer = setTimeout(
+      () => {
+        if (entry.held?.timer !== timer) return
+        const waiting = entry.held.status
+        if (entry.closed) return unhold(entry)
+        if (holdLeft(waiting, now()) > 0) return holdUntil(entry, waiting)
+        entry.held = undefined
+        dispatch(showStatus(entry, waiting.status))
+      },
+      holdLeft(status, now()),
+    )
+    entry.held = { status, timer }
+  }
+  // What an agent reports new waits `statusHoldMs` before it shows; anything else shows at
+  // once, and a status that no longer reports what waited drops it.
+  const statusAction = (entry: RunnerEntry, status: TerminalStatus): BackendAction[] => {
+    // Only a running terminal has an agent.
+    if (status.state !== "running") noteUsage(entry, undefined)
+    const held = holdStatus(entry.held?.status, entry.status, status, now())
+    if (!held) {
+      unhold(entry)
+      return showStatus(entry, status)
+    }
+    if (entry.held) entry.held = { ...entry.held, status: held }
+    else holdUntil(entry, held)
+    return []
   }
   // The runner refuses to start a terminal closed for good, as by another window while
   // this one was away: it goes here too, rather than linger as failed.
@@ -1808,6 +1843,7 @@ export const runnerSlice = (
     close: (entry, key) => {
       entry.closed = true
       clearTimeout(entry.dwell)
+      unhold(entry)
       // Left out of a project read again, a terminal is gone or filed elsewhere now, not
       // closed here: its shell, if it lives, is not ours to end, and its new entry stays.
       if (!reading) closedHere.add(key.terminalId)

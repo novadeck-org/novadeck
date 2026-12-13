@@ -1,3 +1,4 @@
+import { statusHoldMs } from "@novadeck/core/agents/status-hold"
 import type { ChatAnswer, ChatPermit, ChatRequest } from "@novadeck/core/conversation"
 import {
   emptyInbox,
@@ -200,6 +201,9 @@ export const createRunnerInbox = (
   // Asks and tells, as the runner last listed them, and its finished turns (undefined until
   // the first listing, and after the listing ended for good).
   let entries: readonly NotATurn[] = []
+  // When each of them came, on this clock: what an agent writes waits `statusHoldMs` to show,
+  // as its status does; the first listing of a watch was there before, and shows at once.
+  const arrived = new Map<string, number>()
   let listed: readonly InboxTurn[] | undefined
   const turns = createStore<readonly InboxTurn[] | undefined>(undefined)
   // The turn entries read on the person's looking: out of `turns` at once, until a listing no
@@ -400,6 +404,15 @@ export const createRunnerInbox = (
     }
   }
 
+  const noteArrivals = (listing: readonly NotATurn[], at: number): void => {
+    const ids = new Set(listing.map(({ id }) => id))
+    for (const id of arrived.keys()) if (!ids.has(id)) arrived.delete(id)
+    for (const id of ids) if (!arrived.has(id)) arrived.set(id, at)
+  }
+  // How long an entry still waits to show.
+  const heldFor = ({ id }: NotATurn, at: number): number =>
+    Math.max(0, (arrived.get(id) ?? -Infinity) + statusHoldMs - at)
+
   const compute = (): void => {
     if (!binding || ended) return
     const workspace = binding.workspace.getSnapshot()
@@ -420,7 +433,7 @@ export const createRunnerInbox = (
       workspace,
       turns: visible ?? [],
       messages: messages.getSnapshot(),
-      entries,
+      entries: entries.filter((entry) => heldFor(entry, at) === 0),
       requests,
       permits,
       now: at,
@@ -479,6 +492,7 @@ export const createRunnerInbox = (
     // hold once it has held long enough.
     tracker.wake([
       ...(resolved.wake === undefined ? [] : [resolved.wake]),
+      ...entries.map((entry) => heldFor(entry, at)).filter((left) => left > 0),
       ...(relistedBy > at ? [relistedBy - at] : []),
       ...Object.values(requests)
         .flat()
@@ -499,12 +513,15 @@ export const createRunnerInbox = (
     entriesStream = stream
     void (async () => {
       try {
+        let first = true
         for await (const snapshot of stream) {
           if (entriesStream !== stream || binding !== next || ended) return
           try {
             streaming = true
             relisted = true
             entries = snapshot.filter(notATurn)
+            noteArrivals(entries, first ? -Infinity : now())
+            first = false
             listed = snapshot.flatMap((entry) => turnOf(entry) ?? [])
             const held = new Set(listed.map(({ id }) => id))
             for (const id of hidden) if (!held.has(id)) hidden.delete(id)

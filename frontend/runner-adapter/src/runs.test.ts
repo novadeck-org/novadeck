@@ -1,3 +1,4 @@
+import { statusHoldMs } from "@novadeck/core/agents/status-hold"
 import type { BackendAction } from "@novadeck/core/port"
 import { workspaceFromSeed } from "@novadeck/core/seed"
 import { activeSession, createTerminalState, workspaceReducer } from "@novadeck/core/state"
@@ -342,6 +343,40 @@ describe("an agent's telemetry", () => {
     })
     await vi.waitFor(() => expect(usageOf(app)).toBeUndefined())
     expect(app.backend.telemetry.getSnapshot()).toEqual({})
+    app.stop()
+  })
+})
+
+describe("what an agent reports", () => {
+  const asking = codex(1_000, {
+    activity: { ...idle, state: "working", attention: { pending: 1, kind: "permission" } },
+  })
+  const working = codex(1_000, { activity: { ...idle, state: "working" } })
+  const asks = (app: ReturnType<typeof scripted>) =>
+    app.statusesOf().some((status) => status.state === "running" && status.agent?.attention)
+  const holdOver = () => new Promise((resolve) => setTimeout(resolve, statusHoldMs + 100))
+
+  it("shows a request once it has stood the hold", async () => {
+    const app = scripted(working)
+    await flush()
+    app.changes.push({ type: "changed", terminal: asking })
+    await flush()
+    expect(asks(app)).toBe(false)
+    await holdOver()
+    expect(asks(app)).toBe(true)
+    app.stop()
+  })
+
+  it("never shows a request taken back inside the hold, and shows the work at once", async () => {
+    const app = scripted(codex(1_000))
+    await flush()
+    app.changes.push({ type: "changed", terminal: asking })
+    await flush()
+    app.changes.push({ type: "changed", terminal: working })
+    await flush()
+    expect(app.statusesOf().at(-1)).toMatchObject({ agent: { working: true } })
+    await holdOver()
+    expect(asks(app)).toBe(false)
     app.stop()
   })
 })

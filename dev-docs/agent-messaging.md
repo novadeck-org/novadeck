@@ -1207,11 +1207,11 @@ or starts a new session; it keeps the original agent attribution.
 
 A third kind of entry is the runner's own, not an agent's: a **finished turn**
 (`content.kind: "turn"`, outcome `completed` or `failed`, with the reply, error and the files written). The runner records one for each turn end it sees, in
-`terminals/turn-ends.ts`. A failed end is recorded at once; a completed one after 700 ms
+`terminals/turn-ends.ts`. A failed end is recorded at once; a completed one after 1 s
 (`finishGraceMs`, mirrored in the client), once the agent is not working and the person's
 Escape, if any, has had its verdict window (`escapeVerdictMs`), so an end its harness corrects
 to an interruption within that window is never stored. A completed end followed by another
-end or a new turn within the 700 ms gets no row, as on the client. An end whose session ends
+end or a new turn within that second gets no row, as on the client. An end whose session ends
 inside the grace (`claude -p`, `codex exec`, `/exit`, a shell exit) is stored all the same, by
 the flush in `Bindings.unwatch`, which every way a binding ends passes through; that flush
 doesn't look at the live binding, so an end the agent had already followed with a new turn
@@ -1385,7 +1385,7 @@ but the label a run shows (`novadeckTool` in the harness core).
   the interruption told within the window, and a Stop Novadeck continued after the Escape
   continues the turn as it would have. A Stop that reached the runner before the key is a
   plain finish, which Codex's `Interrupt` can then turn interrupted; clients hold a finish
-  notification and the unread mark for a short grace (`finishGraceMs`, 700 ms) and drop
+  notification and the unread mark for a short grace (`finishGraceMs`, 1 s) and drop
   them if the same turn's end turns interrupted meanwhile.
 - **A root turn event** is a decoded turn event, from any source the adapters read
   (hooks, Antigravity's status line, Claude Code's transcript for interrupts), of the
