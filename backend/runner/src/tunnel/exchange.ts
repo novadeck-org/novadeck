@@ -26,12 +26,15 @@ type Round = {
   switched: string | undefined
   sent: string | undefined
   synced: string | undefined
+  rebuilt: string | undefined
   retired: Set<string>
   sending: boolean
   wake: boolean
   notified: boolean
   announced?: string
   retry?: NodeJS.Timeout
+  failures: number
+  waiting: string | undefined
 }
 export type ExchangeOptions = {
   store: WorkspaceStore
@@ -108,6 +111,7 @@ export class PoolExchange {
   ready(id: string, level: Step = "synced"): boolean {
     const round = this.rounds.get(id)
     if (!round || this.options.fenced() || !this.both(id, round, level)) return false
+    if ((level === "revoked" || level === "synced") && this.revokes(id)) return false
     if (level !== "synced") return true
     const row = this.options.state.state(round.tx)
     return (
@@ -156,17 +160,22 @@ export class PoolExchange {
         switched: undefined,
         sent: undefined,
         synced: undefined,
+        rebuilt: undefined,
         sending: false,
         wake: false,
         notified: false,
+        failures: 0,
+        waiting: undefined,
       }
       this.rounds.set(id, round)
     }
+    if (round.retry !== undefined && round.waiting === this.work(id, round)) return
     if (!round.sending && (this.options.self < id || this.begun.has(session)))
       this.pump(id, round, snapshot)
   }
 
   private wake(id: string, round: Round, snapshot: PoolSnapshot): void {
+    round.failures = 0
     if (round.sending) round.wake = true
     else queueMicrotask(() => this.pump(id, round, snapshot))
   }
@@ -176,7 +185,9 @@ export class PoolExchange {
     round.sending = true
     round.wake = false
     const generation = round.generation
+    const progress = this.progress(id, round)
     clearTimeout(round.retry)
+    delete round.retry
     void this.advance(id, round, snapshot, generation)
       .catch(() => undefined)
       .finally(() => {
@@ -194,7 +205,14 @@ export class PoolExchange {
           }
           return
         }
-        round.retry = setTimeout(() => this.sync(id), 15_000)
+        if (progress !== this.progress(id, round)) round.failures = 0
+        const delay = Math.min(15_000 * 2 ** round.failures, 180_000)
+        round.failures = Math.min(round.failures + 1, 4)
+        round.waiting = this.work(id, round)
+        round.retry = setTimeout(() => {
+          delete round.retry
+          this.sync(id)
+        }, delay)
         round.retry.unref()
       })
   }
@@ -210,8 +228,37 @@ export class PoolExchange {
     )
   }
 
+  private pending(id: string) {
+    const slot = this.options.journal.current()?.roster.head?.slot
+    return this.options.devices.pendingKeys(id).filter((item) => item.input.key.slot === slot)
+  }
+
   private revokes(id: string): boolean {
-    return this.options.devices.pendingKeys(id).some((item) => item.input.key.kind === "revoke")
+    // Every current-slot revoke blocks the barrier, including one whose session is absent.
+    return this.pending(id).some((item) => item.input.key.kind === "revoke")
+  }
+
+  private work(id: string, round: Round): string {
+    const row = this.options.state.state(round.tx)
+    return digest([
+      row ? fingerprint(row) : null,
+      row ? this.canRelease(row) : false,
+      this.options.fenced(),
+      !!this.options.state.devicePool(),
+      this.options.capabilities?.(id) ?? [],
+      this.pending(id).map((item) => item.input),
+    ])
+  }
+
+  private progress(id: string, round: Round): string {
+    return digest([
+      round.step,
+      round.remote?.step,
+      round.sent,
+      round.synced,
+      round.retired.size,
+      this.pending(id).map((item) => item.input),
+    ])
   }
 
   private async advance(
@@ -276,6 +323,11 @@ export class PoolExchange {
       if (!(await send({ kind: "retire", tx, slot, epoch }))) return
       round.retired.add(epoch)
     }
+    const replay = state.state(tx)
+    if (replay && round.rebuilt !== fingerprint(replay)) {
+      this.options.devices.rebuildKeys(id)
+      round.rebuilt = fingerprint(replay)
+    }
     await delivery.flush(id)
     if (!current() || this.revokes(id)) return
     if (round.step === "dropped" && !(await barrier("revoked"))) return
@@ -309,11 +361,15 @@ export class PoolExchange {
     }
     if (!current() || !state.devicePool() || this.options.fenced()) return
     if (round.step === "synced" && round.synced === proof) return
-    await delivery.reconnect(id)
+    if (round.rebuilt !== proof) {
+      this.options.devices.rebuildKeys(id)
+      round.rebuilt = proof
+    }
+    await delivery.flush(id)
     if (
       !current() ||
       this.options.fenced() ||
-      this.options.devices.pendingKeys(id).length ||
+      this.pending(id).length ||
       fingerprint(state.state(tx) ?? shared) !== proof
     )
       return
@@ -361,6 +417,7 @@ export class PoolExchange {
       round.switched = undefined
       round.sent = undefined
       round.synced = undefined
+      round.rebuilt = undefined
       round.retired.clear()
       round.notified = false
       this.wake(id, round, held)

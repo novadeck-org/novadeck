@@ -33,6 +33,8 @@ export type PoolDeliveryOptions = {
 }
 
 const deadlineMs = 15_000
+const maxRetryMs = 180_000
+type Retry = { timer: ReturnType<typeof setTimeout>; session: LinkSession; work: string }
 const ackId = (ack: Omit<LinkTunnelEnrolled, "kind" | "tx">) =>
   JSON.stringify([ack.slot, ack.origin, ack.epoch, ack.id, ack.runnerId, ack.member, ack.hostKey])
 
@@ -41,7 +43,9 @@ export class PoolDelivery {
   private readonly jobs = new Map<string, Promise<void>>()
   private readonly sent = new Map<string, Set<string>>()
   private readonly connections = new Map<string, LinkSession>()
-  private readonly retries = new Map<string, ReturnType<typeof setTimeout>>()
+  private readonly retries = new Map<string, Retry>()
+  private readonly failures = new Map<string, number>()
+  private readonly cancelling = new Map<string, AbortController>()
   private readonly stop = new AbortController()
 
   constructor(private readonly options: PoolDeliveryOptions) {}
@@ -82,7 +86,28 @@ export class PoolDelivery {
       if (verdict === false || (typeof verdict === "object" && "refused" in verdict))
         return { result: "conflict" }
     }
-    if (this.options.devices.acknowledgeKey(ack)) {
+    const fresh = this.options.devices.acknowledgeKey(ack)
+    let delivered = false
+    const recorded =
+      fresh || this.options.devices.keyAcks().some((known) => ackId(known) === ackId(ack))
+    if (recorded && ack.runnerId === peer) {
+      for (const { input } of this.options.devices.pendingKeys(peer)) {
+        if (
+          input.key.kind !== "enrol" ||
+          input.device.id !== ack.id ||
+          input.key.slot !== ack.slot ||
+          input.key.origin !== ack.origin ||
+          input.key.epoch !== ack.epoch
+        )
+          continue
+        delivered = this.options.devices.deliveredKey(peer, input) || delivered
+      }
+    }
+    if (delivered) {
+      this.clearRetry(peer)
+      this.failures.delete(peer)
+    }
+    if (fresh || delivered) {
       // Do not immediately echo the first receipt to the link it arrived on.
       this.sentFor(peer).add(ackId(ack))
       this.options.changed()
@@ -104,50 +129,61 @@ export class PoolDelivery {
   }
 
   private flushPeer(peer: string): Promise<void> {
-    const retry = this.retries.get(peer)
-    if (retry !== undefined) {
-      clearTimeout(retry)
-      this.retries.delete(peer)
-    }
     const existing = this.jobs.get(peer)
     if (existing !== undefined) return existing
+    const work = this.work(peer)
+    const retry = this.retries.get(peer)
+    if (retry && retry.session === work.session && retry.work === work.signature)
+      return Promise.resolve()
+    this.clearRetry(peer)
+    // Link events, rather than a timer, wake unreachable or no-longer-authorized recipients.
+    if (work.session === undefined) return Promise.resolve()
+    const cancel = new AbortController()
+    this.cancelling.set(peer, cancel)
     const job = Promise.resolve()
-      .then(() => this.send(peer))
+      .then(() => this.send(peer, cancel.signal))
       .finally(() => {
         if (this.jobs.get(peer) === job) this.jobs.delete(peer)
+        if (this.cancelling.get(peer) === cancel) this.cancelling.delete(peer)
       })
     this.jobs.set(peer, job)
     return job
   }
 
-  private async send(peer: string): Promise<void> {
+  private async send(peer: string, cancelled: AbortSignal): Promise<void> {
     const attempted = new Set<string>()
     try {
-      while (!this.stop.signal.aborted) {
-        // Read the latest queue each time: a revoke can replace an enrolment during an await.
-        const row = this.options.devices.pendingKeys(peer).find(({ input }) => {
+      while (!this.stop.signal.aborted && !cancelled.aborted) {
+        let row: { input: PoolDeviceInput; session: LinkSession } | undefined
+        // Unavailable historical routes retain their work, but cannot block this slot's work.
+        for (const { input } of this.options.devices.pendingKeys(peer)) {
           const token = JSON.stringify(input)
-          return !attempted.has(token) && (input.key.kind === "revoke" || this.canAdd(peer))
-        })
-        const session = this.options.session(peer, row?.input)
-        if (session === undefined || !session.channel.open || session.revision < 52) return
-        if (this.connections.get(peer) !== session) {
-          this.connections.set(peer, session)
-          this.sent.delete(peer)
+          if (attempted.has(token) || (input.key.kind === "enrol" && !this.canAdd(peer))) continue
+          attempted.add(token)
+          const session = this.available(peer, input)
+          if (session !== undefined) {
+            row = { input, session }
+            break
+          }
         }
         if (row !== undefined) {
-          const { input } = row
-          attempted.add(JSON.stringify(input))
+          const { input, session } = row
+          this.observe(peer, session)
           if (
             !this.current(peer, session, input) ||
             (input.key.kind === "enrol" && !this.canAdd(peer))
           )
-            return
-          // eslint-disable-next-line no-await-in-loop -- Every edge sends only one key call at a time.
-          const answer = await session.client.link.device(input, { signal: this.signal() })
-          if (!this.current(peer, session, input)) return
+            continue
+          let answer: Awaited<ReturnType<LinkSession["client"]["link"]["device"]>>
+          try {
+            const signal = this.signal(cancelled)
+            // eslint-disable-next-line no-await-in-loop -- One attempt per operation, before considering the next row.
+            answer = await this.invoke(signal, () => session.client.link.device(input, { signal }))
+          } catch {
+            continue
+          }
+          if (cancelled.aborted || !this.current(peer, session, input)) continue
           if (input.key.kind === "enrol" && !this.canAdd(peer)) continue
-          // A ticket, an expiry, an unknown answer or a contradictory result is never a receipt.
           if (answer.credential !== null || answer.expiresAt !== undefined) continue
           if (answer.keyResult === "revoked") {
             if (input.key.kind === "enrol") {
@@ -163,47 +199,126 @@ export class PoolDelivery {
           } else if (answer.keyResult === "wrong-pool") this.options.changed()
           continue
         }
-        if (!this.canAdd(peer)) return
+        const session = this.available(peer)
+        if (session === undefined || !this.canAdd(peer)) return
+        this.observe(peer, session)
         const known = this.sentFor(peer)
-        const ack = this.options.devices.keyAcks().find((item) => !known.has(ackId(item)))
+        const ack = this.options.devices
+          .keyAcks()
+          .find((item) => !known.has(ackId(item)) && !attempted.has(`ack:${ackId(item)}`))
         if (ack === undefined) return
-        const token = `ack:${ackId(ack)}`
-        if (attempted.has(token)) return
-        attempted.add(token)
-        if (!this.current(peer, session) || !this.canAdd(peer)) return
-        // eslint-disable-next-line no-await-in-loop -- Acknowledgements share the edge's unary queue.
-        const answer = await session.client.link.tunnel(
-          { kind: "enrolled", tx: randomBytes(16).toString("base64url"), ...ack },
-          { signal: this.signal() },
-        )
-        if (!this.current(peer, session) || !this.canAdd(peer)) return
-        if (answer.result === "kept") known.add(ackId(ack))
+        attempted.add(`ack:${ackId(ack)}`)
+        if (!this.current(peer, session) || !this.canAdd(peer)) continue
+        try {
+          const signal = this.signal(cancelled)
+          // eslint-disable-next-line no-await-in-loop -- Acknowledgements share the edge's unary queue.
+          const answer = await this.invoke(signal, () =>
+            session.client.link.tunnel(
+              { kind: "enrolled", tx: randomBytes(16).toString("base64url"), ...ack },
+              { signal },
+            ),
+          )
+          if (
+            this.current(peer, session) &&
+            this.canAdd(peer) &&
+            !cancelled.aborted &&
+            answer.result === "kept"
+          )
+            known.add(ackId(ack))
+        } catch {
+          /* The receipt remains available for a bounded retry. */
+        }
       }
     } catch {
-      // The exact work stays durable. A reconnect or the next flush retries it.
+      // A local failure leaves the exact durable work untouched.
     } finally {
-      if (
-        !this.stop.signal.aborted &&
-        (this.options.devices.pendingKeys(peer).length > 0 ||
-          (this.canAdd(peer) &&
-            this.options.devices.keyAcks().some((ack) => !this.sentFor(peer).has(ackId(ack)))))
-      ) {
-        const retry = setTimeout(() => {
-          this.retries.delete(peer)
-          void this.flush(peer)
-        }, deadlineMs)
-        retry.unref()
-        this.retries.set(peer, retry)
-      }
+      if (!this.stop.signal.aborted && !cancelled.aborted) this.retry(peer)
     }
   }
 
   async reconnect(peer: string): Promise<void> {
     if (this.stop.signal.aborted) return
+    this.clearRetry(peer)
+    this.failures.delete(peer)
+    this.cancelling.get(peer)?.abort()
     this.sent.delete(peer)
     if (this.canAdd(peer)) this.options.devices.rebuildKeys(peer)
     await this.jobs.get(peer)
+    this.clearRetry(peer)
     await this.flush(peer)
+  }
+
+  private available(peer: string, input?: PoolDeviceInput): LinkSession | undefined {
+    const session = this.options.session(peer, input)
+    return session?.channel.open && session.revision >= 52 ? session : undefined
+  }
+
+  private observe(peer: string, session: LinkSession): void {
+    if (this.connections.get(peer) === session) return
+    this.connections.set(peer, session)
+    this.failures.delete(peer)
+    this.sent.delete(peer)
+  }
+
+  private work(peer: string): { session: LinkSession | undefined; signature: string } {
+    let session: LinkSession | undefined
+    const tokens: string[] = []
+    for (const { input } of this.options.devices.pendingKeys(peer)) {
+      if (input.key.kind === "enrol" && !this.canAdd(peer)) continue
+      const available = this.available(peer, input)
+      if (available === undefined) continue
+      session ??= available
+      tokens.push(JSON.stringify(input))
+    }
+    if (this.canAdd(peer)) {
+      const available = this.available(peer)
+      if (available !== undefined) {
+        for (const ack of this.options.devices.keyAcks()) {
+          if (this.sentFor(peer).has(ackId(ack))) continue
+          session ??= available
+          tokens.push(`ack:${ackId(ack)}`)
+        }
+      }
+    }
+    return { session, signature: JSON.stringify(tokens) }
+  }
+
+  private clearRetry(peer: string): void {
+    const retry = this.retries.get(peer)
+    if (retry !== undefined) clearTimeout(retry.timer)
+    this.retries.delete(peer)
+  }
+
+  private retry(peer: string): void {
+    const work = this.work(peer)
+    if (work.session === undefined) {
+      this.clearRetry(peer)
+      return
+    }
+    const failed = this.failures.get(peer) ?? 0
+    this.failures.set(peer, Math.min(failed + 1, 4))
+    const delay = Math.min(deadlineMs * 2 ** failed, maxRetryMs)
+    const timer = setTimeout(() => {
+      this.retries.delete(peer)
+      void this.flush(peer)
+    }, delay)
+    timer.unref()
+    this.clearRetry(peer)
+    this.retries.set(peer, { timer, session: work.session, work: work.signature })
+  }
+
+  private async invoke<T>(signal: AbortSignal, call: () => Promise<T>): Promise<T> {
+    signal.throwIfAborted()
+    let aborted: (() => void) | undefined
+    const cancelled = new Promise<never>((_resolve, reject) => {
+      aborted = () => reject(signal.reason)
+      signal.addEventListener("abort", aborted, { once: true })
+    })
+    try {
+      return await Promise.race([call(), cancelled])
+    } finally {
+      if (aborted) signal.removeEventListener("abort", aborted)
+    }
   }
 
   private canAdd(peer: string): boolean {
@@ -250,14 +365,17 @@ export class PoolDelivery {
     return sent
   }
 
-  private signal(): AbortSignal {
-    return AbortSignal.any([this.stop.signal, AbortSignal.timeout(deadlineMs)])
+  private signal(cancelled: AbortSignal): AbortSignal {
+    return AbortSignal.any([this.stop.signal, cancelled, AbortSignal.timeout(deadlineMs)])
   }
 
   close(): void {
     this.stop.abort()
-    for (const retry of this.retries.values()) clearTimeout(retry)
+    for (const retry of this.retries.values()) clearTimeout(retry.timer)
     this.retries.clear()
+    for (const cancel of this.cancelling.values()) cancel.abort()
+    this.cancelling.clear()
+    this.failures.clear()
     this.sent.clear()
     this.connections.clear()
   }

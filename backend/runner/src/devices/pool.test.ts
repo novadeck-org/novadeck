@@ -383,6 +383,75 @@ describe("durable pool device keys", () => {
     ).toBe("revoked")
   })
 
+  it("applies every valid handoff revoke while reporting and forwarding cross-slot conflicts", ({
+    resources,
+  }) => {
+    const test = setup(resources)
+    const local = test.signIn()
+    const existing = test.store.devices.find(local.id)!
+    const first = test.input("revoke") as PoolDeviceRevoke
+    const last = test.input("revoke") as PoolDeviceRevoke
+    const collision: PoolDeviceRevoke = {
+      device: { id: local.id, name: "Another slot" },
+      revoke: true,
+      key: {
+        ...first.key,
+        slot: "b".repeat(26),
+        origin: "https://another.example",
+        publicKey: local.publicKey.toString("base64url"),
+      },
+    }
+    expect(test.devices.applyRevokes([first, collision, last], [test.third.runnerId])).toEqual({
+      revoked: [first.device.id, last.device.id],
+      conflicts: [local.id],
+    })
+    expect(test.store.devices.find(local.id)).toEqual(existing)
+    expect(test.store.devices.find(first.device.id)?.revokedAt).not.toBeNull()
+    expect(test.store.devices.find(last.device.id)?.revokedAt).not.toBeNull()
+    expect(test.journal()).toHaveLength(3)
+    const forwarded = test.devices
+      .pendingKeys(test.third.runnerId)
+      .filter((row) => row.input.key.kind === "revoke")
+    expect(forwarded.map((row) => row.input.device.id).toSorted()).toEqual(
+      [first.device.id, local.id, last.device.id].toSorted(),
+    )
+    expect(
+      test.devices.applyRevokes([first, collision, last], [test.third.runnerId]).conflicts,
+    ).toEqual([local.id])
+    expect(test.journal()).toHaveLength(3)
+  })
+
+  it("preserves the original SQLite failure when the transaction was already rolled back", ({
+    resources,
+  }) => {
+    const test = setup(resources)
+    const failure = Object.assign(new Error("Original disk failure"), { code: "SQLITE_FULL" })
+    let received: unknown
+    try {
+      test.store.devices.transaction(() => {
+        void test.store.queries.run`ROLLBACK`
+        throw failure
+      })
+    } catch (error) {
+      received = error
+    }
+    expect(received).toBe(failure)
+    expect(test.signIn().answer).toHaveProperty("device")
+  })
+
+  it("uses the committed device pool consistently to identify pool keys", ({ resources }) => {
+    const test = setup(resources)
+    const phone = test.signIn()
+    const ordinary = new Devices(test.store.devices)
+    expect(ordinary.isPoolKey(phone.id)).toBe(false)
+    expect(ordinary.names().some((device) => device.id === phone.id)).toBe(true)
+    expect(test.devices.isPoolKey(phone.id)).toBe(true)
+    expect(test.devices.names().some((device) => device.id === phone.id)).toBe(false)
+    const credential = test.devices.mint("Bearer", owner)
+    expect(test.devices.isPoolKey(credential.device.id)).toBe(false)
+    expect(test.devices.isPoolKey(id())).toBe(false)
+  })
+
   it("applies historical handoff revokes and queues the exact survivor routes atomically", ({
     resources,
   }) => {

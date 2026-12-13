@@ -29,6 +29,7 @@ import type { DeviceRecord, DeviceRecords, KeyBinding, Via } from "./records.js"
 export type {
   DevicePool,
   DevicePoolOptions,
+  DeviceRevokeBatch,
   DevicePoolMember,
   DeviceKeyAck,
   PendingDeviceKey,
@@ -296,11 +297,16 @@ export class Devices {
     )
   }
 
+  isPoolKey(id: string): boolean {
+    const record = this.records.find(id)
+    return record !== undefined && this.poolKeys.isPoolKey(record)
+  }
+
   importKey(input: PoolDeviceInput, source: KeySource) {
     return this.poolKeys.importKey(input, source)
   }
-  applyRevokes(items: readonly PoolDeviceRevoke[], peers: readonly string[]): void {
-    this.poolKeys.applyRevokes(items, peers)
+  applyRevokes(items: readonly PoolDeviceRevoke[], peers: readonly string[]) {
+    return this.poolKeys.applyRevokes(items, peers)
   }
   pendingKeys(peer?: string) {
     return this.poolKeys.pendingKeys(peer)

@@ -43,6 +43,10 @@ export type DevicePoolOptions = {
 export type PendingDeviceKey = { readonly peer: string; readonly input: PoolDeviceInput }
 export type DeviceKeyAck = Omit<LinkTunnelEnrolled, "kind" | "tx">
 export type KeySource = { readonly runnerId: string; readonly retained?: true }
+export type DeviceRevokeBatch = {
+  readonly revoked: readonly string[]
+  readonly conflicts: readonly string[]
+}
 
 const same = (left: Uint8Array, right: Uint8Array) => Buffer.from(left).equals(right)
 const encoded = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url")
@@ -271,16 +275,23 @@ export class PoolDeviceKeys {
   }
 
   /** Handoff applies historical real revokes even after this host has left that slot. */
-  applyRevokes(items: readonly PoolDeviceRevoke[], peers: readonly string[]): void {
+  applyRevokes(items: readonly PoolDeviceRevoke[], peers: readonly string[]): DeviceRevokeBatch {
     const validated = items.map((input) => ({ input, bytes: readPoolDevice(input) }))
     const ended: DeviceRecord[] = []
+    const revoked: string[] = []
+    const conflicts: string[] = []
     this.records.transaction(() => {
       for (const { input, bytes } of validated) {
         if (input.key.kind !== "revoke")
           throw new ORPCError("BAD_REQUEST", { message: "A handoff contains only revokes." })
         const answer = this.merge(input, bytes, undefined, peers)
-        if (answer.result !== "revoked")
-          throw new DomainError("CONFLICT", "A handoff key conflicts with a local device.")
+        if (answer.result !== "revoked") {
+          conflicts.push(input.device.id)
+          // Preserve this slot's real revoke without overwriting an unrelated device row.
+          this.options?.recordRevoke?.(input)
+          this.records.clearKeyAdds(input.key.slot, input.device.id)
+          this.records.clearKeyAcks(input.key.slot, input.device.id)
+        } else revoked.push(input.device.id)
         // Forward even a known tombstone: this handoff may have a different surviving route.
         this.queue(input, peers)
         if (answer.ended !== undefined) ended.push(answer.ended)
@@ -290,6 +301,7 @@ export class PoolDeviceKeys {
       for (const record of ended) this.ended(record)
     })
     this.changed()
+    return { revoked, conflicts }
   }
 
   pendingKeys(peer?: string): PendingDeviceKey[] {

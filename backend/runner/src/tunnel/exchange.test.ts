@@ -95,6 +95,7 @@ const network = (resources: Resources, count = 2, withDrop = false) => {
     admitted: boolean
     fenced: boolean
     options: ExchangeOptions
+    blockedSlots: Set<string>
   }[] = []
   for (let index = 0; index < count; index += 1) {
     const id = members[index]!.runnerId
@@ -122,12 +123,14 @@ const network = (resources: Resources, count = 2, withDrop = false) => {
       sessions,
       admitted: index === 0,
       fenced: false,
+      blockedSlots: new Set<string>(),
     } as (typeof nodes)[number]
     const tunnel = { confirmed: () => node.admitted, reload: () => {} } as unknown as Tunnel
     node.delivery = new PoolDelivery({
       devices,
       current: () => state.devicePool(),
-      session: (peer) => sessions.get(peer),
+      session: (peer, input) =>
+        input && node.blockedSlots.has(input.key.slot) ? undefined : sessions.get(peer),
       ready: (peer) => node.exchange.ready(peer, "revoked"),
       fenced: () => node.fenced,
       changed: () => {},
@@ -368,6 +371,57 @@ describe("confirmed pool exchange", () => {
       Array.from({ length: 66 }, () => [0, 52]),
     ])
       expect(linkTunnelInput.safeParse({ ...offer, capabilities }).success).toBe(false)
+  })
+
+  it("ignores unavailable historical work at the new slot's barriers without forgetting it", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    const [a, b] = net.nodes as [(typeof net.nodes)[number], (typeof net.nodes)[number]]
+    const device = net.signIn()
+    const input = a.devices.pendingKeys(b.id)[0]!.input
+    const old = {
+      ...input,
+      key: {
+        ...input.key,
+        kind: "revoke" as const,
+        slot: net.slot === "2".repeat(26) ? "3".repeat(26) : "2".repeat(26),
+      },
+    }
+    a.store.devices.queueKey({
+      peer: b.id,
+      slot: old.key.slot,
+      id: old.device.id,
+      kind: "revoke",
+      payload: JSON.stringify(old),
+    })
+    a.blockedSlots.add(old.key.slot)
+    net.sync()
+    await net.drain()
+    expect(ready(net)).toBe(true)
+    expect(a.exchange.replayed(b.id)).toBe(true)
+    expect(b.store.devices.find(device)?.revokedAt).toBeNull()
+    expect(a.devices.pendingKeys(b.id)).toEqual([{ peer: b.id, input: old }])
+  })
+
+  it("keeps every current-slot revoke in the barrier even when that row has no session", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    const [a, b] = net.nodes as [(typeof net.nodes)[number], (typeof net.nodes)[number]]
+    const device = net.signIn()
+    a.devices.signOutKey(device)
+    a.blockedSlots.add(net.slot)
+    net.sync()
+    await net.drain()
+    expect(a.exchange.replayed(b.id)).toBe(false)
+    expect(a.exchange.ready(b.id, "revoked")).toBe(false)
+    expect(
+      a.devices
+        .pendingKeys(b.id)
+        .some((row) => row.input.key.slot === net.slot && row.input.key.kind === "revoke"),
+    ).toBe(true)
+    expect(net.sent.some((event) => event.input.kind === "state")).toBe(false)
   })
 
   it("lets the smaller runner initiate each newly admitted connection", async ({ resources }) => {
@@ -614,6 +668,51 @@ describe("confirmed pool exchange", () => {
     ).toEqual({ result: "stale" })
     expect(a.exchange.ready(b.id, "dropped")).toBe(false)
     await net.drain()
+  })
+
+  it("backs off refused exchanges and stops checking a disconnected peer until its session changes", async ({
+    resources,
+  }) => {
+    vi.useFakeTimers()
+    try {
+      const net = network(resources)
+      const [a, b] = net.nodes as [(typeof net.nodes)[number], (typeof net.nodes)[number]]
+      const session = vi.spyOn(a.options, "session")
+      net.hook((event) => {
+        if (event.input.kind === "offer") throw new Error("Unavailable reply")
+      })
+      net.sync()
+      await net.drain()
+      const attempts = () =>
+        net.sent.filter((event) => event.from === a.id && event.input.kind === "offer").length
+      expect(attempts()).toBe(1)
+      for (const delay of [15_000, 30_000, 60_000, 120_000, 180_000, 180_000]) {
+        const before = attempts()
+        // eslint-disable-next-line no-await-in-loop -- Advance each successive retry deadline.
+        await vi.advanceTimersByTimeAsync(delay - 1)
+        net.sync()
+        // eslint-disable-next-line no-await-in-loop -- Drain notifications before checking this deadline.
+        await net.drain()
+        expect(attempts()).toBe(before)
+        // eslint-disable-next-line no-await-in-loop -- Complete the deadline before the next retry.
+        await vi.advanceTimersByTimeAsync(1)
+        // eslint-disable-next-line no-await-in-loop -- Replies schedule the next round asynchronously.
+        await net.drain()
+        expect(attempts()).toBe(before + 1)
+      }
+      a.sessions.delete(b.id)
+      await vi.advanceTimersByTimeAsync(180_000)
+      const checks = session.mock.calls.length
+      await vi.advanceTimersByTimeAsync(24 * 60 * 60_000)
+      expect(session).toHaveBeenCalledTimes(checks)
+      net.hook(undefined)
+      net.connect(a, b)
+      net.sync()
+      await net.drain()
+      expect(ready(net)).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("ignores a replaced socket's late reply and retries a refusal only after its deadline", async ({

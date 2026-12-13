@@ -118,8 +118,12 @@ export class DeviceRecords {
       void this.queries.run`RELEASE device_keys`
       return answer
     } catch (error) {
-      void this.queries.run`ROLLBACK TO device_keys`
-      void this.queries.run`RELEASE device_keys`
+      try {
+        void this.queries.run`ROLLBACK TO device_keys`
+        void this.queries.run`RELEASE device_keys`
+      } catch {
+        // SQLITE_FULL/IOERR may already have rolled back the enclosing transaction.
+      }
       throw error
     }
   }

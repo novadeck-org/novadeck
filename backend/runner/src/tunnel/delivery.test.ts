@@ -53,6 +53,8 @@ const setup = (resources: Resources) => {
   let readyA = true
   let readyB = true
   let availableA = true
+  const blockedSlots = new Set<string>()
+  let lookups = 0
   const sent: { direction: string; input: PoolDeviceInput | LinkTunnelEnrolled }[] = []
   let hook: ((input: PoolDeviceInput) => Promise<KeyAnswer>) | undefined
   let inFlight = 0
@@ -94,7 +96,10 @@ const setup = (resources: Resources) => {
   deliveryA = new PoolDelivery({
     devices: devicesA,
     current: () => poolA,
-    session: () => (availableA ? sessionA : undefined),
+    session: (_peer, input) => {
+      lookups += 1
+      return availableA && (!input || !blockedSlots.has(input.key.slot)) ? sessionA : undefined
+    },
     fenced: () => fenceA,
     ready: () => readyA,
     changed: () => {},
@@ -170,10 +175,145 @@ const setup = (resources: Resources) => {
       sessionA = { ...sessionA, revision }
     },
     maxInFlight: () => maxInFlight,
+    lookups: () => lookups,
+    blockSlot: (blocked: string) => {
+      blockedSlots.add(blocked)
+    },
   }
 }
 
 describe("pool key delivery", () => {
+  it("skips an unavailable old slot without blocking current revokes, enrolments or acks", async ({
+    resources,
+  }) => {
+    vi.useFakeTimers()
+    try {
+      const test = setup(resources)
+      const live = test.signIn()
+      const initial = test.devicesA.pendingKeys(test.b.runnerId)[0]!.input
+      const old = {
+        ...initial,
+        key: { ...initial.key, kind: "revoke" as const, slot: "2".repeat(26) },
+      }
+      test.storeA.devices.queueKey({
+        peer: test.b.runnerId,
+        slot: old.key.slot,
+        id: old.device.id,
+        kind: "revoke",
+        payload: JSON.stringify(old),
+      })
+      test.blockSlot(old.key.slot)
+      const revoked = test.signIn()
+      test.devicesA.revoke(revoked, owner)
+      await test.flush()
+      expect(test.storeB.devices.find(revoked)?.revokedAt).not.toBeNull()
+      expect(test.storeB.devices.find(live)?.revokedAt).toBeNull()
+      expect(test.devicesA.pins(live).add.map((pin) => pin.runnerId)).toEqual([
+        test.a.runnerId,
+        test.b.runnerId,
+      ])
+      expect(test.devicesA.pendingKeys(test.b.runnerId)).toEqual([
+        { peer: test.b.runnerId, input: old },
+      ])
+      expect(
+        test.sent
+          .filter((event) => event.direction === "A" && "key" in event.input)
+          .map((event) => "key" in event.input && event.input.key.kind),
+      ).toEqual(["revoke", "enrol"])
+      const lookups = test.lookups()
+      await vi.advanceTimersByTimeAsync(24 * 60 * 60_000)
+      expect(test.lookups()).toBe(lookups)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("waits for a link event when unreachable and reconnects immediately", async ({
+    resources,
+  }) => {
+    vi.useFakeTimers()
+    try {
+      const test = setup(resources)
+      const device = test.signIn()
+      test.availableA(false)
+      await test.deliveryA.flush()
+      const lookups = test.lookups()
+      await vi.advanceTimersByTimeAsync(24 * 60 * 60_000)
+      expect(test.lookups()).toBe(lookups)
+      expect(test.sent).toEqual([])
+      test.availableA(true)
+      await test.deliveryA.reconnect(test.b.runnerId)
+      expect(test.storeB.devices.find(device)?.revokedAt).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("backs off live-session failures to three minutes and resets on session replacement", async ({
+    resources,
+  }) => {
+    vi.useFakeTimers()
+    try {
+      const test = setup(resources)
+      test.signIn()
+      test.hook(async () => {
+        throw new Error("Unavailable reply")
+      })
+      const attempts = () =>
+        test.sent.filter((event) => event.direction === "A" && "key" in event.input).length
+      await test.deliveryA.flush()
+      expect(attempts()).toBe(1)
+      for (const delay of [15_000, 30_000, 60_000, 120_000, 180_000, 180_000]) {
+        const before = attempts()
+        // eslint-disable-next-line no-await-in-loop -- Advance each successive retry deadline.
+        await vi.advanceTimersByTimeAsync(delay - 1)
+        expect(attempts()).toBe(before)
+        // eslint-disable-next-line no-await-in-loop -- Repeated notifications do not bypass backoff.
+        await test.deliveryA.flush()
+        expect(attempts()).toBe(before)
+        // eslint-disable-next-line no-await-in-loop -- Complete this deadline before checking the next.
+        await vi.advanceTimersByTimeAsync(1)
+        expect(attempts()).toBe(before + 1)
+      }
+      const before = attempts()
+      test.replaceA()
+      await test.deliveryA.reconnect(test.b.runnerId)
+      expect(attempts()).toBe(before + 1)
+      test.availableA(false)
+      await vi.advanceTimersByTimeAsync(15_000)
+      const lookups = test.lookups()
+      await vi.advanceTimersByTimeAsync(24 * 60 * 60_000)
+      expect(test.lookups()).toBe(lookups)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("cancels the old send immediately when a new session arrives", async ({ resources }) => {
+    const test = setup(resources)
+    const id = test.signIn()
+    let began!: () => void
+    const started = new Promise<void>((done) => {
+      began = done
+    })
+    let finish!: (answer: KeyAnswer) => void
+    test.hook(() => {
+      began()
+      return new Promise((done) => {
+        finish = done
+      })
+    })
+    const old = test.deliveryA.flush()
+    await started
+    test.replaceA()
+    test.hook(undefined)
+    await test.deliveryA.reconnect(test.b.runnerId)
+    await old
+    expect(test.storeB.devices.find(id)?.revokedAt).toBeNull()
+    expect(test.devicesA.pendingKeys(test.b.runnerId)).toEqual([])
+    finish({ credential: null, keyResult: "enrolled" })
+  })
+
   it("delivers committed keys and enrolment acks across the edge without a ticket", async ({
     resources,
   }) => {
@@ -202,11 +342,13 @@ describe("pool key delivery", () => {
     const id = test.signIn()
     test.hook(async (input) => {
       test.deliveryB.receive(test.a.runnerId, input)
+      test.readyB(false)
       throw new Error("Reply lost")
     })
     await test.deliveryA.flush()
     expect(test.devicesA.pendingKeys(test.b.runnerId)).toHaveLength(1)
     test.hook(undefined)
+    test.readyB(true)
     await test.deliveryA.reconnect(test.b.runnerId)
     await test.flush()
     expect(test.devicesA.pendingKeys(test.b.runnerId)).toEqual([])
@@ -284,6 +426,7 @@ describe("pool key delivery", () => {
     await test.deliveryA.flush()
     expect(test.devicesA.pendingKeys(test.b.runnerId)).toHaveLength(1)
     test.hook(undefined)
+    await test.deliveryA.reconnect(test.b.runnerId)
     await test.flush()
     expect(test.devicesA.pendingKeys(test.b.runnerId)).toEqual([])
   })
@@ -331,6 +474,34 @@ describe("pool key delivery", () => {
     expect(test.storeA.devices.find(id)?.revokedAt).not.toBeNull()
     expect(test.devicesA.pins(id).add).toEqual([])
     expect(test.devicesA.pendingKeys(test.b.runnerId)).toEqual([])
+  })
+
+  it("uses a durable enrolled receipt for its exact operation and never a later revoke", async ({
+    resources,
+  }) => {
+    const test = setup(resources)
+    const id = test.signIn()
+    test.hook(async () => ({ credential: null, keyResult: "full" }))
+    await test.deliveryA.flush()
+    expect(test.devicesA.pendingKeys(test.b.runnerId)).toHaveLength(1)
+    const ack: LinkTunnelEnrolled = {
+      kind: "enrolled",
+      tx: identity(),
+      slot: test.slot,
+      origin: test.origin,
+      epoch: test.epoch,
+      id,
+      runnerId: test.b.runnerId,
+      member: test.b.member,
+      hostKey: Buffer.from(test.b.hostKey).toString("base64url"),
+    }
+    expect(test.deliveryA.enrolled(test.b.runnerId, ack)).toEqual({ result: "kept" })
+    expect(test.devicesA.pendingKeys(test.b.runnerId)).toEqual([])
+    test.devicesA.revoke(id, owner)
+    expect(test.deliveryA.enrolled(test.b.runnerId, ack)).toEqual({ result: "conflict" })
+    expect(test.devicesA.pendingKeys(test.b.runnerId).map((row) => row.input.key.kind)).toEqual([
+      "revoke",
+    ])
   })
 
   it("retries a sleeping peer at capacity after space opens", async ({ resources }) => {
