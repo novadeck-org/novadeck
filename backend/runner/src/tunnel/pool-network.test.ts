@@ -395,6 +395,10 @@ const surrender = async (resources: Resources, fixture: JoinFixture) => {
   d.devices.onEnded(ended)
   const local = owner(53)
   const remote = owner(53)
+  // Wire keeps both authenticated sessions alive until close. Pool only holds
+  // weak references, and a machine link reconnect is independent of either UI.
+  resources.defer(() => d.pool.endSession(local, "closed"))
+  resources.defer(() => a.pool.endSession(remote, "closed"))
   const caller = d.pool.session(local)
   const approver = a.pool.session(remote)
   await tick()
@@ -740,6 +744,23 @@ describe("configured singleton surrender", () => {
     expect(node(4).pool.views.read(owner(53)).recent).toContainEqual(
       expect.objectContaining({ tx, outcome: "committed" }),
     )
+  })
+
+  it("withdraws consent when the joining owner's handshake is replaced during review", async ({
+    resources,
+  }) => {
+    const { node, approve, local, tx, old, calls } = await surrender(resources, {
+      born: 2,
+      multi: true,
+    })
+    const d = node(4)
+    d.pool.endSession(local, "replaced")
+    await approve()
+    expect(d.pool.views.read(owner(53)).requests).toMatchObject([{ tx, phase: "withdrawn" }])
+    expect(
+      calls.some(({ from, input }) => from === 4 && input.kind === "offer" && input.tx === tx),
+    ).toBe(false)
+    expect(d.journal.current()).toEqual(old)
   })
 
   it("recovers the rejection floor after the joining machine loses the probe on restart", async ({
