@@ -394,6 +394,7 @@ describe("durable pool votes and decisions", () => {
       tx,
       coordinator: b,
       digest: proposalDigest(tx, b, plan.proposal),
+      revision: 52,
     })
     expect(coordinator.journal.work(tx)?.pending).toEqual([])
     expect(coordinator.journal.outstanding()).toEqual([])
@@ -558,6 +559,7 @@ describe("durable pool votes and decisions", () => {
       tx,
       coordinator: a,
       digest: prepare(b).digest,
+      revision: 52,
     })
     expect(coordinator.journal.work(tx)?.pending).toEqual([])
     expect(coordinator.journal.outstanding().map((work) => work.tx)).not.toContain(tx)
@@ -1219,6 +1221,68 @@ describe("durable pool votes and decisions", () => {
     expect(voter.journal.outstanding().map((work) => work.tx)).toContain(tx)
     expect(voter.engine.receive(a, decision("commit", b))).toMatchObject({ result: "committed" })
     expect(voter.journal.locked()?.tx).toBe(id(9))
+  })
+
+  it.for([52, 53])(
+    "records an authenticated unknown abort at its supplied revision %s",
+    (revision, { resources }) => {
+      const net = network(resources)
+      const voter = net.nodes.get(b)!
+      const input = decision("abort", b)
+      const answer = voter.engine.receive(a, input, revision)
+      expect(answer).toMatchObject({
+        result: "unknown",
+        tx,
+        coordinator: a,
+        digest: input.digest,
+        by: b,
+        version: null,
+      })
+      expect(voter.journal.rejected(tx)).toEqual({
+        tx,
+        coordinator: a,
+        digest: input.digest,
+        revision,
+      })
+      net.restart(b)
+      expect(voter.engine.receive(a, input)).toEqual(answer)
+      expect(voter.journal.rejected(tx)?.revision).toBe(revision)
+      expect(voter.engine.receive(a, prepare(b), revision)).toEqual({ result: "conflict" })
+      expect(voter.journal.locked()).toBeUndefined()
+    },
+  )
+
+  it("uses an existing 53 vote instead of replacing it with a lower-floor rejection", async ({
+    resources,
+  }) => {
+    const selected = admission(true)
+    const net = network(resources, selected)
+    net.state.offline = true
+    net.nodes.get(a)!.engine.coordinate(tx, selected)
+    const voter = net.nodes.get(b)!
+    const digest = proposalDigest(tx, a, selected.proposal)
+    voter.engine.receive(a, { ...prepare(b), proposal: selected.proposal, digest, surrender: true })
+    await voter.engine.advance(tx)
+    expect(voter.journal.work(tx)).toMatchObject({ revision: 53, phase: "prepared" })
+    expect(voter.engine.receive(a, { ...decision("abort", b), digest }, 52)).toMatchObject({
+      result: "aborted",
+    })
+    expect(voter.journal.work(tx)).toMatchObject({ revision: 53, phase: "aborted", digest })
+    expect(voter.journal.rejected(tx)).toBeUndefined()
+  })
+
+  it("refuses unsupported rejection floors without interpreting or replacing their replay records", ({
+    resources,
+  }) => {
+    const net = network(resources)
+    const voter = net.nodes.get(b)!
+    const input = decision("abort", b)
+    voter.journal.reject(tx, a, input.digest, 54)
+    expect(voter.engine.receive(a, input)).toEqual({ result: "outdated" })
+    expect(voter.journal.rejected(tx)?.revision).toBe(54)
+    expect(voter.engine.receive(a, decision("abort", b, id(8)), 54)).toEqual({ result: "outdated" })
+    expect(voter.journal.rejected(id(8))).toBeUndefined()
+    expect(voter.journal.current()?.hash).toBe(before.hash)
   })
 
   it("records unknown aborts before prepare and rejects wrong identities and newer work", ({

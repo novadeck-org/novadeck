@@ -275,6 +275,56 @@ describe("the durable pool change journal", () => {
     expect(journal.outstanding().map(({ tx }) => tx)).toEqual([held.tx, unknown.tx])
   })
 
+  it.for([52, 53])(
+    "keeps rejection revision %s exact across repeated delivery and restart",
+    (revision, { journal, store, path, resources }) => {
+      const held = work()
+      const rejected = work(101)
+      journal.begin(held)
+      journal.reject(rejected.tx, rejected.coordinator, rejected.digest, revision)
+      journal.reject(rejected.tx, rejected.coordinator, rejected.digest, revision)
+      const expected = {
+        tx: rejected.tx,
+        coordinator: rejected.coordinator,
+        digest: rejected.digest,
+        revision,
+      }
+      expect(journal.rejected(rejected.tx)).toEqual(expected)
+      expect(
+        store.queries.get`SELECT required_revision FROM tunnel_work WHERE tx=${rejected.tx}`
+          ?.required_revision,
+      ).toBe(revision)
+      expect(() =>
+        journal.reject(
+          rejected.tx,
+          rejected.coordinator,
+          rejected.digest,
+          revision === 53 ? 52 : 53,
+        ),
+      ).toThrow(/conflicts/)
+      expect(journal.locked()?.tx).toBe(held.tx)
+      store.close()
+      const reopened = new WorkspaceStore(path)
+      resources.defer(() => reopened.close())
+      const recovered = new PoolJournal(reopened.queries)
+      recovered.prune({ orphans: true })
+      expect(recovered.rejected(rejected.tx)).toEqual(expected)
+      expect(() => recovered.begin(rejected)).toThrow(/conflicts/)
+      expect(recovered.locked()?.tx).toBe(held.tx)
+    },
+  )
+
+  it("rejects invalid rejection floors without writing a partial replay row", ({ journal }) => {
+    const rejected = work(101)
+    for (const revision of [0, 1.5, Number.MAX_SAFE_INTEGER + 1])
+      expect(() =>
+        journal.reject(rejected.tx, rejected.coordinator, rejected.digest, revision),
+      ).toThrow()
+    expect(journal.rejected(rejected.tx)).toBeUndefined()
+    expect(journal.work(rejected.tx)).toBeUndefined()
+    expect(journal.locked()).toBeUndefined()
+  })
+
   it("persists an early abort without inventing a proposal, and rejects late prepare after restart", ({
     journal,
     store,
@@ -290,6 +340,7 @@ describe("the durable pool change journal", () => {
       tx: rejected.tx,
       coordinator: rejected.coordinator,
       digest: rejected.digest,
+      revision: 52,
     })
     expect(journal.work(rejected.tx)).toBeUndefined()
     expect(journal.locked()).toEqual(held)

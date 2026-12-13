@@ -9,6 +9,7 @@ import {
   type LinkTunnelPayload,
   type Machine,
   type PoolDeviceInput,
+  type PoolDeviceRevoke,
   type PoolHead,
   type PoolMember,
   type PoolRemoval,
@@ -175,7 +176,7 @@ export class Pool implements PoolHost {
           held?.head?.slot === items[0]?.key.slot && held
             ? edgesOf(held).flatMap(({ a, b }) => (a === here ? [b] : b === here ? [a] : []))
             : []
-        devices.applyRevokes(
+        this.applyRevokes(
           items,
           neighbours.filter((id) => peers.includes(id)),
         )
@@ -225,6 +226,12 @@ export class Pool implements PoolHost {
           const id = a === here ? b : b === here ? a : null
           return !id || this.exchange.supportsSurrender(id)
         }),
+      retainedEdge: (id, edge) => {
+        const link = store.links.find(id)
+        return (
+          !!link?.securePair && link.removedAt === undefined && credentialId(link.reach) === edge
+        )
+      },
       peer: (id) => this.peer(id),
       candidate: (peer) => {
         const snapshot = current()
@@ -581,7 +588,11 @@ export class Pool implements PoolHost {
   }
 
   private minimum(input: LinkTunnelInput): number {
-    if (input.kind === "surrender" || ("surrender" in input && input.surrender))
+    if (
+      input.kind === "surrender" ||
+      ("surrender" in input && input.surrender) ||
+      (input.kind === "abort" && input.route?.surrender)
+    )
       return poolSurrenderSince
     switch (input.kind) {
       case "commit":
@@ -594,6 +605,7 @@ export class Pool implements PoolHost {
         return (
           this.options.journal.work(input.tx)?.revision ??
           this.options.journal.finished(input.tx)?.revision ??
+          this.options.journal.rejected(input.tx)?.revision ??
           poolRecoverySince
         )
       default:
@@ -792,6 +804,7 @@ export class Pool implements PoolHost {
             ...input,
             route: {
               proposal: work.proposal,
+              ...(work.revision === poolSurrenderSince && { surrender: true as const }),
               roster: this.changes.planOf(work).before.find((s) => includes(s, this.here))!.roster,
             },
           }
@@ -1023,6 +1036,7 @@ export class Pool implements PoolHost {
     tree: readonly PoolRoute[],
     input: LinkTunnelPayload<"abort">,
     version: string,
+    revision: number,
   ): void {
     const { links, journal } = this.options
     const { tx, coordinator, digest: claimed } = input
@@ -1060,7 +1074,7 @@ export class Pool implements PoolHost {
         )
           return
         if (journal.finished(tx)) return
-        this.changes.receive(id, input)
+        this.changes.receive(id, input, revision)
         this.discardProbe(tx)
       })
       .catch(() => this.changed())
@@ -1090,10 +1104,12 @@ export class Pool implements PoolHost {
     const work = journal.work(tx)
     const finished = !work ? journal.finished(tx) : undefined
     const probe = this.probes.get(tx)
-    const held = work ?? finished ?? probe ?? journal.rejected(tx)
+    const rejected = !work && !finished ? journal.rejected(tx) : undefined
+    const held = work ?? finished ?? probe ?? rejected
     if (held && (held.digest !== claimed || held.coordinator !== coordinator))
       return { result: "conflict" }
-    if ((work?.revision ?? finished?.revision ?? 0) > poolSurrenderSince) return outdated
+    if ((work?.revision ?? finished?.revision ?? rejected?.revision ?? 0) > poolSurrenderSince)
+      return outdated
     if (input.kind === "prepare" && proposalDigest(tx, coordinator, input.proposal) !== claimed)
       return { result: "conflict" }
     if (finished) {
@@ -1235,6 +1251,10 @@ export class Pool implements PoolHost {
       work.input !== journal.current()?.roster.version
     )
       return { result: "conflict" }
+    const revision =
+      bound?.support || (input.kind === "abort" && input.route?.surrender)
+        ? poolSurrenderSince
+        : poolRecoverySince
     if (
       input.kind === "abort" &&
       coordinator !== id &&
@@ -1246,10 +1266,10 @@ export class Pool implements PoolHost {
         ? this.changes.planOf(work).before.find((s) => includes(s, coordinator))?.roster.version
         : bound?.version
       if (!version) return forbidden()
-      this.confirmAbort(id, edge, tree, input, version)
+      this.confirmAbort(id, edge, tree, input, version, revision)
       return missing
     }
-    const answer = this.changes.receive(id, input)
+    const answer = this.changes.receive(id, input, revision)
     if (answer.result === "conflict" && answer.held) {
       // The older coordinator can retry this same proposal when the lock clears.
       // Its staged snapshots expire on the original deadline.
@@ -1274,6 +1294,51 @@ export class Pool implements PoolHost {
     return id
   }
 
+  /** A retired bridge can still be the only path between old peers.
+   * Record and queue together, before acknowledging. The journal's first
+   * (slot, device) insertion prevents a replay from reviving a drained row.
+   * Delivery rechecks the exact credential on each live recovery session. */
+  private applyRevokes(
+    items: readonly PoolDeviceRevoke[],
+    neighbours: readonly string[],
+    source?: string,
+  ): void {
+    const { devices, store, journal } = this.options
+    const oldSlot = items[0]?.key.slot
+    if (!oldSlot) return
+    if (oldSlot === journal.current()?.roster.head?.slot) {
+      devices.applyRevokes(items, neighbours)
+      return
+    }
+    const rows = store.queries.all`
+      SELECT DISTINCT r.peer,r.edge FROM tunnel_routes r JOIN tunnel_work w ON w.tx=r.tx
+      WHERE r.slot=${oldSlot} AND json_extract(r.payload,'$.released')=0
+        AND w.required_revision<=${poolSurrenderSince}`
+    const peers = new Set<string>()
+    for (const row of rows) {
+      const id = String(row.peer)
+      if (id === source) continue
+      const link = store.links.find(id)
+      if (link && link.removedAt === undefined && credentialId(link.reach) === row.edge)
+        peers.add(id)
+    }
+    const fresh: PoolDeviceRevoke[] = []
+    const known: PoolDeviceRevoke[] = []
+    for (const item of items) {
+      const saved = store.queries
+        .get`SELECT 1 FROM tunnel_revokes WHERE slot=${oldSlot} AND id=${item.device.id}`
+      // The legacy device envelope requires a label. Never relay the private name.
+      const revoke = { ...item, device: { id: item.device.id, name: "Phone" } }
+      if (saved) known.push(revoke)
+      else fresh.push(revoke)
+    }
+    if (known.length) devices.applyRevokes(known, [])
+    if (fresh.length) {
+      devices.applyRevokes(fresh, [...peers])
+      journal.afterCommit(() => this.schedule())
+    }
+  }
+
   key(session: Session, input: PoolDeviceInput) {
     const id = this.verified(session)
     readPoolDevice(input)
@@ -1282,9 +1347,10 @@ export class Pool implements PoolHost {
       if (input.key.kind !== "revoke") return forbidden()
       const pool = this.state.devicePool()
       this.options.journal.atomic(() =>
-        this.options.devices.applyRevokes(
+        this.applyRevokes(
           [poolDeviceRevoke.parse(input)],
           pool?.slot === input.key.slot ? pool.neighbours.filter((p) => p !== id) : [],
+          id,
         ),
       )
       return { credential: null, keyResult: "revoked" } as const

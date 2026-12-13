@@ -126,12 +126,18 @@ export class PoolChanges {
     })
   }
 
-  receive(peer: string, input: ChangeInput): LinkTunnelAnswer {
+  /** The authenticated probe supplies the floor only when no vote has been recorded. */
+  receive(
+    peer: string,
+    input: ChangeInput,
+    rejectRevision: number = poolRecoverySince,
+  ): LinkTunnelAnswer {
     if (this.closed || input.to !== this.options.runner) return { result: "conflict" }
     const rejected = this.journal.rejected(input.tx)
     if (rejected !== undefined) {
       if (rejected.coordinator !== input.coordinator || rejected.digest !== input.digest)
         return { result: "conflict" }
+      if (rejected.revision > revision) return { result: "outdated" }
       return input.kind === "prepare" ? { result: "conflict" } : this.unknown(input)
     }
     const work = this.journal.work(input.tx)
@@ -141,9 +147,11 @@ export class PoolChanges {
     )
       return { result: "conflict" }
     if (work !== undefined && work.revision > revision) return { result: "outdated" }
+    if (work === undefined && rejectRevision > revision) return { result: "outdated" }
     if (input.kind === "prepare") return this.prepare(peer, input, work)
     if (work === undefined) {
-      if (input.kind === "abort") this.journal.reject(input.tx, input.coordinator, input.digest)
+      if (input.kind === "abort")
+        this.journal.reject(input.tx, input.coordinator, input.digest, rejectRevision)
       return this.unknown(input)
     }
     const plan = this.planOf(work)

@@ -84,6 +84,8 @@ export type AdmissionOptions = {
   readonly here: string
   readonly current: () => PoolSnapshot
   readonly peer: (id: string) => AdmissionPeer | undefined
+  /** A reconnect can lose the session without changing a frozen tree edge. */
+  readonly retainedEdge?: (id: string, edge: string) => boolean
   /** Checks the current principal and active direct-device provenance. */
   readonly authorized: (session: string, role: "owner" | "destination" | "surrender") => boolean
   /** Returns the same staged public candidate on retries; changes invalidate the old preview. */
@@ -137,6 +139,8 @@ type Joining = {
   /** The submitted decision permits a reverse prepare before its acknowledgement arrives. */
   intent?: boolean
   acknowledged?: boolean
+  retryTimer?: ReturnType<typeof setTimeout>
+  retryDelay?: number
   released?: boolean
   sending?: boolean
   confirmedBy?: string
@@ -273,12 +277,16 @@ export class PoolAdmissions {
       )
         return false
       if (current === undefined || current.hash !== pending.base.hash) return false
-      if (pending.incoming?.surrender) this.capable(pending.base)
+      // A reconnect starts with no capability announcements. Retain the
+      // request on the same credentials, then check live support at release
+      // and again before voting.
+      const retained = (id: string, edge: string) =>
+        this.options.retainedEdge?.(id, edge) ?? this.peer(id).edge === edge
       for (const route of pending.tree) {
         if (route.parent === this.options.here) {
-          if (this.peer(route.runnerId).edge !== route.edge) return false
+          if (!retained(route.runnerId, route.edge!)) return false
         } else if (route.runnerId === this.options.here && route.parent !== null) {
-          if (this.peer(route.parent).edge !== route.edge) return false
+          if (!retained(route.parent, route.edge!)) return false
         }
       }
       if (pending.request.sponsor === this.options.here) {
@@ -341,9 +349,11 @@ export class PoolAdmissions {
                 ? "withdrawn"
                 : joining.acknowledged === true
                   ? "waiting"
-                  : joining.request
-                    ? "review"
-                    : "requested",
+                  : joining.intent === true
+                    ? "confirming"
+                    : joining.request
+                      ? "review"
+                      : "requested",
           }))
       : []
     const active = [...this.pending.values()].filter((pending) =>
@@ -460,6 +470,7 @@ export class PoolAdmissions {
 
   private closeJoining(id: string, joining: Joining, committed = false): void {
     if (this.joining.get(id) === joining) this.joining.delete(id)
+    clearTimeout(joining.retryTimer)
     joining.completed = committed
     joining.seen.clear()
     delete joining.intent
@@ -542,33 +553,50 @@ export class PoolAdmissions {
     })
   }
 
-  ask(id: string): void {
-    const peer = this.peer(id)
+  private ask(peer: AdmissionPeer, session: string, snapshot: PoolSnapshot): void {
+    const id = peer.runnerId
     this.direction(peer, peer.edge)
     this.options.enqueue(async () => {
-      await this.send(id, { kind: "askJoin", edge: peer.edge }, peer.edge)
+      const answer = await this.send(id, { kind: "askJoin", edge: peer.edge }, peer.edge)
+      // Between configured singletons only the redeemer gives up its slot.
+      // An issuer can be the joining side only when the peer is a larger pool.
+      if (
+        answer.result !== "merge-required" ||
+        snapshot.roster.members.length !== 1 ||
+        peer.revision < poolSurrenderSince ||
+        this.options.current().hash !== snapshot.hash ||
+        !this.options.authorized(session, "surrender")
+      )
+        return
+      this.direction(this.peer(id, poolSurrenderSince), peer.edge, peer.issuer, peer.redeemer)
+      this.begin(id)
     })
   }
 
   joinPlan(session: string, id: string): PoolJoinPlan {
     this.authorized(session, "owner")
-    const current = this.options.current().roster
+    const snapshot = this.options.current()
+    const current = snapshot.roster
     const peer = this.peer(id)
     if (
       current.head &&
       !this.joining.has(id) &&
       (peer.issuer === this.options.here || current.members.length > 1)
     ) {
-      this.ask(id)
-      if (
-        current.members.length === 1 &&
-        peer.revision >= poolSurrenderSince &&
-        this.options.authorized(session, "surrender")
+      const incoming = [...this.pending.values()].find(
+        ({ request }) =>
+          request.sponsor === this.options.here &&
+          request.joining.id === id &&
+          request.edge === peer.edge,
       )
-        this.begin(id)
-      return conflict(
-        "Confirm joining on the other computer. A computer with its own slot must leave it first.",
-      )
+      if (incoming && this.valid(incoming)) {
+        if (incoming.consent) return conflict("Joining is waiting for approval here.")
+        return conflict("Confirm joining on the other computer.")
+      }
+      this.ask(peer, session, snapshot)
+      if (current.members.length === 1 && peer.revision >= poolSurrenderSince)
+        return conflict("Checking which computer can join. Try again shortly.")
+      return conflict("Confirm joining on the other computer.")
     }
     if (current.head !== null) this.authorized(session, "surrender")
     this.begin(id)
@@ -593,9 +621,15 @@ export class PoolAdmissions {
     if (joining.input.surrender) this.authorized(session, "surrender")
     const request = joining.request
     if (joining.seen.get(session) !== request.digest) return forbidden()
-    if (joining.intent !== undefined && joining.intent !== allow) return conflict()
+    if (joining.intent !== undefined && joining.intent !== allow)
+      return conflict(
+        joining.intent
+          ? "Confirmation was already sent. You can no longer cancel this join here."
+          : "This join was already declined.",
+      )
     joining.intent = allow
     if (allow && joining.confirmedBy === undefined) joining.confirmedBy = session
+    this.notify()
     const answer = await this.send(
       joining.peer.runnerId,
       {
@@ -607,7 +641,25 @@ export class PoolAdmissions {
         allow,
       },
       request.edge,
-    )
+    ).catch((error: unknown) => {
+      if (error instanceof DomainError) throw error
+      return { result: "pending" } as const
+    })
+    if (answer.result === "pending" && allow) {
+      // The reply can be lost after the sponsor has already begun voting.
+      // Keep that one decision visible and replay only its exact consent.
+      if (this.joining.get(joining.peer.runnerId) !== joining || joining.acknowledged) return
+      if (!joining.retryTimer) {
+        joining.retryDelay = Math.min((joining.retryDelay ?? 500) * 2, 30_000)
+        joining.retryTimer = setTimeout(() => {
+          delete joining.retryTimer
+          if (joining.acknowledged || this.joining.get(joining.peer.runnerId) !== joining) return
+          this.options.enqueue(async () => this.joinPool(joining.confirmedBy!, tx))
+        }, joining.retryDelay)
+        joining.retryTimer.unref()
+      }
+      return
+    }
     if (answer.result !== "kept") {
       if (answer.result === "stale") this.closeJoining(joining.peer.runnerId, joining)
       conflict()
@@ -622,6 +674,7 @@ export class PoolAdmissions {
       this.closeJoining(joining.peer.runnerId, joining)
       conflict()
     }
+    clearTimeout(joining.retryTimer)
     joining.acknowledged = true
     if (!allow) this.closeJoining(joining.peer.runnerId, joining)
     else this.notify()
@@ -727,18 +780,10 @@ export class PoolAdmissions {
     return { result: "kept" }
   }
 
-  /** Resend only frozen requests. A missing page or lost reply never relaxes consent. */
-  retry(): void {
-    this.reconcile()
-    for (const pending of this.pending.values()) {
-      pending.requesting = false
-      this.ready(pending)
-    }
-  }
-
   /** Shutdown does not enqueue link work. */
   dispose(): void {
     for (const pending of this.pending.values()) clearTimeout(pending.retryTimer)
+    for (const joining of this.joining.values()) clearTimeout(joining.retryTimer)
     this.pending.clear()
     this.closed.clear()
     this.joining.clear()
@@ -752,7 +797,7 @@ export class PoolAdmissions {
     pending.retryTimer = setTimeout(() => {
       delete pending.retryTimer
       this.reconcile()
-      if (this.pending.get(pending.request.tx) !== pending || pending.foreign) return
+      if (this.pending.get(pending.request.tx) !== pending || pending.started) return
       pending.requesting = false
       this.ready(pending)
     }, pending.retryDelay)
@@ -761,6 +806,10 @@ export class PoolAdmissions {
 
   private ready(pending: Pending): void {
     if (!pending.decision?.allow || pending.consent !== true || pending.started) return
+    if (pending.incoming?.surrender && this.options.capable?.(pending.base) === false) {
+      this.retryInput(pending)
+      return
+    }
     if (pending.incoming?.surrender && !pending.foreign) {
       if (pending.requesting) return
       pending.requesting = true
@@ -769,7 +818,8 @@ export class PoolAdmissions {
         if (
           this.pending.get(pending.request.tx) !== pending ||
           pending.foreign ||
-          !this.valid(pending)
+          !this.valid(pending) ||
+          this.options.capable?.(pending.base) === false
         )
           return
         try {
@@ -808,6 +858,8 @@ export class PoolAdmissions {
         await this.options.start(pending.request.tx, structuredClone(pending.plan!))
       } catch (error) {
         pending.started = false
+        if (pending.foreign && this.pending.get(pending.request.tx) === pending)
+          this.retryInput(pending)
         this.notify()
         throw error
       }

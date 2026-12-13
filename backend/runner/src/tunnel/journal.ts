@@ -42,6 +42,7 @@ export type PoolRejection = {
   readonly tx: string
   readonly coordinator: string
   readonly digest: string
+  readonly revision: number
 }
 
 const workShape = z.strictObject({
@@ -344,23 +345,39 @@ export class PoolJournal {
       JSON.parse(row.decision).phase !== "aborted"
     )
       return conflict()
-    return { tx: row.tx, coordinator: row.coordinator, digest: row.digest }
+    return {
+      tx: row.tx,
+      coordinator: row.coordinator,
+      digest: row.digest,
+      revision: row.required_revision,
+    }
   }
 
-  reject(tx: string, coordinator: string, digest: string): void {
+  reject(
+    tx: string,
+    coordinator: string,
+    digest: string,
+    requiredRevision: number = poolRecoverySince,
+  ): void {
     poolId.parse(tx)
     poolRunnerId.parse(coordinator)
     poolHash.parse(digest)
+    const revision = workShape.shape.revision.parse(requiredRevision)
     this.atomic(() => {
       const previous = this.rejected(tx)
       if (previous !== undefined) {
-        if (previous.coordinator !== coordinator || previous.digest !== digest) conflict()
+        if (
+          previous.coordinator !== coordinator ||
+          previous.digest !== digest ||
+          previous.revision !== revision
+        )
+          conflict()
         return
       }
       if (this.queries.get`SELECT 1 FROM tunnel_work WHERE tx = ${tx}` !== undefined) conflict()
       void this.queries.run`
         INSERT INTO tunnel_work (tx, coordinator, digest, required_revision, phase, graph, decision, pending)
-        VALUES (${tx}, ${coordinator}, ${digest}, ${poolRecoverySince}, 'aborted', '{"rejected":true}', '{"phase":"aborted"}', '{"runners":[]}')`
+        VALUES (${tx}, ${coordinator}, ${digest}, ${revision}, 'aborted', '{"rejected":true}', '{"phase":"aborted"}', '{"runners":[]}')`
       trimReplay(this.queries, "rejected")
     })
   }

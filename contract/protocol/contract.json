@@ -10709,7 +10709,7 @@
                 },
                 "phase": {
                   "type": "string",
-                  "enum": ["requested","review","waiting","withdrawn","newer"],
+                  "enum": ["requested","review","confirming","waiting","withdrawn","newer"],
                   "x-open": {"since":53,"unknown":"placeholder"}
                 }
               },
@@ -11161,7 +11161,7 @@
                 },
                 "phase": {
                   "type": "string",
-                  "enum": ["requested","review","waiting","withdrawn","newer"],
+                  "enum": ["requested","review","confirming","waiting","withdrawn","newer"],
                   "x-open": {"since":53,"unknown":"placeholder"}
                 }
               },
@@ -13232,7 +13232,8 @@
                     },
                     "required": ["head","version","members","edges","drops","dropHash"],
                     "additionalProperties": false
-                  }
+                  },
+                  "surrender": {"type":"boolean","const":true}
                 },
                 "required": ["proposal","roster"],
                 "additionalProperties": false

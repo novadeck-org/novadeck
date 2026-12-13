@@ -63,7 +63,7 @@ export const poolView = z
         z.strictObject({
           peer: ref,
           tx: poolId.nullable(),
-          phase: openEnum(["requested", "review", "waiting", "withdrawn"], {
+          phase: openEnum(["requested", "review", "confirming", "waiting", "withdrawn"], {
             since: poolViewSince,
             unknown: "placeholder",
           }),

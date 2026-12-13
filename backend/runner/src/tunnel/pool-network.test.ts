@@ -7,6 +7,7 @@ import {
   linkTunnelInput,
   linkTunnelAnswer,
   type PoolView,
+  type PoolDeviceInput,
   type LinkTunnelInput,
   type LinkTunnelAnswer,
 } from "@novadeck/protocol"
@@ -63,6 +64,7 @@ type JoinFixture = {
   issuer?: 1 | 4
   born: number
   older?: number
+  previousPeers?: 1 | 2
 }
 const network = (resources: Resources, ring = false, joiner?: JoinFixture) => {
   fakeClock(resources, ["setTimeout", "clearTimeout", "Date"])
@@ -100,6 +102,8 @@ const network = (resources: Resources, ring = false, joiner?: JoinFixture) => {
     dropHash: dropHash([]),
   })
   if (joiner) numbers.push(4)
+  if (joiner?.previousPeers) numbers.push(5)
+  if (joiner?.previousPeers === 2) numbers.push(6)
   const nodes = new Map<number, Node>()
   const node = (n: number) => nodes.get(n)!
   const calls: Call[] = []
@@ -109,6 +113,7 @@ const network = (resources: Resources, ring = false, joiner?: JoinFixture) => {
   const faults: {
     lose?: (call: Call) => boolean
     after?: (call: Call, reply: LinkTunnelAnswer) => void
+    device?: (from: number, to: number, input: PoolDeviceInput) => void
   } = {}
   const close = (n: number) => {
     const held = nodes.get(n)
@@ -137,7 +142,7 @@ const network = (resources: Resources, ring = false, joiner?: JoinFixture) => {
     const here = id(n)
     if (!store.queries.get`SELECT 1 FROM settings WHERE key='identity.id'`) {
       void store.queries.run`INSERT INTO settings (key,value) VALUES ('identity.id',${here})`
-      if (joiner && n === 4) {
+      if (joiner && n >= 4) {
         const own = newKeys()
         store.tunnel.keys(own, joiner.born, here)
         const head = {
@@ -193,6 +198,11 @@ const network = (resources: Resources, ring = false, joiner?: JoinFixture) => {
           channel: { open: true },
           client: {
             link: {
+              device: async (input: PoolDeviceInput) => {
+                if (!faults.device) throw new Error("Unreachable device")
+                faults.device(n, to, input)
+                return node(to).pool.key(sender(n), input)
+              },
               tunnel: async (raw: LinkTunnelInput) => {
                 const input = linkTunnelInput.parse(raw)
                 const call = { from: n, to, input }
@@ -334,6 +344,50 @@ const surrender = async (resources: Resources, fixture: JoinFixture) => {
   const { node, calls } = net
   const d = node(4)
   const a = node(1)
+  if (fixture.previousPeers) {
+    // A previous line 5—4—6. Leave its restriction and receipt exchange
+    // outstanding when 4 becomes a singleton and joins 1.
+    const single = d.journal.current()!
+    const { slotKey } = d.store.tunnel.get()!
+    const peers = fixture.previousPeers === 1 ? [5] : [5, 6]
+    const edges: [number, number, string][] = peers.map((n, index) => {
+      const other = node(n)
+      const { hostKey } = other.store.tunnel.get()!
+      other.store.tunnel.keys({ hostKey, slotKey }, fixture.born, id(4))
+      const edge = poolNonce()
+      net.connect(4, n, edge)
+      net.connect(n, 4, edge)
+      return [0, index + 1, edge]
+    })
+    const line = snapshotOf(
+      {
+        ...single.roster,
+        version: poolNonce(),
+        members: [
+          ...single.roster.members,
+          ...peers.flatMap((n) => node(n).journal.current()!.roster.members),
+        ],
+        edges,
+      },
+      single.drops,
+    )
+    for (const n of [4, ...peers]) {
+      node(n).journal.install(line)
+      node(n).changed()
+    }
+    await tick()
+    net.faults.lose = ({ from, to, input }) =>
+      (from >= 5 || to >= 5) && (input.kind === "receipt" || input.kind === "release")
+    for (const n of peers) {
+      const removed = d.pool.legacyRemove(owner(53), id(n))
+      // eslint-disable-next-line no-await-in-loop -- Each removal starts from the previous committed roster.
+      await tick(1_000)
+      // eslint-disable-next-line no-await-in-loop -- Complete the decision before the next removal.
+      await removed
+    }
+    expect(d.journal.current()!.roster.members).toHaveLength(1)
+    expect(net.pending(4).length).toBeGreaterThanOrEqual(peers.length)
+  }
   const old = d.journal.current()!
   const losing = phoneOn(d, 4)
   const retained = phoneOn(a, 1)
@@ -356,7 +410,9 @@ const surrender = async (resources: Resources, fixture: JoinFixture) => {
   await tick()
   const request = a.pool.admissions.admissions(approver).find((row) => row.tx === plan.tx)!
   expect(request).toBeDefined()
-  const before = calls.filter(({ from, to }) => from === 4 || to === 4)
+  const before = calls.filter(
+    ({ from, to }) => (from === 4 && to === 1) || (to === 4 && from === 1),
+  )
   expect(
     before.some(({ input }) =>
       ["offer", "drop", "surrender", "prepare", "state"].includes(input.kind),
@@ -459,6 +515,106 @@ describe("configured singleton surrender", () => {
     expect(node(4).journal.current()).toEqual(node(1).journal.current())
   })
 
+  it("delivers a queued real revoke on the retained old edge after switching slots and restarting", async ({
+    resources,
+  }) => {
+    const { node, approve, faults, old, base, losing, restart, pending } = await surrender(
+      resources,
+      { born: 2, previousPeers: 1 },
+    )
+    const d = node(4)
+    const slot = old.roster.head!.slot
+    const key = createECDH("prime256v1").generateKeys()
+    const revoke = {
+      device: { id: keyId(key), name: "Already revoked" },
+      revoke: true as const,
+      key: {
+        kind: "revoke" as const,
+        slot,
+        epoch: d.store.tunnel.get()!.epoch!,
+        origin: "https://" + slot + ".example",
+        publicKey: key.toString("base64url"),
+        pairedBy: id(4),
+      },
+    }
+    d.journal.atomic(() => d.devices.applyRevokes([revoke], [id(5)]))
+    const queued = () =>
+      node(4)
+        .devices.pendingKeys(id(5))
+        .map((row) => row.input)
+    expect(queued()).toEqual([revoke])
+    await approve()
+    expect(node(4).journal.current()!.roster.head).toEqual(base.roster.head)
+    expect(queued()).toEqual([revoke])
+    expect(node(5).store.devices.find(revoke.device.id)).toBeUndefined()
+    restart(4)
+    expect(queued()).toEqual([revoke])
+    const delivered: PoolDeviceInput[] = []
+    faults.device = (from, to, input) => {
+      if (from === 4 && to === 5) delivered.push(input)
+    }
+    delete faults.lose
+    node(4).reconnect()
+    await tick(32_000)
+    expect(delivered).toEqual([{ ...revoke, device: { id: revoke.device.id, name: "Phone" } }])
+    expect(node(5).store.devices.find(revoke.device.id)?.revokedAt).toEqual(expect.any(Number))
+    expect(node(5).store.devices.find(losing)).toBeUndefined()
+    expect(node(1).store.devices.find(revoke.device.id)).toBeUndefined()
+    expect(queued()).toEqual([])
+    expect(pending(4)).toEqual([])
+  })
+
+  it("relays a late revoke once across a retained old line after surrender, without its label", async ({
+    resources,
+  }) => {
+    const { node, approve, faults, old, base, losing, restart } = await surrender(resources, {
+      born: 2,
+      previousPeers: 2,
+    })
+    await approve()
+    expect(node(4).journal.current()!.roster.head).toEqual(base.roster.head)
+    const slot = old.roster.head!.slot
+    const key = createECDH("prime256v1").generateKeys()
+    const revoke = {
+      device: { id: keyId(key), name: "Private phone name" },
+      revoke: true as const,
+      key: {
+        kind: "revoke" as const,
+        slot,
+        epoch: poolNonce(),
+        origin: "https://" + slot + ".example",
+        publicKey: key.toString("base64url"),
+        pairedBy: id(5),
+      },
+    }
+    const receive = () => node(4).pool.key(sender(5), revoke)
+    expect(receive().keyResult).toBe("revoked")
+    expect(receive().keyResult).toBe("revoked")
+    const queued = () =>
+      node(4)
+        .devices.pendingKeys()
+        .filter((item) => item.input.device.id === revoke.device.id)
+    const expected = { ...revoke, device: { ...revoke.device, name: "Phone" } }
+    expect(queued()).toEqual([{ peer: id(6), input: expected }])
+    restart(4)
+    expect(queued()).toEqual([{ peer: id(6), input: expected }])
+    const delivered: PoolDeviceInput[] = []
+    faults.device = (from, to, input) => {
+      if (from === 4 && to === 6) delivered.push(input)
+    }
+    node(4).reconnect()
+    await tick(3_000)
+    expect(delivered).toEqual([expected])
+    expect(node(6).store.devices.find(revoke.device.id)?.revokedAt).toEqual(expect.any(Number))
+    expect(node(6).store.devices.find(losing)).toBeUndefined()
+    expect(node(1).store.devices.find(revoke.device.id)).toBeUndefined()
+    expect(queued()).toEqual([])
+    expect(receive().keyResult).toBe("revoked")
+    await tick(3_000)
+    expect(queued()).toEqual([])
+    expect(delivered).toEqual([expected])
+  })
+
   it("aborts after consent without moving phones or changing the losing slot", async ({
     resources,
   }) => {
@@ -473,6 +629,7 @@ describe("configured singleton surrender", () => {
     expect(node(1).journal.work(tx)).toMatchObject({ revision: 53, phase: "prepared" })
     await tick(65_000)
     expect(node(1).pool.views.read(owner(53)).lastChange).toMatchObject({ tx, outcome: "aborted" })
+    expect(node(4).journal.rejected(tx)).toMatchObject({ revision: 53 })
     expect(node(1).journal.current()).toEqual(base)
     expect(node(4).journal.current()).toEqual(old)
     expect(node(4).store.devices.find(losing)?.revokedAt).toBeNull()
@@ -566,6 +723,73 @@ describe("configured singleton surrender", () => {
       false,
     )
     expect(sponsor.journal.current()).toEqual(base)
+  })
+
+  it("preserves both sides' decisions when the sponsor reconnects during review", async ({
+    resources,
+  }) => {
+    const { node, approve, tx, base } = await surrender(resources, { born: 2, multi: true })
+    const a = node(1)
+    a.reconnect()
+    a.pool.admissions.reconcile()
+    expect(a.pool.views.read(owner(53)).admissions).toMatchObject([{ tx, phase: "review" }])
+    await approve()
+    // Allow two 15-second exchange/vote retries after credentials reconnect.
+    await tick(31_000)
+    expect(node(4).journal.current()?.roster.head).toEqual(base.roster.head)
+    expect(node(4).pool.views.read(owner(53)).recent).toContainEqual(
+      expect.objectContaining({ tx, outcome: "committed" }),
+    )
+  })
+
+  it("recovers the rejection floor after the joining machine loses the probe on restart", async ({
+    resources,
+  }) => {
+    const { node, approve, tx, restart, faults, calls } = await surrender(resources, { born: 2 })
+    let probes = 0
+    faults.lose = ({ to, input }) => to === 4 && input.kind === "prepare" && ++probes > 1
+    await approve()
+    expect(node(1).journal.work(tx)).toMatchObject({ revision: 53, phase: "prepared" })
+    restart(4)
+    await tick(65_000)
+    expect(
+      calls.some(({ to, input }) => to === 4 && input.kind === "abort" && input.route?.surrender),
+    ).toBe(true)
+    expect(node(4).journal.rejected(tx)).toMatchObject({ revision: 53 })
+  })
+
+  it("refuses a local probe and a queued forward when a 53 child withdraws its announcement", async ({
+    resources,
+  }) => {
+    const { node, calls, approve, faults, tx } = await surrender(resources, {
+      born: 2,
+      multi: true,
+    })
+    // Capture the sponsor's real probe before the bridge can vote.
+    faults.lose = ({ to, input }) => to === 2 && input.kind === "prepare"
+    await approve()
+    const bridge = node(2).pool
+    const probe = calls.find(
+      ({ to, input }) => to === 2 && input.kind === "prepare" && input.to === id(2),
+    )!.input
+    if (probe.kind !== "prepare") throw new Error("Missing probe")
+    expect(probe.surrender).toBe(true)
+    const source = sender(1)
+    expect(await bridge.receive(source, probe)).toMatchObject({ result: "pending", tx })
+    const offered = calls.findLast(
+      ({ to, from, input }) => to === 2 && from === 3 && input.kind === "offer" && input.surrender,
+    )?.input
+    if (offered?.kind !== "offer") throw new Error("Missing child offer")
+    const { surrender: _flag, ...plain } = offered
+    expect(await bridge.receive(sender(3), plain)).toMatchObject({ result: "kept" })
+    // Both checks matter: the first must fail before recording a new probe,
+    // the second must still fail after an earlier probe was accepted.
+    await expect(bridge.receive(source, probe)).rejects.toMatchObject({ code: "CONFLICT" })
+    expect(await bridge["route"](id(3), { ...probe, to: id(3) }, id(1))).toEqual({
+      result: "outdated",
+    })
+    expect(calls.some(({ to, input }) => to === 3 && input.kind === "prepare")).toBe(false)
+    expect(node(2).journal.work(tx)).toBeUndefined()
   })
 
   it("stops at a 52 member behind an announcing neighbor before voting", async ({ resources }) => {

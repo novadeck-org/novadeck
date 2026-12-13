@@ -163,11 +163,16 @@ describe("revision 50 pool readers", () => {
   it("limits the revision 52 abort route to a public input roster and proposal", () => {
     const route = { proposal, roster }
     expect(linkTunnelInput.safeParse({ kind: "abort", ...change, route }).success).toBe(true)
+    expect(
+      linkTunnelInput.safeParse({ kind: "abort", ...change, route: { ...route, surrender: true } })
+        .success,
+    ).toBe(true)
     for (const kind of ["commit", "status"])
       expect(linkTunnelInput.safeParse({ kind, ...change, route }).success).toBe(false)
     for (const invalid of [
       { roster },
       { proposal },
+      { ...route, surrender: false },
       { ...route, secret: "unexpected" },
       { ...route, roster: { ...roster, seed: hash } },
     ])

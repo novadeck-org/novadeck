@@ -182,8 +182,18 @@ export class PoolDelivery {
           let answer: Awaited<ReturnType<LinkSession["client"]["link"]["device"]>>
           try {
             const signal = this.signal(cancelled)
+            // A revoke queued before a cut can still carry a private label.
+            // Keep the durable row intact for exact acknowledgement matching.
+            const pool = this.options.current()
+            const outgoing =
+              input.key.kind === "revoke" &&
+              (pool?.slot !== input.key.slot || !pool.neighbours.includes(peer))
+                ? { ...input, device: { id: input.device.id, name: "Phone" } }
+                : input
             // eslint-disable-next-line no-await-in-loop -- One attempt per operation, before considering the next row.
-            answer = await this.invoke(signal, () => session.client.link.device(input, { signal }))
+            answer = await this.invoke(signal, () =>
+              session.client.link.device(outgoing, { signal }),
+            )
           } catch {
             continue
           }

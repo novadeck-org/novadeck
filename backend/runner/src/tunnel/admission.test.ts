@@ -506,7 +506,7 @@ describe("H1 join previews and local authorization", () => {
     expect(app.started).toEqual([])
   })
 
-  it("keeps a failed confirmation in review and changes to waiting only on the sponsor's acknowledgement", async () => {
+  it("replays the same unacknowledged confirmation until the sponsor acknowledges it", async () => {
     const app = setup()
     const options = app.options(4)
     let fail = true
@@ -520,8 +520,8 @@ describe("H1 join previews and local authorization", () => {
     app.nodes.set(4, joining)
     await app.begin()
     joining.joinPlan("owner-4", runner(1))
-    await expect(joining.joinPool("owner-4", tx)).rejects.toThrow("Reply lost")
-    expect(joining.view(true, () => "sponsor", unconfigured).requests[0]!.phase).toBe("review")
+    await joining.joinPool("owner-4", tx)
+    expect(joining.view(true, () => "sponsor", unconfigured).requests[0]!.phase).toBe("confirming")
     fail = false
     await joining.joinPool("owner-4", tx)
     expect(joining.view(true, () => "sponsor", unconfigured).requests[0]!.phase).toBe("waiting")
@@ -560,7 +560,7 @@ describe("H1 join previews and local authorization", () => {
     const confirming = joining.joinPool("owner-4", tx)
     await received
     expect(joining.canStage(runner(1), tx)).toBe(true)
-    expect(joining.view(true, () => "sponsor", unconfigured).requests[0]!.phase).toBe("review")
+    expect(joining.view(true, () => "sponsor", unconfigured).requests[0]!.phase).toBe("confirming")
     sponsor.consume(tx, display!.digest, app.plan())
     app.current.set(1, app.plan().after[0]!)
     sponsor.invalidate(tx)
@@ -1362,6 +1362,10 @@ describe("configured singleton admission consent", () => {
   it("acknowledges exact surrender retries while one ordered response is still sending", async ({
     resources,
   }) => {
+    vi.useFakeTimers()
+    resources.defer(() => {
+      vi.useRealTimers()
+    })
     const app = surrenderSetup()
     resources.defer(app.dispose)
     let release!: () => void
@@ -1390,7 +1394,7 @@ describe("configured singleton admission consent", () => {
       await response
     })
     await sending
-    app.sponsor.retry()
+    await vi.advanceTimersByTimeAsync(1_000)
     await app.drain()
     expect(offers).toBe(1)
     release()
@@ -1418,7 +1422,7 @@ describe("configured singleton admission consent", () => {
     await app.drain()
     expect(app.errors).toHaveLength(1)
     expect(app.started).toHaveLength(1)
-    app.sponsor.retry()
+    app.sponsor.reconcile()
     await app.drain()
     expect(app.started).toHaveLength(1)
   })
@@ -1444,13 +1448,124 @@ describe("configured singleton admission consent", () => {
         }
         if (change === "path") app.controls.capable = false
         if (change !== "path") await app.approve()
-        else app.sponsor.retry()
+        else app.sponsor.reconcile()
         await app.drain()
         expect(app.pages()).toEqual([])
         expect(app.started).toEqual([])
         expect(app.joining.canStage(runner(1), tx)).toBe(false)
       }),
     )
+  })
+
+  it("never creates a speculative outgoing request on the issuer of two singleton slots", async ({
+    resources,
+  }) => {
+    const app = surrenderSetup(true)
+    resources.defer(app.dispose)
+    const issuer = () => app.sponsor.joinPlan("owner-1", runner(4))
+    expect(issuer).toThrow("Checking which computer")
+    await app.drain()
+    expect(issuer).toThrow("Confirm joining on the other computer")
+    await app.drain()
+    expect(app.sponsor.view(true, () => "joining", app.base).requests).toEqual([])
+    expect(app.joining.view(true, () => "issuer", app.losing).requests).toMatchObject([
+      { phase: "review" },
+    ])
+    expect(
+      app.sent.some((item) => item.from === runner(1) && item.input.kind === "joinRequest"),
+    ).toBe(false)
+    expect(app.errors).toEqual([])
+  })
+
+  it("refuses even a matching surrender request before the joining owner confirms", async ({
+    resources,
+  }) => {
+    const app = surrenderSetup()
+    resources.defer(app.dispose)
+    await app.begin()
+    const preview = app.sent.find(({ input }) => input.kind === "preview")!.input
+    if (preview.kind !== "preview") throw new Error("Missing preview")
+    const { digest, edge, member: candidate } = preview.request
+    expect(
+      await app.joining.receive(runner(1), {
+        kind: "surrender",
+        tx,
+        digest,
+        edge,
+        member: candidate,
+      }),
+    ).toEqual({ result: "stale" })
+    await app.drain()
+    expect(app.pages()).toEqual([])
+    expect(app.errors).toEqual([])
+    expect(app.joining.canStage(runner(1), tx)).toBe(false)
+  })
+
+  it("keeps a delivered confirmation visible across a lost reply and explains why it cannot be cancelled", async ({
+    resources,
+  }) => {
+    vi.useFakeTimers()
+    resources.defer(() => {
+      vi.useRealTimers()
+    })
+    const app = surrenderSetup()
+    resources.defer(app.dispose)
+    let lose = true
+    app.controls.intercept = async (_from, _to, input, deliver) => {
+      const answer = await deliver()
+      if (input.kind === "joinConsent" && lose) {
+        lose = false
+        return { result: "pending" }
+      }
+      return answer
+    }
+    await app.begin()
+    await app.confirm()
+    const phase = () => app.joining.view(true, () => "issuer", app.losing).requests[0]?.phase
+    expect(phase()).toBe("confirming")
+    await expect(app.joining.joinPool("owner-4", tx, false)).rejects.toThrow(
+      "Confirmation was already sent",
+    )
+    expect(phase()).toBe("confirming")
+    await vi.advanceTimersByTimeAsync(1_000)
+    await app.drain()
+    expect(phase()).toBe("waiting")
+    const consent = app.sent.filter((item) => item.input.kind === "joinConsent")
+    expect(consent).toHaveLength(2)
+    expect(consent[1]).toEqual(consent[0])
+    await app.approve()
+    await app.drain()
+    expect(app.started).toHaveLength(1)
+    expect(app.errors).toEqual([])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it("waits for a neighbour's fresh announcement without withdrawing either confirmation", async ({
+    resources,
+  }) => {
+    vi.useFakeTimers()
+    resources.defer(() => {
+      vi.useRealTimers()
+    })
+    const app = surrenderSetup()
+    resources.defer(app.dispose)
+    await app.begin()
+    await app.confirm()
+    const capable = app.controls.capable
+    app.controls.capable = false
+    app.sponsor.reconcile()
+    await app.approve()
+    await app.drain()
+    expect(app.sponsor.view(true, () => "joining", app.base).admissions).toMatchObject([
+      { phase: "waiting" },
+    ])
+    expect(app.pages()).toEqual([])
+    expect(app.started).toEqual([])
+    app.controls.capable = capable
+    await vi.advanceTimersByTimeAsync(1_000)
+    await app.drain()
+    expect(app.started).toHaveLength(1)
+    expect(app.errors).toEqual([])
   })
 
   it("requires a revision-53 owner and preserves eligible direct destination devices", async ({
@@ -1473,7 +1588,8 @@ describe("configured singleton admission consent", () => {
   }) => {
     const app = surrenderSetup(false, 4)
     resources.defer(app.dispose)
-    expect(() => app.joining.joinPlan("owner-4", runner(1))).toThrow()
+    expect(() => app.joining.joinPlan("owner-4", runner(1))).toThrow("Checking which computer")
+    expect(app.joining.view(true, () => "sponsor", app.losing).requests).toEqual([])
     await app.drain()
     expect(app.joining.joinPlan("owner-4", runner(1)).roster.map((ref) => ref.id)).toEqual([
       runner(1),

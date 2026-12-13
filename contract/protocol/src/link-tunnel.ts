@@ -266,7 +266,14 @@ export const linkTunnelInput = inputUnion(
       kind: z.literal("abort"),
       ...change,
       // Since 52. Reconstruct a lost probe only to reject a never-prepared change.
-      route: z.strictObject({ proposal: poolProposal, roster: poolRoster }).optional(),
+      route: z
+        .strictObject({
+          proposal: poolProposal,
+          roster: poolRoster,
+          // Since 53, preserve the replay floor even when a restart lost the probe.
+          surrender: z.literal(true).optional(),
+        })
+        .optional(),
     }),
     z.strictObject({ kind: z.literal("status"), ...change, contender: poolChangeRef.optional() }),
     z.strictObject({
