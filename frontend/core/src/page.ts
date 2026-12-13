@@ -65,6 +65,8 @@ export type Page = {
   readonly tunnel?:
     | {
         readonly pair: () => void
+        // The last attempt to open pairing failed. The person can try again here.
+        readonly pairFailed?: Store<boolean>
         // The name reported for the exact live pin by the guest, absent for an unnamed target.
         readonly targetName?: Store<string | undefined>
         // Authenticated retirement advice from a computer that moved to another pool.

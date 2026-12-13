@@ -239,8 +239,8 @@ describe("the page over the tunnel", () => {
     const guest = tunnelGuest(async () => {
       throw linkError("unpaired")
     }, pair)
-    await expect(guest()).rejects.toThrow("Native unavailable")
-    await expect(guest()).rejects.toThrow("Native unavailable")
+    await expect(guest()).rejects.toMatchObject({ kind: "unpaired" })
+    await expect(guest()).rejects.toMatchObject({ kind: "unpaired" })
     expect(pair).toHaveBeenCalledOnce()
   })
 

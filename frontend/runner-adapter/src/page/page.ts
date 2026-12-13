@@ -108,6 +108,8 @@ export const pageSession = (options: PageOptions): PageSession => {
   // Whether the last try to reach the computer failed its check, rather than found it away.
   const uncheckedLast = createStore(false)
   const movedLast = createStore(false)
+  const pairFailed = createStore(false)
+  let pairAttempt = 0
   const closedWhy = createStore<Closed | null>(null)
   const command = createStore<string | null>(null)
   void options.command?.().then(
@@ -133,10 +135,19 @@ export const pageSession = (options: PageOptions): PageSession => {
   let timer: ReturnType<typeof setTimeout> | undefined
   const reaching = new AbortController()
 
+  const clearPairError = () => {
+    pairAttempt++
+    pairFailed.update(() => false)
+  }
+  const resetTunnel = () => {
+    clearPairError()
+    options.tunnel?.reset?.()
+  }
   const set = (next: PageState, why: Closed | null = null): void => {
     if (closed) return
     closedWhy.update(() => (next === "sign-in-closed" ? why : null))
     if (next !== "unreachable") uncheckedLast.update(() => false)
+    if (next === "signed-in" || next === "checking") clearPairError()
     state.update(() => next)
   }
   // A sign-in became current: the app starts again on it.
@@ -357,14 +368,14 @@ export const pageSession = (options: PageOptions): PageSession => {
   const stopTabs = tabs?.watch((news: TabNews) => {
     const now = state.getSnapshot()
     if (news === "signed-in" && (asked(now) || now === "unreachable")) {
-      options.tunnel?.reset?.()
+      resetTunnel()
       pending = undefined
       attempt = 0
       clearTimeout(timer)
       set("checking")
       void probe()
     } else if (news === "signed-out" && now !== "needs-sign-in" && !now.endsWith("-outdated")) {
-      options.tunnel?.reset?.()
+      resetTunnel()
       pending = undefined
       signIns += 1
       device = undefined
@@ -375,11 +386,14 @@ export const pageSession = (options: PageOptions): PageSession => {
   })
 
   const pair = (): void => {
-    const at = signIns
+    clearPairError()
+    const attemptId = pairAttempt
     const failed = (error: unknown) => {
-      if (closed || signIns !== at || state.getSnapshot() === "signed-in") return
-      clearTimeout(timer)
-      set(outdated(error) === "relay" ? "relay-outdated" : "unreachable")
+      if (closed || pairAttempt !== attemptId || state.getSnapshot() === "signed-in") return
+      if (outdated(error) === "relay") {
+        clearTimeout(timer)
+        set("relay-outdated")
+      } else pairFailed.update(() => true)
     }
     try {
       const action = options.tunnel?.pair()
@@ -457,7 +471,7 @@ export const pageSession = (options: PageOptions): PageSession => {
       } finally {
         signingOut = false
       }
-      options.tunnel?.reset?.()
+      resetTunnel()
       unheard.update(() => answer?.told === false)
       pending = undefined
       signIns += 1
@@ -499,6 +513,7 @@ export const pageSession = (options: PageOptions): PageSession => {
     ...(options.tunnel && {
       tunnel: {
         pair,
+        pairFailed,
         unheard,
         unchecked: uncheckedLast,
         moved: movedLast,

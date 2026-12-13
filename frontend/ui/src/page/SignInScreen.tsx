@@ -476,6 +476,8 @@ export const SignInScreen = ({
   readonly address?: string
 }): React.JSX.Element => {
   const [code, setCode] = useState("")
+  const pairFailed = page.tunnel?.pairFailed ?? never
+  const showPairError = useSyncExternalStore(pairFailed.subscribe, pairFailed.getSnapshot)
   return (
     <main className="sign-in relative isolate flex min-h-dvh items-center justify-center overflow-hidden p-4">
       <NovaPattern
@@ -521,6 +523,11 @@ export const SignInScreen = ({
             code={code}
             setCode={setCode}
           />
+          {showPairError && (
+            <p className="modal-description m-0 text-control" data-tone="danger" role="alert">
+              Couldn't open pairing. Try again.
+            </p>
+          )}
         </div>
       </div>
     </main>

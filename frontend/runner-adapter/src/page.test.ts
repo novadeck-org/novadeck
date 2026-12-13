@@ -62,21 +62,31 @@ describe("the page over the tunnel", () => {
       started.close()
     })
   }
-  it("never treats a broken native action as a web request", async () => {
+  it("preserves an unpaired start when native Pair fails and lets the person retry", async () => {
     const { page, assign } = phone()
-    const request = vi.fn<() => boolean>(() => {
-      throw new Error("Cannot open Pair")
+    const request = vi
+      .fn<() => boolean>()
+      .mockImplementationOnce(() => {
+        throw new Error("Cannot open Pair")
+      })
+      .mockReturnValue(true)
+    const open = vi.fn<ClientModule["openGuest"]>(async () => {
+      throw Object.assign(new Error("unpaired"), { kind: "unpaired" })
     })
-    const started = startTunnelPage(page, async () =>
-      client(async () => {
-        throw Object.assign(new Error("unpaired"), { kind: "unpaired" })
-      }, request),
-    )
-    await vi.waitFor(() => expect(request).toHaveBeenCalledOnce())
-    started.page.tunnel!.pair()
-    await vi.waitFor(() => expect(started.page.state.getSnapshot()).toBe("unreachable"))
-    expect(assign).not.toHaveBeenCalled()
-    started.close()
+    const started = startTunnelPage(page, async () => client(open, request))
+    try {
+      await vi.waitFor(() => expect(started.page.state.getSnapshot()).toBe("needs-sign-in"))
+      expect(started.page.tunnel!.pairFailed!.getSnapshot()).toBe(true)
+      started.page.retry()
+      expect(request).toHaveBeenCalledOnce()
+      started.page.tunnel!.pair()
+      expect(started.page.tunnel!.pairFailed!.getSnapshot()).toBe(false)
+      expect(request).toHaveBeenCalledTimes(2)
+      expect(open).toHaveBeenCalledOnce()
+      expect(assign).not.toHaveBeenCalled()
+    } finally {
+      started.close()
+    }
   })
 
   it("shows a relay update when native Pair gives a malformed response", async () => {

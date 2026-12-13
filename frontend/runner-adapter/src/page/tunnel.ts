@@ -271,18 +271,7 @@ export const tunnelGuest = (
   }
   const get = () => {
     if (current) return current
-    let pairing = false
-    const onFailure = async (error: unknown): Promise<never> => {
-      if (current === opening && guestUnpaired(error)) {
-        // A failed native request must be visible, but a connection retry
-        // must never launch another confirmation on the person's behalf.
-        pairing = true
-        await unpaired()
-      }
-      throw error
-    }
-    const result = open().catch(onFailure)
-    const opening = result.then((guest) => {
+    const opening = open().then((guest) => {
       if (current !== opening) throw new DOMException("The page closed.", "AbortError")
       const changed = () => {
         if (current !== opening) return
@@ -314,9 +303,15 @@ export const tunnelGuest = (
       return guest
     })
     current = opening
-    void opening.catch((error: unknown) => {
-      if (current === opening && !pairing && !relayOutdated(error)) reset()
-    })
+    // Pair is a page action. Its result cannot replace the guest's cached
+    // unpaired result or cause the connection loop to launch Pair again.
+    void opening
+      .catch((error: unknown) => {
+        if (current !== opening) return
+        if (guestUnpaired(error)) return unpaired()
+        if (!relayOutdated(error)) reset()
+      })
+      .catch(() => {})
     return opening
   }
   // A background tab may miss the change notification. pendingAttempt()

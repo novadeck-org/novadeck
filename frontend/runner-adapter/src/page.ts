@@ -123,13 +123,14 @@ export const startTunnelPage = (
   const tabs = pageTabs()
   const name = deviceName(page.navigator.userAgent)
   const client = tunnelClient(page, load)
-  const guest = tunnelGuest(client.open, client.pair, hostId)
+  // An unpaired start uses the same action and inline errors as the Pair button.
+  const guest = tunnelGuest(client.open, () => session.tunnel?.pair(), hostId)
   let socket = tunnelSocket(guest, hostId)
   const reset = () => {
     guest.reset()
     socket = tunnelSocket(guest, hostId)
   }
-  const session = pageSession({
+  const session: PageSession = pageSession({
     url: page.location.origin,
     name,
     transport: () => socket,

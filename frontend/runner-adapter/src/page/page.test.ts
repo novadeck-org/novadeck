@@ -600,7 +600,7 @@ describe("the page over the tunnel", () => {
     expect(session.state.getSnapshot()).toBe("relay-outdated")
   })
 
-  // A channel handshake that didn't check out, as `tunnelSocket` and `tunnelSignIn` report it.
+  // A channel handshake that didn't check out, as `tunnelSocket` reports it.
   const failedCheck = () =>
     new WireError("DISCONNECTED", "Novadeck couldn't check the connection to the computer.", {
       cause: new ConnectionUnchecked("handshake"),
@@ -628,6 +628,35 @@ describe("the page over the tunnel", () => {
     expect(session.tunnel?.unchecked.getSnapshot()).toBe(false)
   })
 
+  it("keeps a genuine connection retry scheduled when Pair fails", async () => {
+    vi.useFakeTimers()
+    const { session, connect } = page({
+      cookie: true,
+      first: failedCheck(),
+      tunnel: {
+        ...over(),
+        pair: async () => {
+          throw new Error("Offline")
+        },
+      },
+      retryMs: () => 1000,
+    })
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      expect(session.state.getSnapshot()).toBe("unreachable")
+      session.tunnel!.pair()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(session.tunnel!.pairFailed!.getSnapshot()).toBe(true)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(connect).toHaveBeenCalledTimes(2)
+      expect(session.state.getSnapshot()).toBe("signed-in")
+      expect(session.tunnel!.pairFailed!.getSnapshot()).toBe(false)
+    } finally {
+      session.close()
+      vi.useRealTimers()
+    }
+  })
+
   it.each([true, false])(
     "shows a missing Pair module from the pairing screen (relay reachable=%s)",
     async (reachable) => {
@@ -644,9 +673,12 @@ describe("the page over the tunnel", () => {
       try {
         await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("needs-sign-in"))
         session.tunnel!.pair()
-        await vi.waitFor(() =>
-          expect(session.state.getSnapshot()).toBe(reachable ? "relay-outdated" : "unreachable"),
-        )
+        if (reachable)
+          await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("relay-outdated"))
+        else {
+          await vi.waitFor(() => expect(session.tunnel!.pairFailed!.getSnapshot()).toBe(true))
+          expect(session.state.getSnapshot()).toBe("needs-sign-in")
+        }
         expect(assign).not.toHaveBeenCalled()
       } finally {
         session.close()
@@ -667,7 +699,28 @@ describe("the page over the tunnel", () => {
       await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("needs-sign-in"))
       session.signIn("K7QM-2D9X-PR4T-HV8N")
       expect(signIn).not.toHaveBeenCalled()
-      expect(session.state.getSnapshot()).toBe("unreachable")
+      expect(session.state.getSnapshot()).toBe("needs-sign-in")
+      expect(session.tunnel!.pairFailed!.getSnapshot()).toBe(true)
+    } finally {
+      session.close()
+    }
+  })
+
+  it("keeps the signed-out explanation and clears an inline Pair error on another attempt", async () => {
+    const pair = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue(undefined)
+    const { session, connect } = page({ first: revoked(), tunnel: { ...over(), pair } })
+    try {
+      await vi.waitFor(() => expect(session.state.getSnapshot()).toBe("signed-out-here"))
+      session.signInAgain()
+      await vi.waitFor(() => expect(session.tunnel!.pairFailed!.getSnapshot()).toBe(true))
+      expect(session.state.getSnapshot()).toBe("signed-out-here")
+      session.signInAgain()
+      expect(session.tunnel!.pairFailed!.getSnapshot()).toBe(false)
+      expect(pair).toHaveBeenCalledTimes(2)
+      expect(connect).toHaveBeenCalledOnce()
     } finally {
       session.close()
     }

@@ -27,6 +27,7 @@ const fakePage = (
   const unchecked = createStore(false)
   const targetName = createStore<string | undefined>(undefined)
   const moved = createStore(false)
+  const pairFailed = createStore(false)
   const state = createStore<PageState>(initial)
   const closed = createStore<SignInClosed | null>(initial === "sign-in-closed" ? why : null)
   const session = createStore(0)
@@ -41,6 +42,7 @@ const fakePage = (
     ...(tunnel && {
       tunnel: {
         pair: vi.fn<() => void>(),
+        pairFailed,
         unheard: createStore(false),
         unchecked,
         targetName,
@@ -48,7 +50,7 @@ const fakePage = (
       },
     }),
   }
-  return { page, state, session, unchecked, targetName, moved }
+  return { page, state, session, unchecked, targetName, moved, pairFailed }
 }
 
 const show = (
@@ -213,6 +215,23 @@ describe("the page's gate", () => {
       expect(page.tunnel!.pair).toHaveBeenCalledOnce()
       expect(page.signIn).not.toHaveBeenCalled()
     })
+
+    it.each(["needs-sign-in", "signed-out-here"] as const)(
+      "keeps Pair available with an inline error on %s",
+      (state) => {
+        const { pairFailed } = show(state, undefined, true)
+        act(() => pairFailed.update(() => true))
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+          "Couldn't open pairing",
+        )
+        expect(button(state === "needs-sign-in" ? "Pair this phone" : "Pair again")?.disabled).toBe(
+          false,
+        )
+        expect(text()).not.toContain("Can't reach your computer")
+        act(() => pairFailed.update(() => false))
+        expect(text()).not.toContain("Couldn't open pairing")
+      },
+    )
 
     it("names your computer, not the relay's address, where it can't be reached", () => {
       show("unreachable", undefined, true)
