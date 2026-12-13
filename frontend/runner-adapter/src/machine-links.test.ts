@@ -279,6 +279,15 @@ describe("pool plans and confirmations", () => {
         { ...vps, pool: "outdated", blocking: invite.runner },
       ]),
     )
+    const problems = ["link-again", "member-limit", "admission-full"] as const
+    watched.push(
+      problems.map((poolProblem) => ({ ...vps, id: poolProblem, pool: "conflict", poolProblem })),
+    )
+    await vi.waitFor(() =>
+      expect(links.links.list.getSnapshot()).toEqual(
+        problems.map((pool) => ({ ...vps, id: pool, pool })),
+      ),
+    )
     const removal = { tx, pending: roster, cut: [] }
     expect(
       tunnelViewOf(settings, { ...status, reason: "secret", recovery: "change-secret", removal }),

@@ -11742,6 +11742,11 @@
               ],
               "x-open": {"since":52,"unknown":{"fallback":"pending"}}
             },
+            "poolProblem": {
+              "type": "string",
+              "enum": ["link-again","member-limit","admission-full","conflict"],
+              "x-open": {"since":54,"unknown":{"fallback":"conflict"}}
+            },
             "blocking": {
               "type": "object",
               "properties": {
@@ -11920,6 +11925,11 @@
                 "conflict"
               ],
               "x-open": {"since":52,"unknown":{"fallback":"pending"}}
+            },
+            "poolProblem": {
+              "type": "string",
+              "enum": ["link-again","member-limit","admission-full","conflict"],
+              "x-open": {"since":54,"unknown":{"fallback":"conflict"}}
             },
             "blocking": {
               "type": "object",
@@ -12127,6 +12137,11 @@
               "conflict"
             ],
             "x-open": {"since":52,"unknown":{"fallback":"pending"}}
+          },
+          "poolProblem": {
+            "type": "string",
+            "enum": ["link-again","member-limit","admission-full","conflict"],
+            "x-open": {"since":54,"unknown":{"fallback":"conflict"}}
           },
           "blocking": {
             "type": "object",
@@ -12717,6 +12732,11 @@
               "conflict"
             ],
             "x-open": {"since":52,"unknown":{"fallback":"pending"}}
+          },
+          "poolProblem": {
+            "type": "string",
+            "enum": ["link-again","member-limit","admission-full","conflict"],
+            "x-open": {"since":54,"unknown":{"fallback":"conflict"}}
           },
           "blocking": {
             "type": "object",
@@ -14254,6 +14274,8 @@
               "stale",
               "conflict",
               "full",
+              "member-limit",
+              "link-again",
               "merge-required",
               "outdated",
               "insecure-link",

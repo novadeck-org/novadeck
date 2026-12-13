@@ -108,7 +108,7 @@ export class Pool implements PoolHost {
   private readonly sessions = new Map<string, WeakRef<Session>>()
   private readonly probes = new Map<string, Probe>()
   private readonly barriers: PoolAutoJoins
-  private readonly problems = new Map<string, Machine["pool"]>()
+  private readonly problems = new Map<string, Machine["pool"] | Machine["poolProblem"]>()
   private readonly attempts = new Map<
     string,
     { session: LinkSession; version: string; timer?: ReturnType<typeof setTimeout> }
@@ -247,8 +247,16 @@ export class Pool implements PoolHost {
       automatic: (peer) => this.automatic(peer),
       problem: (id, value) => {
         if (this.problems.get(id) === value) return
-        if (value) this.problems.set(id, value)
-        else this.problems.delete(id)
+        if (value) {
+          this.problems.set(id, value)
+          // A definitive refusal is not a lost packet. Retry only after
+          // this session or the local roster changes.
+          const session = links.poolSession(id)
+          if (session) {
+            clearTimeout(this.attempts.get(id)?.timer)
+            this.attempts.set(id, { session, version: journal.current()?.roster.version ?? "" })
+          }
+        } else this.problems.delete(id)
         this.changed()
       },
       candidate: (peer) => {
@@ -1413,6 +1421,12 @@ export class Pool implements PoolHost {
       return forbidden()
     try {
       if (isAdmissionInput(input)) {
+        if (
+          this.options.adoption &&
+          (!this.options.enabled() || this.locked()) &&
+          (input.kind === "linkIntent" || (input.kind === "joinRequest" && input.linked))
+        )
+          return missing
         if (!this.options.adoption || !this.options.enabled() || this.locked()) return outdated
         return this.admissions.receive(id, input)
       }
@@ -1756,12 +1770,27 @@ export class Pool implements PoolHost {
     })
   }
 
-  private status(id: string): Pick<Machine, "pool" | "blocking"> {
+  private status(id: string): Pick<Machine, "pool" | "poolProblem" | "blocking"> {
     if (this.newer()) return { pool: "outdated", blocking: this.options.self }
     if (!this.options.adoption && !this.shared()) return {}
     if (this.blocked) return { pool: "outdated", blocking: this.blocked }
     const roster = this.options.journal.current()?.roster
+    const candidate = this.options.adoption && !roster?.members.some((m) => m.runnerId === id)
+    if (candidate) {
+      const record = this.options.store.links.find(id)
+      if (
+        this.cut(id) ||
+        (record?.securePair && !this.barriers.allowed(id, credentialId(record.reach)))
+      )
+        return { pool: "conflict", poolProblem: "link-again" }
+    }
     const pool = this.peerStatus(id, roster)
+    if (candidate && pool === "pending") {
+      const problem = this.problems.get(id)
+      if (problem === "link-again" || problem === "member-limit" || problem === "admission-full")
+        return { pool: "conflict", poolProblem: problem }
+      if (problem) return { pool: problem }
+    }
     if (pool === "pending" && roster && !roster.members.some((member) => member.runnerId === id)) {
       // A new admission needs the destination tree. Show the first known
       // unavailable branch while a member is away instead of prompting again.
@@ -1781,10 +1810,8 @@ export class Pool implements PoolHost {
     if (!session) return "pending"
     if (!this.peer(id)?.securePair) return "insecure-link"
     if (session.revision < poolRecoverySince || this.retries.get(id)?.refused) return "outdated"
-    if (this.options.adoption && !roster?.members.some((m) => m.runnerId === id)) {
-      if (session.revision < poolLinkSince) return "outdated"
-      return this.problems.get(id) ?? "pending"
-    }
+    if (this.options.adoption && !roster?.members.some((m) => m.runnerId === id))
+      return session.revision < poolLinkSince ? "outdated" : "pending"
     const hosting = roster && this.reports.get(roster, id)
     if (hosting === "slot-full" || hosting === "update-relay") return hosting
     return hosting === "ready" && this.exchange.ready(id) ? "ready" : "pending"

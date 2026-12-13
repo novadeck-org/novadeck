@@ -92,22 +92,13 @@ const machine = async (
 }
 type Machine = Awaited<ReturnType<typeof machine>>
 const greeted = (a: Machine, b: Machine) =>
-  new Promise<void>((resolve, reject) => {
-    const signal = AbortSignal.timeout(5000)
+  new Promise<void>((resolve) => {
     const stop = a.links.subscribe(() => inspect())
     const inspect = () => {
       if (!a.links.poolSession(b.id)) return
       stop()
       resolve()
     }
-    signal.addEventListener(
-      "abort",
-      () => {
-        stop()
-        reject(new Error("No verified greeting"))
-      },
-      { once: true },
-    )
     inspect()
   })
 const pair = async (a: Machine, b: Machine) => {
@@ -393,21 +384,11 @@ describe("shared phones through the production router", () => {
       resources.defer(() => {
         spy.mockRestore()
       })
+      // Register before the triggering call. The test timeout bounds the whole
+      // exchange, including the last commit across all three live runners.
       const heard = (kind: string) =>
-        new Promise<void>((resolve, reject) => {
-          const timer = setTimeout(
-            () => reject(new Error("Missing " + kind + " after " + received.join(", "))),
-            6000,
-          )
-          timer.unref()
-          events.addEventListener(
-            kind,
-            () => {
-              clearTimeout(timer)
-              resolve()
-            },
-            { once: true },
-          )
+        new Promise<void>((resolve) => {
+          events.addEventListener(kind, () => resolve(), { once: true })
         })
       const preview = heard("preview")
       const requestPreview =

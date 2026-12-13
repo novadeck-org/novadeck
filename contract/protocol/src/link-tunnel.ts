@@ -451,6 +451,8 @@ export const linkTunnelAnswer = z
         "stale",
         "conflict",
         "full",
+        "member-limit",
+        "link-again",
         "merge-required",
         "outdated",
         "insecure-link",

@@ -19,6 +19,7 @@ import {
   digest,
   dropHash,
   joinPool,
+  PoolGraphError,
   proposalDigest,
   requireCapability,
   routeTree,
@@ -87,16 +88,21 @@ export type JoinCandidate = {
   readonly fingerprint: string
 }
 
+type LinkProblem =
+  | "merge-required"
+  | "admission-full"
+  | "member-limit"
+  | "link-again"
+  | "conflict"
+  | "outdated"
+
 export type AdmissionOptions = {
   readonly here: string
   readonly current: () => PoolSnapshot
   readonly peer: (id: string) => AdmissionPeer | undefined
   /** A reconnect can lose the session without changing a frozen tree edge. */
   readonly automatic?: (peer: AdmissionPeer) => boolean
-  readonly problem?: (
-    id: string,
-    problem: "merge-required" | "slot-full" | "outdated" | undefined,
-  ) => void
+  readonly problem?: (id: string, problem: LinkProblem | undefined) => void
   readonly retainedEdge?: (id: string, edge: string) => boolean
   /** Checks the current principal and active direct-device provenance. */
   readonly authorized: (session: string, role: "owner" | "destination" | "surrender") => boolean
@@ -221,10 +227,24 @@ export class PoolAdmissions {
     if (!this.options.authorized(session, role)) forbidden()
   }
 
-  private capable(snapshot: PoolSnapshot): void {
+  private capable(snapshot: PoolSnapshot, linked = false): void {
     if (this.options.capable) {
-      if (!this.options.capable(snapshot)) conflict("Wait for every machine to support this join.")
-      return
+      if (this.options.capable(snapshot)) return
+      if (!linked) conflict("Wait for every machine to support this join.")
+      // Only a live, authenticated peer proves an old version. The stored
+      // roster revision can predate an upgrade or a pending exchange.
+      for (const { runnerId } of snapshot.roster.members) {
+        const peer = this.options.peer(runnerId)
+        if (
+          peer?.active &&
+          peer.securePair &&
+          peer.verifiedWss &&
+          peer.greeted &&
+          peer.revision < poolSurrenderSince
+        )
+          throw new PoolGraphError("outdated", [runnerId])
+      }
+      throw new PoolGraphError("pending")
     }
     const revisions: Record<string, number> = { [this.options.here]: poolSurrenderSince }
     for (const member of snapshot.roster.members) {
@@ -261,11 +281,7 @@ export class PoolAdmissions {
         joining.input.surrender ? poolSurrenderSince : 52,
       )
       if (joining.input.linked && !this.eligible(peer)) return false
-      if (
-        authority &&
-        joining.linkedBy &&
-        !this.options.authorized(joining.linkedBy, "destination")
-      )
+      if (authority && joining.linkedBy && !this.options.authorized(joining.linkedBy, "owner"))
         return false
       this.direction(peer, joining.peer.edge, joining.peer.issuer, joining.peer.redeemer)
       if (joining.input.surrender) this.capable(joining.local.snapshot)
@@ -295,7 +311,10 @@ export class PoolAdmissions {
       if (
         authority &&
         pending.approvedBy &&
-        !this.options.authorized(pending.approvedBy, "destination")
+        !this.options.authorized(
+          pending.approvedBy,
+          pending.incoming?.linked ? "owner" : "destination",
+        )
       )
         return false
       if (current === undefined || current.hash !== pending.base.hash) return false
@@ -426,7 +445,7 @@ export class PoolAdmissions {
   reconcile(): void {
     for (const item of [...this.pending.values(), ...this.joining.values()])
       for (const token of item.reviewed?.keys() ?? [])
-        if (!this.options.authorized(token, "destination")) item.reviewed?.delete(token)
+        if (!this.options.authorized(token, "owner")) item.reviewed?.delete(token)
     for (const [tx, pending] of this.pending) {
       for (const session of pending.seen.keys())
         if (!this.options.authorized(session, "destination")) pending.seen.delete(session)
@@ -516,12 +535,27 @@ export class PoolAdmissions {
     return peer.revision >= poolLinkSince && this.options.automatic?.(peer) === true
   }
 
-  private report(id: string, answer: LinkTunnelAnswer): void {
-    if (answer.result === "merge-required" || answer.result === "outdated")
-      this.options.problem?.(id, answer.result)
-    else if (answer.result === "full") this.options.problem?.(id, "slot-full")
-    else if (answer.result === "ready" || answer.result === "kept")
-      this.options.problem?.(id, undefined)
+  private report(id: string, answer: LinkTunnelAnswer): boolean {
+    const { result } = answer
+    switch (result) {
+      case "full":
+        this.options.problem?.(id, "admission-full")
+        return true
+      case "link-again":
+      case "merge-required":
+      case "member-limit":
+      case "outdated":
+      case "conflict":
+        this.options.problem?.(id, result)
+        return true
+      default:
+        return false
+    }
+  }
+
+  private refused(id: string, result: LinkTunnelAnswer["result"]): LinkTunnelAnswer {
+    this.report(id, { result })
+    return { result }
   }
 
   /** Only the original redeemer starts negotiation. The first greeting after
@@ -555,10 +589,12 @@ export class PoolAdmissions {
 
   /** Summary only. A view doesn't count as having reviewed a plan. */
   confirmations(): NonNullable<PoolView["confirmations"]> {
-    const rows: NonNullable<PoolView["confirmations"]> = []
+    // A changing direction can briefly leave two attempts. Prefer the
+    // sponsor's current preview, and expose at most one decision per peer.
+    const rows = new Map<string, NonNullable<PoolView["confirmations"]>[number]>()
     for (const [id, joining] of this.joining) {
       if (joining.input.linked?.phones && joining.request && joining.intent === undefined)
-        rows.push({
+        rows.set(id, {
           peer: id,
           joining: this.options.here,
           tx: joining.request.tx,
@@ -573,18 +609,18 @@ export class PoolAdmissions {
         pending.approvedBy === undefined &&
         request.sponsor === this.options.here
       )
-        rows.push({
+        rows.set(request.joining.id, {
           peer: request.joining.id,
           joining: request.joining.id,
           tx: request.tx,
           phones: incoming.linked.phones,
         })
     }
-    return rows.toSorted((a, b) => a.peer.localeCompare(b.peer))
+    return [...rows.values()].toSorted((a, b) => a.peer.localeCompare(b.peer))
   }
 
   linkPlan(session: string, id: string): PoolLinkPlan {
-    this.authorized(session, "destination")
+    this.authorized(session, "owner")
     this.reconcile()
     const row = this.confirmations().find((r) => r.peer === id)
     if (!row) return conflict()
@@ -597,7 +633,7 @@ export class PoolAdmissions {
   }
 
   async confirmLink(session: string, tx: string, claimed: string): Promise<void> {
-    this.authorized(session, "destination")
+    this.authorized(session, "owner")
     this.reconcile()
     const joining = [...this.joining.values()].find((j) => j.request?.tx === tx)
     if (joining?.request && joining.input.linked?.phones) {
@@ -713,8 +749,7 @@ export class PoolAdmissions {
         current.input.surrender ? poolSurrenderSince : 52,
       )
       if (current.input.linked && this.joining.get(id) === current) {
-        this.report(id, answer)
-        if (answer.result === "stale") this.closeJoining(id, current)
+        if (this.report(id, answer) || answer.result === "stale") this.closeJoining(id, current)
       }
     })
   }
@@ -1241,7 +1276,8 @@ export class PoolAdmissions {
     switch (input.kind) {
       case "linkIntent": {
         this.direction(peer, input.edge, input.issuer, input.redeemer)
-        if (!this.eligible(peer) || peer.redeemer !== id) return forbidden()
+        if (peer.redeemer !== id) return forbidden()
+        if (!this.eligible(peer)) return { result: "link-again" }
         const { roster } = this.options.current()
         if (roster.members.some((m) => m.runnerId === id)) return { result: "stale" }
         if (!roster.head && !input.configured) return { result: "kept" }
@@ -1333,7 +1369,8 @@ export class PoolAdmissions {
       }
       case "joinRequest": {
         this.direction(peer, input.edge, input.issuer, input.redeemer)
-        if (input.joining.id !== id || (input.linked && !this.eligible(peer))) return forbidden()
+        if (input.joining.id !== id) return forbidden()
+        if (input.linked && !this.eligible(peer)) return { result: "link-again" }
         const singleton = snapshotOf({
           head: null,
           version: input.version,
@@ -1361,8 +1398,8 @@ export class PoolAdmissions {
           this.peer(id, poolSurrenderSince)
           if (base.roster.head === null) return { result: "pending" }
           if (base.roster.members.length === 1 && input.redeemer !== id)
-            return { result: "merge-required" }
-          this.capable(base)
+            return input.linked ? this.refused(id, "conflict") : { result: "merge-required" }
+          if (!input.linked) this.capable(base)
         }
         const existing = [...this.pending.values()].find(
           (pending) => pending.request.edge === input.edge,
@@ -1385,13 +1422,20 @@ export class PoolAdmissions {
           return { result: "kept" }
         }
         const building = this.building.get(input.edge)
-        if (building) return { result: same(building, input) ? "kept" : "conflict" }
-        if (this.pending.size + this.building.size >= 64) return { result: "full" }
+        if (building)
+          return {
+            result: same(building, input) ? (input.linked ? "pending" : "kept") : "conflict",
+          }
+        if (this.pending.size + this.building.size >= 64)
+          return input.linked ? this.refused(id, "full") : { result: "full" }
         const frozen = structuredClone(input)
         this.building.set(input.edge, frozen)
-        this.options.enqueue(async () => {
+        // A linked request needs the result of the local graph checks before
+        // we acknowledge it. Only reverse calls must wait for the handler.
+        const build = async (): Promise<void> => {
           try {
             if (this.building.get(input.edge) !== frozen) return
+            if (frozen.linked && frozen.surrender) this.capable(base, true)
             const proposed = await this.options.propose(peer, frozen)
             if (
               this.building.get(input.edge) !== frozen ||
@@ -1470,18 +1514,37 @@ export class PoolAdmissions {
               })
             }
             this.notify()
-            await this.send(id, this.preview(record), input.edge)
-            for (const route of record.tree)
-              if (route.runnerId !== this.options.here)
-                await this.forward(record, route.runnerId, {
-                  kind: "admission",
-                  request,
-                  to: route.runnerId,
-                })
+            const publish = async (): Promise<void> => {
+              if (this.pending.get(tx) !== record || !this.valid(record)) return
+              await this.send(id, this.preview(record), input.edge)
+              for (const route of record.tree)
+                if (route.runnerId !== this.options.here)
+                  await this.forward(record, route.runnerId, {
+                    kind: "admission",
+                    request,
+                    to: route.runnerId,
+                  })
+            }
+            if (frozen.linked) this.options.enqueue(publish)
+            else await publish()
           } finally {
             if (this.building.get(input.edge) === frozen) this.building.delete(input.edge)
           }
-        })
+        }
+        if (!input.linked) this.options.enqueue(build)
+        else {
+          try {
+            await build()
+          } catch (error) {
+            if (
+              this.options.peer(id)?.edge !== input.edge ||
+              this.options.current().hash !== base.hash
+            )
+              return { result: "stale" }
+            const reason = error instanceof PoolGraphError ? error.result : "conflict"
+            return this.refused(id, reason === "full" ? "member-limit" : reason)
+          }
+        }
         return { result: "kept" }
       }
       case "preview": {

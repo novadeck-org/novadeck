@@ -855,12 +855,20 @@ tell each other their agents and projects, and carry their agents' messages (ste
   If a join would sign phones out, `machines.watchPool()` lists a
   `confirmations` entry for that peer on each endpoint. Fetch
   `machines.linkPlan({ id })` for the resulting roster and affected phone
-  count. Only the owner or a directly signed-in device on the same session
-  can confirm the displayed `{ tx, digest }` with `machines.confirmLink`.
+  count. Only an owner can confirm the displayed `{ tx, digest }` with
+  `machines.confirmLink`, using the same session that fetched the plan.
+  This applies at both ends. A signed-in device can link machines without
+  signing phones out.
   A changed credential, roster or affected key set needs a fresh review.
   A join with no sign-outs proceeds without a prompt. A removal fences
   surviving links across the cut, including after restart. Linking again
-  with a new invite supplies a new credential.
+  with a new invite supplies a new credential. Until then the machine row
+  reports `pool: "conflict"` with `poolProblem: "link-again"`. A sponsor
+  checks the proposal before acknowledging a linked request. Other
+  `poolProblem` values distinguish a roster at its `member-limit` and a busy
+  admission queue (`admission-full`). Only the relay reports `slot-full`.
+  A definitive refusal stops automatic retries for this session and
+  roster. A missing capability exchange can still retry.
 - **Who may call what.** `link.*` are marked `scope: "link"` in the contract, which
   `contract.json` keeps and the compatibility check reads with runners at both ends. The
   runner's `permits` serves them to a linked runner alone, which may call nothing else, and

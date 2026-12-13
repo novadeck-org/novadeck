@@ -242,7 +242,7 @@ export class Links {
 
   // ---- machines.* ------------------------------------------------------------------------
 
-  private poolStatus?: (id: string) => Pick<Machine, "pool" | "blocking">
+  private poolStatus?: (id: string) => Pick<Machine, "pool" | "poolProblem" | "blocking">
   private poolChanged?: () => void
   private poolRestricted: ((id: string) => boolean) | undefined
   // Latched until explicit cleanup: clearing a release predicate never restores ordinary rights.
@@ -253,7 +253,7 @@ export class Links {
   private poolDrop: ((id: string) => Exclude<LinkDropInput, undefined> | undefined) | undefined
 
   attachPool(
-    status: (id: string) => Pick<Machine, "pool" | "blocking">,
+    status: (id: string) => Pick<Machine, "pool" | "poolProblem" | "blocking">,
     changed: () => void,
     restricted?: (id: string) => boolean,
     dropped?: (id: string) => Exclude<LinkDropInput, undefined> | undefined,

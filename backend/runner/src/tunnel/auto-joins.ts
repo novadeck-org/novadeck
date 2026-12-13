@@ -22,7 +22,7 @@ type Link = [peer: string, edge: string]
 export class PoolAutoJoins {
   constructor(private readonly queries: Queries) {}
 
-  /** Boot once before admission. Legacy history conservatively fences surviving non-member links. */
+  /** Boot once before admission, restoring only durable exclusions and proved departures. */
   restore(): void {
     if (this.read() !== undefined) return
     const members = this.members()
@@ -31,14 +31,9 @@ export class PoolAutoJoins {
       runner_id: string
     }[]
     const excluded = new Set(drops.map((drop) => drop.runner_id))
-    // Compaction can remove the old removal roster; never turn that absence into permission.
     const departed =
-      (members.size === 0 && excluded.size > 0) ||
-      excluded.has(here ?? "") ||
-      this.queries.get`
-      SELECT 1 FROM tunnel_work WHERE phase = 'committed' AND (
-        json_extract(graph,'$.proposal.action') IN ('remove','split','forget')
-        OR json_extract(graph,'$.finished') = 1) LIMIT 1` !== undefined
+      (!members.has(here ?? "") && excluded.has(here ?? "")) ||
+      (here !== undefined && this.departures(here, excluded))
     this.write({
       version: 1,
       blocked: this.links().filter(
@@ -52,7 +47,7 @@ export class PoolAutoJoins {
     try {
       const saved = this.read()
       if (
-        saved === undefined ||
+        saved == null ||
         !this.links().some(([id, credential]) => id === peer && credential === edge)
       )
         return false
@@ -66,6 +61,7 @@ export class PoolAutoJoins {
   /** Only a committed roster is installed here; staged/foreign history never captures a fence. */
   installed(snapshot: PoolSnapshot): void {
     this.restore()
+    if (this.read() === null) return
     const members = new Set(snapshot.roster.members.map((member) => member.runnerId))
     const blocked = new Set<string>()
     for (const drop of snapshot.drops) {
@@ -84,6 +80,7 @@ export class PoolAutoJoins {
   decision(before: readonly PoolSnapshot[], after: readonly PoolSnapshot[], action: string): void {
     if (!["remove", "split", "forget"].includes(action)) return
     this.restore()
+    if (this.read() === null) return
     const here = this.identity()
     if (here === undefined) throw new Error("A pool exclusion needs this runner's identity.")
     const input = before.find((snapshot) =>
@@ -102,9 +99,16 @@ export class PoolAutoJoins {
     this.block(this.links().filter(([peer]) => output === undefined || omitted.has(peer)))
   }
 
-  private read(): State | undefined {
+  private read(): State | null | undefined {
     const row = this.queries.get`SELECT value FROM settings WHERE key=${key}`
-    return row === undefined ? undefined : state.parse(JSON.parse(row.value as string))
+    if (row === undefined) return undefined
+    try {
+      const parsed = state.safeParse(JSON.parse(row.value as string))
+      return parsed.success ? parsed.data : null
+    } catch {
+      // Preserve future or damaged metadata. Only automatic admission fails closed.
+      return null
+    }
   }
 
   private write(value: State): void {
@@ -114,11 +118,60 @@ export class PoolAutoJoins {
   }
 
   private block(links: readonly Link[]): void {
-    const saved = this.read()!
+    const saved = this.read()
+    if (saved == null) return
     const current = new Map(this.links())
     const blocked = new Map(saved.blocked.filter(([peer, edge]) => current.get(peer) === edge))
     for (const [peer, edge] of links) blocked.set(peer, edge)
     this.write({ version: 1, blocked: [...blocked] })
+  }
+
+  /** Compacted history has no roster authority. Full decisions prove only the local
+   * departing side; a kept-side removal cannot fence unrelated ordinary links. */
+  private departures(here: string, excluded: Set<string>): boolean {
+    const rows = this.queries.all`
+      SELECT tx,json_extract(graph,'$.input') AS input,
+        json_extract(graph,'$.proposal.before') AS before,
+        json_extract(graph,'$.proposal.after') AS after,
+        json_array_length(graph,'$.proposal.after') AS outputs
+      FROM tunnel_work WHERE phase='committed'
+        AND coalesce(json_extract(graph,'$.finished'),0)<>1
+        AND json_extract(graph,'$.proposal.action') IN ('remove','split','forget')` as {
+      tx: string
+      input: string
+      before: string
+      after: string
+      outputs: number
+    }[]
+    let departed = false
+    for (const row of rows) {
+      const rosters = (hashes: string) =>
+        (
+          this.queries.all`
+        SELECT roster FROM tunnel_snapshots WHERE tx=${row.tx}
+          AND hash IN (SELECT value FROM json_each(${hashes}))` as { roster: string }[]
+        ).flatMap((snapshot) => {
+          const parsed = poolRoster.safeParse(JSON.parse(snapshot.roster))
+          return parsed.success ? [parsed.data] : []
+        })
+      const input = rosters(row.before).find(
+        (roster) =>
+          roster.version === row.input && roster.members.some((member) => member.runnerId === here),
+      )
+      const outputs = rosters(row.after)
+      // Missing staged output is not evidence that this runner was removed.
+      if (input === undefined || outputs.length !== row.outputs || outputs.length === 0) continue
+      const output = outputs.find((roster) =>
+        roster.members.some((member) => member.runnerId === here),
+      )
+      if (output === undefined) departed = true
+      else if (output.head?.slot !== input.head?.slot) {
+        const kept = new Set(output.members.map((member) => member.runnerId))
+        for (const member of input.members)
+          if (!kept.has(member.runnerId)) excluded.add(member.runnerId)
+      }
+    }
+    return departed
   }
 
   private identity(): string | undefined {
