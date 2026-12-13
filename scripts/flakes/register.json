@@ -841,6 +841,17 @@
       "seen": ["fix/ci-flakes-1126 run 45950651061 (macOS 1/3), retried and passed"]
     },
     {
+      "id": "viewers-pdf-page-draws-no-frame",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/pdf.test.ts > ",
+      "signature": "The page drew no frame in \\d+ s after the test failed",
+      "status": "known",
+      "cause": "The runner's, not the viewer's: the tests' page drew no frame for over a minute on a loaded macOS runner, while its scripts ran on. A scroll's chip, a resize's layout and a page's drawing come only with a frame, so from \"goes to a saved place once it is shown, opened while hidden\" on, every wait on one failed on each of its three tries (a fresh pane's scroll never moved its chip off 1 / 5), and every failure's screenshot timed out too; the file's later tests, which wait on no frame, passed, and so did the next files. Not reproduced, and no wait can outlast a stall that spans the retries. The file's aroundEach now checks, after a test fails, that the page draws a frame within 1 s, and where it draws none puts this before the test's own error, so such a run is rerun; a test that fails while the page draws keeps its own error, which this doesn't match.",
+      "seen": [
+        "fix/hibernation-sweep-listing-bound run 49102272702 (macOS 1/3), two of \"a PDF's place\" on all three tries"
+      ]
+    },
+    {
       "id": "scripts-libraries-fence-lint-windows",
       "jobs": ["^Test \\(Windows(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "scripts/libraries/fence.test.ts",
