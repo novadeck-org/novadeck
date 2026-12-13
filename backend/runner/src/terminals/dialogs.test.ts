@@ -493,6 +493,16 @@ describe("a request its harness's reviewer decides", () => {
     expect(pressed).toEqual([])
   })
 
+  it("stays the reviewer's while the dialog on screen is another request's of the same command", async () => {
+    const theirs = request("r2", "ls")
+    const { dialogs, handed } = terminal({ requests: [reviewed, theirs] })
+    dialogs.changed("t")
+    await until(() => dialogs.shown("t", "r2") !== null)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(handed).toEqual([])
+    expect(dialogs.shown("t", "r1")).toBeNull()
+  })
+
   it("waits on the person once its dialog shows after all, read as any other's", async () => {
     const { tui, dialogs, handed } = terminal({ requests: [reviewed] })
     tui.state = "other"

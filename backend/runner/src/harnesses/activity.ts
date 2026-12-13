@@ -128,7 +128,8 @@ export type Activity = {
   readonly planningAt: number
   /**
    * Whether the harness's own reviewer decides the agent's reviewable requests, as the latest
-   * `reviewer-observed` said, at `reviewerAt`.
+   * `reviewer-observed` said, at `reviewerAt`: from the start of time until one says, as a
+   * record from before the binding (its rollout's backlog) still says who decides now.
    */
   readonly reviewer: boolean
   readonly reviewerAt: number
@@ -292,7 +293,7 @@ export const started = (at: number, wakes = true, records = true): Activity => (
   planning: false,
   planningAt: at,
   reviewer: false,
-  reviewerAt: at,
+  reviewerAt: Number.NEGATIVE_INFINITY,
   plans: [],
   turnAt: at,
   idled: false,

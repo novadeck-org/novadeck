@@ -1076,6 +1076,12 @@ describe("a request its harness's reviewer decides", () => {
     expect(summary(apply(theirs, binding, permission("r2", 7))!).attention.pending).toBe(1)
   })
 
+  it("is the reviewer's by a record written before the binding, as its rollout's backlog tells it", () => {
+    const bound = apply(started(10), binding, codex({ type: "turn-started", startedAt: 11 }))!
+    const asked = apply(bound, binding, permission("r1", 15))!
+    expect(summary(apply(asked, binding, reviewer(true, 2))!).attention.pending).toBe(0)
+  })
+
   it("takes no older word on the reviewer than the latest", () => {
     const latest = steps(reviewer(false, 4))
     expect(apply(latest, binding, reviewer(true, 3))).toBeUndefined()

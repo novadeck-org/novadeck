@@ -286,7 +286,7 @@ describe("who decides Codex's permission requests", () => {
     )
   })
 
-  it("is asked about every PermissionRequest, which its reviewer may decide", () => {
+  it("may decide a command's or a patch's PermissionRequest, and no other tool's", () => {
     const capture = JSON.parse(
       readFileSync(new URL("./fixtures/rejected.probe.json", import.meta.url), "utf8"),
     ) as {
@@ -316,23 +316,34 @@ describe("who decides Codex's permission requests", () => {
         reviewable: true,
       }),
     ])
+    const mcp = decode({
+      terminalId: "t",
+      token: "0".repeat(48),
+      agent: "codex",
+      event: "PermissionRequest",
+      seq: 5,
+      instance: "7",
+      env: { cursor: false },
+      payload: { ...payload, session_id: "s", tool_name: "mcp__docs__search", tool_input: {} },
+    })
+    expect(mcp).toEqual([expect.objectContaining({ type: "attention-requested" })])
+    expect(mcp[0]).not.toHaveProperty("reviewable")
   })
 
-  it("holds from the binding on, as the mode does, when only its backlog named it", async () => {
+  it("keeps its own time when only the backlog named it, for requests asked since", async () => {
     const folder = mkdtempSync(join(tmpdir(), "novadeck-rollout-"))
     const path = join(folder, "rollout.jsonl")
     writeFileSync(path, `${settings("auto_review")}\n`)
     const told: HarnessEvent[] = []
     const controller = new AbortController()
-    const before = Date.now()
     const following = followRollout({ ...session, transcript: path }, controller.signal, (event) =>
       told.push(event),
     )
     try {
       await expect.poll(() => reviewers(told), { timeout: 5000 }).toEqual([true])
-      expect(
-        told.find((event) => event.type === "reviewer-observed")!.startedAt,
-      ).toBeGreaterThanOrEqual(before)
+      expect(told.find((event) => event.type === "reviewer-observed")!.startedAt).toBe(
+        Date.parse(at),
+      )
     } finally {
       controller.abort()
       await following

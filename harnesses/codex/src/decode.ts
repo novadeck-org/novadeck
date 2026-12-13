@@ -154,12 +154,15 @@ const decodeHook = ({ event, seq, instance, env, payload }: Report): readonly Ha
     case "PermissionRequest": {
       // A patch's permission names the files it writes, from the directory it asked in: a
       // patch run through its shell fires no PostToolUse, so its write settles it. Codex
-      // fires it under its approval reviewer too, which then decides in the person's place
-      // (`reviewable`, see the rollout's `reviewer-observed`).
+      // fires it under its approval reviewer too, which then decides a command or a patch in
+      // the person's place (`reviewable`, see the rollout's `reviewer-observed`; probed
+      // 2026-12-13, 0.177.3). Another tool's, as an MCP server's, which Codex may still hand
+      // to the person, stays theirs.
       const writes = tool === "apply_patch" ? patched(input, absolute(payload.cwd)) : []
+      const reviewable = tool === "Bash" || tool === "apply_patch"
       return [
         asked(base, actor, tool, input, call, "permission", {
-          reviewable: true,
+          ...(reviewable && { reviewable: true as const }),
           ...(writes.length > 0 && { writes }),
         }),
       ]
@@ -267,7 +270,7 @@ const asked = (
         readonly parts: readonly string[]
         readonly detached: true
       }
-    | { readonly reviewable: true; readonly writes?: readonly string[] },
+    | { readonly reviewable?: true; readonly writes?: readonly string[] },
 ): HarnessEvent => ({
   type: "attention-requested",
   ...base,

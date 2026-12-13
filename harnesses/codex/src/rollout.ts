@@ -483,12 +483,14 @@ export const followRollout: NonNullable<Harness["watch"]> = async (run, signal, 
       // Only once the file was there to read: one not written yet holds a backlog still.
       onIdle: (found) => {
         if (!backlog || !found) return
-        // The mode and the reviewer hold until the next turn says otherwise, so they hold now,
-        // when the binding that would otherwise predate them began; the rest keep their age.
+        // The mode holds until the next turn says otherwise, so it holds now, when the
+        // binding that would otherwise predate it began; the rest keep their age. The
+        // reviewer keeps its own, so a request asked since it was written is its reviewer's,
+        // though the request's hook came before this backlog was told.
         // Oldest first, as telemetry older than the last it took is turned away.
         const now = Date.now()
         const held = [...backlog.values()].map((event) =>
-          event.type === "mode-observed" || event.type === "reviewer-observed"
+          event.type === "mode-observed"
             ? { ...event, startedAt: Math.max(event.startedAt, now) }
             : event,
         )

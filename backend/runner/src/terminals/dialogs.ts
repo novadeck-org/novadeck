@@ -611,14 +611,18 @@ export class Dialogs {
       }
     }
     const all = this.host.pending(terminalId)?.requests ?? []
-    // One the reviewer decides has no dialog to wait for: read only for its dialog showing
-    // after all, which hands it to the person (looked at again then), and never shown raw.
-    for (const request of all.filter(({ reviewing }) => reviewing === true)) {
-      const read = adapter?.read(rows, request.facts, screen)
-      if (read && read.reveal === undefined && identifiedRead(read))
-        this.host.shown(terminalId, request.ref)
-    }
     const requests = all.filter(({ reviewing }) => reviewing !== true)
+    // One the reviewer decides has no dialog to wait for: read only for its dialog showing
+    // after all, which hands it to the person (looked at again then), and never shown raw. A
+    // dialog another request reads too, as the person's own ask of the same command, is that
+    // one's.
+    const readable = (request: Waiting) => {
+      const read = adapter?.read(rows, request.facts, screen)
+      return read !== undefined && read.reveal === undefined && identifiedRead(read) !== undefined
+    }
+    if (!requests.some(readable))
+      for (const request of all.filter(({ reviewing }) => reviewing === true))
+        if (readable(request)) this.host.shown(terminalId, request.ref)
     for (const ref of state.revealedFor)
       if (!requests.some((each) => each.ref === ref)) state.revealedFor.delete(ref)
     const live = new Set(all.map(({ ref }) => ref))

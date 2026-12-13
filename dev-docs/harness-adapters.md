@@ -1150,8 +1150,10 @@ what the rollout does say, for the root in its rollout and for a subagent in the
 
 While the reviewer decides, which takes seconds (6–7 s on the owner's machine), its request
 waits on no one the person can answer, so it asks nothing of them: the agent shows working,
-with no `!`, ping, Inbox entry or unreadable dialog. Codex's `PermissionRequest` request is
-`reviewable`, and the rollout says who decides from each turn on: `turn_context`'s
+with no `!`, ping, Inbox entry or unreadable dialog. Codex's `PermissionRequest` for a command
+(`Bash`) or a patch (`apply_patch`), the calls its reviewer was seen to decide, is
+`reviewable`; another tool's, as an MCP server's, stays the person's. The rollout says who
+decides from each turn on: `turn_context`'s
 `approvals_reviewer`, or the `thread_settings_applied` a mid-session `/permissions` change
 writes (`reviewer-observed`, `auto_review` or `user`). The runner's activity marks a
 reviewable request asked under `auto_review` as `reviewing`, even when its hook arrives
@@ -1165,7 +1167,10 @@ approval review could not be completed" or "did not finish before its deadline",
 denial (probed 2026-12-13, 0.177.3, `codex-ask.e2e.ts`'s "auto-reviewed slow exec approval"
 and "auto-reviewed exec with a … review" probes, `fixtures/reviewer.probe.json`). Should a
 reviewing request's own approval dialog show all the same, the dialog tracker reads it there
-(`dialog-shown`) and it waits on the person from then on, as any other.
+(`dialog-shown`) and it waits on the person from then on, as any other, unless another
+request reads the same dialog, which is then that one's. A dialog the adapter can't read (a
+Codex release that words it anew) hands nothing over: the request stays the reviewer's until
+it settles or its turn ends.
 
 A call Claude Code's auto mode classifier blocks leaves no request waiting, its turn still
 running (`e2e/probes/auto-mode-denial.e2e.ts`, 2.1.346). Antigravity raises a request only
