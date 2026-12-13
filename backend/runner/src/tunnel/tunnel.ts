@@ -117,6 +117,7 @@ const selectProtocol = ({ relay, protocols, channels, maxHosts }: RelayVersion):
 export type PoolHost = {
   hostingChanged(): void
   updateRequired(): string | undefined
+  multiple?(): boolean
   pins(device: string): LinkPinSet | undefined
   admitted(record: TunnelRecord, origin: string, layout: RelayLayout | undefined): void
   edited(previous: TunnelRecord, relayChanged: boolean): void
@@ -1181,13 +1182,12 @@ export class Tunnel {
     if (this.relayState === "paused" || this.relayState === "unconfigured") return this.park()
     const mode = this.mode
     const rotation = this.options.records.rotation?.()
-    if (
-      rotation &&
-      (mode === "owner" ? rotation !== "retry" : mode !== "open" || rotation !== "pending")
-    ) {
+    if (rotation && mode !== "open" && (mode !== "owner" || rotation !== "retry")) {
       this.problem = trouble(
         "secret",
-        "Change the relay's secret before reconnecting the other machines.",
+        this.pool?.multiple?.()
+          ? "Change the relay's secret before reconnecting the other machines."
+          : "Change the relay's secret before reconnecting this computer.",
       )
       return
     }

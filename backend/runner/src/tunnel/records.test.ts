@@ -7,6 +7,33 @@ import { WorkspaceStore } from "../workspaces/store.js"
 import { defaultRelay, newKeys, slotKeyOf, slotOf, slotPlace } from "./keys.js"
 
 describe("the tunnel's local slot and relay binding", () => {
+  it("drops a stale secret requirement on open relays and keeps that recovery across restart", ({
+    resources,
+  }) => {
+    const folder = mkdtempSync(join(tmpdir(), "novadeck-open-rotation-"))
+    resources.defer(() => rmSync(folder, { recursive: true, force: true }))
+    const path = join(folder, "workspace.sqlite")
+    const store = new WorkspaceStore(path)
+    try {
+      store.tunnel.keys(newKeys(), 100)
+      store.tunnel.set({ secret: "s".repeat(32), secretRelay: "https://relay.example" })
+      store.tunnel.rotate(false, "A".repeat(22))
+      expect(store.tunnel.rotation()).toBe("pending")
+      expect(store.tunnel.get()).toMatchObject({ secret: null, secretRelay: null })
+      expect(
+        store.queries.get`SELECT value FROM settings WHERE key='tunnel.rotated'`,
+      ).toBeUndefined()
+    } finally {
+      store.close()
+    }
+    const reopened = new WorkspaceStore(path)
+    resources.defer(() => reopened.close())
+    expect(reopened.tunnel.rotation()).toBe("pending")
+    expect(reopened.tunnel.metadata()?.nextEpoch).toBe("A".repeat(22))
+    reopened.tunnel.finishRotation()
+    expect(reopened.tunnel.rotation()).toBeUndefined()
+  })
+
   it("records first enable separately from an earlier edit while off", ({ resources }) => {
     const store = new WorkspaceStore()
     resources.defer(() => store.close())

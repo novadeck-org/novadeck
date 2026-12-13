@@ -61,7 +61,7 @@ export class TunnelRecords {
       ON CONFLICT(key) DO UPDATE SET value=excluded.value`
     void this.queries
       .run`UPDATE tunnel SET next_epoch=${epoch},rotation_pending=1,secret=NULL,secret_relay=NULL WHERE id=1`
-    if (!owner && !previous) void this.queries.run`DELETE FROM settings WHERE key='tunnel.rotated'`
+    if (!owner) void this.queries.run`DELETE FROM settings WHERE key='tunnel.rotated'`
   }
 
   rotation(): "pending" | "change-secret" | "retry" | undefined {

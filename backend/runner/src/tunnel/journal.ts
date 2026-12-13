@@ -1,8 +1,25 @@
-import { poolHash, poolId, poolProposal, poolRunnerId, type PoolProposal } from "@novadeck/protocol"
+import {
+  poolHash,
+  poolId,
+  poolProposal,
+  poolRunnerId,
+  type LinkTunnelPayload,
+  type PoolProposal,
+} from "@novadeck/protocol"
 import { z } from "zod"
 
 import type { Queries } from "../workspaces/queries.js"
 import { checkSnapshot, snapshotOf, type PoolRoute, type PoolSnapshot } from "./graph.js"
+import {
+  discardPool,
+  finishedPool,
+  prunePool,
+  replayPool,
+  type PoolFinished,
+  type PoolPruneOptions,
+} from "./pruning.js"
+
+export type { PoolFinished, PoolPruneOptions } from "./pruning.js"
 
 export type PoolWork = {
   readonly tx: string
@@ -109,31 +126,35 @@ export class PoolJournal {
 
   /** A synchronous write unit. Nested failures roll back only their own savepoint and effects. */
   atomic<T>(work: () => T): T {
-    void this.queries.run`SAVEPOINT pool_journal`
     const effects: (() => void)[] = []
-    this.effects.push(effects)
-    let answer: T
-    try {
-      answer = work()
-      if (
-        answer !== null &&
-        (typeof answer === "object" || typeof answer === "function") &&
-        "then" in answer &&
-        typeof answer.then === "function"
-      )
-        throw new TypeError("A pool transaction must be synchronous.")
-      void this.queries.run`RELEASE pool_journal`
-    } catch (error) {
+    const write = (): T => {
+      void this.queries.run`SAVEPOINT pool_journal`
+      this.effects.push(effects)
       try {
-        void this.queries.run`ROLLBACK TO pool_journal`
+        const answer = work()
+        if (
+          answer !== null &&
+          (typeof answer === "object" || typeof answer === "function") &&
+          "then" in answer &&
+          typeof answer.then === "function"
+        )
+          throw new TypeError("A pool transaction must be synchronous.")
         void this.queries.run`RELEASE pool_journal`
-      } catch {
-        // A storage failure can already have ended the transaction. Preserve its error.
+        return answer
+      } catch (error) {
+        try {
+          void this.queries.run`ROLLBACK TO pool_journal`
+          void this.queries.run`RELEASE pool_journal`
+        } catch {
+          // A storage failure can already have ended the transaction. Preserve its error.
+        }
+        throw error
+      } finally {
+        this.effects.pop()
       }
-      throw error
-    } finally {
-      this.effects.pop()
     }
+    // Upgrade before the outer SAVEPOINT, and restore ordinary writes before effects.
+    const answer = this.effects.length === 0 ? this.queries.durable(write) : write()
     const enclosing = this.effects.at(-1)
     if (enclosing !== undefined) enclosing.push(...effects)
     else {
@@ -172,6 +193,32 @@ export class PoolJournal {
       WHERE slot = ${roster.head.slot} ORDER BY member` as DropRow[]
           ).map(dropOf)
     return snapshotOf(roster, drops)
+  }
+
+  /** Compact drained history; orphan cleanup is boot-only, before any live probe exists. */
+  prune(options: PoolPruneOptions = {}): number {
+    return this.atomic(() =>
+      prunePool(this.queries, (tx) => this.work(tx), options, this.current()),
+    )
+  }
+
+  /** Terminal records retain exact replay evidence without restoring ordinary link rights. */
+  finished(tx: string): PoolFinished | undefined {
+    return finishedPool(this.queries, tx)
+  }
+
+  replay(
+    tx: string,
+    peerId: string,
+    edge: string,
+    input: LinkTunnelPayload<"receipt" | "release">,
+  ): boolean {
+    return replayPool(this.finished(tx), tx, peerId, edge, input)
+  }
+
+  /** Drop an abandoned probe's staging only; rejection identities and live votes survive. */
+  discard(tx: string): boolean {
+    return this.atomic(() => discardPool(this.queries, tx))
   }
 
   /** Install only the exact decided snapshot. Omitting a prior same-slot exclusion is a
@@ -247,6 +294,7 @@ export class PoolJournal {
     poolId.parse(tx)
     const checked = checkSnapshot(snapshot)
     this.atomic(() => {
+      if (this.finished(tx) !== undefined || this.rejected(tx) !== undefined) conflict()
       const held = this.snapshot(tx, checked.hash)
       if (held !== undefined) {
         if (JSON.stringify(held) !== JSON.stringify(checked)) conflict()
@@ -270,7 +318,9 @@ export class PoolJournal {
 
   work(tx: string): PoolWork | undefined {
     const row = this.queries.get`SELECT * FROM tunnel_work WHERE tx = ${tx}` as WorkRow | undefined
-    return row === undefined || JSON.parse(row.graph).rejected === true ? undefined : workOf(row)
+    if (row === undefined) return undefined
+    const graph = JSON.parse(row.graph)
+    return graph.rejected === true || graph.finished === true ? undefined : workOf(row)
   }
 
   rejected(tx: string): PoolRejection | undefined {
@@ -354,7 +404,8 @@ export class PoolJournal {
   save(work: PoolWork): void {
     const checked = workShape.parse(work)
     this.atomic(() => {
-      if (this.rejected(checked.tx) !== undefined) conflict()
+      if (this.rejected(checked.tx) !== undefined || this.finished(checked.tx) !== undefined)
+        conflict()
       const held = this.work(checked.tx)
       if (held === undefined) {
         // An explicit unknown abort records its decision without acquiring or disturbing a lock.
