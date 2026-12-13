@@ -101,6 +101,8 @@ type RelayAnswer =
       drained?: boolean
       time?: number
       channels?: number[]
+      mode?: "open" | "owner"
+      layout?: "single" | "wildcard"
       protocols?: string[]
       maxHosts?: number
       relay?: string
@@ -121,7 +123,6 @@ const scripted = (
   const records = {
     get: () => record,
     started: () => {},
-    hasLocalPhone: () => false,
     admitted: () => "A".repeat(22),
     keys: (keys: { slotKey: Uint8Array; hostKey: Uint8Array }, at: number) => {
       record = {
@@ -543,20 +544,108 @@ describe("the tunnel against its relay", () => {
     tunnel.close()
   })
 
-  it("serves a pre-epoch local phone on r1 without writing an epoch on pong", async () => {
-    const { tunnel, records, controls, hosts } = scripted()
-    const admitted = vi.spyOn(records, "admitted")
-    vi.spyOn(records, "hasLocalPhone").mockReturnValue(true)
+  for (const reason of ["unbound", "origin", "binding", "rebind", "mode"] as const) {
+    it(`refuses an r1 pong with a mismatched ${reason} and backs off`, async () => {
+      const { tunnel, records, controls, hosts, relay } = scripted()
+      if (reason === "binding") relay.layout = "single"
+      tunnel.set({ enabled: true })
+      await settle()
+      const socket = controls()[0]!
+      if (reason !== "unbound")
+        Object.assign(records.get()!, {
+          origin: reason === "origin" ? "https://old.example" : tunnel.status().origin,
+          epoch: "A".repeat(22),
+          ...(reason === "rebind" && { rebind: { from: null } }),
+        })
+      if (reason === "binding") relay.bound = "b".repeat(26)
+      if (reason === "mode") relay.version = { mode: "owner" }
+      socket.upgrade()
+      await settle()
+      expect(hosts).toHaveLength(0)
+      expect(tunnel.status().connected).toBe(false)
+      expect(controls()).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(10_001)
+      expect(socket.terminated).toBe(true)
+      expect(hosts).toHaveLength(0)
+      tunnel.close()
+    })
+  }
+
+  it("rejects discovery that contradicts the resolved layout", async () => {
+    const { tunnel, controls, relay } = scripted()
+    relay.version = { layout: "single" }
     tunnel.set({ enabled: true })
     await settle()
-    const socket = controls()[0]!
-    socket.upgrade()
+    expect(controls()).toHaveLength(0)
+    expect(tunnel.status().connected).toBe(false)
+    tunnel.close()
+  })
+
+  it("readmits after a front switches protocol before it issues another code", async () => {
+    const { tunnel, controls, relay } = scripted()
+    tunnel.set({ enabled: true })
     await settle()
-    expect(hosts).toHaveLength(1)
-    expect(admitted).not.toHaveBeenCalled()
-    await expect(tunnel.invite()).rejects.toMatchObject({ code: "CONFLICT" })
-    socket.emit("message", Buffer.from("admitted"), false)
-    expect(admitted).toHaveBeenCalledWith(tunnel.status().origin)
+    controls()[0]!.admit()
+    await tunnel.invite()
+    relay.version = { protocols: ["r1", "r2"], maxHosts: 16 }
+    const caller = {
+      authenticated: true,
+      callerRevision: 51,
+      principal: { owner: true },
+    } as unknown as Session
+    await expect(tunnel.invite(caller)).rejects.toMatchObject({
+      code: "TUNNEL_UNAVAILABLE",
+      data: { reason: "unavailable", issuer: null },
+    })
+    await settle()
+    expect(controls()).toHaveLength(2)
+    expect(controls()[1]!.url).toMatch(/\/r2\/host$/)
+    expect(controls()[0]!.closedWith).toBeUndefined()
+    controls()[1]!.admit()
+    expect(tunnel.status()).toMatchObject({ connected: true, relayProtocol: "r2" })
+    await expect(tunnel.invite(caller)).resolves.toHaveProperty("url")
+    tunnel.close()
+  })
+
+  it("checks the slot after discovery even when a single origin has not changed", async () => {
+    const { tunnel, controls, records, relay } = scripted()
+    relay.layout = "single"
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    relay.raw = () => {
+      records.keys(newKeys(), Date.now())
+      return Response.json({
+        relay: "novadeck-link",
+        layout: "single",
+        mode: "owner",
+        protocols: ["r1"],
+        channels: [1],
+        slot: tunnel.status().slot,
+        time: Date.now(),
+      })
+    }
+    await expect(tunnel.invite()).rejects.toThrow(/changed/i)
+    tunnel.close()
+  })
+
+  it("keeps an unspent code across a seamless secret replacement", async () => {
+    const { tunnel, controls, hosts, people } = scripted()
+    tunnel.set({ enabled: true, secret: "a".repeat(32) })
+    await settle()
+    controls()[0]!.admit()
+    const code = (await tunnel.invite()).url.split(".").at(-1)!
+    tunnel.set({ secret: "b".repeat(32) })
+    await settle()
+    controls()[1]!.admit()
+    expect(controls()[0]!.closedWith?.[1]).toBe("superseded")
+    await hosts[0]!.bootstrap.signIn({
+      code,
+      name: "Phone",
+      deviceId: "k".repeat(22),
+      publicKey: new Uint8Array(65),
+    })
+    expect(people.codes!.find(code)).toBeDefined()
     tunnel.close()
   })
 

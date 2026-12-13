@@ -256,10 +256,15 @@ const tunnelGroups = (
           run: () => tunnel.setTunnel({ ...off, reason: "slot-full" }),
         },
         {
-          label: "Tunnel: older relay, connected",
-          hint: `${anywhere}: still connected over r1, but the relay needs an update and Pair a phone is gone`,
+          label: "Tunnel: older relay, awaiting admission",
+          hint: `${anywhere}: the relay needs an update before pairing over r1`,
           run: () =>
-            tunnel.setTunnel({ ...demoTunnelOn, relayProtocol: "r1", reason: "update-relay" }),
+            tunnel.setTunnel({
+              ...demoTunnelOn,
+              connected: false,
+              relayProtocol: "r1",
+              reason: "update-relay",
+            }),
         },
         {
           label: "Tunnel: unknown relay protocol",

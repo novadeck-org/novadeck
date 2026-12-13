@@ -315,6 +315,7 @@ export class Tunnel {
   // New per run, so a copied store's runner is another instance (contract 1, §1.4).
   private instance: { slot: string; bytes: Uint8Array } | undefined
   private protocol: Protocol | undefined
+  private admittedSlot: string | undefined
   private admission = 0
   private pairingEpoch: string | undefined
   // The unspent pairing code, the newest (`liveCodes`): this slot's and relay's only, cleared by
@@ -641,7 +642,7 @@ export class Tunnel {
       throw changed()
     if (selected === "denied") throw new DomainError("CONFLICT", deniedWords)
     if (selected === "update-relay") throw new DomainError("CONFLICT", troubleWords["update-relay"])
-    if (selected === undefined || this.protocol !== selected)
+    if (selected === undefined)
       throw new DomainError("CONFLICT", "Novadeck can't reach the relay right now.")
     const current = this.options.records.get()
     if (
@@ -650,6 +651,12 @@ export class Tunnel {
       this.place(current)?.origin !== place.origin
     )
       throw changed()
+    if (this.protocol !== selected) {
+      // A new front may still have the old control installed. Keep it until
+      // its replacement confirms admission, and refuse this pairing attempt.
+      if (this.opening.size === 0) void this.admit()
+      throw new DomainError("CONFLICT", "The relay changed. Try pairing again once connected.")
+    }
     if (
       this.binding === "other" ||
       (this.layoutOf(this.relayOf(current)) === "single" && this.boundSlot !== this.slot(current))
@@ -1177,11 +1184,7 @@ export class Tunnel {
       // confirm a rebind, change secrets or authorize a new phone.
       if (!this.control) this.problem = trouble("update-relay")
       if (record.rebind !== null || !mode) return
-      const existing =
-        record.epoch !== null
-          ? record.origin === place.origin
-          : this.options.records.hasLocalPhone(place.origin)
-      if (!existing) return
+      if (record.epoch === null || record.origin !== place.origin) return
       void this.readVersion(place, pending)
         .then((fresh) => {
           if (
@@ -1302,8 +1305,17 @@ export class Tunnel {
     restricted: boolean,
   ): void {
     const previous = this.control
+    if (
+      !this.admitted ||
+      restricted ||
+      previous?.readyState !== WebSocket.OPEN ||
+      this.protocol !== protocol ||
+      this.hostFor !== place.dataUrl ||
+      this.admittedSlot !== this.slot(record)
+    )
+      this.codes = new SignIns(this.now, liveCodes)
+    this.admittedSlot = this.slot(record)
     this.protocol = protocol
-    this.codes = new SignIns(this.now, liveCodes)
     this.control = socket
     this.admitted = !restricted
     this.pairingEpoch = restricted ? undefined : this.options.records.admitted(place.origin)

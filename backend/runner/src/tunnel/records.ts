@@ -84,16 +84,6 @@ export class TunnelRecords {
       ))`
   }
 
-  /** Existing local pairings work on an old relay before the slot has an epoch.
-   * This is never proof of their issuer or permission to export them. */
-  hasLocalPhone(origin: string): boolean {
-    return (
-      this.queries.get`
-      SELECT 1 FROM devices WHERE public_key IS NOT NULL AND revoked_at IS NULL
-      AND via_runner IS NULL AND key_slot IS NULL AND origin = ${origin} LIMIT 1` !== undefined
-    )
-  }
-
   /** One identity per admitted binding. A reconnect keeps it, even across a restart. */
   admitted(origin: string): string {
     const binding = this.queries.get`
