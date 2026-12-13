@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { decode } from "./decode.js"
 import { hook } from "./report.test-support.js"
 import { shapes, store } from "./shapes.js"
-import { forgetLaunches, transcripts } from "./transcripts.js"
+import { forgetLaunches, transcripts, typedEntry } from "./transcripts.js"
 
 const { transcript, parallel, hooks } = loadProbe(import.meta.dirname, "transcript.probe.json") as {
   transcript: object[]
@@ -50,6 +50,22 @@ describe("what Antigravity says between turns", () => {
       note: { type: "mode", mode: "plan" },
     })
     expect(decoded(prompt("Go on"))[0]).toMatchObject({ note: { type: "mode", mode: "not-plan" } })
+  })
+
+  // Probed 2026-12-13, 1.5.30 (messaging.e2e.ts, "rings an idle agent in another mode"): a
+  // line typed in plan mode is recorded after `/plan `.
+  it("reads a doorbell line typed in plan mode as the line, its ring known", () => {
+    const line = '<novadeck-doorbell from="moth" ring="zY2enA"/>'
+    const ring = { nonce: "zY2enA", replies: false }
+    const planned = prompt(`/plan ${line}`, "<PLAN>the rules</PLAN>")
+    expect(decoded(planned)[1]).toMatchObject({ text: line, ring })
+    expect(typedEntry(JSON.stringify(planned))?.text).toBe(line)
+    // The person's own words keep it, and so does a line typed outside plan mode.
+    expect(decoded(prompt("/plan Go on", "<PLAN>the rules</PLAN>"))[1]).toMatchObject({
+      text: "/plan Go on",
+      ring: null,
+    })
+    expect(decoded(prompt(`/plan ${line}`))[1]).toMatchObject({ text: `/plan ${line}`, ring: null })
   })
 
   // As a local 1.5.16 conversation holds it (2026-11-24), and as CI's 1.5.13 wrote one.

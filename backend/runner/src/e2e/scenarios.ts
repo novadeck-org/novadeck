@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from "node:timers/promises"
+
 import { doorbell } from "@novadeck/harness-core/prompts"
 import type { AgentName, MessageState } from "@novadeck/protocol"
 
@@ -118,6 +120,28 @@ export const start = async (
   await terminal.reached("ready", { timeoutMs: 60_000 })
   await prompted(terminal, setup)
   return terminal
+}
+
+/**
+ * Takes a started agent out of its default mode as the person would, for a harness with modes
+ * (the `plan` trait): Codex's and opencode's planning command; Shift+Tab otherwise, once to
+ * Claude Code's accept-edits and twice to Antigravity's plan mode, which shows a hint in its
+ * empty box.
+ */
+export const changeMode = async (
+  { deck }: Pick<E2E, "deck">,
+  setup: AgentSetup,
+  terminal: DeckTerminal,
+): Promise<void> => {
+  if (setup.agent === "codex" || setup.agent === "opencode") {
+    await setup.planning!.enter!(terminal)
+    return
+  }
+  for (let presses = setup.agent === "agy" ? 2 : 1; presses > 0; presses -= 1) {
+    deck.terminals.write({ terminalId: terminal.id, data: "\x1b[Z" }, "e2e")
+    // eslint-disable-next-line no-await-in-loop -- Each press lands before the next.
+    await sleep(1000)
+  }
 }
 
 /**

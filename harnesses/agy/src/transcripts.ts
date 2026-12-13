@@ -16,6 +16,7 @@ import {
 } from "@novadeck/harness-core/items"
 import { outcome } from "@novadeck/harness-core/outcomes"
 import { flavourOf } from "@novadeck/harness-core/paths"
+import { doorbellNonce } from "@novadeck/harness-core/prompts"
 
 import { callChange, launchedSubagent, stepOutcome } from "./outcomes.js"
 import { describe } from "./tools.js"
@@ -121,6 +122,19 @@ const typed = (fields: Fields): string | undefined => {
   return (request.exec(content)?.[1] ?? content).trim()
 }
 
+/**
+ * What was typed, as `typed` reads it, where a line of Novadeck's stands alone after the
+ * `/plan ` it records before a prompt typed in plan mode (probed 2026-12-13, 1.5.30): the
+ * doorbell's or a reply's line, as typed, so its ring is known by it. The person's own words
+ * keep it, as it gave them to the model.
+ */
+const typedLine = (fields: Fields): string | undefined => {
+  const text = typed(fields)
+  if (text === undefined || !contentOf(fields).includes("<PLAN>")) return text
+  const line = /^\/plan (.+)$/s.exec(text)?.[1]
+  return line !== undefined && doorbellNonce(line) !== undefined ? line : text
+}
+
 // The images a step lists as `media`, by their saved copies: from 1.4.9 Antigravity attaches a
 // pasted image file to the prompt apart from its text, and keeps a copy under the session's
 // `.user_uploaded`; `uri` is that copy's, as a path or a `file:` URL. A step of 1.4.3 and before
@@ -203,7 +217,7 @@ export const transcripts: TranscriptDecoder = {
     const step = typeof fields.step_index === "number" ? fields.step_index : undefined
     const time = at(fields.created_at)
     const content = contentOf(fields)
-    const text = typed(fields)
+    const text = typedLine(fields)
     if (text !== undefined) {
       if (planApproved.test(text)) return [noteEntry({ type: "plan-approved" }, time)]
       // A prompt says whether it goes in plan mode, by a <PLAN> in what wraps it; of any other
@@ -265,7 +279,7 @@ export const transcripts: TranscriptDecoder = {
  */
 export const typedEntry = (line: string): UserEntry | undefined => {
   const fields = parseFields(line)
-  const text = fields && typed(fields)
+  const text = fields && typedLine(fields)
   if (!fields || text === undefined) return undefined
   return {
     text,
