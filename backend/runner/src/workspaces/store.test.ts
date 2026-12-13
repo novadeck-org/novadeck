@@ -2953,6 +2953,7 @@ main...feature', 'changes', '/p',
     const reference = new DatabaseSync(fresh)
     const expectedSchema = normalisedSchemaOf(reference)
     reference.close()
+    const schema = readFileSync(new URL("schemas/33.sql", import.meta.url), "utf8")
     for (const [identity, enabled, rebinding, tunnel] of [
       [issuer, 1, 0, true],
       [issuer, 0, 0, true],
@@ -2964,7 +2965,10 @@ main...feature', 'changes', '/p',
       const folder = directory()
       const path = join(folder, "workspace.sqlite")
       const old = new DatabaseSync(path)
-      old.exec(`${readFileSync(new URL("schemas/33.sql", import.meta.url), "utf8")}
+      // Commit each fixture once. Otherwise SQLite flushes a rollback journal for
+      // every table, index and insert, which can take a minute on Windows.
+      old.exec("BEGIN")
+      old.exec(`${schema}
         PRAGMA user_version = 33;
         INSERT INTO projects (id, name, cwd) VALUES ('p', 'Shop', '/shop');
         INSERT INTO sessions (id, project_id, name) VALUES ('s', 'p', 'Main');
@@ -2991,6 +2995,7 @@ main...feature', 'changes', '/p',
           (1, randomblob(32), randomblob(32), 'https://relay.example.com', 'kept-secret',
             'https://relay.example.com', ?, ?, ?, 9)`)
           .run(enabled, rebinding, rebinding ? "a".repeat(26) : null)
+      old.exec("COMMIT")
       const before = rowsOf(old)
       const columns: Record<string, readonly string[]> = Object.fromEntries(
         Object.keys(before).map((table) => [
