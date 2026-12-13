@@ -274,6 +274,14 @@ export class PoolRoutes {
       if (work === undefined || !decided(work)) return
       this.cleanup(tx)
       if (!this.ready(work)) return
+      // An abort preserves ordinary routes. A voter that never prepared has no
+      // subtree receipt to send. The coordinator waits for every decision reply
+      // and each voter independently drains its durable revoke work.
+      if (work.phase === "aborted") {
+        this.finish(work)
+        this.cleanup(tx)
+        return
+      }
       const local = work.tree.find((entry) => entry.runnerId === this.options.runner)
       if (local === undefined) return
       if (local.parent !== null && local.edge !== null) {
@@ -361,9 +369,10 @@ export class PoolRoutes {
       decided(work) &&
       this.options.applied(work) &&
       this.options.drained(work) &&
-      this.children(work).every(
-        (child) => child.edge !== null && this.has(work, child.edge, child.runnerId, "receipt"),
-      )
+      (work.phase === "aborted" ||
+        this.children(work).every(
+          (child) => child.edge !== null && this.has(work, child.edge, child.runnerId, "receipt"),
+        ))
     )
   }
 
@@ -388,12 +397,14 @@ export class PoolRoutes {
     const local = work.tree.find((entry) => entry.runnerId === this.options.runner)
     if (
       local === undefined ||
-      (local.parent === null
-        ? work.coordinator !== this.options.runner
-        : local.edge === null || !this.has(work, local.edge, local.parent, "release"))
+      (work.phase !== "aborted" &&
+        (local.parent === null
+          ? work.coordinator !== this.options.runner
+          : local.edge === null || !this.has(work, local.edge, local.parent, "release")))
     )
       return
     if (
+      work.phase !== "aborted" &&
       !this.children(work).every(
         (child) => child.edge !== null && this.has(work, child.edge, child.runnerId, "release"),
       )

@@ -11,6 +11,7 @@ import {
   type PoolHead,
   type PoolMember,
   type PoolRemoval,
+  type PoolRoster,
   type RunnerRef,
 } from "@novadeck/protocol"
 import type { Session } from "@novadeck/wire/server"
@@ -30,6 +31,7 @@ import {
   edgePool,
   joinPool,
   proposalDigest,
+  removalTree,
   routeTree,
   type PoolPlan,
   type PoolRoute,
@@ -64,6 +66,7 @@ type Probe = {
   tree: readonly PoolRoute[]
   hashes: readonly string[]
   digest: string
+  version: string
 }
 const conflict = (): never => {
   throw new DomainError("CONFLICT", "The pool changed. Review the machines and try again.")
@@ -71,6 +74,7 @@ const conflict = (): never => {
 const forbidden = (): never => {
   throw new DomainError("FORBIDDEN", "This request needs the current authorized pool connection.")
 }
+class EdgeRefusal extends Error {}
 const missing = { result: "pending" } as const
 const outdated = { result: "outdated" } as const
 const slot = (record: TunnelRecord) => slotOf(slotKeyOf(record.slotKey).publicKey)
@@ -92,7 +96,15 @@ export class Pool implements PoolHost {
   private readonly sessions = new Map<string, WeakRef<Session>>()
   private readonly probes = new Map<string, Probe>()
   private addingEdge = false
-  private retryEdge: NodeJS.Timeout | undefined
+  private readonly retries = new Map<
+    string,
+    { session: LinkSession; attempts: number; timer?: NodeJS.Timeout; refused?: boolean }
+  >()
+  private readonly expiry = new Map<string, NodeJS.Timeout>()
+  private readonly deliverySessions = new Map<string, LinkSession>()
+  private readonly confirming = new Set<string>()
+  private starting = false
+  private pruning = false
   private readonly stop = new AbortController()
   private closed = false
   private scheduled = false
@@ -104,6 +116,7 @@ export class Pool implements PoolHost {
     const { self, links, devices, store, tunnel, journal } = options
     const here = (this.here = self.id)
     this.capabilities = new PoolCapabilities(store.queries, here)
+    journal.prune({ orphans: true })
     const restored = journal.current()
     if (restored) this.blocked = this.capabilities.blocker(restored.roster)
     const current = () => this.state.current()
@@ -233,6 +246,9 @@ export class Pool implements PoolHost {
       live: () => this.live(),
       phones: () => tunnel.status().phones,
       fresh: (tx) => this.fresh(tx),
+      discard: (tx) => {
+        if (!journal.work(tx)) journal.discard(tx)
+      },
       candidate: (tx, output) => this.candidate(tx, output),
     })
     this.staging = new PoolStaging({
@@ -249,6 +265,12 @@ export class Pool implements PoolHost {
       validate: (peer, input) => this.validate(peer, input),
       validPath: (plan) => this.paths(plan.tree),
       context: (work, voter) => this.handoff(work, voter),
+      abortDrained: (work) => {
+        const { slot: inputSlot } = this.handoff(work, here)
+        return !devices
+          .pendingKeys()
+          .some(({ input }) => input.key.kind === "revoke" && input.key.slot === inputSlot)
+      },
       pending: (id) => [
         ...new Map(
           devices
@@ -260,11 +282,15 @@ export class Pool implements PoolHost {
             ),
         ).values(),
       ],
+      retain: (work) => this.routes.retain(work, this.peers(work)),
       fence: (work, uncertain) => this.fence(work, uncertain),
       apply: (work) => this.apply(work),
       resume: (work) => this.resume(work),
       progressed: (tx) => {
-        if (!this.closed) this.routes.kick(tx)
+        if (!this.closed) {
+          this.routes.kick(tx)
+          this.prune()
+        }
       },
       currentVersion: () => journal.current()?.roster.version,
     })
@@ -276,15 +302,13 @@ export class Pool implements PoolHost {
         work.pending.length === 0 && (work.phase === "committed" || work.phase === "aborted"),
       drained: (work) =>
         work.revision <= poolRecoverySince &&
-        this.handoffs.complete(this.handoff(work, here)) &&
+        (work.phase === "aborted" || this.handoffs.complete(this.handoff(work, here))) &&
         !devices
           .pendingKeys()
           .some(
             ({ peer, input }) =>
               input.key.kind === "revoke" &&
-              this.routes
-                .retained(peer, work.tx)
-                .some((p) => p.slot === input.key.slot && this.cut(peer)?.tx === work.tx),
+              this.routes.retained(peer, work.tx).some((p) => p.slot === input.key.slot),
           ),
       release: (peer) => this.release(peer),
     })
@@ -475,7 +499,7 @@ export class Pool implements PoolHost {
     }
   }
 
-  private treeFor(input: Prepare): Probe {
+  private treeFor(input: Prepare, recovery?: PoolRoster): Probe {
     const { tx, coordinator, proposal, digest: claimed } = input
     if (
       !proposal.participants.includes(this.here) ||
@@ -484,14 +508,16 @@ export class Pool implements PoolHost {
     )
       return conflict()
     const previous = this.probes.get(tx)
-    if (previous) return previous.digest === claimed ? previous : conflict()
-    const current = this.options.journal.current() ?? conflict()
+    if (previous && previous.digest !== claimed) return conflict()
+    const current = recovery
+      ? { roster: recovery, hash: digest(recovery) }
+      : (this.options.journal.current() ?? conflict())
     if (!proposal.before.includes(current.hash)) return conflict()
     const joining = proposal.join?.joining
     const tree: PoolRoute[] = []
     const join = proposal.join
     if (joining === this.here) {
-      if (!join || !this.admissions.canStage(coordinator, tx)) return forbidden()
+      if (!join || (!recovery && !this.admissions.canStage(coordinator, tx))) return forbidden()
       tree.push({ runnerId: coordinator, parent: null, edge: null })
     } else {
       const { roster } = current
@@ -503,13 +529,24 @@ export class Pool implements PoolHost {
       const edges: typeof roster.edges = roster.edges.flatMap(([a, b, id]) =>
         index(a) < 0 || index(b) < 0 ? [] : [[index(a), index(b), id]],
       )
-      tree.push(...routeTree({ ...roster, members, edges }, coordinator))
+      const base = { ...roster, members, edges }
+      tree.push(
+        ...(proposal.action === "remove"
+          ? removalTree(base, coordinator, proposal.target ?? conflict())
+          : routeTree(base, coordinator)),
+      )
     }
     if (join) tree.push({ runnerId: join.joining, edge: join.edge, parent: coordinator })
-    if (!this.paths(tree)) return conflict()
+    if (!recovery && !this.paths(tree)) return conflict()
+    if (
+      previous &&
+      (previous.version !== current.roster.version || digest(previous.tree) !== digest(tree))
+    )
+      return conflict()
     return {
       tree,
       coordinator,
+      version: current.roster.version,
       hashes: [...proposal.before, ...proposal.after],
       digest: claimed,
       ...(join && { join: { edge: join.edge, sponsor: coordinator, joining: join.joining } }),
@@ -517,7 +554,32 @@ export class Pool implements PoolHost {
   }
 
   private async start(tx: string, plan: PoolPlan): Promise<void> {
+    if (this.starting) return conflict()
+    this.starting = true
+    try {
+      await this.runChange(tx, plan)
+    } finally {
+      this.starting = false
+      this.schedule()
+    }
+  }
+
+  // Don't let a succeeding cut retire the losing coordinator's only path
+  // to a voter that never prepared. Forget can always leave a broken pool.
+  private abortPending(action: Prepare["proposal"]["action"]): boolean {
+    if (action !== "remove" && action !== "split") return false
+    const delivery = this.options.journal
+      .outstanding()
+      .find((w) => w.coordinator === this.here && w.phase === "aborted" && w.pending.length)
+    if (!delivery) return false
+    this.changes.kick(delivery.tx)
+    return true
+  }
+
+  private async runChange(tx: string, plan: PoolPlan): Promise<void> {
+    if (this.abortPending(plan.proposal.action)) return conflict()
     const leaving = plan.proposal.action === "forget" && this.options.journal.locked()
+    if (this.departed() && plan.proposal.action !== "forget") return conflict()
     if ((this.locked() && !leaving) || (plan.proposal.action === "join" && !this.options.adoption))
       return conflict()
     const input: Prepare = {
@@ -533,12 +595,25 @@ export class Pool implements PoolHost {
     try {
       // Establish each branch before sending any snapshot across it. A probe cannot vote
       // until the receiver has checked the exact full input and output snapshots.
-      const offered = await Promise.all(
-        plan.participants
-          .filter((id) => id !== this.here)
-          .map((id) => this.route(id, { ...input, to: id })),
+      const voters = plan.participants.filter((id) => id !== this.here)
+      const offered = await Promise.all(voters.map((id) => this.route(id, { ...input, to: id })))
+      if (
+        plan.proposal.action === "edge" &&
+        offered.some((a) => a.result === "outdated" || a.result === "insecure-link")
       )
-      if (offered.some((answer) => answer.result !== "pending") || !this.paths(plan.tree))
+        throw new EdgeRefusal()
+      if (
+        offered.some(
+          (answer, i) =>
+            answer.result !== "pending" ||
+            answer.tx !== tx ||
+            answer.by !== voters[i] ||
+            answer.coordinator !== this.here ||
+            answer.digest !== input.digest ||
+            answer.version !== plan.before.find((s) => includes(s, voters[i]!))?.roster.version,
+        ) ||
+        !this.paths(plan.tree)
+      )
         return conflict()
       await this.staging.stage(tx, plan)
       this.options.journal.atomic(() => {
@@ -555,7 +630,7 @@ export class Pool implements PoolHost {
       })
       if ((await this.changes.wait(tx)).result !== "committed") return conflict()
     } finally {
-      this.probes.delete(tx)
+      this.discardProbe(tx)
     }
   }
 
@@ -563,9 +638,10 @@ export class Pool implements PoolHost {
     to: string,
     input: LinkTunnelPayload<"prepare" | "commit" | "abort" | "status" | "handoff">,
     from?: string,
+    fallback?: readonly PoolRoute[],
   ): Promise<LinkTunnelAnswer> {
     const work = this.options.journal.work(input.tx)
-    const tree = work?.tree ?? this.probes.get(input.tx)?.tree
+    const tree = work?.tree ?? this.probes.get(input.tx)?.tree ?? fallback
     if (!tree) return missing
     const next = nextHop(tree, this.here, to)
     const edge = tree.find(
@@ -574,7 +650,17 @@ export class Pool implements PoolHost {
         (r.parent === next && r.runnerId === this.here),
     )?.edge
     if (!next || next === from || !edge || !this.authorizedEdge(next, edge, true)) return missing
-    const reply = await this.send(next, input)
+    const outgoing =
+      input.kind === "abort" && work?.coordinator === this.here
+        ? {
+            ...input,
+            route: {
+              proposal: work.proposal,
+              roster: this.changes.planOf(work).before.find((s) => includes(s, this.here))!.roster,
+            },
+          }
+        : input
+    const reply = await this.send(next, outgoing)
     if (
       this.closed ||
       !this.authorizedEdge(next, edge, true) ||
@@ -673,7 +759,6 @@ export class Pool implements PoolHost {
     )
       return
     this.options.tunnel.fence(uncertain)
-    if (work.revision <= poolRecoverySince) this.routes.retain(work, this.peers(work))
   }
 
   private apply(work: PoolWork): void {
@@ -719,7 +804,12 @@ export class Pool implements PoolHost {
       void store.queries.run`DELETE FROM tunnel WHERE id=1`
     } else if (old && replacement) {
       const record = store.tunnel.get()!
-      const owner = record.secret !== null || this.options.tunnel.status().mode === "owner"
+      const mode = this.options.tunnel.status().mode
+      const owner =
+        mode === "owner" ||
+        (mode == null &&
+          record.secret !== null &&
+          record.secretRelay === (record.relay ?? this.options.relay ?? defaultRelay))
       if ((record.relay ?? this.options.relay ?? defaultRelay) !== defaultRelay)
         store.tunnel.set({ rebind: { from: old } })
       store.tunnel.rotate(owner, poolNonce())
@@ -728,7 +818,8 @@ export class Pool implements PoolHost {
 
   private resume(work: PoolWork): void {
     const { journal, tunnel, links, store } = this.options
-    this.probes.delete(work.tx)
+    this.discardProbe(work.tx)
+    this.removals.settled(work.tx)
     if (work.phase === "committed") {
       this.exchange.reset()
       this.admissions.invalidate()
@@ -763,6 +854,89 @@ export class Pool implements PoolHost {
     )
       this.options.links.retire(peer.runnerId)
     this.changed()
+    this.prune()
+  }
+
+  private prune(): void {
+    if (this.pruning || this.closed) return
+    this.pruning = true
+    queueMicrotask(() => {
+      this.pruning = false
+      if (!this.closed) this.options.journal.prune()
+    })
+  }
+
+  private discardProbe(tx: string): void {
+    clearTimeout(this.expiry.get(tx))
+    this.expiry.delete(tx)
+    this.probes.delete(tx)
+    if (!this.options.journal.work(tx)) this.options.journal.discard(tx)
+  }
+
+  // A routed abort is only a hint. Ask for the coordinator's durable decision
+  // outside the inbound handler. A lost reply leaves the vote untouched.
+  private confirmAbort(
+    id: string,
+    edge: string,
+    tree: readonly PoolRoute[],
+    input: LinkTunnelPayload<"abort">,
+    version: string,
+  ): void {
+    const { links, journal } = this.options
+    const { tx, coordinator, digest: claimed } = input
+    if (this.confirming.has(tx) || this.confirming.size >= 128) return
+    const session = links.recoverySession(id)
+    this.confirming.add(tx)
+    void Promise.resolve()
+      .then(async () => {
+        if (this.closed || !session || links.recoverySession(id) !== session) return
+        const answer = await this.route(
+          coordinator,
+          { kind: "status", tx, coordinator, to: coordinator, digest: claimed },
+          undefined,
+          tree,
+        )
+        if (
+          this.closed ||
+          links.recoverySession(id) !== session ||
+          !this.authorizedEdge(id, edge, true) ||
+          answer.result !== "aborted" ||
+          answer.by !== coordinator ||
+          answer.version !== version ||
+          answer.tx !== tx ||
+          answer.digest !== claimed ||
+          answer.coordinator !== coordinator
+        )
+          return
+        const work = journal.work(tx)
+        if (
+          work &&
+          (work.digest !== claimed ||
+            work.coordinator !== coordinator ||
+            (work.metadata.leftForForget !== true &&
+              work.input !== journal.current()?.roster.version))
+        )
+          return
+        if (journal.finished(tx)) return
+        this.changes.receive(id, input)
+        this.discardProbe(tx)
+      })
+      .catch(() => this.changed())
+      .finally(() => this.confirming.delete(tx))
+  }
+
+  private remember(tx: string, probe: Probe): boolean {
+    if (this.probes.has(tx)) return true
+    if (this.probes.size >= 128) return false
+    this.probes.set(tx, probe)
+    clearTimeout(this.expiry.get(tx))
+    this.expiry.set(
+      tx,
+      setTimeout(() => {
+        if (!this.closed) this.discardProbe(tx)
+      }, 75_000).unref(),
+    )
+    return true
   }
 
   private async change(
@@ -770,44 +944,182 @@ export class Pool implements PoolHost {
     input: LinkTunnelPayload<"prepare" | "commit" | "abort" | "status">,
   ): Promise<LinkTunnelAnswer> {
     const { journal } = this.options
-    const work = journal.work(input.tx)
-    if (work && work.revision > poolRecoverySince) return outdated
-    if (work && work.digest !== input.digest) return { result: "conflict" }
-    if (!work && input.kind === "prepare") {
-      const probe = this.treeFor(input)
-      if (nextHop(probe.tree, this.here, input.coordinator) !== id) return forbidden()
-      if (!this.probes.has(input.tx) && this.probes.size >= 128) return { result: "full" }
-      this.probes.set(input.tx, probe)
-      if (input.to === this.here && !probe.hashes.every((hash) => journal.snapshot(input.tx, hash)))
-        return missing
+    const { tx, coordinator, digest: claimed, to } = input
+    const work = journal.work(tx)
+    const finished = !work ? journal.finished(tx) : undefined
+    const probe = this.probes.get(tx)
+    const held = work ?? finished ?? probe ?? journal.rejected(tx)
+    if (held && (held.digest !== claimed || held.coordinator !== coordinator))
+      return { result: "conflict" }
+    if ((work?.revision ?? finished?.revision ?? 0) > poolRecoverySince) return outdated
+    if (input.kind === "prepare" && proposalDigest(tx, coordinator, input.proposal) !== claimed)
+      return { result: "conflict" }
+    if (finished) {
+      if (
+        !finished.routes.some(
+          (r) =>
+            r.runnerId === id &&
+            this.authorizedEdge(id, r.edge, true) &&
+            (input.kind === "status" ? r.child : r.parent),
+        )
+      )
+        return forbidden()
+      if (
+        (input.kind === "abort" && finished.phase !== "aborted") ||
+        (input.kind === "commit" && finished.phase !== "committed")
+      )
+        return { result: "conflict" }
+      if (to !== this.here) {
+        // An intermediate may drain and compact before a never-prepared leaf
+        // answers the coordinator. Forward only along the saved branch.
+        if (finished.phase !== "aborted") return forbidden()
+        let next: string | undefined
+        if (input.kind === "status" && to === coordinator)
+          next = finished.routes.find((r) => r.parent)?.runnerId
+        else if (input.kind === "abort" && input.route) {
+          const { tree } = this.treeFor(
+            { ...input, kind: "prepare", proposal: input.route.proposal },
+            input.route.roster,
+          )
+          next = nextHop(tree, this.here, to)
+          if (
+            !tree.some(
+              (r) =>
+                r.runnerId === next &&
+                r.parent === this.here &&
+                finished.routes.some(
+                  (saved) => saved.child && saved.runnerId === next && saved.edge === r.edge,
+                ),
+            )
+          )
+            return forbidden()
+        }
+        const outgoing = finished.routes.find((r) => r.runnerId === next)
+        if (
+          !outgoing ||
+          outgoing.runnerId === id ||
+          !this.authorizedEdge(outgoing.runnerId, outgoing.edge)
+        )
+          return forbidden()
+        const reply = await this.send(outgoing.runnerId, input)
+        return reply.by === to &&
+          reply.coordinator === coordinator &&
+          reply.tx === tx &&
+          reply.digest === claimed &&
+          this.authorizedEdge(outgoing.runnerId, outgoing.edge)
+          ? reply
+          : missing
+      }
+      return {
+        result: finished.phase,
+        tx,
+        coordinator,
+        digest: claimed,
+        by: this.here,
+        version: finished.input,
+        ...(finished.revokes && { revokes: finished.revokes }),
+        ...(finished.handoff !== undefined && { handoff: finished.handoff }),
+      }
     }
-    const tree = work?.tree ?? this.probes.get(input.tx)?.tree
+    let bound = probe
+    if (!work && input.kind === "prepare") {
+      if (journal.rejected(tx)) return { result: "conflict" }
+      if (
+        (input.proposal.action === "edge" || input.proposal.action === "join") &&
+        (!this.options.adoption || !this.options.enabled())
+      )
+        return outdated
+      bound = this.treeFor(input)
+      if (nextHop(bound.tree, this.here, coordinator) !== id || !this.paths(bound.tree))
+        return forbidden()
+      if (!this.remember(tx, bound)) return { result: "full" }
+      if (to === this.here && !bound.hashes.every((hash) => journal.snapshot(tx, hash)))
+        return {
+          result: "pending",
+          tx,
+          coordinator,
+          by: this.here,
+          digest: claimed,
+          version: bound.version,
+        }
+    }
+    if (
+      !work &&
+      input.kind === "prepare" &&
+      to === this.here &&
+      this.abortPending(input.proposal.action)
+    )
+      return missing
+    // A restart can erase a probe before the first vote. The supplied public
+    // input may reconstruct that exact rejection route, never authorize a vote.
+    if (!work && !bound && input.kind === "abort" && input.route) {
+      const { proposal, roster } = input.route
+      if (!this.memberSession(id) && !(proposal.join?.joining === this.here && id === coordinator))
+        return forbidden()
+      bound = this.treeFor({ ...input, kind: "prepare", proposal }, roster)
+    }
+    const tree = work?.tree ?? bound?.tree
     if (!tree) {
       if (
-        input.to !== this.here ||
-        (input.kind !== "status" && input.kind !== "abort") ||
+        to !== this.here ||
         !this.memberSession(id) ||
-        (input.kind === "abort" && id !== input.coordinator)
+        !(
+          (input.kind === "status" && coordinator === this.here) ||
+          (input.kind === "abort" && coordinator === id)
+        )
       )
         return forbidden()
       return this.changes.receive(id, input)
     }
-    const hop = tree.find(
-      (r) =>
-        (r.runnerId === this.here && r.parent === id) ||
-        (r.runnerId === id && r.parent === this.here),
-    )
-    if (!hop?.edge || !this.authorizedEdge(id, hop.edge, true)) return forbidden()
-    if (input.kind !== "status" && nextHop(tree, this.here, input.coordinator) !== id)
+    const local = tree.find((r) => r.runnerId === this.here)
+    const parent = local?.parent === id
+    const edge = parent
+      ? local.edge
+      : tree.find((r) => r.runnerId === id && r.parent === this.here)?.edge
+    if (!edge || !this.authorizedEdge(id, edge, true)) return forbidden()
+    if (input.kind === "status" ? (to === coordinator ? parent : !parent) : !parent)
       return forbidden()
+    if (to !== this.here) {
+      // Retain a short-lived return path for a descendant's status question.
+      if (!work && !probe && bound && !this.remember(tx, bound)) return { result: "full" }
+      return this.route(to, input, id, tree)
+    }
     if (
-      input.kind === "status" &&
-      input.to !== input.coordinator &&
-      nextHop(tree, this.here, input.coordinator) !== id
+      work &&
+      (input.kind === "commit" || input.kind === "abort") &&
+      work.phase !== "committed" &&
+      work.phase !== "aborted" &&
+      work.metadata.leftForForget !== true &&
+      work.input !== journal.current()?.roster.version
     )
-      return forbidden()
-    if (input.to !== this.here) return this.route(input.to, input, id)
-    return this.changes.receive(id, input)
+      return { result: "conflict" }
+    if (
+      input.kind === "abort" &&
+      coordinator !== id &&
+      !journal.rejected(tx) &&
+      work?.phase !== "aborted" &&
+      work?.phase !== "committed"
+    ) {
+      const version = work
+        ? this.changes.planOf(work).before.find((s) => includes(s, coordinator))?.roster.version
+        : bound?.version
+      if (!version) return forbidden()
+      this.confirmAbort(id, edge, tree, input, version)
+      return missing
+    }
+    const answer = this.changes.receive(id, input)
+    if (answer.result === "conflict" && answer.held) {
+      // The older coordinator can retry this same proposal when the lock clears.
+      // Its staged snapshots expire on the original deadline.
+      this.probes.delete(tx)
+    } else if (
+      answer.result === "conflict" ||
+      answer.result === "unknown" ||
+      answer.result === "outdated" ||
+      answer.result === "full"
+    )
+      this.discardProbe(tx)
+    return answer
   }
 
   private verified(session: Session): string {
@@ -842,13 +1154,23 @@ export class Pool implements PoolHost {
     if (!links.recoverySessionOn(session)) return { result: "insecure-link" }
     if (
       !this.options.adoption &&
-      !journal.current() &&
+      !this.shared() &&
+      !(
+        "tx" in input &&
+        (journal.work(input.tx) || journal.finished(input.tx) || journal.rejected(input.tx))
+      ) &&
       !journal.outstanding().length &&
       !links.restricted(session)
     )
       return outdated
     const id = this.verified(session)
-    if (links.restricted(session) && !this.allowed(id, input)) return forbidden()
+    if (
+      links.restricted(session) &&
+      !this.allowed(id, input) &&
+      input.kind !== "receipt" &&
+      input.kind !== "release"
+    )
+      return forbidden()
     try {
       if (isAdmissionInput(input)) {
         if (!this.options.adoption || !this.options.enabled() || this.locked()) return outdated
@@ -902,7 +1224,17 @@ export class Pool implements PoolHost {
           const peer = this.routes
             .retained(id, input.tx)
             .find((p) => this.authorizedEdge(id, p.edge, true))
-          if (!peer) return forbidden()
+          if (!peer) {
+            const record = this.options.store.links.find(id)
+            const edge = record && credentialId(record.reach)
+            if (
+              edge &&
+              this.authorizedEdge(id, edge, true) &&
+              journal.replay(input.tx, id, edge, input)
+            )
+              return { result: "kept" }
+            return forbidden()
+          }
           if (input.kind === "receipt" && journal.work(input.tx)?.pending.length)
             this.changes.kick(input.tx)
           return this.routes.receive(peer, input)
@@ -972,24 +1304,30 @@ export class Pool implements PoolHost {
   }
   updateRequired(): string | undefined {
     if (this.newer()) return "Update Novadeck to finish joining."
+    if (this.departed()) return "Run Forget every phone again to finish leaving the old pool."
     if (this.blocked) return "Update Novadeck on " + this.blocked.name + " to resume phone access."
     return undefined
   }
   canForget(): boolean {
     return !this.shared() && !this.fenced()
   }
-  canHost(): boolean {
-    if (this.closed || this.blocked || this.newer()) return false
-    const snapshot = this.options.journal.current()
-    if (
-      snapshot &&
+  multiple(): boolean {
+    return (this.options.journal.current()?.roster.members.length ?? 0) > 1
+  }
+  private departed(): boolean {
+    const current = this.options.journal.current()
+    return (
+      !!current &&
       this.options.journal
         .outstanding()
         .some(
-          (work) => work.metadata.leftForForget === true && work.input === snapshot.roster.version,
+          (work) => work.metadata.leftForForget === true && work.input === current.roster.version,
         )
     )
-      return false
+  }
+  canHost(): boolean {
+    if (this.closed || this.blocked || this.newer() || this.departed()) return false
+    const snapshot = this.options.journal.current()
     return !snapshot?.roster.head || this.state.local(snapshot)
   }
   pins(device: string) {
@@ -1074,7 +1412,8 @@ export class Pool implements PoolHost {
     const session = this.options.links.session(id)
     if (!session) return { pool: "pending" }
     if (!this.peer(id)) return { pool: "insecure-link" }
-    if (session.revision < poolRecoverySince) return { pool: "outdated" }
+    if (session.revision < poolRecoverySince || this.retries.get(id)?.refused)
+      return { pool: "outdated" }
     const snapshot = this.options.journal.current()
     const hosting = snapshot && this.reports.get(snapshot.roster, id)
     if (hosting === "slot-full" || hosting === "update-relay") return { pool: hosting }
@@ -1111,9 +1450,20 @@ export class Pool implements PoolHost {
   /** Both endpoints already belong to this roster. Vote on the existing tree
    * before sending anything over a newly paired shortcut. */
   private connectMembers(base: PoolSnapshot): void {
+    for (const [id, retry] of this.retries) {
+      if (
+        !includes(base, id) ||
+        this.options.links.poolSession(id) !== retry.session ||
+        this.memberSession(id)
+      ) {
+        clearTimeout(retry.timer)
+        this.retries.delete(id)
+      }
+    }
     if (
       this.addingEdge ||
-      this.retryEdge ||
+      this.starting ||
+      this.departed() ||
       this.locked() ||
       !this.options.adoption ||
       !this.options.enabled()
@@ -1123,6 +1473,9 @@ export class Pool implements PoolHost {
       if (id <= this.here || this.memberSession(id)) continue
       const peer = this.peer(id)
       if (!peer || peer.revision < poolRecoverySince) continue
+      const session = this.options.links.poolSession(id)
+      const held = this.retries.get(id)
+      if (!session || held?.timer || held?.refused || (held?.attempts ?? 0) >= 4) continue
       this.addingEdge = true
       void Promise.resolve()
         .then(() => {
@@ -1134,16 +1487,31 @@ export class Pool implements PoolHost {
           })
           return this.start(poolChangeId(), plan)
         })
-        .catch(() => {
-          if (!this.closed)
-            this.retryEdge = setTimeout(() => {
-              this.retryEdge = undefined
-              this.schedule()
-            }, 15_000).unref()
+        .catch((error: unknown) => {
+          if (this.closed || this.options.links.poolSession(id) !== session) return
+          const attempts = (held?.attempts ?? 0) + 1
+          const refused = error instanceof EdgeRefusal
+          this.retries.set(id, {
+            session,
+            attempts,
+            refused,
+            ...(!refused &&
+              attempts < 4 && {
+                timer: setTimeout(
+                  () => {
+                    if (this.closed || this.retries.get(id)?.session !== session) return
+                    this.retries.set(id, { session, attempts })
+                    this.schedule()
+                  },
+                  15_000 * 2 ** (attempts - 1),
+                ).unref(),
+              }),
+          })
+          if (refused) this.changed()
         })
         .finally(() => {
           this.addingEdge = false
-          if (!this.retryEdge) this.schedule()
+          this.schedule()
         })
       return
     }
@@ -1160,8 +1528,23 @@ export class Pool implements PoolHost {
       this.scheduled = false
       if (this.closed) return
       this.admissions.reconcile()
+      this.removals.reconcile()
       const current = this.options.journal.current()
       if (this.gate()) this.changed()
+      const peers = new Set([
+        ...this.options.links.runners(),
+        ...this.options.devices.pendingKeys().map((row) => row.peer),
+      ])
+      for (const id of this.deliverySessions.keys())
+        if (!peers.has(id)) this.deliverySessions.delete(id)
+      for (const id of peers) {
+        const session = this.options.links.recoverySession(id)
+        if (!session) this.deliverySessions.delete(id)
+        else if (this.deliverySessions.get(id) !== session) {
+          this.deliverySessions.set(id, session)
+          void this.delivery.reconnect(id)
+        }
+      }
       void this.delivery.flush()
       this.routes.recover()
       for (const work of this.options.journal.outstanding()) {
@@ -1182,8 +1565,7 @@ export class Pool implements PoolHost {
   }
 
   isPoolKey(id: string): boolean {
-    const row = this.options.store.devices.find(id)
-    return !!row?.binding && !row.localOnly
+    return this.options.devices.isPoolKey(id)
   }
 
   async legacyRemove(session: Session, id: string): Promise<void> {
@@ -1209,7 +1591,11 @@ export class Pool implements PoolHost {
     }
     const caller = this.session(session)
     const plan = this.removals.forgetPlan(caller, [])
-    if (plan.away.length || plan.excluded.length) return conflict()
+    if (plan.away.length || plan.excluded.length) {
+      if ((session.callerRevision ?? 0) < poolRecoverySince)
+        throw new DomainError("CONFLICT", "Update Novadeck to choose which machines keep access.")
+      return conflict()
+    }
     await this.removals.prepareAll(caller, plan.tx)
     return this.removals.forgetPool(caller, plan.tx)
   }
@@ -1248,7 +1634,12 @@ export class Pool implements PoolHost {
   close(): void {
     this.closed = true
     this.stop.abort()
-    clearTimeout(this.retryEdge)
+    for (const timer of this.expiry.values()) clearTimeout(timer)
+    for (const retry of this.retries.values()) clearTimeout(retry.timer)
+    this.expiry.clear()
+    this.retries.clear()
+    this.probes.clear()
+    this.deliverySessions.clear()
     this.exchange.close()
     this.reports.close()
     this.changes.close()

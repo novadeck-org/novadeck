@@ -11,6 +11,7 @@ import {
   PoolGraphError,
   proposalDigest,
   removePool,
+  removalTree,
   requireCapability,
   rotatePool,
   routeTree,
@@ -393,6 +394,66 @@ describe("revision 52 pool joins and edges", () => {
 })
 
 describe("pool removals and bridge splits", () => {
+  it("routes a survivor's decision around the removed target on the critic's four-machine ring", () => {
+    const base = snapshot(
+      [1, 2, 3, 4],
+      [
+        [1, 2],
+        [1, 4],
+        [2, 3],
+        [3, 4],
+      ],
+    )
+    const plan = removePool({ base, coordinator: runner(1), target: runner(2), version: id(51) })
+    expect(plan.proposal.action).toBe("remove")
+    expect(plan.tree.find((route) => route.runnerId === runner(3))!.parent).toBe(runner(4))
+    expect(plan.tree.find((route) => route.runnerId === runner(2))!.parent).toBe(runner(1))
+    expect(plan.tree.some((route) => route.parent === runner(2))).toBe(false)
+    expect(removalTree(base.roster, runner(1), runner(2))).toEqual(plan.tree)
+  })
+
+  it("attaches the departing leaf to its smallest live neighbour and never borrows its route", () => {
+    const base = snapshot(
+      [1, 2, 3, 4],
+      [
+        [1, 2],
+        [1, 4],
+        [2, 3],
+        [3, 4],
+      ],
+    )
+    const live = [edge(1, 4).edge, edge(2, 3).edge, edge(3, 4).edge]
+    expect(
+      removalTree(base.roster, runner(1), runner(2), live).find(
+        (route) => route.runnerId === runner(2),
+      ),
+    ).toEqual({
+      runnerId: runner(2),
+      parent: runner(3),
+      edge: edge(2, 3).edge,
+    })
+    rejected(
+      () =>
+        removalTree(base.roster, runner(1), runner(2), [
+          edge(1, 2).edge,
+          edge(2, 3).edge,
+          edge(3, 4).edge,
+        ]),
+      "pending",
+      [runner(3), runner(4)],
+    )
+    rejected(
+      () => removalTree(base.roster, runner(1), runner(2), [edge(1, 4).edge, edge(3, 4).edge]),
+      "pending",
+      [runner(2)],
+    )
+    rejected(
+      () => removalTree(base.roster, runner(1), runner(2), undefined, { [runner(2)]: 51 }),
+      "outdated",
+      [runner(2)],
+    )
+  })
+
   it("recomputes the second cut after either removal wins on a four-machine ring", () => {
     const base = snapshot(
       [1, 2, 3, 4],

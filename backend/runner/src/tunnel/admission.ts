@@ -598,11 +598,13 @@ export class PoolAdmissions {
         }
         const building = this.building.get(input.edge)
         if (building) return { result: same(building, input) ? "kept" : "conflict" }
+        if (this.pending.size + this.building.size >= 64) return { result: "full" }
         const frozen = structuredClone(input)
         const base = checkSnapshot(this.options.current())
         this.building.set(input.edge, frozen)
         this.options.enqueue(async () => {
           try {
+            if (this.building.get(input.edge) !== frozen) return
             const proposed = await this.options.propose(peer, frozen)
             if (
               this.building.get(input.edge) !== frozen ||
@@ -641,6 +643,7 @@ export class PoolAdmissions {
               started: false,
               consumed: false,
             }
+            this.building.delete(input.edge)
             this.pending.set(tx, record)
             try {
               this.verifyVote(tx, request.digest, plan)
@@ -738,6 +741,12 @@ export class PoolAdmissions {
         if (!self || self.parent !== id || self.edge !== peer.edge) return forbidden()
         const existing = this.pending.get(request.tx)
         if (existing && !same(existing.request, request)) return { result: "conflict" }
+        if (
+          !existing &&
+          input.to === this.options.here &&
+          this.pending.size + this.building.size >= 64
+        )
+          return { result: "full" }
         const record = existing ?? {
           request: structuredClone(request),
           base,

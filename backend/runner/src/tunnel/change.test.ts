@@ -1,4 +1,11 @@
-import type { LinkTunnelAnswer, LinkTunnelPayload } from "@novadeck/protocol"
+import { createECDH } from "node:crypto"
+
+import {
+  linkTunnelAnswer,
+  type LinkTunnelAnswer,
+  type LinkTunnelPayload,
+  type PoolDeviceRevoke,
+} from "@novadeck/protocol"
 import { vi } from "vitest"
 
 import { describe, expect, it } from "../test.js"
@@ -101,6 +108,8 @@ const network = (resources: Resources) => {
     failApply: false,
     live: true,
     now: 0,
+    handoffOffline: false,
+    handed: [] as { from: string; to: string; phase: string }[],
   }
   const options = (runner: string): PoolChangesOptions => ({
     runner,
@@ -145,7 +154,14 @@ const network = (resources: Resources) => {
         return held === undefined ? undefined : context(held, page.by)
       },
       apply: () => {},
-      send: (to, page) => Promise.resolve(nodes.get(to)!.handoffs.receive(runner, page)),
+      send: (to, page) => {
+        state.handed.push({ from: runner, to, phase: page.phase })
+        return Promise.resolve(
+          state.handoffOffline
+            ? { result: "pending" }
+            : nodes.get(to)!.handoffs.receive(runner, page),
+        )
+      },
     })
     const engine = new PoolChanges(journal, handoffs, options(runner))
     resources.defer(() => engine.close())
@@ -160,10 +176,10 @@ const network = (resources: Resources) => {
       sent: [],
     })
   }
-  const restart = (runner: string): PoolChanges => {
+  const restart = (runner: string, overrides: Partial<PoolChangesOptions> = {}): PoolChanges => {
     const node = nodes.get(runner)!
     node.engine.close()
-    node.engine = new PoolChanges(node.journal, node.handoffs, options(runner))
+    node.engine = new PoolChanges(node.journal, node.handoffs, { ...options(runner), ...overrides })
     resources.defer(() => node.engine.close())
     return node.engine
   }
@@ -177,6 +193,450 @@ const prepareBoth = async (net: Network): Promise<void> => {
 }
 
 describe("durable pool votes and decisions", () => {
+  it("drains an empty abort even when its handoff recipient never prepared", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    net.state.offline = true
+    const coordinated = {
+      ...plan,
+      tree: [
+        { runnerId: a, parent: b, edge: id(5) },
+        { runnerId: b, parent: null, edge: null },
+      ],
+    }
+    net.restart(b, { validate: () => coordinated })
+    const coordinator = net.nodes.get(b)!
+    coordinator.engine.coordinate(tx, coordinated)
+    await coordinator.engine.advance(tx)
+    expect(coordinator.handoffs.evidence(context(coordinator.journal.work(tx)!, b))).toBeUndefined()
+    net.state.now = 60_000
+    await coordinator.engine.advance(tx)
+    net.state.offline = false
+    await coordinator.engine.advance(tx)
+    expect(net.state.handed).toContainEqual({ from: b, to: a, phase: "final" })
+    expect(coordinator.handoffs.receipt(tx, slot, b, "final")).toBeUndefined()
+    expect(net.nodes.get(a)!.journal.work(tx)).toBeUndefined()
+    expect(net.nodes.get(a)!.journal.rejected(tx)).toEqual({
+      tx,
+      coordinator: b,
+      digest: proposalDigest(tx, b, plan.proposal),
+    })
+    expect(coordinator.journal.work(tx)?.pending).toEqual([])
+    expect(coordinator.journal.outstanding()).toEqual([])
+    expect(coordinator.engine["started"].size).toBe(0)
+  })
+
+  it.for(["vote", "final"] as const)(
+    "keeps an abort's %s revokes until ordinary delivery is durably acknowledged",
+    async (phase, { resources }) => {
+      const net = network(resources)
+      net.state.offline = true
+      const coordinated = {
+        ...plan,
+        tree: [
+          { runnerId: a, parent: b, edge: id(5) },
+          { runnerId: b, parent: null, edge: null },
+        ],
+      }
+      const coordinator = net.nodes.get(b)!
+      const curve = createECDH("prime256v1")
+      curve.setPrivateKey(Buffer.alloc(32, 1))
+      const revoke: PoolDeviceRevoke = {
+        device: { id: id(50), name: "Phone" },
+        revoke: true,
+        key: {
+          kind: "revoke",
+          slot,
+          origin: "https://phone.example",
+          epoch: id(7),
+          publicKey: curve.getPublicKey().toString("base64url"),
+          pairedBy: b,
+        },
+      }
+      const queued = {
+        peer: a,
+        slot,
+        id: revoke.device.id,
+        kind: "revoke" as const,
+        payload: JSON.stringify(revoke),
+      }
+      let checked = 0
+      net.restart(b, {
+        validate: () => coordinated,
+        pending: () =>
+          coordinator.store.devices
+            .pendingKeys()
+            .map((row) => JSON.parse(row.payload) as PoolDeviceRevoke),
+        abortDrained: () => {
+          checked++
+          return coordinator.store.devices.pendingKeys().length === 0
+        },
+      })
+      const record = () =>
+        coordinator.journal.atomic(() => {
+          coordinator.handoffs.record(revoke)
+          coordinator.store.devices.queueKey(queued)
+        })
+      if (phase === "vote") record()
+      coordinator.engine.coordinate(tx, coordinated)
+      await coordinator.engine.advance(tx)
+      if (phase === "final") record()
+      net.state.now = 60_000
+      await coordinator.engine.advance(tx)
+      net.state.offline = false
+      await coordinator.engine.advance(tx)
+      expect(
+        coordinator.handoffs.summary(context(coordinator.journal.work(tx)!, b), phase)?.count,
+      ).toBe(1)
+      expect(coordinator.handoffs.receipt(tx, slot, b, "final")).toBeUndefined()
+      expect(coordinator.journal.work(tx)?.pending).toEqual([b])
+      expect(coordinator.store.devices.pendingKeys()).toEqual([queued])
+      expect(checked).toBeGreaterThan(0)
+      // Ordinary input-slot delivery remains authorized without a change vote on its recipient.
+      const recipient = net.nodes.get(a)!
+      recipient.journal.atomic(() => {
+        recipient.store.devices.add({
+          id: revoke.device.id,
+          name: revoke.device.name,
+          publicKey: curve.getPublicKey(),
+          createdAt: 1,
+          origin: revoke.key.origin,
+          binding: { slot, epoch: revoke.key.epoch, pairedBy: b },
+        })
+        recipient.store.devices.revoke(revoke.device.id, 2)
+        recipient.handoffs.record(revoke)
+      })
+      expect(coordinator.store.devices.deliveredKey(queued)).toBe(true)
+      await coordinator.engine.advance(tx)
+      expect(recipient.store.devices.find(revoke.device.id)?.revokedAt).toBe(2)
+      expect(recipient.handoffs.journal(slot)).toEqual([revoke])
+      expect(coordinator.journal.work(tx)?.pending).toEqual([])
+      expect(net.state.handed.filter((page) => page.phase === "final").length).toBeGreaterThan(1)
+    },
+  )
+
+  it("does not use ordinary delivery fallback after the input roster changes", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    net.state.offline = true
+    net.restart(b, { abortDrained: () => true })
+    const coordinator = net.nodes.get(b)!
+    coordinator.engine.coordinate(tx, plan)
+    await coordinator.engine.advance(tx)
+    net.state.now = 60_000
+    await coordinator.engine.advance(tx)
+    coordinator.journal.install(after)
+    net.state.offline = false
+    await coordinator.engine.advance(tx)
+    expect(coordinator.journal.work(tx)?.pending).toEqual([b])
+    coordinator.journal.install(
+      snapshotOf({ ...before.roster, head: { ...before.roster.head!, slot: "b".repeat(26) } }),
+    )
+    await coordinator.engine.advance(tx)
+    expect(coordinator.journal.work(tx)?.pending).toEqual([b])
+  })
+
+  it("never substitutes ordinary delivery for a committed final handoff", async ({ resources }) => {
+    const net = network(resources)
+    const coordinated = {
+      ...plan,
+      tree: [
+        { runnerId: a, parent: b, edge: id(5) },
+        { runnerId: b, parent: null, edge: null },
+      ],
+    }
+    net.restart(a, { validate: () => coordinated })
+    net.restart(b, { validate: () => coordinated, apply: () => {}, abortDrained: () => true })
+    const coordinator = net.nodes.get(b)!
+    coordinator.engine.coordinate(tx, coordinated)
+    await coordinator.engine.advance(tx)
+    await net.nodes.get(a)!.engine.advance(tx)
+    await coordinator.engine.advance(tx)
+    expect(coordinator.journal.work(tx)?.phase).toBe("committed")
+    expect(coordinator.journal.current()?.hash).toBe(before.hash)
+    net.state.handoffOffline = true
+    await coordinator.engine.advance(tx)
+    expect(coordinator.handoffs.receipt(tx, slot, b, "final")).toBeUndefined()
+    expect(coordinator.journal.work(tx)?.pending).toEqual([b])
+  })
+
+  it("retires an abort after a never-prepared voter records its exact rejection", async ({
+    resources,
+  }) => {
+    // Regression from the engine review's zz-critic2.test.ts counterexample.
+    const net = network(resources)
+    net.state.offline = true
+    const coordinator = net.nodes.get(a)!
+    coordinator.engine.coordinate(tx, plan)
+    await coordinator.engine.advance(tx)
+    net.state.now = 60_000
+    await coordinator.engine.advance(tx)
+    expect(coordinator.journal.work(tx)?.phase).toBe("aborted")
+    net.state.offline = false
+    for (let index = 0; index < 5; index++) {
+      net.state.now += 15_000
+      // eslint-disable-next-line no-await-in-loop -- Advance the five retry periods from the counterexample.
+      await vi.advanceTimersByTimeAsync(15_000)
+    }
+    expect(net.nodes.get(b)!.journal.work(tx)).toBeUndefined()
+    expect(net.nodes.get(b)!.journal.rejected(tx)).toEqual({
+      tx,
+      coordinator: a,
+      digest: prepare(b).digest,
+    })
+    expect(coordinator.journal.work(tx)?.pending).toEqual([])
+    expect(coordinator.journal.outstanding().map((work) => work.tx)).not.toContain(tx)
+    const sent = coordinator.sent.filter((kind) => kind === "abort").length
+    expect(sent).toBeGreaterThan(0)
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(coordinator.sent.filter((kind) => kind === "abort")).toHaveLength(sent)
+  })
+
+  it("requires the complete exact unknown shape before retiring an unvoted abort", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    const unknown: LinkTunnelAnswer = {
+      result: "unknown",
+      tx,
+      coordinator: a,
+      digest: prepare(b).digest,
+      by: b,
+      version: null,
+    }
+    let reply: unknown = { result: "unknown" }
+    const send = net.options(a).send
+    net.restart(a, {
+      send: (to, input) =>
+        input.kind === "abort" ? Promise.resolve(reply as LinkTunnelAnswer) : send(to, input),
+    })
+    net.state.offline = true
+    const coordinator = net.nodes.get(a)!
+    coordinator.engine.coordinate(tx, plan)
+    await coordinator.engine.advance(tx)
+    net.state.now = 60_000
+    await coordinator.engine.advance(tx)
+    net.state.offline = false
+    const invalid = [
+      { result: "unknown" },
+      { ...unknown, tx: undefined },
+      { ...unknown, coordinator: undefined },
+      { ...unknown, digest: undefined },
+      { ...unknown, by: undefined },
+      { ...unknown, version: undefined },
+      { ...unknown, tx: id(8) },
+      { ...unknown, coordinator: b },
+      { ...unknown, digest: revokeSummary([]).hash },
+      { ...unknown, by: a },
+      { ...unknown, version: before.roster.version },
+      { ...unknown, result: "pending" },
+      { ...unknown, revokes: revokeSummary([]) },
+    ]
+    for (const answer of invalid) {
+      reply = answer
+      // eslint-disable-next-line no-await-in-loop -- Install each malformed reply before verifying it retains the delivery.
+      await coordinator.engine.advance(tx)
+      expect(coordinator.journal.work(tx)?.pending).toContain(b)
+    }
+    reply = unknown
+    await coordinator.engine.advance(tx)
+    expect(coordinator.journal.work(tx)?.pending).toEqual([])
+  })
+
+  it("never retires a recorded prepared vote on an unknown abort reply", async ({ resources }) => {
+    const net = network(resources)
+    const send = net.options(a).send
+    let unknown = false
+    net.restart(a, {
+      send: async (to, input) => {
+        if (unknown && input.kind === "abort")
+          return {
+            result: "unknown",
+            tx,
+            coordinator: a,
+            digest: prepare(b).digest,
+            by: b,
+            version: null,
+          }
+        const answer = await send(to, input)
+        if (input.kind === "prepare" && answer.result === "prepared") net.state.now = 60_000
+        return answer
+      },
+    })
+    await prepareBoth(net)
+    const coordinator = net.nodes.get(a)!
+    await coordinator.engine.advance(tx)
+    const work = coordinator.journal.work(tx)!
+    expect(work.phase).toBe("aborted")
+    expect(work.metadata.votes).toHaveProperty(b)
+    unknown = true
+    await coordinator.engine.advance(tx)
+    expect(coordinator.journal.work(tx)?.pending).toContain(b)
+    expect(net.nodes.get(b)!.journal.work(tx)?.phase).toBe("prepared")
+    unknown = false
+    await coordinator.engine.advance(tx)
+    expect(coordinator.journal.work(tx)?.pending).toEqual([])
+    expect(net.nodes.get(b)!.journal.work(tx)?.phase).toBe("aborted")
+  })
+
+  it("checks votes saved concurrently with decision delivery before accepting unknown", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    const send = net.options(a).send
+    let release!: (answer: LinkTunnelAnswer) => void
+    const reply = new Promise<LinkTunnelAnswer>((resolve) => {
+      release = resolve
+    })
+    net.restart(a, { send: (to, input) => (input.kind === "abort" ? reply : send(to, input)) })
+    await prepareBoth(net)
+    const coordinator = net.nodes.get(a)!
+    const prepared = linkTunnelAnswer.parse(net.nodes.get(b)!.engine.receive(a, prepare(b)))
+    expect(prepared.result).toBe("prepared")
+    net.state.now = 60_000
+    await coordinator.engine.advance(tx)
+    const delivering = coordinator.engine.advance(tx)
+    // Another completed probe saves its real handoff receipt while this delivery holds an older work snapshot.
+    const current = coordinator.journal.work(tx)!
+    coordinator.journal.save({
+      ...current,
+      metadata: {
+        ...current.metadata,
+        votes: {
+          ...(current.metadata.votes as Record<string, unknown>),
+          [b]: { revokes: prepared.revokes, handoff: prepared.handoff },
+        },
+      },
+    })
+    release({
+      result: "unknown",
+      tx,
+      coordinator: a,
+      digest: prepare(b).digest,
+      by: b,
+      version: null,
+    })
+    await delivering
+    expect(coordinator.journal.work(tx)?.pending).toContain(b)
+  })
+
+  it("never treats unknown as acknowledgement of a commit", async ({ resources }) => {
+    const net = network(resources)
+    const send = net.options(a).send
+    net.restart(a, {
+      send: (to, input) =>
+        input.kind === "commit"
+          ? Promise.resolve({
+              result: "unknown",
+              tx,
+              coordinator: a,
+              digest: prepare(b).digest,
+              by: b,
+              version: null,
+            })
+          : send(to, input),
+    })
+    await prepareBoth(net)
+    const coordinator = net.nodes.get(a)!
+    await coordinator.engine.advance(tx)
+    expect(coordinator.journal.work(tx)?.phase).toBe("committed")
+    await coordinator.engine.advance(tx)
+    expect(coordinator.journal.work(tx)?.pending).toContain(b)
+    expect(net.nodes.get(b)!.journal.work(tx)?.phase).toBe("prepared")
+  })
+
+  it("keeps driving a durable voter and its deadline when the first fence effect fails", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    net.state.offline = true
+    net.nodes.get(a)!.engine.coordinate(tx, plan)
+    let failed = false
+    net.restart(b, {
+      fence: (work, uncertain) => {
+        if (!failed) {
+          failed = true
+          throw new Error("A retained route disappeared after commit.")
+        }
+        net.options(b).fence(work, uncertain)
+      },
+    })
+    const voter = net.nodes.get(b)!
+    expect(voter.engine.receive(a, prepare(b))).toMatchObject({ result: "pending" })
+    const work = voter.journal.work(tx)!
+    expect(voter.journal.locked()?.tx).toBe(tx)
+    expect(voter.handoffs.summary(context(work, b), "vote")).toEqual(revokeSummary([]))
+    expect(voter.handoffs.evidence(context(work, b))).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(voter.journal.work(tx)?.phase).toBe("prepared")
+    expect(voter.handoffs.evidence(context(work, b))?.handoff).not.toBeNull()
+    expect(voter.sent).toContain("status")
+    net.state.now = 60_000
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(voter.fences).toContain(true)
+    expect(voter.journal.locked()?.tx).toBe(tx)
+    expect(voter.journal.work(tx)?.phase).toBe("prepared")
+    expect(voter.resumed).toBe(0)
+  })
+
+  it("arms the coordinator deadline after its prepare fence effect fails", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    net.state.offline = true
+    net.restart(a, {
+      fence: () => {
+        throw new Error("The route could not be retained.")
+      },
+    })
+    const coordinator = net.nodes.get(a)!
+    expect(coordinator.engine.coordinate(tx, plan)).toMatchObject({ result: "pending" })
+    expect(coordinator.journal.locked()?.tx).toBe(tx)
+    net.state.now = 60_000
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(coordinator.journal.work(tx)?.phase).toBe("aborted")
+    expect(coordinator.journal.locked()).toBeUndefined()
+  })
+
+  it("does not recover a prepare that rolled back before its fence effect", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    net.restart(a, {
+      pending: () => {
+        throw new Error("The vote batch could not be frozen.")
+      },
+    })
+    const coordinator = net.nodes.get(a)!
+    expect(coordinator.engine.coordinate(tx, plan)).toEqual({ result: "conflict" })
+    expect(coordinator.journal.work(tx)).toBeUndefined()
+    expect(coordinator.journal.locked()).toBeUndefined()
+    expect(coordinator.fences).toEqual([])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it("does not abort its own in-flight change for an older local contender", ({ resources }) => {
+    const net = network(resources)
+    const coordinator = net.nodes.get(a)!
+    coordinator.engine.coordinate(tx, plan)
+    expect(coordinator.engine.coordinate(id(0), plan)).toEqual({
+      result: "conflict",
+      held: { tx, coordinator: a },
+    })
+    expect(
+      coordinator.engine.receive(b, {
+        ...decision("status", a),
+        kind: "status",
+        contender: { tx: id(0), coordinator: a },
+      }),
+    ).toMatchObject({ result: "pending" })
+    expect(coordinator.journal.work(tx)?.phase).toBe("preparing")
+    expect(coordinator.journal.locked()?.tx).toBe(tx)
+    expect(coordinator.journal.work(id(0))).toBeUndefined()
+  })
+
   it("requires exact durable empty-batch receipts before committing and replays decisions", async ({
     resources,
   }) => {

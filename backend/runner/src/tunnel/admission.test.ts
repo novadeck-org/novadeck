@@ -259,6 +259,135 @@ describe("H1 join previews and local authorization", () => {
 })
 
 describe("H1 fixed-tree admission routing", () => {
+  it("caps destination displays at 64 while acknowledging exact replays at capacity", async () => {
+    const app = setup()
+    await app.begin()
+    const preview = app.sent.find((item) => item.input.kind === "preview")!.input
+    if (preview.kind !== "preview") throw new Error("Missing preview")
+    const node = app.nodes.get(2)!
+    const requests = Array.from({ length: 63 }, (_, index): AdmissionInput => ({
+      kind: "admission",
+      to: runner(2),
+      request: { ...preview.request, tx: id(1000 + index) },
+    }))
+    const answers = await Promise.all(requests.map((request) => node.receive(runner(1), request)))
+    expect(answers.every((answer) => answer.result === "kept")).toBe(true)
+    expect(node.admissions("owner-2")).toHaveLength(64)
+    await expect(
+      node.receive(runner(1), {
+        kind: "admission",
+        to: runner(2),
+        request: { ...preview.request, tx: id(2000) },
+      }),
+    ).resolves.toEqual({ result: "full" })
+    await expect(node.receive(runner(1), requests[0]!)).resolves.toEqual({ result: "kept" })
+    expect(node.admissions("owner-2")).toHaveLength(64)
+  })
+
+  it("reserves the same 64 places for queued builds and transfers a reservation to the finished display", async () => {
+    const app = setup()
+    const queue: (() => Promise<void>)[] = []
+    const peers = new Map<string, AdmissionPeer>()
+    const inputs: Extract<AdmissionInput, { kind: "joinRequest" }>[] = []
+    for (let index = 0; index < 64; index++) {
+      const value = 100 + index
+      const singleton = snapshotOf({
+        head: null,
+        version: id(3000 + value),
+        members: [{ ...member(value), member: id(3000 + value), hostKey: null }],
+        edges: [],
+        drops: 0,
+        dropHash: dropHash([]),
+      })
+      const input: Extract<AdmissionInput, { kind: "joinRequest" }> = {
+        kind: "joinRequest",
+        edge: id(2000 + value),
+        issuer: runner(value),
+        redeemer: runner(1),
+        joining: { id: runner(value), name: member(value).name },
+        member: id(4000 + value),
+        hostKey: key(5000 + value),
+        version: singleton.roster.version,
+        before: singleton.hash,
+      }
+      inputs.push(input)
+      peers.set(runner(value), {
+        runnerId: runner(value),
+        edge: input.edge,
+        issuer: input.issuer,
+        redeemer: input.redeemer,
+        revision: 52,
+        active: true,
+        securePair: true,
+        verifiedWss: true,
+        greeted: true,
+      })
+    }
+    const options = app.options(1)
+    const node = new PoolAdmissions({
+      ...options,
+      peer: (value) => peers.get(value) ?? options.peer(value),
+      enqueue: (work) => queue.push(work),
+      send: async () => ({ result: "kept" }),
+      propose: async (_peer, input) => {
+        const value = Number(input.joining.id.slice(-12))
+        const singleton = snapshotOf({
+          head: null,
+          version: input.version,
+          members: [{ ...member(value), member: input.version, hostKey: null }],
+          edges: [],
+          drops: 0,
+          dropHash: dropHash([]),
+        })
+        const plan = joinPool({
+          destination,
+          joining: singleton,
+          edge: { a: runner(1), b: input.joining.id, edge: input.edge },
+          issuer: input.issuer,
+          redeemer: input.redeemer,
+          candidate: { ...member(value), member: input.member, hostKey: input.hostKey },
+          version: id(9000 + value),
+        })
+        return { tx: id(8000 + value), plan }
+      },
+    })
+    await expect(
+      node.receive(runner(2), {
+        kind: "admission",
+        to: runner(1),
+        request: {
+          tx: id(7000),
+          digest: key(7000),
+          sponsor: runner(2),
+          edge: id(24),
+          issuer: runner(4),
+          redeemer: runner(2),
+          joining: { id: runner(4), name: "machine-4" },
+          member: fresh.member,
+          slot: destination.roster.head!.slot,
+          version: destination.roster.version,
+          roster: [1, 2, 3, 4].map((value) => ({ id: runner(value), name: `machine-${value}` })),
+        },
+      }),
+    ).resolves.toEqual({ result: "kept" })
+    const answers = await Promise.all(
+      inputs.slice(0, 63).map((input) => node.receive(input.joining.id, input)),
+    )
+    expect(answers.every((answer) => answer.result === "kept")).toBe(true)
+    expect(queue).toHaveLength(63)
+    const overflow = inputs[63]!
+    await expect(node.receive(overflow.joining.id, overflow)).resolves.toEqual({ result: "full" })
+    await expect(node.receive(inputs[0]!.joining.id, inputs[0]!)).resolves.toEqual({
+      result: "kept",
+    })
+    expect(queue).toHaveLength(63)
+    await queue.shift()!()
+    expect(node.admissions("owner-1")).toHaveLength(2)
+    await expect(node.receive(overflow.joining.id, overflow)).resolves.toEqual({ result: "full" })
+    node.invalidate()
+    await expect(node.receive(overflow.joining.id, overflow)).resolves.toEqual({ result: "kept" })
+  })
+
   it("forwards a direct member's attestation up the existing tree and acknowledges only the exact first decision", async () => {
     const app = setup()
     await app.begin()

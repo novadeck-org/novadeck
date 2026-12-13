@@ -49,6 +49,9 @@ export type RemovalOptions = {
   readonly start: (tx: string, plan: PoolPlan) => Promise<void>
   readonly phones: () => number
   readonly id?: () => string
+  readonly now?: () => number
+  /** Prunes ephemeral candidates; the caller retains keys owned by unresolved durable work. */
+  readonly discard?: (tx: string) => void
 }
 
 type Preview = {
@@ -62,6 +65,7 @@ type Preview = {
   readonly target?: string
   readonly cut: readonly string[]
   readonly version: string
+  readonly expiresAt: number
   output?: PoolOutput
   exchange?: Exchange
   plan?: PoolPlan
@@ -77,7 +81,10 @@ type Exchange = {
   readonly tree: readonly PoolRoute[]
   readonly requested: Set<string>
   readonly candidates: Map<string, PoolMember>
+  readonly expiresAt: number
 }
+
+const lifetimeMs = 5 * 60_000
 
 const conflict = (message = "The plan changed. Open it again."): never => {
   throw new DomainError("CONFLICT", message)
@@ -94,12 +101,57 @@ const members = (snapshot: PoolSnapshot): string[] =>
 export class PoolRemovalPlans {
   private readonly previews = new Map<string, Preview>()
   private readonly exchanges = new Map<string, Exchange>()
+  private readonly retired = new Map<string, number>()
   constructor(private readonly options: RemovalOptions) {}
+
+  private now(): number {
+    return this.options.now?.() ?? performance.now()
+  }
+
+  /** Decisions release only ephemeral state; durable work and recovery routes live elsewhere. */
+  settled(tx: string): void {
+    this.previews.delete(tx)
+    this.exchanges.delete(tx)
+    this.waiting.get(tx)?.()
+    if (this.retired.has(tx)) return
+    this.retired.set(tx, this.now() + lifetimeMs)
+    if (this.retired.size > 128) this.retired.delete(this.retired.keys().next().value!)
+    this.options.discard?.(tx)
+  }
+
+  /** Called on use and available to the runtime's session/availability change hooks. */
+  reconcile(): void {
+    const now = this.now()
+    for (const [tx, until] of this.retired) if (now >= until) this.retired.delete(tx)
+    for (const [tx, preview] of this.previews) {
+      let valid = false
+      try {
+        valid =
+          this.options.authorized(
+            preview.session,
+            preview.target === undefined ? "owner" : "destination",
+          ) &&
+          (preview.started !== undefined || now < preview.expiresAt) &&
+          this.options.current().hash === preview.base.hash &&
+          this.binding(preview.base) === preview.binding
+      } catch {
+        /* An unavailable session or graph cannot keep an ephemeral preview valid. */
+      }
+      if (!valid) this.settled(tx)
+    }
+    for (const [tx, exchange] of this.exchanges) if (!this.valid(exchange)) this.settled(tx)
+  }
 
   private id(change = false): string {
     const id =
       this.options.id?.() ?? (change ? poolChangeId() : randomBytes(16).toString("base64url"))
-    if (!poolId.safeParse(id).success || this.previews.has(id) || this.exchanges.has(id)) conflict()
+    if (
+      !poolId.safeParse(id).success ||
+      this.previews.has(id) ||
+      this.exchanges.has(id) ||
+      this.retired.has(id)
+    )
+      conflict()
     return id
   }
 
@@ -142,9 +194,7 @@ export class PoolRemovalPlans {
         previous.target === preview.target &&
         !previous.started
       ) {
-        this.previews.delete(tx)
-        this.waiting.get(tx)?.()
-        this.exchanges.delete(tx)
+        this.settled(tx)
       }
     if (this.previews.size >= 65)
       conflict("Too many pool changes are waiting. Finish or cancel one first.")
@@ -152,6 +202,7 @@ export class PoolRemovalPlans {
   }
 
   removePlan(session: string, target: string): PoolRemovePlan {
+    this.reconcile()
     this.authorized(session, "destination")
     const base = checkSnapshot(this.options.current())
     if (
@@ -177,11 +228,13 @@ export class PoolRemovalPlans {
       cut,
       excluded: [],
       version: this.id(),
+      expiresAt: this.now() + lifetimeMs,
     })
     return { tx, cut: this.refs(base, cut), away: this.refs(base, away) }
   }
 
   forgetPlan(session: string, exclude: readonly string[]): PoolForgetPlan {
+    this.reconcile()
     this.authorized(session, "owner")
     const base = checkSnapshot(this.options.current())
     if (
@@ -228,6 +281,7 @@ export class PoolRemovalPlans {
       excluded,
       cut: [],
       version: this.id(),
+      expiresAt: this.now() + lifetimeMs,
     })
     return {
       tx,
@@ -238,6 +292,7 @@ export class PoolRemovalPlans {
   }
 
   private checked(session: string, tx: string, target?: string): Preview {
+    this.reconcile()
     this.authorized(session, target === undefined ? "owner" : "destination")
     const preview = this.previews.get(tx)
     if (!preview || preview.session !== session || preview.target !== target) return conflict()
@@ -268,6 +323,7 @@ export class PoolRemovalPlans {
     output: PoolOutput,
     participants: readonly string[],
   ): Exchange {
+    if (this.retired.has(tx)) conflict()
     const prior = this.exchanges.get(tx)
     if (prior) {
       if (
@@ -290,6 +346,8 @@ export class PoolRemovalPlans {
     )
       conflict()
     const live = this.live()
+    if (this.exchanges.size >= 65)
+      conflict("Too many machines are preparing. Try again once they're ready.")
     const tree = routeTree(
       this.subset(base, participants),
       coordinator,
@@ -305,12 +363,15 @@ export class PoolRemovalPlans {
       tree,
       requested: new Set(),
       candidates: new Map(),
+      expiresAt: this.now() + lifetimeMs,
     }
     this.exchanges.set(tx, exchange)
     return exchange
   }
 
   private valid(exchange: Exchange): boolean {
+    if (this.exchanges.get(exchange.tx) !== exchange || this.now() >= exchange.expiresAt)
+      return false
     if (this.options.current().hash !== exchange.base.hash) return false
     try {
       return equal(
@@ -383,6 +444,7 @@ export class PoolRemovalPlans {
           participants: [...participants],
         }
         this.options.enqueue(async () => {
+          if (!this.valid(exchange)) return
           await this.send(exchange, to, input)
         })
       }
@@ -434,6 +496,7 @@ export class PoolRemovalPlans {
 
   /** Recheck a frozen confirmation under the runtime's first vote lock. */
   validate(tx: string, plan: PoolPlan): void {
+    this.reconcile()
     const preview = this.previews.get(tx)
     if (
       !preview ||
@@ -469,7 +532,10 @@ export class PoolRemovalPlans {
     })
     preview.plan = structuredClone(plan)
     this.validate(tx, plan)
-    preview.started = this.options.start(tx, structuredClone(plan))
+    preview.started = this.options.start(tx, structuredClone(plan)).catch((error: unknown) => {
+      this.settled(tx)
+      throw error
+    })
     return preview.started
   }
 
@@ -489,13 +555,17 @@ export class PoolRemovalPlans {
       preview.plan = structuredClone(plan)
       this.validate(tx, plan)
       preview.phones = this.options.phones()
-      preview.started = this.options.start(tx, structuredClone(plan))
+      preview.started = this.options.start(tx, structuredClone(plan)).catch((error: unknown) => {
+        this.settled(tx)
+        throw error
+      })
     }
     await preview.started
     return { phones: preview.phones! }
   }
 
   async receive(peer: string, input: RemovalInput): Promise<LinkTunnelAnswer> {
+    this.reconcile()
     if (
       !linkTunnelInput.safeParse(input).success ||
       (input.kind !== "candidate" && input.kind !== "host") ||
@@ -504,6 +574,7 @@ export class PoolRemovalPlans {
       return { result: "conflict" }
     const base = checkSnapshot(this.options.current())
     if (!members(base).includes(peer)) return forbidden()
+    if (this.retired.has(input.tx)) return { result: "stale" }
     if (input.kind === "candidate") {
       const participants = input.participants
       if (!participants.includes(input.to)) return { result: "conflict" }
@@ -521,6 +592,7 @@ export class PoolRemovalPlans {
       )
         return forbidden()
       let exchange: Exchange
+      if (!this.exchanges.has(input.tx) && this.exchanges.size >= 65) return { result: "full" }
       try {
         exchange = this.exchange(
           input.tx,
@@ -590,8 +662,6 @@ export class PoolRemovalPlans {
   }
 
   close(): void {
-    this.previews.clear()
-    for (const cancel of this.waiting.values()) cancel()
-    this.exchanges.clear()
+    for (const tx of new Set([...this.previews.keys(), ...this.exchanges.keys()])) this.settled(tx)
   }
 }

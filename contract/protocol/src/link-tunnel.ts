@@ -219,7 +219,7 @@ export const linkTunnelInput = inputUnion(
       kind: z.literal("offer"),
       tx: poolId,
       roster: poolRoster,
-      // Public service hints only. These observations cannot change the voting roster.
+      // Since 52. Public service hints only. These observations cannot change the voting roster.
       capabilities: z
         .array(
           z.tuple([
@@ -237,6 +237,7 @@ export const linkTunnelInput = inputUnion(
     }),
     z.strictObject({
       kind: z.literal("candidate"),
+      // Since 52. Required at dispatch, omitted only by the dormant revision 50/51 readers.
       participants: candidateParticipants.optional(),
       ...candidateFields,
     }),
@@ -252,7 +253,12 @@ export const linkTunnelInput = inputUnion(
     }),
     z.strictObject({ kind: z.literal("prepare"), ...change, proposal: poolProposal }),
     z.strictObject({ kind: z.literal("commit"), ...change }),
-    z.strictObject({ kind: z.literal("abort"), ...change }),
+    z.strictObject({
+      kind: z.literal("abort"),
+      ...change,
+      // Since 52. Reconstruct a lost probe only to reject a never-prepared change.
+      route: z.strictObject({ proposal: poolProposal, roster: poolRoster }).optional(),
+    }),
     z.strictObject({ kind: z.literal("status"), ...change, contender: poolChangeRef.optional() }),
     z.strictObject({
       kind: z.literal("barrier"),

@@ -156,6 +156,12 @@ describe("shared phones through the production router", () => {
     expect(a.journal.current()).toBeUndefined()
     expect(b.journal.current()).toBeUndefined()
     expect(await a.client.machines.admissions()).toEqual([])
+    await a.client.tunnel.forget()
+    const roster = a.journal.current()!.roster
+    expect(roster.members).toHaveLength(1)
+    await expect(
+      b.links.poolSession(a.id)!.client.link.tunnel({ kind: "offer", tx: poolChangeId(), roster }),
+    ).resolves.toEqual({ result: "outdated" })
   })
 
   for (const action of ["remove", "forget", "split", "edge"] as const)

@@ -35,6 +35,10 @@ export type PoolChangesOptions = {
   readonly validPath: (plan: PoolPlan) => boolean
   readonly context: (work: PoolWork, voter: string) => HandoffContext
   readonly pending: (slot: string) => readonly PoolDeviceRevoke[]
+  /** On unchanged input, real revokes are durably queued on ordinary routes and acknowledged. */
+  readonly abortDrained?: (work: PoolWork) => boolean
+  /** Capture the exact credentials in the vote transaction, before the first network effect. */
+  readonly retain?: (work: PoolWork) => void
   readonly fence: (work: PoolWork, uncertain: boolean) => void
   /** Synchronous database work, including roster installation and credential/route fencing. */
   readonly apply: (work: PoolWork) => void
@@ -112,6 +116,7 @@ export class PoolChanges {
         const timer = this.deadlines.get(tx)
         if (timer !== undefined) clearTimeout(timer)
         this.deadlines.delete(tx)
+        this.started.delete(tx)
         this.options.fence(departed, true)
         this.kick(tx)
       })
@@ -190,6 +195,7 @@ export class PoolChanges {
     for (const timer of [...this.timers.values(), ...this.deadlines.values()]) clearTimeout(timer)
     this.timers.clear()
     this.deadlines.clear()
+    this.started.clear()
     for (const waiters of this.waiters.values())
       for (const resolve of waiters) resolve({ result: "pending" })
     this.waiters.clear()
@@ -294,18 +300,32 @@ export class PoolChanges {
           "vote",
           context.slot === null ? [] : this.options.pending(context.slot),
         )
+        this.options.retain?.(candidate)
         this.journal.afterCommit(() => this.options.fence(candidate, false))
         return candidate
       })
     } catch (error) {
-      const result =
-        error !== null && typeof error === "object" && "result" in error ? error.result : undefined
-      return {
-        result:
-          result === "pending" || result === "outdated" || result === "full" ? result : "conflict",
+      const saved = this.journal.work(input.tx)
+      if (
+        saved === undefined ||
+        saved.coordinator !== input.coordinator ||
+        saved.digest !== input.digest
+      ) {
+        const result =
+          error !== null && typeof error === "object" && "result" in error
+            ? error.result
+            : undefined
+        return {
+          result:
+            result === "pending" || result === "outdated" || result === "full"
+              ? result
+              : "conflict",
+        }
       }
+      // afterCommit can fail after the vote and its lock are durable. Keep driving that vote.
+      work = saved
     }
-    this.arm(work)
+    if (!decided(work)) this.arm(work)
     this.kick(work.tx)
     return this.answer(work)
   }
@@ -440,6 +460,19 @@ export class PoolChanges {
     )
   }
 
+  private unknownMatches(work: PoolWork, by: string, answer: LinkTunnelAnswer): boolean {
+    return (
+      linkTunnelAnswer.safeParse(answer).success &&
+      Object.keys(answer).length === 6 &&
+      answer.result === "unknown" &&
+      answer.tx === work.tx &&
+      answer.coordinator === work.coordinator &&
+      answer.digest === work.digest &&
+      answer.by === by &&
+      answer.version === null
+    )
+  }
+
   private async collect(work: PoolWork): Promise<void> {
     if (
       this.now() - this.started.get(work.tx)! >= deadlineMs ||
@@ -538,20 +571,13 @@ export class PoolChanges {
       this.matches(current, work.coordinator, answer)
     )
       this.decide(current, answer.result)
-    else if (
-      answer.result === "unknown" &&
-      answer.tx === work.tx &&
-      answer.coordinator === work.coordinator &&
-      answer.digest === work.digest &&
-      answer.by === work.coordinator &&
-      answer.version === null
-    )
-      this.decide(current, "aborted")
+    else if (this.unknownMatches(current, work.coordinator, answer)) this.decide(current, "aborted")
   }
 
   private contender(work: PoolWork, contender: Ref): void {
     if (decided(work) || compare(contender, work) >= 0) return
     if (work.coordinator === this.options.runner) {
+      if (contender.coordinator === this.options.runner) return
       this.decide(work, "aborted")
       this.kick(work.tx)
     } else {
@@ -589,6 +615,7 @@ export class PoolChanges {
         const timer = this.deadlines.get(next.tx)
         if (timer !== undefined) clearTimeout(timer)
         this.deadlines.delete(next.tx)
+        this.started.delete(next.tx)
         const answer = this.answer(next)
         for (const resolve of this.waiters.get(next.tx) ?? []) resolve(answer)
         this.waiters.delete(next.tx)
@@ -609,13 +636,27 @@ export class PoolChanges {
     })
   }
 
+  private finalDrained(work: PoolWork, context: HandoffContext): boolean {
+    if (this.handoffs.complete(context)) return true
+    if (work.phase !== "aborted" || work.metadata.leftForForget === true) return false
+    const input = this.planOf(work).before.find((snapshot) =>
+      snapshot.roster.members.some((member) => member.runnerId === this.options.runner),
+    )
+    if (input === undefined || this.journal.current()?.hash !== input.hash) return false
+    const vote = this.handoffs.summary(context, "vote")
+    const final = this.handoffs.summary(context, "final")
+    if (vote === undefined || final === undefined) return false
+    return (vote.count === 0 && final.count === 0) || this.options.abortDrained?.(work) === true
+  }
+
   private async deliverDecision(work: PoolWork): Promise<void> {
     const context = this.options.context(work, this.options.runner)
     if (context.slot !== null)
       await this.handoffs.deliver(work.tx, context.slot, this.options.runner, "final")
     if (this.closed) return
     const done = new Set<string>()
-    if (this.handoffs.complete(context)) done.add(this.options.runner)
+    const unknown = new Set<string>()
+    if (this.finalDrained(work, context)) done.add(this.options.runner)
     if (work.coordinator === this.options.runner) {
       await Promise.all(
         work.pending
@@ -631,11 +672,15 @@ export class PoolChanges {
               })
               .catch(() => ({ result: "pending" as const }))
             if (answer.result === work.phase && this.matches(work, by, answer)) done.add(by)
+            else if (work.phase === "aborted" && this.unknownMatches(work, by, answer))
+              unknown.add(by)
           }),
       )
     } else for (const by of work.pending) if (by !== this.options.runner) done.add(by)
     if (this.closed) return
     const current = this.journal.work(work.tx)!
+    // A prepared vote may have been recorded while these replies were in flight.
+    for (const by of unknown) if (!Object.hasOwn(current.metadata.votes ?? {}, by)) done.add(by)
     this.journal.save({ ...current, pending: current.pending.filter((by) => !done.has(by)) })
     if (current.pending.some((by) => done.has(by))) this.options.progressed?.(current.tx)
   }

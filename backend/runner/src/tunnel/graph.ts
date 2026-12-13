@@ -261,6 +261,41 @@ export const routeTree = (
   return [...routes.values()].toSorted((a, b) => compare(a.runnerId, b.runnerId))
 }
 
+/** A departing target never forwards survivors' decisions or owns their subtree receipts. */
+export const removalTree = (
+  roster: PoolRoster,
+  coordinator: string,
+  target: string,
+  liveEdges?: PoolLive["liveEdges"],
+  revisions?: PoolLive["revisions"],
+): PoolRoute[] => {
+  require(
+    poolRoster.safeParse(roster).success &&
+      coordinator !== target &&
+      ids(roster.members).includes(target),
+  )
+  requireCapability(roster.members, revisions)
+  const members = roster.members.filter((member) => member.runnerId !== target)
+  const indexes = new Map(members.map((member, index) => [member.runnerId, index]))
+  const edges = roster.edges.flatMap(([a, b, edge]): PoolRoster["edges"] => {
+    const from = indexes.get(roster.members[a]!.runnerId)
+    const to = indexes.get(roster.members[b]!.runnerId)
+    return from === undefined || to === undefined ? [] : [[from, to, edge]]
+  })
+  const tree = routeTree({ ...roster, members, edges }, coordinator, liveEdges, revisions)
+  const live = liveSet(liveEdges)
+  const neighbour = edgesOf(roster)
+    .flatMap(({ a, b, edge }) => {
+      if (live && !live.has(edge)) return []
+      return a === target ? [{ runnerId: b, edge }] : b === target ? [{ runnerId: a, edge }] : []
+    })
+    .toSorted((a, b) => compare(a.runnerId, b.runnerId) || compare(a.edge, b.edge))[0]
+  if (!neighbour) return fail("pending", [target])
+  return [...tree, { runnerId: target, parent: neighbour.runnerId, edge: neighbour.edge }].toSorted(
+    (a, b) => compare(a.runnerId, b.runnerId),
+  )
+}
+
 const rosterOf = (
   head: PoolHead | null,
   version: string,
@@ -356,7 +391,10 @@ const makePlan = (
     drops: outputs
       .flatMap((output) => output.drops)
       .filter((drop) => !known.has(`${drop.slot}:${drop.member}`)),
-    tree: routeTree(routing, coordinator, live.liveEdges, live.revisions),
+    tree:
+      action === "remove" && target !== null
+        ? removalTree(routing, coordinator, target, live.liveEdges, live.revisions)
+        : routeTree(routing, coordinator, live.liveEdges, live.revisions),
   }
 }
 

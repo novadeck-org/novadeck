@@ -1,0 +1,553 @@
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import {
+  linkTunnelInput,
+  linkTunnelAnswer,
+  type LinkTunnelInput,
+  type LinkTunnelAnswer,
+} from "@novadeck/protocol"
+import type { Session } from "@novadeck/wire/server"
+import { vi } from "vitest"
+
+import { Devices } from "../devices/devices.js"
+import type { Links, LinkSession } from "../links/links.js"
+import { describe, expect, it } from "../test.js"
+import { fakeClock } from "../testing/clock.js"
+import type { Resources } from "../testing/resources.js"
+import { WorkspaceStore } from "../workspaces/store.js"
+import { dropHash, proposalDigest, removePool, snapshotOf } from "./graph.js"
+import { PoolJournal } from "./journal.js"
+import { hostKeyOf, newKeys, slotKeyOf, slotOf } from "./keys.js"
+import { Pool } from "./pool.js"
+import { fullPoolHistory } from "./pruning.js"
+import { poolNonce } from "./state.js"
+import type { Tunnel } from "./tunnel.js"
+
+const id = (n: number) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0")
+const sender = (n: number) =>
+  ({
+    principal: { link: { runnerId: id(n) } },
+    authenticated: true,
+    closed: false,
+  }) as unknown as Session
+const owner = (callerRevision = 52) =>
+  ({
+    principal: { owner: true },
+    id: poolNonce(),
+    authenticated: true,
+    closed: false,
+    callerRevision,
+  }) as unknown as Session
+const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms)
+type Call = { from: number; to: number; input: LinkTunnelInput }
+type Node = {
+  pool: Pool
+  journal: PoolJournal
+  store: WorkspaceStore
+  reconnect: () => void
+  changed: () => void
+  fence: ReturnType<typeof vi.fn>
+}
+
+// Real Pool, staging, journal, changes, revokes and route receipts. Replace the
+// authenticated duplex link with an addressable packet switch for fault injection.
+const network = (resources: Resources, ring = false) => {
+  fakeClock(resources, ["setTimeout", "clearTimeout", "Date"])
+  const directory = mkdtempSync(join(tmpdir(), "pool-network-"))
+  resources.defer(() => rmSync(directory, { recursive: true, force: true }))
+  const numbers = ring ? [1, 2, 3, 4] : [1, 2, 3]
+  const { slotKey } = newKeys()
+  const keys = numbers.map(() => newKeys().hostKey)
+  const edges: [number, number, string][] = ring
+    ? [
+        [0, 1, poolNonce()],
+        [0, 3, poolNonce()],
+        [1, 2, poolNonce()],
+        [2, 3, poolNonce()],
+      ]
+    : [
+        [0, 1, poolNonce()],
+        [1, 2, poolNonce()],
+      ]
+  const base = snapshotOf({
+    head: { slot: slotOf(slotKeyOf(slotKey).publicKey), born: 1, founder: id(1) },
+    version: poolNonce(),
+    members: numbers.map((n) => ({
+      member: poolNonce(),
+      runnerId: id(n),
+      name: "machine " + n,
+      revision: 52,
+      hostKey: Buffer.from(hostKeyOf(keys[n - 1]!).publicKey).toString("base64url"),
+    })),
+    edges,
+    drops: 0,
+    dropHash: dropHash([]),
+  })
+  const nodes = new Map<number, Node>()
+  const node = (n: number) => nodes.get(n)!
+  const calls: Call[] = []
+  const dormant = new Set<number>()
+  const faults: {
+    lose?: (call: Call) => boolean
+    after?: (call: Call, reply: LinkTunnelAnswer) => void
+  } = {}
+  const close = (n: number) => {
+    const held = nodes.get(n)
+    if (!held) return
+    nodes.delete(n)
+    held.pool.close()
+    held.store.close()
+  }
+  resources.defer(() => numbers.forEach(close))
+  const connect = (a: number, b: number, edge: string) => {
+    const store = node(a).store
+    store.links.add({
+      runnerId: id(b),
+      name: "machine " + b,
+      word: "machine" + b,
+      createdAt: a,
+      securePair: true,
+      reach: { dials: false, keyId: edge, secretHash: new Uint8Array(32) },
+    })
+  }
+  const boot = (n: number) => {
+    const store = new WorkspaceStore(join(directory, n + ".sqlite"))
+    const journal = new PoolJournal(store.queries)
+    const here = id(n)
+    if (!store.queries.get`SELECT 1 FROM settings WHERE key='identity.id'`) {
+      void store.queries.run`INSERT INTO settings (key,value) VALUES ('identity.id',${here})`
+      store.tunnel.keys({ hostKey: keys[n - 1]!, slotKey }, 1, id(1))
+      journal.install(base)
+    }
+    const sessions = new Map<string, LinkSession>()
+    const session = (runner: string) => {
+      const to = numbers.find((i) => id(i) === runner)
+      if (!to || !nodes.has(to) || !store.links.find(runner)) return undefined
+      if (!sessions.has(runner))
+        sessions.set(runner, {
+          revision: 52,
+          channel: { open: true },
+          client: {
+            link: {
+              tunnel: async (raw: LinkTunnelInput) => {
+                const input = linkTunnelInput.parse(raw)
+                const call = { from: n, to, input }
+                calls.push(call)
+                if (faults.lose?.(call)) throw new Error("Dropped")
+                const answer = linkTunnelAnswer.parse(await node(to).pool.receive(sender(n), input))
+                faults.after?.(call, answer)
+                return answer
+              },
+            },
+          },
+        } as unknown as LinkSession)
+      return sessions.get(runner)
+    }
+    let changed = () => {}
+    let cut = (_runner: string) => false
+    const links = {
+      attachPool: (
+        _status: unknown,
+        notify: () => void,
+        restricted: (runner: string) => boolean,
+      ) => {
+        changed = notify
+        cut = restricted
+      },
+      refreshPool: () => {},
+      clearInvites: () => {},
+      retire: () => {},
+      session,
+      poolSession: (runner: string) => (cut(runner) ? undefined : session(runner)),
+      recoverySession: session,
+      recoverySessionOn: (s: Session) =>
+        !!(s.principal && "link" in s.principal && session(s.principal.link.runnerId)),
+      restricted: (s: Session) =>
+        s.principal && "link" in s.principal && cut(s.principal.link.runnerId),
+      runners: () => store.links.all().map((r) => r.runnerId),
+    } as unknown as Links
+    const fence = vi.fn<() => void>()
+    const tunnel = {
+      fence,
+      attachPool: () => {},
+      refreshPins: () => {},
+      resume: () => {},
+      reload: () => {},
+      start: () => {},
+      suspend: () => {},
+      confirmed: () => false,
+      hosting: () => "pending",
+      status: () => ({ phones: 0, mode: "open" }),
+    } as unknown as Tunnel
+    const devices = new Devices(store.devices)
+    const pool = new Pool({
+      self: { id: here, name: "machine " + n },
+      store,
+      journal,
+      links,
+      tunnel,
+      devices,
+      adoption: !dormant.has(n),
+      enabled: () => true,
+    })
+    nodes.set(n, {
+      pool,
+      store,
+      journal,
+      changed,
+      fence,
+      reconnect: () => {
+        sessions.clear()
+        changed()
+      },
+    })
+  }
+  numbers.forEach(boot)
+  for (const [a, b, edge] of edges) {
+    connect(a + 1, b + 1, edge)
+    connect(b + 1, a + 1, edge)
+  }
+  const restart = (n: number) => {
+    close(n)
+    boot(n)
+  }
+  const pending = (n: number) =>
+    node(n).store.queries
+      .all`SELECT tx FROM tunnel_routes WHERE json_extract(payload,'$.released')=0`
+  return { node, base, close, restart, boot, connect, dormant, faults, calls, pending }
+}
+
+describe("membership recovery through real pool participants", () => {
+  it("uses the surviving side of a ring after the target leaves, a commit is lost and the far voter restarts", async ({
+    resources,
+  }) => {
+    const { node, close, restart, faults, calls } = network(resources, true)
+    faults.lose = ({ to, input }) => to === 3 && input.kind === "commit"
+    let removed = false
+    faults.after = ({ to, input }, reply) => {
+      if (to === 2 && input.kind === "commit" && reply.result === "committed") {
+        removed = true
+        close(2)
+      }
+    }
+    const removal = node(1).pool.legacyRemove(owner(), id(2))
+    await tick(31_000)
+    await removal
+    expect(removed).toBe(true)
+    const work = node(3).journal.locked()!
+    expect(work.tree.find((r) => r.runnerId === id(3))?.parent).toBe(id(4))
+    restart(3)
+    await tick(16_000)
+    expect(
+      calls.some(
+        ({ from, to, input }) =>
+          from === 3 && to === 4 && input.kind === "status" && input.tx === work.tx,
+      ),
+    ).toBe(true)
+    for (const n of [1, 3, 4]) {
+      expect(node(n).journal.work(work.tx)?.phase).toBe("committed")
+      expect(
+        node(n)
+          .journal.current()
+          ?.roster.members.map((m) => m.runnerId),
+      ).toEqual([id(1), id(3), id(4)])
+    }
+  })
+  it("refuses a decision through the target and checks a forwarded abort against the coordinator", async ({
+    resources,
+  }) => {
+    const { node, faults, calls } = network(resources, true)
+    faults.lose = ({ input }) => input.kind === "commit"
+    const removal = node(1).pool.legacyRemove(owner(), id(2))
+    await tick(31_000)
+    await removal
+    const voter = node(3)
+    const { tx, coordinator, digest } = voter.journal.locked()!
+    const abort = { kind: "abort" as const, to: id(3), tx, coordinator, digest }
+    await expect(voter.pool.receive(sender(2), abort)).rejects.toMatchObject({ code: "FORBIDDEN" })
+    await expect(voter.pool.receive(sender(4), { ...abort, coordinator: id(4) })).resolves.toEqual({
+      result: "conflict",
+    })
+    await expect(voter.pool.receive(sender(4), abort)).resolves.toEqual({ result: "pending" })
+    await tick()
+    expect(
+      calls.some(
+        ({ from, to, input }) =>
+          from === 4 && to === 1 && input.kind === "status" && input.tx === tx,
+      ),
+    ).toBe(true)
+    expect(voter.journal.locked()?.tx).toBe(tx)
+    expect(node(1).journal.work(tx)?.phase).toBe("committed")
+    delete faults.lose
+    await tick(31_000)
+    expect(voter.journal.work(tx)?.phase).toBe("committed")
+  })
+  it("serializes two simultaneous local changes before staging", async ({ resources }) => {
+    const { node } = network(resources, true)
+    const first = node(1).pool.legacyRemove(owner(), id(2))
+    const second = node(1).pool.legacyRemove(owner(), id(4))
+    await expect(second).rejects.toMatchObject({ code: "CONFLICT" })
+    await tick(31_000)
+    await first
+    expect(
+      node(1)
+        .journal.current()
+        ?.roster.members.map((m) => m.runnerId),
+    ).toEqual([id(1), id(3), id(4)])
+  })
+  it("resolves competing coordinators and releases the loser's never-prepared routes", async ({
+    resources,
+  }) => {
+    const { node, calls, faults, pending } = network(resources)
+    let probes = 0
+    faults.lose = ({ to, input }) =>
+      to === 3 && input.kind === "prepare" && input.coordinator === id(1) && ++probes > 1
+    const first = node(1).pool.legacyRemove(owner(), id(3))
+    await tick(1_000)
+    const winner = node(1).journal.locked()!.tx
+    expect(node(2).journal.locked()?.tx).toBe(winner)
+    expect(node(3).journal.locked()).toBeUndefined()
+    const second = node(3)
+      .pool.legacyRemove(owner(), id(1))
+      .catch((error: unknown) => error)
+    await tick(2_000)
+    const loser = calls.find(
+      ({ input }) => input.kind === "abort" && input.coordinator === id(3),
+    )!.input
+    if (loser.kind !== "abort") throw new Error("Missing abort")
+    expect(await second).toMatchObject({ code: "CONFLICT" })
+    expect(node(3).journal.work(loser.tx)?.phase).toBe("aborted")
+    expect(node(1).journal.locked()?.tx).toBe(winner)
+    expect(node(1).journal.rejected(loser.tx)).toBeDefined()
+    await expect(node(3).pool.legacyRemove(owner(), id(1))).rejects.toMatchObject({
+      code: "CONFLICT",
+    })
+    delete faults.lose
+    await tick(46_000)
+    await first
+    expect(node(1).journal.work(winner)?.phase).toBe("committed")
+    for (const n of [1, 2, 3]) {
+      expect(node(n).journal.outstanding()).toEqual([])
+      expect(pending(n).filter((row) => row.tx === loser.tx)).toEqual([])
+    }
+  })
+  it("retires an abort even when a voter missed every prepare after its probe and restarted", async ({
+    resources,
+  }) => {
+    const { node, calls, faults, restart, pending } = network(resources)
+    let targetProbed = false
+    faults.lose = ({ to, input }) => {
+      if (to !== 3 || input.kind !== "prepare") return false
+      if (targetProbed) return true
+      targetProbed = true
+      return false
+    }
+    const outcome = node(1)
+      .pool.legacyRemove(owner(), id(3))
+      .catch((error: unknown) => error)
+    await tick(30_000)
+    const tx = node(1).journal.locked()!.tx
+    expect(node(3).journal.work(tx)).toBeUndefined()
+    restart(3)
+    const previous = faults.lose!
+    faults.lose = (call) => previous(call) || (call.to === 3 && call.input.kind === "abort")
+    await tick(45_000)
+    const { journal, pool } = node(2)
+    const original = journal.work(tx)!
+    expect(original.phase).toBe("aborted")
+    expect(pending(2)).toEqual([])
+    // Advance the intermediate's compacted-history boundary while its
+    // coordinator still needs to send a decision to a different participant.
+    journal.atomic(() => {
+      for (let i = 0; i < fullPoolHistory; i++) {
+        const newer = poolNonce()
+        const digest = proposalDigest(newer, original.coordinator, original.proposal)
+        for (const hash of [...original.proposal.before, ...original.proposal.after])
+          journal.stage(newer, journal.snapshot(tx, hash)!)
+        journal.save({ ...original, tx: newer, digest })
+        const batch = {
+          tx: newer,
+          digest,
+          voter: id(2),
+          slot: journal.current()!.roster.head!.slot,
+          recipient: id(1),
+          members: original.proposal.participants,
+          survivors: [id(1), id(2)],
+        }
+        pool.handoffs.freeze(batch, "vote", [])
+        pool.handoffs.freeze(batch, "final", [])
+      }
+    })
+    journal.prune()
+    expect(journal.finished(tx)?.phase).toBe("aborted")
+    delete faults.lose
+    await tick(65_000)
+    expect(await outcome).toMatchObject({ code: "CONFLICT" })
+    expect(node(3).journal.rejected(tx)).toMatchObject({ coordinator: id(1) })
+    expect(
+      calls.some(
+        ({ from, to, input }) =>
+          from === 3 && to === 2 && input.kind === "status" && input.tx === tx,
+      ),
+    ).toBe(true)
+    for (const n of [1, 2, 3]) {
+      expect(node(n).journal.outstanding()).toEqual([])
+      expect(pending(n)).toEqual([])
+    }
+    const before = calls.filter((c) => c.input.kind === "abort").length
+    await tick(75_000)
+    expect(calls.filter((c) => c.input.kind === "abort")).toHaveLength(before)
+  })
+  it("stops a refused shortcut before any fence or staging and waits for a new session", async ({
+    resources,
+  }) => {
+    const { node, connect, dormant, restart, calls } = network(resources)
+    dormant.add(3)
+    restart(3)
+    const edge = poolNonce()
+    connect(1, 3, edge)
+    connect(3, 1, edge)
+    node(1).changed()
+    await tick(300_000)
+    expect(calls.filter((c) => c.to === 3 && c.input.kind === "prepare")).toHaveLength(1)
+    for (const n of [1, 2, 3]) {
+      expect(node(n).fence).not.toHaveBeenCalled()
+      expect(node(n).store.queries.all`SELECT tx FROM tunnel_work`).toEqual([])
+      expect(node(n).store.queries.all`SELECT tx FROM tunnel_snapshots`).toEqual([])
+    }
+    dormant.delete(3)
+    restart(3)
+    node(1).reconnect()
+    await tick(31_000)
+    for (const n of [1, 2, 3]) expect(node(n).journal.current()?.roster.edges).toHaveLength(3)
+  })
+  it("explains how to retry a failed Forget after leaving a prepared vote", async ({
+    resources,
+  }) => {
+    const { node, faults, close } = network(resources)
+    let probes = 0
+    faults.lose = ({ to, input }) =>
+      to === 3 && input.kind === "prepare" && input.coordinator === id(1) && ++probes > 1
+    const first = node(1)
+      .pool.legacyRemove(owner(), id(3))
+      .catch((error: unknown) => error)
+    await tick(1_000)
+    const voter = node(2)
+    expect(voter.journal.locked()?.coordinator).toBe(id(1))
+    const retry = owner()
+    const failed = voter.pool.forget(retry).catch((error: unknown) => error)
+    await tick(20_000)
+    expect(await failed).toMatchObject({ code: "CONFLICT" })
+    expect(voter.pool.canHost()).toBe(false)
+    expect(voter.pool.updateRequired()).toBe(
+      "Run Forget every phone again to finish leaving the old pool.",
+    )
+    await tick(60_000)
+    expect(await first).toMatchObject({ code: "CONFLICT" })
+    close(1)
+    close(3)
+    const session = voter.pool.session(retry)
+    const plan = voter.pool.removals.forgetPlan(session, [])
+    expect(plan.away).toHaveLength(2)
+    await voter.pool.removals.forgetPool(session, plan.tx)
+    expect(voter.pool.canHost()).toBe(true)
+    expect(voter.pool.updateRequired()).toBeUndefined()
+  })
+  it("guides a revision 51 desktop when Forget needs a choice about an absent machine", async ({
+    resources,
+  }) => {
+    const { node, close } = network(resources)
+    close(2)
+    await expect(node(1).pool.forget(owner(51))).rejects.toThrow(
+      "Update Novadeck to choose which machines keep access.",
+    )
+  })
+  it("keeps a durable vote through 130 lock collisions and accepts the next valid proposal", async ({
+    resources,
+  }) => {
+    const { node, base, faults } = network(resources)
+    let probes = 0
+    faults.lose = ({ to, input }) =>
+      to === 3 && input.kind === "prepare" && input.coordinator === id(1) && ++probes > 1
+    const winner = node(1).pool.legacyRemove(owner(), id(3))
+    await tick(1_000)
+    const voter = node(2)
+    const held = voter.journal.locked()!
+    const coordinator = id(3)
+    const plan = removePool({ base, coordinator, target: id(1), version: poolNonce() })
+    const collide = async (i: number) => {
+      const bytes = Buffer.alloc(16, 255)
+      bytes.writeUInt32BE(i, 12)
+      const tx = bytes.toString("base64url")
+      const input = {
+        kind: "prepare" as const,
+        tx,
+        coordinator,
+        to: id(2),
+        proposal: plan.proposal,
+        digest: proposalDigest(tx, coordinator, plan.proposal),
+      }
+      expect((await voter.pool.receive(sender(3), input)).result).toBe("pending")
+      voter.journal.atomic(() => {
+        for (const snapshot of [...plan.before, ...plan.after]) voter.journal.stage(tx, snapshot)
+      })
+      const answer = await voter.pool.receive(sender(3), input)
+      expect(answer).toMatchObject({ result: "conflict", held: { tx: held.tx } })
+    }
+    for (let i = 0; i < 130; i++) {
+      // eslint-disable-next-line no-await-in-loop -- The next contender arrives after the previous lock conflict.
+      await collide(i)
+    }
+    expect(voter.journal.locked()?.tx).toBe(held.tx)
+    delete faults.lose
+    await tick(80_000)
+    await winner
+    expect(voter.journal.locked()).toBeUndefined()
+    expect(voter.store.queries.all`SELECT tx FROM tunnel_snapshots WHERE tx!=${held.tx}`).toEqual(
+      [],
+    )
+    const next = node(1).pool.legacyRemove(owner(), id(2))
+    await tick(30_000)
+    await next
+    expect(node(1).journal.current()?.roster.members).toHaveLength(1)
+  }, 15_000)
+  it("retires more than 128 abandoned probes without exhausting staging or vote capacity", async ({
+    resources,
+  }) => {
+    const { node, base } = network(resources)
+    const { proposal } = removePool({
+      base,
+      coordinator: id(1),
+      target: id(3),
+      version: poolNonce(),
+    })
+    const probe = async () => {
+      const tx = poolNonce()
+      const coordinator = id(1)
+      const input = {
+        tx,
+        coordinator,
+        to: id(2),
+        digest: proposalDigest(tx, coordinator, proposal),
+      }
+      const answer = await node(2).pool.receive(sender(1), { ...input, kind: "prepare", proposal })
+      expect(answer.result).toBe("pending")
+      return input
+    }
+    for (let i = 0; i < 130; i++) {
+      // eslint-disable-next-line no-await-in-loop -- Exercise sequential rejected transactions on the same live peer.
+      const input = await probe()
+      // eslint-disable-next-line no-await-in-loop -- The durable rejection must precede the next probe.
+      const answer = await node(2).pool.receive(sender(1), { ...input, kind: "abort" })
+      expect(answer.result).toBe("unknown")
+    }
+    await Promise.all(Array.from({ length: 128 }, probe))
+    await tick(76_000)
+    const removal = node(1).pool.legacyRemove(owner(), id(3))
+    await tick(31_000)
+    await removal
+    expect(node(1).journal.current()?.roster.members).toHaveLength(2)
+  })
+})

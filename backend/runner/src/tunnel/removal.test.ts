@@ -57,6 +57,8 @@ const setup = (
   const revoked = new Set<string>()
   let liveEdges = base.roster.edges.map((edge) => edge[2])
   let phones = 3
+  let now = 0
+  const discarded: { by: number; tx: string }[] = []
   const staged: { by: number; tx: string; slot: string; version: string }[] = []
   const options = (value: number): RemovalOptions => ({
     here: runner(value),
@@ -84,6 +86,8 @@ const setup = (
       phones = 0
     },
     phones: () => phones,
+    now: () => now,
+    discard: (tx) => discarded.push({ by: value, tx }),
     id: () => {
       const next = (ids.get(value) ?? value * 10000) + 1
       ids.set(value, next)
@@ -112,6 +116,10 @@ const setup = (
     revoked,
     options,
     drain,
+    discarded,
+    advance: (ms: number) => {
+      now += ms
+    },
     setLive: (edges: string[]) => {
       liveEdges = edges
     },
@@ -238,6 +246,133 @@ describe("confirmed split candidate exchange", () => {
     await expect(node.receive(runner(2), { ...host, hosting: "ready" })).resolves.toEqual({
       result: "conflict",
     })
+  })
+})
+
+describe("removal preview and candidate lifetime", () => {
+  it("releases settled changes and candidates so more than 65 successive changes remain possible", async () => {
+    const app = setup(
+      baseOf([
+        [1, 2],
+        [1, 3],
+        [2, 3],
+      ]),
+    )
+    const node = app.nodes.get(1)!
+    let first = ""
+    for (let index = 0; index < 70; index++) {
+      const preview = node.removePlan("owner-1", runner(2))
+      if (index === 0) first = preview.tx
+      // eslint-disable-next-line no-await-in-loop -- Complete and settle each change before starting the next.
+      await node.removePool("owner-1", runner(2), preview.tx)
+      node.settled(preview.tx)
+      node.settled(preview.tx)
+    }
+    expect(app.starts).toHaveLength(70)
+    expect(app.discarded.filter((entry) => entry.by === 1)).toHaveLength(70)
+    await expect(node.removePool("owner-1", runner(2), first)).rejects.toMatchObject({
+      code: "CONFLICT",
+    })
+  })
+
+  it("expires unconfirmed plans and rejects them even if the old availability returns", async () => {
+    const app = setup()
+    const node = app.nodes.get(1)!
+    const expired = node.forgetPlan("owner-1", [runner(2)])
+    app.advance(5 * 60_000)
+    await expect(node.forgetPool("owner-1", expired.tx)).rejects.toMatchObject({ code: "CONFLICT" })
+    const stale = node.removePlan("owner-1", runner(3))
+    app.setLive([edgeId(1, 2)])
+    node.reconcile()
+    app.setLive(app.base.roster.edges.map((edge) => edge[2]))
+    await expect(node.removePool("owner-1", runner(3), stale.tx)).rejects.toMatchObject({
+      code: "CONFLICT",
+    })
+    expect(app.discarded).toEqual([
+      { by: 1, tx: expired.tx },
+      { by: 1, tx: stale.tx },
+    ])
+    expect(app.staged).toEqual([])
+  })
+
+  it("clears an ended session's staged preview and suppresses its queued candidate sends", async () => {
+    const app = setup()
+    const node = app.nodes.get(1)!
+    const preview = node.forgetPlan("owner-1", [])
+    await expect(node.forgetPool("owner-1", preview.tx)).rejects.toThrow("Waiting")
+    app.revoked.add("owner-1")
+    node.reconcile()
+    await app.drain()
+    expect(app.errors).toEqual([])
+    expect(app.sent).toEqual([])
+    expect(app.discarded).toEqual([{ by: 1, tx: preview.tx }])
+    expect(app.starts).toEqual([])
+  })
+
+  it("expires voter exchanges, prunes their candidates and refuses late recreation", async () => {
+    const app = setup(baseOf([[1, 2]]))
+    const node = app.nodes.get(2)!
+    const request: RemovalInput = {
+      kind: "candidate",
+      tx: id(300),
+      coordinator: runner(1),
+      to: runner(2),
+      head: { slot: "b".repeat(26), born: 20, founder: runner(1) },
+      version: id(900),
+      participants: [runner(1), runner(2)],
+    }
+    await expect(node.receive(runner(1), request)).resolves.toEqual({ result: "kept" })
+    app.advance(5 * 60_000)
+    node.reconcile()
+    await app.drain()
+    expect(app.sent).toEqual([])
+    expect(app.discarded).toEqual([{ by: 2, tx: request.tx }])
+    await expect(node.receive(runner(1), request)).resolves.toEqual({ result: "stale" })
+    await expect(node.receive(runner(1), { ...request, tx: id(301) })).resolves.toEqual({
+      result: "kept",
+    })
+    app.current.set(2, snapshotOf({ ...app.base.roster, version: id(51) }))
+    node.reconcile()
+    expect(app.discarded).toEqual([
+      { by: 2, tx: request.tx },
+      { by: 2, tx: id(301) },
+    ])
+    expect(app.staged).toHaveLength(2)
+  })
+
+  it("settles voter exchanges repeatedly without keeping a full history in memory", async () => {
+    const app = setup(baseOf([[1, 2]]))
+    const node = app.nodes.get(2)!
+    for (let index = 0; index < 70; index++) {
+      const request: RemovalInput = {
+        kind: "candidate",
+        tx: id(300 + index),
+        coordinator: runner(1),
+        to: runner(2),
+        head: { slot: "b".repeat(26), born: 20, founder: runner(1) },
+        version: id(900),
+        participants: [runner(1), runner(2)],
+      }
+      // eslint-disable-next-line no-await-in-loop -- Each completed exchange releases its slot before the next arrives.
+      await expect(node.receive(runner(1), request)).resolves.toEqual({ result: "kept" })
+      node.settled(request.tx)
+    }
+    await app.drain()
+    expect(app.errors).toEqual([])
+    expect(app.sent).toEqual([])
+    expect(app.discarded).toHaveLength(70)
+  })
+
+  it("cancels a legacy owner waiting for candidates when its preview is settled", async () => {
+    const app = setup()
+    const node = app.nodes.get(1)!
+    const preview = node.forgetPlan("owner-1", [])
+    const waiting = node.prepareAll("owner-1", preview.tx)
+    node.settled(preview.tx)
+    await expect(waiting).rejects.toMatchObject({ code: "CONFLICT" })
+    await app.drain()
+    expect(app.errors).toEqual([])
+    expect(app.sent).toEqual([])
   })
 })
 

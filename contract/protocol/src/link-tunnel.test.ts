@@ -160,6 +160,21 @@ describe("pool identities", () => {
 })
 
 describe("revision 50 pool readers", () => {
+  it("limits the revision 52 abort route to a public input roster and proposal", () => {
+    const route = { proposal, roster }
+    expect(linkTunnelInput.safeParse({ kind: "abort", ...change, route }).success).toBe(true)
+    for (const kind of ["commit", "status"])
+      expect(linkTunnelInput.safeParse({ kind, ...change, route }).success).toBe(false)
+    for (const invalid of [
+      { roster },
+      { proposal },
+      { ...route, secret: "unexpected" },
+      { ...route, roster: { ...roster, seed: hash } },
+    ])
+      expect(linkTunnelInput.safeParse({ kind: "abort", ...change, route: invalid }).success).toBe(
+        false,
+      )
+  })
   it("keeps every revision 50 kind strict and leaves surrender for revision 53", () => {
     expect(contract.link.tunnel["~orpc"].meta).toMatchObject({ since: 50, scope: "link" })
     expect(Object.values(linkTunnelInput.meta()?.[sinceMark] as Record<string, number>)).toEqual(
