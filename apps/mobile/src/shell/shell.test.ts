@@ -96,6 +96,19 @@ describe("Pair", () => {
     expect(texts("button")).not.toContain(copy.openInBrowser)
   })
 
+  it("allows a different scan after a restored pool refused its fresh link", async () => {
+    const phone = await start({ pool: { ...pool, state: "pairAgain" } })
+    phone.endNextAdd({ outcome: "opened", id: pool.id })
+    await tap("Scan")
+    phone.raise("closed", { id: pool.id, why: "unpaired" })
+    expect(root.textContent).toContain(copy.failed)
+    await tap("Scan")
+    expect(root.textContent).toContain(copy.replace)
+    await tap("Cancel")
+    expect(root.textContent).toContain(copy.restored)
+    expect(texts("button")).toEqual(["Scan", "Paste"])
+  })
+
   it("does not offer to open a restored store or a blocked WebView", async () => {
     const phone = await start({ pool: { ...pool, state: "pairAgain" } })
     expect(phone.calls).toEqual(["list"])

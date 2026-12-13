@@ -30,7 +30,9 @@ export const added = (state: State, result: AddResult): State => {
     case "opened":
       return { screen: "opening", id: result.id }
     case "replace":
-      return state.pool?.id === result.id
+      // A refused retry of a restored pool leaves a row in native storage.
+      // Pair no longer displays it, but native still requires confirmation.
+      return !state.pool || state.pool.id === result.id
         ? { screen: "confirm", id: result.id, replace: true }
         : { screen: "blocked", why: "error" }
   }
