@@ -3,6 +3,7 @@ import type {
   MachineLink,
   MachineLinks,
   MachineListener,
+  MachinePoolView,
   MachineTunnel,
   TunnelReason,
   TunnelView,
@@ -278,13 +279,43 @@ export const createRunnerMachineLinks = (
 ): RunnerMachineLinks => {
   const list = createStore<readonly MachineLink[]>([])
   const servers = createStore<Readonly<Record<string, ServerUpdate>>>({})
+  const pool = supports?.("machines.watchPool")
+    ? createStore<MachinePoolView | null>(null)
+    : undefined
   const listener = listenerCalls && runnerListener(listenerCalls, track)
-  const tunnel =
-    tunnelCalls && runnerTunnel(tunnelCalls.calls, track, tunnelCalls.watches, undefined, supports)
+  const tunnel = tunnelCalls && {
+    ...runnerTunnel(tunnelCalls.calls, track, tunnelCalls.watches, undefined, supports),
+    ...(pool && { pool }),
+  }
+  let poolStream: ReturnType<Runner["machines"]["watchPool"]> | undefined
+  const followPool = (): void => {
+    if (!pool || poolStream) return
+    const changes = calls.watchPool()
+    poolStream = changes
+    void consume(changes, (next) => {
+      if (poolStream !== changes) return
+      pool.update(() => ({
+        self: next.self,
+        members: next.members.map(({ runner, direct, through, pool: state, blocking }) => ({
+          runner,
+          direct,
+          pool: state,
+          ...(through !== undefined && { through }),
+          ...(blocking !== undefined && { blocking }),
+        })),
+        confirmations: next.confirmations ?? [],
+      }))
+    }).finally(() => {
+      if (poolStream !== changes) return
+      poolStream = undefined
+      pool.update(() => null)
+    })
+  }
   let stream: AsyncIterableIterator<Machine[], undefined> | undefined
   return {
     follow: () => {
       listener?.refresh()
+      followPool()
       if (stream) return
       const changes = calls.watch()
       stream = changes
@@ -299,12 +330,18 @@ export const createRunnerMachineLinks = (
       })
     },
     stop: () => {
-      void stream?.return?.()
+      const previous = stream
       stream = undefined
+      void previous?.return?.()?.catch(() => {})
+      const previousPool = poolStream
+      poolStream = undefined
+      pool?.update(() => null)
+      void previousPool?.return?.()?.catch(() => {})
     },
     servers,
     links: {
       list,
+      ...(pool && { pool }),
       invite: async () => {
         const invite = await track(calls.invite())
         return {
@@ -322,8 +359,28 @@ export const createRunnerMachineLinks = (
       remove: (id) => track(calls.remove(id)),
       ...(supports?.("machines.removePlan") &&
         supports("machines.removePool") && {
-          removePlan: (id: string) => track(calls.removePlan(id)),
+          removePlan: async (id: string) => {
+            const { tx, cut, away, keep, phones } = await track(calls.removePlan(id))
+            return { tx, cut, away, ...(keep && { keep }), ...(phones !== undefined && { phones }) }
+          },
           removePool: (id: string, tx: string) => track(calls.removePool(id, tx)),
+        }),
+      ...(supports?.("machines.linkPlan") &&
+        supports("machines.confirmLink") && {
+          linkPlan: async (id: string) => {
+            const { request, phones } = await track(calls.linkPlan(id))
+            return {
+              request: {
+                tx: request.tx,
+                digest: request.digest,
+                issuer: request.issuer,
+                joining: request.joining,
+                roster: request.roster,
+              },
+              phones,
+            }
+          },
+          confirmLink: (tx: string, digest: string) => track(calls.confirmLink(tx, digest)),
         }),
       ...(supports?.("machines.joinPlan") &&
         supports("machines.joinPool") && {

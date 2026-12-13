@@ -229,6 +229,18 @@ a full address and an unknown relay protocol. Check that pairing is available on
 on the supported, admitted host. A full address differs from a relay that has
 stopped accepting new addresses.
 
+The App section's **Machine sharing** group rehearses the shared machine list in Preferences >
+Machines. **Healthy direct and indirect list** shows home-pc through server beside direct links.
+**Join: this machine has phones** and **Join: invited machine has phones** ask for confirmation
+when you paste any invite into Link a machine and press Join; each lists the machines and the
+2 phones that pair again. **Machine needs an update**, **All sharing exceptions** and
+**Confirmation waiting** cover the row warnings and the pending Confirm… action. **Remove an
+indirect machine** opens its review from home-pc's Remove; **Remove splits both sides** opens a
+review from server's Remove, listing both sides and the 3 phones that pair again. **Forget:
+Leave out and away** makes home-pc away in Forget every phone; leave vps out to see the review
+and confirm it. Confirmations update the demo list and phone count. These scenes leave the
+usual empty machine list unchanged until selected.
+
 The content-preview demo has a panel for reaching every state of the app on demand,
 including the ones that need a runner to go wrong. Run `pnpm dev:previews`, open
 http://127.0.0.1:5181 and click the Debug handle in the middle of the footer to slide

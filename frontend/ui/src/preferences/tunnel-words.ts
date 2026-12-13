@@ -1,7 +1,6 @@
 import type { TunnelReason, TunnelView } from "@novadeck/core/machine-links"
 import { relayHost } from "@novadeck/core/tunnel-words"
 
-// The words the server's command says too, from the protocol's.
 export {
   forgetDescription,
   pairingWarning,
@@ -13,14 +12,16 @@ export {
 // What Preferences > Machines > From anywhere says of the tunnel (architecture/tunnel-phase4.md):
 // pure, so each line can be read beside its case.
 
-export const tunnelLabel = "Reach this computer from anywhere"
+export const tunnelLabel = "Reach your machines from anywhere"
+
+export const forgetPoolDescription =
+  "Your machines get a new address on the relay. Every phone pairs again, and codes you made stop working."
 
 export const tunnelDescription =
-  "Pair your phone with a QR code. It reaches Novadeck here from any network, through a relay that only passes encrypted data along."
+  "Pair your phone with a QR code. It reaches this computer and every linked machine from any network, through a relay that only passes encrypted data along. Each one only while its Novadeck is open and it's awake."
 
 // Only a desktop app's own runner: the host goes when the app or the computer does.
-export const tunnelHostNote =
-  "Only while Novadeck is open here and this computer is awake. A server you keep running is the steadier host."
+export const tunnelHostNote = "A server you keep running is the steadier host."
 
 export const tunnelPrivacyNote =
   "The relay sees IP addresses, timing, data sizes, slot and computer fingerprints, reconnects in one run, and the order of computers your phone offers. It can link those computers even while they're offline. Reused keys, the previous slot sent when taking over a relay, and encrypted membership update sizes can link visits or suggest which computers share access."
@@ -108,7 +109,7 @@ export const tunnelStatusText = (view: TunnelView): string | null => {
   if (view.connected)
     return view.phones === 0
       ? `Connected through ${relayName(view)}.`
-      : `Connected. Your phones reach this computer through ${relayName(view)}.`
+      : `Connected. Your phones reach your machines through ${relayName(view)}.`
   return view.problem ?? "Connecting to the relay."
 }
 
@@ -151,12 +152,12 @@ export const relayChangeQuestion = (phones: number, to: string): string =>
 // A relay that gives each computer its own address (no binding) gives a new one too, so a page
 // a phone saved stops working; a one-computer relay keeps its own address.
 export const forgetRowText = (newAddress: boolean): string =>
-  `${newAddress ? "New keys and a new address" : "New keys"} on the relay, every phone signed out. For a phone or a code in the wrong hands.`
+  `${newAddress ? "New keys and a new address" : "New keys"} on the relay, every phone signed out, on all your machines. For a phone or a code in the wrong hands.`
 
-export const forgotText = (phones: number): string =>
+export const forgotText = (phones: number, local = false): string =>
   phones === 0
-    ? "Done. New keys, no phone to sign out."
-    : `Done. ${phonesText(phones)} signed out. Pair ${phones === 1 ? "it" : "them"} again with a new code.`
+    ? `Done. New keys, no phone to sign out${local ? " here" : ""}.`
+    : `Done. ${phonesText(phones)} signed out${local ? " here" : ""}. Pair ${phones === 1 ? "it" : "them"} again with a new code.`
 
 // How many UTF-8 bytes a secret is, as the relay counts it.
 const bytesOf = (text: string): number => new TextEncoder().encode(text).length

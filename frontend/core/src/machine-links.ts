@@ -45,7 +45,39 @@ export type MachinePoolState =
   | "member-limit"
   | "admission-full"
   | "conflict"
+// The Machines page combines these committed members with the direct link
+// list. A confirmation summary can open a review but cannot authorize it.
+export type MachinePoolView = {
+  readonly self: PoolRunnerRef
+  readonly members: readonly {
+    readonly runner: PoolRunnerRef
+    readonly direct: boolean
+    readonly through?: string
+    readonly pool: MachinePoolState
+    readonly blocking?: PoolRunnerRef
+  }[]
+  readonly confirmations: readonly {
+    readonly peer: string
+    readonly joining: string
+    readonly tx: string
+    readonly phones: number
+  }[]
+}
+
+export type PoolLinkPlan = {
+  readonly request: {
+    readonly tx: string
+    readonly digest: string
+    readonly issuer: string
+    readonly joining: PoolRunnerRef
+    readonly roster: readonly PoolRunnerRef[]
+  }
+  readonly phones: number
+}
+
 export type PoolRemovePlan = {
+  readonly keep?: readonly PoolRunnerRef[]
+  readonly phones?: number
   readonly tx: string
   readonly cut: readonly PoolRunnerRef[]
   readonly away: readonly PoolRunnerRef[]
@@ -88,6 +120,9 @@ export type MachineInvite = {
 }
 
 export type MachineLinks = {
+  readonly pool?: Store<MachinePoolView | null>
+  readonly linkPlan?: (id: string) => Promise<PoolLinkPlan>
+  readonly confirmLink?: (tx: string, digest: string) => Promise<void>
   // The linked runners, oldest link first, as they change.
   readonly list: Store<readonly MachineLink[]>
   // An invite for another runner; rejects with what to tell the person, as where this runner
@@ -204,6 +239,7 @@ export type TunnelChange = {
 }
 
 export type MachineTunnel = {
+  readonly pool?: Store<MachinePoolView | null>
   // How it stands: null until first read, `none` where there's no tunnel to show (a runner
   // without one answers CONFLICT, a connection not its owner's FORBIDDEN), live while followed.
   readonly view: Store<TunnelView | "none" | null>

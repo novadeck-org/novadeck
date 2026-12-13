@@ -195,11 +195,11 @@ const allowed = (peer: Peer) => {
 }
 
 describe("pool link transport evidence", () => {
-  it("keeps the production pool route dormant after verified pairing and both greetings", async ({
+  it("keeps an explicitly disabled pool route dormant after verified pairing and both greetings", async ({
     resources,
   }) => {
     const peer = await makePeer(resources, "listener", { tls: true })
-    const options = { name: "desk", linkSocket: { ca: cert } }
+    const options = { name: "desk", linkSocket: { ca: cert }, tunnel: { adoption: false } }
     const parts = wire(options)
     const runner = serveWired(options, parts)
     resources.defer(() => runner.close())

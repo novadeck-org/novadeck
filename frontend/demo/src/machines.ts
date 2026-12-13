@@ -9,10 +9,12 @@ import type { Machine, Machines } from "@novadeck/core/machines"
 import type { Browsers, Door, SignedInBrowser } from "@novadeck/core/page"
 import { createStore, type MutableStore } from "@novadeck/core/store"
 
+import { createDemoMachinePool, type DemoPoolScene } from "./machine-pool"
 import { demoPage } from "./page"
 import { createDemoTunnel, demoTunnelOn, type DemoTunnel } from "./tunnel"
 
 export { demoTunnelOff, demoTunnelOn, type DemoTunnel } from "./tunnel"
+export { demoPoolRunners, type DemoPoolScene } from "./machine-pool"
 
 // The demo's machines (machines.ts in core), by their runners' ids: none, as on every runner yet,
 // until the debug panel's Machines group lists some. This computer is "laptop"; vps is the
@@ -199,6 +201,7 @@ export const isDemoMachines = (machines: Machines | undefined): machines is Demo
 // while vps is linked, as the runner refuses a machine linked already. This computer's listener
 // is off until turned on; the debug panel sets how it stands, and makes the next turn-on fail.
 export type DemoMachineLinks = MachineLinks & {
+  readonly setPoolScene: (scene: DemoPoolScene) => void
   readonly set: (list: readonly MachineLink[]) => void
   readonly listener: MachineListener
   readonly setListener: (view: ListenerView) => void
@@ -302,16 +305,27 @@ export const createDemoMachineLinks = (
   door: (url: string | null) => void = () => {},
 ): DemoMachineLinks => {
   const list = createStore<readonly MachineLink[]>([])
-  const find = (id: string) => {
-    const found = list.getSnapshot().find((each) => each.id === id)
-    if (!found) throw new Error("That machine isn't linked.")
-    return found
-  }
+  const baseTunnel = createDemoTunnel()
+  const sharing = createDemoMachinePool(list, baseTunnel)
   return {
     list,
-    set: (next) => list.update(() => next),
+    set: (next) => {
+      sharing.reset()
+      list.update(() => next)
+    },
     ...demoListener(door),
-    tunnel: createDemoTunnel(),
+    pool: sharing.pool,
+    setPoolScene: sharing.setPoolScene,
+    linkPlan: sharing.linkPlan,
+    confirmLink: sharing.confirmLink,
+    removePlan: sharing.removePlan,
+    removePool: sharing.removePool,
+    tunnel: {
+      ...baseTunnel,
+      pool: sharing.pool,
+      forgetPlan: sharing.forgetPlan,
+      forgetPool: sharing.forgetPool,
+    },
     invite: async () => ({
       code: "wss://laptop.example/api/link#ndi_demo",
       runnerName: "laptop",
@@ -324,17 +338,18 @@ export const createDemoMachineLinks = (
           `This runner is linked to ${known.word} already: remove it first to link it again.`,
         )
       list.update((links) => [...links, demoVps])
-      return demoVps
+      return sharing.joined(demoVps)
     },
     remove: async (id) => {
-      list.update((links) => links.filter((each) => each.id !== id))
+      sharing.remove([id])
     },
     rename: async (id, word) => {
-      const machine = find(id)
+      const machine = list.getSnapshot().find((each) => each.id === id)
       const next = folded(word)
       if (next === "") throw new Error("A machine's word needs a letter or a digit.")
       if (list.getSnapshot().some((each) => each.id !== id && each.word === next))
         throw new Error(`Another machine here goes by "${next}".`)
+      if (!machine) return sharing.renameIndirect(id, next)
       const renamed = { ...machine, word: next }
       list.update((links) => links.map((each) => (each.id === id ? renamed : each)))
       return renamed

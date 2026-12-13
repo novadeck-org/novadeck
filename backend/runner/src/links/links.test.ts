@@ -1302,7 +1302,7 @@ describe("a pairing link as the tunnel's command prints it", () => {
 
   it("ends with Preferences' words under a code: it's a password, and whom the page trusts", () => {
     expect(printed(null).slice(-2)).toEqual([
-      "Whoever uses it first gets this computer's terminals. Treat it like a password.",
+      "Whoever uses it first gets the terminals on all your machines. Treat it like a password.",
       promiseText(null),
     ])
     expect(promiseText(null)).toMatch(/^The relay only passes encrypted data along/)

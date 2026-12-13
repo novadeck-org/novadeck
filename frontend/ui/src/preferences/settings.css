@@ -15,6 +15,7 @@
    when marked data-tone="warning" or "danger".
    `.settings-card`: a `.card` holding settings, one `.settings-row` per setting, each
    after the first under a hairline. `.settings-fieldset`: a fieldset that draws no box.
+   `.settings-roster`: a list of machines in a confirmation, with a hairline between them.
    `.settings-command`: a command to run or a path to read, in the mono face, selected
    whole by one click, breaking at spaces only.
    `.settings-url`: a link shown whole as its address, in the mono face, underlined.
@@ -182,6 +183,10 @@
 .settings-row + .settings-row {
   border-top-width: var(--border-width);
   border-top-color: var(--separator-bg, var(--color-line));
+}
+.settings-roster {
+  border: var(--border-width) solid var(--separator-bg, var(--color-line));
+  border-radius: var(--radius-control);
 }
 .settings-fieldset {
   border: 0;

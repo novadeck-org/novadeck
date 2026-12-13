@@ -159,3 +159,31 @@ describe("the debug panel's Machines group", () => {
     expect(notes).toEqual(["Select a terminal first."])
   })
 })
+
+describe("the Machine sharing debug scenes", () => {
+  it("makes every new machine-list review reachable without changing legacy defaults", () => {
+    const links = createDemoMachineLinks()
+    const machines = createDemoMachines()
+    const group = machinesGroups({ machines, machineLinks: links }).find(
+      (g) => g.title === "Machine sharing",
+    )!
+    expect(links.pool!.getSnapshot()?.members).toEqual([])
+    expect(group.actions.map((a) => a.label)).toEqual([
+      "Healthy direct and indirect list",
+      "Join: this machine has phones",
+      "Join: invited machine has phones",
+      "Machine needs an update",
+      "All sharing exceptions",
+      "Confirmation waiting",
+      "Remove an indirect machine",
+      "Remove splits both sides",
+      "Forget: Leave out and away",
+    ])
+    for (const action of group.actions) {
+      void action.run({} as DemoActionContext)
+      expect(links.pool!.getSnapshot()).not.toBeNull()
+      expect(machines.list.getSnapshot().length).toBeGreaterThan(0)
+    }
+    expect(links.tunnel.view.getSnapshot()).toMatchObject({ connected: true, phones: 3 })
+  })
+})

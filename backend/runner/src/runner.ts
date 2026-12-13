@@ -122,6 +122,7 @@ export type RunnerOptions = {
     readonly relay?: string
     readonly link?: string
     readonly web?: string
+    /** Pool admission follows Machines Experimental unless explicitly disabled. */
     readonly adoption?: boolean
   }
   /**
@@ -1149,6 +1150,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
       afterCommit: (effect) => journal.afterCommit(effect),
       changed: (id) => {
         tunnel.refreshPins(id)
+        links.refreshPool()
         void pool?.delivery.flush()
       },
     },
@@ -1192,7 +1194,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     store,
     journal,
     ...(options.tunnel?.relay && { relay: options.tunnel.relay }),
-    adoption: options.tunnel?.adoption === true,
+    adoption: options.tunnel?.adoption !== false,
     enabled: machinesOn,
   })
   // A server install's updates: the newest release on its channel, and an update a frontend
@@ -1328,15 +1330,17 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
   })
   devices.serve(sessions)
   links.serve(sessions)
-  // The listener follows the person's Machines switch: it stops while that is off, and so does
-  // a desktop app's tunnel.
-  if (listening !== undefined)
-    preferences.onChange((key) => {
-      if (key !== "machines") return
+  // Existing verified links must reconsider admission when Machines changes, even without
+  // a desktop listener or a new connection. A desktop listener and tunnel follow it too.
+  preferences.onChange((key) => {
+    if (key !== "machines") return
+    links.refreshPool()
+    if (listening !== undefined) {
       void listening.sync().catch(() => {})
       if (machinesOn()) tunnel.start()
       else tunnel.suspend()
-    })
+    }
+  })
   served = {
     sessions,
     id: identity.id,

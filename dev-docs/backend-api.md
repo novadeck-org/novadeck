@@ -834,8 +834,10 @@ tell each other their agents and projects, and carry their agents' messages (ste
   retain their messaging and device calls. `link.tunnel` answers `insecure-link`
   without both pairing and current connection evidence. Revisions 50 and 51
   read the request and answer `outdated`. From 52 both greetings must also
-  pass on this connection before a pool exchange. New adoption defaults to
-  off. Existing pools still exchange decisions, revocations and confirmed state.
+  pass on this connection before a pool exchange. New adoption follows the
+  Experimental Machines switch. A runner started with `tunnel.adoption: false`
+  accepts no new members. Existing pools still exchange decisions, revocations
+  and confirmed state.
 - **Admission (revision 52).** Pairing links the machines for messaging.
   For phone access, the joining owner requests `machines.joinPlan({ id })`
   and confirms `machines.joinPool({ tx })` after seeing the destination slot,

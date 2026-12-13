@@ -2,7 +2,8 @@ import {
   machineLinkStateText,
   machineLinkWaitingText,
   type MachineInvite,
-  type MachineLink,
+  type MachinePoolView,
+  type PoolRemovePlan,
   type MachineLinks,
 } from "@novadeck/core/machine-links"
 import type {
@@ -12,10 +13,12 @@ import type {
   Machines,
 } from "@novadeck/core/machines"
 import type { ServerUpdate, ServerUpdates } from "@novadeck/core/server-update"
-import { useState, useSyncExternalStore } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
 
 import { AddonFailure, AddonRow, addonRowClasses } from "./addon-parts"
 import { CopyCommand } from "./CopyCommand"
+import { machineRows, phoneNote, type MachineEntry } from "./machine-rows"
+import { LinkConfirmation, RemoveMachine } from "./MachineChanges"
 import { ServerUpdateRow } from "./ServerUpdate"
 import { settingsCardClasses, settingsStackClasses } from "./settings"
 
@@ -128,6 +131,13 @@ const InviteRow = ({ links }: { readonly links: MachineLinks }): React.JSX.Eleme
   )
 }
 
+const noPool = { subscribe: () => () => {}, getSnapshot: () => null }
+
+const usePool = (links: MachineLinks): MachinePoolView | null => {
+  const store = links.pool ?? noPool
+  return useSyncExternalStore(store.subscribe, store.getSnapshot)
+}
+
 const JoinRow = ({
   links,
   linking,
@@ -140,15 +150,36 @@ const JoinRow = ({
   const [failure, setFailure] = useState<string | null>(null)
   const [joined, setJoined] = useState<string | null>(null)
   const [joining, setJoining] = useState(false)
+  // Only surface a sign-out decision automatically for the just-redeemed
+  // invite. A later upgrade or reconnect waits for Confirm on the row.
+  const pool = usePool(links)
+  const [fresh, setFresh] = useState<string | null>(null)
+  const [review, setReview] = useState<string | null>(null)
+  const pending = pool?.confirmations.find((entry) => entry.peer === fresh)
+  if (pending) {
+    setReview(pending.tx)
+    setFresh(null)
+  }
+  useEffect(() => {
+    if (!fresh) return
+    const timer = setTimeout(() => setFresh(null), 30_000)
+    return () => clearTimeout(timer)
+  }, [fresh])
+  const asking = pool?.confirmations.find((entry) => entry.tx === review)
   const join = (event: React.FormEvent): void => {
     event.preventDefault()
     if (!code.trim()) return
+    setFresh(null)
+    setReview(null)
     setJoining(true)
     setFailure(null)
     setJoined(null)
     const joinedText = linking
-      ? linking.add(code).then((result) => linkedText(result, true))
-      : links.join(code).then((machine) => `Linked to ${machine.name}.`)
+      ? linking.add(code, setFresh).then((result) => linkedText(result, true))
+      : links.join(code).then((machine) => {
+          setFresh(machine.id)
+          return `Linked to ${machine.name}.`
+        })
     joinedText
       .then(
         (text) => {
@@ -199,12 +230,22 @@ const JoinRow = ({
           )}
         </div>
       )}
+      {asking && pool && (
+        <LinkConfirmation
+          key={asking.tx}
+          links={links}
+          self={pool.self}
+          pending={asking}
+          close={() => setReview(null)}
+        />
+      )}
     </form>
   )
 }
 
 const MachineRow = ({
   machine,
+  pool,
   links,
   followed,
   signIn,
@@ -213,7 +254,8 @@ const MachineRow = ({
   server,
   servers,
 }: {
-  readonly machine: MachineLink
+  readonly machine: MachineEntry
+  readonly pool: MachinePoolView | null
   readonly links: MachineLinks
   // Its update, where it's a server and the backend can update one.
   readonly server?: ServerUpdate | undefined
@@ -241,8 +283,27 @@ const MachineRow = ({
       const told = linkedText(await linking!.finish(machine.id), false)
       if (told) throw new Error(told)
     })
-  const where = machine.url === null ? "Dials this runner" : `Dialled at ${machine.url}`
-  const named = machine.word === machine.name ? "" : ` · calls itself ${machine.name}`
+  const [removing, setRemoving] = useState<PoolRemovePlan | null | undefined>()
+  const [review, setReview] = useState<string | null>(null)
+  const { link, member, confirmation, through } = machine
+  const remove = (): void => {
+    if (links.pool && !pool) return setFailure("Wait for the machine list, then try again.")
+    if (!member) return setRemoving(null)
+    run(async () => {
+      if (!links.removePlan || !links.removePool)
+        throw new Error("Update Novadeck to remove this machine.")
+      setRemoving(await links.removePlan(machine.id))
+    })
+  }
+  const note = phoneNote(machine, pool?.self)
+  const where = link
+    ? link.url === null
+      ? "Dials this runner"
+      : `Dialled at ${link.url}`
+    : through
+      ? `Through ${through}`
+      : "Linked to your machines"
+  const named = !link || machine.word === link.name ? "" : ` · calls itself ${link.name}`
   return (
     <div className={settingsCardClasses}>
       <AddonRow
@@ -250,16 +311,41 @@ const MachineRow = ({
         id={machine.id}
         label={machine.word}
         description={[
-          machineLinkStateText[machine.state],
-          machineLinkWaitingText(machine.waiting),
+          link ? machineLinkStateText[link.state] : member?.pool === "ready" ? "Connected" : null,
+          machineLinkWaitingText(link?.waiting),
           followed ? reachText(followed) : null,
           unlinked?.length ? `Not linked to ${unlinked.join(", ")}` : null,
           `${where}${named}`,
         ]
           .filter((part) => part !== null)
           .join(" · ")}
+        note={
+          note && (
+            <span
+              className={
+                note.muted
+                  ? "settings-description text-control leading-5"
+                  : "settings-note text-control leading-5"
+              }
+              {...(!note.muted && { "data-tone": "warning" })}
+            >
+              {note.text}
+            </span>
+          )
+        }
       >
-        <span className="flex shrink-0 gap-2">
+        <span className="flex max-w-full shrink-0 flex-wrap gap-2">
+          {confirmation && links.linkPlan && links.confirmLink && (
+            <button
+              type="button"
+              className={buttonClasses}
+              aria-label={`Confirm linking ${machine.word}`}
+              disabled={busy}
+              onClick={() => setReview(confirmation.tx)}
+            >
+              Confirm…
+            </button>
+          )}
           {followed?.state === "signed-out" && signIn && (
             <button
               type="button"
@@ -302,12 +388,29 @@ const MachineRow = ({
             className={quietClasses}
             aria-label={`Remove ${machine.word}`}
             disabled={busy}
-            onClick={() => run(() => links.remove(machine.id))}
+            onClick={remove}
           >
             Remove
           </button>
         </span>
       </AddonRow>
+      {review && confirmation?.tx === review && pool && (
+        <LinkConfirmation
+          key={review}
+          links={links}
+          self={pool.self}
+          pending={confirmation}
+          close={() => setReview(null)}
+        />
+      )}
+      {removing !== undefined && (
+        <RemoveMachine
+          links={links}
+          machine={machine}
+          plan={removing}
+          close={() => setRemoving(undefined)}
+        />
+      )}
       {server && servers && (
         <ServerUpdateRow
           update={server}
@@ -316,7 +419,7 @@ const MachineRow = ({
           word={machine.word}
           // Its update's state comes over the own runner's link to it, so that link says
           // whether the state is fresh.
-          reachable={machine.state === "connected"}
+          reachable={link?.state === "connected"}
         />
       )}
       {renaming !== null && (
@@ -407,6 +510,8 @@ export const LinkedMachines = ({
     servers?.linked.getSnapshot ?? noServers.getSnapshot,
   )
   const machines = useSyncExternalStore(links.list.subscribe, links.list.getSnapshot)
+  const pool = usePool(links)
+  const rows = machineRows(machines, pool)
   const followed = useSyncExternalStore(
     following?.list.subscribe ?? noFollowing.subscribe,
     following?.list.getSnapshot ?? noFollowing.getSnapshot,
@@ -420,18 +525,19 @@ export const LinkedMachines = ({
     followed.find((each) => each.id === id)?.word ??
     machines.find((each) => each.id === id)?.word ??
     "another machine"
-  return machines.length === 0 ? (
+  return rows.length === 0 ? (
     <p className="settings-description m-0 text-control">No machine is linked yet.</p>
   ) : (
     <div className={settingsStackClasses}>
-      {machines.map((machine) => (
+      {rows.map((machine) => (
         <MachineRow
           key={machine.id}
           machine={machine}
+          pool={pool}
           links={links}
-          followed={followed.find((each) => each.id === machine.id)}
+          followed={machine.link && followed.find((each) => each.id === machine.id)}
           {...(following?.signIn && { signIn: following.signIn })}
-          linking={linking}
+          linking={machine.link && linking}
           unlinked={unlinked[machine.id]?.map(wordOf)}
           server={updates[machine.id]}
           servers={servers}

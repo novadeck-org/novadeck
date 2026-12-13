@@ -6,6 +6,8 @@ import {
   demoGpuBox,
   demoLaptop,
   demoPhone,
+  demoPoolRunners,
+  type DemoPoolScene,
   demoTunnelOff,
   demoTunnelOn,
   demoVps,
@@ -29,9 +31,96 @@ export const machinesGroups = (
 ): readonly DemoActionGroup[] => [
   ...otherMachinesGroups(backend),
   ...linkedMachinesGroups(backend),
+  ...sharingGroups(backend),
   ...serverGroups(backend),
   ...tunnelGroups(backend),
 ]
+
+// Each scene drives the same calls as the runner, so dialogs can be opened and confirmed.
+const sharingGroups = (
+  backend: Partial<Pick<Backend, "machines" | "machineLinks" | "serverUpdates">>,
+): readonly DemoActionGroup[] => {
+  const links = isDemoMachineLinks(backend.machineLinks) ? backend.machineLinks : undefined
+  if (!links) return []
+  const machines = isDemoMachines(backend.machines) ? backend.machines : undefined
+  const servers = isDemoServerUpdates(backend.serverUpdates) ? backend.serverUpdates : undefined
+  const scenes: readonly { scene: DemoPoolScene; label: string; hint: string }[] = [
+    {
+      scene: "healthy",
+      label: "Healthy direct and indirect list",
+      hint: "laptop lists server and vps directly, plus home-pc through server; healthy rows have no phone warning",
+    },
+    {
+      scene: "join-here",
+      label: "Join: this machine has phones",
+      hint: "Acting as vps, paste any invite into Link a machine and press Join: review laptop, server and home-pc, and the 2 phones that pair again",
+    },
+    {
+      scene: "join-there",
+      label: "Join: invited machine has phones",
+      hint: "On laptop, paste any invite and press Join: review vps joining these machines, and vps's 2 phones that pair again",
+    },
+    {
+      scene: "outdated",
+      label: "Machine needs an update",
+      hint: "vps's warning says to update Novadeck there, alongside Update now",
+    },
+    {
+      scene: "exceptions",
+      label: "All sharing exceptions",
+      hint: "Shows a waiting row blocked by home-pc, indirect outdated home-pc, an insecure link, a full address, a separate phone group, an old relay and a conflict",
+    },
+    {
+      scene: "pending",
+      label: "Confirmation waiting",
+      hint: "vps has 2 phones of its own; its Confirm… action opens the join review and confirmation clears the waiting line",
+    },
+    {
+      scene: "remove",
+      label: "Remove an indirect machine",
+      hint: "Press Remove on home-pc to review its removal from every machine, including server, then confirm to remove its row",
+    },
+    {
+      scene: "split",
+      label: "Remove splits both sides",
+      hint: "Press Remove on server: server and home-pc keep their phones, laptop and vps pair 3 phones again; confirming leaves laptop and vps",
+    },
+    {
+      scene: "forget",
+      label: "Forget: Leave out and away",
+      hint: "Press Forget every phone: home-pc is away; check Leave out on vps, review who stays and who is unlinked, then forget to rotate and remove those rows",
+    },
+  ]
+  return [
+    {
+      section: "App",
+      title: "Machine sharing",
+      actions: scenes.map(({ scene, label, hint }) => ({
+        label,
+        hint: `Preferences > Machines: ${hint}.`,
+        run: () => {
+          links.setPoolScene(scene)
+          if (machines) {
+            const view = links.pool!.getSnapshot()!
+            machines.set(
+              [view.self, ...view.members.map((member) => member.runner)].map((runner) => ({
+                ...runner,
+                word: runner.name,
+                state: "connected" as const,
+              })),
+            )
+          }
+          if (servers) {
+            servers.setOutcome({ kind: "ok" })
+            servers.setLinked(
+              scene === "outdated" ? { [demoPoolRunners.vps.id]: demoServerBehind } : {},
+            )
+          }
+        },
+      })),
+    },
+  ]
+}
 
 // The panel's Servers group: a Novadeck server's update (architecture/server-update.md), on the
 // server's own page ("This server", as if this app were served by one) and on a linked server's

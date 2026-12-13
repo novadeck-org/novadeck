@@ -1,4 +1,10 @@
-import type { Machine, MachineInvite, TunnelSettings, TunnelStatus } from "@novadeck/protocol"
+import type {
+  Machine,
+  MachineInvite,
+  PoolView,
+  TunnelSettings,
+  TunnelStatus,
+} from "@novadeck/protocol"
 import type { Runner } from "@novadeck/runner-client"
 import { vi } from "vitest"
 
@@ -28,10 +34,11 @@ const roster = [invite.runner, { id: vps.id, name: vps.name }]
 
 const calls = () => {
   const watched = channel<Machine[]>()
+  const poolWatched = channel<PoolView>()
   type Calls = Runner["machines"]
   const machines = {
     pool: vi.fn<Calls["pool"]>(),
-    watchPool: vi.fn<Calls["watchPool"]>(),
+    watchPool: vi.fn<Calls["watchPool"]>(() => poolWatched.iterator),
     list: vi.fn<Calls["list"]>(async () => [vps]),
     watch: vi.fn<Calls["watch"]>(() => watched.iterator),
     invite: vi.fn<Calls["invite"]>(async () => invite),
@@ -58,7 +65,7 @@ const calls = () => {
       refused: "unreachable",
     })),
   } satisfies Calls
-  return { machines, watched }
+  return { machines, watched, poolWatched }
 }
 
 describe("the runner's linked machines", () => {
@@ -107,6 +114,155 @@ describe("the runner's linked machines", () => {
     await links.remove(vps.id)
     expect(machines.remove).toHaveBeenCalledWith(vps.id)
     expect(await links.rename(vps.id, "box")).toMatchObject({ word: "box" })
+  })
+})
+
+const poolSnapshot: PoolView = {
+  self: invite.runner,
+  slot: "a".repeat(26),
+  version: tx,
+  members: [
+    { runner: invite.runner, direct: false, pool: "ready" },
+    { runner: { id: vps.id, name: vps.name }, direct: true, pool: "ready" },
+  ],
+  requests: [],
+  admissions: [],
+  change: null,
+  lastChange: null,
+  recent: [],
+}
+
+describe("the authoritative machine pool", () => {
+  it("shares the complete watched roster with the tunnel and drops obsolete confirmations", async () => {
+    const { machines, poolWatched } = calls()
+    const { tunnel } = tunnelCalls()
+    const adapter = createRunnerMachineLinks(
+      machines,
+      undefined,
+      undefined,
+      { calls: tunnel, watches: true },
+      () => true,
+    )
+    expect(adapter.links.pool).toBe(adapter.links.tunnel!.pool)
+    expect(adapter.links.pool!.getSnapshot()).toBeNull()
+    adapter.follow()
+    adapter.follow()
+    expect(machines.watchPool).toHaveBeenCalledOnce()
+    expect(machines.pool).not.toHaveBeenCalled()
+    const indirect = { id: "ffffffff-ffff-4fff-8fff-ffffffffffff", name: "遠い橋🌿" }
+    poolWatched.push({
+      ...poolSnapshot,
+      members: [
+        ...poolSnapshot.members,
+        { runner: indirect, direct: false, through: vps.id, pool: "outdated", blocking: indirect },
+      ],
+      confirmations: [{ peer: vps.id, joining: invite.runner.id, tx, phones: 2 }],
+    })
+    await vi.waitFor(() =>
+      expect(adapter.links.pool!.getSnapshot()).toMatchObject({
+        members: [
+          ...poolSnapshot.members,
+          {
+            runner: indirect,
+            direct: false,
+            through: vps.id,
+            pool: "outdated",
+            blocking: indirect,
+          },
+        ],
+        confirmations: [{ peer: vps.id, joining: invite.runner.id, tx, phones: 2 }],
+      }),
+    )
+    poolWatched.push(poolSnapshot)
+    await vi.waitFor(() => expect(adapter.links.pool!.getSnapshot()?.confirmations).toEqual([]))
+    adapter.stop()
+    expect(poolWatched.returned()).toBe(1)
+    expect(adapter.links.pool!.getSnapshot()).toBeNull()
+  })
+  it("ignores cancelled events after restart and clears the view when authorization ends", async () => {
+    const { machines, poolWatched } = calls()
+    const next = channel<PoolView>()
+    machines.watchPool.mockReturnValueOnce(poolWatched.iterator).mockReturnValueOnce(next.iterator)
+    const adapter = createRunnerMachineLinks(machines, undefined, undefined, undefined, () => true)
+    adapter.follow()
+    poolWatched.push(poolSnapshot)
+    await vi.waitFor(() => expect(adapter.links.pool!.getSnapshot()?.self).toEqual(invite.runner))
+    adapter.stop()
+    adapter.follow()
+    poolWatched.push({
+      ...poolSnapshot,
+      confirmations: [{ peer: vps.id, joining: invite.runner.id, tx, phones: 3 }],
+    })
+    next.push(poolSnapshot)
+    await vi.waitFor(() => expect(adapter.links.pool!.getSnapshot()?.confirmations).toEqual([]))
+    next.fail(Object.assign(new Error("Direct sign-in ended"), { code: "FORBIDDEN" }))
+    await vi.waitFor(() => expect(adapter.links.pool!.getSnapshot()).toBeNull())
+    adapter.stop()
+  })
+  it("does not start unsupported watches or expose partial revision 54 actions", () => {
+    const { machines } = calls()
+    const old = createRunnerMachineLinks(machines, undefined, undefined, undefined, () => false)
+    old.follow()
+    expect(old.links.pool).toBeUndefined()
+    expect(old.links.linkPlan).toBeUndefined()
+    expect(old.links.confirmLink).toBeUndefined()
+    expect(machines.watchPool).not.toHaveBeenCalled()
+    old.stop()
+    const partial = createRunnerMachineLinks(
+      machines,
+      undefined,
+      undefined,
+      undefined,
+      (path) => path === "machines.linkPlan",
+    ).links
+    expect(partial.linkPlan).toBeUndefined()
+    expect(partial.confirmLink).toBeUndefined()
+  })
+  it("tracks the exact link plan and waits for explicit digest-bound confirmation", async () => {
+    const { machines } = calls()
+    const plan = {
+      request: { tx, digest, issuer: invite.runner.id, joining: invite.runner, roster },
+      phones: 2,
+    }
+    machines.linkPlan.mockResolvedValue({
+      ...plan,
+      request: {
+        ...plan.request,
+        sponsor: vps.id,
+        edge: tx,
+        redeemer: vps.id,
+        member: tx,
+        slot: "a".repeat(26),
+        version: tx,
+      },
+    })
+    const tracked: Promise<unknown>[] = []
+    const links = createRunnerMachineLinks(
+      machines,
+      (work) => {
+        tracked.push(work)
+        return work
+      },
+      undefined,
+      undefined,
+      () => true,
+    ).links
+    expect(await links.linkPlan!(vps.id)).toEqual(plan)
+    expect(machines.confirmLink).not.toHaveBeenCalled()
+    await links.confirmLink!(tx, digest)
+    expect(machines.confirmLink).toHaveBeenCalledWith(tx, digest)
+    expect(tracked).toHaveLength(2)
+    const refused = Object.assign(new Error("Plan changed"), { code: "CONFLICT" })
+    machines.confirmLink.mockRejectedValueOnce(refused)
+    await expect(links.confirmLink!(tx, digest)).rejects.toBe(refused)
+    machines.removePlan.mockResolvedValue({ tx, cut: [], away: [], keep: roster, phones: 2 })
+    expect(await links.removePlan!(vps.id)).toEqual({
+      tx,
+      cut: [],
+      away: [],
+      keep: roster,
+      phones: 2,
+    })
   })
 })
 
