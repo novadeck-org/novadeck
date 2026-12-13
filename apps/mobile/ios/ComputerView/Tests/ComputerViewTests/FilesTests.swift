@@ -39,6 +39,19 @@ final class FilesTests: XCTestCase {
         XCTAssertEqual(try list.load(), computers)
     }
 
+    func test_legacy_stores_and_deletions_are_only_carried_forward_for_cleanup() throws {
+        let a = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa"
+        let b = "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb"
+        let c = "cccccccc-cccc-4ccc-cccc-cccccccccccc"
+        try write(#"{"rows":[{"id":"old"}],"stores":["\#(a.uppercased())",null,"other"],"deletions":["\#(b)"]}"#, to: "computers.json")
+        try write(#"{"rows":[],"stores":["\#(c)","\#(a)"]}"#, to: "computers.json.bak")
+        let list = ListOnDisk(folder: folder)
+        let cleanup = try list.load()
+        XCTAssertEqual(cleanup, Computers(deletions: [a, b, c], stores: [a, b, c]))
+        try list.save(cleanup)
+        XCTAssertEqual(try list.load(), cleanup)
+    }
+
     func test_a_save_leaves_the_list_written_whole_and_the_one_before_beside_it() throws {
         let list = ListOnDisk(folder: folder)
         try list.save(computers)
