@@ -3,12 +3,16 @@ import { setImmediate } from "node:timers/promises"
 
 import {
   linkTunnelInput,
+  linkTunnelAnswer,
+  poolId,
+  poolRoster,
   poolSurrenderSince,
   type LinkTunnelInput,
   type LinkTunnelPayload,
   type PoolMember,
 } from "@novadeck/protocol"
 import { vi } from "vitest"
+import { z } from "zod"
 
 import { Devices } from "../devices/devices.js"
 import { keyId } from "../devices/key.js"
@@ -20,7 +24,7 @@ import { WorkspaceStore } from "../workspaces/store.js"
 import { PoolCapabilities } from "./capabilities.js"
 import { PoolDelivery } from "./delivery.js"
 import { PoolExchange, type ExchangeOptions } from "./exchange.js"
-import { dropHash, snapshotOf, type PoolDrop } from "./graph.js"
+import { digest, dropHash, snapshotOf, type PoolDrop } from "./graph.js"
 import { PoolJournal } from "./journal.js"
 import { hostKeyOf, slotKeyOf, slotOf, slotPlace } from "./keys.js"
 import { PoolReports } from "./reports.js"
@@ -290,13 +294,111 @@ describe("confirmed pool exchange", () => {
     expect(ready(net)).toBe(true)
     expect(a!.exchange.supportsSurrender(b!.id)).toBe(true)
     expect(b!.exchange.supportsSurrender(a!.id)).toBe(true)
+    for (const node of [a!, b!]) {
+      const offers = net.sent.filter(
+        (event) => event.from === node.id && event.input.kind === "offer",
+      )
+      expect(offers[0]!.input).not.toHaveProperty("surrender")
+      expect(
+        offers.some((event) => "surrender" in event.input && event.input.surrender === true),
+      ).toBe(true)
+    }
+    a!.exchange.close()
+    expect(a!.exchange.supportsSurrender(b!.id)).toBe(false)
+  })
+
+  it("keeps drops, revokes and state syncing with a strict view-only revision 53 peer", async ({
+    resources,
+  }) => {
+    const net = network(resources, 2, true, poolSurrenderSince)
+    const [a, b] = net.nodes
+    const strictOffer = z.strictObject({
+      kind: z.literal("offer"),
+      tx: poolId,
+      roster: poolRoster,
+      capabilities: z.array(z.tuple([z.number(), z.number()])).optional(),
+    })
+    const receive = b!.exchange.receive.bind(b!.exchange)
+    vi.spyOn(b!.exchange, "receive").mockImplementation((from, input) => {
+      if (input.kind === "offer") strictOffer.parse(input)
+      const answer = receive(from, input)
+      return input.kind === "offer" && answer.result === "kept" ? { result: "kept" } : answer
+    })
+    // The old implementation originates plain offers and returns only a bare kept.
+    const send = b!.options.send
+    b!.options.send = (to, input) => {
+      if (input.kind !== "offer") return send(to, input)
+      const { surrender: _surrender, ...plain } = input
+      return send(to, plain)
+    }
+    const revoked = net.signIn(a!)
+    a!.devices.signOutKey(revoked)
+    const live = net.signIn(a!)
+    net.sync()
+    await net.drain()
+    expect(ready(net)).toBe(true)
+    expect(b!.store.devices.find(revoked)?.revokedAt).not.toBeNull()
+    expect(b!.store.devices.find(live)?.revokedAt).toBeNull()
+    expect(net.sent.some((event) => event.input.kind === "state")).toBe(true)
     expect(
       net.sent
         .filter((event) => event.input.kind === "offer")
-        .every((event) => "surrender" in event.input && event.input.surrender === true),
+        .every((event) => !("surrender" in event.input)),
     ).toBe(true)
-    a!.exchange.close()
     expect(a!.exchange.supportsSurrender(b!.id)).toBe(false)
+    expect(b!.exchange.supportsSurrender(a!.id)).toBe(false)
+  })
+
+  it("acknowledges a plain capability probe with the exact existing identity fields", async ({
+    resources,
+  }) => {
+    const net = network(resources, 2, false, poolSurrenderSince)
+    const [a, b] = net.nodes
+    const tx = poolNonce()
+    const answer = b!.exchange.receive(a!.id, { kind: "offer", tx, roster: net.snapshot.roster })
+    expect(answer).toEqual({
+      result: "kept",
+      tx,
+      coordinator: a!.id,
+      by: b!.id,
+      version: net.snapshot.roster.version,
+      digest: digest(["pool-surrender", tx, a!.id, b!.id, net.snapshot.hash]),
+    })
+    expect(linkTunnelAnswer.safeParse(answer).success).toBe(true)
+    expect(b!.exchange.supportsSurrender(a!.id)).toBe(false)
+    await net.drain()
+  })
+
+  it("does not announce surrender for a reflected, stale, partial or mismatched probe acknowledgement", async ({
+    resources,
+  }) => {
+    const invalid = [
+      { tx: poolNonce() },
+      { coordinator: runner(99) },
+      { by: runner(99) },
+      { version: poolNonce() },
+      { digest: digest(["wrong roster"]) },
+      { digest: undefined },
+    ]
+    for (const patch of invalid) {
+      const net = network(resources, 2, false, poolSurrenderSince)
+      const [a, b] = net.nodes
+      const send = a!.options.send
+      a!.options.send = async (to, input) => {
+        const answer = await send(to, input)
+        return input.kind === "offer" ? { ...answer, ...patch } : answer
+      }
+      net.sync()
+      // eslint-disable-next-line no-await-in-loop -- Each proof identity is tested on its own live session.
+      await net.drain()
+      expect(ready(net)).toBe(true)
+      expect(
+        net.sent
+          .filter((event) => event.from === a!.id && event.input.kind === "offer")
+          .every((event) => !("surrender" in event.input)),
+      ).toBe(true)
+      expect(a!.exchange.supportsSurrender(b!.id)).toBe(false)
+    }
   })
 
   it("withdraws surrender evidence on an omitted announcement and notifies without a roster change", async ({
@@ -309,7 +411,11 @@ describe("confirmed pool exchange", () => {
     const changed = vi.fn<() => void>()
     a!.options.changed = changed
     const event = net.sent.find(
-      (entry) => entry.from === b!.id && entry.to === a!.id && entry.input.kind === "offer",
+      (entry) =>
+        entry.from === b!.id &&
+        entry.to === a!.id &&
+        entry.input.kind === "offer" &&
+        entry.input.surrender === true,
     )!
     const offer = event.input as LinkTunnelPayload<"offer">
     const { surrender: _surrender, ...without } = offer

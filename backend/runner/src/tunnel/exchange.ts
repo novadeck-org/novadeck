@@ -1,4 +1,5 @@
 import {
+  linkTunnelAnswer,
   poolSurrenderSince,
   type LinkTunnelAnswer,
   type LinkTunnelInput,
@@ -21,6 +22,7 @@ type Round = {
   tx: string
   step: Step
   surrender: boolean
+  probed: boolean
   generation: number
   remote?: {
     tx: string
@@ -67,6 +69,10 @@ const at = (step: Step | undefined, wanted: Step) =>
 const kept = { result: "kept" } as const
 const pending = { result: "pending" } as const
 const stale = { result: "stale" } as const
+
+// A plain offer discovers support without adding a field an older strict reader rejects.
+const surrenderProof = (tx: string, from: string, to: string, hash: string): string =>
+  digest(["pool-surrender", tx, from, to, hash])
 
 // Deliberately omit the transaction envelope and object insertion order from confirmation proof.
 const fingerprint = (row: State): string =>
@@ -187,6 +193,7 @@ export class PoolExchange {
         tx: poolNonce(),
         step: "offer",
         surrender: false,
+        probed: false,
         generation: 0,
         old: new Set(),
         retired: new Set(),
@@ -304,7 +311,7 @@ export class PoolExchange {
     const tx = round.tx
     const current = () =>
       this.valid(id, round) && round.generation === generation && round.tx === tx
-    const send = async (input: Packet) => {
+    const send = async (input: Packet, accepted?: (answer: LinkTunnelAnswer) => void) => {
       if (!current() || input.tx !== tx) return false
       if (input.kind === "state") {
         const row = state.state(tx)
@@ -318,7 +325,9 @@ export class PoolExchange {
           return false
       }
       const answer = await this.options.send(id, input)
-      return current() && answer.result === "kept"
+      if (!current() || answer.result !== "kept") return false
+      accepted?.(answer)
+      return true
     }
     const barrier = async (phase: Exclude<Step, "offer">) => {
       if (!(await send({ kind: "barrier", tx, phase, by: self }))) return false
@@ -326,19 +335,35 @@ export class PoolExchange {
       return true
     }
     const capabilities = this.options.capabilities?.(id)
-    const surrender = this.canSurrender(id, round.session, snapshot)
-    const announced = digest([capabilities ?? [], surrender])
+    const capable = this.canSurrender(id, round.session, snapshot)
+    let surrender = capable && round.probed
+    let announced = digest([capabilities ?? [], surrender])
+    const offer = (enabled: boolean): Packet => ({
+      kind: "offer",
+      tx,
+      roster: snapshot.roster,
+      ...(enabled && { surrender: true as const }),
+      ...(capabilities && { capabilities }),
+    })
     if (round.step === "offer" || round.announced !== announced) {
       if (
-        !(await send({
-          kind: "offer",
-          tx,
-          roster: snapshot.roster,
-          ...(surrender && { surrender: true as const }),
-          ...(capabilities && { capabilities }),
+        !(await send(offer(surrender), (answer) => {
+          if (surrender || !capable) return
+          round.probed =
+            linkTunnelAnswer.safeParse(answer).success &&
+            answer.tx === tx &&
+            answer.coordinator === self &&
+            answer.by === id &&
+            answer.version === snapshot.roster.version &&
+            answer.digest === surrenderProof(tx, self, id, snapshot.hash)
         }))
       )
         return
+      if (!surrender && round.probed) {
+        surrender = true
+        if (!(await send(offer(true)))) return
+        announced = digest([capabilities ?? [], true])
+      }
       round.announced = announced
       if (round.surrender !== surrender) {
         round.surrender = surrender
@@ -431,6 +456,7 @@ export class PoolExchange {
       const mismatched = () => {
         if (active?.remote?.surrender === true && this.valid(id, active)) {
           active.remote.surrender = false
+          active.probed = false
           this.options.changed()
         }
         return stale
@@ -447,6 +473,16 @@ export class PoolExchange {
       const round = this.rounds.get(id)
       if (!round || !this.valid(id, round)) return pending
       if (round.old.has(input.tx)) return stale
+      const answer: LinkTunnelAnswer = this.canSurrender(id, session, held)
+        ? {
+            ...kept,
+            tx: input.tx,
+            coordinator: id,
+            by: this.options.self,
+            version: held.roster.version,
+            digest: surrenderProof(input.tx, id, this.options.self, held.hash),
+          }
+        : kept
       if (round.remote?.tx === input.tx) {
         round.remote.capabilities = input.capabilities
         const surrender = input.surrender === true
@@ -455,7 +491,7 @@ export class PoolExchange {
           this.options.changed()
         }
         if (this.replayed(id)) this.options.observe?.(id, input.capabilities ?? [], true)
-        return kept
+        return answer
       }
       if (round.remote) round.old.add(round.remote.tx)
       round.remote = {
@@ -467,6 +503,7 @@ export class PoolExchange {
       }
       round.generation += 1
       round.surrender = false
+      round.probed = false
       round.step = "offer"
       round.switched = undefined
       round.sent = undefined
@@ -476,7 +513,7 @@ export class PoolExchange {
       round.notified = false
       this.wake(id, round, held)
       this.options.changed()
-      return kept
+      return answer
     }
     const round = this.rounds.get(id)
     if (!round || !this.valid(id, round) || round.remote?.tx !== input.tx) return stale
