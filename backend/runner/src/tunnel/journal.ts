@@ -15,6 +15,7 @@ import {
   finishedPool,
   prunePool,
   replayPool,
+  trimReplay,
   type PoolFinished,
   type PoolPruneOptions,
 } from "./pruning.js"
@@ -349,6 +350,7 @@ export class PoolJournal {
       void this.queries.run`
         INSERT INTO tunnel_work (tx, coordinator, digest, required_revision, phase, graph, decision, pending)
         VALUES (${tx}, ${coordinator}, ${digest}, 52, 'aborted', '{"rejected":true}', '{"phase":"aborted"}', '{"runners":[]}')`
+      trimReplay(this.queries, "rejected")
     })
   }
 

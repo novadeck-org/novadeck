@@ -9,6 +9,7 @@ import { describe, expect, it as base } from "../test.js"
 import { WorkspaceStore } from "../workspaces/store.js"
 import { digest, dropHash, proposalDigest, snapshotOf } from "./graph.js"
 import { PoolJournal, type PoolWork } from "./journal.js"
+import { replayHistory } from "./pruning.js"
 
 const slot = "a".repeat(26)
 const id = (value: number): string => {
@@ -131,6 +132,43 @@ const candidate = (store: WorkspaceStore, tx: string, incarnation = id(99)) => {
 }
 
 describe("bounded pool transaction history", () => {
+  it("bounds rejection and compact decision replay independently without evicting an active vote", ({
+    journal,
+    store,
+  }) => {
+    const locked = work(80)
+    const held = finish(journal, store, 100)
+    age(journal, store)
+    journal.prune()
+    journal.begin(locked)
+    const old = journal.finished(held.tx)!
+    expect(old.phase).toBe("committed")
+    journal.atomic(() => {
+      for (let index = 0; index < replayHistory; index++) {
+        const tx = id(10000 + index)
+        const graph = JSON.stringify({
+          finished: true,
+          record: { ...old, tx, handoff: old.handoff && { ...old.handoff, tx } },
+        })
+        void store.queries
+          .run`INSERT INTO tunnel_work (tx,coordinator,digest,required_revision,phase,graph,decision,pending)
+          VALUES (${tx},${old.coordinator},${old.digest},52,'committed',${graph},'{"phase":"committed"}','{"runners":[]}')`
+      }
+      for (let index = 0; index < replayHistory; index++)
+        void store.queries
+          .run`INSERT INTO tunnel_work (tx,coordinator,digest,required_revision,phase,graph,decision,pending)
+          VALUES (${id(20000 + index)},${old.coordinator},${old.digest},52,'aborted','{"rejected":true}','{"phase":"aborted"}','{"runners":[]}')`
+      journal.reject(id(20000 + replayHistory), runner(1), old.digest)
+    })
+    expect(journal.rejected(id(20000))).toBeUndefined()
+    expect(journal.rejected(id(20001))).toBeDefined()
+    expect(journal.finished(held.tx)).toEqual(old)
+    journal.prune()
+    expect(journal.finished(held.tx)).toBeUndefined()
+    expect(journal.finished(id(10000))).toBeDefined()
+    expect(journal.rejected(id(20000 + replayHistory))).toBeDefined()
+    expect(journal.locked()?.tx).toBe(locked.tx)
+  })
   it("retains 32 full terminal changes and exact replay across restart without resurrecting work", ({
     journal,
     store,

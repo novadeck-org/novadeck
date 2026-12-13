@@ -18,6 +18,19 @@ import type { PoolSnapshot } from "./graph.js"
 import type { PoolWork } from "./journal.js"
 
 export const fullPoolHistory = 32
+export const replayHistory = 1024
+
+// Age by local insertion order, never by a peer's clock or chosen tx id.
+// Keep rejections separate so a burst of probes cannot evict decision evidence.
+export const trimReplay = (queries: Queries, kind: "rejected" | "finished"): void => {
+  const field = "$." + kind
+  void queries.run`DELETE FROM tunnel_work WHERE rowid IN (
+    SELECT rowid FROM tunnel_work WHERE required_revision<=52 AND decision IS NOT NULL
+      AND phase IN ('committed','aborted') AND json_array_length(pending,'$.runners')=0
+      AND json_extract(graph,${field})=1
+    ORDER BY rowid DESC LIMIT -1 OFFSET ${replayHistory}
+  )`
+}
 export const poolRevokeHistory = 256
 
 const route = z.strictObject({
@@ -361,6 +374,8 @@ export const prunePool = (
       pruned++
     }
   }
+  trimReplay(queries, "finished")
+  if (options.orphans) trimReplay(queries, "rejected")
   if (options.orphans === true) {
     const staged =
       queries.all`SELECT tx FROM tunnel_snapshots UNION SELECT tx FROM tunnel_candidates` as {
