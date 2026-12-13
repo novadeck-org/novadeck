@@ -71,13 +71,15 @@ export const phoneNote = (
         : { muted: true, text: `Your phones don't reach ${word} yet.` }
     case "link-again":
       return { text: `Link ${word} again to reach it from your phones.` }
+    case "sharing-settings":
+      return { text: "Novadeck can't read its sharing settings on one of these machines." }
     case "member-limit":
       return {
-        text: `Your phones can't reach ${word}. Remove a machine to make room, then link ${word} again.`,
+        text: `Your phones can't reach ${word}. Remove a machine to make room. Novadeck will try again automatically.`,
       }
     case "admission-full":
       return {
-        text: `Too many machines are joining at once. Wait for them to finish, then link ${word} again.`,
+        text: `Too many machines are joining at once. Novadeck will try again automatically.`,
       }
     case "outdated":
       return {

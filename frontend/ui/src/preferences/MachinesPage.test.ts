@@ -563,8 +563,12 @@ describe("one list of linked machines", () => {
       ["merge-required", "shares phones"],
       ["update-relay", "Novadeck's relay needs an update"],
       ["link-again", "Link vps again to reach it from your phones."],
-      ["member-limit", "Remove a machine to make room"],
-      ["admission-full", "Too many machines are joining"],
+      ["sharing-settings", "Novadeck can't read its sharing settings on one of these machines."],
+      ["member-limit", "Remove a machine to make room. Novadeck will try again automatically."],
+      [
+        "admission-full",
+        "Too many machines are joining at once. Novadeck will try again automatically.",
+      ],
       ["conflict", "can't reach vps"],
     ] as const) {
       act(() => list.update(() => [{ ...vps, pool }]))

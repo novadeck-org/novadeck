@@ -127,6 +127,7 @@ describe("interactive shared-machine demo scenes", () => {
       "link-again",
       "member-limit",
       "admission-full",
+      "sharing-settings",
     ])
     expect(members.find((r) => r.runner.id === vps.id)?.blocking).toEqual(home)
     expect(members.find((r) => r.runner.id === home.id)).toMatchObject({

@@ -156,6 +156,7 @@ export const createDemoMachinePool = (
           link(ref(6, "office"), "link-again"),
           link(ref(7, "lab"), "member-limit"),
           link(ref(8, "backup"), "admission-full"),
+          link(ref(9, "garage"), "sharing-settings"),
         )
       }
       if (next === "pending") {
