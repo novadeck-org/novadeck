@@ -639,7 +639,7 @@ describe("requests that waited across a restart", () => {
     const calls: Parameters<ApprovalReplays["call"]>[0][] = []
     const told: [string, string][] = []
     approvals.replayWith({
-      back: (terminalId) => back.get(terminalId),
+      back: ({ from }) => back.get(from),
       call: async (call) => {
         calls.push(call)
         return answer(call)
@@ -721,12 +721,45 @@ describe("requests that waited across a restart", () => {
     approvals.finish()
   })
 
-  it("holds up only the agent that asked, not the terminal the request names", () => {
+  it("holds up the agent that asked, and the one it names only where it asks for that agent", () => {
     const approvals = new Approvals()
     approvals.request(request, () => undefined)
     expect(approvals.asks("caller")).toBe(true)
     expect(approvals.asks("target")).toBe(false)
     expect(approvals.involves("target")).toBe(true)
+    approvals.request(
+      { ...request, from: "lead", terminalId: "led", action: { type: "lead", brief: "b" } },
+      () => undefined,
+    )
+    expect(approvals.asks("led")).toBe(true)
     approvals.finish()
+  })
+
+  it("forgets what an agent asked before a restart once it asks about that terminal anew", async () => {
+    const records = keptRecords([kept])
+    const approvals = new Approvals(() => ({ records }))
+    const { back, calls } = replays(approvals, asksAgain(approvals))
+    approvals.request({ ...request, call: closeCall }, () => undefined)
+    expect(records.rows.has("kept-1")).toBe(false)
+    expect(approvals.asks("caller")).toBe(true)
+    back.set("caller", "token")
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(calls).toEqual([])
+    approvals.finish()
+  })
+
+  it("takes the agent's own call just after one brought back for the same ask, not a yes", async () => {
+    const records = keptRecords([{ ...kept, stage: "ask" }])
+    const approvals = new Approvals(() => ({ records }))
+    const client = collect(approvals.follow("owner"))
+    const { back } = replays(approvals, asksAgain(approvals))
+    back.set("caller", "token")
+    await vi.advanceTimersByTimeAsync(2_000)
+    // The kept request was made long ago (`at` 7), but in this runner just now.
+    expect(approvals.again({ ...request, action: { type: "close" } })).toBe("asked")
+    await tick()
+    expect(client.items.map((each) => each.type === "request" && each.stage)).toEqual(["ask"])
+    approvals.finish()
+    await client.done
   })
 })

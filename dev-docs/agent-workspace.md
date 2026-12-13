@@ -970,9 +970,11 @@ with every safety check again at that time:
   closes. Once the asking terminal is back with its agent bound, the runner makes that call
   again with the terminal's new token, so every check runs again and the request comes back
   under the same id, stage and time; where the call is refused now, or needs no approval any
-  more, the agent hears a `Restart` notice of it instead. Only the asker is held awake while
-  it waits: the terminal a request names may rest, and a close, lead or take approved then
-  acts on it asleep. A request starts at
+  more, the agent hears a `Restart` notice of it instead. A replay waits for the terminal the
+  request names to settle too, as one whose agent is still starting reads as running none. The
+  asker is held awake while it waits; the terminal a request names only for a lead, join or hand,
+  which the person approves for the agent running there. One to close it or take its worktree
+  lets it rest, and acts on it asleep. A request starts at
   stage `ask`: the app lists it in the Inbox (an `approval` entry, keyed by the asking
   terminal, with the target as it was when asked), where the person answers it from its sheet
   when they choose. The sheet shows the dialog's parts (`terminals/approval-view.tsx`): who

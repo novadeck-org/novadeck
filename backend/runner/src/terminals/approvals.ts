@@ -35,6 +35,10 @@ export const allowedMs = 5 * 60_000
  */
 export const sameAskMs = 5_000
 
+/** Whether the person approves an action for the agent running in its terminal, as it is. */
+const needsAgent = (action: ApprovalAction): boolean =>
+  action.type === "lead" || action.type === "join" || action.type === "hand"
+
 /** What `again` found: see there. */
 export type Again = "asked" | "raised" | "confirming" | "allowed"
 
@@ -144,10 +148,14 @@ export type ApprovalRecords = {
 /** How the runner asks again for what waited when it restarted. */
 export type ApprovalReplays = {
   /**
-   * The token of the terminal's record, once it is back with its agent's session known: the
-   * call can be made again then. Undefined until then.
+   * The token of the asking terminal's record, once it is back with its agent's session known
+   * and the terminal it asks about is settled (its agent, if one is expected, started): the
+   * call can be made again then, and judges both as they are. Undefined until then.
    */
-  readonly back: (terminalId: string) => string | undefined
+  readonly back: (kept: {
+    readonly from: string
+    readonly terminalId: string
+  }) => string | undefined
   /** Makes the agent's tool call again, as the MCP server would, and gives its answer. */
   readonly call: (
     call: KeptCall & { readonly terminalId: string; readonly token: string },
@@ -278,6 +286,8 @@ export class Approvals {
       readonly terminalId: string
       /** The call that asked, kept with it; none where nothing keeps it. */
       readonly call: KeptCall | undefined
+      /** When this runner made it: a request brought back after a restart keeps its `at`. */
+      readonly madeAt: number
       readonly settle: (outcome: ApprovalOutcome) => void
     }
   >()
@@ -353,7 +363,7 @@ export class Approvals {
       )
         continue
       if (approval.stage === "confirm") return "confirming"
-      if (now - (approval.at ?? 0) < sameAskMs) return "asked"
+      if (now - waiting.madeAt < sameAskMs) return "asked"
       waiting.approval = {
         ...approval,
         stage: "confirm",
@@ -407,7 +417,12 @@ export class Approvals {
         ? replayed
         : undefined
     if (before) this.replaying.delete(item.from)
+    // Asked anew by the agent itself: what it asked before a restart is behind it.
+    else
+      for (const kept of this.dormant.values())
+        if (kept.from === item.from && kept.terminalId === item.terminalId) this.forget(kept)
     const requestId = before?.requestId ?? randomUUID()
+    const madeAt = Date.now()
     const { why, call, ...rest } = item
     const approval: Approval & { readonly type: "request" } = {
       type: "request",
@@ -415,11 +430,12 @@ export class Approvals {
       ...rest,
       stage: before?.stage ?? (this.host().asksAtOnce?.(item.from) ? "confirm" : "ask"),
       ...(why !== undefined && { why }),
-      at: before?.at ?? Date.now(),
+      at: before?.at ?? madeAt,
     }
     const waiting = {
       follower,
       approval,
+      madeAt,
       from: item.from,
       terminalId: item.terminalId,
       call,
@@ -460,13 +476,21 @@ export class Approvals {
   }
 
   /**
-   * Whether a request waits that `terminalId` made, or one it made before a restart that is to
-   * be asked again: its agent hears the answer, so it stays up for it.
+   * Whether a request waits that keeps `terminalId`'s agent up: one it made, or made before a
+   * restart and is to be asked again, as its agent hears the answer; or one to lead it, join its
+   * team or hand it a team, which the person approves for the agent running there. One to close
+   * it, or take its worktree, lets it rest: that is done to a sleeper too.
    */
   asks(terminalId: string): boolean {
-    for (const waiting of this.pending.values()) if (waiting.from === terminalId) return true
-    for (const kept of this.dormant.values()) if (kept.from === terminalId) return true
-    return this.replaying.has(terminalId)
+    const holds = (
+      each: { readonly from: string; readonly terminalId: string },
+      action: ApprovalAction,
+    ) => each.from === terminalId || (each.terminalId === terminalId && needsAgent(action))
+    for (const waiting of this.pending.values())
+      if (holds(waiting, waiting.approval.action)) return true
+    for (const kept of [...this.dormant.values(), ...this.replaying.values()])
+      if (holds(kept, kept.action)) return true
+    return false
   }
 
   /** Takes back the requests that name `terminalId`, as the asker or the target, as it closes. */
@@ -549,7 +573,7 @@ export class Approvals {
         this.forget(kept)
         continue
       }
-      const token = replays.back(kept.from)
+      const token = replays.back(kept)
       if (token === undefined) continue
       this.dormant.delete(kept.requestId)
       this.replaying.set(kept.from, kept)

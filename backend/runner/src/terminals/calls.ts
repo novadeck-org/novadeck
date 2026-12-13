@@ -183,11 +183,15 @@ export class Calls {
     // Requests that waited across a restart are asked again by their agents' own calls, once
     // each asking terminal is back with its agent's session known.
     host.approvals().replayWith({
-      back: (terminalId) => {
-        const record = host.records().get(terminalId)
+      back: ({ from, terminalId }) => {
+        const record = host.records().get(from)
         if (!record || record.closed || record.terminal.exiting) return undefined
-        const agent = host.messaging().agentIn(terminalId)
-        return agent?.ok && agent.sessionId !== null ? record.token : undefined
+        const agent = host.messaging().agentIn(from)
+        if (!agent?.ok || agent.sessionId === null) return undefined
+        // A terminal whose agent is still starting would read as running none, and a close
+        // of it as needing no one's approval.
+        const target = host.records().get(terminalId)
+        return target?.expecting ? undefined : record.token
       },
       call: (call) => this.call(call),
       tell: (terminalId, text) => host.messaging().notice(terminalId, text, { always: true }),
