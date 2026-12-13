@@ -60,7 +60,7 @@ export const MachineRoster = ({
     readonly action?: React.ReactNode
   }[]
 }): React.JSX.Element => (
-  <ul className="m-0 mt-3 flex list-none flex-col settings-roster p-0">
+  <ul className="m-0 mt-3 flex flex-col settings-roster p-0">
     {rows.map(({ runner, note, warning, action }) => {
       return (
         <li
@@ -69,7 +69,7 @@ export const MachineRoster = ({
         >
           <MachineIcon id={runner.id} className="settings-description shrink-0" />
           <span className="min-w-0 wrap-anywhere">{runner.name}</span>
-          <span className="settings-description font-mono text-caption" title={runner.id}>
+          <span className="settings-description settings-roster-id text-caption" title={runner.id}>
             {runner.id.slice(0, 8)}
           </span>
           <span
