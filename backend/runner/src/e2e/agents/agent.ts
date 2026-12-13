@@ -106,6 +106,7 @@ export type Trait =
   | "questions"
   | "multiSelect"
   | "plan"
+  | "mode"
   | "forms"
   | "fork.picker"
   | "fork.inPlace"
@@ -397,6 +398,14 @@ export type AgentSetup = {
   readonly forms?: Forms
   /** How its agent proposes a plan for the person's review. */
   readonly planning?: Planning
+  /**
+   * How the person takes its agent out of its default mode, to the first other mode a key or
+   * command reaches, and what its screen shows once there, on a 40-column window too.
+   */
+  readonly mode?: {
+    readonly enter: (terminal: DeckTerminal) => Promise<void>
+    readonly shows: RegExp
+  }
   /** How its agent starts work that outlives its turn. */
   readonly background?: Background
   /** How its agent runs a command, a nested run of the harness, without asking. */

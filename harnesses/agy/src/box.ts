@@ -213,14 +213,16 @@ const modeHints = [
   "Plan mode: research & plan only (shift+tab to cycle)",
 ]
 
-/** Whether a row of the box is a mode's hint, whole or cut. */
+/**
+ * Whether a row of the box is a mode's hint: whole, or one of those it was seen to show, cut
+ * past its `<Mode> mode: `, as only a window too narrow to use cuts it before.
+ */
 const hinted = (text: string): boolean => {
   if (modeHint.test(text)) return true
   if (!text.endsWith("...")) return false
   const head = text.slice(0, -3)
-  return (
-    /^[A-Z][\w-]* mode: /.test(head) ||
-    (head !== "" && modeHints.some((hint) => hint.startsWith(head)))
+  return modeHints.some(
+    (hint) => hint.startsWith(head) && head.length > hint.indexOf(" mode: ") + 7,
   )
 }
 

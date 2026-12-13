@@ -174,6 +174,7 @@ ${hooks.map(([event, script]) => `  pi.on(${JSON.stringify(event)}, ${run(script
     questions: "it has no question tool of its own: an extension may draw a select (1.6.0)",
     multiSelect: "it has no question tool of its own (1.6.0)",
     plan: "it has no plan mode: its README says it skips sub-agents and plan mode (1.6.0)",
+    mode: "it has no modes to switch between: its README says it skips plan mode (1.6.0)",
     forms: "it has no form dialogs of its own: its MCP client takes none (to confirm)",
     background: "it has no background subagents: it skips sub-agents (README, 1.6.0)",
     "background.command":

@@ -104,6 +104,13 @@ describe("Antigravity's mode hint", () => {
     expect(box.read({ ...screen, cursor: { row: 2, column: draft.length + 2 } })?.text).toBe(draft)
   })
 
+  it("keeps a short draft that starts as a hint does, even with the cursor at its start", () => {
+    for (const draft of ["Plan...", "Accept-edits mode: ...", "Debug mode: check the logs..."]) {
+      const screen = screenOf("", rule, `> ${draft}`, rule, "")
+      expect(box.read({ ...screen, cursor: { row: 2, column: 2 } })?.text, draft).toBe(draft)
+    }
+  })
+
   it("keeps a draft ending in dots that no hint starts with", () => {
     const draft = "Fix the tests..."
     const screen = screenOf("", rule, `> ${draft}`, rule, "")

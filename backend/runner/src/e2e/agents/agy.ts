@@ -106,6 +106,17 @@ export const agy: AgentSetup = {
   },
   // A plan is an artifact written for review (RequestFeedback), in the folder of the
   // conversation, the newest one under its `brain` (probed 2026-10-06, 1.2.14).
+  // Shift+Tab takes it to accept-edits, then plan mode, each with a hint in its empty box
+  // (fixtures/mode-hint.probe.json), which a 40-column window cuts.
+  mode: {
+    enter: async (terminal) => {
+      terminal.press("\x1b[Z")
+      await terminal.until(/Accept-edits mode/)
+      terminal.press("\x1b[Z")
+      await terminal.until(/Plan mode: research/)
+    },
+    shows: /Plan mode: research/,
+  },
   planning: {
     rules: (sandbox, prompt) => [
       own((call) => {

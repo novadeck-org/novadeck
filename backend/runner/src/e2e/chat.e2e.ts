@@ -125,7 +125,7 @@ for (const setup of setups) {
     })
 
     // A harness with no mode to change (pi's) has none to say.
-    gated(it, lacking(setup, "plan"))(
+    gated(it, lacking(setup, "mode"))(
       "says its mode between turns, the change showing in what it records",
       async ({ e2e: run }) => {
         run.model.use(() => ({ text: "Noted." }))
@@ -135,7 +135,7 @@ for (const setup of setups) {
         await t1.until("Noted.")
         // Its turn over first: Codex turns a command away while one runs (Windows CI).
         await through(t1, ["working", "settled"], { after: first })
-        await changeMode(run, setup, t1)
+        await changeMode(setup, t1)
         await t1.submit("After the change")
         const said = {
           claude: "acceptEdits",

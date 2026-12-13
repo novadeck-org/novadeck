@@ -188,6 +188,7 @@ export const codex: AgentSetup = {
     }),
   },
   // A plan in Plan mode ends with "Implement this plan?", which no hook reports.
+  mode: { enter: planMode, shows: /Plan mode/ },
   planning: {
     enter: planMode,
     rules: (_sandbox, prompt) => [

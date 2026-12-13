@@ -203,7 +203,7 @@ for (const setup of setups) {
     // A mode can draw in the empty box: Antigravity's accept-edits and plan modes show a hint
     // there, cut with `...` on a window too narrow for it (fixtures/mode-hint.probe.json). The
     // box reads empty all the same, so a message isn't held as if the person had typed there.
-    gated(it, lacking(setup, "plan"))(
+    gated(it, lacking(setup, "mode"))(
       "rings an idle agent in another mode on a narrow window",
       async ({ e2e: run }) => {
         run.model.use(
@@ -213,9 +213,11 @@ for (const setup of setups) {
         )
         const t1 = await start(run, setup)
         const t2 = await start(run, setup)
-        await changeMode(run, setup, t2)
+        await changeMode(setup, t2)
         t2.resize(40, 30)
-        await sleep(1000)
+        // Redrawn narrow, still in that mode: Antigravity's hint now cut.
+        await t2.settled()
+        await t2.until(setup.mode!.shows)
         const calls = run.model.mark()
         const from2 = t2.mark()
 
