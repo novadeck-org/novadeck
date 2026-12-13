@@ -2651,7 +2651,7 @@ packages:
 
   '@novadeck/link-client@https://github.com/novadeck-org/novadeck-link/releases/download/client-v0.3.0/novadeck-link-client-0.3.0.tgz':
     resolution: {integrity: sha512-iVswTDDjEy68xztBiQ1FVxqrmL57p54+BOzvJFyQkw5M/GQxfUK/0mkjQQzW/fu8QhF/wTUOTyqucToN3MH0WQ==, tarball: https://github.com/novadeck-org/novadeck-link/releases/download/client-v0.3.0/novadeck-link-client-0.3.0.tgz}
-    version: 0.2.0
+    version: 0.3.0
 
   '@octokit/auth-token@6.0.0':
     resolution: {integrity: sha512-P4YJBPdPSpWTQ1NU4XYdvHvXJJDxM6YwpS0FZHRgP7YFkdVxsWcpWGy/NVqlAA7PcPCnMacXlRm1y2PFZRWL/w==}
