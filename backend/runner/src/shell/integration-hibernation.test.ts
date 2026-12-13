@@ -4,7 +4,7 @@ import { join } from "node:path"
 import type { TerminalSummary } from "@novadeck/protocol"
 import { vi } from "vitest"
 
-import { vetoOf, type Facts } from "../terminals/hibernation.js"
+import { vetoOf, type Facts, type Tree } from "../terminals/hibernation.js"
 import type { Terminals } from "../terminals/index.js"
 import { describe, expect } from "../test.js"
 import { unsealed } from "../testing/sealing.js"
@@ -117,32 +117,41 @@ const stopping = (manager: Terminals, id: string): boolean =>
 
 /**
  * Waits until the terminal sleeps, as the manager lists it. One that doesn't says why: the
- * veto its facts give short of the system's read (`unread` when that read is all that's
- * left), and how many of the sweeps' listings meanwhile gave nothing, as `ps` past its
- * bound does.
+ * veto its facts give with the processes the last sweep read (`unread` where no sweep read
+ * any), whether its baseline was taken, and how many of the sweeps' listings meanwhile gave
+ * nothing, as `ps` past its bound does.
  */
 const rested = async (manager: Terminals, shell: Fixture, id: string): Promise<void> => {
   const inner = manager as unknown as {
     records: Map<string, unknown>
     hibernation: {
       listing: () => Promise<readonly unknown[] | undefined>
-      facts: (record: unknown, now: number) => Facts
+      read: (record: unknown) => Promise<Tree | undefined>
+      facts: (record: unknown, now: number, seen?: { tree?: Tree | undefined }) => Facts
     }
   }
   const { hibernation } = inner
-  const { listing } = hibernation
+  const { listing, read } = hibernation
   const listings = { all: 0, none: 0 }
+  let tree: Tree | undefined
   hibernation.listing = async () => {
     const rows = await listing()
     listings.all += 1
     if (!rows) listings.none += 1
     return rows
   }
+  hibernation.read = async (record) => {
+    const found = await read.call(hibernation, record)
+    tree = found ?? tree
+    return found
+  }
   const why = () => {
-    const record = inner.records.get(id)
+    const record = inner.records.get(id) as { baseline?: { taken?: unknown } } | undefined
     const now = Date.now()
-    const veto = record === undefined ? "gone" : vetoOf(hibernation.facts(record, now), now)
-    return `awake: ${veto}; sweeps' listings that gave nothing: ${listings.none} of ${listings.all}`
+    const veto =
+      record === undefined ? "gone" : vetoOf(hibernation.facts(record, now, { tree }), now)
+    const baseline = record?.baseline?.taken ? "taken" : "none"
+    return `awake: ${veto}; baseline ${baseline}; sweeps' listings that gave nothing: ${listings.none} of ${listings.all}`
   }
   try {
     await vi.waitFor(() => expect(listed(manager, shell, id)?.sleeping, why()).toBe(true), {
@@ -150,6 +159,7 @@ const rested = async (manager: Terminals, shell: Fixture, id: string): Promise<v
     })
   } finally {
     hibernation.listing = listing
+    hibernation.read = read
   }
 }
 
@@ -207,7 +217,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
     }) => {
       const bin = standIn(shell.home, "hib-session-10")
       const manager = hibernating(shell, bin)
-      // The sweeps' listing gives none until the turn has ended, as `ps` past its 300 ms does
+      // The sweeps' listing gives none until the turn has ended, as `ps` past its bound does
       // on a busy Mac: the read that records the agent's processes, once, mustn't be it.
       const inner = (manager as unknown as { hibernation: { listing: () => Promise<unknown> } })
         .hibernation

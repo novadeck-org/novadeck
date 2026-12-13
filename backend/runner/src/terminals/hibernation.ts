@@ -37,7 +37,7 @@ export const baselineMs = 10_000
 /**
  * The longest the listing that records an agent's processes is waited for, in milliseconds.
  * It is read once, so where `ps` is slow, as on a busy Mac, the usual bound (`listMs`, 300 ms)
- * would leave the agent with no baseline and awake for good; a sweep's read comes again.
+ * would leave the agent with no baseline and awake for good.
  */
 export const baselineListMs = 10_000
 
@@ -46,7 +46,8 @@ export const baselineListMs = 10_000
  * system (`hasChildProcess`, the shell's jobs) is. Every sweep reads again, but on a loaded
  * Mac `ps` may run past the usual bound (`listMs`, 300 ms) for many seconds on end, and
  * every sweep then reads nothing: the agent stays awake as long as the load lasts. A sweep
- * runs alone, and a slow listing only delays it.
+ * runs alone, and a slow listing only delays it. Past 2 s the jobs' read gives up too, and
+ * the agent stays awake as one with a job beside it would.
  */
 export const sweepListMs = 2_000
 
@@ -504,7 +505,8 @@ export class Hibernation {
     const { baseline } = record
     if (!baseline?.taken || baseline.instance !== record.bound?.binding.instance) return
     const tree = await this.read(record)
-    if (!tree) return
+    // The runner began to stop while the system was read: its shutdown ends the shell.
+    if (!tree || this.host.stopping()) return
     // Asked again with nothing awaited between this and the decision: the agent may have
     // started a turn, or a person looked, while the system was read.
     const later = Date.now()
