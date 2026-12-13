@@ -30,6 +30,7 @@ export type HandoffContext = {
 
 export type PoolHandoffsOptions = {
   readonly runner: string
+  readonly signal?: AbortSignal
   /** Synchronous, nestable transaction; apply must use the same database. */
   readonly atomic: <T>(work: () => T) => T
   /** Resolves saved proposals, including decisions whose ordinary routes have retired. */
@@ -294,6 +295,7 @@ export class PoolHandoffs {
             ? this.receive(this.options.runner, page)
             : // eslint-disable-next-line no-await-in-loop -- Bound page delivery; each reply can finish the batch.
               await this.options.send(header.recipient, page)
+        if (this.options.signal?.aborted) return undefined
         if (answer.result === "kept") {
           const { result: _result, ...receipt } = answer
           if (!handoffReceiptMatches(receipt, expected)) return undefined

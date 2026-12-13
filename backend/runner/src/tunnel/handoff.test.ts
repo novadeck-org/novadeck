@@ -325,6 +325,26 @@ describe("durable revocation handoff", () => {
     expect(receiver.journal(slot)).toEqual(records)
   })
 
+  it("leaves an in-flight vote for replay when the sender stops before acknowledgement", async ({
+    resources,
+  }) => {
+    const source = new WorkspaceStore()
+    const target = new WorkspaceStore()
+    resources.defer(() => source.close())
+    resources.defer(() => target.close())
+    const stop = new AbortController()
+    const receiver = handoffs(target, recipient)
+    const sender = handoffs(source, voter, {
+      signal: stop.signal,
+      send: (_to, page) => Promise.resolve(receiver.receive(voter, page)),
+    })
+    sender.freeze(context, "vote", [])
+    const pending = sender.deliver(tx, slot, voter, "vote")
+    stop.abort()
+    expect(await pending).toBeUndefined()
+    expect(sender.evidence(context)).toBeUndefined()
+  })
+
   it("requires a durable vote and final receipt after a planned cut", async ({ resources }) => {
     const source = new WorkspaceStore()
     const target = new WorkspaceStore()

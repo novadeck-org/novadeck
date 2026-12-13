@@ -1333,6 +1333,27 @@ describe("membership recovery through real pool participants", () => {
       "Update Novadeck to choose which machines keep access.",
     )
   })
+  it("stops a waiting removal before its coordinator's journal closes", async ({ resources }) => {
+    const { node, faults, close } = network(resources)
+    let probes = 0
+    faults.lose = ({ to, input }) =>
+      to === 3 && input.kind === "prepare" && input.coordinator === id(1) && ++probes > 1
+    const coordinator = node(1)
+    const removal = coordinator.pool.legacyRemove(owner(), id(3))
+    await tick(1_000)
+    const held = node(2).journal.locked()!
+    expect(held.coordinator).toBe(id(1))
+    expect(coordinator.journal.locked()?.tx).toBe(held.tx)
+
+    // close() releases the waiter before its continuation runs. The store
+    // can close in that same turn, while the other voter keeps its lock.
+    close(1)
+    const work = vi.spyOn(coordinator.journal, "work")
+    resources.defer(() => work.mockRestore())
+    await expect(removal).rejects.toMatchObject({ code: "CONFLICT" })
+    expect(work).not.toHaveBeenCalled()
+    expect(node(2).journal.locked()?.tx).toBe(held.tx)
+  })
   it("keeps a durable vote through 130 lock collisions and accepts the next valid proposal", async ({
     resources,
   }) => {
@@ -1340,17 +1361,19 @@ describe("membership recovery through real pool participants", () => {
     let probes = 0
     faults.lose = ({ to, input }) =>
       to === 3 && input.kind === "prepare" && input.coordinator === id(1) && ++probes > 1
-    const winner = node(1).pool.legacyRemove(owner(), id(3))
+    const winner = node(1)
+      .pool.legacyRemove(owner(), id(3))
+      .catch((error: unknown) => error)
     await tick(1_000)
     const voter = node(2)
     const held = voter.journal.locked()!
     const coordinator = id(3)
     const plan = removePool({ base, coordinator, target: id(1), version: poolNonce() })
-    const collide = async (i: number) => {
+    const contender = (i: number) => {
       const bytes = Buffer.alloc(16, 255)
       bytes.writeUInt32BE(i, 12)
       const tx = bytes.toString("base64url")
-      const input = {
+      return {
         kind: "prepare" as const,
         tx,
         coordinator,
@@ -1358,28 +1381,39 @@ describe("membership recovery through real pool participants", () => {
         proposal: plan.proposal,
         digest: proposalDigest(tx, coordinator, plan.proposal),
       }
-      expect((await voter.pool.receive(sender(3), input)).result).toBe("pending")
+    }
+    // Stay below the 128 live-probe limit and commit the fixture snapshots
+    // together. Each contender still has to get its own lock conflict.
+    const collide = async (offset: number) => {
+      const inputs = Array.from({ length: 65 }, (_, i) => contender(offset + i))
+      const send = () => Promise.all(inputs.map((input) => voter.pool.receive(sender(3), input)))
+      for (const answer of await send()) expect(answer.result).toBe("pending")
       voter.journal.atomic(() => {
-        for (const snapshot of [...plan.before, ...plan.after]) voter.journal.stage(tx, snapshot)
+        for (const { tx } of inputs)
+          for (const snapshot of [...plan.before, ...plan.after]) voter.journal.stage(tx, snapshot)
       })
-      const answer = await voter.pool.receive(sender(3), input)
-      expect(answer).toMatchObject({ result: "conflict", held: { tx: held.tx } })
+      for (const answer of await send())
+        expect(answer).toMatchObject({ result: "conflict", held: { tx: held.tx } })
     }
-    for (let i = 0; i < 130; i++) {
-      // eslint-disable-next-line no-await-in-loop -- The next contender arrives after the previous lock conflict.
-      await collide(i)
-    }
+    await collide(0)
+    await collide(65)
     expect(voter.journal.locked()?.tx).toBe(held.tx)
     delete faults.lose
-    await tick(80_000)
-    await winner
+    await tick(74_999)
+    expect(await winner).toBeUndefined()
     expect(voter.journal.locked()).toBeUndefined()
+    // All contenders arrived at the same instant. Batch just their synchronous
+    // expiry callbacks, leaving both successful changes independently durable.
+    expect(
+      voter.store.queries.all`SELECT DISTINCT tx FROM tunnel_snapshots WHERE tx!=${held.tx}`,
+    ).toHaveLength(130)
+    voter.journal.atomic(() => {
+      vi.advanceTimersByTime(1)
+    })
     expect(voter.store.queries.all`SELECT tx FROM tunnel_snapshots WHERE tx!=${held.tx}`).toEqual(
       [],
     )
-    const next = node(1).pool.legacyRemove(owner(), id(2))
-    await tick(30_000)
-    await next
+    await Promise.all([node(1).pool.legacyRemove(owner(), id(2)), tick(30_000)])
     expect(node(1).journal.current()?.roster.members).toHaveLength(1)
   }, 15_000)
   it("retires more than 128 abandoned probes without exhausting staging or vote capacity", async ({

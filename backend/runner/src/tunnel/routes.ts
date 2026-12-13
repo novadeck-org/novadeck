@@ -311,13 +311,15 @@ export class PoolRoutes {
           if (this.closed || !this.ready(work)) return
           const peer = this.peer(tx, child.runnerId, child.edge!)
           if (peer === undefined || this.has(work, peer.edge, peer.runnerId, "release")) return
-          if (!(await this.send(work, peer, { kind: "release", tx, digest: work.digest }))) return
+          const released = await this.send(work, peer, { kind: "release", tx, digest: work.digest })
+          if (this.closed || !released) return
           this.journal.atomic(() => {
             if (this.accepts(peer, { kind: "release", tx, digest: work.digest }))
               this.record(work, peer.edge, peer.runnerId, "release")
           })
         }),
       )
+      if (this.closed) return
       this.finish(work)
       this.cleanup(tx)
     } finally {

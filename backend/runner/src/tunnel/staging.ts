@@ -364,13 +364,10 @@ export class PoolStaging {
         })),
       ]
       for (const [index, packet] of packets.entries()) {
+        // A queued forward can outlive the pool. Check the probe before reading the journal.
+        if (!this.live(tx, bound, child.runnerId)) return conflict()
         const work = this.options.journal.work(tx)
-        if (
-          work?.phase === "committed" ||
-          work?.phase === "aborted" ||
-          !this.live(tx, bound, child.runnerId)
-        )
-          return conflict()
+        if (work?.phase === "committed" || work?.phase === "aborted") return conflict()
         // eslint-disable-next-line no-await-in-loop -- The final drop must precede the next snapshot.
         const answer = await this.options.send(child.runnerId, packet)
         if (

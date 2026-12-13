@@ -331,6 +331,18 @@ describe("durable pool routes and subtree receipts", () => {
     expect(c.routes.holding(edge(2, 3))).toBe(true)
   })
 
+  it("stops a pending release before cleaning up a closed store", async ({ world }) => {
+    const w = world(2)
+    const coordinator = w.nodes[0]!
+    w.hooks.set("1-2-release", async () => ({ result: "kept" }))
+    await w.nodes[1]!.routes.drive(w.work.tx)
+    const pending = coordinator.routes.drive(w.work.tx)
+    expect(w.sent.at(-1)?.input.kind).toBe("release")
+    const restarted = w.restart(1)
+    await pending
+    expect(restarted.routes.holding(edge(1, 2))).toBe(true)
+  })
+
   it("keeps an identical release reply after a lost response and restart without restoring other rights", async ({
     world,
   }) => {

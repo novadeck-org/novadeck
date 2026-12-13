@@ -557,8 +557,9 @@ export class PoolChanges {
     const context = this.options.context(work, this.options.runner)
     if (context.slot !== null)
       await this.handoffs.deliver(work.tx, context.slot, this.options.runner, "vote")
+    if (this.closed) return
     const held = this.journal.work(work.tx)!
-    if (this.closed || decided(held)) return
+    if (decided(held)) return
     const preparedNow = this.handoffs.evidence(context) !== undefined && held.phase === "preparing"
     if (preparedNow) this.journal.save({ ...held, phase: "prepared" })
     const contender = held.metadata.contender as Ref | undefined
@@ -576,8 +577,9 @@ export class PoolChanges {
         ...(contender !== undefined && { contender }),
       })
       .catch(() => ({ result: "pending" as const }))
+    if (this.closed) return
     const current = this.journal.work(work.tx)!
-    if (this.closed || decided(current) || !linkTunnelAnswer.safeParse(answer).success) return
+    if (decided(current) || !linkTunnelAnswer.safeParse(answer).success) return
     if (
       (answer.result === "committed" || answer.result === "aborted") &&
       this.matches(current, work.coordinator, answer)
@@ -683,6 +685,7 @@ export class PoolChanges {
                 digest: work.digest,
               })
               .catch(() => ({ result: "pending" as const }))
+            if (this.closed) return
             if (answer.result === work.phase && this.matches(work, by, answer)) done.add(by)
             else if (work.phase === "aborted" && this.unknownMatches(work, by, answer))
               unknown.add(by)
