@@ -1905,6 +1905,7 @@ export const runnerSlice = (
           runner.tunnel && has("tunnel.get")
             ? { calls: runner.tunnel, watches: has("tunnel.watch") }
             : undefined,
+          runner.supports,
         )
       : undefined
   // A server's updates (revision 49): the own runner's where it's a server, and the linked ones

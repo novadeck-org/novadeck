@@ -1,9 +1,29 @@
 import { z } from "zod"
 
-import { pageOrigin } from "./devices.js"
-import { runnerId, runnerRef } from "./machines.js"
+import { runnerRef } from "./machines.js"
 import { inputUnion, openEnum } from "./open.js"
+import { poolDeviceRevoke } from "./pool-device.js"
+import {
+  poolHash,
+  poolHostKey,
+  poolId,
+  poolOrigin,
+  poolRecoverySince,
+  poolRunnerId,
+  poolSlot,
+} from "./pool-fields.js"
+import { poolAdmissionRequest } from "./pool-machines.js"
 import { stamp } from "./preferences.js"
+
+export {
+  poolHash,
+  poolHostKey,
+  poolId,
+  poolOrigin,
+  poolRecoverySince,
+  poolRunnerId,
+  poolSlot,
+} from "./pool-fields.js"
 
 /** Dormant pool readers; sharing requires the later recovery protocol. */
 export const linkTunnelSince = 50
@@ -11,32 +31,6 @@ export const maxLinkTunnelBytes = 192 * 1024
 export const maxPoolMembers = 65
 export const maxPoolEdges = 2080
 export const maxPoolDrops = 1024
-
-// The final character checks the unused bits too: every accepted encoding decodes and
-// recodes identically, without padding. A public key also has a canonical field element.
-export const poolId = z.string().regex(/^[A-Za-z0-9_-]{21}[AQgw]$/)
-export const poolHash = z.string().regex(/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/)
-export const poolRunnerId = runnerId.regex(/^[0-9a-f-]{36}$/)
-export const poolSlot = z.string().regex(/^[a-z2-7]{26}$/)
-
-const prime = (1n << 255n) - 19n
-// The five low-order X25519 coordinates (including the quadratic twist's).
-const lowOrder = new Set([
-  0n,
-  1n,
-  prime - 1n,
-  325606250916557431795983626356110631294008115727848805560023387167927233504n,
-  39382357235489614581723060781553021112529911719440698176882885853963445705823n,
-])
-
-export const poolHostKey = poolHash.refine((key) => {
-  if (!poolHash.safeParse(key).success) return false
-  const bytes = atob(key.replaceAll("-", "+").replaceAll("_", "/") + "=")
-  let value = 0n
-  for (let index = bytes.length - 1; index >= 0; index--)
-    value = (value << 8n) | BigInt(bytes.charCodeAt(index))
-  return value < prime && !lowOrder.has(value)
-}, "A host key must be a canonical, non-low-order X25519 public key.")
 
 export const poolHead = z.strictObject({ slot: poolSlot, born: stamp, founder: poolRunnerId })
 
@@ -126,16 +120,77 @@ export const poolProposal = z
     "A proposal names its target and includes join details only for a join.",
   )
 
-const poolChangeRef = z.strictObject({ tx: poolId, coordinator: poolRunnerId })
+export const poolChangeRef = z.strictObject({ tx: poolId, coordinator: poolRunnerId })
 const change = { ...poolChangeRef.shape, to: poolRunnerId, digest: poolHash }
-const origin = pageOrigin.refine((text) => {
-  try {
-    const url = new URL(text)
-    return url.protocol === "https:" && url.origin === text
-  } catch {
-    return false
-  }
-}, "A pool origin must be a canonical HTTPS origin.")
+const total = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
+const phase = z.enum(["vote", "final"])
+
+export const poolRevokes = z.strictObject({ count: total, hash: poolHash })
+export const poolHandoffReceipt = z.strictObject({
+  tx: poolId,
+  digest: poolHash,
+  slot: poolSlot,
+  voter: poolRunnerId,
+  recipient: poolRunnerId,
+  phase,
+  ...poolRevokes.shape,
+})
+
+const handoff = z
+  .strictObject({
+    kind: z.literal("handoff"),
+    tx: poolId,
+    digest: poolHash,
+    slot: poolSlot,
+    by: poolRunnerId,
+    phase,
+    ...poolRevokes.shape,
+    index: total,
+    items: z.array(poolDeviceRevoke).max(64),
+  })
+  .refine(
+    (page) =>
+      page.items.every(
+        (item, index) =>
+          item.key.slot === page.slot &&
+          (index === 0 || page.items[index - 1]!.device.id < item.device.id),
+      ) &&
+      (page.count === 0
+        ? page.index === 0 && page.items.length === 0
+        : page.items.length > 0 &&
+          page.index < page.count &&
+          page.items.length <= page.count - page.index),
+    "A handoff page is a sorted, bounded part of its immutable slot batch.",
+  )
+
+const candidateFields = {
+  tx: poolId,
+  coordinator: poolRunnerId,
+  to: poolRunnerId,
+  head: poolHead,
+  version: poolId,
+}
+const candidateParticipants = z.array(poolRunnerId).min(1).max(maxPoolMembers).refine(sorted)
+
+/** Every recovery runner requires the exact willing tree, including on an unrestricted cut.
+ * The old wire shape remains readable solely for peers before revision 52. */
+export const poolCandidate = z
+  .strictObject({
+    kind: z.literal("candidate"),
+    participants: candidateParticipants,
+    ...candidateFields,
+  })
+  .refine(
+    (input) =>
+      input.participants.includes(input.coordinator) && input.participants.includes(input.to),
+    "A candidate request must name its coordinator and addressee as participants.",
+  )
+
+export type PoolCandidate = z.infer<typeof poolCandidate>
+
+/** Apply at dispatch before any revision 52 candidate is routed, staged or forwarded. */
+export const isPoolCandidate = (input: unknown): input is PoolCandidate =>
+  poolCandidate.safeParse(input).success
 const relay = z
   .string()
   .min(1)
@@ -156,18 +211,34 @@ const secret = z
     return bytes >= 32 && bytes <= 256
   })
 
-/** Only revision 50 tags: later writers extend this union with their own since marks. */
+/** New recovery and consent tags are gated independently from the revision 50 readers. */
 export const linkTunnelInput = inputUnion(
   "kind",
   [
-    z.strictObject({ kind: z.literal("offer"), tx: poolId, roster: poolRoster }),
+    z.strictObject({
+      kind: z.literal("offer"),
+      tx: poolId,
+      roster: poolRoster,
+      // Public service hints only. These observations cannot change the voting roster.
+      capabilities: z
+        .array(
+          z.tuple([
+            z
+              .number()
+              .int()
+              .min(0)
+              .max(maxPoolMembers - 1),
+            z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+          ]),
+        )
+        .max(maxPoolMembers)
+        .refine((rows) => rows.every(([index], i) => i === 0 || rows[i - 1]![0] < index))
+        .optional(),
+    }),
     z.strictObject({
       kind: z.literal("candidate"),
-      tx: poolId,
-      coordinator: poolRunnerId,
-      to: poolRunnerId,
-      head: poolHead,
-      version: poolId,
+      participants: candidateParticipants.optional(),
+      ...candidateFields,
     }),
     z.strictObject({ kind: z.literal("snapshot"), tx: poolId, hash: poolHash, roster: poolRoster }),
     z.strictObject({
@@ -208,7 +279,7 @@ export const linkTunnelInput = inputUnion(
       relay,
       secret: secret.nullable(),
       relayAt: stamp,
-      origin: origin.nullable(),
+      origin: poolOrigin.nullable(),
       epoch: poolId.nullable(),
       nextEpoch: poolId.nullable(),
       retired: poolId.nullable(),
@@ -229,8 +300,84 @@ export const linkTunnelInput = inputUnion(
       slot: poolSlot,
       runnerId: poolRunnerId,
     }),
+    z.strictObject({
+      kind: z.literal("enrolled"),
+      tx: poolId,
+      slot: poolSlot,
+      origin: poolOrigin,
+      epoch: poolId,
+      id: poolId,
+      runnerId: poolRunnerId,
+      member: poolId,
+      hostKey: poolHostKey,
+    }),
+    z.strictObject({ kind: z.literal("retire"), tx: poolId, slot: poolSlot, epoch: poolId }),
+    handoff,
+    z.strictObject({ kind: z.literal("receipt"), tx: poolId, digest: poolHash, by: poolRunnerId }),
+    z.strictObject({ kind: z.literal("release"), tx: poolId, digest: poolHash }),
+    z.strictObject({ kind: z.literal("askJoin"), edge: poolId }),
+    z.strictObject({
+      kind: z.literal("joinRequest"),
+      edge: poolId,
+      issuer: poolRunnerId,
+      redeemer: poolRunnerId,
+      joining: runnerRef.extend({ id: poolRunnerId }),
+      member: poolId,
+      hostKey: poolHostKey,
+      version: poolId,
+      before: poolHash,
+    }),
+    z.strictObject({ kind: z.literal("preview"), request: poolAdmissionRequest }),
+    z.strictObject({
+      kind: z.literal("joinConsent"),
+      tx: poolId,
+      digest: poolHash,
+      edge: poolId,
+      member: poolId,
+      allow: z.boolean(),
+    }),
+    z.strictObject({
+      kind: z.literal("admission"),
+      request: poolAdmissionRequest,
+      to: poolRunnerId,
+    }),
+    z.strictObject({
+      kind: z.literal("admissionDecision"),
+      tx: poolId,
+      digest: poolHash,
+      sponsor: poolRunnerId,
+      edge: poolId,
+      member: poolId,
+      slot: poolSlot,
+      version: poolId,
+      by: poolRunnerId,
+      allow: z.boolean(),
+    }),
+    z.strictObject({
+      kind: z.literal("withdrawAdmission"),
+      tx: poolId,
+      digest: poolHash,
+      sponsor: poolRunnerId,
+      version: poolId,
+      to: poolRunnerId,
+    }),
   ],
-  { since: {} },
+  {
+    since: {
+      enrolled: poolRecoverySince,
+      retire: poolRecoverySince,
+      handoff: poolRecoverySince,
+      receipt: poolRecoverySince,
+      release: poolRecoverySince,
+      askJoin: poolRecoverySince,
+      joinRequest: poolRecoverySince,
+      preview: poolRecoverySince,
+      joinConsent: poolRecoverySince,
+      admission: poolRecoverySince,
+      admissionDecision: poolRecoverySince,
+      withdrawAdmission: poolRecoverySince,
+    },
+  },
 ).refine(
   (input) => new TextEncoder().encode(JSON.stringify(input)).length <= maxLinkTunnelBytes,
   "A pool call may encode at most 192 KiB.",
@@ -263,12 +410,63 @@ export const linkTunnelAnswer = z
     by: poolRunnerId.optional(),
     version: poolId.nullable().optional(),
     held: poolChangeRef.optional(),
+    revokes: poolRevokes.optional(),
+    handoff: poolHandoffReceipt.nullable().optional(),
+    slot: poolSlot.optional(),
+    voter: poolRunnerId.optional(),
+    recipient: poolRunnerId.optional(),
+    phase: phase.optional(),
+    count: total.optional(),
+    hash: poolHash.optional(),
   })
   .refine((answer) => {
+    const receiptFields = [
+      answer.slot,
+      answer.voter,
+      answer.recipient,
+      answer.phase,
+      answer.count,
+      answer.hash,
+    ]
+    if (receiptFields.some((field) => field !== undefined))
+      return (
+        answer.result === "kept" &&
+        poolHandoffReceipt.safeParse({
+          tx: answer.tx,
+          digest: answer.digest,
+          slot: answer.slot,
+          voter: answer.voter,
+          recipient: answer.recipient,
+          phase: answer.phase,
+          count: answer.count,
+          hash: answer.hash,
+        }).success &&
+        answer.coordinator === undefined &&
+        answer.by === undefined &&
+        answer.version === undefined &&
+        answer.held === undefined &&
+        answer.revokes === undefined &&
+        answer.handoff === undefined
+      )
     if (answer.held !== undefined && answer.result !== "conflict") return false
     const fields = [answer.tx, answer.coordinator, answer.digest, answer.by, answer.version]
     const count = fields.filter((field) => field !== undefined).length
     if (count !== 0 && count !== fields.length) return false
+    if (answer.revokes !== undefined || answer.handoff !== undefined) {
+      if (answer.revokes === undefined || count !== fields.length) return false
+      if (answer.result === "prepared" && answer.handoff === undefined) return false
+      if (
+        answer.handoff !== undefined &&
+        answer.handoff !== null &&
+        (answer.handoff.tx !== answer.tx ||
+          answer.handoff.digest !== answer.digest ||
+          answer.handoff.voter !== answer.by ||
+          answer.handoff.count !== answer.revokes.count ||
+          answer.handoff.hash !== answer.revokes.hash)
+      )
+        return false
+      if (answer.handoff === null && answer.revokes.count !== 0) return false
+    }
     if (["prepared", "committed", "aborted"].includes(answer.result))
       return count === fields.length && answer.version !== null
     return answer.result !== "unknown" || (count === fields.length && answer.version === null)
@@ -280,3 +478,19 @@ export type PoolRoster = z.infer<typeof poolRoster>
 export type PoolProposal = z.infer<typeof poolProposal>
 export type LinkTunnelInput = z.infer<typeof linkTunnelInput>
 export type LinkTunnelAnswer = z.infer<typeof linkTunnelAnswer>
+export type PoolChangeRef = z.infer<typeof poolChangeRef>
+export type PoolRevokes = z.infer<typeof poolRevokes>
+export type PoolHandoffReceipt = z.infer<typeof poolHandoffReceipt>
+export type PoolHandoffPhase = z.infer<typeof phase>
+export type LinkTunnelKind = LinkTunnelInput["kind"]
+export type LinkTunnelPayload<Kind extends LinkTunnelKind> = Extract<
+  LinkTunnelInput,
+  { kind: Kind }
+>
+export type LinkTunnelHandoff = LinkTunnelPayload<"handoff">
+export type LinkTunnelEnrolled = LinkTunnelPayload<"enrolled">
+export type LinkTunnelReceipt = LinkTunnelPayload<"receipt">
+export type LinkTunnelRelease = LinkTunnelPayload<"release">
+export type LinkTunnelJoinRequest = LinkTunnelPayload<"joinRequest">
+export type LinkTunnelJoinConsent = LinkTunnelPayload<"joinConsent">
+export type LinkTunnelAdmissionDecision = LinkTunnelPayload<"admissionDecision">

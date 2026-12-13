@@ -22,6 +22,10 @@ const invite: MachineInvite = {
   expiresAt: 600_000,
 }
 
+const tx = "A".repeat(22)
+const digest = "A".repeat(43)
+const roster = [invite.runner, { id: vps.id, name: vps.name }]
+
 const calls = () => {
   const watched = channel<Machine[]>()
   type Calls = Runner["machines"]
@@ -31,6 +35,19 @@ const calls = () => {
     invite: vi.fn<Calls["invite"]>(async () => invite),
     join: vi.fn<Calls["join"]>(async () => vps),
     remove: vi.fn<Calls["remove"]>(async () => {}),
+    removePlan: vi.fn<Calls["removePlan"]>(async () => ({ tx, cut: [], away: [] })),
+    removePool: vi.fn<Calls["removePool"]>(async () => {}),
+    joinPlan: vi.fn<Calls["joinPlan"]>(async () => ({
+      tx,
+      slot: "a".repeat(26),
+      roster,
+      phones: 0,
+    })),
+    joinPool: vi.fn<Calls["joinPool"]>(async () => {}),
+    admissions: vi.fn<Calls["admissions"]>(async () => [
+      { tx, digest, sponsor: invite.runner, joining: roster[1]!, slot: "a".repeat(26), roster },
+    ]),
+    approve: vi.fn<Calls["approve"]>(async () => {}),
     rename: vi.fn<Calls["rename"]>(async () => ({ ...vps, word: "box" })),
     credential: vi.fn<Calls["credential"]>(async () => ({
       credential: null,
@@ -157,6 +174,13 @@ const tunnelCalls = () => {
     }),
     invite: vi.fn<Calls["invite"]>(async () => ({ url: "https://x/#t1.k.c", expiresAt: 1 })),
     forget: vi.fn<Calls["forget"]>(async () => ({ phones: 2 })),
+    forgetPlan: vi.fn<Calls["forgetPlan"]>(async () => ({
+      tx,
+      keep: roster,
+      away: [],
+      excluded: [],
+    })),
+    forgetPool: vi.fn<Calls["forgetPool"]>(async () => ({ phones: 2 })),
     status: vi.fn<Calls["status"]>(async () => status),
     watch: vi.fn<Calls["watch"]>(() => watched.iterator),
   } satisfies Calls
@@ -164,6 +188,103 @@ const tunnelCalls = () => {
 }
 
 const tunnelMachines = () => calls().machines
+
+describe("pool plans and confirmations", () => {
+  it("keeps new actions absent for older runners or incomplete procedure pairs", () => {
+    const { machines } = calls()
+    const { tunnel } = tunnelCalls()
+    const options = { calls: tunnel, watches: true }
+    const old = createRunnerMachineLinks(machines, undefined, undefined, options, () => false).links
+    expect(old.removePlan).toBeUndefined()
+    expect(old.removePool).toBeUndefined()
+    expect(old.joinPlan).toBeUndefined()
+    expect(old.joinPool).toBeUndefined()
+    expect(old.admissions).toBeUndefined()
+    expect(old.approve).toBeUndefined()
+    expect(old.tunnel!.forgetPlan).toBeUndefined()
+    expect(old.tunnel!.forgetPool).toBeUndefined()
+    const partial = createRunnerMachineLinks(machines, undefined, undefined, options, (path) =>
+      path.endsWith("Plan"),
+    ).links
+    expect(partial.removePlan).toBeUndefined()
+    expect(partial.joinPlan).toBeUndefined()
+    expect(partial.tunnel!.forgetPlan).toBeUndefined()
+  })
+
+  it("forwards each frozen plan and waits for a separate explicit confirmation", async () => {
+    const { machines } = calls()
+    const { tunnel } = tunnelCalls()
+    const tracked: Promise<unknown>[] = []
+    const track = <T>(work: Promise<T>) => {
+      tracked.push(work)
+      return work
+    }
+    const links = createRunnerMachineLinks(
+      machines,
+      track,
+      undefined,
+      { calls: tunnel, watches: true },
+      () => true,
+    ).links
+    expect(await links.removePlan!(vps.id)).toEqual({ tx, cut: [], away: [] })
+    expect(await links.joinPlan!(vps.id)).toMatchObject({ tx, roster })
+    expect(await links.tunnel!.forgetPlan!([vps.id])).toMatchObject({ tx, keep: roster })
+    expect(machines.removePool).not.toHaveBeenCalled()
+    expect(machines.joinPool).not.toHaveBeenCalled()
+    expect(tunnel.forgetPool).not.toHaveBeenCalled()
+    await links.removePool!(vps.id, tx)
+    await links.joinPool!(tx)
+    await links.tunnel!.forgetPool!(tx)
+    expect(machines.removePool).toHaveBeenCalledWith(vps.id, tx)
+    expect(machines.joinPool).toHaveBeenCalledWith(tx)
+    expect(tunnel.forgetPlan).toHaveBeenCalledWith([vps.id])
+    expect(tunnel.forgetPool).toHaveBeenCalledWith(tx)
+    expect(machines.remove).not.toHaveBeenCalled()
+    expect(tunnel.forget).not.toHaveBeenCalled()
+    expect(tracked).toHaveLength(6)
+  })
+
+  it("reads destination admissions without approving and preserves denial and authority failures", async () => {
+    const { machines } = calls()
+    const links = createRunnerMachineLinks(
+      machines,
+      undefined,
+      undefined,
+      undefined,
+      () => true,
+    ).links
+    const [request] = await links.admissions!()
+    expect(request).toMatchObject({ tx, digest, roster })
+    expect(machines.approve).not.toHaveBeenCalled()
+    await links.approve!(tx, digest, false)
+    expect(machines.approve).toHaveBeenCalledWith(tx, digest, false)
+    const refused = Object.assign(new Error("Direct sign-in required"), { code: "FORBIDDEN" })
+    machines.approve.mockRejectedValueOnce(refused)
+    await expect(links.approve!(tx, digest, true)).rejects.toBe(refused)
+    expect(machines.approve).toHaveBeenCalledTimes(2)
+    expect(machines.joinPool).not.toHaveBeenCalled()
+  })
+
+  it("carries pool capability, blockers and pending recovery into the view", async () => {
+    const { machines, watched } = calls()
+    const links = createRunnerMachineLinks(machines)
+    links.follow()
+    watched.push([{ ...vps, pool: "outdated", blocking: invite.runner }])
+    await vi.waitFor(() =>
+      expect(links.links.list.getSnapshot()).toEqual([
+        { ...vps, pool: "outdated", blocking: invite.runner },
+      ]),
+    )
+    const removal = { tx, pending: roster, cut: [] }
+    expect(
+      tunnelViewOf(settings, { ...status, reason: "secret", recovery: "change-secret", removal }),
+    ).toMatchObject({ reason: "secret", recovery: "change-secret", removal })
+    expect(tunnelViewOf(settings, { ...status, recovery: "newer" })).toMatchObject({
+      recovery: "unknown",
+    })
+    links.stop()
+  })
+})
 
 describe("the runner's tunnel", () => {
   it("joins what the person set with how it stands, and says what a runner at 46 can't", () => {

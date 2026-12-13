@@ -190,7 +190,7 @@ const scripted = (
       mode: relay.layout === "single" ? "owner" : "open",
       layout: relay.layout,
       slot: relay.layout === "single" ? relay.bound : null,
-      channels: [1],
+      channels: [2],
       time: Date.now(),
       ...answer,
     })
@@ -204,6 +204,9 @@ const scripted = (
   }
   let answer: "dialing" | "busy" | "throws" = "dialing"
   const host: LinkHost = {
+    fencePins: vi.fn(),
+    resumePins: vi.fn(),
+    refreshPins: vi.fn(),
     open: (token) => {
       if (answer === "throws") throw new TypeError("Invalid character in header content")
       opened.push(token)
@@ -302,6 +305,7 @@ const scripted = (
     controls,
     opened,
     hosts,
+    host,
     records,
     closed,
     people,
@@ -471,6 +475,25 @@ describe("the tunnel against its relay", () => {
     people.signIn = { device: "id" }
     const request = { code, name: "Phone", deviceId: "p".repeat(22), publicKey: new Uint8Array(65) }
     expect(await hosts[0]!.bootstrap.signIn(request)).toEqual({ refused: "code" })
+    tunnel.close()
+  })
+
+  it("restores the pin fence before any open and only resumes on a decision", async () => {
+    const { tunnel, controls, host, hosts, relay } = scripted()
+    relay.version = { protocols: ["r2"], maxHosts: 16 }
+    tunnel.set({ enabled: true })
+    await settle()
+    tunnel.fence()
+    controls()[0]!.admit()
+    expect(hosts[0]!.versions).toEqual([2])
+    expect(host.fencePins).toHaveBeenCalledOnce()
+    tunnel.refreshPins()
+    expect(host.refreshPins).not.toHaveBeenCalled()
+    await expect(tunnel.invite()).rejects.toMatchObject({ code: "CONFLICT" })
+    tunnel.resume()
+    expect(host.resumePins).toHaveBeenCalledOnce()
+    tunnel.refreshPins("phone")
+    expect(host.refreshPins).toHaveBeenCalledWith("phone")
     tunnel.close()
   })
 
@@ -2242,7 +2265,7 @@ describe("what the UI follows (revision 47)", () => {
 
   it("says which side needs an update where the relay shares no channel version", async () => {
     const newer = scripted()
-    newer.relay.version = { channels: [2] }
+    newer.relay.version = { channels: [3] }
     newer.tunnel.set({ enabled: true })
     await settle()
     newer.controls()[0]!.admit()
@@ -2263,7 +2286,7 @@ describe("what the UI follows (revision 47)", () => {
     // Versions that interleave: the library calls it this build's to update (`update-host`), and
     // so does the status.
     const mixed = scripted()
-    mixed.relay.version = { channels: [2] }
+    mixed.relay.version = { channels: [1, 3] }
     Object.assign(mixed.link, { channelVersions: [1, 3] })
     mixed.tunnel.set({ enabled: true })
     await settle()
@@ -2272,7 +2295,7 @@ describe("what the UI follows (revision 47)", () => {
     mixed.tunnel.close()
     const older = scripted()
     // This build speaks 2 and 3 and accepts nothing older; the relay's loader speaks 1.
-    Object.assign(older.link, { channelVersions: [2, 3], oldestSafeVersion: 2 })
+    older.relay.version = { channels: [1] }
     older.tunnel.set({ enabled: true })
     await settle()
     older.controls()[0]!.admit()

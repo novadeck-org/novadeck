@@ -2,6 +2,8 @@ import { z } from "zod"
 
 import { runnerRef } from "./machines.js"
 import { openEnum } from "./open.js"
+import { poolRecoverySince } from "./pool-fields.js"
+import { poolRemoval } from "./pool-machines.js"
 
 // The tunnel (revision 46): a phone or browser reaches this computer from anywhere through a
 // blind relay, end to end encrypted (architecture/tunnel-design.md). The person turns it on,
@@ -137,6 +139,12 @@ export const tunnelStatus = z.strictObject({
     since: tunnelInviteSince,
     unknown: "placeholder",
   }).optional(),
+  // Since 52: an additive recovery reason; keep `reason:secret` for older readers.
+  recovery: openEnum(["change-secret"], {
+    since: poolRecoverySince,
+    unknown: "placeholder",
+  }).optional(),
+  removal: poolRemoval.optional(),
   // An unknown kind is read as this computer's, which offers nothing to do.
   binding: openEnum(tunnelBindings, { since: 46, unknown: { fallback: "this" } }).nullable(),
   /**

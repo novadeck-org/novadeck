@@ -151,7 +151,8 @@ export const compatibility: Compatibility = {
   // tells a linked runner's (`machine.server`). A UI offers it only of a runner at 49.
   // 50: verified link pairing and dial evidence; dormant pool membership and exchange readers.
   // 51: typed tunnel invite refusals, the discovered relay protocol and per-slot host capacity.
-  revision: 51,
+  // 52: dormant sharing recovery, key revokes and enrolments, cut previews and two-sided consent.
+  revision: 52,
   oldestClient: 11,
   oldestRunner: 12,
 }

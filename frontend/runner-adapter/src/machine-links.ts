@@ -38,7 +38,17 @@ export type RunnerMachineLinks = {
   readonly stop: () => void
 }
 
-const linkOf = ({ id, name, word, url, state, since, waiting }: Machine): MachineLink => ({
+const linkOf = ({
+  id,
+  name,
+  word,
+  url,
+  state,
+  since,
+  waiting,
+  pool,
+  blocking,
+}: Machine): MachineLink => ({
   id,
   name,
   word,
@@ -46,6 +56,8 @@ const linkOf = ({ id, name, word, url, state, since, waiting }: Machine): Machin
   state,
   since,
   ...(waiting !== undefined && { waiting }),
+  ...(pool !== undefined && { pool }),
+  ...(blocking !== undefined && { blocking }),
 })
 
 const viewOf = ({ settable, settings, state, failure }: Listener): ListenerView => ({
@@ -109,6 +121,10 @@ export const tunnelViewOf = (settings: TunnelSettings, status: TunnelStatus): Tu
   ...(status.problem !== undefined && { problem: status.problem }),
   phones: status.phones,
   origin: status.origin,
+  ...(status.recovery !== undefined && {
+    recovery: status.recovery === "change-secret" ? "change-secret" : "unknown",
+  }),
+  ...(status.removal !== undefined && { removal: status.removal }),
 })
 
 /**
@@ -152,6 +168,7 @@ export const runnerTunnel = (
     const timer = setInterval(then, ms)
     return () => clearInterval(timer)
   },
+  supports?: Runner["supports"],
 ): MachineTunnel => {
   const view = createStore<TunnelView | "none" | null>(null)
   let settings: TunnelSettings | undefined
@@ -239,6 +256,11 @@ export const runnerTunnel = (
     },
     invite: () => track(calls.invite()),
     forget: () => track(calls.forget()),
+    ...(supports?.("tunnel.forgetPlan") &&
+      supports("tunnel.forgetPool") && {
+        forgetPlan: (exclude: readonly string[]) => track(calls.forgetPlan(exclude)),
+        forgetPool: (tx: string) => track(calls.forgetPool(tx)),
+      }),
   }
 }
 
@@ -251,11 +273,13 @@ export const createRunnerMachineLinks = (
   // The tunnel, where the runner knows of it (revision 46), and whether it tells its changes
   // (`tunnel.watch`, revision 47).
   tunnelCalls?: { readonly calls: Runner["tunnel"]; readonly watches: boolean },
+  supports?: Runner["supports"],
 ): RunnerMachineLinks => {
   const list = createStore<readonly MachineLink[]>([])
   const servers = createStore<Readonly<Record<string, ServerUpdate>>>({})
   const listener = listenerCalls && runnerListener(listenerCalls, track)
-  const tunnel = tunnelCalls && runnerTunnel(tunnelCalls.calls, track, tunnelCalls.watches)
+  const tunnel =
+    tunnelCalls && runnerTunnel(tunnelCalls.calls, track, tunnelCalls.watches, undefined, supports)
   let stream: AsyncIterableIterator<Machine[], undefined> | undefined
   return {
     follow: () => {
@@ -295,6 +319,22 @@ export const createRunnerMachineLinks = (
         return linkOf(await track(calls.join(read.url, read.invite)))
       },
       remove: (id) => track(calls.remove(id)),
+      ...(supports?.("machines.removePlan") &&
+        supports("machines.removePool") && {
+          removePlan: (id: string) => track(calls.removePlan(id)),
+          removePool: (id: string, tx: string) => track(calls.removePool(id, tx)),
+        }),
+      ...(supports?.("machines.joinPlan") &&
+        supports("machines.joinPool") && {
+          joinPlan: (id: string) => track(calls.joinPlan(id)),
+          joinPool: (tx: string) => track(calls.joinPool(tx)),
+        }),
+      ...(supports?.("machines.admissions") &&
+        supports("machines.approve") && {
+          admissions: () => track(calls.admissions()),
+          approve: (tx: string, digest: string, allow: boolean) =>
+            track(calls.approve(tx, digest, allow)),
+        }),
       rename: async (id, word) => linkOf(await track(calls.rename(id, word))),
       ...(listener && { listener }),
       ...(tunnel && { tunnel }),

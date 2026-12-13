@@ -1681,13 +1681,26 @@ describe("tunnel API", () => {
       }
     }
     expect(await told(() => true)).toMatchObject({ enabled: false, connected: false })
+    const settings = await client.settings.watch()
+    expect((await settings.next()).value).not.toHaveProperty("fromAnywhere")
+    await expect(client.settings.set({ fromAnywhere: true })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    })
     // On, at a relay nothing answers at: told as on, and not connected.
     await client.tunnel.set({ relay: "http://127.0.0.1:9", enabled: true })
     expect(await told((status) => status.enabled)).toMatchObject({
       relay: "http://127.0.0.1:9",
       connected: false,
     })
+    const enabled = await settings.next()
+    expect(enabled.value).toMatchObject({
+      fromAnywhere: true,
+      at: { fromAnywhere: expect.any(Number) },
+    })
     await client.tunnel.set({ enabled: false })
+    expect((await settings.next()).value).toMatchObject({ fromAnywhere: false })
+    expect(await client.settings.get()).toMatchObject({ fromAnywhere: false })
+    await settings.return?.()
   })
 })
 

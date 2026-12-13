@@ -17,6 +17,7 @@ import {
   pageOrigin,
   tunnelInviteSince,
   type TunnelInviteRefusal,
+  type RunnerRef,
   type TunnelBinding,
   type TunnelChange,
   type TunnelInvite,
@@ -47,7 +48,14 @@ import {
   type RelayLayout,
   type SlotPlace,
 } from "./keys.js"
-import type { Link, LinkHost, LinkHostEvent, LinkWebSocket, LinkWireConnection } from "./link.js"
+import type {
+  Link,
+  LinkHost,
+  LinkHostEvent,
+  LinkPinSet,
+  LinkWebSocket,
+  LinkWireConnection,
+} from "./link.js"
 import { TunnelPage } from "./page.js"
 import type { TunnelRecord, TunnelRecords } from "./records.js"
 import { SignedPage, type Held } from "./signed.js"
@@ -104,6 +112,16 @@ const selectProtocol = ({ relay, protocols, channels, maxHosts }: RelayVersion):
   if (protocols.length === 1 && protocols[0] === "r1")
     return maxHosts === undefined ? "r1" : undefined
   return "update-relay"
+}
+
+export type PoolHost = {
+  pins(device: string): LinkPinSet | undefined
+  admitted(record: TunnelRecord, origin: string, layout: RelayLayout | undefined): void
+  edited(previous: TunnelRecord, relayChanged: boolean): void
+  issuer(): Promise<RunnerRef | null>
+  canForget(): boolean
+  canHost(): boolean
+  removal(): TunnelStatus["removal"]
 }
 
 export type TunnelOptions = {
@@ -429,6 +447,65 @@ export class Tunnel {
     this.changed()
   }
 
+  private pool?: PoolHost
+  private fenced = false
+  private uncertain = false
+
+  attachPool(pool: PoolHost): void {
+    this.pool = pool
+  }
+
+  fence(uncertain = false): void {
+    this.fenced = true
+    this.codes = new SignIns(this.now, liveCodes)
+    this.host?.fencePins()
+    if (uncertain) {
+      this.uncertain = true
+      this.stop("off")
+    }
+    this.changed()
+  }
+
+  resume(): void {
+    this.fenced = false
+    if (this.uncertain) {
+      this.uncertain = false
+      if (this.allowed()) this.start()
+    }
+    this.host?.resumePins()
+    this.changed()
+  }
+
+  refreshPins(device?: string): void {
+    if (!this.fenced) this.host?.refreshPins(device)
+    this.changed()
+  }
+
+  /** Restart on a committed replacement only, after SQLite has installed its keys. */
+  reload(): void {
+    this.stop("off")
+    this.admittedSecret = undefined
+    this.binding = null
+    this.boundSlot = undefined
+    this.codes = new SignIns(this.now, liveCodes)
+    if (this.allowed()) this.start()
+    this.changed()
+  }
+
+  confirmed(): boolean {
+    const record = this.options.records.get()
+    return (
+      !this.fenced &&
+      this.admitted &&
+      this.control?.readyState === WebSocket.OPEN &&
+      this.problem?.reason !== "secret" &&
+      record !== undefined &&
+      (record.secret ?? undefined) === this.admittedSecret &&
+      this.pairingEpoch !== undefined &&
+      this.pairingEpoch === record.epoch
+    )
+  }
+
   constructor(private readonly options: TunnelOptions) {
     this.log = options.log ?? logs.for("tunnel")
     this.now = options.now ?? Date.now
@@ -477,6 +554,7 @@ export class Tunnel {
    * serves one computer at a time over from whichever it serves, from the next admission on.
    */
   set(change: TunnelChange): TunnelSettings {
+    if (this.fenced) throw changed()
     const was = this.options.records.get()
     if (change.rebind === true && !(change.enabled ?? was?.enabled ?? false))
       throw new DomainError("CONFLICT", 'Turn on "Reach this computer from anywhere" first.')
@@ -522,8 +600,10 @@ export class Tunnel {
           : relayChanged && before.rebind !== null && { rebind: null }),
       },
       change.enabled === true ? { at: this.now(), runner: this.options.runnerId } : undefined,
+      { now: this.now(), relayChanged },
     )
     const after = records.get()!
+    this.pool?.edited(before, relayChanged)
     // Turned on: the folder check, read afresh, so an install whose files have changed is said
     // here and now, not first by a phone that can't load it.
     if (after.enabled && !before.enabled) void this.checkPage({ fresh: true })
@@ -564,6 +644,7 @@ export class Tunnel {
     const principal = caller?.principal
     const revision = caller?.callerRevision
     const check = () => {
+      if (this.fenced) throw changed()
       if (
         caller &&
         (caller.closed ||
@@ -578,13 +659,12 @@ export class Tunnel {
       return await this.issue(check)
     } catch (error) {
       check()
-      if (
-        !(error instanceof DomainError) ||
-        error.code !== "CONFLICT" ||
-        revision === undefined ||
-        revision < tunnelInviteSince
-      )
-        throw error
+      if (!(error instanceof DomainError) || error.code !== "CONFLICT") throw error
+      const issuer = (await this.pool?.issuer()) ?? null
+      check()
+      const words = issuer ? error.message + " Try " + issuer.name + " instead." : error.message
+      if (revision === undefined || revision < tunnelInviteSince)
+        throw issuer ? new DomainError("CONFLICT", words) : error
       const why =
         this.problem?.reason ?? (this.library ? this.unshared(this.library)?.reason : undefined)
       const reason: TunnelInviteRefusal =
@@ -595,8 +675,7 @@ export class Tunnel {
             : !this.admitted
               ? "not-admitted"
               : "unavailable"
-      // Until pool adoption this machine has no other eligible issuer.
-      throw new DomainError("TUNNEL_UNAVAILABLE", error.message, { reason, issuer: null })
+      throw new DomainError("TUNNEL_UNAVAILABLE", words, { reason, issuer })
     }
   }
 
@@ -684,6 +763,11 @@ export class Tunnel {
    * is moved to the new slot, from the old one. How many phones were signed out.
    */
   forget(): number {
+    if (this.fenced || this.pool?.canForget() === false)
+      throw new DomainError(
+        "CONFLICT",
+        "Review which machines will keep access before forgetting phones.",
+      )
     const { records, devices } = this.options
     const before = records.get()
     if (before === undefined) return 0
@@ -696,6 +780,7 @@ export class Tunnel {
     const phones = devices.revokeKeys()
     records.keys(newKeys(), this.now(), this.options.runnerId)
     this.codes = new SignIns(this.now, liveCodes)
+    this.pool?.edited(before, true)
     this.log.info("tunnel.forgotten", "Every phone was forgotten, and the slot is new.", {
       data: { phones },
     })
@@ -745,6 +830,11 @@ export class Tunnel {
         problem: problem.words,
         reason: problem.reason === "slot-full" ? "full" : problem.reason,
       }),
+      ...((this.options.records.rotation?.() === "change-secret" ||
+        (this.options.records.rotation?.() && problem?.reason === "secret")) && {
+        recovery: "change-secret" as const,
+      }),
+      ...(this.pool?.removal() && { removal: this.pool.removal()! }),
       ...(problem?.reason === "slot-full" && { capacity: "slot-full" as const }),
       phones,
       ...(library !== undefined && { library }),
@@ -812,17 +902,9 @@ export class Tunnel {
       (version): version is number => typeof version === "number" && Number.isFinite(version),
     )
     if (theirs === undefined) return undefined
-    const safe = (version: number) => version >= link.oldestSafeVersion
-    if (
-      theirs.some(
-        (version) =>
-          safe(version) &&
-          (link.channelVersions.includes(version) ||
-            (version === 2 && this.host?.refreshPins !== undefined)),
-      )
-    )
-      return undefined
-    return theirs.every((version) => !safe(version))
+    // Pool-capable runners serve the channel 2 guest on either relay protocol.
+    if (theirs.includes(2) && link.oldestSafeVersion <= 2) return undefined
+    return theirs.every((version) => version < 2)
       ? trouble("update-relay")
       : trouble("update-novadeck")
   }
@@ -851,7 +933,7 @@ export class Tunnel {
   }
 
   private allowed(): boolean {
-    return this.options.allowed?.() ?? true
+    return !this.uncertain && (this.options.allowed?.() ?? true) && (this.pool?.canHost() ?? true)
   }
 
   private slot(record: TunnelRecord): string {
@@ -1082,6 +1164,17 @@ export class Tunnel {
     }
     if (this.relayState === "paused" || this.relayState === "unconfigured") return this.park()
     const mode = this.mode
+    const rotation = this.options.records.rotation?.()
+    if (
+      rotation &&
+      (mode === "owner" ? rotation !== "retry" : mode !== "open" || rotation !== "pending")
+    ) {
+      this.problem = trouble(
+        "secret",
+        "Change the relay's secret before reconnecting the other machines.",
+      )
+      return
+    }
     const slot = this.slot(record)
     if (this.instance?.slot !== slot) this.instance = { slot, bytes: randomBytes(16) }
     const selected =
@@ -1094,7 +1187,9 @@ export class Tunnel {
           }
     // The kept secret goes only to the relay it was set for (bindSecret keeps them so).
     const kept = record.secretRelay === this.relayOf(record) ? record.secret : null
-    const secrets = [kept ?? undefined, this.admittedSecret].filter(
+    const secrets = (
+      rotation ? [kept ?? undefined] : [kept ?? undefined, this.admittedSecret]
+    ).filter(
       (secret, at, all): secret is string => secret !== undefined && all.indexOf(secret) === at,
     )
     const secret = secrets[secretIndex]
@@ -1183,7 +1278,7 @@ export class Tunnel {
       // An old relay can keep an already bound phone online. Its pong cannot
       // confirm a rebind, change secrets or authorize a new phone.
       if (!this.control) this.problem = trouble("update-relay")
-      if (record.rebind !== null || !mode) return
+      if (record.rebind !== null || !mode || rotation) return
       if (record.epoch === null || record.origin !== place.origin) return
       void this.readVersion(place, pending)
         .then((fresh) => {
@@ -1346,6 +1441,7 @@ export class Tunnel {
         this.binding = "this"
       }
       // The relay changed: the old one's phones go, now that this one admits this computer.
+      this.pool?.admitted(record, place.origin, this.layoutOf(this.relayOf(record)))
       const left = this.options.devices.revokeKeys(place.origin)
       if (left > 0)
         this.log.info("tunnel.left", "The old relay's phones were signed out.", {
@@ -1358,6 +1454,7 @@ export class Tunnel {
         this.host?.closeAll(4000, "restart")
       else this.host?.closeAll(1001, "moved")
       this.host = this.makeHost(record, place, link)
+      if (this.fenced) this.host.fencePins()
       this.hostFor = place.dataUrl
     }
     clearInterval(this.ping)
@@ -1626,14 +1723,17 @@ export class Tunnel {
     const { devices } = this.options
     const slot = this.slot(record)
     const host: LinkHost = link.createHost({
+      versions: [2],
+      oldestSafe: 2,
       hostKey,
       slot,
       pool: {
         runnerId: this.options.runnerId,
-        pins: () => ({
-          add: [{ runnerId: this.options.runnerId, hostKey: hostKey.publicKey }],
-          drop: [],
-        }),
+        pins: (device) =>
+          this.pool?.pins(device) ?? {
+            add: [{ runnerId: this.options.runnerId, hostKey: hostKey.publicKey }],
+            drop: [],
+          },
       },
       origin,
       dataUrl: place.dataUrl,
@@ -1652,6 +1752,7 @@ export class Tunnel {
           // A delayed callback from the previous host can't use the new slot's codes.
           if (
             this.host !== host ||
+            this.fenced ||
             !this.admitted ||
             !this.pairingEpoch ||
             this.control?.readyState !== WebSocket.OPEN ||
@@ -1770,6 +1871,7 @@ export class Tunnel {
 
   /** A wire connection, served as every client is, its device's key proof checked in `verify`. */
   private serve(connection: LinkWireConnection, origin: string): void {
+    if (this.fenced) return connection.close(1001, "off")
     const sessions = this.options.sessions()
     // 4001: the runner is starting; the phone backs off and comes back.
     if (sessions === undefined) return connection.close(4001, "starting")

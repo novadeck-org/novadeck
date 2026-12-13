@@ -37,6 +37,8 @@ const tunnel = (answer: Permission): Record<string, Permission> => ({
   "tunnel.set": answer,
   "tunnel.invite": answer,
   "tunnel.forget": answer,
+  "tunnel.forgetPlan": answer,
+  "tunnel.forgetPool": answer,
   "tunnel.status": answer,
   "tunnel.watch": answer,
 })
@@ -57,6 +59,8 @@ const rules: Record<
       "devices.readSignIns": { forbidden: readSignInsForbidden },
       // Who reaches this computer is its own app's to say.
       "listener.set": { forbidden: "Only Novadeck on this computer can change who reaches it." },
+      "machines.joinPlan": { forbidden: hostForbidden },
+      "machines.joinPool": { forbidden: hostForbidden },
       ...host({ forbidden: hostForbidden }),
       ...tunnel({ forbidden: hostForbidden }),
       ...links(false),

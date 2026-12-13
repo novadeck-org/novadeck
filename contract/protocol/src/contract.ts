@@ -52,11 +52,9 @@ import {
   deviceInvite,
   deviceName,
   deviceSignIn,
-  linkedDevice,
   linkedNames,
   maxDeviceSignIns,
   mintedDevice,
-  pageOrigin,
 } from "./devices.js"
 import { requestAnswer } from "./dialogs.js"
 import { feedbackDraft, maxFeedbackText } from "./feedback.js"
@@ -87,6 +85,15 @@ import {
   runnerRef,
 } from "./machines.js"
 import { linkThreadId, messageId, terminalMessages, terminalRings, threadId } from "./messages.js"
+import { linkDeviceInput } from "./pool-device.js"
+import { poolHash, poolId, poolRecoverySince, poolRunnerId } from "./pool-fields.js"
+import {
+  linkDropInput,
+  poolAdmission,
+  poolForgetPlan,
+  poolJoinPlan,
+  poolRemovePlan,
+} from "./pool-machines.js"
 import { preferenceChange, preferenceKey, preferenceValue, stamp } from "./preferences.js"
 import {
   checkoutState,
@@ -1289,6 +1296,22 @@ export const contract = {
       .meta({ since: 46, scope: "owner" })
       .input(z.void())
       .output(z.strictObject({ phones: z.number().int().min(0) })),
+    // Emergency Forget previews every omitted member and requires this exact owner's consent.
+    forgetPlan: procedure
+      .meta({ since: poolRecoverySince, scope: "owner" })
+      .input(
+        z.strictObject({
+          exclude: z
+            .array(poolRunnerId)
+            .max(maxMachines)
+            .refine((ids) => new Set(ids).size === ids.length),
+        }),
+      )
+      .output(poolForgetPlan),
+    forgetPool: procedure
+      .meta({ since: poolRecoverySince, scope: "owner" })
+      .input(z.strictObject({ tx: poolId }))
+      .output(z.strictObject({ phones: z.number().int().min(0).max(64) })),
     // How it stands now.
     status: procedure.meta({ since: 46, scope: "owner" }).input(z.void()).output(tunnelStatus),
     // How it stands now, then again on each change (on or off, connected, the relay's state, a
@@ -1357,6 +1380,41 @@ export const contract = {
     remove: procedure
       .meta({ since: 35 })
       .input(z.strictObject({ id: runnerId }))
+      .output(z.void()),
+    // Preview a cut without changing membership; only this session can confirm its frozen plan.
+    removePlan: procedure
+      .meta({ since: poolRecoverySince })
+      .input(z.strictObject({ id: poolRunnerId }))
+      .output(poolRemovePlan),
+    removePool: procedure
+      .meta({ since: poolRecoverySince })
+      .input(z.strictObject({ id: poolRunnerId, tx: poolId }))
+      .output(z.void()),
+    // An ordinary machine link never authorizes pool admission. Each side consents separately.
+    joinPlan: procedure
+      .meta({ since: poolRecoverySince, scope: "owner" })
+      .input(z.strictObject({ id: poolRunnerId }))
+      .output(poolJoinPlan),
+    joinPool: procedure
+      .meta({ since: poolRecoverySince, scope: "owner" })
+      .input(z.strictObject({ tx: poolId }))
+      .output(z.void()),
+    // Only owners and directly signed-in destination devices may see or approve these requests.
+    // The handler records the exact session that saw a digest and checks it again on approval.
+    admissions: procedure
+      .meta({ since: poolRecoverySince })
+      .input(z.void())
+      .output(
+        z
+          .array(poolAdmission)
+          .max(maxMachines)
+          .refine((requests) =>
+            requests.every((request, index) => index === 0 || requests[index - 1]!.tx < request.tx),
+          ),
+      ),
+    approve: procedure
+      .meta({ since: poolRecoverySince })
+      .input(z.strictObject({ tx: poolId, digest: poolHash, allow: z.boolean() }))
       .output(z.void()),
     // Changes the word a machine goes by here, folded as a project's name is; one another
     // machine has, or one that folds to nothing, is a CONFLICT.
@@ -1442,18 +1500,11 @@ export const contract = {
     // (`pageOrigin`); a runner before it drops it, so the caller asks it for none then.
     device: procedure
       .meta({ since: 37, scope: "link" })
-      .input(
-        z.strictObject({
-          device: linkedDevice,
-          revoke: z.boolean(),
-          asked: z.boolean().optional(),
-          origin: pageOrigin.optional(),
-        }),
-      )
+      .input(linkDeviceInput)
       .output(linkedCredential),
     // The caller removed this runner (`machines.remove`): this one forgets the link too, as its
     // own remove does, once the answer is sent. Revision 38.
-    drop: procedure.meta({ since: 38, scope: "link" }).input(z.void()).output(z.void()),
+    drop: procedure.meta({ since: 38, scope: "link" }).input(linkDropInput).output(z.void()),
     // The names the caller's own devices go by now (revision 40): this runner renames the rows
     // it keeps for them (`link.device` named them), and skips ids it keeps none for. The caller
     // sends a device's new name as the person renames it, and every name each time the link

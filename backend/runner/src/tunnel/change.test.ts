@@ -1,0 +1,623 @@
+import type { LinkTunnelAnswer, LinkTunnelPayload } from "@novadeck/protocol"
+import { vi } from "vitest"
+
+import { describe, expect, it } from "../test.js"
+import type { Resources } from "../testing/resources.js"
+import { WorkspaceStore } from "../workspaces/store.js"
+import { PoolChanges, type PoolChangesOptions } from "./change.js"
+import { proposalDigest, snapshotOf, type PoolPlan } from "./graph.js"
+import { PoolHandoffs, handoffRecipient, revokeSummary, type HandoffContext } from "./handoff.js"
+import { PoolJournal, type PoolWork } from "./journal.js"
+
+const a = "00000000-0000-4000-8000-000000000001"
+const b = "00000000-0000-4000-8000-000000000002"
+const slot = "a".repeat(26)
+const id = (value: number): string => Buffer.alloc(16, value).toString("base64url")
+const tx = id(4)
+const before = snapshotOf({
+  head: { slot, born: 1, founder: a },
+  version: id(1),
+  members: [a, b].map((runnerId, index) => ({
+    runnerId,
+    member: id(index + 2),
+    name: "Machine",
+    revision: 52,
+    hostKey: null,
+  })),
+  edges: [[0, 1, id(5)]],
+  drops: 0,
+  dropHash: revokeSummary([]).hash,
+})
+const after = snapshotOf({ ...before.roster, version: id(6) })
+const plan: PoolPlan = {
+  before: [before],
+  after: [after],
+  participants: [a, b],
+  drops: [],
+  proposal: {
+    action: "edge",
+    target: null,
+    before: [before.hash],
+    after: [after.hash],
+    participants: [a, b],
+  },
+  tree: [
+    { runnerId: a, parent: null, edge: null },
+    { runnerId: b, parent: a, edge: id(5) },
+  ],
+}
+const prepare = (to: string, change = tx, coordinator = a): LinkTunnelPayload<"prepare"> => ({
+  kind: "prepare",
+  tx: change,
+  coordinator,
+  to,
+  digest: proposalDigest(change, coordinator, plan.proposal),
+  proposal: plan.proposal,
+})
+const decision = (
+  kind: "commit" | "abort" | "status",
+  to: string,
+  change = tx,
+): LinkTunnelPayload<"commit" | "abort" | "status"> => ({
+  kind,
+  tx: change,
+  coordinator: a,
+  to,
+  digest: proposalDigest(change, a, plan.proposal),
+})
+const context = (work: PoolWork, voter: string): HandoffContext => ({
+  tx: work.tx,
+  digest: work.digest,
+  slot,
+  voter,
+  recipient: handoffRecipient(before.roster, [after.roster], plan.participants),
+  members: [a, b],
+  survivors: [a, b],
+})
+
+type Network = ReturnType<typeof network>
+const network = (resources: Resources) => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "queueMicrotask"] })
+  resources.defer(() => {
+    vi.useRealTimers()
+  })
+  const nodes = new Map<
+    string,
+    {
+      store: WorkspaceStore
+      journal: PoolJournal
+      handoffs: PoolHandoffs
+      engine: PoolChanges
+      applied: number
+      resumed: number
+      fences: boolean[]
+      sent: string[]
+    }
+  >()
+  const state = {
+    offline: false,
+    badVote: false,
+    lostCommit: false,
+    failApply: false,
+    live: true,
+    now: 0,
+  }
+  const options = (runner: string): PoolChangesOptions => ({
+    runner,
+    now: () => state.now,
+    validate: () => plan,
+    validPath: () => state.live,
+    context,
+    pending: () => [],
+    fence: (_work, uncertain) => nodes.get(runner)!.fences.push(uncertain),
+    resume: () => {
+      nodes.get(runner)!.resumed++
+    },
+    apply: () => {
+      const node = nodes.get(runner)!
+      node.journal.install(after)
+      if (state.failApply) throw new Error("An atomic apply failed.")
+      node.applied++
+    },
+    send: (to, input): Promise<LinkTunnelAnswer> => {
+      nodes.get(runner)!.sent.push(input.kind)
+      if (state.offline || (state.lostCommit && input.kind === "commit"))
+        return Promise.resolve({ result: "pending" })
+      const answer = nodes.get(to)!.engine.receive(runner, input)
+      if (state.badVote && to === b && answer.result === "prepared") {
+        const { handoff: _handoff, ...incomplete } = answer
+        return Promise.resolve(incomplete)
+      }
+      return Promise.resolve(answer)
+    },
+  })
+  for (const runner of [a, b]) {
+    const store = new WorkspaceStore()
+    resources.defer(() => store.close())
+    const journal = new PoolJournal(store.queries)
+    journal.install(before)
+    for (const snapshot of [before, after]) journal.stage(tx, snapshot)
+    const handoffs = new PoolHandoffs(store.queries, {
+      runner,
+      atomic: (work) => journal.atomic(work),
+      context: (page) => {
+        const held = journal.work(page.tx)
+        return held === undefined ? undefined : context(held, page.by)
+      },
+      apply: () => {},
+      send: (to, page) => Promise.resolve(nodes.get(to)!.handoffs.receive(runner, page)),
+    })
+    const engine = new PoolChanges(journal, handoffs, options(runner))
+    resources.defer(() => engine.close())
+    nodes.set(runner, {
+      store,
+      journal,
+      handoffs,
+      engine,
+      applied: 0,
+      resumed: 0,
+      fences: [],
+      sent: [],
+    })
+  }
+  const restart = (runner: string): PoolChanges => {
+    const node = nodes.get(runner)!
+    node.engine.close()
+    node.engine = new PoolChanges(node.journal, node.handoffs, options(runner))
+    resources.defer(() => node.engine.close())
+    return node.engine
+  }
+  return { nodes, state, restart, options }
+}
+
+const prepareBoth = async (net: Network): Promise<void> => {
+  net.nodes.get(a)!.engine.coordinate(tx, plan)
+  await net.nodes.get(a)!.engine.advance(tx)
+  await net.nodes.get(b)!.engine.advance(tx)
+}
+
+describe("durable pool votes and decisions", () => {
+  it("requires exact durable empty-batch receipts before committing and replays decisions", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    const coordinator = net.nodes.get(a)!
+    expect(coordinator.engine.coordinate(tx, plan)).toMatchObject({ result: "pending" })
+    expect(coordinator.journal.locked()?.tx).toBe(tx)
+    expect(coordinator.fences).toEqual([false])
+    await coordinator.engine.advance(tx)
+    expect(coordinator.journal.work(tx)?.phase).not.toBe("committed")
+    await net.nodes.get(b)!.engine.advance(tx)
+    await coordinator.engine.advance(tx)
+    expect(coordinator.journal.work(tx)?.phase).toBe("committed")
+    expect(coordinator.journal.current()?.hash).toBe(after.hash)
+    expect(await coordinator.engine.wait(tx)).toMatchObject({
+      result: "committed",
+      revokes: revokeSummary([]),
+    })
+    await coordinator.engine.advance(tx)
+    expect(net.nodes.get(b)!.journal.current()?.hash).toBe(after.hash)
+    expect(coordinator.engine.receive(a, decision("commit", a))).toMatchObject({
+      result: "committed",
+    })
+    expect(coordinator.applied).toBe(1)
+    expect(coordinator.engine.receive(a, decision("abort", a))).toEqual({ result: "conflict" })
+  })
+
+  it("rejects receipt-free prepared answers and aborts at its own monotonic deadline", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    net.state.badVote = true
+    await prepareBoth(net)
+    const coordinator = net.nodes.get(a)!
+    await coordinator.engine.advance(tx)
+    expect(coordinator.journal.work(tx)?.phase).toBe("prepared")
+    const waiting = coordinator.engine.wait(tx)
+    net.state.now = 60_000
+    await coordinator.engine.advance(tx)
+    expect(await waiting).toMatchObject({ result: "aborted" })
+    expect(coordinator.applied).toBe(0)
+    expect(coordinator.journal.current()?.hash).toBe(before.hash)
+  })
+
+  it("never lets a prepared voter abort on silence and closes its uncertain service at 60 seconds", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    net.state.offline = true
+    net.nodes.get(a)!.engine.coordinate(tx, plan)
+    const voter = net.nodes.get(b)!
+    expect(voter.engine.receive(a, prepare(b))).toMatchObject({ result: "pending" })
+    await voter.engine.advance(tx)
+    expect(voter.journal.work(tx)?.phase).toBe("prepared")
+    net.state.now = 60_000
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(voter.fences).toContain(true)
+    expect(voter.journal.work(tx)?.phase).toBe("prepared")
+    expect(voter.journal.locked()?.tx).toBe(tx)
+    expect(voter.sent).toContain("status")
+    expect(voter.resumed).toBe(0)
+  })
+
+  it("only accepts an exact definitive unknown from the coordinator as an abort", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    const voter = net.nodes.get(b)!
+    voter.engine.receive(a, prepare(b))
+    await voter.engine.advance(tx)
+    net.state.now = 60_000
+    await voter.engine.advance(tx)
+    expect(voter.journal.work(tx)?.phase).toBe("aborted")
+    expect(voter.journal.locked()).toBeUndefined()
+    expect(voter.resumed).toBe(1)
+  })
+
+  it("restores voter fences before sending and aborts undecided coordinators on restart", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    net.state.offline = true
+    await prepareBoth(net)
+    const voter = net.nodes.get(b)!
+    voter.engine.receive(a, prepare(b))
+    await voter.engine.advance(tx)
+    voter.sent.length = 0
+    const restored = net.restart(b)
+    restored.recover()
+    expect(voter.fences.at(-1)).toBe(true)
+    expect(voter.sent).toEqual([])
+    await restored.advance(tx)
+    expect(voter.sent).toEqual(["status"])
+    expect(voter.journal.work(tx)?.phase).toBe("prepared")
+    const coordinator = net.nodes.get(a)!
+    net.restart(a).recover()
+    expect(coordinator.journal.work(tx)?.phase).toBe("aborted")
+    expect(coordinator.applied).toBe(0)
+  })
+
+  it("replays a durable commit after coordinator restart without undoing it", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    net.state.lostCommit = true
+    await prepareBoth(net)
+    const coordinator = net.nodes.get(a)!
+    await coordinator.engine.advance(tx)
+    await coordinator.engine.advance(tx)
+    expect(coordinator.journal.work(tx)?.phase).toBe("committed")
+    expect(net.nodes.get(b)!.journal.work(tx)?.phase).toBe("prepared")
+    net.restart(a).recover()
+    net.state.lostCommit = false
+    await coordinator.engine.advance(tx)
+    expect(net.nodes.get(b)!.journal.work(tx)?.phase).toBe("committed")
+    expect(coordinator.applied).toBe(1)
+  })
+
+  it("keeps the existing lock on collision and reports the older contender asynchronously", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    net.state.offline = true
+    const voter = net.nodes.get(b)!
+    voter.engine.receive(a, prepare(b))
+    const older = id(0)
+    const conflict = voter.engine.receive(a, prepare(b, older))
+    expect(conflict).toEqual({ result: "conflict", held: { tx, coordinator: a } })
+    expect(voter.journal.locked()?.tx).toBe(tx)
+    expect(voter.sent).toEqual([])
+    await voter.engine.advance(tx)
+    expect(voter.sent).toContain("status")
+    expect(voter.journal.work(tx)?.metadata.contender).toEqual({ tx: older, coordinator: a })
+  })
+
+  it("aborts a younger coordinator on an older contender and never changes a saved decision", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    net.state.offline = true
+    const coordinator = net.nodes.get(a)!
+    coordinator.engine.coordinate(tx, plan)
+    const input = {
+      ...decision("status", a),
+      kind: "status" as const,
+      contender: { tx: id(0), coordinator: b },
+    }
+    expect(coordinator.engine.receive(b, input)).toMatchObject({ result: "aborted" })
+    expect(coordinator.journal.locked()).toBeUndefined()
+    expect(coordinator.engine.receive(b, input)).toMatchObject({ result: "aborted" })
+  })
+
+  it("rolls back decision and roster application together and refuses successor overwrite", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    const voter = net.nodes.get(b)!
+    net.nodes.get(a)!.engine.coordinate(tx, plan)
+    voter.engine.receive(a, prepare(b))
+    await voter.engine.advance(tx)
+    net.state.failApply = true
+    expect(() => voter.engine.receive(a, decision("commit", b))).toThrow("An atomic apply failed.")
+    expect(voter.journal.work(tx)?.phase).toBe("prepared")
+    expect(voter.journal.current()?.hash).toBe(before.hash)
+    expect(voter.journal.locked()?.tx).toBe(tx)
+    net.state.failApply = false
+    voter.journal.install(after)
+    expect(() => voter.engine.receive(a, decision("commit", b))).toThrow("successor")
+    expect(voter.journal.work(tx)?.phase).toBe("prepared")
+  })
+
+  it("ignores prepared replies arriving after its deadline", async ({ resources }) => {
+    const net = network(resources)
+    const coordinator = net.nodes.get(a)!
+    coordinator.engine.close()
+    let release!: (answer: LinkTunnelAnswer) => void
+    const pending = new Promise<LinkTunnelAnswer>((resolve) => {
+      release = resolve
+    })
+    const engine = new PoolChanges(coordinator.journal, coordinator.handoffs, {
+      ...net.options(a),
+      send: () => pending,
+    })
+    resources.defer(() => engine.close())
+    coordinator.engine = engine
+    engine.coordinate(tx, plan)
+    const running = engine.advance(tx)
+    await Promise.resolve()
+    await Promise.resolve()
+    net.state.now = 60_000
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(coordinator.journal.work(tx)?.phase).toBe("aborted")
+    const summary = revokeSummary([])
+    release({
+      result: "prepared",
+      tx,
+      coordinator: a,
+      digest: prepare(b).digest,
+      by: b,
+      version: before.roster.version,
+      revokes: summary,
+      handoff: {
+        tx,
+        digest: prepare(b).digest,
+        slot,
+        voter: b,
+        recipient: a,
+        phase: "vote",
+        ...summary,
+      },
+    })
+    await running
+    expect(coordinator.journal.work(tx)?.phase).toBe("aborted")
+    expect(coordinator.applied).toBe(0)
+  })
+
+  it("does not turn a closed coordinator's in-flight prepare into a decision", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    const coordinator = net.nodes.get(a)!
+    coordinator.engine.close()
+    let release!: (answer: LinkTunnelAnswer) => void
+    const pending = new Promise<LinkTunnelAnswer>((resolve) => {
+      release = resolve
+    })
+    const engine = new PoolChanges(coordinator.journal, coordinator.handoffs, {
+      ...net.options(a),
+      send: () => pending,
+    })
+    resources.defer(() => engine.close())
+    coordinator.engine = engine
+    engine.coordinate(tx, plan)
+    const running = engine.advance(tx)
+    await Promise.resolve()
+    await Promise.resolve()
+    engine.close()
+    const summary = revokeSummary([])
+    release({
+      result: "prepared",
+      tx,
+      coordinator: a,
+      digest: prepare(b).digest,
+      by: b,
+      version: before.roster.version,
+      revokes: summary,
+      handoff: {
+        tx,
+        digest: prepare(b).digest,
+        slot,
+        voter: b,
+        recipient: a,
+        phase: "vote",
+        ...summary,
+      },
+    })
+    await running
+    expect(coordinator.journal.work(tx)?.phase).toBe("preparing")
+    net.restart(a).recover()
+    expect(coordinator.journal.work(tx)?.phase).toBe("aborted")
+  })
+
+  it("does not commit over a different slot even when its version was reused", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    net.nodes.get(a)!.engine.coordinate(tx, plan)
+    const voter = net.nodes.get(b)!
+    voter.engine.receive(a, prepare(b))
+    await voter.engine.advance(tx)
+    voter.journal.install(
+      snapshotOf({ ...before.roster, head: { ...before.roster.head!, slot: "b".repeat(26) } }),
+    )
+    expect(() => voter.engine.receive(a, decision("commit", b))).toThrow("different slot")
+    expect(voter.journal.work(tx)?.phase).toBe("prepared")
+    expect(voter.applied).toBe(0)
+  })
+
+  it("keeps a durable commit and resolves waiters even if its after-commit service effect fails", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    const coordinator = net.nodes.get(a)!
+    coordinator.engine.close()
+    coordinator.engine = new PoolChanges(coordinator.journal, coordinator.handoffs, {
+      ...net.options(a),
+      resume: () => {
+        throw new Error("Service effect failed after commit.")
+      },
+    })
+    resources.defer(() => coordinator.engine.close())
+    await prepareBoth(net)
+    const waiting = coordinator.engine.wait(tx)
+    await expect(coordinator.engine.advance(tx)).rejects.toThrow("after commit")
+    expect(await waiting).toMatchObject({ result: "committed" })
+    expect(coordinator.journal.work(tx)?.phase).toBe("committed")
+    expect(coordinator.journal.current()?.hash).toBe(after.hash)
+    expect(coordinator.engine.receive(a, decision("abort", a))).toEqual({ result: "conflict" })
+  })
+
+  it("keeps departure and its final revokes atomic with Forget's fresh-slot installation", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    net.state.offline = true
+    net.nodes.get(a)!.engine.coordinate(tx, plan)
+    const voter = net.nodes.get(b)!
+    voter.engine.receive(a, prepare(b))
+    await voter.engine.advance(tx)
+    const original = voter.journal.work(tx)!
+    const fresh = snapshotOf({
+      ...before.roster,
+      version: id(90),
+      head: { ...before.roster.head!, slot: "b".repeat(26) },
+    })
+    expect(() =>
+      voter.journal.atomic(() => {
+        voter.engine.leaveForForget(tx)
+        voter.journal.install(fresh)
+        throw new Error("Fresh slot could not be saved.")
+      }),
+    ).toThrow("Fresh slot could not be saved.")
+    expect(voter.journal.work(tx)?.metadata.leftForForget).toBeUndefined()
+    expect(voter.journal.locked()?.tx).toBe(tx)
+    expect(voter.journal.current()?.hash).toBe(before.hash)
+    expect(voter.handoffs.summary(context(original, b), "final")).toBeUndefined()
+    expect(voter.fences).toEqual([false])
+    voter.engine.leaveForForget(tx)
+    expect(voter.journal.locked()).toBeUndefined()
+    expect(voter.journal.work(tx)?.metadata.leftForForget).toBe(true)
+    expect(voter.handoffs.summary(context(original, b), "final")).toEqual(revokeSummary([]))
+    expect(voter.handoffs.complete(context(original, b))).toBe(false)
+    net.restart(b).recover()
+    expect(voter.fences.at(-1)).toBe(true)
+    expect(voter.journal.current()?.hash).toBe(before.hash)
+    expect(voter.engine.receive(a, prepare(b, id(8)))).toEqual({
+      result: "conflict",
+      held: { tx, coordinator: a },
+    })
+    expect(voter.engine.receive(a, prepare(b))).toEqual({ result: "stale" })
+  })
+
+  it("permits an explicit Forget prepare on the departed input line", async ({ resources }) => {
+    const net = network(resources)
+    net.state.offline = true
+    net.nodes.get(a)!.engine.coordinate(tx, plan)
+    const voter = net.nodes.get(b)!
+    voter.engine.receive(a, prepare(b))
+    await voter.engine.advance(tx)
+    voter.engine.leaveForForget(tx)
+    const next = id(8)
+    for (const snapshot of [before, after]) voter.journal.stage(next, snapshot)
+    voter.engine.close()
+    voter.engine = new PoolChanges(voter.journal, voter.handoffs, {
+      ...net.options(b),
+      validate: (_peer, input) => ({ ...plan, proposal: input.proposal }),
+    })
+    resources.defer(() => voter.engine.close())
+    const proposal = { ...plan.proposal, action: "forget" as const }
+    expect(
+      voter.engine.receive(a, {
+        ...prepare(b, next),
+        proposal,
+        digest: proposalDigest(next, a, proposal),
+      }),
+    ).toMatchObject({ result: "pending" })
+    expect(voter.journal.locked()?.tx).toBe(next)
+  })
+
+  it("records late old-slot decisions without reactivating service or clearing a fresh lock", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    net.state.offline = true
+    net.nodes.get(a)!.engine.coordinate(tx, plan)
+    const voter = net.nodes.get(b)!
+    voter.engine.receive(a, prepare(b))
+    await voter.engine.advance(tx)
+    voter.engine.leaveForForget(tx)
+    const fresh = snapshotOf({
+      ...before.roster,
+      version: id(90),
+      head: { ...before.roster.head!, slot: "b".repeat(26) },
+    })
+    voter.journal.install(fresh)
+    const old = voter.journal.work(tx)!
+    voter.journal.begin({
+      ...old,
+      tx: id(9),
+      digest: proposalDigest(id(9), a, plan.proposal),
+      input: fresh.roster.version,
+      metadata: {},
+      pending: [b],
+    })
+    expect(voter.engine.receive(a, decision("commit", b))).toMatchObject({
+      result: "committed",
+      revokes: revokeSummary([]),
+    })
+    expect(voter.journal.work(tx)?.metadata.leftForForget).toBe(true)
+    expect(voter.journal.current()?.hash).toBe(fresh.hash)
+    expect(voter.journal.locked()?.tx).toBe(id(9))
+    expect(voter.applied).toBe(0)
+    expect(voter.resumed).toBe(0)
+    await voter.engine.advance(tx)
+    expect(voter.journal.work(tx)?.pending).toEqual([])
+    expect(voter.journal.outstanding().map((work) => work.tx)).toContain(tx)
+    expect(voter.engine.receive(a, decision("commit", b))).toMatchObject({ result: "committed" })
+    expect(voter.journal.locked()?.tx).toBe(id(9))
+  })
+
+  it("records unknown aborts before prepare and rejects wrong identities and newer work", ({
+    resources,
+  }) => {
+    const net = network(resources)
+    const voter = net.nodes.get(b)!
+    expect(voter.engine.receive(a, decision("abort", b))).toMatchObject({ result: "unknown" })
+    expect(voter.journal.rejected(tx)).toMatchObject({ tx, coordinator: a })
+    expect(voter.engine.receive(a, prepare(b))).toEqual({ result: "conflict" })
+    const newer: PoolWork = {
+      tx: id(9),
+      coordinator: a,
+      digest: proposalDigest(id(9), a, plan.proposal),
+      revision: 53,
+      input: before.roster.version,
+      phase: "prepared",
+      proposal: plan.proposal,
+      tree: plan.tree,
+      pending: [a, b],
+      metadata: { plan },
+    }
+    voter.journal.begin(newer)
+    voter.engine.recover()
+    expect(voter.fences).toEqual([true])
+    expect(voter.engine.receive(a, prepare(b, newer.tx))).toEqual({ result: "outdated" })
+    expect(voter.journal.locked()?.tx).toBe(newer.tx)
+    expect(voter.sent).toEqual([])
+    expect(
+      voter.engine.receive(a, {
+        ...decision("status", b, newer.tx),
+        digest: revokeSummary([]).hash,
+      }),
+    ).toEqual({ result: "conflict" })
+  })
+})

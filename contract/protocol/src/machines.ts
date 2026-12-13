@@ -2,6 +2,8 @@ import { z } from "zod"
 
 import { id, name } from "./fields.js"
 import { openEnum } from "./open.js"
+import { poolKeyResult } from "./pool-device.js"
+import { poolRecoverySince } from "./pool-fields.js"
 import { serverState } from "./server.js"
 
 // Machines: other runners this one is linked to, each over one connection both call on
@@ -76,6 +78,21 @@ export const machine = z.strictObject({
   // Its updates, where it is a server install, as it last told this runner: null where it isn't
   // one; absent from one before revision 49. Not updated while the link is down.
   server: serverState.nullable().optional(),
+  // Since 52: pool access is distinct from the ordinary messaging link's state.
+  pool: openEnum(
+    [
+      "pending",
+      "ready",
+      "outdated",
+      "insecure-link",
+      "merge-required",
+      "update-relay",
+      "slot-full",
+      "conflict",
+    ],
+    { since: poolRecoverySince, unknown: { fallback: "pending" } },
+  ).optional(),
+  blocking: runnerRef.optional(),
 })
 
 /** An invite another runner joins with: one use, ten minutes, shown to the person. */
@@ -126,11 +143,19 @@ export const machineCredential = z.strictObject({
  * What a linked runner answers `link.device`: the credential it minted, or null for a revoke,
  * or where the person signed the device out there and didn't ask to sign in again.
  */
-export const linkedCredential = z.strictObject({
-  credential: z.string().min(1).max(512).nullable(),
-  // Set where it is a ticket, for a web page (`machineCredential.expiresAt`).
-  expiresAt: z.number().optional(),
-})
+export const linkedCredential = z
+  .strictObject({
+    credential: z.string().min(1).max(512).nullable(),
+    // Set where it is a ticket, for a web page (`machineCredential.expiresAt`).
+    expiresAt: z.number().optional(),
+    keyResult: poolKeyResult.optional(),
+  })
+  .refine(
+    (answer) =>
+      answer.keyResult === undefined ||
+      (answer.credential === null && answer.expiresAt === undefined),
+    "A key result never carries a credential or ticket expiry.",
+  )
 
 export type Machine = z.infer<typeof machine>
 export type Door = z.infer<typeof door>

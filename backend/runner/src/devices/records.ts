@@ -32,6 +32,9 @@ export type DeviceRecord = {
    * names it: the only origin it is admitted from. Null for one bound to no page.
    */
   readonly origin: string | null
+  readonly binding?: KeyBinding
+  /** Local cleanup and pre-pool phone keys never produce exportable revokes. */
+  readonly localOnly?: true
 }
 
 /** A frontend as a linked runner named it: that runner's id, and the frontend's id there. */
@@ -40,7 +43,7 @@ export type Via = { readonly runner: string; readonly device: string }
 /** A device as listed: all but its hash, with the linked runner that asked for it (`from`). */
 export type ListedDevice = Omit<
   DeviceRecord,
-  "secretHash" | "publicKey" | "expiresAt" | "revokedAt" | "via"
+  "secretHash" | "publicKey" | "expiresAt" | "revokedAt" | "via" | "binding" | "localOnly"
 > & {
   readonly from: string | null
 }
@@ -53,13 +56,29 @@ export type SignInNotice = {
   readonly read: boolean
 }
 
-type DeviceRow = Omit<DeviceRecord, "via"> & {
+type DeviceRow = Omit<DeviceRecord, "via" | "binding" | "localOnly"> & {
+  readonly keySlot: string | null
+  readonly keyEpoch: string | null
+  readonly pairedBy: string | null
+  readonly keyLocalOnly: number
   readonly viaRunner: string | null
   readonly viaDevice: string | null
 }
 
-const recordOf = ({ viaRunner, viaDevice, ...row }: DeviceRow): DeviceRecord => ({
+const recordOf = ({
+  viaRunner,
+  viaDevice,
+  keySlot,
+  keyEpoch,
+  pairedBy,
+  keyLocalOnly,
+  ...row
+}: DeviceRow): DeviceRecord => ({
   ...row,
+  ...(keySlot !== null &&
+    keyEpoch !== null &&
+    pairedBy !== null && { binding: { slot: keySlot, epoch: keyEpoch, pairedBy } }),
+  ...(keyLocalOnly === 1 && { localOnly: true }),
   via: viaRunner !== null && viaDevice !== null ? { runner: viaRunner, device: viaDevice } : null,
 })
 
@@ -77,18 +96,126 @@ export class DeviceRecords {
         | { readonly secretHash: Uint8Array }
         | { readonly publicKey: Uint8Array; readonly binding?: KeyBinding }
       ) &
-      Partial<Pick<DeviceRecord, "expiresAt" | "via" | "origin">>,
+      Partial<Pick<DeviceRecord, "expiresAt" | "via" | "origin" | "localOnly">>,
   ): void {
     const secretHash = "secretHash" in device ? device.secretHash : null
     const publicKey = "publicKey" in device ? device.publicKey : null
     const binding = "binding" in device ? device.binding : undefined
     void this.queries.run`
       INSERT INTO devices (id, name, secret_hash, public_key, created_at, expires_at, via_runner,
-        via_device, origin, key_slot, key_epoch, paired_by)
+        via_device, origin, key_slot, key_epoch, paired_by, key_local_only)
       VALUES (${device.id}, ${device.name}, ${secretHash}, ${publicKey}, ${device.createdAt},
         ${device.expiresAt ?? null}, ${device.via?.runner ?? null}, ${device.via?.device ?? null},
         ${device.origin ?? null}, ${binding?.slot ?? null}, ${binding?.epoch ?? null},
-        ${binding?.pairedBy ?? null})`
+        ${binding?.pairedBy ?? null}, ${device.localOnly === true ? 1 : 0})`
+  }
+
+  /** Joins the enclosing workspace transaction, or commits one atomic device change itself. */
+  transaction<T>(work: () => T): T {
+    void this.queries.run`SAVEPOINT device_keys`
+    try {
+      const answer = work()
+      void this.queries.run`RELEASE device_keys`
+      return answer
+    } catch (error) {
+      void this.queries.run`ROLLBACK TO device_keys`
+      void this.queries.run`RELEASE device_keys`
+      throw error
+    }
+  }
+
+  /** Every key row, including permanent tombstones, in id order for replay. */
+  allKeys(): DeviceRecord[] {
+    const rows = this.queries
+      .all`SELECT id FROM devices WHERE public_key IS NOT NULL ORDER BY id` as { id: string }[]
+    return rows.map(({ id }) => this.find(id)!)
+  }
+
+  localKey(id: string, localOnly = true): void {
+    void this.queries.run`UPDATE devices SET key_local_only = ${localOnly ? 1 : 0} WHERE id = ${id}`
+  }
+
+  pendingKeys(peer?: string): PendingKey[] {
+    const rows = this.queries
+      .all`SELECT peer, slot, id, kind, payload FROM tunnel_pending ORDER BY kind DESC, slot, id, peer` as PendingKey[]
+    return peer === undefined ? rows : rows.filter((row) => row.peer === peer)
+  }
+
+  queueKey(row: PendingKey): void {
+    // A revoke is terminal, even when a delayed enrolment is rebuilt after restart.
+    const prior = this.queries
+      .get`SELECT kind FROM tunnel_pending WHERE peer = ${row.peer} AND slot = ${row.slot} AND id = ${row.id}` as
+      | { kind: string }
+      | undefined
+    if (prior?.kind === "revoke" && row.kind === "enrol") return
+    void this.queries.run`INSERT INTO tunnel_pending (peer, slot, id, kind, payload)
+      VALUES (${row.peer}, ${row.slot}, ${row.id}, ${row.kind}, ${row.payload})
+      ON CONFLICT(peer, slot, id) DO UPDATE SET kind = excluded.kind, payload = excluded.payload`
+  }
+
+  deliveredKey(row: PendingKey): boolean {
+    return (
+      Number(
+        this.queries.run`DELETE FROM tunnel_pending WHERE peer = ${row.peer} AND slot = ${row.slot}
+      AND id = ${row.id} AND kind = ${row.kind} AND payload = ${row.payload}`.changes,
+      ) > 0
+    )
+  }
+
+  clearKeyAdds(slot: string, id?: string): void {
+    if (id === undefined)
+      void this.queries.run`DELETE FROM tunnel_pending WHERE slot = ${slot} AND kind = 'enrol'`
+    else
+      void this.queries
+        .run`DELETE FROM tunnel_pending WHERE slot = ${slot} AND id = ${id} AND kind = 'enrol'`
+  }
+
+  keyAcks(): KeyAck[] {
+    return this.queries
+      .all`SELECT slot, origin, epoch, id, member, host_key AS hostKey FROM tunnel_acks ORDER BY slot, id, member` as KeyAck[]
+  }
+
+  ackKey(ack: KeyAck): boolean {
+    return (
+      Number(
+        this.queries
+          .run`INSERT OR IGNORE INTO tunnel_acks (slot, origin, epoch, id, member, host_key)
+      VALUES (${ack.slot}, ${ack.origin}, ${ack.epoch}, ${ack.id}, ${ack.member}, ${ack.hostKey})`
+          .changes,
+      ) > 0
+    )
+  }
+
+  clearKeyAcks(slot: string, id?: string): void {
+    if (id === undefined) void this.queries.run`DELETE FROM tunnel_acks WHERE slot = ${slot}`
+    else void this.queries.run`DELETE FROM tunnel_acks WHERE slot = ${slot} AND id = ${id}`
+  }
+
+  clearKeyEpoch(slot: string, epoch: string): void {
+    void this.queries.run`DELETE FROM tunnel_acks WHERE slot = ${slot} AND epoch = ${epoch}`
+    void this.queries.run`DELETE FROM tunnel_pending WHERE slot = ${slot} AND kind = 'enrol'
+      AND json_extract(payload, '$.key.epoch') = ${epoch}`
+  }
+
+  dropKeyAcks(member: string): void {
+    void this.queries.run`DELETE FROM tunnel_acks WHERE member = ${member}`
+  }
+
+  retireKeyEpoch(slot: string, epoch: string): boolean {
+    return (
+      Number(
+        this.queries
+          .run`INSERT OR IGNORE INTO tunnel_retired (slot, epoch) VALUES (${slot}, ${epoch})`
+          .changes,
+      ) > 0
+    )
+  }
+
+  keyEpochRetired(slot: string, epoch: string): boolean {
+    return (
+      this.queries.get`SELECT 1 FROM tunnel_retired WHERE slot = ${slot} AND epoch = ${epoch}` !==
+      undefined
+    )
   }
 
   /** The key devices not revoked, by id, with the slot origin each is bound to. */
@@ -106,7 +233,8 @@ export class DeviceRecords {
     const row = this.queries.get`
       SELECT id, name, secret_hash AS secretHash, public_key AS publicKey, created_at AS createdAt,
         last_seen_at AS lastSeenAt, expires_at AS expiresAt, revoked_at AS revokedAt,
-        via_runner AS viaRunner, via_device AS viaDevice, origin
+        via_runner AS viaRunner, via_device AS viaDevice, origin,
+        key_slot AS keySlot, key_epoch AS keyEpoch, paired_by AS pairedBy, key_local_only AS keyLocalOnly
       FROM devices WHERE id = ${id}` as DeviceRow | undefined
     return row && recordOf(row)
   }
@@ -116,7 +244,8 @@ export class DeviceRecords {
     const row = this.queries.get`
       SELECT id, name, secret_hash AS secretHash, public_key AS publicKey, created_at AS createdAt,
         last_seen_at AS lastSeenAt, expires_at AS expiresAt, revoked_at AS revokedAt,
-        via_runner AS viaRunner, via_device AS viaDevice, origin
+        via_runner AS viaRunner, via_device AS viaDevice, origin,
+        key_slot AS keySlot, key_epoch AS keyEpoch, paired_by AS pairedBy, key_local_only AS keyLocalOnly
       FROM devices WHERE via_runner = ${via.runner} AND via_device = ${via.device}` as
       | DeviceRow
       | undefined
@@ -234,4 +363,22 @@ export class DeviceRecords {
       UPDATE devices SET revoked_at = ${at} WHERE id = ${id} AND revoked_at IS NULL`
     return Number(changes) > 0
   }
+}
+
+/** Durable delivery work; payload is the exact serialized key call. */
+export type PendingKey = {
+  readonly peer: string
+  readonly slot: string
+  readonly id: string
+  readonly kind: "enrol" | "revoke"
+  readonly payload: string
+}
+
+export type KeyAck = {
+  readonly slot: string
+  readonly origin: string
+  readonly epoch: string
+  readonly id: string
+  readonly member: string
+  readonly hostKey: Uint8Array
 }

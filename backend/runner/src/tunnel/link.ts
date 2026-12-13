@@ -144,12 +144,12 @@ export type LinkHostOptions = {
 
 export type LinkHost = {
   open(pairToken: string): "dialing" | "busy"
-  /** Pool-capable libraries provide these; older libraries can still load for channel 1. */
-  refreshPins?(deviceId?: string): void
+  /** The pinned host library exposes the full pin lifecycle, including channel 1 hosts. */
+  refreshPins(deviceId?: string): void
   /** Cancel unsent views synchronously before voting, including writes under backpressure. */
-  fencePins?(): void
+  fencePins(): void
   /** Refresh survivors from the committed view after the durable decision. */
-  resumePins?(): void
+  resumePins(): void
   readonly count: { readonly wire: number; readonly bootstrap: number; readonly pending: number }
   closeDevice(deviceId: string, code?: number, reason?: string): void
   closeAll(code?: number, reason?: string): void

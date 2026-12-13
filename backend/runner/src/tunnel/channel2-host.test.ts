@@ -197,6 +197,35 @@ const pinFrame = (
 }
 
 describe("the pinned channel 2 host", () => {
+  it("provides mandatory refresh, fence and resume methods even on a channel 1 host", async ({
+    resources,
+  }) => {
+    const link = (await loadLink())!
+    const keys = newKeys()
+    const host = link.createHost({
+      hostKey: hostKeyOf(keys.hostKey),
+      slot: slotOf(slotKeyOf(keys.slotKey).publicKey),
+      origin: "https://slot.relay.example.com",
+      dataUrl: "wss://relay.example.com/r2/data",
+      maxSend: 1024 * 1024,
+      wire: () => {},
+      bootstrap: {
+        device: () => ({ refused: "unknown" }),
+        signIn: () => ({ refused: "code" }),
+        manifest: () => ({ build: "test", files: [] }),
+        file: () => undefined,
+        signOut: () => {},
+      },
+    })
+    resources.defer(() => host.closeAll())
+    expect(host.refreshPins).toBeTypeOf("function")
+    expect(host.fencePins).toBeTypeOf("function")
+    expect(host.resumePins).toBeTypeOf("function")
+    host.fencePins()
+    host.refreshPins()
+    host.resumePins()
+  })
+
   it("signs r2 format and the exact slot, origin, knock and run", async () => {
     const link = (await loadLink())!
     expect(link).toBeDefined()
@@ -323,10 +352,10 @@ describe("the pinned channel 2 host", () => {
     expect(relay.host.fencePins).toBeTypeOf("function")
     expect(relay.host.resumePins).toBeTypeOf("function")
     expect(relay.host.refreshPins).toBeTypeOf("function")
-    relay.host.fencePins!()
+    relay.host.fencePins()
     const drop = hostKeyOf(newKeys().hostKey).publicKey
     view = { add: [self], drop: [drop] }
-    relay.host.refreshPins!(deviceId)
+    relay.host.refreshPins(deviceId)
     const fenced = await connect([1, 2])
     const refused = await fenced.close
     expect(refused.readUInt16BE(1)).toBe(1001)
@@ -335,7 +364,7 @@ describe("the pinned channel 2 host", () => {
     expect(reads).toEqual([deviceId])
     expect(first.connection.frames.map((frame) => frame[0])).toEqual([7, 2])
     const refreshed = first.connection.next(7)
-    relay.host.resumePins!()
+    relay.host.resumePins()
     pinFrame(await refreshed, self, [drop])
     expect(reads).toEqual([deviceId, deviceId])
     const legacy = await connect([1])

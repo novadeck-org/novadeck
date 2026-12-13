@@ -1,0 +1,519 @@
+import { generateKeyPairSync, randomBytes } from "node:crypto"
+import { setImmediate } from "node:timers/promises"
+
+import type { LinkTunnelInput, LinkTunnelPayload, PoolMember } from "@novadeck/protocol"
+import { vi } from "vitest"
+
+import { Devices } from "../devices/devices.js"
+import { keyId } from "../devices/key.js"
+import { SignIns } from "../devices/sign-in.js"
+import type { LinkSession } from "../links/links.js"
+import { describe, expect, it } from "../test.js"
+import type { Resources } from "../testing/resources.js"
+import { WorkspaceStore } from "../workspaces/store.js"
+import { PoolDelivery } from "./delivery.js"
+import { PoolExchange, type ExchangeOptions } from "./exchange.js"
+import { dropHash, snapshotOf, type PoolDrop } from "./graph.js"
+import { PoolJournal } from "./journal.js"
+import { hostKeyOf, slotKeyOf, slotOf, slotPlace } from "./keys.js"
+import { poolNonce, PoolState } from "./state.js"
+import type { Tunnel } from "./tunnel.js"
+
+type Packet = Parameters<PoolExchange["receive"]>[1]
+type State = LinkTunnelPayload<"state">
+type Sent = {
+  from: string
+  to: string
+  input: LinkTunnelInput | { kind: "key"; id: string; revoke: boolean }
+}
+const runner = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
+const encode = (key: Uint8Array) => Buffer.from(key).toString("base64url")
+
+const network = (resources: Resources, count = 2, withDrop = false) => {
+  const seed = randomBytes(32)
+  const slot = slotOf(slotKeyOf(seed).publicKey)
+  const epoch = poolNonce()
+  const relay = "https://relay.example"
+  const origin = slotPlace(relay, slot)!.origin
+  const privateKeys = Array.from({ length: count }, () => randomBytes(32))
+  const members: PoolMember[] = privateKeys.map((key, index) => ({
+    runnerId: runner(index + 1),
+    member: poolNonce(),
+    hostKey: encode(hostKeyOf(key).publicKey),
+    name: `M${index + 1}`,
+    revision: 52,
+  }))
+  const drops: PoolDrop[] = withDrop
+    ? [
+        {
+          slot,
+          member: poolNonce(),
+          runnerId: runner(99),
+          hostKey: encode(hostKeyOf(randomBytes(32)).publicKey),
+        },
+      ]
+    : []
+  const snapshot = snapshotOf(
+    {
+      head: { slot, born: 1, founder: runner(1) },
+      version: poolNonce(),
+      members,
+      edges: members.slice(1).map((_, index) => [index, index + 1, poolNonce()]),
+      drops: drops.length,
+      dropHash: dropHash(drops),
+    },
+    drops,
+  )
+  const sent: Sent[] = []
+  const running = new Set<Promise<unknown>>()
+  let hook: ((event: Sent) => Promise<void> | void) | undefined
+  let replyHook: typeof hook
+  let reorder = false
+  const track = <T>(work: () => T | Promise<T>): Promise<T> => {
+    if (sent.length > 500) throw new Error("An exchange kept sending without waiting for a retry.")
+    const promise = Promise.resolve().then(work)
+    running.add(promise)
+    void promise.finally(() => running.delete(promise)).catch(() => {})
+    return promise
+  }
+  const nodes: {
+    id: string
+    store: WorkspaceStore
+    journal: PoolJournal
+    state: PoolState
+    devices: Devices
+    exchange: PoolExchange
+    delivery: PoolDelivery
+    sessions: Map<string, LinkSession>
+    admitted: boolean
+    fenced: boolean
+    options: ExchangeOptions
+  }[] = []
+  for (let index = 0; index < count; index += 1) {
+    const id = members[index]!.runnerId
+    const store = new WorkspaceStore()
+    resources.defer(() => store.close())
+    store.tunnel.keys({ slotKey: seed, hostKey: privateKeys[index]! }, 1, runner(1))
+    void store.queries.run`UPDATE tunnel SET enabled=1,enabled_at=10,relay=${relay},relay_at=10,
+      origin=${origin},epoch=${epoch},roster_version=${snapshot.roster.version} WHERE id=1`
+    const journal = new PoolJournal(store.queries)
+    journal.install(snapshot)
+    const state = new PoolState(store, journal, { id, name: `M${index + 1}` }, relay)
+    const devices = new Devices(store.devices, {
+      pool: {
+        current: () => state.devicePool(),
+        afterCommit: (effect) => journal.afterCommit(effect),
+      },
+    })
+    const sessions = new Map<string, LinkSession>()
+    const node = {
+      id,
+      store,
+      journal,
+      state,
+      devices,
+      sessions,
+      admitted: index === 0,
+      fenced: false,
+    } as (typeof nodes)[number]
+    const tunnel = { confirmed: () => node.admitted, reload: () => {} } as unknown as Tunnel
+    node.delivery = new PoolDelivery({
+      devices,
+      current: () => state.devicePool(),
+      session: (peer) => sessions.get(peer),
+      ready: (peer) => node.exchange.ready(peer, "revoked"),
+      fenced: () => node.fenced,
+      changed: () => {},
+    })
+    const options: ExchangeOptions = {
+      store,
+      self: id,
+      journal,
+      state,
+      devices,
+      tunnel,
+      delivery: node.delivery,
+      session: (peer) => sessions.get(peer),
+      fenced: () => node.fenced,
+      changed: () => {},
+      send: (to, input) =>
+        track(async () => {
+          const event = { from: id, to, input }
+          sent.push(event)
+          await hook?.(event)
+          const remote = nodes.find((other) => other.id === to)!
+          const packet =
+            reorder && input.kind === "state"
+              ? (Object.fromEntries(Object.entries(input).toReversed()) as State)
+              : input
+          const answer = remote.exchange.receive(id, packet as Packet)
+          await replyHook?.(event)
+          return answer
+        }),
+    }
+    node.options = options
+    node.exchange = new PoolExchange(options)
+    nodes.push(node)
+    resources.defer(() => {
+      node.exchange.close()
+      node.delivery.close()
+    })
+  }
+  const connect = (a: (typeof nodes)[number], b: (typeof nodes)[number]) => {
+    const session = (from: typeof a, to: typeof a): LinkSession =>
+      ({
+        revision: 52,
+        epoch: poolNonce(),
+        channel: { open: true, closed: new Promise(() => {}) },
+        client: {
+          link: {
+            device: (input: Parameters<PoolDelivery["receive"]>[1]) =>
+              track(() => {
+                sent.push({
+                  from: from.id,
+                  to: to.id,
+                  input: { kind: "key", id: input.device.id, revoke: input.key.kind === "revoke" },
+                })
+                return to.delivery.receive(from.id, input)
+              }),
+            tunnel: (input: LinkTunnelPayload<"enrolled">) =>
+              track(() => to.delivery.enrolled(from.id, input)),
+          },
+        },
+      }) as unknown as LinkSession
+    a.sessions.set(b.id, session(a, b))
+    b.sessions.set(a.id, session(b, a))
+  }
+  for (let index = 1; index < nodes.length; index += 1) connect(nodes[index - 1]!, nodes[index]!)
+  const sync = () => {
+    for (const node of nodes) for (const peer of node.sessions.keys()) node.exchange.sync(peer)
+  }
+  const drain = async () => {
+    do {
+      // eslint-disable-next-line no-await-in-loop -- Replies can schedule the next barrier round.
+      await Promise.allSettled(running)
+      // eslint-disable-next-line no-await-in-loop -- Drain the resulting callbacks before checking active work.
+      await setImmediate()
+    } while (running.size > 0)
+  }
+  const signIn = (node = nodes[0]!) => {
+    const key = generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey.export({
+      format: "jwk",
+    })
+    const publicKey = Buffer.concat([
+      Buffer.from([4]),
+      Buffer.from(key.x!, "base64url"),
+      Buffer.from(key.y!, "base64url"),
+    ])
+    const codes = new SignIns()
+    const id = keyId(publicKey)
+    expect(
+      node.devices.signInKey(
+        { publicKey, deviceId: id, name: "Phone", code: codes.make(origin).code },
+        origin,
+        codes,
+        { slot, epoch, pairedBy: node.id },
+      ),
+    ).toEqual({ device: id })
+    return id
+  }
+  return {
+    nodes,
+    sent,
+    snapshot,
+    drops,
+    slot,
+    epoch,
+    origin,
+    connect,
+    sync,
+    drain,
+    signIn,
+    hook: (value: typeof hook) => {
+      hook = value
+    },
+    replyHook: (value: typeof hook) => {
+      replyHook = value
+    },
+    reorder: () => {
+      reorder = true
+    },
+  }
+}
+
+const ready = (net: ReturnType<typeof network>) =>
+  net.nodes.every((node) => [...node.sessions.keys()].every((id) => node.exchange.ready(id)))
+
+describe("confirmed pool exchange", () => {
+  it("lets the smaller runner initiate each newly admitted connection", async ({ resources }) => {
+    const net = network(resources)
+    const [a, b] = net.nodes as [(typeof net.nodes)[number], (typeof net.nodes)[number]]
+    b.exchange.sync(a.id)
+    await net.drain()
+    expect(net.sent).toEqual([])
+    a.exchange.sync(b.id)
+    await net.drain()
+    expect(net.sent[0]?.from).toBe(a.id)
+    expect(ready(net)).toBe(true)
+  })
+
+  it("replays drops and real revokes before state, then enrolments and readiness in both directions", async ({
+    resources,
+  }) => {
+    const net = network(resources, 2, true)
+    const a = net.nodes[0]!
+    const revoked = net.signIn()
+    a.devices.signOutKey(revoked)
+    const live = net.signIn()
+    net.sync()
+    await net.drain()
+    expect(ready(net)).toBe(true)
+    expect(net.nodes[1]!.store.devices.find(revoked)?.revokedAt).not.toBeNull()
+    expect(net.nodes[1]!.store.devices.find(live)?.revokedAt).toBeNull()
+    const state = net.sent.findIndex((event) => event.input.kind === "state")
+    expect(state).toBeGreaterThan(
+      net.sent.findIndex((event) => event.input.kind === "key" && event.input.revoke),
+    )
+    for (const node of net.nodes) {
+      expect(
+        net.sent
+          .slice(0, state)
+          .some((event) => event.from === node.id && event.input.kind === "drop"),
+      ).toBe(true)
+      expect(
+        net.sent
+          .slice(0, state)
+          .some(
+            (event) =>
+              event.from === node.id &&
+              event.input.kind === "barrier" &&
+              event.input.phase === "revoked",
+          ),
+      ).toBe(true)
+    }
+  })
+
+  it("refreshes both offers and drop sets after a peer restarts its transaction, rejecting an old replay", async ({
+    resources,
+  }) => {
+    const net = network(resources, 2, true)
+    net.sync()
+    await net.drain()
+    const [a, b] = net.nodes as [(typeof net.nodes)[number], (typeof net.nodes)[number]]
+    const old = net.sent.find((event) => event.from === b.id && event.input.kind === "offer")!
+      .input as LinkTunnelPayload<"offer">
+    const cut = net.sent.length
+    b.exchange.reset()
+    b.exchange.sync(a.id)
+    await net.drain()
+    expect(ready(net)).toBe(true)
+    for (const node of net.nodes) {
+      expect(
+        net.sent.slice(cut).some((event) => event.from === node.id && event.input.kind === "offer"),
+      ).toBe(true)
+      expect(
+        net.sent.slice(cut).some((event) => event.from === node.id && event.input.kind === "drop"),
+      ).toBe(true)
+    }
+    expect(a.exchange.receive(b.id, old)).toEqual({ result: "stale" })
+    await net.drain()
+    expect(ready(net)).toBe(true)
+  })
+
+  it("relays identical confirmed state through an unadmitted bridge regardless of field order", async ({
+    resources,
+  }) => {
+    const net = network(resources, 3)
+    net.reorder()
+    net.signIn()
+    net.sync()
+    await net.drain()
+    expect(ready(net)).toBe(true)
+    expect(
+      net.sent.some(
+        (event) =>
+          event.from === net.nodes[1]!.id &&
+          event.to === net.nodes[2]!.id &&
+          event.input.kind === "state",
+      ),
+    ).toBe(true)
+    const before = net.sent.length
+    net.sync()
+    await net.drain()
+    expect(net.sent).toHaveLength(before)
+  })
+
+  it("waits for positive admission or authenticated receipt, including after process recovery", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    for (const node of net.nodes) node.admitted = false
+    net.sync()
+    await net.drain()
+    expect(net.sent.some((event) => event.input.kind === "state")).toBe(false)
+    expect(ready(net)).toBe(false)
+    net.nodes[0]!.admitted = true
+    net.sync()
+    await net.drain()
+    expect(ready(net)).toBe(true)
+    const b = net.nodes[1]!
+    b.exchange.close()
+    b.exchange = new PoolExchange(b.options)
+    b.sessions.delete(net.nodes[0]!.id)
+    net.nodes[0]!.sessions.delete(b.id)
+    net.sync()
+    await net.drain()
+    expect(b.exchange.ready(net.nodes[0]!.id)).toBe(false)
+  })
+
+  it("carries stamped switches both ways without trusting the other machine's clock", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    net.sync()
+    await net.drain()
+    const [a, b] = net.nodes as [(typeof net.nodes)[number], (typeof net.nodes)[number]]
+    void b.store.queries.run`UPDATE tunnel SET enabled=0,enabled_at=100 WHERE id=1`
+    b.exchange.sync(a.id)
+    await net.drain()
+    expect(a.store.tunnel.get()?.enabled).toBe(false)
+    void a.store.queries.run`UPDATE tunnel SET enabled=1,enabled_at=101 WHERE id=1`
+    net.sync()
+    await net.drain()
+    expect(b.store.tunnel.get()?.enabled).toBe(true)
+    expect(b.store.tunnel.metadata()?.enabledAt).toBe(101)
+  })
+
+  it("rechecks settings before the private send and withholds pending rotation or a fence", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    const a = net.nodes[0]!
+    let changed = false
+    net.hook((event) => {
+      if (!changed && event.from === a.id && event.input.kind === "switch") {
+        changed = true
+        void a.store.queries.run`UPDATE tunnel SET next_epoch=${poolNonce()} WHERE id=1`
+      }
+    })
+    net.sync()
+    await net.drain()
+    expect(net.sent.some((event) => event.input.kind === "state")).toBe(false)
+    expect(ready(net)).toBe(false)
+    void a.store.queries.run`UPDATE tunnel SET next_epoch=NULL WHERE id=1`
+    a.fenced = true
+    net.sync()
+    await net.drain()
+    expect(net.sent.some((event) => event.input.kind === "state")).toBe(false)
+    a.fenced = false
+    net.sync()
+    await net.drain()
+    expect(ready(net)).toBe(true)
+  })
+
+  it("installs a newly adopted seed only into the committed member's staged host key", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    const [a, b] = net.nodes as [(typeof net.nodes)[number], (typeof net.nodes)[number]]
+    const host = b.store.tunnel.get()!.hostKey
+    b.store.tunnel.keys({ slotKey: randomBytes(32), hostKey: host }, 1, b.id)
+    const member = net.snapshot.roster.members.find((entry) => entry.runnerId === b.id)!
+    void b.store.queries
+      .run`INSERT INTO tunnel_candidates (tx,member,slot,slot_key,host_key,payload)
+      VALUES (${poolNonce()},${member.member},NULL,NULL,${host},'{}')`
+    expect(b.state.local(net.snapshot)).toBe(false)
+    expect(b.state.devicePool()).toBeUndefined()
+    net.sync()
+    await net.drain()
+    expect(b.state.local(net.snapshot)).toBe(true)
+    expect(Buffer.from(b.store.tunnel.get()!.slotKey)).toEqual(
+      Buffer.from(a.store.tunnel.get()!.slotKey),
+    )
+    expect(Buffer.from(b.store.tunnel.get()!.hostKey)).toEqual(Buffer.from(host))
+    expect(ready(net)).toBe(true)
+  })
+
+  it("rejects an old in-flight offer after reset without sending state on its superseded tx", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    const [a, b] = net.nodes as [(typeof net.nodes)[number], (typeof net.nodes)[number]]
+    let release!: () => void
+    const gate = new Promise<void>((done) => {
+      release = done
+    })
+    let held = false
+    let oldTx: string | undefined
+    net.replyHook(async (event) => {
+      if (!held && event.from === a.id && event.input.kind === "offer") {
+        held = true
+        oldTx = event.input.tx
+        await gate
+      }
+    })
+    net.sync()
+    await setImmediate()
+    expect(held).toBe(true)
+    a.exchange.reset()
+    net.connect(a, b)
+    a.exchange.sync(b.id)
+    b.exchange.sync(a.id)
+    release()
+    await net.drain()
+    expect(ready(net)).toBe(true)
+    expect(
+      net.sent.some(
+        (event) => event.from === a.id && event.input.kind === "state" && event.input.tx === oldTx,
+      ),
+    ).toBe(false)
+  })
+
+  it("keeps dropped and revoked barriers bound to the exact offer and complete exclusion set", async ({
+    resources,
+  }) => {
+    const net = network(resources, 2, true)
+    const [a, b] = net.nodes as [(typeof net.nodes)[number], (typeof net.nodes)[number]]
+    const tx = poolNonce()
+    expect(a.exchange.receive(b.id, { kind: "offer", tx, roster: net.snapshot.roster })).toEqual({
+      result: "kept",
+    })
+    expect(a.exchange.receive(b.id, { kind: "barrier", tx, by: b.id, phase: "dropped" })).toEqual({
+      result: "pending",
+    })
+    expect(a.exchange.receive(b.id, { kind: "barrier", tx, by: b.id, phase: "revoked" })).toEqual({
+      result: "stale",
+    })
+    expect(
+      a.exchange.receive(b.id, { kind: "barrier", tx: poolNonce(), by: b.id, phase: "dropped" }),
+    ).toEqual({ result: "stale" })
+    expect(a.exchange.ready(b.id, "dropped")).toBe(false)
+    await net.drain()
+  })
+
+  it("ignores a replaced socket's late reply and retries a refusal only after its deadline", async ({
+    resources,
+  }) => {
+    vi.useFakeTimers()
+    try {
+      const net = network(resources)
+      const [a, b] = net.nodes as [(typeof net.nodes)[number], (typeof net.nodes)[number]]
+      let refuse = true
+      net.hook((event) => {
+        if (refuse && event.input.kind === "offer") throw new Error("Disconnected")
+      })
+      net.sync()
+      await net.drain()
+      const before = net.sent.length
+      await vi.advanceTimersByTimeAsync(14_999)
+      expect(net.sent).toHaveLength(before)
+      refuse = false
+      net.connect(a, b)
+      net.sync()
+      await net.drain()
+      expect(ready(net)).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

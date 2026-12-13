@@ -107,6 +107,9 @@ export const runnerSettings = z.strictObject({
   // the system shell. From revision 44: a runner before it drops the key, and a UI offers the
   // picker only where the runner's settings report it.
   shell: terminalShell.optional(),
+  // Since 52: the pool's public tunnel switch. Only the owner edits it through tunnel.set.
+  // Generic settings.set rejects this key; frontends never write it back across runners.
+  fromAnywhere: z.boolean().optional(),
 })
 
 // Where the fetch of Nova stands: `off` while nothing has asked for it yet (from revision 33;
@@ -142,6 +145,7 @@ export const personSettingsStamps = z.strictObject({
   worktrees: stamp.optional(),
   agentMode: stamp.optional(),
   shippingGate: stamp.optional(),
+  fromAnywhere: stamp.optional(),
 })
 
 // A change of the settings (`settings.set`): those given, and, from revision 37, when the

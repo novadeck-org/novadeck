@@ -53,6 +53,7 @@ export type LinkDevicesOptions = {
   readonly deviceRecords: Pick<DeviceRecords, "find">
   /** The id this runner names its owner's frontend by: its desktop app's. */
   readonly appId: () => string
+  readonly poolKey?: (id: string) => boolean
   readonly log?: Log
 }
 
@@ -96,6 +97,8 @@ export class LinkDevices {
    */
   async credential(id: string, asked: boolean, session: Session): Promise<MachineCredential> {
     const device = this.named(session)
+    if ("id" in device && this.options.poolKey?.(device.id))
+      return { credential: null, refused: "outdated" }
     const machine = this.options.links.runner(id)
     if (machine === undefined)
       throw new DomainError("NOT_FOUND", "This runner isn't linked to that machine.")

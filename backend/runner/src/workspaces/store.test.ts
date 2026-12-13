@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto"
+import { createHash, randomBytes, randomUUID } from "node:crypto"
 import {
   chmodSync,
   existsSync,
@@ -259,7 +259,7 @@ describe("workspace metadata", () => {
     expect(first.id).toMatch(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(34)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(35)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       expect(() =>
         database
@@ -496,13 +496,13 @@ describe("workspace metadata", () => {
     const path = join(directory(), "workspace.sqlite")
     const future = new DatabaseSync(path)
     future.exec(
-      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 35",
+      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('saved'); PRAGMA user_version = 36",
     )
     future.close()
     expect(() => new WorkspaceStore(path)).toThrow(/newer/)
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(35)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(36)
       expect(database.prepare("SELECT value FROM future_data").get()?.value).toBe("saved")
     } finally {
       database.close()
@@ -554,7 +554,7 @@ describe("workspace metadata", () => {
     new WorkspaceStore(path).close()
     const database = new DatabaseSync(path)
     try {
-      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(34)
+      expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(35)
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([])
       // Every old table is gone, and so are the old names.
       expect(Object.keys(rowsOf(database)).toSorted()).toEqual(
@@ -576,6 +576,19 @@ describe("workspace metadata", () => {
           "settings",
           "terminals",
           "tunnel",
+          "tunnel_pending",
+          "tunnel_revokes",
+          "tunnel_acks",
+          "tunnel_retired",
+          "tunnel_handoffs",
+          "tunnel_handoff_pages",
+          "tunnel_handoff_receipts",
+          "tunnel_handoff_applied",
+          "tunnel_routes",
+          "tunnel_route_receipts",
+          "tunnel_candidates",
+          "tunnel_snapshots",
+          "tunnel_current",
           "tunnel_drops",
           "tunnel_edges",
           "tunnel_lock",
@@ -1973,8 +1986,8 @@ describe("workspace metadata", () => {
       // and adds a step in store.ts's migrations, from schemas/<version before>.sql, which
       // is added for it. Then record the new digest here.
       expect({ version, digest }).toEqual({
-        version: 34,
-        digest: "92a9fadcec795b704c1329c7ca74cf79f6d94d23ec53b5f4c0acb68efb032b08",
+        version: 35,
+        digest: "d5d8f432be1fe7d218e74ea886479689c97313dfbbeb41e30fa4818746a3f61e",
       })
     } finally {
       database.close()
@@ -2674,9 +2687,267 @@ main...feature', 'changes', '/p',
     expect(carried).toEqual(created)
   })
 
-  it("carries populated version 33 workspaces without inventing phone provenance", ({
+  it("carries version 34 forward, requiring local phones to pair again without exporting their sign-outs", ({
+    directory,
+    resources,
+  }) => {
+    const at = 1_900_000_000_000
+    const clock = vi.spyOn(Date, "now").mockReturnValue(at)
+    resources.defer(() => clock.mockRestore())
+    const runner = randomUUID()
+    const peer = randomUUID()
+    const slot = "a".repeat(26)
+    const epoch = "e".repeat(22)
+    const member = "m".repeat(22)
+    const other = "n".repeat(22)
+    const tx = "t".repeat(22)
+    const fresh = join(directory(), "fresh.sqlite")
+    new WorkspaceStore(fresh).close()
+    const created = new DatabaseSync(fresh)
+    const expectedSchema = normalisedSchemaOf(created)
+    created.close()
+    for (const tunnel of [true, false]) {
+      const folder = directory()
+      const path = join(folder, "workspace.sqlite")
+      const old = new DatabaseSync(path)
+      old.exec(`${readFileSync(new URL("schemas/34.sql", import.meta.url), "utf8")}
+        PRAGMA user_version = 34;
+        INSERT INTO settings (key, value) VALUES ('identity.id', '${runner}');
+        INSERT INTO projects (id, name, cwd) VALUES ('p', 'Shop', '/shop');
+        INSERT INTO sessions (id, project_id, name) VALUES ('s', 'p', 'Main');
+        INSERT INTO terminals (id, session_id, handle, cwd, agent_reports, saved_at)
+          VALUES ('t', 's', 'moth', '/shop', '{}', 3);
+        INSERT INTO messages (id, project_id, hop, from_kind, to_terminal, to_handle, to_agent,
+          text, sent_at, state, notified, stopped, from_lead, to_lead)
+          VALUES ('m', 'p', 1, 'novadeck', 't', 'moth', 'claude', 'Kept', 3, 'held', 0, 0, 0, 0);
+        INSERT INTO devices (id, name, secret_hash, created_at, via_runner, via_device)
+          VALUES ('${"c".repeat(22)}', 'Via credential', randomblob(32), 1, '${peer}', '${"v".repeat(22)}');
+        INSERT INTO devices (id, name, secret_hash, created_at)
+          VALUES ('${"l".repeat(22)}', 'Desktop credential', randomblob(32), 1);
+        INSERT INTO devices (id, name, public_key, created_at, via_runner, via_device)
+          VALUES ('${"p".repeat(22)}', 'Via key row', randomblob(65), 1, '${peer}', '${"w".repeat(22)}');
+        INSERT INTO devices (id, name, public_key, created_at, revoked_at, origin, key_slot, key_epoch, paired_by) VALUES
+          ('${"a".repeat(22)}', 'New proved phone', randomblob(65), 8, NULL, 'https://single.example.com', '${slot}', '${epoch}', '${runner}'),
+          ('${"b".repeat(22)}', 'Proved revoke', randomblob(65), 8, 9, 'https://single.example.com', '${slot}', '${epoch}', '${runner}'),
+          ('${"d".repeat(22)}', 'First forgotten slot', randomblob(65), 1, 2, 'https://oldslot.relay.example.com', '${"b".repeat(26)}', '${"f".repeat(22)}', '${runner}'),
+          ('${"f".repeat(22)}', 'Second forgotten slot', randomblob(65), 3, 4, 'https://nextslot.relay.example.com', '${"c".repeat(26)}', '${"g".repeat(22)}', '${runner}'),
+          ('${"r".repeat(22)}', 'Ambiguous old revoke', randomblob(65), 1, 3, 'https://single.example.com', NULL, NULL, NULL),
+          ('${"s".repeat(22)}', 'Unproved local phone', randomblob(65), 1, NULL, 'https://single.example.com', NULL, NULL, NULL);
+        INSERT INTO links (runner_id, name, word, key_id, secret_hash, created_at, revokes, secure_pair)
+          VALUES ('${peer}', 'Łódź', 'vps', '${"k".repeat(22)}', randomblob(32), 1, '["old-revoke"]', 1);`)
+      if (tunnel)
+        old.exec(`INSERT INTO tunnel (id,slot_key,host_key,relay,secret,secret_relay,enabled,rebinding,
+          rebind_from,created_at,born,founder,roster_version,origin,epoch,next_epoch,retired,
+          legacy_issuer,enabled_at,relay_at,rotation_pending) VALUES
+          (1,randomblob(32),randomblob(32),'https://relay.example.com','kept-secret',
+          'https://relay.example.com',0,1,'${"b".repeat(26)}',9,1,'${runner}','${"v".repeat(22)}',
+          'https://single.example.com','${epoch}','${"x".repeat(22)}','${"r".repeat(22)}',NULL,2,3,1);
+          INSERT INTO tunnel_members VALUES ('${member}','${runner}','${slot}',randomblob(32),51,'Here'),
+            ('${other}','${peer}','${slot}',randomblob(32),51,'Łódź');
+          INSERT INTO tunnel_edges VALUES ('${"k".repeat(22)}','${member}','${other}');
+          INSERT INTO tunnel_drops VALUES ('${"d".repeat(22)}','${slot}','${randomUUID()}',randomblob(32),0);
+          INSERT INTO tunnel_work VALUES ('${tx}','${runner}','${"h".repeat(43)}',52,'prepared','{}',NULL,'{}');
+          INSERT INTO tunnel_lock VALUES (1,'${tx}','${"v".repeat(22)}');`)
+      const before = rowsOf(old)
+      const columns: Record<string, readonly string[]> = Object.fromEntries(
+        Object.keys(before).map((table) => [
+          table,
+          (old.prepare(`PRAGMA table_info("${table}")`).all() as { name: string }[]).map(
+            ({ name }) => name,
+          ),
+        ]),
+      )
+      old.close()
+      for (let reopen = 0; reopen < 2; reopen += 1) {
+        clock.mockReturnValue(at + reopen * 60_000)
+        new WorkspaceStore(path).close()
+        const after = new DatabaseSync(path)
+        try {
+          expect(after.prepare("PRAGMA user_version").get()?.user_version).toBe(35)
+          expect(normalisedSchemaOf(after)).toEqual(expectedSchema)
+          expect(after.prepare("PRAGMA foreign_key_check").all()).toEqual([])
+          for (const [table, names] of Object.entries(columns))
+            expect(
+              after
+                .prepare(`SELECT ${names.map((name) => `"${name}"`).join(", ")} FROM "${table}"`)
+                .all()
+                .map((row) => JSON.stringify(row))
+                .toSorted(),
+            ).toEqual(
+              before[table]
+                .map((json: string) => {
+                  const row = JSON.parse(json) as Record<string, unknown>
+                  if (
+                    table === "devices" &&
+                    ["a".repeat(22), "s".repeat(22)].includes(String(row.id))
+                  )
+                    row.revoked_at = at
+                  return JSON.stringify(row)
+                })
+                .toSorted(),
+            )
+          expect(after.prepare("SELECT id, key_local_only FROM devices ORDER BY id").all()).toEqual(
+            ["a", "b", "c", "d", "f", "l", "p", "r", "s"].map((letter) => ({
+              id: letter.repeat(22),
+              key_local_only: ["c", "l", "p"].includes(letter) ? 0 : 1,
+            })),
+          )
+          for (const table of Object.keys(rowsOf(after)).filter((name) => !(name in before)))
+            expect(after.prepare(`SELECT * FROM "${table}"`).all()).toEqual([])
+        } finally {
+          after.close()
+        }
+      }
+      expect(readdirSync(folder).some((file) => file.includes(".earlier-"))).toBe(false)
+    }
+  })
+
+  it("keeps immutable handoff evidence and private candidates after delivery work is drained", ({
     directory,
   }) => {
+    const path = join(directory(), "workspace.sqlite")
+    const store = new WorkspaceStore(path)
+    const database = store["database"]
+    const tx = "t".repeat(22)
+    const slot = "a".repeat(26)
+    const voter = randomUUID()
+    const recipient = randomUUID()
+    const id = "d".repeat(22)
+    const digest = "g".repeat(43)
+    const hash = "h".repeat(43)
+    const member = "m".repeat(22)
+    const epoch = "e".repeat(22)
+    const edge = "k".repeat(22)
+    const payload = JSON.stringify({
+      key: { kind: "revoke", slot, publicKey: "kept-key", pairedBy: voter },
+    })
+    database
+      .prepare("INSERT INTO tunnel_pending VALUES (?,?,?,'enrol',?)")
+      .run(recipient, slot, id, payload)
+    database.prepare("UPDATE tunnel_pending SET kind = 'revoke' WHERE peer = ?").run(recipient)
+    expect(() => database.exec("UPDATE tunnel_pending SET kind = 'enrol'")).toThrow(
+      /pending revoke/,
+    )
+    database.prepare("INSERT INTO tunnel_revokes VALUES (?,?,?)").run(slot, id, payload)
+    database
+      .prepare(
+        "INSERT INTO tunnel_handoffs (tx,slot,by,phase,digest,recipient,count,hash) VALUES (?,?,?,'vote',?,?,1,?)",
+      )
+      .run(tx, slot, voter, digest, recipient, hash)
+    database
+      .prepare("INSERT INTO tunnel_handoff_pages VALUES (?,?,?,'vote',0,?,1,?,?)")
+      .run(tx, slot, voter, digest, hash, `[${payload}]`)
+    database
+      .prepare("INSERT INTO tunnel_handoff_receipts VALUES (?,?,?,?,'vote',1,?,?)")
+      .run(tx, slot, voter, recipient, hash, digest)
+    database
+      .prepare("INSERT INTO tunnel_handoff_applied VALUES (?,?,?,'vote')")
+      .run(tx, slot, voter)
+    database
+      .prepare("INSERT INTO tunnel_routes VALUES (?,?,?,?,?,?)")
+      .run(tx, edge, recipient, slot, member, '{"restricted":true}')
+    database
+      .prepare("INSERT INTO tunnel_route_receipts VALUES (?,?,?,'receipt',?)")
+      .run(tx, edge, recipient, digest)
+    database
+      .prepare("INSERT INTO tunnel_candidates VALUES (?,?,?,randomblob(32),randomblob(32),?)")
+      .run(tx, member, slot, '{"secret":"staged-local-secret"}')
+    database
+      .prepare("INSERT INTO tunnel_snapshots VALUES (?,?,?,?)")
+      .run(tx, hash, '{"head":null,"version":"held"}', "[]")
+    database
+      .prepare("INSERT INTO tunnel_current VALUES (1,?)")
+      .run('{"head":null,"version":"committed"}')
+    const hostKey = randomBytes(32)
+    database
+      .prepare("INSERT INTO tunnel_acks VALUES (?,?,?,?,?,?)")
+      .run(slot, "https://slot.example.com", epoch, id, member, hostKey)
+    database
+      .prepare("INSERT INTO tunnel_acks VALUES (?,?,?,?,?,?)")
+      .run(slot, "https://slot.example.com", "f".repeat(22), id, member, hostKey)
+    database.prepare("INSERT INTO tunnel_retired VALUES (?,?)").run(slot, epoch)
+    database.exec("DELETE FROM tunnel_pending")
+    for (const table of [
+      "tunnel_revokes",
+      "tunnel_handoffs",
+      "tunnel_handoff_pages",
+      "tunnel_handoff_receipts",
+      "tunnel_route_receipts",
+    ])
+      expect(() =>
+        database.exec(
+          `UPDATE ${table} SET ${table === "tunnel_revokes" ? "payload = '{}'" : "digest = '" + "x".repeat(43) + "'"}`,
+        ),
+      ).toThrow(/immutable/)
+    const before = rowsOf(database)
+    store.close()
+    for (let reopen = 0; reopen < 2; reopen += 1) {
+      const carried = new WorkspaceStore(path)
+      expect(rowsOf(carried["database"])).toEqual(before)
+      expect(carried.queries.all`SELECT * FROM tunnel_pending`).toEqual([])
+      carried.close()
+    }
+  })
+
+  it("bounds recovery records and rejects malformed pages, pins and local cleanup markers", ({
+    store,
+  }) => {
+    const database = store()["database"]
+    const tx = "t".repeat(22)
+    const slot = "a".repeat(26)
+    const voter = randomUUID()
+    const recipient = randomUUID()
+    const hash = "h".repeat(43)
+    const digest = "d".repeat(43)
+    const id = "k".repeat(22)
+    database
+      .prepare(
+        "INSERT INTO tunnel_handoffs (tx,slot,by,phase,digest,recipient,count,hash) VALUES (?,?,?,'vote',?,?,65,?)",
+      )
+      .run(tx, slot, voter, digest, recipient, hash)
+    const page = database.prepare(
+      "INSERT INTO tunnel_handoff_pages VALUES (?,?,?,'vote',?,?,65,?,?)",
+    )
+    for (const [index, payload] of [
+      [0, "{}"],
+      [0, "not json"],
+      [0, JSON.stringify(Array.from({ length: 65 }, () => ({})))],
+      [64, "[{},{}]"],
+      [0, "[]"],
+    ] as const)
+      expect(() => page.run(tx, slot, voter, index, digest, hash, payload)).toThrow()
+    const snapshot = database.prepare("INSERT INTO tunnel_snapshots VALUES (?,?,?,?)")
+    expect(() => snapshot.run(tx, hash, "{}", "{}")).toThrow(/CHECK/)
+    expect(() => snapshot.run(tx, hash, "[]", "[]")).toThrow(/CHECK/)
+    expect(() =>
+      snapshot.run(tx, hash, JSON.stringify({ name: "é".repeat(100_000) }), "[]"),
+    ).toThrow(/CHECK/)
+    const pending = database.prepare("INSERT INTO tunnel_pending VALUES (?,?,?,?,?)")
+    expect(() => pending.run(recipient, slot, id, "cleanup", "{}")).toThrow(/CHECK/)
+    expect(() => pending.run(recipient, slot, id, "revoke", "[]")).toThrow(/CHECK/)
+    expect(() =>
+      database
+        .prepare("INSERT INTO tunnel_candidates VALUES (?, ?, ?, zeroblob(31), zeroblob(32), '{}')")
+        .run(tx, "m".repeat(22), slot),
+    ).toThrow(/CHECK/)
+    database
+      .prepare(
+        "INSERT INTO devices (id,name,public_key,created_at) VALUES (?,'Phone',zeroblob(65),1)",
+      )
+      .run(id)
+    expect(() => database.exec("UPDATE devices SET key_local_only = 2")).toThrow(/CHECK/)
+    database.exec("UPDATE devices SET key_local_only = 1")
+    expect(database.prepare("SELECT key_local_only FROM devices").get()?.key_local_only).toBe(1)
+    expect(() => database.exec("INSERT INTO tunnel_current VALUES (2,'{}')")).toThrow(/CHECK/)
+  })
+
+  it("carries populated version 33 workspaces without inventing phone provenance", ({
+    directory,
+    resources,
+  }) => {
+    const at = 1_900_000_000_000
+    const clock = vi.spyOn(Date, "now").mockReturnValue(at)
+    resources.defer(() => clock.mockRestore())
     const issuer = randomUUID()
     const peer = randomUUID()
     const fresh = join(directory(), "fresh.sqlite")
@@ -2733,13 +3004,14 @@ main...feature', 'changes', '/p',
       )
       old.close()
       for (let reopen = 0; reopen < 2; reopen += 1) {
+        clock.mockReturnValue(at + reopen * 60_000)
         const carried = new WorkspaceStore(path)
         // A newly generated identity cannot become evidence about an earlier pairing.
         carried.settings.runnerId()
         carried.close()
         const after = new DatabaseSync(path)
         try {
-          expect(after.prepare("PRAGMA user_version").get()?.user_version).toBe(34)
+          expect(after.prepare("PRAGMA user_version").get()?.user_version).toBe(35)
           expect(normalisedSchemaOf(after)).toEqual(expectedSchema)
           for (const [table, names] of Object.entries(columns)) {
             if (table === "settings") continue
@@ -2749,7 +3021,19 @@ main...feature', 'changes', '/p',
                 .all()
                 .map((row) => JSON.stringify(row))
                 .toSorted(),
-            ).toEqual(before[table])
+            ).toEqual(
+              before[table]
+                .map((json: string) => {
+                  const row = JSON.parse(json) as Record<string, unknown>
+                  if (
+                    table === "devices" &&
+                    ["a".repeat(22), "s".repeat(22)].includes(String(row.id))
+                  )
+                    row.revoked_at = at
+                  return JSON.stringify(row)
+                })
+                .toSorted(),
+            )
           }
           expect(
             after.prepare("SELECT DISTINCT key_slot, key_epoch, paired_by FROM devices").all(),
@@ -2911,12 +3195,12 @@ main...feature', 'changes', '/p',
     migrated.tunnel.keys(keys, 5)
     expect(migrated.tunnel.get()).toEqual({
       ...keys,
-      founder: null,
-      origin: null,
-      epoch: null,
       relay: null,
       secret: null,
       secretRelay: null,
+      founder: null,
+      origin: null,
+      epoch: null,
       enabled: false,
       rebind: null,
       createdAt: 5,
@@ -2948,7 +3232,14 @@ main...feature', 'changes', '/p',
     const after = new DatabaseSync(path)
     try {
       expect(after.prepare("SELECT * FROM devices ORDER BY rowid").all()).toEqual(
-        before.map((row) => ({ ...row, key_slot: null, key_epoch: null, paired_by: null })),
+        before.map((row) => ({
+          ...row,
+          key_slot: null,
+          key_epoch: null,
+          paired_by: null,
+          key_local_only: row.public_key === null ? 0 : 1,
+          revoked_at: row.public_key === null ? row.revoked_at : expect.any(Number),
+        })),
       )
       // One row only, and keys of 32 bytes.
       expect(() =>
@@ -3021,7 +3312,15 @@ main...feature', 'changes', '/p',
             expect(key).toBeNull()
             return row
           }),
-      ).toEqual(before.map((row) => ({ ...row, key_slot: null, key_epoch: null, paired_by: null })))
+      ).toEqual(
+        before.map((row) => ({
+          ...row,
+          key_slot: null,
+          key_epoch: null,
+          paired_by: null,
+          key_local_only: 0,
+        })),
+      )
     } finally {
       after.close()
     }

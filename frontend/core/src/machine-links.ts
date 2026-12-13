@@ -27,6 +27,49 @@ export type MachineLink = {
   readonly state: MachineLinkState
   readonly since: number
   readonly waiting?: number
+  readonly pool?: MachinePoolState
+  readonly blocking?: PoolRunnerRef
+}
+
+export type PoolRunnerRef = { readonly id: string; readonly name: string }
+export type MachinePoolState =
+  | "pending"
+  | "ready"
+  | "outdated"
+  | "insecure-link"
+  | "merge-required"
+  | "update-relay"
+  | "slot-full"
+  | "conflict"
+export type PoolRemovePlan = {
+  readonly tx: string
+  readonly cut: readonly PoolRunnerRef[]
+  readonly away: readonly PoolRunnerRef[]
+}
+export type PoolForgetPlan = {
+  readonly tx: string
+  readonly keep: readonly PoolRunnerRef[]
+  readonly away: readonly PoolRunnerRef[]
+  readonly excluded: readonly PoolRunnerRef[]
+}
+export type PoolJoinPlan = {
+  readonly tx: string
+  readonly slot: string
+  readonly roster: readonly PoolRunnerRef[]
+  readonly phones: number
+}
+export type PoolAdmission = {
+  readonly tx: string
+  readonly digest: string
+  readonly sponsor: PoolRunnerRef
+  readonly joining: PoolRunnerRef
+  readonly slot: string
+  readonly roster: readonly PoolRunnerRef[]
+}
+export type PoolRemoval = {
+  readonly tx: string
+  readonly pending: readonly PoolRunnerRef[]
+  readonly cut: readonly PoolRunnerRef[]
 }
 
 // What a link's waiting messages say to the person; nothing where none wait.
@@ -50,6 +93,13 @@ export type MachineLinks = {
   readonly join: (code: string) => Promise<MachineLink>
   readonly remove: (id: string) => Promise<void>
   readonly rename: (id: string, word: string) => Promise<MachineLink>
+  // Revision 52 previews never confirm themselves. A confirmation names this session's plan.
+  readonly removePlan?: (id: string) => Promise<PoolRemovePlan>
+  readonly removePool?: (id: string, tx: string) => Promise<void>
+  readonly joinPlan?: (id: string) => Promise<PoolJoinPlan>
+  readonly joinPool?: (tx: string) => Promise<void>
+  readonly admissions?: () => Promise<readonly PoolAdmission[]>
+  readonly approve?: (tx: string, digest: string, allow: boolean) => Promise<void>
   // This computer's listener for other devices, where its runner has one to set (a desktop
   // app's, from revision 40); absent otherwise.
   readonly listener?: MachineListener
@@ -136,6 +186,8 @@ export type TunnelView = {
   readonly problem?: string
   readonly phones: number
   readonly origin: string | null
+  readonly recovery?: "change-secret" | "unknown"
+  readonly removal?: PoolRemoval
 }
 
 // A change the person makes: each left out stays. A secret of null forgets it; `rebind` takes a
@@ -160,6 +212,8 @@ export type MachineTunnel = {
   readonly invite: () => Promise<{ readonly url: string; readonly expiresAt: number }>
   // "Forget every phone": answers how many were signed out.
   readonly forget: () => Promise<{ readonly phones: number }>
+  readonly forgetPlan?: (exclude: readonly string[]) => Promise<PoolForgetPlan>
+  readonly forgetPool?: (tx: string) => Promise<{ readonly phones: number }>
 }
 
 // What a link's state says to the person.

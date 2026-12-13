@@ -56,7 +56,9 @@ import { createTranscriptSealer, transcriptsAvailable } from "./terminals/sealin
 import { SeenTerminals } from "./terminals/seen.js"
 import { Uploads } from "./terminals/uploads.js"
 import { watchWorking } from "./terminals/working.js"
+import { PoolJournal } from "./tunnel/journal.js"
 import { loadLink, type Link } from "./tunnel/link.js"
+import { Pool } from "./tunnel/pool.js"
 import { Tunnel } from "./tunnel/tunnel.js"
 import { Voice } from "./voice/service.js"
 import { Works } from "./works/works.js"
@@ -116,7 +118,12 @@ export type RunnerOptions = {
    * build phones load over it (`web`; `listen.web` by default). It stays off until its owner
    * turns it on (`tunnel.set`).
    */
-  tunnel?: { readonly relay?: string; readonly link?: string; readonly web?: string }
+  tunnel?: {
+    readonly relay?: string
+    readonly link?: string
+    readonly web?: string
+    readonly adoption?: boolean
+  }
   /**
    * The 32-byte key saved transcripts are encrypted with, or null where none can be kept
    * safe, as the desktop app's main process unwraps it from the system's keychain and a
@@ -1133,7 +1140,18 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
   const noAddress = listening
     ? 'Turn on "Let other devices reach this computer" in Preferences > Machines.'
     : undefined
+  const journal = new PoolJournal(store.queries)
+  let pool: Pool | undefined
   const devices = new Devices(store.devices, {
+    pool: {
+      current: () => pool?.state.devicePool(),
+      recordRevoke: (item) => pool?.handoffs.record(item),
+      afterCommit: (effect) => journal.afterCommit(effect),
+      changed: (id) => {
+        tunnel.refreshPins(id)
+        void pool?.delivery.flush()
+      },
+    },
     publicUrl: address,
     machines: machinesOn,
     // Runners on one host share its cookies: each has its own.
@@ -1166,6 +1184,17 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     ...(noAddress !== undefined && { noAddress }),
     ...(options.linkSocket !== undefined && { socket: options.linkSocket }),
   })
+  pool = new Pool({
+    self: identity,
+    links,
+    devices,
+    tunnel,
+    store,
+    journal,
+    ...(options.tunnel?.relay && { relay: options.tunnel.relay }),
+    adoption: options.tunnel?.adoption === true,
+    enabled: machinesOn,
+  })
   // A server install's updates: the newest release on its channel, and an update a frontend
   // starts, followed across the restart that ends this runner.
   const serverUpdates = options.server === undefined ? undefined : new ServerUpdates(options.server)
@@ -1187,6 +1216,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     devices,
     deviceRecords: store.devices,
     appId: () => store.settings.appId(),
+    poolKey: (id) => pool?.isPoolKey(id) ?? false,
   })
   const sessions = createSessions({
     revision: compatibility.revision,
@@ -1244,6 +1274,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
       links,
       linkMessages,
       linkDevices,
+      pool,
       preferences,
       ...(listening !== undefined && { listening }),
       tunnel,
@@ -1251,7 +1282,14 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     }),
     // What each principal may call: the owner everything, a device all but adding one, a
     // linked runner only what links call, once its hello passed, and an invite only pairing.
-    permits: (session, path) => permits(session, path, (greeting) => links.greetedOn(greeting)),
+    permits: (session, path) => {
+      if (
+        links.restricted(session) &&
+        !["link.hello", "link.tunnel", "link.device", "link.drop"].includes(path.join("."))
+      )
+        return false
+      return permits(session, path, (greeting) => links.greetedOn(greeting))
+    },
     error: apiError,
     failed: logFailure,
     // Each line names the device a session proved itself as, by its id: null for the owner.
@@ -1317,6 +1355,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
             listening.close(),
             new Promise((resolve) => setTimeout(resolve, 2_000).unref()),
           ])
+        pool?.close()
         tunnel.close()
         serverUpdates?.close()
         linkMessages.close()

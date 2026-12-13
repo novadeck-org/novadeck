@@ -140,7 +140,9 @@ const projectOf = ({ pinned, ...project }: ProjectRow): Project => ({
 // never goes to another.
 // 34: secure link pairing evidence, tunnel membership and durable change records, and each
 // phone sign-in's slot, epoch and pairing runner. Old keys keep their unknown provenance.
-const schemaVersion = 34
+// 35: durable device delivery, immutable revocation handoffs and their receipts, retained
+// routes and local candidates. Local departure cleanup never becomes an exportable revoke.
+const schemaVersion = 35
 const schema = `
   CREATE TABLE projects (
     position INTEGER PRIMARY KEY,
@@ -522,6 +524,8 @@ const schema = `
     key_slot TEXT CHECK(key_slot IS NULL OR (length(key_slot) = 26 AND key_slot NOT GLOB '*[^a-z2-7]*')),
     key_epoch TEXT CHECK(key_epoch IS NULL OR (length(key_epoch) = 22 AND key_epoch NOT GLOB '*[^A-Za-z0-9_-]*')),
     paired_by TEXT CHECK(paired_by IS NULL OR length(paired_by) = 36),
+    -- A local departure cleanup, distinct from a real sign-out that can be exported.
+    key_local_only INTEGER NOT NULL DEFAULT 0 CHECK(key_local_only IN (0, 1)),
     -- One kind or the other.
     CHECK ((secret_hash IS NULL) <> (public_key IS NULL))
   ) STRICT;
@@ -636,6 +640,136 @@ const schema = `
     tx TEXT NOT NULL REFERENCES tunnel_work(tx),
     input_version TEXT NOT NULL CHECK(length(input_version) = 22 AND input_version NOT GLOB '*[^A-Za-z0-9_-]*')
   ) STRICT;
+  -- Mutable per-peer delivery, separate from the immutable vote and final batches.
+  CREATE TABLE tunnel_pending (
+    peer TEXT NOT NULL CHECK(length(peer) = 36),
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    id TEXT NOT NULL CHECK(length(id) = 22 AND id NOT GLOB '*[^A-Za-z0-9_-]*'),
+    kind TEXT NOT NULL CHECK(kind IN ('enrol', 'revoke')),
+    payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) <= 196608 AND json_valid(payload) AND json_type(payload) = 'object'),
+    PRIMARY KEY(peer, slot, id)
+  ) STRICT;
+  CREATE TRIGGER tunnel_pending_revoke BEFORE UPDATE ON tunnel_pending
+    WHEN OLD.kind = 'revoke' AND NEW.kind <> 'revoke'
+    BEGIN SELECT RAISE(ABORT, 'A pending revoke cannot become an enrolment'); END;
+  -- Only real revocations enter this journal. Local departure cleanup stays on devices.
+  CREATE TABLE tunnel_revokes (
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    id TEXT NOT NULL CHECK(length(id) = 22 AND id NOT GLOB '*[^A-Za-z0-9_-]*'),
+    payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) <= 196608 AND json_valid(payload) AND json_type(payload) = 'object'),
+    PRIMARY KEY(slot, id)
+  ) STRICT;
+  CREATE TRIGGER tunnel_revokes_immutable BEFORE UPDATE ON tunnel_revokes
+    BEGIN SELECT RAISE(ABORT, 'A real revoke is immutable'); END;
+  CREATE TABLE tunnel_acks (
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    origin TEXT NOT NULL CHECK(length(origin) BETWEEN 1 AND 256),
+    epoch TEXT NOT NULL CHECK(length(epoch) = 22 AND epoch NOT GLOB '*[^A-Za-z0-9_-]*'),
+    id TEXT NOT NULL CHECK(length(id) = 22 AND id NOT GLOB '*[^A-Za-z0-9_-]*'),
+    member TEXT NOT NULL CHECK(length(member) = 22 AND member NOT GLOB '*[^A-Za-z0-9_-]*'),
+    host_key BLOB NOT NULL CHECK(length(host_key) = 32),
+    PRIMARY KEY(slot, origin, epoch, id, member, host_key)
+  ) STRICT;
+  CREATE TABLE tunnel_retired (
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    epoch TEXT NOT NULL CHECK(length(epoch) = 22 AND epoch NOT GLOB '*[^A-Za-z0-9_-]*'),
+    PRIMARY KEY(slot, epoch)
+  ) STRICT;
+  -- Whole-batch identity and recipient; its records are frozen in separately bounded pages.
+  CREATE TABLE tunnel_handoffs (
+    tx TEXT NOT NULL CHECK(length(tx) = 22 AND tx NOT GLOB '*[^A-Za-z0-9_-]*'),
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    by TEXT NOT NULL CHECK(length(by) = 36),
+    phase TEXT NOT NULL CHECK(phase IN ('vote', 'final')),
+    digest TEXT NOT NULL CHECK(length(digest) = 43 AND digest NOT GLOB '*[^A-Za-z0-9_-]*'),
+    recipient TEXT NOT NULL CHECK(length(recipient) = 36),
+    count INTEGER NOT NULL CHECK(count BETWEEN 0 AND 9007199254740991),
+    hash TEXT NOT NULL CHECK(length(hash) = 43 AND hash NOT GLOB '*[^A-Za-z0-9_-]*'),
+    -- Local journal position frozen with the vote, independent of delivery progress.
+    revoke_cut INTEGER NOT NULL DEFAULT 0 CHECK(revoke_cut BETWEEN 0 AND 9007199254740991),
+    PRIMARY KEY(tx, slot, by, phase)
+  ) STRICT;
+  CREATE TRIGGER tunnel_handoffs_immutable BEFORE UPDATE ON tunnel_handoffs
+    BEGIN SELECT RAISE(ABORT, 'A handoff batch is immutable'); END;
+  CREATE TABLE tunnel_handoff_pages (
+    tx TEXT NOT NULL CHECK(length(tx) = 22 AND tx NOT GLOB '*[^A-Za-z0-9_-]*'),
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    by TEXT NOT NULL CHECK(length(by) = 36),
+    phase TEXT NOT NULL CHECK(phase IN ('vote', 'final')),
+    page_index INTEGER NOT NULL CHECK(page_index BETWEEN 0 AND 9007199254740991),
+    digest TEXT NOT NULL CHECK(length(digest) = 43 AND digest NOT GLOB '*[^A-Za-z0-9_-]*'),
+    count INTEGER NOT NULL CHECK(count BETWEEN 0 AND 9007199254740991),
+    hash TEXT NOT NULL CHECK(length(hash) = 43 AND hash NOT GLOB '*[^A-Za-z0-9_-]*'),
+    payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) <= 196608 AND json_valid(payload) AND json_type(payload) = 'array' AND json_array_length(payload) <= 64),
+    PRIMARY KEY(tx, slot, by, phase, page_index),
+    CHECK((count = 0 AND page_index = 0 AND json_array_length(payload) = 0) OR
+      (count > 0 AND json_array_length(payload) BETWEEN 1 AND 64 AND page_index + json_array_length(payload) <= count)),
+    FOREIGN KEY(tx, slot, by, phase) REFERENCES tunnel_handoffs(tx, slot, by, phase)
+  ) STRICT;
+  CREATE TRIGGER tunnel_handoff_pages_immutable BEFORE UPDATE ON tunnel_handoff_pages
+    BEGIN SELECT RAISE(ABORT, 'A handoff page is immutable'); END;
+  CREATE TABLE tunnel_handoff_receipts (
+    tx TEXT NOT NULL CHECK(length(tx) = 22 AND tx NOT GLOB '*[^A-Za-z0-9_-]*'),
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    voter TEXT NOT NULL CHECK(length(voter) = 36),
+    recipient TEXT NOT NULL CHECK(length(recipient) = 36),
+    phase TEXT NOT NULL CHECK(phase IN ('vote', 'final')),
+    count INTEGER NOT NULL CHECK(count BETWEEN 0 AND 9007199254740991),
+    hash TEXT NOT NULL CHECK(length(hash) = 43 AND hash NOT GLOB '*[^A-Za-z0-9_-]*'),
+    digest TEXT NOT NULL CHECK(length(digest) = 43 AND digest NOT GLOB '*[^A-Za-z0-9_-]*'),
+    PRIMARY KEY(tx, slot, voter, recipient, phase)
+  ) STRICT;
+  CREATE TRIGGER tunnel_handoff_receipts_immutable BEFORE UPDATE ON tunnel_handoff_receipts
+    BEGIN SELECT RAISE(ABORT, 'A handoff receipt is immutable'); END;
+  CREATE TABLE tunnel_handoff_applied (
+    tx TEXT NOT NULL CHECK(length(tx) = 22 AND tx NOT GLOB '*[^A-Za-z0-9_-]*'),
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    by TEXT NOT NULL CHECK(length(by) = 36),
+    phase TEXT NOT NULL CHECK(phase IN ('vote', 'final')),
+    PRIMARY KEY(tx, slot, by, phase),
+    FOREIGN KEY(tx, slot, by, phase) REFERENCES tunnel_handoffs(tx, slot, by, phase)
+  ) STRICT;
+  -- Retained credentials and routing evidence outlive ordinary machine membership.
+  CREATE TABLE tunnel_routes (
+    tx TEXT NOT NULL CHECK(length(tx) = 22 AND tx NOT GLOB '*[^A-Za-z0-9_-]*'),
+    edge TEXT NOT NULL CHECK(length(edge) = 22 AND edge NOT GLOB '*[^A-Za-z0-9_-]*'),
+    peer TEXT NOT NULL CHECK(length(peer) = 36),
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    member TEXT NOT NULL CHECK(length(member) = 22 AND member NOT GLOB '*[^A-Za-z0-9_-]*'),
+    payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) <= 196608 AND json_valid(payload) AND json_type(payload) = 'object'),
+    PRIMARY KEY(tx, edge, slot, member)
+  ) STRICT;
+  CREATE TABLE tunnel_route_receipts (
+    tx TEXT NOT NULL CHECK(length(tx) = 22 AND tx NOT GLOB '*[^A-Za-z0-9_-]*'),
+    edge TEXT NOT NULL CHECK(length(edge) = 22 AND edge NOT GLOB '*[^A-Za-z0-9_-]*'),
+    by TEXT NOT NULL CHECK(length(by) = 36),
+    phase TEXT NOT NULL CHECK(phase IN ('receipt', 'release')),
+    digest TEXT NOT NULL CHECK(length(digest) = 43 AND digest NOT GLOB '*[^A-Za-z0-9_-]*'),
+    PRIMARY KEY(tx, edge, by, phase)
+  ) STRICT;
+  CREATE TRIGGER tunnel_route_receipts_immutable BEFORE UPDATE ON tunnel_route_receipts
+    BEGIN SELECT RAISE(ABORT, 'A route receipt is immutable'); END;
+  -- Private candidates never enter a roster or a link response. Payload keeps staged slot state.
+  CREATE TABLE tunnel_candidates (
+    tx TEXT PRIMARY KEY CHECK(length(tx) = 22 AND tx NOT GLOB '*[^A-Za-z0-9_-]*'),
+    member TEXT NOT NULL CHECK(length(member) = 22 AND member NOT GLOB '*[^A-Za-z0-9_-]*'),
+    slot TEXT CHECK(slot IS NULL OR (length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*')),
+    slot_key BLOB CHECK(slot_key IS NULL OR length(slot_key) = 32),
+    host_key BLOB NOT NULL CHECK(length(host_key) = 32),
+    payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) <= 196608 AND json_valid(payload) AND json_type(payload) = 'object')
+  ) STRICT;
+  CREATE TABLE tunnel_snapshots (
+    tx TEXT NOT NULL CHECK(length(tx) = 22 AND tx NOT GLOB '*[^A-Za-z0-9_-]*'),
+    hash TEXT NOT NULL CHECK(length(hash) = 43 AND hash NOT GLOB '*[^A-Za-z0-9_-]*'),
+    roster TEXT NOT NULL CHECK(length(CAST(roster AS BLOB)) <= 196608 AND json_valid(roster) AND json_type(roster) = 'object'),
+    drops TEXT NOT NULL CHECK(length(CAST(drops AS BLOB)) <= 196608 AND json_valid(drops) AND json_type(drops) = 'array'),
+    PRIMARY KEY(tx, hash)
+  ) STRICT;
+  CREATE TABLE tunnel_current (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    roster TEXT NOT NULL CHECK(length(CAST(roster AS BLOB)) <= 196608 AND json_valid(roster) AND json_type(roster) = 'object')
+  ) STRICT;
+
 `
 /**
  * A step that carries a database forward: the SQL that version's tables needed, or, where
@@ -1786,6 +1920,149 @@ const migrations: Readonly<Record<number, Step>> = {
     `)
     database.prepare("UPDATE tunnel SET legacy_issuer = ? WHERE id = 1").run(issuer)
   },
+  // Phones paired before the recovery build must pair again. Keep their key bytes and
+  // provenance, but make this a local cleanup, never an exportable revoke. Credentials and
+  // via rows stay usable. No delivery work is generated by opening the store.
+  34: (database) => {
+    database.exec(`
+    ALTER TABLE devices ADD COLUMN key_local_only INTEGER NOT NULL DEFAULT 0
+      CHECK(key_local_only IN (0, 1));
+  -- Mutable per-peer delivery, separate from the immutable vote and final batches.
+  CREATE TABLE tunnel_pending (
+    peer TEXT NOT NULL CHECK(length(peer) = 36),
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    id TEXT NOT NULL CHECK(length(id) = 22 AND id NOT GLOB '*[^A-Za-z0-9_-]*'),
+    kind TEXT NOT NULL CHECK(kind IN ('enrol', 'revoke')),
+    payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) <= 196608 AND json_valid(payload) AND json_type(payload) = 'object'),
+    PRIMARY KEY(peer, slot, id)
+  ) STRICT;
+  CREATE TRIGGER tunnel_pending_revoke BEFORE UPDATE ON tunnel_pending
+    WHEN OLD.kind = 'revoke' AND NEW.kind <> 'revoke'
+    BEGIN SELECT RAISE(ABORT, 'A pending revoke cannot become an enrolment'); END;
+  -- Only real revocations enter this journal. Local departure cleanup stays on devices.
+  CREATE TABLE tunnel_revokes (
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    id TEXT NOT NULL CHECK(length(id) = 22 AND id NOT GLOB '*[^A-Za-z0-9_-]*'),
+    payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) <= 196608 AND json_valid(payload) AND json_type(payload) = 'object'),
+    PRIMARY KEY(slot, id)
+  ) STRICT;
+  CREATE TRIGGER tunnel_revokes_immutable BEFORE UPDATE ON tunnel_revokes
+    BEGIN SELECT RAISE(ABORT, 'A real revoke is immutable'); END;
+  CREATE TABLE tunnel_acks (
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    origin TEXT NOT NULL CHECK(length(origin) BETWEEN 1 AND 256),
+    epoch TEXT NOT NULL CHECK(length(epoch) = 22 AND epoch NOT GLOB '*[^A-Za-z0-9_-]*'),
+    id TEXT NOT NULL CHECK(length(id) = 22 AND id NOT GLOB '*[^A-Za-z0-9_-]*'),
+    member TEXT NOT NULL CHECK(length(member) = 22 AND member NOT GLOB '*[^A-Za-z0-9_-]*'),
+    host_key BLOB NOT NULL CHECK(length(host_key) = 32),
+    PRIMARY KEY(slot, origin, epoch, id, member, host_key)
+  ) STRICT;
+  CREATE TABLE tunnel_retired (
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    epoch TEXT NOT NULL CHECK(length(epoch) = 22 AND epoch NOT GLOB '*[^A-Za-z0-9_-]*'),
+    PRIMARY KEY(slot, epoch)
+  ) STRICT;
+  -- Whole-batch identity and recipient; its records are frozen in separately bounded pages.
+  CREATE TABLE tunnel_handoffs (
+    tx TEXT NOT NULL CHECK(length(tx) = 22 AND tx NOT GLOB '*[^A-Za-z0-9_-]*'),
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    by TEXT NOT NULL CHECK(length(by) = 36),
+    phase TEXT NOT NULL CHECK(phase IN ('vote', 'final')),
+    digest TEXT NOT NULL CHECK(length(digest) = 43 AND digest NOT GLOB '*[^A-Za-z0-9_-]*'),
+    recipient TEXT NOT NULL CHECK(length(recipient) = 36),
+    count INTEGER NOT NULL CHECK(count BETWEEN 0 AND 9007199254740991),
+    hash TEXT NOT NULL CHECK(length(hash) = 43 AND hash NOT GLOB '*[^A-Za-z0-9_-]*'),
+    -- Local journal position frozen with the vote, independent of delivery progress.
+    revoke_cut INTEGER NOT NULL DEFAULT 0 CHECK(revoke_cut BETWEEN 0 AND 9007199254740991),
+    PRIMARY KEY(tx, slot, by, phase)
+  ) STRICT;
+  CREATE TRIGGER tunnel_handoffs_immutable BEFORE UPDATE ON tunnel_handoffs
+    BEGIN SELECT RAISE(ABORT, 'A handoff batch is immutable'); END;
+  CREATE TABLE tunnel_handoff_pages (
+    tx TEXT NOT NULL CHECK(length(tx) = 22 AND tx NOT GLOB '*[^A-Za-z0-9_-]*'),
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    by TEXT NOT NULL CHECK(length(by) = 36),
+    phase TEXT NOT NULL CHECK(phase IN ('vote', 'final')),
+    page_index INTEGER NOT NULL CHECK(page_index BETWEEN 0 AND 9007199254740991),
+    digest TEXT NOT NULL CHECK(length(digest) = 43 AND digest NOT GLOB '*[^A-Za-z0-9_-]*'),
+    count INTEGER NOT NULL CHECK(count BETWEEN 0 AND 9007199254740991),
+    hash TEXT NOT NULL CHECK(length(hash) = 43 AND hash NOT GLOB '*[^A-Za-z0-9_-]*'),
+    payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) <= 196608 AND json_valid(payload) AND json_type(payload) = 'array' AND json_array_length(payload) <= 64),
+    PRIMARY KEY(tx, slot, by, phase, page_index),
+    CHECK((count = 0 AND page_index = 0 AND json_array_length(payload) = 0) OR
+      (count > 0 AND json_array_length(payload) BETWEEN 1 AND 64 AND page_index + json_array_length(payload) <= count)),
+    FOREIGN KEY(tx, slot, by, phase) REFERENCES tunnel_handoffs(tx, slot, by, phase)
+  ) STRICT;
+  CREATE TRIGGER tunnel_handoff_pages_immutable BEFORE UPDATE ON tunnel_handoff_pages
+    BEGIN SELECT RAISE(ABORT, 'A handoff page is immutable'); END;
+  CREATE TABLE tunnel_handoff_receipts (
+    tx TEXT NOT NULL CHECK(length(tx) = 22 AND tx NOT GLOB '*[^A-Za-z0-9_-]*'),
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    voter TEXT NOT NULL CHECK(length(voter) = 36),
+    recipient TEXT NOT NULL CHECK(length(recipient) = 36),
+    phase TEXT NOT NULL CHECK(phase IN ('vote', 'final')),
+    count INTEGER NOT NULL CHECK(count BETWEEN 0 AND 9007199254740991),
+    hash TEXT NOT NULL CHECK(length(hash) = 43 AND hash NOT GLOB '*[^A-Za-z0-9_-]*'),
+    digest TEXT NOT NULL CHECK(length(digest) = 43 AND digest NOT GLOB '*[^A-Za-z0-9_-]*'),
+    PRIMARY KEY(tx, slot, voter, recipient, phase)
+  ) STRICT;
+  CREATE TRIGGER tunnel_handoff_receipts_immutable BEFORE UPDATE ON tunnel_handoff_receipts
+    BEGIN SELECT RAISE(ABORT, 'A handoff receipt is immutable'); END;
+  CREATE TABLE tunnel_handoff_applied (
+    tx TEXT NOT NULL CHECK(length(tx) = 22 AND tx NOT GLOB '*[^A-Za-z0-9_-]*'),
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    by TEXT NOT NULL CHECK(length(by) = 36),
+    phase TEXT NOT NULL CHECK(phase IN ('vote', 'final')),
+    PRIMARY KEY(tx, slot, by, phase),
+    FOREIGN KEY(tx, slot, by, phase) REFERENCES tunnel_handoffs(tx, slot, by, phase)
+  ) STRICT;
+  -- Retained credentials and routing evidence outlive ordinary machine membership.
+  CREATE TABLE tunnel_routes (
+    tx TEXT NOT NULL CHECK(length(tx) = 22 AND tx NOT GLOB '*[^A-Za-z0-9_-]*'),
+    edge TEXT NOT NULL CHECK(length(edge) = 22 AND edge NOT GLOB '*[^A-Za-z0-9_-]*'),
+    peer TEXT NOT NULL CHECK(length(peer) = 36),
+    slot TEXT NOT NULL CHECK(length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*'),
+    member TEXT NOT NULL CHECK(length(member) = 22 AND member NOT GLOB '*[^A-Za-z0-9_-]*'),
+    payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) <= 196608 AND json_valid(payload) AND json_type(payload) = 'object'),
+    PRIMARY KEY(tx, edge, slot, member)
+  ) STRICT;
+  CREATE TABLE tunnel_route_receipts (
+    tx TEXT NOT NULL CHECK(length(tx) = 22 AND tx NOT GLOB '*[^A-Za-z0-9_-]*'),
+    edge TEXT NOT NULL CHECK(length(edge) = 22 AND edge NOT GLOB '*[^A-Za-z0-9_-]*'),
+    by TEXT NOT NULL CHECK(length(by) = 36),
+    phase TEXT NOT NULL CHECK(phase IN ('receipt', 'release')),
+    digest TEXT NOT NULL CHECK(length(digest) = 43 AND digest NOT GLOB '*[^A-Za-z0-9_-]*'),
+    PRIMARY KEY(tx, edge, by, phase)
+  ) STRICT;
+  CREATE TRIGGER tunnel_route_receipts_immutable BEFORE UPDATE ON tunnel_route_receipts
+    BEGIN SELECT RAISE(ABORT, 'A route receipt is immutable'); END;
+  -- Private candidates never enter a roster or a link response. Payload keeps staged slot state.
+  CREATE TABLE tunnel_candidates (
+    tx TEXT PRIMARY KEY CHECK(length(tx) = 22 AND tx NOT GLOB '*[^A-Za-z0-9_-]*'),
+    member TEXT NOT NULL CHECK(length(member) = 22 AND member NOT GLOB '*[^A-Za-z0-9_-]*'),
+    slot TEXT CHECK(slot IS NULL OR (length(slot) = 26 AND slot NOT GLOB '*[^a-z2-7]*')),
+    slot_key BLOB CHECK(slot_key IS NULL OR length(slot_key) = 32),
+    host_key BLOB NOT NULL CHECK(length(host_key) = 32),
+    payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) <= 196608 AND json_valid(payload) AND json_type(payload) = 'object')
+  ) STRICT;
+  CREATE TABLE tunnel_snapshots (
+    tx TEXT NOT NULL CHECK(length(tx) = 22 AND tx NOT GLOB '*[^A-Za-z0-9_-]*'),
+    hash TEXT NOT NULL CHECK(length(hash) = 43 AND hash NOT GLOB '*[^A-Za-z0-9_-]*'),
+    roster TEXT NOT NULL CHECK(length(CAST(roster AS BLOB)) <= 196608 AND json_valid(roster) AND json_type(roster) = 'object'),
+    drops TEXT NOT NULL CHECK(length(CAST(drops AS BLOB)) <= 196608 AND json_valid(drops) AND json_type(drops) = 'array'),
+    PRIMARY KEY(tx, hash)
+  ) STRICT;
+  CREATE TABLE tunnel_current (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    roster TEXT NOT NULL CHECK(length(CAST(roster AS BLOB)) <= 196608 AND json_valid(roster) AND json_type(roster) = 'object')
+  ) STRICT;
+    `)
+    database
+      .prepare(`UPDATE devices SET key_local_only = 1,
+      revoked_at = coalesce(revoked_at, ?)
+      WHERE public_key IS NOT NULL AND via_runner IS NULL`)
+      .run(Date.now())
+  },
 }
 // SQLite's primary result codes that say a step doesn't fit the database it met, or that
 // it is damaged, as against a full disk, an I/O error or a lock, after which a later start
@@ -2522,7 +2799,8 @@ export class WorkspaceStore
     WorktreeRecords
 {
   private readonly database: DatabaseSync
-  private readonly queries: Queries
+  /** Prepared queries for colocated record classes; callers compose atomic writes with savepoints. */
+  readonly queries: Queries
   /** The person's settings, over the same queries. */
   readonly settings: Settings
   /** The devices with credentials of their own, over the same queries. */

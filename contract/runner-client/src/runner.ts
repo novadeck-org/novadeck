@@ -37,6 +37,10 @@ import {
   type HostLaunch,
   type Machine,
   type MachineInvite,
+  type PoolRemovePlan,
+  type PoolForgetPlan,
+  type PoolJoinPlan,
+  type PoolAdmission,
   type MintedDevice,
   type DeviceInvite,
   type DeviceSignIn,
@@ -1040,6 +1044,10 @@ export type Runner = {
     invite(): Promise<TunnelInvite>
     /** "Forget every phone": new keys and slot; answers how many were signed out. */
     forget(): Promise<{ phones: number }>
+    /** Owner-only revision 52 preview, naming every retained or omitted machine. */
+    forgetPlan(exclude: readonly string[]): Promise<PoolForgetPlan>
+    /** Confirms this session's unchanged preview; never falls back to legacy Forget. */
+    forgetPool(tx: string): Promise<{ phones: number }>
     /** How it stands now. */
     status(): Promise<TunnelStatus>
     /**
@@ -1081,6 +1089,18 @@ export type Runner = {
     join(url: string, invite: string): Promise<Machine>
     /** Ends the link here and forgets it. */
     remove(id: string): Promise<void>
+    /** Revision 52 cut preview. Reading a plan changes nothing. */
+    removePlan(id: string): Promise<PoolRemovePlan>
+    /** Confirms this session's exact cut preview. */
+    removePool(id: string, tx: string): Promise<void>
+    /** Owner-only revision 52 admission preview, separate from ordinary machine linking. */
+    joinPlan(id: string): Promise<PoolJoinPlan>
+    /** Confirms this session's frozen joining-side display. */
+    joinPool(tx: string): Promise<void>
+    /** Pending destination requests visible only to a directly authorized session, since 52. */
+    admissions(): Promise<PoolAdmission[]>
+    /** Approves or denies a digest this same session displayed, since 52. */
+    approve(tx: string, digest: string, allow: boolean): Promise<void>
     /** Changes the word a machine goes by here. */
     rename(id: string, word: string): Promise<Machine>
     /**
@@ -1568,6 +1588,9 @@ export const connectRunner = async (
       set: (change) => call((client) => client.tunnel.set(change)),
       invite: () => call((client) => client.tunnel.invite()),
       forget: () => call((client) => client.tunnel.forget()),
+      forgetPlan: (exclude) =>
+        call((client) => client.tunnel.forgetPlan({ exclude: [...exclude] })),
+      forgetPool: (tx) => call((client) => client.tunnel.forgetPool({ tx })),
       status: () => call((client) => client.tunnel.status()),
       watch: () =>
         followSession(connection, (client, signal) => client.tunnel.watch(undefined, { signal })),
@@ -1586,6 +1609,13 @@ export const connectRunner = async (
       invite: () => call((client) => client.machines.invite()),
       join: (url, invite) => call((client) => client.machines.join({ url, invite })),
       remove: (id) => call((client) => client.machines.remove({ id })),
+      removePlan: (id) => call((client) => client.machines.removePlan({ id })),
+      removePool: (id, tx) => call((client) => client.machines.removePool({ id, tx })),
+      joinPlan: (id) => call((client) => client.machines.joinPlan({ id })),
+      joinPool: (tx) => call((client) => client.machines.joinPool({ tx })),
+      admissions: () => call((client) => client.machines.admissions()),
+      approve: (tx, digest, allow) =>
+        call((client) => client.machines.approve({ tx, digest, allow })),
       rename: (id, word) => call((client) => client.machines.rename({ id, word })),
       credential: (id, asked) =>
         call((client) => client.machines.credential({ id, ...(asked === true && { asked }) })),

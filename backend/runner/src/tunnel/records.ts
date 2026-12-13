@@ -1,8 +1,9 @@
-import { randomBytes } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 
 import { maxStamp } from "@novadeck/protocol"
 
 import type { Queries } from "../workspaces/queries.js"
+import { stamped } from "../workspaces/settings.js"
 
 /** The tunnel as the store keeps it (`tunnel`): its two host keys, its relay, and whether it's on. */
 export type TunnelRecord = {
@@ -37,6 +38,62 @@ type TunnelRow = Omit<TunnelRecord, "enabled" | "rebind"> & {
 /** The tunnel's one row, over the store's queries. Keys never leave the runner. */
 export class TunnelRecords {
   constructor(private readonly queries: Queries) {}
+
+  private readonly subscribers = new Set<() => void>()
+
+  onSettings(listener: () => void): () => void {
+    this.subscribers.add(listener)
+    return () => {
+      this.subscribers.delete(listener)
+    }
+  }
+
+  notify(): void {
+    for (const listener of this.subscribers) listener()
+  }
+
+  /** Keep only a digest of the superseded secret. Until a new secret is explicitly
+   * admitted, a surviving member cannot receive the replacement seed or settings. */
+  rotate(owner: boolean, epoch: string): void {
+    const previous = this.get()?.secret
+    const hash = previous ? createHash("sha256").update(previous).digest("hex") : ""
+    void this.queries.run`INSERT INTO settings (key,value) VALUES ('tunnel.rotated',${hash})
+      ON CONFLICT(key) DO UPDATE SET value=excluded.value`
+    void this.queries
+      .run`UPDATE tunnel SET next_epoch=${epoch},rotation_pending=1,secret=NULL,secret_relay=NULL WHERE id=1`
+    if (!owner && !previous) void this.queries.run`DELETE FROM settings WHERE key='tunnel.rotated'`
+  }
+
+  rotation(): "pending" | "change-secret" | "retry" | undefined {
+    const row = this.queries.get`SELECT secret FROM tunnel WHERE id=1 AND rotation_pending=1`
+    if (!row) return undefined
+    const old = this.queries.get`SELECT value FROM settings WHERE key='tunnel.rotated'`
+    if (
+      typeof row.secret === "string" &&
+      createHash("sha256").update(row.secret).digest("hex") !== old?.value
+    )
+      return "retry"
+    return old ? "change-secret" : "pending"
+  }
+
+  finishRotation(): void {
+    void this.queries.run`UPDATE tunnel SET rotation_pending=0 WHERE id=1`
+    void this.queries.run`DELETE FROM settings WHERE key='tunnel.rotated'`
+  }
+
+  metadata() {
+    return this.queries.get`SELECT enabled_at AS enabledAt, relay_at AS relayAt,
+      next_epoch AS nextEpoch, retired, legacy_issuer AS legacyIssuer, born FROM tunnel WHERE id=1` as
+      | {
+          enabledAt: number
+          relayAt: number
+          nextEpoch: string | null
+          retired: string | null
+          legacyIssuer: string | null
+          born: number | null
+        }
+      | undefined
+  }
 
   /** The tunnel, or none before it was first turned on. */
   get(): TunnelRecord | undefined {
@@ -87,11 +144,18 @@ export class TunnelRecords {
   /** One identity per admitted binding. A reconnect keeps it, even across a restart. */
   admitted(origin: string): string {
     const binding = this.queries.get`
-      SELECT epoch FROM tunnel WHERE id = 1 AND origin = ${origin} AND epoch IS NOT NULL`
-    if (typeof binding?.epoch === "string") return binding.epoch
-    const epoch = randomBytes(16).toString("base64url")
+      SELECT epoch, origin, next_epoch AS proposed FROM tunnel WHERE id = 1`
+    if (binding?.origin === origin && typeof binding.epoch === "string") {
+      if (binding.proposed !== null)
+        void this.queries.run`UPDATE tunnel SET next_epoch=NULL WHERE id=1`
+      return binding.epoch
+    }
+    const epoch =
+      typeof binding?.proposed === "string"
+        ? binding.proposed
+        : randomBytes(16).toString("base64url")
     void this.queries.run`
-      UPDATE tunnel SET origin = ${origin}, retired = epoch, epoch = ${epoch} WHERE id = 1`
+      UPDATE tunnel SET origin = ${origin}, retired = epoch, epoch = ${epoch}, next_epoch = NULL WHERE id = 1`
     return epoch
   }
 
@@ -102,6 +166,7 @@ export class TunnelRecords {
   set(
     change: Partial<Pick<TunnelRecord, "relay" | "secret" | "secretRelay" | "enabled" | "rebind">>,
     firstEnable?: { readonly at: number; readonly runner: string },
+    edit?: { readonly now: number; readonly relayChanged: boolean },
   ): void {
     const now = this.get()
     if (now === undefined) throw new Error("The tunnel has no keys yet.")
@@ -109,13 +174,22 @@ export class TunnelRecords {
     const secret = change.secret === undefined ? now.secret : change.secret
     const secretRelay = change.secretRelay === undefined ? now.secretRelay : change.secretRelay
     const enabled = (change.enabled ?? now.enabled) ? 1 : 0
+    const held = this.metadata()!
+    const stamp = (at: number) => stamped({ now: edit!.now }, { at, value: null }, null)!
+    const enabledAt = edit && change.enabled !== undefined ? stamp(held.enabledAt) : held.enabledAt
+    const relayAt =
+      edit && (change.relay !== undefined || change.secret !== undefined)
+        ? stamp(held.relayAt)
+        : held.relayAt
+    const next = edit?.relayChanged ? randomBytes(16).toString("base64url") : held.nextEpoch
     const rebind = change.rebind === undefined ? now.rebind : change.rebind
     void this.queries.run`
       UPDATE tunnel SET relay = ${relay}, secret = ${secret}, secret_relay = ${secretRelay},
-        enabled = ${enabled},
+        enabled = ${enabled}, enabled_at = ${enabledAt}, relay_at = ${relayAt}, next_epoch = ${next},
         born = coalesce(born, ${firstEnable?.at ?? null}),
         founder = coalesce(founder, ${firstEnable?.runner ?? null}),
         rebinding = ${rebind === null ? 0 : 1}, rebind_from = ${rebind?.from ?? null}
       WHERE id = 1`
+    if (edit) this.notify()
   }
 }
